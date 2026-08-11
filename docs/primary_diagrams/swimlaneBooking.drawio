@@ -1,0 +1,190 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="yNgH0CExqamVrOcPcY54">
+    <mxGraphModel dx="2818" dy="-60" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=default;fontColor=default;fontStyle=1;fontSize=22;align=center;verticalAlign=middle;" value="Booking" vertex="1">
+          <mxGeometry height="50" width="1800" x="-1650" y="420" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-2" parent="1" style="shape=swimlane;horizontal=0;startSize=42;collapsible=0;container=1;recursiveResize=0;fillColor=none;swimlaneFillColor=none;strokeColor=default;strokeWidth=1;fontStyle=1;fontSize=15;fontColor=default;" value="Customer" vertex="1">
+          <mxGeometry height="240" width="1800" x="-1650" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-25" parent="nyBkzSjr7psv2R3kTSBX-2" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Select arrival/departure time window &amp; pick slot (or AI suggestion)" vertex="1">
+          <mxGeometry height="92" width="190" x="165" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-26" parent="nyBkzSjr7psv2R3kTSBX-2" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Enter customer contact details &amp; vehicle license plate" vertex="1">
+          <mxGeometry height="92" width="190" x="425" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-30" parent="nyBkzSjr7psv2R3kTSBX-2" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;ellipse;aspect=fixed;strokeWidth=2;fontStyle=1;" value="End" vertex="1">
+          <mxGeometry height="54" width="54" x="1710" y="89" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-3" parent="1" style="shape=swimlane;horizontal=0;startSize=42;collapsible=0;container=1;recursiveResize=0;fillColor=none;swimlaneFillColor=none;strokeColor=default;strokeWidth=1;fontStyle=1;fontSize=15;fontColor=default;" value="System" vertex="1">
+          <mxGeometry height="350" width="1800" x="-1650" y="710" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-34" parent="nyBkzSjr7psv2R3kTSBX-3" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Atomically create booking and claim the interval" vertex="1">
+          <mxGeometry height="94" width="190" x="900" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-35" parent="nyBkzSjr7psv2R3kTSBX-3" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rhombus;strokeWidth=2;fontStyle=1;" value="Payment method?" vertex="1">
+          <mxGeometry height="84" width="125" x="1135" y="146" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-12" edge="1" parent="nyBkzSjr7psv2R3kTSBX-3" source="nyBkzSjr7psv2R3kTSBX-34" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="nyBkzSjr7psv2R3kTSBX-35" value="Committed">
+          <mxGeometry relative="1" x="-0.0588" y="-40" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1080" y="188" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-38" parent="nyBkzSjr7psv2R3kTSBX-3" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Return unique QR; booking ready for check-in" vertex="1">
+          <mxGeometry height="94" width="175" x="1610" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-36" parent="nyBkzSjr7psv2R3kTSBX-3" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Create ACTIVE QR ticket and pending Cash payment" vertex="1">
+          <mxGeometry height="92" width="190" x="1260" y="22" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-14" edge="1" parent="nyBkzSjr7psv2R3kTSBX-3" source="nyBkzSjr7psv2R3kTSBX-36" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-38" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-13" edge="1" parent="nyBkzSjr7psv2R3kTSBX-3" source="nyBkzSjr7psv2R3kTSBX-35" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="nyBkzSjr7psv2R3kTSBX-36" value="Cash">
+          <mxGeometry relative="1" x="-0.1719" y="18" as="geometry">
+            <mxPoint x="1" as="offset" />
+            <Array as="points">
+              <mxPoint x="1355" y="188.02" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-39" parent="nyBkzSjr7psv2R3kTSBX-3" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Cancel / expire failed or abandoned payment and release slot" vertex="1">
+          <mxGeometry height="92" width="190" x="1595" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="JRgZEdQIjXrqTS6O5hJo-4" parent="nyBkzSjr7psv2R3kTSBX-3" style="rhombus;whiteSpace=wrap;html=1;" value="&lt;span style=&quot;font-family: Arial; font-size: 13px;&quot;&gt;Verify&lt;/span&gt;&lt;div&gt;&lt;span style=&quot;font-family: Arial; font-size: 13px; background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;VNPay&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="80" width="80" x="1450" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-18" edge="1" parent="nyBkzSjr7psv2R3kTSBX-3" source="JRgZEdQIjXrqTS6O5hJo-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;exitX=0.5;exitY=1;exitDx=0;exitDy=0;" target="nyBkzSjr7psv2R3kTSBX-39" value="Failed">
+          <mxGeometry relative="1" x="0.2199" y="-14" as="geometry">
+            <mxPoint as="offset" />
+            <mxPoint x="1545.0000000000005" y="226" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-4" parent="1" style="shape=swimlane;horizontal=0;startSize=42;collapsible=0;container=1;recursiveResize=0;fillColor=none;swimlaneFillColor=none;strokeColor=default;strokeWidth=1;fontStyle=1;fontSize=15;fontColor=default;" value="Admin / Staff" vertex="1">
+          <mxGeometry height="240" width="1800" x="-1650" y="1060" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-40" parent="nyBkzSjr7psv2R3kTSBX-4" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Edit or cancel ACTIVE booking; reason required" vertex="1">
+          <mxGeometry height="91" width="210" x="800" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-41" parent="nyBkzSjr7psv2R3kTSBX-4" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Rotate unused QR, audit and email; paid VNPay cancellation -&gt; refund review" vertex="1">
+          <mxGeometry height="92" width="250" x="1150" y="69" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-22" edge="1" parent="nyBkzSjr7psv2R3kTSBX-4" source="nyBkzSjr7psv2R3kTSBX-40" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-41" value="Save / cancel">
+          <mxGeometry relative="1" x="0.0036" y="15" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-42" parent="nyBkzSjr7psv2R3kTSBX-4" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="No check-in after +30 min: expire booking/ticket and safely release slot" vertex="1">
+          <mxGeometry height="92" width="230" x="1530" y="69" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-23" edge="1" parent="nyBkzSjr7psv2R3kTSBX-4" source="nyBkzSjr7psv2R3kTSBX-41" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;dashed=1;dashPattern=6 4;" target="nyBkzSjr7psv2R3kTSBX-42" value="If still active">
+          <mxGeometry relative="1" x="0.0769" y="15" as="geometry">
+            <mxPoint x="1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-5" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-24" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-25" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-6" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-25" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-31" value="Submit">
+          <mxGeometry relative="1" x="-0.3482" y="25" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-7" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-31" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-32" value="Valid">
+          <mxGeometry relative="1" y="22" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-8" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-32" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-26" value="Slot verified">
+          <mxGeometry relative="1" x="0.4451" y="40" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-10" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-33" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-27" value="Held &amp; Quoted">
+          <mxGeometry relative="1" x="0.3295" y="-45" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-11" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-27" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-34" value="Confirm">
+          <mxGeometry relative="1" x="0.0678" y="-25" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-15" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-35" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-28" value="VNPay">
+          <mxGeometry relative="1" x="0.0776" y="-9" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-16" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-28" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;exitX=1;exitY=0.5;exitDx=0;exitDy=0;" value="Callback">
+          <mxGeometry relative="1" x="-0.1637" y="-10" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="-230" y="586.04" />
+              <mxPoint x="-230" y="660.04" />
+              <mxPoint x="-160" y="660.04" />
+            </Array>
+            <mxPoint x="-160" y="890" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-17" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-38" value="Success">
+          <mxGeometry relative="1" x="-0.2687" y="10" as="geometry">
+            <mxPoint as="offset" />
+            <mxPoint x="-120" y="930" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-19" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-38" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;exitX=0.5;exitY=0;exitDx=0;exitDy=0;" value="QR">
+          <mxGeometry relative="1" x="0.0087" y="11" as="geometry">
+            <mxPoint as="offset" />
+            <mxPoint x="18.496000000000095" y="805" as="sourcePoint" />
+            <mxPoint x="-94" y="632" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-20" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-29" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-30" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-21" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-29" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;dashed=1;dashPattern=6 4;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="nyBkzSjr7psv2R3kTSBX-40" value="Later">
+          <mxGeometry relative="1" x="-0.0832" y="-20" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="-95" y="500" />
+              <mxPoint x="-530" y="500" />
+              <mxPoint x="-530" y="1090" />
+              <mxPoint x="-745" y="1090" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-24" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;ellipse;aspect=fixed;strokeWidth=2;fontStyle=1;" value="Start" vertex="1">
+          <mxGeometry height="54" width="54" x="-1580" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-27" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Review quote, confirm booking &amp; choose Cash / VNPay" vertex="1">
+          <mxGeometry height="92" width="190" x="-960" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-28" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Complete VNPay payment" vertex="1">
+          <mxGeometry height="92" width="170" x="-490" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-29" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Receive QR ticket and track booking" vertex="1">
+          <mxGeometry height="92" width="190" x="-190" y="540" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-31" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Validate time window &amp; verify slot availability" vertex="1">
+          <mxGeometry height="94" width="200" x="-1490" y="805" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-32" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Return slot verification &amp; base price" vertex="1">
+          <mxGeometry height="94" width="200" x="-1230" y="805" as="geometry" />
+        </mxCell>
+        <mxCell id="nyBkzSjr7psv2R3kTSBX-33" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Validate details, compute quote &amp; acquire 10-minute hold" vertex="1">
+          <mxGeometry height="94" width="190" x="-960" y="805" as="geometry" />
+        </mxCell>
+        <mxCell id="JRgZEdQIjXrqTS6O5hJo-3" edge="1" parent="1" source="nyBkzSjr7psv2R3kTSBX-26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="nyBkzSjr7psv2R3kTSBX-33" value="Submit">
+          <mxGeometry relative="1" x="0.1817" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

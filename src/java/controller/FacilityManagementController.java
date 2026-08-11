@@ -1,0 +1,888 @@
+package controller;
+
+import dto.Floor;
+import dto.Parkingarea;
+import dto.Parkingslot;
+import dto.Pricingrules;
+import dto.Vehicletype;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.math.BigDecimal;
+import java.net.URLDecoder;
+import java.sql.Time;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import utils.AuthUtils;
+import utils.JpaFactory;
+import utils.SessionManager;
+import dao.FloorJpaController;
+import dao.ParkingareaJpaController;
+import dao.ParkingslotJpaController;
+import dao.PricingrulesJpaController;
+import dao.VehicletypeJpaController;
+
+/**
+ * Facility management controller responsible for administration of Floors,
+ * Areas (zones), Individual Parking Slots, and Vehicle Types.
+ *
+ * Exposes endpoints under /api/v1/admin/facility/* and /api/v1/admin/hierarchy/*:
+ *   GET    /floors
+ *   POST   /floors
+ *   PUT    /floors
+ *   DELETE /floors
+ *
+ *   GET    /areas
+ *   POST   /areas
+ *   PUT    /areas
+ *   DELETE /areas
+ *
+ *   GET    /slots
+ *   POST   /slots
+ *   PUT    /slots
+ *   DELETE /slots
+ *   POST   /slots/batch - batch operations for multi-select slots
+ *
+ *   GET    /vehicle-types
+ *   POST   /vehicle-types
+ *   PUT    /vehicle-types
+ *   DELETE /vehicle-types
+ */
+@WebServlet(name = "FacilityManagementController", urlPatterns = { "/api/v1/admin/facility/*", "/api/v1/admin/hierarchy/*" })
+public class FacilityManagementController extends HttpServlet {
+
+    private final FloorJpaController floorDao = JpaFactory.getFloorController();
+    private final ParkingareaJpaController areaDao = JpaFactory.getParkingareaController();
+    private final ParkingslotJpaController slotDao = JpaFactory.getParkingslotController();
+    private final VehicletypeJpaController vehicleTypeDao = JpaFactory.getVehicletypeController();
+    private final PricingrulesJpaController pricingRuleDao = JpaFactory.getPricingrulesController();
+    private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao, "admin");
+        if (token == null) return;
+
+        String path = request.getPathInfo();
+        if (path == null || "/".equals(path)) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+
+        switch (path) {
+            case "/floors":
+                listFloors(response);
+                break;
+            case "/areas":
+                listAreas(response);
+                break;
+            case "/slots":
+                listSlots(response);
+                break;
+            case "/vehicle-types":
+                listVehicleTypes(response);
+                break;
+            default:
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        }
+    }
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao, "admin");
+        if (token == null) return;
+
+        String path = request.getPathInfo();
+        if (path == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+
+        Map<String, String> body = readFormBody(request);
+
+        try {
+            switch (path) {
+                case "/floors":
+                    createFloor(request, response, body);
+                    break;
+                case "/areas":
+                    createArea(request, response, body);
+                    break;
+                case "/slots":
+                    createSlot(request, response, body);
+                    break;
+                case "/slots/bulk-create":
+                    bulkCreateSlots(request, response, body);
+                    break;
+                case "/slots/batch":
+                    handleSlotsBatchAction(request, response, body);
+                    break;
+                case "/vehicle-types":
+                    createVehicleType(request, response, body);
+                    break;
+                default:
+                    response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.getWriter().write("{\"success\":false,\"message\":\"Server error\"}");
+        }
+    }
+
+    @Override
+    protected void doPut(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao, "admin");
+        if (token == null) return;
+
+        String path = request.getPathInfo();
+        if (path == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+
+        Map<String, String> body = readFormBody(request);
+
+        try {
+            switch (path) {
+                case "/floors":
+                    updateFloor(request, response, body);
+                    break;
+                case "/areas":
+                    updateArea(request, response, body);
+                    break;
+                case "/slots":
+                    updateSlot(request, response, body);
+                    break;
+                case "/vehicle-types":
+                    updateVehicleType(request, response, body);
+                    break;
+                default:
+                    response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.getWriter().write("{\"success\":false,\"message\":\"Server error\"}");
+        }
+    }
+
+    @Override
+    protected void doDelete(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao, "admin");
+        if (token == null) return;
+
+        String path = request.getPathInfo();
+        if (path == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+
+        Map<String, String> body = readFormBody(request);
+
+        try {
+            switch (path) {
+                case "/floors":
+                    deleteFloor(request, response, body);
+                    break;
+                case "/areas":
+                    deleteArea(request, response, body);
+                    break;
+                case "/slots":
+                    deleteSlot(request, response, body);
+                    break;
+                case "/vehicle-types":
+                    deleteVehicleType(request, response, body);
+                    break;
+                default:
+                    response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.getWriter().write("{\"success\":false,\"message\":\"Server error\"}");
+        }
+    }
+
+    // ---------- Floor Handlers ----------
+
+    /** Lists all floors in the system. */
+    private void listFloors(HttpServletResponse response) throws IOException {
+        List<Floor> floors = floorDao.findFloorEntities();
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        PrintWriter out = response.getWriter();
+        StringBuilder sb = new StringBuilder("[");
+        boolean first = true;
+        for (Floor f : floors) {
+            if (!first) sb.append(','); first = false;
+            sb.append('{')
+              .append("\"floorId\":").append(f.getFloorId()).append(',')
+              .append("\"floorCode\":\"").append(escapeJson(f.getFloorCode())).append("\",")
+              .append("\"name\":\"").append(escapeJson(f.getName())).append("\",")
+              .append("\"description\":\"").append(escapeJson(f.getDescription())).append("\",")
+              .append("\"isActive\":").append(f.getIsActive() == null ? true : f.getIsActive())
+              .append('}');
+        }
+        sb.append(']');
+        out.write(sb.toString());
+    }
+
+    /** Creates a new floor entity. */
+    private void createFloor(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String code = param(request, body, "floorCode");
+        String name = param(request, body, "name");
+        String desc = param(request, body, "description");
+        if (code == null || code.trim().isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"floorCode is required\"}");
+            return;
+        }
+        Floor f = new Floor();
+        f.setFloorCode(code.trim());
+        f.setName(name);
+        f.setDescription(desc);
+        floorDao.create(f);
+        response.setStatus(HttpServletResponse.SC_CREATED);
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    /** Updates an existing floor entity. */
+    private void updateFloor(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String idStr = param(request, body, "floorId");
+        if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
+        Integer id = Integer.valueOf(idStr);
+        Floor f = floorDao.findFloor(id);
+        if (f == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+        String code = param(request, body, "floorCode");
+        String name = param(request, body, "name");
+        String desc = param(request, body, "description");
+        String isActive = param(request, body, "isActive");
+        if (code != null) f.setFloorCode(code.trim());
+        if (name != null) f.setName(name);
+        if (desc != null) f.setDescription(desc);
+        if (isActive != null) f.setIsActive(Boolean.valueOf(isActive));
+        floorDao.edit(f);
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    /** Deletes a floor entity if it contains no areas. */
+    private void deleteFloor(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String idStr = param(request, body, "floorId");
+        if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
+        Integer id = Integer.valueOf(idStr);
+        try {
+            floorDao.destroy(id);
+            response.getWriter().write("{\"success\":true}");
+        } catch (Exception e) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete floor with existing areas\"}");
+        }
+    }
+
+    // ---------- Area Handlers ----------
+
+    /** Lists all parking areas (zones). */
+    private void listAreas(HttpServletResponse response) throws IOException {
+        List<Parkingarea> areas = areaDao.findParkingareaEntities();
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        PrintWriter out = response.getWriter();
+        StringBuilder sb = new StringBuilder("[");
+        boolean first = true;
+        for (Parkingarea a : areas) {
+            if (!first) sb.append(','); first = false;
+            sb.append('{')
+              .append("\"areaId\":").append(a.getAreaId()).append(',')
+              .append("\"areaCode\":\"").append(escapeJson(a.getAreaCode())).append("\",")
+              .append("\"description\":\"").append(escapeJson(a.getDescription())).append("\",")
+              .append("\"vehicleTypeId\":").append(a.getVehicleTypeId() == null ? "null" : a.getVehicleTypeId()).append(',')
+              .append("\"floorId\":").append(a.getFloorId() == null ? "null" : a.getFloorId().getFloorId()).append(',')
+              .append("\"isActive\":").append(a.getIsActive() == null ? true : a.getIsActive()).append(',')
+              .append("\"mapLayout\":\"").append(escapeJson(a.getMapLayout())).append("\"")
+              .append('}');
+        }
+        sb.append(']');
+        out.write(sb.toString());
+    }
+
+    /** Creates a new parking area (zone). */
+    private void createArea(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String code = param(request, body, "areaCode");
+        if (code == null || code.trim().isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"areaCode is required\"}");
+            return;
+        }
+        Parkingarea a = new Parkingarea();
+        a.setAreaCode(code.trim());
+        a.setDescription(param(request, body, "description"));
+        String vt = param(request, body, "vehicleTypeId");
+        if (vt != null && !vt.isEmpty()) a.setVehicleTypeId(Integer.valueOf(vt));
+        String floorId = param(request, body, "floorId");
+        if (floorId != null && !floorId.isEmpty()) {
+            a.setFloorId(floorDao.findFloor(Integer.valueOf(floorId)));
+        }
+        String layout = param(request, body, "mapLayout");
+        if (layout != null && !layout.isEmpty()) a.setMapLayout(layout);
+        areaDao.create(a);
+        response.setStatus(HttpServletResponse.SC_CREATED);
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    /** Updates an existing parking area (zone). */
+    private void updateArea(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String idStr = param(request, body, "areaId");
+        if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
+        Integer id = Integer.valueOf(idStr);
+        Parkingarea a = areaDao.findParkingarea(id);
+        if (a == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+        String code = param(request, body, "areaCode");
+        if (code != null) a.setAreaCode(code.trim());
+        String desc = param(request, body, "description"); if (desc != null) a.setDescription(desc);
+        String vt = param(request, body, "vehicleTypeId"); if (vt != null && !vt.isEmpty()) a.setVehicleTypeId(Integer.valueOf(vt));
+        String floorId = param(request, body, "floorId");
+        if (floorId != null && !floorId.isEmpty()) a.setFloorId(floorDao.findFloor(Integer.valueOf(floorId)));
+        String isActive = param(request, body, "isActive"); if (isActive != null) a.setIsActive(Boolean.valueOf(isActive));
+        String layout = param(request, body, "mapLayout"); if (layout != null && !layout.isEmpty()) a.setMapLayout(layout);
+        areaDao.edit(a);
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    /** Deletes an area if no slots are assigned to it. */
+    private void deleteArea(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String idStr = param(request, body, "areaId");
+        if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
+        Integer id = Integer.valueOf(idStr);
+        Parkingarea a = areaDao.findParkingarea(id);
+        if (a == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+        if (a.getParkingslotList() != null && !a.getParkingslotList().isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.getWriter().write("{\"success\":false,\"message\":\"Area has existing slots\"}");
+            return;
+        }
+        areaDao.destroy(id);
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    // ---------- Slot Handlers ----------
+
+    /** Lists all parking slots. */
+    private void listSlots(HttpServletResponse response) throws IOException {
+        List<Parkingslot> slots = slotDao.findParkingslotEntities();
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        PrintWriter out = response.getWriter();
+        StringBuilder sb = new StringBuilder("[");
+        boolean first = true;
+        for (Parkingslot s : slots) {
+            if (!first) sb.append(','); first = false;
+            sb.append('{')
+              .append("\"slotId\":").append(s.getSlotId()).append(',')
+              .append("\"slotCode\":\"").append(escapeJson(s.getSlotCode())).append("\",")
+              .append("\"slotType\":\"").append(escapeJson(s.getSlotType())).append("\",")
+              .append("\"status\":\"").append(escapeJson(s.getStatus() == null ? "AVAILABLE" : s.getStatus())).append("\",")
+              .append("\"areaId\":").append(s.getAreaId() == null ? "null" : s.getAreaId().getAreaId()).append(',')
+              .append("\"isActive\":").append(s.getIsActive() == null ? true : s.getIsActive())
+              .append('}');
+        }
+        sb.append(']');
+        out.write(sb.toString());
+    }
+
+    /** Creates a new parking slot with default AVAILABLE status. */
+    private void createSlot(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String code = param(request, body, "slotCode");
+        String type = param(request, body, "slotType");
+        String areaId = param(request, body, "areaId");
+        if (code == null || code.trim().isEmpty() || areaId == null || areaId.trim().isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"slotCode and areaId are required\"}");
+            return;
+        }
+        Integer targetAreaId = Integer.valueOf(areaId);
+        List<Parkingslot> allSlots = slotDao.findParkingslotEntities();
+        int existingInArea = 0;
+        for (Parkingslot slotInZone : allSlots) {
+            if (slotInZone.getAreaId() != null && targetAreaId.equals(slotInZone.getAreaId().getAreaId())) {
+                existingInArea++;
+            }
+        }
+        if (existingInArea >= 999) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Zone capacity limit reached (999 slots max per zone).\"}");
+            return;
+        }
+
+        Parkingslot s = new Parkingslot();
+        s.setSlotCode(code.trim());
+        s.setSlotType(type == null || type.trim().isEmpty() ? "Standard" : type.trim());
+        s.setStatus("AVAILABLE");
+        s.setIsActive(true);
+        s.setAreaId(areaDao.findParkingarea(targetAreaId));
+        slotDao.create(s);
+        response.setStatus(HttpServletResponse.SC_CREATED);
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    /** Bulk Addition: creates multiple slots sequentially in a zone. */
+    private void bulkCreateSlots(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String areaIdStr = param(request, body, "areaId");
+        String countStr = param(request, body, "count");
+        String slotType = param(request, body, "slotType");
+        String customPrefix = param(request, body, "prefix");
+
+        if (areaIdStr == null || countStr == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"areaId and count are required\"}");
+            return;
+        }
+
+        Integer areaId = Integer.valueOf(areaIdStr);
+        int count = Integer.parseInt(countStr);
+        if (count <= 0) count = 1;
+        if (count > 100) count = 100;
+
+        Parkingarea area = areaDao.findParkingarea(areaId);
+        if (area == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            response.getWriter().write("{\"success\":false,\"message\":\"Area not found\"}");
+            return;
+        }
+
+        String prefix = customPrefix != null && !customPrefix.trim().isEmpty()
+                ? customPrefix.trim()
+                : (area.getAreaCode() + "-");
+
+        if (slotType == null || slotType.trim().isEmpty()) {
+            slotType = "Standard";
+        }
+
+        List<Parkingslot> existingSlots = slotDao.findParkingslotEntities();
+        int existingInArea = 0;
+        int maxIndex = 0;
+
+        for (Parkingslot s : existingSlots) {
+            if (s.getAreaId() != null && areaId.equals(s.getAreaId().getAreaId())) {
+                existingInArea++;
+            }
+            if (s.getSlotCode() != null && s.getSlotCode().startsWith(prefix)) {
+                String suffix = s.getSlotCode().substring(prefix.length());
+                try {
+                    int num = Integer.parseInt(suffix);
+                    if (num > maxIndex) maxIndex = num;
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+
+        if (existingInArea + count > 999) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Zone capacity limit exceeded. Adding " + count
+                    + " slots would exceed the 999 slots limit for this zone (current: " + existingInArea + ").\"}");
+            return;
+        }
+
+        int createdCount = 0;
+        String startCode = null;
+        String endCode = null;
+
+        for (int i = 1; i <= count; i++) {
+            int nextNum = maxIndex + i;
+            String code = prefix + String.format("%03d", nextNum);
+            if (startCode == null) startCode = code;
+            endCode = code;
+
+            Parkingslot s = new Parkingslot();
+            s.setSlotCode(code);
+            s.setSlotType(slotType);
+            s.setStatus("AVAILABLE");
+            s.setIsActive(true);
+            s.setAreaId(area);
+            slotDao.create(s);
+            createdCount++;
+        }
+
+        response.setStatus(HttpServletResponse.SC_CREATED);
+        response.getWriter().write("{\"success\":true,\"createdCount\":" + createdCount
+                + ",\"startCode\":\"" + escapeJson(startCode)
+                + "\",\"endCode\":\"" + escapeJson(endCode) + "\"}");
+    }
+
+    /** Updates an existing parking slot. */
+    private void updateSlot(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String idStr = param(request, body, "slotId");
+        if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
+        Integer id = Integer.valueOf(idStr);
+        Parkingslot s = slotDao.findParkingslot(id);
+        if (s == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+        String code = param(request, body, "slotCode"); if (code != null) s.setSlotCode(code.trim());
+        String type = param(request, body, "slotType"); if (type != null) s.setSlotType(type);
+        String areaId = param(request, body, "areaId"); if (areaId != null && !areaId.isEmpty()) s.setAreaId(areaDao.findParkingarea(Integer.valueOf(areaId)));
+        String isActive = param(request, body, "isActive"); if (isActive != null) s.setIsActive(Boolean.valueOf(isActive));
+        
+        // Block disabling an occupied slot
+        if (isActive != null && "false".equalsIgnoreCase(isActive)) {
+            if ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                response.getWriter().write("{\"success\":false,\"message\":\"Cannot disable an occupied or reserved slot\"}");
+                return;
+            }
+        }
+        slotDao.edit(s);
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    /** Deletes a parking slot if not currently occupied. */
+    private void deleteSlot(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String idStr = param(request, body, "slotId");
+        if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
+        Integer id = Integer.valueOf(idStr);
+        Parkingslot s = slotDao.findParkingslot(id);
+        if (s != null && ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null)) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete an occupied slot\"}");
+            return;
+        }
+        slotDao.destroy(id);
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    /** Handles batch multi-slot operations (disable, enable, delete, reassign-area, change-type). */
+    private void handleSlotsBatchAction(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String action = param(request, body, "action");
+        String idsStr = param(request, body, "slotIds");
+        String targetValue = param(request, body, "targetValue");
+        if (action == null || idsStr == null || idsStr.trim().isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"action and slotIds are required\"}");
+            return;
+        }
+
+        String[] parts = idsStr.split(",");
+        int updatedCount = 0;
+        int skippedCount = 0;
+
+        for (String p : parts) {
+            p = p.trim();
+            if (p.isEmpty()) continue;
+            try {
+                Integer id = Integer.valueOf(p);
+                Parkingslot s = slotDao.findParkingslot(id);
+                if (s == null) { skippedCount++; continue; }
+
+                boolean isOccupied = "OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null;
+
+                switch (action.toLowerCase(Locale.ROOT)) {
+                    case "disable":
+                        if (isOccupied) { skippedCount++; continue; }
+                        s.setIsActive(false);
+                        slotDao.edit(s);
+                        updatedCount++;
+                        break;
+                    case "enable":
+                        s.setIsActive(true);
+                        slotDao.edit(s);
+                        updatedCount++;
+                        break;
+                    case "delete":
+                        if (isOccupied) { skippedCount++; continue; }
+                        slotDao.destroy(id);
+                        updatedCount++;
+                        break;
+                    case "reassign-area":
+                        if (targetValue != null && !targetValue.isEmpty()) {
+                            Parkingarea newArea = areaDao.findParkingarea(Integer.valueOf(targetValue));
+                            if (newArea != null) {
+                                s.setAreaId(newArea);
+                                slotDao.edit(s);
+                                updatedCount++;
+                            } else { skippedCount++; }
+                        }
+                        break;
+                    case "change-type":
+                        if (targetValue != null && !targetValue.isEmpty()) {
+                            s.setSlotType(targetValue.trim());
+                            slotDao.edit(s);
+                            updatedCount++;
+                        }
+                        break;
+                    default:
+                        skippedCount++;
+                }
+            } catch (Exception ex) {
+                skippedCount++;
+            }
+        }
+        response.getWriter().write("{\"success\":true,\"updatedCount\":" + updatedCount + ",\"skippedCount\":" + skippedCount + "}");
+    }
+
+    // ---------- Vehicle Type Handlers ----------
+
+    /** Lists all vehicle types with their active pricing rule data. */
+    private void listVehicleTypes(HttpServletResponse response) throws IOException {
+        List<Vehicletype> types = vehicleTypeDao.findVehicletypeEntities();
+        List<Pricingrules> rules = pricingRuleDao.listActive();
+        Map<Integer, Pricingrules> ruleMap = new HashMap<>();
+        for (Pricingrules r : rules) {
+            if (r.getVehicleTypeId() != null) {
+                ruleMap.putIfAbsent(r.getVehicleTypeId().getVehicleTypeId(), r);
+            }
+        }
+
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        PrintWriter out = response.getWriter();
+        StringBuilder sb = new StringBuilder("[");
+        boolean first = true;
+        for (Vehicletype v : types) {
+            if (!first) sb.append(','); first = false;
+            Pricingrules pr = ruleMap.get(v.getVehicleTypeId());
+            sb.append('{')
+              .append("\"vehicleTypeId\":").append(v.getVehicleTypeId()).append(',')
+              .append("\"typeName\":\"").append(escapeJson(v.getTypeName())).append("\",")
+              .append("\"pricePerHour\":").append(v.getPricePerHour() == null ? 0 : v.getPricePerHour()).append(',')
+              .append("\"pricePerDay\":").append(v.getPricePerDay() == null ? 0 : v.getPricePerDay()).append(',')
+              .append("\"firstHourPrice\":").append(pr != null && pr.getFirstHourPrice() != null ? pr.getFirstHourPrice() : 0).append(',')
+              .append("\"nextHourPrice\":").append(pr != null && pr.getNextHourPrice() != null ? pr.getNextHourPrice() : 0).append(',')
+              .append("\"maxDailyPrice\":").append(pr != null && pr.getMaxDailyPrice() != null ? pr.getMaxDailyPrice() : 0).append(',')
+              .append("\"description\":\"").append(escapeJson(v.getDescription())).append("\",")
+              .append("\"isActive\":").append(v.getIsActive())
+              .append('}');
+        }
+        sb.append(']');
+        out.write(sb.toString());
+    }
+
+    /** Creates a new vehicle type entity and three default pricing rules
+     *  (Weekday daytime, Weekday overnight, Weekend) as in the seed data. */
+    private void createVehicleType(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String name = param(request, body, "typeName");
+        String firstHourStr = param(request, body, "firstHourPrice");
+        String nextHourStr  = param(request, body, "nextHourPrice");
+        String maxDailyStr  = param(request, body, "maxDailyPrice");
+        // Legacy fields — fall back to them if new fields not provided
+        String hourPriceStr = param(request, body, "pricePerHour");
+        String dayPriceStr  = param(request, body, "pricePerDay");
+
+        if (name == null || name.trim().isEmpty()) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"typeName is required\"}");
+            return;
+        }
+
+        BigDecimal firstHour = firstHourStr != null ? new BigDecimal(firstHourStr.trim())
+                : (hourPriceStr != null ? new BigDecimal(hourPriceStr.trim()) : BigDecimal.ZERO);
+        BigDecimal nextHour  = nextHourStr  != null ? new BigDecimal(nextHourStr.trim())
+                : (hourPriceStr != null ? new BigDecimal(hourPriceStr.trim()) : BigDecimal.ZERO);
+        BigDecimal maxDaily  = maxDailyStr  != null ? new BigDecimal(maxDailyStr.trim())
+                : (dayPriceStr  != null ? new BigDecimal(dayPriceStr.trim())  : BigDecimal.ZERO);
+
+        // 1. Create Vehicle_type row (denormalize for backward compat)
+        Vehicletype vt = new Vehicletype();
+        vt.setTypeName(name.trim());
+        vt.setPricePerHour(firstHour);
+        vt.setPricePerDay(maxDaily);
+        vt.setDescription(param(request, body, "description"));
+        vt.setIsActive(true);
+        vehicleTypeDao.create(vt);
+
+        // 2. Create 3 default Pricing_rules rows matching seed data pattern:
+        //    - Weekday daytime (06:00–21:59)
+        //    - Weekday overnight (22:00–05:59)
+        //    - Weekend all day  (00:00–23:59)
+        Calendar cal = Calendar.getInstance();
+        java.sql.Date effFrom = new java.sql.Date(cal.getTimeInMillis());
+        cal.add(Calendar.YEAR, 10);
+        java.sql.Date effTo = new java.sql.Date(cal.getTimeInMillis());
+
+        Pricingrules rule1 = buildRule(vt, "Weekday", "06:00:00", "21:59:59",
+                firstHour, nextHour, maxDaily, effFrom, effTo);
+        Pricingrules rule2 = buildRule(vt, "Weekday", "22:00:00", "05:59:59",
+                firstHour, nextHour, maxDaily, effFrom, effTo);
+        Pricingrules rule3 = buildRule(vt, "Weekend", "00:00:00", "23:59:59",
+                firstHour, nextHour, maxDaily, effFrom, effTo);
+
+        pricingRuleDao.create(rule1);
+        pricingRuleDao.create(rule2);
+        pricingRuleDao.create(rule3);
+
+        response.setStatus(HttpServletResponse.SC_CREATED);
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    /** Builds a Pricingrules entity with the given parameters. */
+    private Pricingrules buildRule(Vehicletype vt, String dayType, String start, String end,
+            BigDecimal firstHour, BigDecimal nextHour, BigDecimal maxDaily,
+            java.sql.Date effFrom, java.sql.Date effTo) {
+        Pricingrules r = new Pricingrules();
+        r.setVehicleTypeId(vt);
+        r.setDayType(dayType);
+        r.setStartTime(Time.valueOf(start));
+        r.setEndTime(Time.valueOf(end));
+        r.setFirstHourPrice(firstHour);
+        r.setNextHourPrice(nextHour);
+        r.setMaxDailyPrice(maxDaily);
+        r.setIsActive(true);
+        r.setEffectiveFrom(effFrom);
+        r.setEffectiveTo(effTo);
+        return r;
+    }
+
+    /** Updates an existing vehicle type entity. */
+    private void updateVehicleType(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String idStr = param(request, body, "vehicleTypeId");
+        if (idStr == null || idStr.trim().isEmpty()) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
+        Integer id;
+        try {
+            id = Integer.valueOf(idStr.trim());
+        } catch (NumberFormatException e) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Invalid vehicle type ID format.\"}");
+            return;
+        }
+        Vehicletype vt = vehicleTypeDao.findVehicletype(id);
+        if (vt == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+
+        String name = param(request, body, "typeName");
+        String hourPriceStr = param(request, body, "pricePerHour");
+        String dayPriceStr = param(request, body, "pricePerDay");
+        String desc = param(request, body, "description");
+        String isActive = param(request, body, "isActive");
+
+        if (name != null && !name.trim().isEmpty()) vt.setTypeName(name.trim());
+        if (hourPriceStr != null && !hourPriceStr.trim().isEmpty()) {
+            BigDecimal hp = parseBigDecimal(hourPriceStr);
+            if (hp != null) vt.setPricePerHour(hp);
+        }
+        if (dayPriceStr != null && !dayPriceStr.trim().isEmpty()) {
+            BigDecimal dp = parseBigDecimal(dayPriceStr);
+            if (dp != null) vt.setPricePerDay(dp);
+        }
+        if (desc != null) vt.setDescription(desc);
+        if (isActive != null) vt.setIsActive("true".equalsIgnoreCase(isActive.trim()) || "1".equals(isActive.trim()));
+
+        vehicleTypeDao.edit(vt);
+
+        // Keep pricing rules engine in sync with updated vehicle type tariff prices
+        try {
+            dao.PricingrulesJpaController pricingDao = utils.JpaFactory.getPricingrulesController();
+            List<dto.Pricingrules> rules = pricingDao.findPricingrulesEntities();
+            for (dto.Pricingrules r : rules) {
+                if (r.getVehicleTypeId() != null && vt.getVehicleTypeId().equals(r.getVehicleTypeId().getVehicleTypeId())) {
+                    if (vt.getPricePerHour() != null) {
+                        r.setFirstHourPrice(vt.getPricePerHour());
+                        r.setNextHourPrice(vt.getPricePerHour());
+                    }
+                    if (vt.getPricePerDay() != null) {
+                        r.setMaxDailyPrice(vt.getPricePerDay());
+                    }
+                    pricingDao.edit(r);
+                }
+            }
+        } catch (Exception ignored) {}
+
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    private BigDecimal parseBigDecimal(String input) {
+        if (input == null) return null;
+        String clean = input.replaceAll("[^0-9.]", "").trim();
+        if (clean.isEmpty()) return null;
+        try {
+            return new BigDecimal(clean);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** Deletes a vehicle type and its pricing rules, with minimum active count check and area reassignment. */
+    private void deleteVehicleType(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
+        String idStr = param(request, body, "vehicleTypeId");
+        if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
+        Integer id = Integer.valueOf(idStr);
+
+        List<Vehicletype> allTypes = vehicleTypeDao.findVehicletypeEntities();
+        long activeCount = allTypes.stream().filter(v -> Boolean.TRUE.equals(v.getIsActive())).count();
+        Vehicletype target = allTypes.stream().filter(v -> id.equals(v.getVehicleTypeId())).findFirst().orElse(null);
+        if (target != null && Boolean.TRUE.equals(target.getIsActive()) && activeCount <= 1) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete. At least one active vehicle type must remain in the system.\"}");
+            return;
+        }
+
+        String fallbackIdStr = param(request, body, "fallbackVehicleTypeId");
+        if (fallbackIdStr != null && !fallbackIdStr.isEmpty()) {
+            Integer fallbackId = Integer.valueOf(fallbackIdStr);
+            List<Parkingarea> areas = areaDao.findParkingareaEntities();
+            for (Parkingarea a : areas) {
+                if (id.equals(a.getVehicleTypeId())) {
+                    a.setVehicleTypeId(fallbackId);
+                    areaDao.edit(a);
+                }
+            }
+        }
+
+        // 1. Delete all pricing rules associated with this vehicle type
+        List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
+        for (Pricingrules r : rules) {
+            if (r.getVehicleTypeId() != null && id.equals(r.getVehicleTypeId().getVehicleTypeId())) {
+                pricingRuleDao.destroy(r.getRuleId());
+            }
+        }
+
+        // 2. Hard-delete the vehicle type
+        vehicleTypeDao.destroy(id);
+        response.getWriter().write("{\"success\":true}");
+    }
+
+    // ---------- Utility Methods ----------
+
+    /** Extracts form parameters from either URL query string or URL-encoded request body. */
+    private String param(HttpServletRequest request, Map<String, String> body, String name) {
+        String val = request.getParameter(name);
+        if (val != null && !val.trim().isEmpty()) {
+            return val.trim();
+        }
+        if (body != null && body.containsKey(name)) {
+            String bVal = body.get(name);
+            return bVal == null ? null : bVal.trim();
+        }
+        return null;
+    }
+
+    /** Parses application/x-www-form-urlencoded body from HTTP request. */
+    private Map<String, String> readFormBody(HttpServletRequest request) throws IOException {
+        Map<String, String> values = new HashMap<String, String>();
+        String contentType = request.getContentType();
+        if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("application/x-www-form-urlencoded")) {
+            return values;
+        }
+        StringBuilder body = new StringBuilder();
+        char[] buffer = new char[1024];
+        int read;
+        while ((read = request.getReader().read(buffer)) != -1) {
+            body.append(buffer, 0, read);
+        }
+        for (String pair : body.toString().split("&")) {
+            if (pair.isEmpty()) continue;
+            String[] parts = pair.split("=", 2);
+            String key = decode(parts[0]);
+            String value = parts.length > 1 ? decode(parts[1]) : "";
+            values.put(key, value);
+        }
+        return values;
+    }
+
+    private String decode(String value) throws IOException {
+        return URLDecoder.decode(value, "UTF-8");
+    }
+
+    private String escapeJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+    }
+}

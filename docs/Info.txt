@@ -1,0 +1,80 @@
+File: Info.txt (trong thư mục docs)
+
+React: 
++ Vị trí: trong thư mục SmartParking
++ cách chạy: mở cmd trong thư mục SmartParking rồi gõ: npm run dev
++ Ngôn ngữ: TypeScript
++ Các câu hỗ trợ:
++ r + enter: khởi động lại server
++ u + enter: hiển thị url server
++ o + enter: mở trong trình duyệt
++ c + enter: clear console
++ q + enter: thoát khỏi chạy
+
+Cấu trúc của React APP:
+SmartParking/src/
+├── main.tsx                  # entry
+├── App.tsx                   # router layout
+├── index.css                 # global styles + CSS variables
+├── api/                      # API client layer
+│   ├── client.ts             # fetch wrapper (base URL, auth headers, JSON parsing)
+│   ├── bookingApi.ts
+│   ├── authApi.ts
+│   ├── dashboardApi.ts
+│   ├── feedbackApi.ts
+│   ├── paymentApi.ts
+│   └── ...
+├── components/               # shared/reusable UI components
+│   ├── layout/
+│   │   ├── Sidebar.tsx
+│   │   ├── Header.tsx
+│   │   └── PageShell.tsx     # sidebar + header wrapper
+│   ├── SlotButton.tsx
+│   ├── StatusBadge.tsx
+│   └── ...
+├── pages/                    # one component per route
+│   ├── auth/
+│   │   ├── LoginPage.tsx
+│   │   ├── RegisterPage.tsx
+│   │   ├── ForgotPasswordPage.tsx
+│   │   └── ResetPasswordPage.tsx
+│   ├── admin/
+│   │   ├── DashboardPage.tsx
+│   │   ├── BookingPage.tsx
+│   │   ├── ParkingManagementPage.tsx
+│   │   ├── StaffManagementPage.tsx
+│   │   ├── CustomerFeedbackPage.tsx
+│   │   ├── RefundExceptionsPage.tsx
+│   │   ├── ReportPage.tsx
+│   │   ├── VehicleTrackingPage.tsx
+│   │   ├── SystemConfigPage.tsx
+│   │   ├── ProfilePage.tsx
+│   │   └── AccountPasswordResetPage.tsx
+│   ├── customer/
+│   │   ├── BookPage.tsx
+│   │   ├── BookingQrPage.tsx
+│   │   ├── TrackPage.tsx
+│   │   └── FeedbackPage.tsx
+│   ├── staff/
+│   │   ├── DashboardPage.tsx
+│   │   └── QrScannerPage.tsx
+│   └── public/
+│       ├── HomePage.tsx
+│       ├── PrivacyPolicyPage.tsx
+│       └── TermsOfServicePage.tsx
+├── hooks/                    # custom React hooks
+│   ├── useAuth.ts            # auth state, login/logout, role check
+│   ├── useApi.ts             # generic data-fetching hook
+│   └── useWebSocket.ts       # real-time slot status
+├── context/                  # React Context providers
+│   └── AuthContext.tsx        # global auth state
+├── types/                    # TypeScript interfaces matching DTOs
+│   ├── booking.ts
+│   ├── customer.ts
+│   ├── parkingslot.ts
+│   └── ...
+└── utils/
+    ├── constants.ts           # mirrors ParkingConstants.java
+    └── validators.ts          # mirrors InputValidator.java patterns
+
+

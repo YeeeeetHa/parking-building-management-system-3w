@@ -1,0 +1,1453 @@
+/* ── Class Header ───────────────────────── */
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
+package dao;
+
+import dao.exceptions.NonexistentEntityException;
+import dao.exceptions.PreexistingEntityException;
+import dto.Booking;
+import java.io.Serializable;
+import javax.persistence.Query;
+import javax.persistence.EntityNotFoundException;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+import dto.Parkingslot;
+import dto.Vehicletype;
+import dto.Refundexception;
+import dto.Ticket;
+import dto.Payment;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import javax.persistence.EntityManager;
+import javax.persistence.EntityManagerFactory;
+import java.util.Date;
+import constants.SQLCommands;
+import utils.JpaFactory;
+
+/**
+ * Controller class for managing Booking entities via JPA.
+ * Responsible for overseeing complex booking state transitions, validating overlaps,
+ * running expiry jobs, and maintaining consistent slot availability mapping.
+ *
+ * @author Walter Otter
+ */
+public class BookingJpaController implements Serializable {
+
+    public BookingJpaController(EntityManagerFactory emf) {
+        this.emf = emf;
+    }
+    private EntityManagerFactory emf = null;
+
+    /**
+     * Bootstraps a fresh EntityManager to drive database instructions.
+     *
+     * @return the ready EntityManager object
+     */
+    public EntityManager getEntityManager() {
+        return emf.createEntityManager();
+    }
+
+    /* ── Core CRUD Operations ───────────────────────── */
+
+    /**
+     * Embeds a fresh Booking object into the managed context mapping.
+     * Establishes relationships spanning vehicles and parking slots gracefully.
+     *
+     * @param booking the booking entity defining creation rules
+     * @throws PreexistingEntityException if identity duplications exist
+     * @throws Exception catching unexpected configuration anomalies
+     */
+    public void create(Booking booking) throws PreexistingEntityException, Exception {
+        if (booking.getRefundexceptionList() == null) {
+            booking.setRefundexceptionList(new ArrayList<Refundexception>());
+        }
+        EntityManager em = null;
+        try {
+            em = getEntityManager();
+            em.getTransaction().begin();
+            // Bind existing database records tracking allocation dependencies
+            Parkingslot slotId = booking.getSlotId();
+            if (slotId != null) {
+                slotId = em.getReference(slotId.getClass(), slotId.getSlotId());
+                booking.setSlotId(slotId);
+            }
+            Vehicletype vehicleTypeId = booking.getVehicleTypeId();
+            if (vehicleTypeId != null) {
+                vehicleTypeId = em.getReference(vehicleTypeId.getClass(), vehicleTypeId.getVehicleTypeId());
+                booking.setVehicleTypeId(vehicleTypeId);
+            }
+            List<Refundexception> attachedRefundexceptionList = new ArrayList<Refundexception>();
+            for (Refundexception refundexceptionListRefundexceptionToAttach : booking.getRefundexceptionList()) {
+                refundexceptionListRefundexceptionToAttach = em.getReference(refundexceptionListRefundexceptionToAttach.getClass(), refundexceptionListRefundexceptionToAttach.getRefundExceptionId());
+                attachedRefundexceptionList.add(refundexceptionListRefundexceptionToAttach);
+            }
+            booking.setRefundexceptionList(attachedRefundexceptionList);
+            em.persist(booking);
+            // Append back-references solidifying dual-sided mapping paths
+            if (slotId != null) {
+                slotId.getBookingList().add(booking);
+                slotId = em.merge(slotId);
+            }
+            if (vehicleTypeId != null) {
+                vehicleTypeId.getBookingList().add(booking);
+                vehicleTypeId = em.merge(vehicleTypeId);
+            }
+            for (Refundexception refundexceptionListRefundexception : booking.getRefundexceptionList()) {
+                Booking oldBookingIdOfRefundexceptionListRefundexception = refundexceptionListRefundexception.getBookingId();
+                refundexceptionListRefundexception.setBookingId(booking);
+                refundexceptionListRefundexception = em.merge(refundexceptionListRefundexception);
+                if (oldBookingIdOfRefundexceptionListRefundexception != null) {
+                    oldBookingIdOfRefundexceptionListRefundexception.getRefundexceptionList().remove(refundexceptionListRefundexception);
+                    oldBookingIdOfRefundexceptionListRefundexception = em.merge(oldBookingIdOfRefundexceptionListRefundexception);
+                }
+            }
+            em.getTransaction().commit();
+        } catch (Exception ex) {
+            if (findBooking(booking.getBookingId()) != null) {
+                throw new PreexistingEntityException("Booking " + booking + " already exists.", ex);
+            }
+            throw ex;
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    /**
+     * Resolves updates on existing Booking entities reconciling relation links securely.
+     *
+     * @param booking payload containing revised fields mapping updates
+     * @throws NonexistentEntityException if targeted identifier drops from table
+     * @throws Exception mapping unexpected framework flaws 
+     */
+    public void edit(Booking booking) throws NonexistentEntityException, Exception {
+        EntityManager em = null;
+        try {
+            em = getEntityManager();
+            em.getTransaction().begin();
+            // Obtain history avoiding corrupting unchanged background variables
+            Booking persistentBooking = em.find(Booking.class, booking.getBookingId());
+            Parkingslot slotIdOld = persistentBooking.getSlotId();
+            Parkingslot slotIdNew = booking.getSlotId();
+            Vehicletype vehicleTypeIdOld = persistentBooking.getVehicleTypeId();
+            Vehicletype vehicleTypeIdNew = booking.getVehicleTypeId();
+            List<Refundexception> refundexceptionListOld = persistentBooking.getRefundexceptionList();
+            List<Refundexception> refundexceptionListNew = booking.getRefundexceptionList();
+            if (slotIdNew != null) {
+                slotIdNew = em.getReference(slotIdNew.getClass(), slotIdNew.getSlotId());
+                booking.setSlotId(slotIdNew);
+            }
+            if (vehicleTypeIdNew != null) {
+                vehicleTypeIdNew = em.getReference(vehicleTypeIdNew.getClass(), vehicleTypeIdNew.getVehicleTypeId());
+                booking.setVehicleTypeId(vehicleTypeIdNew);
+            }
+            List<Refundexception> attachedRefundexceptionListNew = new ArrayList<Refundexception>();
+            for (Refundexception refundexceptionListNewRefundexceptionToAttach : refundexceptionListNew) {
+                refundexceptionListNewRefundexceptionToAttach = em.getReference(refundexceptionListNewRefundexceptionToAttach.getClass(), refundexceptionListNewRefundexceptionToAttach.getRefundExceptionId());
+                attachedRefundexceptionListNew.add(refundexceptionListNewRefundexceptionToAttach);
+            }
+            refundexceptionListNew = attachedRefundexceptionListNew;
+            booking.setRefundexceptionList(refundexceptionListNew);
+            booking = em.merge(booking);
+            // Drop older obsolete dependencies establishing fresh references
+            if (slotIdOld != null && !slotIdOld.equals(slotIdNew)) {
+                slotIdOld.getBookingList().remove(booking);
+                slotIdOld = em.merge(slotIdOld);
+            }
+            if (slotIdNew != null && !slotIdNew.equals(slotIdOld)) {
+                slotIdNew.getBookingList().add(booking);
+                slotIdNew = em.merge(slotIdNew);
+            }
+            if (vehicleTypeIdOld != null && !vehicleTypeIdOld.equals(vehicleTypeIdNew)) {
+                vehicleTypeIdOld.getBookingList().remove(booking);
+                vehicleTypeIdOld = em.merge(vehicleTypeIdOld);
+            }
+            if (vehicleTypeIdNew != null && !vehicleTypeIdNew.equals(vehicleTypeIdOld)) {
+                vehicleTypeIdNew.getBookingList().add(booking);
+                vehicleTypeIdNew = em.merge(vehicleTypeIdNew);
+            }
+            for (Refundexception refundexceptionListOldRefundexception : refundexceptionListOld) {
+                if (!refundexceptionListNew.contains(refundexceptionListOldRefundexception)) {
+                    refundexceptionListOldRefundexception.setBookingId(null);
+                    refundexceptionListOldRefundexception = em.merge(refundexceptionListOldRefundexception);
+                }
+            }
+            for (Refundexception refundexceptionListNewRefundexception : refundexceptionListNew) {
+                if (!refundexceptionListOld.contains(refundexceptionListNewRefundexception)) {
+                    Booking oldBookingIdOfRefundexceptionListNewRefundexception = refundexceptionListNewRefundexception.getBookingId();
+                    refundexceptionListNewRefundexception.setBookingId(booking);
+                    refundexceptionListNewRefundexception = em.merge(refundexceptionListNewRefundexception);
+                    if (oldBookingIdOfRefundexceptionListNewRefundexception != null && !oldBookingIdOfRefundexceptionListNewRefundexception.equals(booking)) {
+                        oldBookingIdOfRefundexceptionListNewRefundexception.getRefundexceptionList().remove(refundexceptionListNewRefundexception);
+                        oldBookingIdOfRefundexceptionListNewRefundexception = em.merge(oldBookingIdOfRefundexceptionListNewRefundexception);
+                    }
+                }
+            }
+            em.getTransaction().commit();
+        } catch (Exception ex) {
+            String msg = ex.getLocalizedMessage();
+            if (msg == null || msg.length() == 0) {
+                Integer id = booking.getBookingId();
+                if (findBooking(id) == null) {
+                    throw new NonexistentEntityException("The booking with id " + id + " no longer exists.");
+                }
+            }
+            throw ex;
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    /**
+     * Obliterates matching Booking tracking items stripping connecting boundaries.
+     *
+     * @param id primary matching integer
+     * @throws NonexistentEntityException if matching yields zero items
+     */
+    public void destroy(Integer id) throws NonexistentEntityException {
+        EntityManager em = null;
+        try {
+            em = getEntityManager();
+            em.getTransaction().begin();
+            Booking booking;
+            try {
+                booking = em.getReference(Booking.class, id);
+                booking.getBookingId();
+            } catch (EntityNotFoundException enfe) {
+                throw new NonexistentEntityException("The booking with id " + id + " no longer exists.", enfe);
+            }
+            Parkingslot slotId = booking.getSlotId();
+            if (slotId != null) {
+                slotId.getBookingList().remove(booking);
+                slotId = em.merge(slotId);
+            }
+            Vehicletype vehicleTypeId = booking.getVehicleTypeId();
+            if (vehicleTypeId != null) {
+                vehicleTypeId.getBookingList().remove(booking);
+                vehicleTypeId = em.merge(vehicleTypeId);
+            }
+            List<Refundexception> refundexceptionList = booking.getRefundexceptionList();
+            for (Refundexception refundexceptionListRefundexception : refundexceptionList) {
+                refundexceptionListRefundexception.setBookingId(null);
+                refundexceptionListRefundexception = em.merge(refundexceptionListRefundexception);
+            }
+            em.remove(booking);
+            em.getTransaction().commit();
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    /* ── Retrieval Operations ───────────────────────── */
+
+    /**
+     * Grabs an unfiltered list containing full table entries.
+     *
+     * @return continuous set covering all bookings
+     */
+    public List<Booking> findBookingEntities() {
+        return findBookingEntities(true, -1, -1);
+    }
+
+    /**
+     * Limits return volume spanning starting locations and sizing constraints.
+     *
+     * @param maxResults integer limit clamping selection size
+     * @param firstResult initial jump offset index
+     * @return slice incorporating requested objects
+     */
+    public List<Booking> findBookingEntities(int maxResults, int firstResult) {
+        return findBookingEntities(false, maxResults, firstResult);
+    }
+
+    /**
+     * Internal bridging framework enforcing constraints across criteria elements.
+     *
+     * @param all boolean ignoring restrictions safely
+     * @param maxResults clamped upper threshold integer
+     * @param firstResult cursor mapping coordinate 
+     * @return mapping outcome matching definitions
+     */
+    private List<Booking> findBookingEntities(boolean all, int maxResults, int firstResult) {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
+            cq.select(cq.from(Booking.class));
+            Query q = em.createQuery(cq);
+            if (!all) {
+                q.setMaxResults(maxResults);
+                q.setFirstResult(firstResult);
+            }
+            return q.getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Maps standalone booking identities fetching complete entity wrappers.
+     *
+     * @param id booking tracking integer
+     * @return populated object handling mapping requests
+     */
+    public Booking findBooking(Integer id) {
+        EntityManager em = getEntityManager();
+        try {
+            return em.find(Booking.class, id);
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Returns a solitary integer validating overall stored volumes.
+     *
+     * @return sum accounting stored tracking elements
+     */
+    public int getBookingCount() {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
+            Root<Booking> rt = cq.from(Booking.class);
+            cq.select(em.getCriteriaBuilder().count(rt));
+            Query q = em.createQuery(cq);
+            return ((Long) q.getSingleResult()).intValue();
+        } finally {
+            em.close();
+        }
+    }
+
+    /* ── State Machine & Operations ───────────────────────── */
+
+    /**
+     * Expires abandoned VNPay bookings that never produced a ticket.
+     * Flushes unfulfilled booking rows freeing associated stalled capacity.
+     *
+     * @param timeoutMinutes minutes before an unpaid VNPay booking expires
+     * @return updated booking count tracking changed rows
+     */
+    public int expireAbandonedPayments(int timeoutMinutes) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            // Sweep obsolete bookings terminating abandoned financial flows safely
+            int expired = em.createNativeQuery(
+                    "UPDATE dbo.Booking SET status = 'expired', cancellation_reason = 'VNPay payment abandoned' "
+                    + "WHERE LOWER(LTRIM(RTRIM(status))) = 'active' AND vnpay_txn_ref IS NOT NULL "
+                    + "AND created_at < DATEADD(minute, -?, GETDATE()) "
+                    + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket t WHERE t.booking_id = dbo.Booking.booking_id)")
+                    .setParameter(1, Math.max(1, timeoutMinutes))
+                    .executeUpdate();
+            
+            // Reconcile underlying slot status dropping obsolete reservations
+            em.createNativeQuery(
+                    "UPDATE dbo.Parking_slot SET status = 'Empty' WHERE LOWER(LTRIM(RTRIM(status))) = 'reserved' "
+                    + "AND NOT EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.slot_id = dbo.Parking_slot.slot_id "
+                    + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review'))")
+                    .executeUpdate();
+            em.getTransaction().commit();
+            return expired;
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Creates an advance booking after checking slot and vehicle conflicts.
+     * Allows one customer to reserve multiple slots in the same time range while
+     * rejecting duplicate vehicle or slot reservations safely.
+     *
+     * @param booking booking entity with customer/window data
+     * @param holdId optional hold id protecting early assignments
+     * @param holdToken optional hold token authenticating user intent
+     * @return new booking id, or a negative business-rule code (-1 slot,
+     *         -2 vehicle, -3 active limit, -4 customer overlap, -5 no-show,
+     *         -6 blacklist)
+     */
+    public int createAdvanceBooking(Booking booking, Integer holdId, String holdToken) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+
+            String sourceType = normalizeSourceType(booking.getSourceType());
+            booking.setSourceType(sourceType);
+            boolean isStaffCreated = "STAFF".equals(sourceType) || "WALK_IN".equals(sourceType);
+
+            // Blacklist is an unconditional gate for both public and staff-created bookings.
+            Number blacklistMatches = (Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) WHERE "
+                    + "(email_normalized IS NOT NULL AND email_normalized = "
+                    + "LOWER(NULLIF(LTRIM(RTRIM(CAST(? AS varchar(255)))), ''))) OR "
+                    + "(license_plate_normalized IS NOT NULL AND license_plate_normalized = "
+                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(CAST(? AS varchar(20)))), '-', ''), ' ', ''), '.', '')))")
+                    .setParameter(1, booking.getCustomerEmail())
+                    .setParameter(2, booking.getLicensePlate())
+                    .getSingleResult();
+            if (blacklistMatches != null && blacklistMatches.longValue() > 0L) {
+                em.getTransaction().rollback();
+                return -6; // BLACKLISTED_CUSTOMER
+            }
+
+            // 1. Check No-Show Block (unless staff-created)
+            if (!isStaffCreated) {
+                int noShowLimit = 3;
+                int windowDays = 30;
+                try {
+                    SystemConfigJpaController configDao = JpaFactory.getSystemConfigController();
+                    String limitStr = configDao.getValue("NO_SHOW_LIMIT");
+                    if (limitStr != null) noShowLimit = Math.max(0, Integer.parseInt(limitStr.trim()));
+                    String windowStr = configDao.getValue("NO_SHOW_WINDOW_DAYS");
+                    if (windowStr != null) windowDays = Math.max(1, Integer.parseInt(windowStr.trim()));
+                } catch (Exception e) {
+                    // fallback to defaults
+                }
+
+                Date sinceDate = new Date(System.currentTimeMillis() - windowDays * 24L * 60L * 60L * 1000L);
+                
+                // Count no-shows by email or phone
+                String noShowSql = "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE "
+                        + "(LOWER(customer_email) = LOWER(?) OR customer_phone = ?) "
+                        + "AND LOWER(status) = 'expired' AND cancellation_reason LIKE 'No-show:%' "
+                        + "AND target_time >= ?";
+                Number noShowCount = (Number) em.createNativeQuery(noShowSql)
+                        .setParameter(1, booking.getCustomerEmail())
+                        .setParameter(2, booking.getCustomerPhone())
+                        .setParameter(3, sinceDate)
+                        .getSingleResult();
+                if (noShowCount != null && noShowCount.intValue() >= noShowLimit) {
+                    em.getTransaction().rollback();
+                    return -5; // RESTRICTED_BY_NO_SHOW
+                }
+            }
+
+            // 2. Check Active Booking Count Limit (unless staff-created)
+            if (!isStaffCreated) {
+                int maxActive = 5;
+                try {
+                    SystemConfigJpaController configDao = JpaFactory.getSystemConfigController();
+                    String maxStr = configDao.getValue("MAX_ACTIVE_BOOKINGS_PER_USER");
+                    if (maxStr != null) maxActive = Math.max(1, Integer.parseInt(maxStr.trim()));
+                } catch (Exception e) {
+                    // fallback to default
+                }
+
+                String countSql = "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE "
+                        + "(LOWER(customer_email) = LOWER(?) OR customer_phone = ?) "
+                        + "AND LOWER(status) IN ('active','occupied','pending-approval','needs-review')";
+                Number activeCount = (Number) em.createNativeQuery(countSql)
+                        .setParameter(1, booking.getCustomerEmail())
+                        .setParameter(2, booking.getCustomerPhone())
+                        .getSingleResult();
+                if (activeCount != null && activeCount.intValue() >= maxActive) {
+                    em.getTransaction().rollback();
+                    return -3; // ACTIVE_LIMIT_EXCEEDED
+                }
+            }
+
+            // 3. Check Vehicle Overlap (license plate conflict)
+            Number vehicleConflicts = ((Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE "
+                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(license_plate)),'-',''),' ',''),'.','')) = "
+                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(?)),'-',''),' ',''),'.','')) "
+                    + "AND LOWER(LTRIM(RTRIM(status))) IN ('active','occupied','pending-approval','needs-review') "
+                    + "AND target_time < ? AND COALESCE(departure_time, DATEADD(hour, 2, target_time)) > ?")
+                    .setParameter(1, booking.getLicensePlate())
+                    .setParameter(2, booking.getDepartureTime())
+                    .setParameter(3, booking.getTargetTime())
+                    .getSingleResult()).longValue();
+            if (vehicleConflicts.longValue() > 0L) {
+                em.getTransaction().rollback();
+                return -2; // VEHICLE_TIME_CONFLICT
+            }
+
+            // 4. Release existing hold configurations shifting possession securely
+            if (holdId != null && holdId.intValue() > 0 && holdToken != null && !holdToken.trim().isEmpty()) {
+                int consumed = em.createNativeQuery(
+                        "UPDATE dbo.Slot_hold SET status = 'consumed', release_reason = 'booking created' "
+                        + "WHERE slot_hold_id = ? AND hold_token = ? AND slot_id = ? "
+                        + "AND LOWER(LTRIM(RTRIM(status))) = 'active' AND hold_until > GETDATE()")
+                        .setParameter(1, holdId)
+                        .setParameter(2, holdToken.trim())
+                        .setParameter(3, booking.getSlotId().getSlotId())
+                        .executeUpdate();
+                if (consumed == 0) {
+                    em.getTransaction().rollback();
+                    return -1;
+                }
+            }
+
+            // 5. Double check slot utilization blocking double bookings definitively
+            Long slotConflicts = ((Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE slot_id = ? "
+                    + "AND LOWER(LTRIM(RTRIM(status))) IN ('active','occupied','pending-approval','needs-review') "
+                    + "AND target_time < ? AND COALESCE(departure_time, DATEADD(hour, 2, target_time)) > ?")
+                    .setParameter(1, booking.getSlotId().getSlotId())
+                    .setParameter(2, booking.getDepartureTime())
+                    .setParameter(3, booking.getTargetTime())
+                    .getSingleResult()).longValue();
+            if (slotConflicts.longValue() > 0L) {
+                em.getTransaction().rollback();
+                return -1;
+            }
+
+            // 6. Insert the booking with its source and optional linked customer.
+            Object idValue = em.createNativeQuery(
+                    "INSERT INTO dbo.Booking (customer_name, customer_phone, customer_email, license_plate, "
+                    + "vehicle_type_id, slot_id, target_time, departure_time, payment_method, vnpay_txn_ref, "
+                    + "source_type, created_by_staff_id, idempotency_key, customer_id, status, created_at) "
+                    + "OUTPUT INSERTED.booking_id VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', GETDATE())")
+                    .setParameter(1, booking.getCustomerName())
+                    .setParameter(2, booking.getCustomerPhone())
+                    .setParameter(3, booking.getCustomerEmail())
+                    .setParameter(4, booking.getLicensePlate())
+                    .setParameter(5, booking.getVehicleTypeId().getVehicleTypeId())
+                    .setParameter(6, booking.getSlotId().getSlotId())
+                    .setParameter(7, booking.getTargetTime())
+                    .setParameter(8, booking.getDepartureTime())
+                    .setParameter(9, booking.getPaymentMethod())
+                    .setParameter(10, booking.getVnpayTxnRef())
+                    .setParameter(11, sourceType)
+                    .setParameter(12, booking.getCreatedByStaffId())
+                    .setParameter(13, booking.getIdempotencyKey())
+                    .setParameter(14, booking.getCustomer() != null ? booking.getCustomer().getCustomerId() : null)
+                    .getSingleResult();
+            Integer bookingId = idValue instanceof Number ? ((Number) idValue).intValue() : Integer.valueOf(idValue.toString());
+
+            // 7. Toggle slot reservation flag ensuring visibility matching arrival proximity
+            if (booking.getTargetTime().getTime() <= new Date().getTime() + 30L * 60L * 1000L) {
+                em.createNativeQuery("UPDATE dbo.Parking_slot SET status = 'Reserved' WHERE slot_id = ?")
+                        .setParameter(1, booking.getSlotId().getSlotId())
+                        .executeUpdate();
+            }
+            em.getTransaction().commit();
+            return bookingId.intValue();
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Keeps booking provenance compatible with CK_Booking_SourceType.
+     * Customer classifications such as GUEST, ACCOUNT_LINKED, and MONTHLY_PASS
+     * belong in their related records and must not be stored as source types.
+     */
+    static String normalizeSourceType(String sourceType) {
+        if (sourceType == null) return "CUSTOMER";
+        String normalized = sourceType.trim().toUpperCase(java.util.Locale.ROOT);
+        if ("STAFF".equals(normalized) || "WALK_IN".equals(normalized)) return normalized;
+        return "CUSTOMER";
+    }
+
+    /** Checks whether a license plate has a live booking overlapping the requested window. */
+    public boolean hasVehicleConflict(String licensePlate, Date targetTime, Date departureTime) {
+        EntityManager em = getEntityManager();
+        try {
+            Number count = (Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Booking WHERE "
+                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(license_plate)),'-',''),' ',''),'.','')) = "
+                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(?)),'-',''),' ',''),'.','')) "
+                    + "AND LOWER(LTRIM(RTRIM(status))) IN ('active','occupied','pending-approval','needs-review') "
+                    + "AND target_time < ? AND COALESCE(departure_time, DATEADD(hour, 2, target_time)) > ?")
+                    .setParameter(1, licensePlate)
+                    .setParameter(2, departureTime)
+                    .setParameter(3, targetTime)
+                    .getSingleResult();
+            return count != null && count.longValue() > 0L;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Updates a booking VNPay transaction reference modifying payment tracking safely.
+     *
+     * @param bookingId booking identifier
+     * @param txnRef transaction reference
+     */
+    public void updateTxnRef(int bookingId, String txnRef) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking != null) {
+                booking.setVnpayTxnRef(txnRef);
+            }
+            em.getTransaction().commit();
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Finds a booking mapping requested payment transactions.
+     * Evaluates {@link SQLCommands#PAYMENT_BOOKING_BY_TXN_REF}.
+     *
+     * @param txnRef transaction reference searching target
+     * @return booking or null missing element
+     */
+    public Booking findByTxnRef(String txnRef) {
+        EntityManager em = getEntityManager();
+        try {
+            List<Booking> rows = em.createQuery(SQLCommands.PAYMENT_BOOKING_BY_TXN_REF, Booking.class)
+                    .setParameter("txnRef", txnRef)
+                    .setMaxResults(1)
+                    .getResultList();
+            return rows.isEmpty() ? null : rows.get(0);
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Cancels a booking breaking constraints releasing slot dependencies automatically.
+     *
+     * @param bookingId booking id
+     * @param reason cancellation reason
+     * @return true when successfully terminated
+     */
+    public boolean cancelBooking(int bookingId, String reason) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking == null) {
+                em.getTransaction().rollback();
+                return false;
+            }
+            booking.setStatus("canceled");
+            booking.setCancellationReason(reason);
+            if (booking.getSlotId() != null) {
+                booking.getSlotId().setStatus("Empty");
+            }
+            em.getTransaction().commit();
+            return true;
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Releases an unfinished VNPay attempt switching customer intention safely.
+     *
+     * @param booking booking being created replacing earlier flow
+     * @return true triggering swap actions securely
+     */
+    public boolean releaseUnpaidVnpayRetryForCash(Booking booking) {
+        return false;
+    }
+
+    /**
+     * Retrieves all bookings with the associations required initializing ledger logic.
+     * Evaluates {@link SQLCommands#BOOKING_LEDGER}.
+     *
+     * @return bookings ordered descending chronologically
+     */
+    public List<Booking> findBookingsForLedger() {
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(SQLCommands.BOOKING_LEDGER, Booking.class).getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Finds bookings matching string searches identifying customers effortlessly.
+     * Evaluates {@link SQLCommands#BOOKING_TRACKING}.
+     *
+     * @param query an email address, phone number, or license plate
+     * @return matching elements sorted logically
+     */
+    public List<Booking> findBookingsForTracking(String query) {
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(SQLCommands.BOOKING_TRACKING, Booking.class)
+                    .setParameter("query", query)
+                    .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Returns bookings owned by an authenticated customer account. Legacy
+     * bookings created before customer_id was persisted are included only when
+     * they are still unlinked and their email or phone matches the account.
+     */
+    public List<Booking> findBookingsForCustomerAccount(Integer customerId, String email, String phone) {
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(
+                    "SELECT DISTINCT b FROM Booking b "
+                    + "JOIN FETCH b.slotId s JOIN FETCH s.areaId JOIN FETCH b.vehicleTypeId "
+                    + "WHERE b.customer.customerId = :customerId "
+                    + "OR (b.customer IS NULL AND (LOWER(b.customerEmail) = LOWER(:email) "
+                    + "OR b.customerPhone = :phone)) ORDER BY b.targetTime DESC",
+                    Booking.class)
+                    .setParameter("customerId", customerId)
+                    .setParameter("email", email == null ? "" : email.trim())
+                    .setParameter("phone", phone == null ? "" : phone.trim())
+                    .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Retrieves a booking linking critical display dependencies optimizing UI presentation.
+     * Evaluates {@link SQLCommands#BOOKING_DETAILS}.
+     *
+     * @param bookingId the specific identity searching
+     * @return the resolved element rendering template views safely
+     */
+    public Booking findBookingDetails(Integer bookingId) {
+        EntityManager em = getEntityManager();
+        try {
+            List<Booking> results = em.createQuery(SQLCommands.BOOKING_DETAILS, Booking.class)
+                    .setParameter("bookingId", bookingId)
+                    .getResultList();
+            return results.isEmpty() ? null : results.get(0);
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Marks an active booking as occupied toggling internal mapping rules concurrently.
+     * Validates slot transition availability blocking impossible configurations securely.
+     *
+     * @param bookingId the target tracking integer
+     * @return operational abstraction evaluating success factors
+     */
+    public BookingOperationResult checkIn(Integer bookingId) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking == null || !"active".equalsIgnoreCase(booking.getStatus())) {
+                return rollback(em, "BOOKING_NOT_ACTIVE", "Booking is not active.");
+            }
+            Parkingslot slot = booking.getSlotId();
+            if (slot == null || !("reserved".equalsIgnoreCase(slot.getStatus())
+                    || "empty".equalsIgnoreCase(slot.getStatus()))) {
+                return rollback(em, "SLOT_UNAVAILABLE", "The assigned slot is unavailable.");
+            }
+            booking.setStatus("occupied");
+            slot.setStatus("Occupied");
+            em.getTransaction().commit();
+            return BookingOperationResult.success("Checked in successfully.", booking, null);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Completes an occupied booking mapping closure safely emptying slots.
+     * REQUIRES payment to be in Verified status before checkout can proceed.
+     *
+     * @param bookingId the target mapping id
+     * @return completion evaluation handling response wrappers
+     */
+    public BookingOperationResult checkOut(Integer bookingId) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking == null || !"occupied".equalsIgnoreCase(booking.getStatus())) {
+                return rollback(em, "BOOKING_NOT_OCCUPIED", "Booking is not currently checked in.");
+            }
+
+            // ── Payment verification gate ──────────────────────
+            // No checkout path may bypass required payment verification.
+            String paymentCheck = validatePaymentForCheckout(em, bookingId);
+            if (paymentCheck != null) {
+                return rollback(em, "PAYMENT_REQUIRED", paymentCheck);
+            }
+
+            booking.setStatus("completed");
+            if (booking.getSlotId() != null) {
+                booking.getSlotId().setStatus("Empty");
+            }
+            em.getTransaction().commit();
+            return BookingOperationResult.success("Checked out successfully.", booking, null);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Validates that the payment associated with a booking's ticket
+     * is in a state that allows checkout. Returns null on success
+     * or an error message on failure.
+     */
+    private String validatePaymentForCheckout(EntityManager em, Integer bookingId) {
+        try {
+            // Find the ticket for this booking
+            List<dto.Ticket> tickets = em.createQuery(
+                    "SELECT t FROM Ticket t WHERE t.bookingId = :bookingId ORDER BY t.ticketId DESC",
+                    dto.Ticket.class)
+                    .setParameter("bookingId", bookingId)
+                    .setMaxResults(1)
+                    .getResultList();
+            if (tickets.isEmpty()) {
+                return "No ticket found for this booking.";
+            }
+            dto.Ticket ticket = tickets.get(0);
+
+            // If an active monthly pass is associated and has not expired while the vehicle was inside, waive fee and authorize checkout
+            if (ticket.getMonthlyPass() != null && "ACTIVE".equalsIgnoreCase(ticket.getMonthlyPass().getStatus())
+                    && ticket.getMonthlyPass().getEndDate() != null && ticket.getMonthlyPass().getEndDate().after(new java.util.Date())) {
+                return null;
+            }
+
+            // Find the payment for this ticket (required if no monthly pass, or if monthly pass expired mid-parking)
+            List<dto.Payment> payments = em.createQuery(
+                    "SELECT p FROM Payment p WHERE p.ticketId.ticketId = :ticketId ORDER BY p.paymentId DESC",
+                    dto.Payment.class)
+                    .setParameter("ticketId", ticket.getTicketId())
+                    .setMaxResults(1)
+                    .getResultList();
+            if (payments.isEmpty()) {
+                return "No payment record exists for this ticket. Payment must be Verified before checkout.";
+            }
+
+            dto.Payment payment = payments.get(0);
+            utils.PaymentStatus status = utils.PaymentStatus.fromDb(payment.getStatus());
+            if (!status.allowsCheckout()) {
+                return "Payment must be Verified before checkout. Current status: "
+                        + status.getDbValue() + ".";
+            }
+            return null; // OK
+        } catch (RuntimeException e) {
+            return "Unable to verify payment status: " + e.getMessage();
+        }
+    }
+
+    /**
+     * Moves an occupied booking mapping internal logic switching slots securely.
+     * Guards availability preventing impossible physical placements actively.
+     *
+     * @param bookingId tracked element transitioning states
+     * @param newSlotId destination shifting layout placement
+     * @param reason staff message detailing move justification
+     * @return structured evaluation summarizing swap events
+     */
+    public BookingOperationResult relocate(Integer bookingId, Integer newSlotId, String reason) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            Parkingslot destination = em.find(Parkingslot.class, newSlotId);
+            if (booking == null || !"occupied".equalsIgnoreCase(booking.getStatus())) {
+                return rollback(em, "BOOKING_NOT_OCCUPIED", "Booking is not currently checked in.");
+            }
+            if (destination == null || !"empty".equalsIgnoreCase(destination.getStatus())) {
+                return rollback(em, "SLOT_UNAVAILABLE", "The destination slot is unavailable.");
+            }
+            Parkingslot oldSlot = booking.getSlotId();
+            String oldSlotCode = oldSlot == null ? "" : oldSlot.getSlotCode();
+            if (oldSlot != null) {
+                oldSlot.setStatus("Empty");
+            }
+            destination.setStatus("Occupied");
+            booking.setSlotId(destination);
+            booking.setEditReason(reason);
+            em.getTransaction().commit();
+            return BookingOperationResult.success("Vehicle relocated successfully.", booking, oldSlotCode);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Approves a pending booking activating target configurations seamlessly.
+     *
+     * @param bookingId the identifier evaluating rule limits
+     * @return state transition result reporting execution outcomes
+     */
+    public BookingOperationResult approve(Integer bookingId) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking == null || !"pending-approval".equalsIgnoreCase(booking.getStatus())) {
+                return rollback(em, "BOOKING_NOT_PENDING", "Booking is not awaiting approval.");
+            }
+            Parkingslot slot = booking.getSlotId();
+            if (slot == null || !"empty".equalsIgnoreCase(slot.getStatus())) {
+                return rollback(em, "SLOT_UNAVAILABLE", "The assigned slot is unavailable.");
+            }
+            booking.setStatus("active");
+            slot.setStatus("Reserved");
+            em.getTransaction().commit();
+            return BookingOperationResult.success("Booking approved and reserved.", booking, null);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Updates a booking license plate rejecting identical mapping strings securely.
+     *
+     * @param bookingId evaluation tracker targeting replacement strings
+     * @param licensePlate textual replacement string mapping vehicle identifiers
+     * @param reason explanatory audit tracking motivation
+     * @return modification wrapper resolving UI responses
+     */
+    public BookingOperationResult changeLicensePlate(Integer bookingId, String licensePlate, String reason) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking == null || !"active".equalsIgnoreCase(booking.getStatus())) {
+                return rollback(em, "BOOKING_NOT_ACTIVE", "Booking is not active and cannot change vehicle.");
+            }
+            if (licensePlate.equalsIgnoreCase(booking.getLicensePlate())) {
+                return rollback(em, "UNCHANGED", "New license plate must differ from the registered plate.");
+            }
+            booking.setLicensePlate(licensePlate);
+            booking.setEditReason(reason);
+            em.getTransaction().commit();
+            return BookingOperationResult.success("License plate updated.", booking, null);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Changes an active booking vehicle type extracting dependencies dynamically.
+     * Evaluates {@link SQLCommands#VEHICLE_TYPE_BY_NAME}.
+     *
+     * @param bookingId mapping tracking string evaluating logic conditions
+     * @param vehicleTypeName classification mapping search parameter
+     * @param reason administrative tracking justification string
+     * @return logic wrapper confirming internal state shifts
+     */
+    public BookingOperationResult changeVehicleType(Integer bookingId, String vehicleTypeName, String reason) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            List<Vehicletype> types = em.createQuery(SQLCommands.VEHICLE_TYPE_BY_NAME, Vehicletype.class)
+                    .setParameter("typeName", vehicleTypeName)
+                    .getResultList();
+            if (booking == null || !"active".equalsIgnoreCase(booking.getStatus())) {
+                return rollback(em, "BOOKING_NOT_ACTIVE", "Booking is not active and cannot change vehicle type.");
+            }
+            if (types.isEmpty()) {
+                return rollback(em, "VEHICLE_TYPE_NOT_FOUND", "The requested vehicle type does not exist.");
+            }
+            Vehicletype oldType = booking.getVehicleTypeId();
+            booking.setVehicleTypeId(types.get(0));
+            booking.setEditReason(reason);
+            em.getTransaction().commit();
+            return BookingOperationResult.success("Vehicle type updated.", booking, oldType);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Cancels a cancellable booking breaking references securely restoring capacity.
+     *
+     * @param bookingId tracked element transitioning states safely
+     * @param reason operator evaluation message preserving action intents
+     * @return logic handling structure tracking results
+     */
+    public BookingOperationResult cancel(Integer bookingId, String reason) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking == null || !isCancellable(booking.getStatus())) {
+                return rollback(em, "BOOKING_NOT_CANCELLABLE", "Booking is not cancellable.");
+            }
+            booking.setStatus("cancelled");
+            booking.setCancellationReason(reason);
+            if (booking.getSlotId() != null && "reserved".equalsIgnoreCase(booking.getSlotId().getStatus())) {
+                booking.getSlotId().setStatus("Empty");
+            }
+            em.getTransaction().commit();
+            return BookingOperationResult.success("Booking cancelled successfully.", booking, null);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Customer self-cancellations incorporating financial logic evaluating refund percentages.
+     * Updates the booking, releases the slot, and registers a refund exception.
+     * Adjusts mapping payment final amounts generating proper revenue reporting.
+     *
+     * @param bookingId mapping tracking target id
+     * @param refundPercentage mathematical calculation constraint setting limits
+     * @return logical structuring indicating cancellation validity
+     */
+    public BookingOperationResult customerCancel(Integer bookingId, double refundPercentage) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking == null || !isCancellable(booking.getStatus())) {
+                return rollback(em, "BOOKING_NOT_CANCELLABLE", "Booking is not cancellable.");
+            }
+            booking.setStatus("cancelled");
+            booking.setCancellationReason("Customer self-cancellation");
+            // Sweep dependent items guaranteeing clean workflow shutdown
+            em.createQuery(SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
+                    .setParameter("bookingId", bookingId)
+                    .executeUpdate();
+            releaseExpiredBookingSlot(em, booking);
+
+            BigDecimal originalAmount = BigDecimal.ZERO;
+            BigDecimal refundAmount = BigDecimal.ZERO;
+            BigDecimal retainedAmount = BigDecimal.ZERO;
+            String refundStatus = "not_applicable";
+            int effectiveRefundPercentage = 0;
+
+            // Probe target payment associations ensuring valid refund derivations
+            Ticket ticket = null;
+            try {
+                ticket = em.createQuery("SELECT t FROM Ticket t WHERE t.bookingId = :bookingId ORDER BY t.ticketId DESC", Ticket.class)
+                        .setParameter("bookingId", bookingId)
+                        .setMaxResults(1)
+                        .getSingleResult();
+            } catch (Exception ignored) {
+                // Ignore missing relationships safely
+            }
+
+            if (ticket != null && ticket.getPayment() != null) {
+                Payment payment = ticket.getPayment();
+                originalAmount = payment.getFinalAmount() == null ? BigDecimal.ZERO : payment.getFinalAmount();
+                
+                // Assess potential reimbursement conditions mapping criteria strictly
+                if ("VNPay".equalsIgnoreCase(booking.getPaymentMethod())
+                        && utils.ParkingExceptionPolicy.isCheckoutPaymentSettled(payment.getStatus())
+                        && originalAmount.compareTo(BigDecimal.ZERO) > 0) {
+                    BigDecimal pct = BigDecimal.valueOf(refundPercentage);
+                    refundAmount = originalAmount.multiply(pct).setScale(2, java.math.RoundingMode.HALF_UP);
+                    retainedAmount = originalAmount.subtract(refundAmount).setScale(2, java.math.RoundingMode.HALF_UP);
+                    refundStatus = "pending_review";
+                    effectiveRefundPercentage = (int) Math.round(refundPercentage * 100);
+
+                    // Reconcile underlying ledger items modifying financial reality
+                    payment.setFinalAmount(retainedAmount);
+                    payment.setNote((payment.getNote() == null ? "" : payment.getNote() + " | ")
+                            + "Customer cancelled with " + (int)(refundPercentage * 100) + "% refund. Refunded: "
+                            + refundAmount + " VND. Retained: " + retainedAmount + " VND.");
+
+                    // Embed review items tracking administrative overrides systematically
+                    Refundexception exception = new Refundexception();
+                    exception.setBookingId(booking);
+                    exception.setTicketId(ticket);
+                    exception.setPaymentId(payment);
+                    exception.setCustomerName(booking.getCustomerName());
+                    exception.setCustomerPhone(booking.getCustomerPhone());
+                    exception.setCustomerEmail(booking.getCustomerEmail());
+                    exception.setLicensePlate(booking.getLicensePlate());
+                    exception.setPaymentMethod(booking.getPaymentMethod());
+                    exception.setOriginalAmount(originalAmount);
+                    exception.setRefundAmount(refundAmount);
+                    exception.setRefundReason("Customer cancellation (" + (int)(refundPercentage * 100) + "% refund)");
+                    exception.setExceptionType("customer_cancellation");
+                    exception.setStatus("pending_review");
+                    exception.setRetryCount(0);
+                    exception.setCreatedAt(new Date());
+                    exception.setUpdatedAt(new Date());
+                    exception.setExceptionCategory("refund");
+                    exception.setTitle("Refund request for booking #" + bookingId);
+                    exception.setDescription("Customer cancelled booking #" + bookingId + " with " + (int)(refundPercentage * 100) + "% refund.");
+                    exception.setPriority("medium");
+
+                    em.persist(exception);
+                }
+            }
+
+            em.getTransaction().commit();
+            return BookingOperationResult.success("Booking cancelled successfully.", booking,
+                    new CustomerCancellationSummary(originalAmount, refundAmount, retainedAmount,
+                            effectiveRefundPercentage, refundStatus));
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Returns the newest recorded customer-cancellation refund ensuring interface transparency.
+     * 
+     * @param bookingId internal tracking representation
+     * @return logic formulation packaging summary outcomes
+     */
+    public CustomerCancellationSummary findCustomerCancellationSummary(Integer bookingId) {
+        EntityManager em = getEntityManager();
+        try {
+            List<Refundexception> rows = em.createQuery(
+                    "SELECT r FROM Refundexception r WHERE r.bookingId.bookingId = :bookingId "
+                    + "AND r.exceptionType = 'customer_cancellation' ORDER BY r.createdAt DESC",
+                    Refundexception.class)
+                    .setParameter("bookingId", bookingId)
+                    .setMaxResults(1)
+                    .getResultList();
+            if (rows.isEmpty()) return null;
+            Refundexception row = rows.get(0);
+            BigDecimal original = row.getOriginalAmount() == null ? BigDecimal.ZERO : row.getOriginalAmount();
+            BigDecimal refund = row.getRefundAmount() == null ? BigDecimal.ZERO : row.getRefundAmount();
+            int percentage = original.compareTo(BigDecimal.ZERO) == 0 ? 0
+                    : refund.multiply(BigDecimal.valueOf(100)).divide(original, 0, java.math.RoundingMode.HALF_UP).intValue();
+            return new CustomerCancellationSummary(original, refund, original.subtract(refund), percentage, row.getStatus());
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Updates booking assignment verifying collision risks managing capacity explicitly.
+     * Evaluates complex validation queries evaluating temporal constraints actively.
+     *
+     * @param bookingId the target tracker being manipulated safely
+     * @param customerName customer display name replacement
+     * @param customerPhone customer phone replacement
+     * @param customerEmail customer email replacement
+     * @param licensePlate textual replacement string mapping items
+     * @param vehicleTypeId configuration matching object constraints
+     * @param slotId destination selection mapping physical layout
+     * @param targetTime requested chronological start boundary
+     * @param departureTime requested chronological end boundary
+     * @param reason logging clarification string mapping operator motives
+     * @return logical operation wrapper communicating success
+     */
+    public BookingOperationResult updateBooking(Integer bookingId, String customerName, String customerPhone,
+            String customerEmail, String licensePlate, Integer vehicleTypeId, Integer slotId, Date targetTime,
+            Date departureTime, String reason) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            Parkingslot slot = em.find(Parkingslot.class, slotId);
+            Vehicletype type = em.find(Vehicletype.class, vehicleTypeId);
+            if (booking == null || slot == null || type == null) {
+                return rollback(em, "NOT_FOUND", "Booking, slot, or vehicle type was not found.");
+            }
+            // Defend capacity limits eliminating scheduling conflicts definitively
+            if (hasSlotConflict(em, bookingId, slotId, targetTime, departureTime)) {
+                return rollback(em, "SLOT_CONFLICT", "The selected slot has a conflicting booking.");
+            }
+            Parkingslot oldSlot = booking.getSlotId();
+            booking.setCustomerName(customerName);
+            booking.setCustomerPhone(customerPhone);
+            booking.setCustomerEmail(customerEmail);
+            booking.setLicensePlate(licensePlate);
+            booking.setVehicleTypeId(type);
+            booking.setSlotId(slot);
+            booking.setTargetTime(targetTime);
+            booking.setDepartureTime(departureTime);
+            booking.setEditReason(reason);
+            
+            // Adjust placement transitions updating physical layout mapping visually
+            if ("active".equalsIgnoreCase(booking.getStatus())) {
+                if (oldSlot != null && !oldSlot.equals(slot) && "reserved".equalsIgnoreCase(oldSlot.getStatus())) {
+                    oldSlot.setStatus("Empty");
+                }
+                slot.setStatus("Reserved");
+            }
+            em.getTransaction().commit();
+            return BookingOperationResult.success("Booking updated successfully.", booking, null);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Deletes a finalized booking eliminating table clutter preserving constraints strictly.
+     * 
+     * @param bookingId primary indicator finding specific database row
+     * @return wrapper indicating termination outcome
+     */
+    public BookingOperationResult removeCompletedBooking(Integer bookingId) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking == null || !("completed".equalsIgnoreCase(booking.getStatus())
+                    || "cancelled".equalsIgnoreCase(booking.getStatus())
+                    || "canceled".equalsIgnoreCase(booking.getStatus())
+                    || "expired".equalsIgnoreCase(booking.getStatus()))) {
+                return rollback(em, "BOOKING_NOT_REMOVABLE", "Only completed, cancelled, or expired bookings can be removed.");
+            }
+            em.remove(booking);
+            em.getTransaction().commit();
+            return BookingOperationResult.success("Booking removed from history.", null, null);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Expires active bookings crossing critical duration boundaries releasing capacities.
+     * Evaluates {@link SQLCommands#BOOKING_NO_SHOW_CANDIDATES} filtering stragglers systematically.
+     *
+     * @param cutoff deadline measuring failure condition limits
+     * @param reason administrative string noting execution details
+     * @return modification total resolving affected row quantities
+     */
+    public int expireNoShowBookings(Date cutoff, String reason) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            List<Booking> candidates = em.createQuery(SQLCommands.BOOKING_NO_SHOW_CANDIDATES, Booking.class)
+                    .setParameter("cutoff", cutoff)
+                    .getResultList();
+            for (Booking booking : candidates) {
+                booking.setStatus("expired");
+                booking.setCancellationReason(reason);
+                em.createQuery(SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
+                        .setParameter("bookingId", booking.getBookingId())
+                        .executeUpdate();
+                releaseExpiredBookingSlot(em, booking);
+            }
+            em.getTransaction().commit();
+            return candidates.size();
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Tracks vehicle parking lengths documenting violations systematically.
+     * Evaluates {@link SQLCommands#BOOKING_OVERSTAY_CANDIDATES} locating infractions precisely.
+     *
+     * @param now current chronological position checking limits
+     * @return calculation result resolving total flagged instances
+     */
+    public int markOverstayBookings(Date now) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            List<Booking> candidates = em.createQuery(SQLCommands.BOOKING_OVERSTAY_CANDIDATES, Booking.class)
+                    .setParameter("now", now)
+                    .getResultList();
+            for (Booking booking : candidates) {
+                long elapsedMinutes = Math.max(0L,
+                        (now.getTime() - booking.getDepartureTime().getTime()) / 60000L);
+                booking.setOverstayMinutes((int) Math.min(Integer.MAX_VALUE, elapsedMinutes));
+                booking.setEditReason("OVERSTAY");
+            }
+            em.getTransaction().commit();
+            return candidates.size();
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Releases physical capacity checking global overlapping obligations reliably.
+     * Evaluates {@link SQLCommands#OTHER_LIVE_BOOKINGS_FOR_SLOT}.
+     *
+     * @param em ongoing mapping transaction controlling modifications safely
+     * @param booking original tracking object shifting statuses correctly
+     */
+    private void releaseExpiredBookingSlot(EntityManager em, Booking booking) {
+        Parkingslot slot = booking.getSlotId();
+        if (slot == null || !"reserved".equalsIgnoreCase(slot.getStatus())) {
+            return;
+        }
+        Long liveBookings = em.createQuery(SQLCommands.OTHER_LIVE_BOOKINGS_FOR_SLOT, Long.class)
+                .setParameter("slotId", slot.getSlotId())
+                .setParameter("bookingId", booking.getBookingId())
+                .getSingleResult();
+        if (liveBookings == null || liveBookings.longValue() == 0L) {
+            slot.setStatus("Empty");
+        }
+    }
+
+    /**
+     * Investigates mapping conflicts avoiding overlapping timing intervals strictly.
+     * Evaluates {@link SQLCommands#BOOKING_SLOT_CONFLICT}.
+     *
+     * @param em mapping component controlling query actions
+     * @param bookingId tracked target circumventing duplicate logic properly
+     * @param slotId location searching mapping matches logically
+     * @param targetTime opening bound verifying spacing limits
+     * @param departureTime closing bound verifying spacing limits
+     * @return truth logic indicating problematic constraint collisions
+     */
+    private boolean hasSlotConflict(EntityManager em, Integer bookingId, Integer slotId,
+            Date targetTime, Date departureTime) {
+        Long count = em.createQuery(SQLCommands.BOOKING_SLOT_CONFLICT, Long.class)
+                .setParameter("bookingId", bookingId)
+                .setParameter("slotId", slotId)
+                .setParameter("targetTime", targetTime)
+                .setParameter("departureTime", departureTime)
+                .getSingleResult();
+        return count != null && count.longValue() > 0L;
+    }
+
+    /**
+     * Maps textual statuses calculating legal transitions systematically.
+     *
+     * @param status original configuration text mapping validity properly
+     * @return truth flag identifying executable workflows correctly
+     */
+    private boolean isCancellable(String status) {
+        return "active".equalsIgnoreCase(status) || "confirmed".equalsIgnoreCase(status)
+                || "pending-approval".equalsIgnoreCase(status) || "needs-review".equalsIgnoreCase(status);
+    }
+
+    /**
+     * Simplifies transaction errors generating formatted response models cleanly.
+     *
+     * @param em affected framework orchestrating database interaction properly
+     * @param code error grouping label identifying issues mechanically
+     * @param message human reading text indicating operational outcomes logically
+     * @return bundled interface object handling controller responses accurately
+     */
+    private BookingOperationResult rollback(EntityManager em, String code, String message) {
+        rollbackIfActive(em);
+        return BookingOperationResult.failure(code, message);
+    }
+
+    /**
+     * Checks ongoing operational boundaries releasing locks terminating routines correctly.
+     *
+     * @param em target environment manager handling transaction mappings
+     */
+    private void rollbackIfActive(EntityManager em) {
+        if (em.getTransaction().isActive()) {
+            em.getTransaction().rollback();
+        }
+    }
+
+    /* ── Staff dashboard queries ───────────────────────── */
+
+    /**
+     * Returns tracking counts visualizing facility loading metrics logically.
+     * Evaluates {@link utils.SQLCommands#STAFF_DASHBOARD_VEHICLE_TYPE_COUNTS}.
+     *
+     * @return object mappings grouping analytical classifications effectively
+     */
+    public List<Object[]> getVehicleTypeCounts() {
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(constants.SQLCommands.STAFF_DASHBOARD_VEHICLE_TYPE_COUNTS, Object[].class)
+                .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /** 
+     * Output structure decoupling service layers hiding database specifics gracefully.
+     */
+    public static final class BookingOperationResult {
+        private final boolean success;
+        private final String code;
+        private final String message;
+        private final Booking booking;
+        private final Object previousValue;
+
+        private BookingOperationResult(boolean success, String code, String message,
+                Booking booking, Object previousValue) {
+            this.success = success;
+            this.code = code;
+            this.message = message;
+            this.booking = booking;
+            this.previousValue = previousValue;
+        }
+
+        public boolean isSuccess() { return success; }
+        public String getCode() { return code; }
+        public String getMessage() { return message; }
+        public Booking getBooking() { return booking; }
+        public Object getPreviousValue() { return previousValue; }
+
+        public static BookingOperationResult success(String message, Booking booking, Object previousValue) {
+            return new BookingOperationResult(true, null, message, booking, previousValue);
+        }
+
+        public static BookingOperationResult failure(String code, String message) {
+            return new BookingOperationResult(false, code, message, null, null);
+        }
+    }
+
+    /** 
+     * Finalized mathematical outcome structuring refund interactions reliably.
+     */
+    public static final class CustomerCancellationSummary {
+        private final BigDecimal originalAmount;
+        private final BigDecimal refundAmount;
+        private final BigDecimal retainedAmount;
+        private final int refundPercentage;
+        private final String refundStatus;
+
+        public CustomerCancellationSummary(BigDecimal originalAmount, BigDecimal refundAmount,
+                BigDecimal retainedAmount, int refundPercentage, String refundStatus) {
+            this.originalAmount = originalAmount == null ? BigDecimal.ZERO : originalAmount;
+            this.refundAmount = refundAmount == null ? BigDecimal.ZERO : refundAmount;
+            this.retainedAmount = retainedAmount == null ? BigDecimal.ZERO : retainedAmount;
+            this.refundPercentage = refundPercentage;
+            this.refundStatus = refundStatus == null ? "" : refundStatus;
+        }
+
+        public BigDecimal getOriginalAmount() { return originalAmount; }
+        public BigDecimal getRefundAmount() { return refundAmount; }
+        public BigDecimal getRetainedAmount() { return retainedAmount; }
+        public int getRefundPercentage() { return refundPercentage; }
+        public String getRefundStatus() { return refundStatus; }
+    }
+}

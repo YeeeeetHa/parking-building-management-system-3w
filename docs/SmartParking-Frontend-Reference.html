@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartParking – Frontend Reference</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f8f9fa;
+    --border: #dee2e6;
+    --text: #212529;
+    --text-muted: #6c757d;
+    --accent: #0f766e;
+    --accent-light: #e6fffb;
+    --tag-bg: #e9ecef;
+    --code-bg: #f1f3f5;
+    --link: #0f766e;
+    --heading: #1a2340;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    line-height: 1.65;
+    padding: 2rem;
+    max-width: 960px;
+    margin: 0 auto;
+  }
+
+  h1 { font-size: 1.8rem; color: var(--heading); margin-bottom: .25rem; }
+  h2 {
+    font-size: 1.35rem;
+    color: var(--heading);
+    margin: 2.2rem 0 .6rem;
+    padding-bottom: .35rem;
+    border-bottom: 2px solid var(--accent);
+  }
+  h3 { font-size: 1.1rem; color: var(--heading); margin: 1.6rem 0 .4rem; }
+  h4 { font-size: .95rem; color: var(--accent); margin: 1.2rem 0 .3rem; }
+
+  p, li { font-size: .92rem; color: var(--text); }
+  ul { padding-left: 1.4rem; margin: .4rem 0; }
+  li { margin: .15rem 0; }
+
+  .subtitle { color: var(--text-muted); font-size: .9rem; margin-bottom: 1.8rem; }
+
+  code {
+    background: var(--code-bg);
+    padding: .12rem .4rem;
+    border-radius: 4px;
+    font-size: .85rem;
+    font-family: "SF Mono", "Cascadia Code", Consolas, monospace;
+  }
+
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: .8rem 1rem;
+    overflow-x: auto;
+    font-size: .82rem;
+    font-family: "SF Mono", "Cascadia Code", Consolas, monospace;
+    line-height: 1.5;
+    margin: .5rem 0;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.3rem;
+    margin: .8rem 0;
+  }
+
+  .tag {
+    display: inline-block;
+    background: var(--tag-bg);
+    border-radius: 4px;
+    padding: .1rem .5rem;
+    font-size: .78rem;
+    color: var(--text-muted);
+    margin-right: .3rem;
+  }
+  .tag.api { background: #e0f2f1; color: #0f766e; }
+  .tag.btn  { background: #fff3cd; color: #856404; }
+  .tag.role { background: #e8eaf6; color: #283593; }
+
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .85rem;
+    margin: .6rem 0 1rem;
+  }
+  th, td {
+    border: 1px solid var(--border);
+    padding: .45rem .65rem;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: var(--surface);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .toc { margin: .4rem 0 1.6rem; }
+  .toc a { margin-right: 1rem; display: inline-block; }
+
+  hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 1.6rem 0;
+  }
+
+  .route {
+    font-family: monospace;
+    background: var(--code-bg);
+    padding: .1rem .5rem;
+    border-radius: 4px;
+    font-size: .85rem;
+  }
+
+  @media (max-width: 640px) {
+    body { padding: 1rem; }
+    table { font-size: .78rem; }
+  }
+</style>
+</head>
+<body>
+
+<h1>SmartParking – Frontend Reference</h1>
+<p class="subtitle">
+  React + TypeScript + Bootstrap 5 &middot; Vite &middot; Generated 2026-07-22
+</p>
+
+<div class="toc">
+  <a href="#main">main.tsx</a>
+  <a href="#routing">App.tsx Routing</a>
+  <a href="#hooks">Hooks</a>
+  <a href="#components">Components</a>
+  <a href="#pages">Pages</a>
+  <a href="#types">Types</a>
+</div>
+
+<!-- ================================================================ -->
+<h2 id="main">main.tsx</h2>
+<!-- ================================================================ -->
+
+<div class="card">
+  <p>
+    The <strong>entry point</strong> of the React application. It does three things:
+  </p>
+  <ol>
+    <li>Imports Bootstrap's JavaScript bundle (<code>bootstrap.bundle.min.js</code>) for dropdowns, modals, etc.</li>
+    <li>Imports global CSS (<code>index.css</code>) which includes Bootstrap styles, design tokens, and custom layouts.</li>
+    <li>Renders <code>&lt;App /&gt;</code> inside <code>React.StrictMode</code> into the <code>#root</code> DOM element.</li>
+  </ol>
+  <p><strong>Key line:</strong> <code>createRoot(document.getElementById('root')!).render(&lt;StrictMode&gt;&lt;App /&gt;&lt;/StrictMode&gt;)</code></p>
+</div>
+
+<!-- ================================================================ -->
+<h2 id="routing">App.tsx – Routing</h2>
+<!-- ================================================================ -->
+
+<div class="card">
+  <p>
+    <code>App.tsx</code> uses <strong>React Router v6</strong> (<code>BrowserRouter</code> / <code>Routes</code> / <code>Route</code>).
+    Every route is wrapped in either <code>ProtectedRoute</code> (requires login + role) or <code>PublicOnlyRoute</code> (redirects if already logged in).
+    Unknown paths redirect to <code>/</code>.
+  </p>
+</div>
+
+<h3>Route Table</h3>
+
+<table>
+  <thead>
+    <tr><th>Path</th><th>Page</th><th>Guard</th><th>Allowed Roles</th></tr>
+  </thead>
+  <tbody>
+    <tr><td class="route">/</td><td>HomePage</td><td>None</td><td>Public</td></tr>
+    <tr><td class="route">/privacy-policy</td><td>PrivacyPolicyPage</td><td>None</td><td>Public</td></tr>
+    <tr><td class="route">/terms-of-service</td><td>TermsOfServicePage</td><td>None</td><td>Public</td></tr>
+    <tr><td class="route">/terms</td><td>TermsOfServicePage</td><td>None</td><td>Public (alias)</td></tr>
+    <tr><td class="route">/access-denied</td><td>AccessDeniedPage</td><td>None</td><td>Public</td></tr>
+
+    <tr><td class="route">/login</td><td>LoginPage</td><td>PublicOnlyRoute</td><td>Unauthenticated</td></tr>
+    <tr><td class="route">/register</td><td>RegisterPage</td><td>PublicOnlyRoute</td><td>Unauthenticated</td></tr>
+    <tr><td class="route">/forgot-password</td><td>ForgotPasswordPage</td><td>PublicOnlyRoute</td><td>Unauthenticated</td></tr>
+    <tr><td class="route">/reset-password</td><td>ResetPasswordPage</td><td>PublicOnlyRoute</td><td>Unauthenticated</td></tr>
+
+    <tr><td class="route">/customer/book</td><td>BookPage</td><td>None</td><td>Public (customer)</td></tr>
+    <tr><td class="route">/customer/booking-qr</td><td>BookingQrPage</td><td>None</td><td>Public (customer)</td></tr>
+    <tr><td class="route">/customer/track</td><td>TrackPage</td><td>None</td><td>Public (customer)</td></tr>
+    <tr><td class="route">/customer/feedback</td><td>FeedbackPage</td><td>None</td><td>Public (customer)</td></tr>
+    <tr><td class="route">/customer/cancel-booking</td><td>CancelBookingPage</td><td>None</td><td>Public (customer)</td></tr>
+
+    <tr><td class="route">/admin/dashboard</td><td>DashboardPage</td><td>ProtectedRoute</td><td>admin, manager</td></tr>
+    <tr><td class="route">/admin/bookings</td><td>BookingPage</td><td>ProtectedRoute</td><td>admin, manager, staff, attendant</td></tr>
+    <tr><td class="route">/admin/parking-management</td><td>ParkingManagementPage</td><td>ProtectedRoute</td><td>admin, manager</td></tr>
+    <tr><td class="route">/admin/staff-management</td><td>StaffManagementPage</td><td>ProtectedRoute</td><td>admin, manager</td></tr>
+    <tr><td class="route">/admin/customer-feedback</td><td>CustomerFeedbackPage</td><td>ProtectedRoute</td><td>admin, manager, staff</td></tr>
+    <tr><td class="route">/admin/refund-exceptions</td><td>RefundExceptionsPage</td><td>ProtectedRoute</td><td>admin, manager</td></tr>
+    <tr><td class="route">/admin/reports</td><td>ReportPage</td><td>ProtectedRoute</td><td>admin, manager</td></tr>
+    <tr><td class="route">/admin/vehicle-tracking</td><td>VehicleTrackingPage</td><td>ProtectedRoute</td><td>admin, manager</td></tr>
+    <tr><td class="route">/admin/system-config</td><td>SystemConfigPage</td><td>ProtectedRoute</td><td>admin, manager</td></tr>
+    <tr><td class="route">/admin/profile</td><td>ProfilePage</td><td>ProtectedRoute</td><td>all staff roles</td></tr>
+    <tr><td class="route">/admin/account-password-reset</td><td>AccountPasswordResetPage</td><td>ProtectedRoute</td><td>all staff roles</td></tr>
+    <tr><td class="route">/admin/qr-scanner</td><td>QrScannerPage (admin)</td><td>ProtectedRoute</td><td>admin, manager</td></tr>
+
+    <tr><td class="route">/staff/dashboard</td><td>DashboardPage (staff)</td><td>ProtectedRoute</td><td>all staff roles</td></tr>
+    <tr><td class="route">/staff/qr-scanner</td><td>QrScannerPage (staff)</td><td>ProtectedRoute</td><td>all staff roles</td></tr>
+
+    <tr><td class="route">*</td><td>→ Redirect to /</td><td>–</td><td>Fallback</td></tr>
+  </tbody>
+</table>
+
+<hr>
+
+<!-- ================================================================ -->
+<h2 id="hooks">React Hooks</h2>
+<!-- ================================================================ -->
+
+<h3>postForm</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/hooks/postForm.ts</code></p>
+  <p>
+    A <strong>helper function</strong> (not a hook) that sends a POST request with <code>application/x-www-form-urlencoded</code> body.
+    Converts a plain object into <code>URLSearchParams</code>, calls <code>fetch()</code>, and returns parsed JSON.
+    Used by many admin pages for form submissions.
+  </p>
+</div>
+
+<h3>useAlert</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/hooks/useAlert.ts</code></p>
+  <p>
+    Returns <code>{ alert, showAlert, clearAlert }</code>. Shows a dismissable alert banner (danger/success/warning)
+    that automatically disappears after <code>dismissMs</code> (default 5000&nbsp;ms).
+    Replaces duplicated alert logic across 8+ admin pages.
+  </p>
+</div>
+
+<h3>useAuth</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/hooks/useAuth.ts</code></p>
+  <p>
+    Reads the auth token from cookies (<code>SP_AUTH</code>), localStorage, and sessionStorage.
+    Returns <code>{ token, role, isAuthenticated, isLoading }</code>.
+    Also exports:
+  </p>
+  <ul>
+    <li><code>setAuthRole(role)</code> – persist role after login.</li>
+    <li><code>clearAuth()</code> – wipe all auth data on logout.</li>
+    <li><code>canAccess(userRole, featureKey)</code> – permission-matrix check (e.g. <code>canAccess('staff', 'approve_booking')</code> → false).</li>
+  </ul>
+  <p>Staff roles: <code>admin</code> &gt; <code>manager</code> &gt; <code>staff</code> &gt; <code>attendant</code>.</p>
+</div>
+
+<h3>useSlotSummary</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/hooks/useSlotSummary.ts</code></p>
+  <p>
+    Polls <code class="tag api">/api/v1/slots/summary</code> every <strong>15 seconds</strong>.
+    Returns <code>{ data, error, loading, lastUpdated, refresh }</code>.
+    Used by <code>HomePage</code> to show real-time parking availability.
+  </p>
+</div>
+
+<h3>useVehicleTypes</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/hooks/useVehicleTypes.ts</code></p>
+  <p>
+    Fetches <code class="tag api">/api/v1/vehicle-types</code> <strong>once on mount</strong>.
+    Returns <code>{ data, error, loading }</code>.
+    Used by <code>HomePage</code> to show pricing tiers.
+  </p>
+</div>
+
+<hr>
+
+<!-- ================================================================ -->
+<h2 id="components">React Components</h2>
+<!-- ================================================================ -->
+
+<h3>BrandLogo</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/BrandLogo.tsx</code></p>
+  <p>
+    Reusable brand block: a teal "P" icon + "SmartParking" name + "Convenience Parking" subtitle.
+    Renders as a <code>&lt;Link&gt;</code> (default) or plain <code>&lt;div&gt;</code> (when <code>asDiv</code> is true).
+    Used in NavBar, HomePage, BookingQrPage, AccessDeniedPage, etc.
+  </p>
+</div>
+
+<h3>DataTable</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/DataTable.tsx</code></p>
+  <p>
+    A <strong>generic</strong> table component <code>&lt;T&gt;</code>. Accepts columns, data rows, and includes
+    built-in loading spinners, empty-state messaging, and pagination (prev/next page).
+    Not directly used in the current pages but available as a reusable table scaffold.
+  </p>
+</div>
+
+<h3>EmptyState</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/EmptyState.tsx</code></p>
+  <p>
+    A reusable "no data" placeholder with three display modes: inline, centered (full card), and table-row.
+    Shows an icon, title, and optional description.
+  </p>
+</div>
+
+<h3>FormCard</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/FormCard.tsx</code></p>
+  <p>
+    A white rounded card container with consistent box shadow. Wraps form content to keep visual
+    consistency across customer pages (used in TrackPage, FeedbackPage, etc.).
+  </p>
+</div>
+
+<h3>InfoField</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/InfoField.tsx</code></p>
+  <p>
+    Displays a <strong>read-only</strong> label-value pair. If the value is empty/null/undefined,
+    shows a dash (<code>-</code>) as fallback. Used on BookingQrPage for displaying booking details.
+  </p>
+</div>
+
+<h3>LoadingSpinner</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/LoadingSpinner.tsx</code></p>
+  <p>
+    A Bootstrap-styled spinning indicator with optional text. Has inline and table-row modes.
+    Used throughout admin and customer pages during data fetches.
+  </p>
+</div>
+
+<h3>NavBar</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/NavBar.tsx</code></p>
+  <p>
+    A <strong>sticky-top</strong> navigation bar with a glass-blur backdrop. Left side shows
+    <code>BrandLogo</code> linking to home. Right side accepts a <code>rightContent</code> prop
+    (buttons, links, etc.). Used by all customer and staff pages.
+  </p>
+</div>
+
+<h3>PageHeader</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/PageHeader.tsx</code></p>
+  <p>
+    A consistent page heading component: <code>h1</code> title, optional description subtitle,
+    and an optional <code>action</code> slot (usually a button or link). Used on staff pages and admin QR scanner page.
+  </p>
+</div>
+
+<h3>ParkingAssistantChat</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/ParkingAssistantChat.tsx</code></p>
+  <p>
+    A <strong>floating AI chat widget</strong>. Shows a round "chat" button at the bottom-right of the screen.
+    Clicking opens a chat panel where users can ask questions. Includes:
+    auto-scroll-to-bottom, streaming message simulation, and quick-reply suggestions.
+    Used on HomePage, BookPage, TrackPage, and FeedbackPage.
+  </p>
+</div>
+
+<h3>ProtectedRoute</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/ProtectedRoute.tsx</code></p>
+  <p>
+    If the user is <strong>not authenticated</strong>: redirects to <code>/login</code> with a
+    <code>?redirect=</code> query parameter. If the user is authenticated but their role is
+    <strong>not in allowedRoles</strong>: redirects to <code>/access-denied</code>.
+    Otherwise renders <code>children</code>.
+  </p>
+</div>
+
+<h3>PublicOnlyRoute</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/PublicOnlyRoute.tsx</code></p>
+  <p>
+    The opposite of <code>ProtectedRoute</code>: if the user is <strong>already logged in</strong>,
+    redirects them to their appropriate dashboard (<code>/admin/dashboard</code>, <code>/staff/dashboard</code>,
+    or <code>/staff/qr-scanner</code>). Otherwise renders <code>children</code>.
+    Wraps login, register, forgot-password, and reset-password pages.
+  </p>
+</div>
+
+<h3>QrScanner</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/QrScanner.tsx</code></p>
+  <p>
+    A <strong>full-featured QR scanner</strong>:
+    camera selection dropdown, live video preview, manual QR text input,
+    scan-result display, and payment decision buttons (paid/unpaid).
+    Shared by both admin and staff QR scanner pages.
+  </p>
+</div>
+
+<h3>StatCard</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/StatCard.tsx</code></p>
+  <p>
+    A reusable <strong>KPI card</strong> with an icon, numeric value, label, and optional subtitle.
+    Accepts a <code>color</code> prop for the value text (e.g. <code>text-success</code>).
+    Used on the staff dashboard page.
+  </p>
+</div>
+
+<h3>StatusBadge</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/StatusBadge.tsx</code></p>
+  <p>
+    Maps status strings (like "active", "occupied", "canceled") to Bootstrap-colored badges.
+    Also exports a <code>buildStatusMapping</code> helper for custom status-to-badge configurations.
+  </p>
+</div>
+
+<h3>StepProgress</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/StepProgress.tsx</code></p>
+  <p>
+    A multi-step progress indicator. Supports two variants: <strong>dots</strong> (numbered circles)
+    and <strong>bars</strong> (horizontal bar segments). Shows completed, current, and upcoming steps.
+    Used in ForgotPasswordPage, AccountPasswordResetPage, and BookPage.
+  </p>
+</div>
+
+<h3>SuccessOverlay</h3>
+<div class="card">
+  <p><strong>File:</strong> <code>src/components/SuccessOverlay.tsx</code></p>
+  <p>
+    A full-screen animated overlay with a checkmark icon. Briefly shown after login success
+    or password reset success, then the user is automatically redirected.
+  </p>
+</div>
+
+<hr>
+
+<!-- ================================================================ -->
+<h2 id="pages">React Pages</h2>
+<!-- ================================================================ -->
+
+<!-- ---------- AUTH PAGES ---------- -->
+<h3>Auth Pages</h3>
+
+<h4>LoginPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Staff login page with username/password form + Google Sign-In button.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 99</td><td><code>handleGoogleCredential()</code></td><td><code class="tag api">POST /api/v1/auth/google</code></td><td>Google sign-in</td></tr>
+    <tr><td>~Line 147</td><td><code>initGoogle()</code></td><td><code class="tag api">GET /api/v1/auth/google</code></td><td>Check if Google sign-in is configured</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Sign in"</span> — submits login form (standard POST to backend form action).</p>
+  <p><span class="tag btn">"Forgot your password?"</span> — links to <code>/forgot-password</code>.</p>
+  <p><span class="tag btn">Google "Continue with Google"</span> — triggers Google Identity Services.</p>
+</div>
+
+<h4>RegisterPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Deprecated registration page. Shows a notice that registration has been replaced by direct customer booking, then auto-redirects to <code>/customer/book</code> after 2.5 seconds.</p>
+  <p><strong>API calls:</strong> None.</p>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Go to Customer Booking"</span> → <code>/customer/book</code>.</p>
+  <p><span class="tag btn">"Back to Home"</span> → <code>/</code>.</p>
+</div>
+
+<h4>ForgotPasswordPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> 3-step password recovery: (1) Enter email → (2) Confirm email → (3) Enter 6-digit OTP. Uses <code>StepProgress</code> component. On OTP verification success, redirects to <code>/reset-password?token=...&email=...</code>.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 90</td><td><code>handleSendOTP()</code></td><td><code class="tag api">POST /api/v1/auth/forgot-password</code></td><td>Send OTP to email</td></tr>
+    <tr><td>~Line 118</td><td><code>handleResendOTP()</code></td><td><code class="tag api">POST /api/v1/auth/forgot-password</code></td><td>Resend OTP</td></tr>
+    <tr><td>~Line 159</td><td><code>handleVerifyOTP()</code></td><td><code class="tag api">POST /api/v1/auth/verify-otp</code></td><td>Verify OTP code</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Send OTP"</span> — triggers handleSendOTP.</p>
+  <p><span class="tag btn">"Resend OTP"</span> — triggers handleResendOTP (with 60s cooldown).</p>
+  <p><span class="tag btn">"Verify OTP"</span> — triggers handleVerifyOTP.</p>
+  <p><span class="tag btn">"Back to Login"</span> → <code>/login</code>.</p>
+</div>
+
+<h4>ResetPasswordPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> New password form (reached via OTP-verified link). Includes a password strength meter (Weak/Medium/Strong) and criteria checklist. On success, shows <code>SuccessOverlay</code> then redirects to <code>/login</code>.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 74</td><td><code>handleSubmit()</code></td><td><code class="tag api">POST /api/v1/auth/reset-password</code></td><td>Set new password</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Reset Password"</span> — submits form.</p>
+  <p><span class="tag btn">"Back to Login"</span> → <code>/login</code>.</p>
+</div>
+
+<!-- ---------- CUSTOMER PAGES ---------- -->
+<h3>Customer Pages</h3>
+
+<h4>BookPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> 3-step booking wizard for customers:</p>
+  <ol>
+    <li><strong>Select time window</strong> – arrival &amp; departure datetime pickers.</li>
+    <li><strong>Choose a slot</strong> – interactive slot map organized by zones/floors, with color-coded status (available/occupied/reserved).</li>
+    <li><strong>Enter details &amp; pay</strong> – customer name/phone/email, license plate with format validation, vehicle type, payment method (Cash/VNPay).</li>
+  </ol>
+  <p>Supports <strong>AI prefill</strong> via URL params (<code>?ai=1&slotId=...&vehicleTypeId=...</code>).</p>
+  <p>Includes slot hold management (15-min hold tokens).</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 240</td><td><code>fetchSlots()</code></td><td><code class="tag api">GET /api/v1/payment/slots</code></td><td>Load all slots</td></tr>
+    <tr><td>~Line 290</td><td><code>holdSlot()</code></td><td><code class="tag api">POST /api/v1/payment/hold</code></td><td>Hold a selected slot</td></tr>
+    <tr><td>~Line 320</td><td><code>getQuote()</code></td><td><code class="tag api">POST /api/v1/payment/quote</code></td><td>Get price quote</td></tr>
+    <tr><td>~Line 350</td><td><code>createBooking()</code></td><td><code class="tag api">POST /api/v1/payment/create</code></td><td>Create booking</td></tr>
+    <tr><td>~Line 385</td><td><code>createTicket()</code></td><td><code class="tag api">POST /api/v1/ticket/generate</code></td><td>Generate QR ticket (for cash payments)</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Next" / "Back"</span> — navigate between steps.</p>
+  <p><span class="tag btn">"Confirm &amp; Pay"</span> or <span class="tag btn">"Confirm Booking"</span> — final submit.</p>
+  <p><span class="tag btn">Slot buttons on map</span> — select/deselect a slot.</p>
+  <p>On success, auto-redirects to <code>/customer/booking-qr?ticketId=...</code>.</p>
+</div>
+
+<h4>BookingQrPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Displays the QR code for a confirmed booking so the customer can show it at the gate. Also shows booking details (slot, plate, times). Falls back to localStorage if the API is unreachable.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 50</td><td><code>loadQrData()</code></td><td><code class="tag api">GET /api/v1/ticket/qr?ticketId=...</code></td><td>Fetch QR data</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Home"</span> → <code>/customer/book</code>.</p>
+  <p><span class="tag btn">"Track Booking"</span> → <code>/customer/track</code>.</p>
+</div>
+
+<h4>TrackPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Search page where customers enter a query (email, phone, or license plate) to find their bookings. Results show as cards with status badges (Pending Arrival, Checked In, Cancelled, Checked Out, Overdue). Each card has a <strong>Cancel Booking</strong> action for active bookings.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 100</td><td><code>doSearch()</code></td><td><code class="tag api">GET /api/v1/bookings/track?query=...</code></td><td>Search bookings</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Search"</span> (or press Enter) — triggers search.</p>
+  <p><span class="tag btn">"Cancel Booking"</span> on each active card → <code>/customer/cancel-booking?bookingId=...</code>.</p>
+  <p><span class="tag btn">"Home"</span> → <code>/customer/book</code>.</p>
+  <p>NavBar also has <span class="tag btn">"Home"</span> and <span class="tag btn">"Track Booking"</span> (self).</p>
+</div>
+
+<h4>CancelBookingPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Cancellation page for a specific booking. Shows booking details, refund policy (100% if &gt;24h before, 75% if &lt;24h for VNPay; no refund for cash). Requires verification (email, phone, or plate) before confirming.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 73</td><td><code>handleCancelSubmit()</code></td><td><code class="tag api">POST /api/v1/bookings/customer-cancel</code></td><td>Cancel booking</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Back to Tracking"</span> → <code>/customer/track</code>.</p>
+  <p><span class="tag btn">"Confirm Cancellation"</span> — submits the cancellation.</p>
+</div>
+
+<h4>FeedbackPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Customer feedback submission form. Fields: full name, phone, email, license plate, feedback type (dropdown with 8 options), and content/description. Shows success alert with feedback ID on submission.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 65</td><td><code>handleSubmit()</code></td><td><code class="tag api">POST /api/feedback</code></td><td>Submit feedback</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Submit Feedback"</span> — submits the form.</p>
+  <p>NavBar links: <span class="tag btn">"Home"</span> → <code>/</code>, <span class="tag btn">"Book a Slot"</span> → <code>/customer/book</code>, <span class="tag btn">"Track Booking"</span> → <code>/customer/track</code>.</p>
+</div>
+
+<!-- ---------- PUBLIC PAGES ---------- -->
+<h3>Public Pages</h3>
+
+<h4>HomePage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> The main landing page. Sections:</p>
+  <ul>
+    <li><strong>Hero</strong> – tagline, CTA buttons ("Book Now", "Track Booking").</li>
+    <li><strong>AI Auto Pick modal</strong> – chooses a vehicle type and auto-recommends a slot via AI.</li>
+    <li><strong>Pricing tiers</strong> – shows vehicle types fetched from API; clicking one runs AI slot recommendation.</li>
+    <li><strong>Parking Status</strong> – real-time available/occupied/reserved counts with animated counters.</li>
+    <li><strong>Features</strong> – six feature cards with icons.</li>
+    <li><strong>Contact</strong> – email and phone info.</li>
+    <li><strong>Footer</strong> – links to Privacy Policy, Terms, etc.</li>
+  </ul>
+  <p>Includes scroll-spy navigation, IntersectionObserver scroll-reveal animations, and the ParkingAssistantChat widget.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 79</td><td><code>useSlotSummary()</code></td><td><code class="tag api">GET /api/v1/slots/summary</code></td><td>Slot availability (auto-polling every 15s)</td></tr>
+    <tr><td>~Line 80</td><td><code>useVehicleTypes()</code></td><td><code class="tag api">GET /api/v1/vehicle-types</code></td><td>Vehicle types &amp; pricing</td></tr>
+    <tr><td>~Line 165</td><td><code>redirectWithAiSlot()</code></td><td><code class="tag api">POST /api/v1/slots/ai-pick</code></td><td>AI slot recommendation</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Book Now"</span> → <code>/customer/book</code>.</p>
+  <p><span class="tag btn">"Track Booking"</span> → <code>/customer/track</code>.</p>
+  <p><span class="tag btn">"AI Auto Pick"</span> — opens modal to select vehicle type.</p>
+  <p><span class="tag btn">Pricing tier buttons</span> — each redirects to <code>/customer/book?vehicleTypeId={id}</code> to let the user pick their own slot.</p>
+</div>
+
+<h4>AccessDeniedPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Styled 403 "You Don't Have Access" page shown when a logged-in user's role doesn't match the required roles for a route.</p>
+  <p><strong>API calls:</strong> None.</p>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Return to Home"</span> → <code>/</code>.</p>
+  <p><span class="tag btn">"Go Back"</span> → <code>window.history.back()</code>.</p>
+</div>
+
+<h4>PrivacyPolicyPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> 7-section privacy policy with a sticky table of contents sidebar.</p>
+  <p><strong>API calls:</strong> None.</p>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Back to Home"</span> → <code>/</code>.</p>
+</div>
+
+<h4>TermsOfServicePage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> 8-section terms of service with a sticky table of contents sidebar.</p>
+  <p><strong>API calls:</strong> None.</p>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Back to Home"</span> → <code>/</code>.</p>
+</div>
+
+<!-- ---------- ADMIN PAGES ---------- -->
+<h3>Admin Pages</h3>
+<p><em>All admin pages use <code>AdminLayout</code> (sidebar + top account menu). The sidebar links to all admin pages.</em></p>
+
+<h4>adminApi (utility module)</h4>
+<div class="card">
+  <p><strong>File:</strong> <code>src/pages/admin/adminApi.ts</code></p>
+  <p><strong>What it is:</strong> Not a page — shared utility module used by all admin pages. Exports:</p>
+  <ul>
+    <li><code>requestJson&lt;T&gt;(path, options)</code> – fetch wrapper that auto-attaches Bearer token, handles 401 (redirect to login) and 403 errors.</li>
+    <li><code>readSession()</code> – reads session from localStorage/sessionStorage.</li>
+    <li><code>getAuthToken()</code> – extracts token from storage.</li>
+    <li><code>clearAuth()</code> – clears all auth keys.</li>
+    <li><code>apiUrl(path)</code> – prepends <code>/Parking_Slot</code> context path if needed.</li>
+    <li><code>titleCase(value)</code> – formats enum strings for display.</li>
+    <li><code>formatDate(value)</code> – formats dates to Vietnamese locale.</li>
+  </ul>
+</div>
+
+<h4>adminShared (AdminLayout, Modal, Alert, ModalHeader, ModalFooter)</h4>
+<div class="card">
+  <p><strong>File:</strong> <code>src/pages/admin/adminShared.tsx</code></p>
+  <p><strong>What it is:</strong> Shared layout wrapper + modal/dialog primitives for all admin pages.</p>
+  <ul>
+    <li><strong>AdminLayout</strong> – sidebar (10 nav items) + content area + account dropdown (profile link / logout). On mount, pings <code>/api/v1/staff/dashboard</code> to verify session; redirects to login on 401.</li>
+    <li><strong>Modal</strong> – backdrop overlay with Escape-key dismiss.</li>
+    <li><strong>Alert</strong> – Bootstrap alert banner.</li>
+    <li><strong>ModalHeader / ModalFooter</strong> – standardized modal header (title + close ×) and footer (Cancel + Save buttons).</li>
+  </ul>
+</div>
+
+<h4>AdminDashboardPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Admin/manager dashboard with KPI cards (total slots, available, occupied, today's revenue), zone occupancy visualizations, vehicle type distribution, and a mini parking map preview with floor tabs.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 59</td><td><code>useEffect()</code></td><td><code class="tag api">GET /api/v1/admin/config</code></td><td>System config (maintenance mode, currency)</td></tr>
+    <tr><td>~Line 65</td><td><code>useEffect()</code></td><td><code class="tag api">GET /api/v1/staff/dashboard</code></td><td>Dashboard stats</td></tr>
+    <tr><td>~Line 72</td><td><code>useEffect()</code></td><td><code class="tag api">GET /api/v1/payment/slots</code></td><td>Parking map preview slots</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong> Sidebar only (AdminLayout).</p>
+</div>
+
+<h4>AdminBookingPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Full booking management table with search (by plate/name/slot), pagination, multi-select, and inline actions: check-in, check-out, approve, edit, cancel. Mass cancel with reason. Edit modal for changing slot assignment.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 73</td><td><code>fetchBookings()</code></td><td><code class="tag api">GET /api/v1/bookings/list</code></td><td>List all bookings</td></tr>
+    <tr><td>~Line 144</td><td><code>executeAction()</code></td><td><code class="tag api">POST/DELETE /api/v1/bookings/{action}</code></td><td>checkin, checkout, approve, cancel, delete</td></tr>
+    <tr><td>~Line 200</td><td><code>handleMassAction()</code></td><td><code class="tag api">POST /api/v1/bookings/cancel</code></td><td>Batch cancel with reason</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong> Sidebar. Inline: <span class="tag btn">Check In</span>, <span class="tag btn">Check Out</span>, <span class="tag btn">Approve</span>, <span class="tag btn">Edit</span>, <span class="tag btn">Cancel</span>, <span class="tag btn">Mass Cancel</span>.</p>
+</div>
+
+<h4>AdminParkingManagementPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Slot grid management with zone and state filters. Shows metrics (Total, Available, Occupied/Reserved, Maintenance). Each slot has a <strong>"Manage"</strong> button that opens a modal to override the slot state (Empty → Maintenance, Blocked, etc.) with a required reason.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 45</td><td><code>fetchSlots()</code></td><td><code class="tag api">GET /api/v1/admin/slots/list</code></td><td>List all slots</td></tr>
+    <tr><td>~Line 112</td><td><code>handleSaveState()</code></td><td><code class="tag api">POST /api/v1/admin/slots/state</code></td><td>Override slot state</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong> Sidebar. <span class="tag btn">"Refresh"</span> in header. <span class="tag btn">"Manage"</span> on each slot card.</p>
+</div>
+
+<h4>AdminStaffManagementPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> CRUD staff accounts. Table with ID, name, phone, email, role (inline dropdown), status (active/locked), created date. Actions: Edit (modal), Lock/Unlock. "Add Staff" button opens a create modal with name, phone, email, role, password fields.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 28</td><td><code>loadStaff()</code></td><td><code class="tag api">GET /api/v1/staff</code></td><td>List staff</td></tr>
+    <tr><td>~Line 44</td><td><code>createStaff()</code></td><td><code class="tag api">POST /api/v1/staff</code></td><td>Create staff</td></tr>
+    <tr><td>~Line 50</td><td><code>updateStaff()</code></td><td><code class="tag api">PUT /api/v1/staff</code></td><td>Update staff info</td></tr>
+    <tr><td>~Line 56</td><td><code>toggleLock()</code></td><td><code class="tag api">POST /api/v1/staff/lock</code></td><td>Lock/unlock account</td></tr>
+    <tr><td>~Line 62</td><td><code>changeRole()</code></td><td><code class="tag api">POST /api/v1/staff/role</code></td><td>Change staff role</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong> Sidebar. <span class="tag btn">"Add Staff"</span>, <span class="tag btn">"Edit"</span>, <span class="tag btn">"Lock/Unlock"</span>, <span class="tag btn">"Refresh"</span>.</p>
+</div>
+
+<h4>AdminCustomerFeedbackPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Feedback list with filters (status, type, phone, plate, date range). Clicking a row opens a detail modal showing the full feedback content. Staff can update status (pending → in_progress → resolved/rejected), add staff notes, and optionally request a refund for paid bookings.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 52</td><td><code>loadFeedbacks()</code></td><td><code class="tag api">GET /api/feedback?{filters}</code></td><td>List feedback</td></tr>
+    <tr><td>~Line 107</td><td><code>saveFeedback()</code></td><td><code class="tag api">PUT /api/feedback</code></td><td>Update status/notes/refund</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong> Sidebar. <span class="tag btn">"Apply Filters"</span>, <span class="tag btn">"Reset"</span>, <span class="tag btn">"Save"</span> in modal.</p>
+</div>
+
+<h4>AdminRefundExceptionsPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Exception/incident center for tracking and resolving operational issues. Table with search/filter (category, status, priority). Actions depend on current status: resolve, fine, escalate, reject, cancel, retry, reopen. "New Exception" button for manual creation. Detail modal shows all fields + timeline. "Resolve" action optionally uses AI to reassign a parking spot. "Fine" action generates a SmartParking fine with amount, reason, due date, and bill reference.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 40</td><td><code>load()</code></td><td><code class="tag api">GET /api/v1/admin/refund-exceptions</code></td><td>List exceptions</td></tr>
+    <tr><td>~Line 56</td><td><code>createException()</code></td><td><code class="tag api">POST /api/v1/admin/refund-exceptions</code></td><td>Create exception</td></tr>
+    <tr><td>~Line 62</td><td><code>openDetail()</code></td><td><code class="tag api">GET /api/v1/admin/refund-exceptions/{id}</code></td><td>Get detail + timeline</td></tr>
+    <tr><td>~Line 75</td><td><code>autoAssignReplacement()</code></td><td><code class="tag api">POST /api/v1/slots/ai-pick</code></td><td>AI slot suggestion</td></tr>
+    <tr><td>~Line 76</td><td><code>autoAssignReplacement()</code></td><td><code class="tag api">PUT /api/v1/bookings/edit</code></td><td>Reassign booking slot</td></tr>
+    <tr><td>~Line 86</td><td><code>submitAction()</code></td><td><code class="tag api">PUT /api/v1/admin/refund-exceptions/{id}/{action}</code></td><td>Execute action</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong> Sidebar. <span class="tag btn">"New Exception"</span>, <span class="tag btn">"Reload"</span>, <span class="tag btn">"Resolve"</span>, <span class="tag btn">"Handle"</span> dropdown (fine, escalate, reject, cancel, etc.).</p>
+</div>
+
+<h4>AdminReportPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Revenue analytics with date range picker (defaults to last 30 days). Shows: total served, gross earnings, avg per ticket, collection rate, vehicle turns, slot utilization, payment status mix. Includes a daily revenue bar chart, summary table, monthly revenue table, revenue-by-vehicle-type table, and revenue-by-venue table. <strong>"Export CSV"</strong> button downloads all data.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 23</td><td><code>runReport()</code></td><td><code class="tag api">GET /Parking_Slot/ReportController?startDate=...&endDate=...</code></td><td>Generate report</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong> Sidebar. <span class="tag btn">"Show Report"</span>, <span class="tag btn">"Export CSV"</span>.</p>
+</div>
+
+<h4>AdminVehicleTrackingPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Real-time vehicle scan ledger. Table shows all active vehicle records (booking ID, customer name, phone, license plate, vehicle type, slot, status, entry time, staff). Search/filter by plate/name/phone/slot. <strong>Auto-refreshes every 5 seconds</strong>. Each "Inside" vehicle has a <strong>"Relocate"</strong> button that opens a modal to move the vehicle to a different empty, compatible slot.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 70</td><td><code>fetchVehicles()</code></td><td><code class="tag api">GET /api/v1/vehicles/active</code></td><td>Active vehicles (polled every 5s)</td></tr>
+    <tr><td>~Line 119</td><td><code>openRelocation()</code></td><td><code class="tag api">GET /api/v1/admin/slots/list</code></td><td>Find compatible slots for relocation</td></tr>
+    <tr><td>~Line 131</td><td><code>submitRelocation()</code></td><td><code class="tag api">POST /api/v1/bookings/relocate</code></td><td>Relocate vehicle to new slot</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong> Sidebar. <span class="tag btn">"Relocate"</span> on each active vehicle row.</p>
+</div>
+
+<h4>AdminSystemConfigPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Two sections:</p>
+  <ol>
+    <li><strong>System parameters</strong> – 10 configurable settings (early check-in window, free cancellation window, capacity threshold, currency symbol, grace period, max overdue days, max overnight charge, min parking fee, overdue fee per hour, maintenance mode on/off). Each has a Save button.</li>
+    <li><strong>Pricing rules management</strong> – table of pricing rules per vehicle type with editable fields: day type (All/Weekday/Weekend), first hour price, next hour price, max daily price, description, active status. Each row has a Save button.</li>
+  </ol>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 31</td><td><code>fetchConfig()</code></td><td><code class="tag api">GET /api/v1/admin/config</code></td><td>Load system parameters</td></tr>
+    <tr><td>~Line 35</td><td><code>fetchPricing()</code></td><td><code class="tag api">GET /api/v1/admin/pricing-rules</code></td><td>Load pricing rules</td></tr>
+    <tr><td>~Line 42</td><td><code>saveParameter()</code></td><td><code class="tag api">POST /api/v1/admin/config</code></td><td>Save a parameter</td></tr>
+    <tr><td>~Line 48</td><td><code>savePricingRule()</code></td><td><code class="tag api">POST /api/v1/admin/pricing-rules</code></td><td>Save a pricing rule</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong> Sidebar. <span class="tag btn">"Save"</span> per parameter. <span class="tag btn">"Save"</span> per pricing rule. <span class="tag btn">"Refresh"</span> for pricing rules.</p>
+</div>
+
+<h4>AdminProfilePage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Staff profile page. Shows read-only Staff ID, Name, Role. Editable Phone and Email fields with <strong>"Save Contact"</strong> button. Separate password change section with old/new/confirm password fields and <strong>"Change Password"</strong> button.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 44</td><td><code>useEffect()</code></td><td><code class="tag api">GET /api/v1/admin/profile</code></td><td>Load profile data</td></tr>
+    <tr><td>~Line 71</td><td><code>handleSaveContact()</code></td><td><code class="tag api">POST /api/v1/admin/profile</code></td><td>Save phone &amp; email</td></tr>
+    <tr><td>~Line 97</td><td><code>handleChangePassword()</code></td><td><code class="tag api">PUT /api/v1/admin/profile</code></td><td>Change password</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong> Sidebar. <span class="tag btn">"Save Contact"</span>, <span class="tag btn">"Change Password"</span>.</p>
+</div>
+
+<h4>AdminAccountPasswordResetPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Authenticated password reset flow: (1) Auto-fetches user email → (2) Send OTP → (3) Verify 6-digit OTP → (4) Set new password → (5) Success screen. Uses <code>StepProgress</code> component. Has a 60-second resend cooldown.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 33</td><td><code>useEffect()</code></td><td><code class="tag api">GET /api/v1/admin/profile</code></td><td>Get user email</td></tr>
+    <tr><td>~Line 76</td><td><code>handleSendOtp()</code></td><td><code class="tag api">POST /api/v1/auth/forgot-password</code></td><td>Send OTP</td></tr>
+    <tr><td>~Line 101</td><td><code>handleVerifyOtp()</code></td><td><code class="tag api">POST /api/v1/auth/verify-otp</code></td><td>Verify OTP</td></tr>
+    <tr><td>~Line 122</td><td><code>handleResetPassword()</code></td><td><code class="tag api">POST /api/v1/auth/reset-password</code></td><td>Set new password</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Send OTP"</span>, <span class="tag btn">"Verify OTP"</span>, <span class="tag btn">"Reset Password"</span>, <span class="tag btn">"Resend OTP"</span>.</p>
+  <p>Header: <span class="tag btn">"← Dashboard"</span> → <code>/admin/dashboard</code>.</p>
+</div>
+
+<h4>AdminQrScannerPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Wraps the shared <code>QrScanner</code> component inside <code>AdminLayout</code> for admin/manager users. Has a "Dashboard" button in the header.</p>
+  <p><strong>API calls:</strong> None (delegated to QrScanner component).</p>
+  <p><strong>Buttons / Links:</strong> Sidebar. <span class="tag btn">"Dashboard"</span> → <code>/admin/dashboard</code>.</p>
+</div>
+
+<!-- ---------- STAFF PAGES ---------- -->
+<h3>Staff Pages</h3>
+
+<h4>StaffDashboardPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Standalone staff dashboard (no admin sidebar). Shows KPI cards (total slots, available, occupied, active vehicles) and zone occupancy progress bars. Has a QR Scanner button in the header and a Logout button.</p>
+  <p><strong>API calls:</strong></p>
+  <table>
+    <tr><td>~Line 37</td><td><code>fetchDashboard()</code></td><td><code class="tag api">GET /api/v1/staff/dashboard</code></td><td>Dashboard data</td></tr>
+    <tr><td>~Line 31</td><td><code>handleLogout()</code></td><td><code class="tag api">POST /api/v1/auth/logout</code></td><td>Logout</td></tr>
+  </table>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"QR Scanner"</span> → <code>/staff/qr-scanner</code>.</p>
+  <p><span class="tag btn">"Logout"</span> — logs out and redirects to <code>/login</code>.</p>
+</div>
+
+<h4>StaffQrScannerPage</h4>
+<div class="card">
+  <p><strong>What it is:</strong> Wraps the shared <code>QrScanner</code> component in a standalone layout (no admin sidebar) for staff/attendant users. Has a "Dashboard" button.</p>
+  <p><strong>API calls:</strong> None (delegated to QrScanner component).</p>
+  <p><strong>Buttons / Links:</strong></p>
+  <p><span class="tag btn">"Dashboard"</span> → <code>/staff/dashboard</code>.</p>
+</div>
+
+<hr>
+
+<!-- ================================================================ -->
+<h2 id="types">Types</h2>
+<!-- ================================================================ -->
+
+<div class="card">
+  <p><strong>File:</strong> <code>src/types/slot.ts</code></p>
+  <p>Shared TypeScript interfaces:</p>
+  <ul>
+    <li><code>ZoneSummary</code> – <code>{ name, total, occupied }</code> for a parking zone.</li>
+    <li><code>SlotSummary</code> – <code>{ available, occupied, reserved, zones: ZoneSummary[] }</code> — the top-level summary used by the home page.</li>
+    <li><code>VehicleType</code> – <code>{ typeId, typeName, pricePerHour }</code> — vehicle type with pricing.</li>
+    <li><code>AiSlotResponse</code> – <code>{ success, vehicleType, vehicleTypeId, slotId, slotCode, areaCode, strategy }</code> — AI slot recommendation response.</li>
+  </ul>
+</div>
+
+<hr>
+
+<h2 id="admin-api-summary">Admin API Summary</h2>
+<p>All admin pages use the <code>requestJson</code> helper from <code>adminApi.ts</code>, which automatically attaches <code>Authorization: Bearer {token}</code> and handles 401/403 responses.</p>
+
+<table>
+  <thead>
+    <tr><th>Module</th><th>Method</th><th>Endpoint</th><th>Used By</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Auth</td><td>POST</td><td class="route">/api/v1/auth/login</td><td>LoginPage</td></tr>
+    <tr><td>Auth</td><td>POST</td><td class="route">/api/v1/auth/google</td><td>LoginPage</td></tr>
+    <tr><td>Auth</td><td>GET</td><td class="route">/api/v1/auth/google</td><td>LoginPage (check config)</td></tr>
+    <tr><td>Auth</td><td>POST</td><td class="route">/api/v1/auth/forgot-password</td><td>ForgotPasswordPage, AccountPasswordResetPage</td></tr>
+    <tr><td>Auth</td><td>POST</td><td class="route">/api/v1/auth/verify-otp</td><td>ForgotPasswordPage, AccountPasswordResetPage</td></tr>
+    <tr><td>Auth</td><td>POST</td><td class="route">/api/v1/auth/reset-password</td><td>ResetPasswordPage, AccountPasswordResetPage</td></tr>
+    <tr><td>Auth</td><td>POST</td><td class="route">/api/v1/auth/logout</td><td>AdminLayout, StaffDashboardPage</td></tr>
+    <tr><td>Slots</td><td>GET</td><td class="route">/api/v1/slots/summary</td><td>HomePage (useSlotSummary)</td></tr>
+    <tr><td>Slots</td><td>GET</td><td class="route">/api/v1/payment/slots</td><td>BookPage, AdminDashboardPage</td></tr>
+    <tr><td>Slots</td><td>GET</td><td class="route">/api/v1/admin/slots/list</td><td>ParkingManagementPage, VehicleTrackingPage</td></tr>
+    <tr><td>Slots</td><td>POST</td><td class="route">/api/v1/admin/slots/state</td><td>ParkingManagementPage</td></tr>
+    <tr><td>Booking</td><td>POST</td><td class="route">/api/v1/payment/hold</td><td>BookPage</td></tr>
+    <tr><td>Booking</td><td>POST</td><td class="route">/api/v1/payment/quote</td><td>BookPage</td></tr>
+    <tr><td>Booking</td><td>POST</td><td class="route">/api/v1/payment/create</td><td>BookPage</td></tr>
+    <tr><td>Booking</td><td>POST</td><td class="route">/api/v1/ticket/generate</td><td>BookPage</td></tr>
+    <tr><td>Booking</td><td>GET</td><td class="route">/api/v1/bookings/list</td><td>AdminBookingPage</td></tr>
+    <tr><td>Booking</td><td>POST/DELETE</td><td class="route">/api/v1/bookings/{action}</td><td>AdminBookingPage</td></tr>
+    <tr><td>Booking</td><td>GET</td><td class="route">/api/v1/bookings/track</td><td>TrackPage</td></tr>
+    <tr><td>Booking</td><td>POST</td><td class="route">/api/v1/bookings/customer-cancel</td><td>CancelBookingPage</td></tr>
+    <tr><td>Booking</td><td>POST</td><td class="route">/api/v1/bookings/relocate</td><td>VehicleTrackingPage</td></tr>
+    <tr><td>Booking</td><td>PUT</td><td class="route">/api/v1/bookings/edit</td><td>RefundExceptionsPage</td></tr>
+    <tr><td>Ticket</td><td>GET</td><td class="route">/api/v1/ticket/qr</td><td>BookingQrPage</td></tr>
+    <tr><td>AI</td><td>POST</td><td class="route">/api/v1/slots/ai-pick</td><td>HomePage, RefundExceptionsPage</td></tr>
+    <tr><td>Vehicle</td><td>GET</td><td class="route">/api/v1/vehicle-types</td><td>HomePage (useVehicleTypes)</td></tr>
+    <tr><td>Vehicle</td><td>GET</td><td class="route">/api/v1/vehicles/active</td><td>VehicleTrackingPage</td></tr>
+    <tr><td>Staff</td><td>GET</td><td class="route">/api/v1/staff</td><td>StaffManagementPage</td></tr>
+    <tr><td>Staff</td><td>POST</td><td class="route">/api/v1/staff</td><td>StaffManagementPage (create)</td></tr>
+    <tr><td>Staff</td><td>PUT</td><td class="route">/api/v1/staff</td><td>StaffManagementPage (update)</td></tr>
+    <tr><td>Staff</td><td>POST</td><td class="route">/api/v1/staff/lock</td><td>StaffManagementPage</td></tr>
+    <tr><td>Staff</td><td>POST</td><td class="route">/api/v1/staff/role</td><td>StaffManagementPage</td></tr>
+    <tr><td>Staff</td><td>GET</td><td class="route">/api/v1/staff/dashboard</td><td>AdminLayout (ping), AdminDashboardPage, StaffDashboardPage</td></tr>
+    <tr><td>Profile</td><td>GET</td><td class="route">/api/v1/admin/profile</td><td>ProfilePage, AccountPasswordResetPage</td></tr>
+    <tr><td>Profile</td><td>POST</td><td class="route">/api/v1/admin/profile</td><td>ProfilePage (save contact)</td></tr>
+    <tr><td>Profile</td><td>PUT</td><td class="route">/api/v1/admin/profile</td><td>ProfilePage (change password)</td></tr>
+    <tr><td>Feedback</td><td>GET</td><td class="route">/api/feedback</td><td>CustomerFeedbackPage, FeedbackPage</td></tr>
+    <tr><td>Feedback</td><td>POST</td><td class="route">/api/feedback</td><td>FeedbackPage</td></tr>
+    <tr><td>Feedback</td><td>PUT</td><td class="route">/api/feedback</td><td>CustomerFeedbackPage</td></tr>
+    <tr><td>Refund</td><td>GET</td><td class="route">/api/v1/admin/refund-exceptions</td><td>RefundExceptionsPage</td></tr>
+    <tr><td>Refund</td><td>POST</td><td class="route">/api/v1/admin/refund-exceptions</td><td>RefundExceptionsPage (create)</td></tr>
+    <tr><td>Refund</td><td>GET</td><td class="route">/api/v1/admin/refund-exceptions/{id}</td><td>RefundExceptionsPage (detail)</td></tr>
+    <tr><td>Refund</td><td>PUT</td><td class="route">/api/v1/admin/refund-exceptions/{id}/{action}</td><td>RefundExceptionsPage (action)</td></tr>
+    <tr><td>Report</td><td>GET</td><td class="route">/Parking_Slot/ReportController</td><td>ReportPage</td></tr>
+    <tr><td>Config</td><td>GET</td><td class="route">/api/v1/admin/config</td><td>SystemConfigPage, AdminDashboardPage</td></tr>
+    <tr><td>Config</td><td>POST</td><td class="route">/api/v1/admin/config</td><td>SystemConfigPage</td></tr>
+    <tr><td>Pricing</td><td>GET</td><td class="route">/api/v1/admin/pricing-rules</td><td>SystemConfigPage</td></tr>
+    <tr><td>Pricing</td><td>POST</td><td class="route">/api/v1/admin/pricing-rules</td><td>SystemConfigPage</td></tr>
+  </tbody>
+</table>
+
+<p style="margin-top:2rem; color: var(--text-muted); font-size: .82rem;">
+  SmartParking Frontend Reference &middot; Generated 2026-07-22 &middot; React 19 + TypeScript + Vite + Bootstrap 5
+</p>
+
+</body>
+</html>

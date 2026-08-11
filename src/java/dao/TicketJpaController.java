@@ -1,0 +1,1287 @@
+/* ── Class Header ───────────────────────── */
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
+package dao;
+
+import dao.exceptions.IllegalOrphanException;
+import dao.exceptions.NonexistentEntityException;
+import dao.exceptions.PreexistingEntityException;
+import java.io.Serializable;
+import javax.persistence.Query;
+import javax.persistence.EntityNotFoundException;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+import dto.Staff;
+import dto.Vehicle;
+import dto.Payment;
+import dto.Parkinglog;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import dto.Refundexception;
+import dto.Ticket;
+import javax.persistence.EntityManager;
+import javax.persistence.EntityManagerFactory;
+import utils.QRUtils;
+import utils.JpaFactory;
+import constants.SQLCommands;
+
+/**
+ * Controller class for managing Ticket entities via JPA.
+ * Responsible for generating tickets, associating them with bookings/payments, 
+ * processing QR scans, and maintaining persistence relationships.
+ *
+ * @author Walter Otter
+ */
+public class TicketJpaController implements Serializable {
+
+    public TicketJpaController(EntityManagerFactory emf) {
+        this.emf = emf;
+    }
+    private EntityManagerFactory emf = null;
+
+    /**
+     * Instantiates a new EntityManager from the assigned factory.
+     * Starts the persistence scope needed for interactions.
+     *
+     * @return a valid EntityManager object
+     */
+    public EntityManager getEntityManager() {
+        return emf.createEntityManager();
+    }
+
+    /* ── Core CRUD Operations ───────────────────────── */
+
+    /**
+     * Persists a new Ticket object into the database.
+     * Manages incoming references connecting staff, vehicles, payments, and logs.
+     *
+     * @param ticket the new ticket to add
+     * @throws PreexistingEntityException if a duplicate ticket is detected
+     * @throws Exception if persistence fails inside the transaction
+     */
+    public void create(Ticket ticket) throws PreexistingEntityException, Exception {
+        if (ticket.getParkinglogList() == null) {
+            ticket.setParkinglogList(new ArrayList<Parkinglog>());
+        }
+        if (ticket.getRefundexceptionList() == null) {
+            ticket.setRefundexceptionList(new ArrayList<Refundexception>());
+        }
+        EntityManager em = null;
+        try {
+            em = getEntityManager();
+            em.getTransaction().begin();
+            // Bind relationships to tracked database instances
+            Staff checkInBy = ticket.getCheckInBy();
+            if (checkInBy != null) {
+                checkInBy = em.getReference(checkInBy.getClass(), checkInBy.getStaffId());
+                ticket.setCheckInBy(checkInBy);
+            }
+            Staff checkOutBy = ticket.getCheckOutBy();
+            if (checkOutBy != null) {
+                checkOutBy = em.getReference(checkOutBy.getClass(), checkOutBy.getStaffId());
+                ticket.setCheckOutBy(checkOutBy);
+            }
+            Vehicle vehicleId = ticket.getVehicleId();
+            if (vehicleId != null) {
+                vehicleId = em.getReference(vehicleId.getClass(), vehicleId.getVehicleId());
+                ticket.setVehicleId(vehicleId);
+            }
+            Payment payment = ticket.getPayment();
+            if (payment != null) {
+                payment = em.getReference(payment.getClass(), payment.getPaymentId());
+                ticket.setPayment(payment);
+            }
+            List<Parkinglog> attachedParkinglogList = new ArrayList<Parkinglog>();
+            for (Parkinglog parkinglogListParkinglogToAttach : ticket.getParkinglogList()) {
+                parkinglogListParkinglogToAttach = em.getReference(parkinglogListParkinglogToAttach.getClass(), parkinglogListParkinglogToAttach.getLogId());
+                attachedParkinglogList.add(parkinglogListParkinglogToAttach);
+            }
+            ticket.setParkinglogList(attachedParkinglogList);
+            List<Refundexception> attachedRefundexceptionList = new ArrayList<Refundexception>();
+            for (Refundexception refundexceptionListRefundexceptionToAttach : ticket.getRefundexceptionList()) {
+                refundexceptionListRefundexceptionToAttach = em.getReference(refundexceptionListRefundexceptionToAttach.getClass(), refundexceptionListRefundexceptionToAttach.getRefundExceptionId());
+                attachedRefundexceptionList.add(refundexceptionListRefundexceptionToAttach);
+            }
+            ticket.setRefundexceptionList(attachedRefundexceptionList);
+            // Execute storage
+            em.persist(ticket);
+            // Maintain inverse entity dependencies gracefully
+            if (checkInBy != null) {
+                checkInBy.getTicketList().add(ticket);
+                checkInBy = em.merge(checkInBy);
+            }
+            if (checkOutBy != null) {
+                checkOutBy.getTicketList().add(ticket);
+                checkOutBy = em.merge(checkOutBy);
+            }
+            if (vehicleId != null) {
+                vehicleId.getTicketList().add(ticket);
+                vehicleId = em.merge(vehicleId);
+            }
+            if (payment != null) {
+                Ticket oldTicketIdOfPayment = payment.getTicketId();
+                if (oldTicketIdOfPayment != null) {
+                    oldTicketIdOfPayment.setPayment(null);
+                    oldTicketIdOfPayment = em.merge(oldTicketIdOfPayment);
+                }
+                payment.setTicketId(ticket);
+                payment = em.merge(payment);
+            }
+            for (Parkinglog parkinglogListParkinglog : ticket.getParkinglogList()) {
+                Ticket oldTicketIdOfParkinglogListParkinglog = parkinglogListParkinglog.getTicketId();
+                parkinglogListParkinglog.setTicketId(ticket);
+                parkinglogListParkinglog = em.merge(parkinglogListParkinglog);
+                if (oldTicketIdOfParkinglogListParkinglog != null) {
+                    oldTicketIdOfParkinglogListParkinglog.getParkinglogList().remove(parkinglogListParkinglog);
+                    oldTicketIdOfParkinglogListParkinglog = em.merge(oldTicketIdOfParkinglogListParkinglog);
+                }
+            }
+            for (Refundexception refundexceptionListRefundexception : ticket.getRefundexceptionList()) {
+                Ticket oldTicketIdOfRefundexceptionListRefundexception = refundexceptionListRefundexception.getTicketId();
+                refundexceptionListRefundexception.setTicketId(ticket);
+                refundexceptionListRefundexception = em.merge(refundexceptionListRefundexception);
+                if (oldTicketIdOfRefundexceptionListRefundexception != null) {
+                    oldTicketIdOfRefundexceptionListRefundexception.getRefundexceptionList().remove(refundexceptionListRefundexception);
+                    oldTicketIdOfRefundexceptionListRefundexception = em.merge(oldTicketIdOfRefundexceptionListRefundexception);
+                }
+            }
+            em.getTransaction().commit();
+        } catch (Exception ex) {
+            if (findTicket(ticket.getTicketId()) != null) {
+                throw new PreexistingEntityException("Ticket " + ticket + " already exists.", ex);
+            }
+            throw ex;
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    /**
+     * Edits a Ticket entity while guarding constraint connections.
+     *
+     * @param ticket the ticket holding updated attributes
+     * @throws IllegalOrphanException if updating dislocates requisite connections
+     * @throws NonexistentEntityException if the ticket is missing
+     * @throws Exception if mapping breaks within the database transaction
+     */
+    public void edit(Ticket ticket) throws IllegalOrphanException, NonexistentEntityException, Exception {
+        EntityManager em = null;
+        try {
+            em = getEntityManager();
+            em.getTransaction().begin();
+            Ticket persistentTicket = em.find(Ticket.class, ticket.getTicketId());
+            Staff checkInByOld = persistentTicket.getCheckInBy();
+            Staff checkInByNew = ticket.getCheckInBy();
+            Staff checkOutByOld = persistentTicket.getCheckOutBy();
+            Staff checkOutByNew = ticket.getCheckOutBy();
+            Vehicle vehicleIdOld = persistentTicket.getVehicleId();
+            Vehicle vehicleIdNew = ticket.getVehicleId();
+            Payment paymentOld = persistentTicket.getPayment();
+            Payment paymentNew = ticket.getPayment();
+            List<Parkinglog> parkinglogListOld = persistentTicket.getParkinglogList();
+            List<Parkinglog> parkinglogListNew = ticket.getParkinglogList();
+            List<Refundexception> refundexceptionListOld = persistentTicket.getRefundexceptionList();
+            List<Refundexception> refundexceptionListNew = ticket.getRefundexceptionList();
+            List<String> illegalOrphanMessages = null;
+            if (paymentOld != null && !paymentOld.equals(paymentNew)) {
+                if (illegalOrphanMessages == null) {
+                    illegalOrphanMessages = new ArrayList<String>();
+                }
+                illegalOrphanMessages.add("You must retain Payment " + paymentOld + " since its ticketId field is not nullable.");
+            }
+            for (Parkinglog parkinglogListOldParkinglog : parkinglogListOld) {
+                if (!parkinglogListNew.contains(parkinglogListOldParkinglog)) {
+                    if (illegalOrphanMessages == null) {
+                        illegalOrphanMessages = new ArrayList<String>();
+                    }
+                    illegalOrphanMessages.add("You must retain Parkinglog " + parkinglogListOldParkinglog + " since its ticketId field is not nullable.");
+                }
+            }
+            if (illegalOrphanMessages != null) {
+                throw new IllegalOrphanException(illegalOrphanMessages);
+            }
+            if (checkInByNew != null) {
+                checkInByNew = em.getReference(checkInByNew.getClass(), checkInByNew.getStaffId());
+                ticket.setCheckInBy(checkInByNew);
+            }
+            if (checkOutByNew != null) {
+                checkOutByNew = em.getReference(checkOutByNew.getClass(), checkOutByNew.getStaffId());
+                ticket.setCheckOutBy(checkOutByNew);
+            }
+            if (vehicleIdNew != null) {
+                vehicleIdNew = em.getReference(vehicleIdNew.getClass(), vehicleIdNew.getVehicleId());
+                ticket.setVehicleId(vehicleIdNew);
+            }
+            if (paymentNew != null) {
+                paymentNew = em.getReference(paymentNew.getClass(), paymentNew.getPaymentId());
+                ticket.setPayment(paymentNew);
+            }
+            List<Parkinglog> attachedParkinglogListNew = new ArrayList<Parkinglog>();
+            for (Parkinglog parkinglogListNewParkinglogToAttach : parkinglogListNew) {
+                parkinglogListNewParkinglogToAttach = em.getReference(parkinglogListNewParkinglogToAttach.getClass(), parkinglogListNewParkinglogToAttach.getLogId());
+                attachedParkinglogListNew.add(parkinglogListNewParkinglogToAttach);
+            }
+            parkinglogListNew = attachedParkinglogListNew;
+            ticket.setParkinglogList(parkinglogListNew);
+            List<Refundexception> attachedRefundexceptionListNew = new ArrayList<Refundexception>();
+            for (Refundexception refundexceptionListNewRefundexceptionToAttach : refundexceptionListNew) {
+                refundexceptionListNewRefundexceptionToAttach = em.getReference(refundexceptionListNewRefundexceptionToAttach.getClass(), refundexceptionListNewRefundexceptionToAttach.getRefundExceptionId());
+                attachedRefundexceptionListNew.add(refundexceptionListNewRefundexceptionToAttach);
+            }
+            refundexceptionListNew = attachedRefundexceptionListNew;
+            ticket.setRefundexceptionList(refundexceptionListNew);
+            ticket = em.merge(ticket);
+            if (checkInByOld != null && !checkInByOld.equals(checkInByNew)) {
+                checkInByOld.getTicketList().remove(ticket);
+                checkInByOld = em.merge(checkInByOld);
+            }
+            if (checkInByNew != null && !checkInByNew.equals(checkInByOld)) {
+                checkInByNew.getTicketList().add(ticket);
+                checkInByNew = em.merge(checkInByNew);
+            }
+            if (checkOutByOld != null && !checkOutByOld.equals(checkOutByNew)) {
+                checkOutByOld.getTicketList().remove(ticket);
+                checkOutByOld = em.merge(checkOutByOld);
+            }
+            if (checkOutByNew != null && !checkOutByNew.equals(checkOutByOld)) {
+                checkOutByNew.getTicketList().add(ticket);
+                checkOutByNew = em.merge(checkOutByNew);
+            }
+            if (vehicleIdOld != null && !vehicleIdOld.equals(vehicleIdNew)) {
+                vehicleIdOld.getTicketList().remove(ticket);
+                vehicleIdOld = em.merge(vehicleIdOld);
+            }
+            if (vehicleIdNew != null && !vehicleIdNew.equals(vehicleIdOld)) {
+                vehicleIdNew.getTicketList().add(ticket);
+                vehicleIdNew = em.merge(vehicleIdNew);
+            }
+            if (paymentNew != null && !paymentNew.equals(paymentOld)) {
+                Ticket oldTicketIdOfPayment = paymentNew.getTicketId();
+                if (oldTicketIdOfPayment != null) {
+                    oldTicketIdOfPayment.setPayment(null);
+                    oldTicketIdOfPayment = em.merge(oldTicketIdOfPayment);
+                }
+                paymentNew.setTicketId(ticket);
+                paymentNew = em.merge(paymentNew);
+            }
+            for (Parkinglog parkinglogListNewParkinglog : parkinglogListNew) {
+                if (!parkinglogListOld.contains(parkinglogListNewParkinglog)) {
+                    Ticket oldTicketIdOfParkinglogListNewParkinglog = parkinglogListNewParkinglog.getTicketId();
+                    parkinglogListNewParkinglog.setTicketId(ticket);
+                    parkinglogListNewParkinglog = em.merge(parkinglogListNewParkinglog);
+                    if (oldTicketIdOfParkinglogListNewParkinglog != null && !oldTicketIdOfParkinglogListNewParkinglog.equals(ticket)) {
+                        oldTicketIdOfParkinglogListNewParkinglog.getParkinglogList().remove(parkinglogListNewParkinglog);
+                        oldTicketIdOfParkinglogListNewParkinglog = em.merge(oldTicketIdOfParkinglogListNewParkinglog);
+                    }
+                }
+            }
+            for (Refundexception refundexceptionListOldRefundexception : refundexceptionListOld) {
+                if (!refundexceptionListNew.contains(refundexceptionListOldRefundexception)) {
+                    refundexceptionListOldRefundexception.setTicketId(null);
+                    refundexceptionListOldRefundexception = em.merge(refundexceptionListOldRefundexception);
+                }
+            }
+            for (Refundexception refundexceptionListNewRefundexception : refundexceptionListNew) {
+                if (!refundexceptionListOld.contains(refundexceptionListNewRefundexception)) {
+                    Ticket oldTicketIdOfRefundexceptionListNewRefundexception = refundexceptionListNewRefundexception.getTicketId();
+                    refundexceptionListNewRefundexception.setTicketId(ticket);
+                    refundexceptionListNewRefundexception = em.merge(refundexceptionListNewRefundexception);
+                    if (oldTicketIdOfRefundexceptionListNewRefundexception != null && !oldTicketIdOfRefundexceptionListNewRefundexception.equals(ticket)) {
+                        oldTicketIdOfRefundexceptionListNewRefundexception.getRefundexceptionList().remove(refundexceptionListNewRefundexception);
+                        oldTicketIdOfRefundexceptionListNewRefundexception = em.merge(oldTicketIdOfRefundexceptionListNewRefundexception);
+                    }
+                }
+            }
+            em.getTransaction().commit();
+        } catch (Exception ex) {
+            String msg = ex.getLocalizedMessage();
+            if (msg == null || msg.length() == 0) {
+                Integer id = ticket.getTicketId();
+                if (findTicket(id) == null) {
+                    throw new NonexistentEntityException("The ticket with id " + id + " no longer exists.");
+                }
+            }
+            throw ex;
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    /**
+     * Deletes a Ticket matching the supplied ID from the repository.
+     * Prevents deletion if critical dependents require this ticket.
+     *
+     * @param id the target ticket identifier
+     * @throws IllegalOrphanException if foreign keys constrain deletion
+     * @throws NonexistentEntityException if the ticket is missing
+     */
+    public void destroy(Integer id) throws IllegalOrphanException, NonexistentEntityException {
+        EntityManager em = null;
+        try {
+            em = getEntityManager();
+            em.getTransaction().begin();
+            Ticket ticket;
+            try {
+                ticket = em.getReference(Ticket.class, id);
+                ticket.getTicketId();
+            } catch (EntityNotFoundException enfe) {
+                throw new NonexistentEntityException("The ticket with id " + id + " no longer exists.", enfe);
+            }
+            List<String> illegalOrphanMessages = null;
+            Payment paymentOrphanCheck = ticket.getPayment();
+            if (paymentOrphanCheck != null) {
+                if (illegalOrphanMessages == null) {
+                    illegalOrphanMessages = new ArrayList<String>();
+                }
+                illegalOrphanMessages.add("This Ticket (" + ticket + ") cannot be destroyed since the Payment " + paymentOrphanCheck + " in its payment field has a non-nullable ticketId field.");
+            }
+            List<Parkinglog> parkinglogListOrphanCheck = ticket.getParkinglogList();
+            for (Parkinglog parkinglogListOrphanCheckParkinglog : parkinglogListOrphanCheck) {
+                if (illegalOrphanMessages == null) {
+                    illegalOrphanMessages = new ArrayList<String>();
+                }
+                illegalOrphanMessages.add("This Ticket (" + ticket + ") cannot be destroyed since the Parkinglog " + parkinglogListOrphanCheckParkinglog + " in its parkinglogList field has a non-nullable ticketId field.");
+            }
+            if (illegalOrphanMessages != null) {
+                throw new IllegalOrphanException(illegalOrphanMessages);
+            }
+            Staff checkInBy = ticket.getCheckInBy();
+            if (checkInBy != null) {
+                checkInBy.getTicketList().remove(ticket);
+                checkInBy = em.merge(checkInBy);
+            }
+            Staff checkOutBy = ticket.getCheckOutBy();
+            if (checkOutBy != null) {
+                checkOutBy.getTicketList().remove(ticket);
+                checkOutBy = em.merge(checkOutBy);
+            }
+            Vehicle vehicleId = ticket.getVehicleId();
+            if (vehicleId != null) {
+                vehicleId.getTicketList().remove(ticket);
+                vehicleId = em.merge(vehicleId);
+            }
+            List<Refundexception> refundexceptionList = ticket.getRefundexceptionList();
+            for (Refundexception refundexceptionListRefundexception : refundexceptionList) {
+                refundexceptionListRefundexception.setTicketId(null);
+                refundexceptionListRefundexception = em.merge(refundexceptionListRefundexception);
+            }
+            em.remove(ticket);
+            em.getTransaction().commit();
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    /* ── Read Operations ───────────────────────── */
+
+    /**
+     * Grabs every Ticket entity from the persistence mechanism.
+     *
+     * @return the exhaustive list of tickets
+     */
+    public List<Ticket> findTicketEntities() {
+        return findTicketEntities(true, -1, -1);
+    }
+
+    /**
+     * Extracts a restricted window of Ticket entities.
+     *
+     * @param maxResults upper count limit
+     * @param firstResult starting cursor coordinate
+     * @return a subset list of tickets
+     */
+    public List<Ticket> findTicketEntities(int maxResults, int firstResult) {
+        return findTicketEntities(false, maxResults, firstResult);
+    }
+
+    /**
+     * Uses JPA CriteriaQuery to lookup Ticket objects applying conditional limits.
+     *
+     * @param all disregards limits if true
+     * @param maxResults capacity cutoff
+     * @param firstResult starting offset
+     * @return resulting ticket records
+     */
+    private List<Ticket> findTicketEntities(boolean all, int maxResults, int firstResult) {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
+            cq.select(cq.from(Ticket.class));
+            Query q = em.createQuery(cq);
+            if (!all) {
+                q.setMaxResults(maxResults);
+                q.setFirstResult(firstResult);
+            }
+            return q.getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Pulls one Ticket by querying its primary identifier.
+     *
+     * @param id target primary key
+     * @return matched Ticket or null
+     */
+    public Ticket findTicket(Integer id) {
+        EntityManager em = getEntityManager();
+        try {
+            return em.find(Ticket.class, id);
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Counts the total amount of Tickets persisted.
+     *
+     * @return integer representation of total rows
+     */
+    public int getTicketCount() {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
+            Root<Ticket> rt = cq.from(Ticket.class);
+            cq.select(em.getCriteriaBuilder().count(rt));
+            Query q = em.createQuery(cq);
+            return ((Long) q.getSingleResult()).intValue();
+        } finally {
+            em.close();
+        }
+    }
+    
+    /* ── Tracking & QR Verification ───────────────────────── */
+
+    /**
+     * Retrieves the active vehicle tracking list for staff.
+     * Evaluates {@link utils.SQLCommands#VEHICLE_TRACKING_ACTIVE_LIST}.
+     * 
+     * @return a List of Object arrays representing the selected columns.
+     */
+    public List<Object[]> getActiveVehicleTrackingList() {
+        EntityManager em = getEntityManager();
+        try {
+            return em.createNativeQuery(constants.SQLCommands.VEHICLE_TRACKING_ACTIVE_LIST).getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Data Transfer Object for Ticket QR Details encapsulating barcode payload.
+     */
+    public static class TicketQrDetails {
+        private int ticketId;
+        private int bookingId;
+        private String qrText;
+        private String status;
+        private String slot;
+        private String customerName;
+        private String licensePlate;
+        private String targetTime;
+        private String departureTime;
+
+        public int getTicketId() { return ticketId; }
+        public int getBookingId() { return bookingId; }
+        public String getQrText() { return qrText; }
+        public String getStatus() { return status; }
+        public String getSlot() { return slot; }
+        public String getCustomerName() { return customerName; }
+        public String getLicensePlate() { return licensePlate; }
+        public String getTargetTime() { return targetTime; }
+        public String getDepartureTime() { return departureTime; }
+    }
+
+    /**
+     * Retrieves QR details for a given ticket ID.
+     * Evaluates {@link utils.SQLCommands#TICKET_QR_DETAILS}.
+     * 
+     * @param ticketId the ID of the ticket
+     * @return TicketQrDetails if found, null otherwise
+     */
+    public TicketQrDetails getQrDetails(int ticketId) {
+        EntityManager em = getEntityManager();
+        try {
+            javax.persistence.Query query = em.createNativeQuery(constants.SQLCommands.TICKET_QR_DETAILS);
+            query.setParameter(1, "BOOKING_ID=");
+            query.setParameter(2, ticketId);
+            
+            Object[] rs = (Object[]) query.getSingleResult();
+            
+            TicketQrDetails details = new TicketQrDetails();
+            details.ticketId = (Integer) rs[0];
+            details.bookingId = (Integer) rs[1];
+            details.qrText = (String) rs[2];
+            details.status = (String) rs[3];
+            details.customerName = (String) rs[4];
+            details.licensePlate = (String) rs[5];
+            details.targetTime = rs[6] != null ? rs[6].toString() : null;
+            details.departureTime = rs[7] != null ? rs[7].toString() : null;
+            details.slot = (String) rs[8];
+            
+            return details;
+        } catch (javax.persistence.NoResultException e) {
+            return null;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Processes a QR scan event.
+     * Delegates internally to the legacy ticket implementation while exposing a
+     * JPA-controller-owned result type to servlet controllers.
+     *
+     * @param ticketId incoming parsed ticket id
+     * @param token incoming parsed token
+     * @param staffId scanning operator
+     * @param observedPlate plate number seen by camera
+     * @param observedSlot stall observed
+     * @param observedVehicleType vehicle configuration classification
+     * @param scanDecision decision branch variable
+     * @return scan result evaluating action
+     * @throws Exception mapping errors evaluating legacy module
+     */
+    public ScanResult processQrScan(int ticketId, String token, int staffId,
+            String observedPlate, String observedSlot, String observedVehicleType, String scanDecision) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+
+            String sql = "SELECT t.ticket_id, b.booking_id, t.qr_code, t.qr_token, t.entry_time, t.check_out_time AS exit_time, "
+                    + "t.status AS ticket_status, b.slot_id, b.status AS booking_status, "
+                    + "b.payment_method AS booking_payment_method, b.vehicle_type_id, b.target_time, b.departure_time, "
+                    + "b.license_plate, b.customer_name, b.customer_phone, "
+                    + "s.slot_code, s.slot_type, s.status AS slot_status, vt.type_name AS booked_vehicle_type, "
+                    + "GETDATE() AS database_now, "
+                    + "CASE WHEN EXISTS (SELECT 1 FROM dbo.Payment p "
+                    + "WHERE p.ticket_id = t.ticket_id "
+                    + "AND LOWER(LTRIM(RTRIM(p.status))) IN ('paid', 'success', 'completed', 'verified')) "
+                    + "THEN 1 ELSE 0 END AS is_paid "
+                    + "FROM dbo.Ticket t WITH (UPDLOCK, ROWLOCK) "
+                    + "JOIN dbo.Booking b ON t.booking_id = b.booking_id OR t.note = ? + CAST(b.booking_id AS varchar(20)) "
+                    + "JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id "
+                    + "JOIN dbo.Vehicle_type vt ON b.vehicle_type_id = vt.vehicle_type_id "
+                    + "WHERE t.ticket_id = ?";
+
+            List<Object[]> rows = em.createNativeQuery(sql)
+                    .setParameter(1, "BOOKING_ID=")
+                    .setParameter(2, ticketId)
+                    .getResultList();
+            if (rows.isEmpty()) {
+                em.getTransaction().rollback();
+                return ScanResult.error(404, "TICKET_NOT_FOUND", "Ticket does not exist", ticketId);
+            }
+            Object[] row = rows.get(0);
+
+            int bookingId = toInt(row[1]);
+            int slotId = toInt(row[5]);
+            String storedToken = string(row[3]);
+            if (storedToken.isEmpty()) {
+                storedToken = tokenFromQrText(string(row[2]));
+            }
+            String ticketStatus = string(row[4]);
+            String bookingStatus = string(row[6]);
+            String paymentMethod = string(row[7]);
+            String slotStatus = string(row[18]);
+            String slotCode = string(row[16]);
+            String slotType = string(row[17]);
+            String expectedPlate = string(row[13]);
+            String bookedVehicleType = string(row[19]);
+            String customerName = string(row[14]);
+            String customerPhone = string(row[15]);
+            java.sql.Timestamp entryTimestamp = (java.sql.Timestamp) row[5];
+            boolean hasEntry = entryTimestamp != null;
+            java.sql.Timestamp exitTimestamp = (java.sql.Timestamp) row[5];
+            boolean hasExit = exitTimestamp != null;
+            boolean isPaid = toInt(row[21]) == 1;
+            int vehicleTypeId = toInt(row[8]);
+            java.sql.Timestamp targetTimestamp = (java.sql.Timestamp) row[9];
+            java.sql.Timestamp departureTimestamp = (java.sql.Timestamp) row[10];
+            java.sql.Timestamp databaseNow = (java.sql.Timestamp) row[20];
+
+            // Re-read exit_time correctly
+            exitTimestamp = (java.sql.Timestamp) row[6];
+            hasExit = exitTimestamp != null;
+
+            if (storedToken == null || !storedToken.equals(token)) {
+                em.getTransaction().rollback();
+                return ScanResult.error(403, "TOKEN_MISMATCH", "Invalid QR token", ticketId);
+            }
+            String normalizedDecision = scanDecision != null ? scanDecision.trim().toLowerCase() : "";
+            boolean decisionPaid = "paid".equals(normalizedDecision);
+            if (isExpired(bookingStatus)) {
+                em.getTransaction().rollback();
+                return ScanResult.error(409, "BOOKING_EXPIRED",
+                        "Booking has expired; create a walk-in ticket and assign another available slot", ticketId);
+            }
+            if (isCancelled(bookingStatus) || isCancelled(ticketStatus)) {
+                em.getTransaction().rollback();
+                return ScanResult.error(409, isCancelled(bookingStatus) ? "BOOKING_CANCELLED" : "TICKET_CANCELLED",
+                        isCancelled(bookingStatus) ? "Booking is cancelled" : "Ticket is cancelled", ticketId);
+            }
+            if (isFinished(bookingStatus) || hasExit || "CHECKED_OUT".equalsIgnoreCase(ticketStatus)) {
+                em.getTransaction().rollback();
+                return ScanResult.error(409, "ALREADY_CHECKED_OUT", "Booking/ticket has been checked out", ticketId);
+            }
+
+            boolean firstScan = "ACTIVE".equalsIgnoreCase(ticketStatus);
+            if (firstScan) {
+                String checkInMessage = "Check-in successful";
+                if (observedPlate != null && !observedPlate.trim().isEmpty()
+                        && !utils.ParkingExceptionPolicy.plateMatches(expectedPlate, observedPlate)) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(409, "VEHICLE_CHANGE_APPROVAL_REQUIRED",
+                            "Scanned plate differs from the booking; manager approval required", ticketId);
+                }
+                if (observedSlot != null && !observedSlot.trim().isEmpty()
+                        && !utils.ParkingExceptionPolicy.slotMatches(slotCode, observedSlot)) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(409, "WRONG_SLOT", "Vehicle is at a different slot", ticketId);
+                }
+                int graceMinutes = 30, earlyCheckInMinutes = 30;
+                try {
+                    graceMinutes = Integer.parseInt(JpaFactory.getSystemConfigController().getValue("GRACE_PERIOD_MINUTES"));
+                    earlyCheckInMinutes = Integer.parseInt(JpaFactory.getSystemConfigController().getValue("EARLY_CHECK_IN_MINUTES"));
+                } catch (Exception ignored) {}
+                utils.ParkingExceptionPolicy.ArrivalDecision arrival = utils.ParkingExceptionPolicy.evaluateArrival(
+                        databaseNow != null ? databaseNow.toLocalDateTime() : java.time.LocalDateTime.now(),
+                        targetTimestamp != null ? targetTimestamp.toLocalDateTime() : null,
+                        earlyCheckInMinutes, graceMinutes);
+                if (arrival == utils.ParkingExceptionPolicy.ArrivalDecision.TOO_EARLY) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(409, "EARLY_ARRIVAL", "Check-in is not open yet", ticketId);
+                }
+                if (arrival == utils.ParkingExceptionPolicy.ArrivalDecision.NO_SHOW) {
+                    boolean bookingWindowEnded = departureTimestamp != null && databaseNow != null
+                            && databaseNow.after(departureTimestamp);
+                    em.createNativeQuery("UPDATE dbo.Booking SET status='expired',cancellation_reason=? WHERE booking_id=? AND LOWER(LTRIM(RTRIM(status)))='active'")
+                            .setParameter(1, bookingWindowEnded ? "Booking window ended" : "No-show: " + graceMinutes + "min holding period")
+                            .setParameter(2, bookingId).executeUpdate();
+                    em.createNativeQuery("UPDATE dbo.Ticket SET status='CANCELLED' WHERE ticket_id=? AND LOWER(LTRIM(RTRIM(status)))='active'")
+                            .setParameter(1, ticketId).executeUpdate();
+                    em.createNativeQuery("UPDATE dbo.Parking_slot SET status='Empty' WHERE slot_id=? AND LOWER(LTRIM(RTRIM(status)))='reserved'")
+                            .setParameter(1, slotId).executeUpdate();
+                    em.getTransaction().commit();
+                    return ScanResult.error(409, bookingWindowEnded ? "BOOKING_WINDOW_ENDED" : "LATE_NO_SHOW",
+                            bookingWindowEnded ? "Booking has ended" : "Booking expired after " + graceMinutes + "min", ticketId);
+                }
+                if (!"active".equalsIgnoreCase(bookingStatus)) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(409, "BOOKING_NOT_ACTIVE", "Booking is not active", ticketId);
+                }
+                String actualVehicleType = observedVehicleType != null ? observedVehicleType.trim() : "";
+                if (!actualVehicleType.isEmpty()
+                        && !utils.ParkingExceptionPolicy.vehicleTypeMatches(bookedVehicleType, actualVehicleType)) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(409, "VEHICLE_TYPE_CHANGE_APPROVAL_REQUIRED",
+                            "Actual vehicle type differs; manager approval required", ticketId);
+                }
+                if (!utils.ParkingExceptionPolicy.slotFitsVehicle(slotType,
+                        actualVehicleType.isEmpty() ? bookedVehicleType : actualVehicleType)) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(409, "WRONG_VEHICLE_SIZE", "Vehicle type incompatible with slot", ticketId);
+                }
+                if (!isAvailableForCheckIn(slotStatus)) {
+                    Object[] alt = findAlternativeSlot(em, bookingId,
+                            actualVehicleType.isEmpty() ? bookedVehicleType : actualVehicleType,
+                            targetTimestamp, departureTimestamp);
+                    if (alt == null) {
+                        em.getTransaction().rollback();
+                        return ScanResult.error(409, "LATE_EXIT_SLOT_OVERLAP", "Previous vehicle hasn't left; no alternative slot", ticketId);
+                    }
+                    updateBookingAssignment(em, bookingId, toInt(alt[0]), null);
+                    checkInMessage = "Check-in successful; slot " + slotCode + " replaced by " + string(alt[1]);
+                    slotId = toInt(alt[0]);
+                    slotCode = string(alt[1]);
+                    slotType = string(alt[2]);
+                    slotStatus = "Empty";
+                }
+                int slotRows = em.createNativeQuery(
+                        "UPDATE dbo.Parking_slot SET status='Occupied' WHERE slot_id=? AND LOWER(LTRIM(RTRIM(status))) IN ('reserved','empty')")
+                        .setParameter(1, slotId).executeUpdate();
+                if (slotRows == 0) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(409, "SLOT_UNAVAILABLE", "Slot unavailable for check-in", ticketId);
+                }
+                int ticketRows = em.createNativeQuery(
+                        "UPDATE dbo.Ticket SET entry_time=GETDATE(),status='CHECKED_IN',check_in_by=? WHERE ticket_id=? AND LOWER(LTRIM(RTRIM(status)))='active'")
+                        .setParameter(1, staffId).setParameter(2, ticketId).executeUpdate();
+                if (ticketRows == 0) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(409, "INVALID_TICKET_STATE", "Ticket cannot be checked in", ticketId);
+                }
+                int bookingRows = em.createNativeQuery(
+                        "UPDATE dbo.Booking SET status='occupied' WHERE booking_id=? AND LOWER(LTRIM(RTRIM(status)))='active'")
+                        .setParameter(1, bookingId).executeUpdate();
+                if (bookingRows == 0) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(409, "BOOKING_NOT_ACTIVE", "Booking is not active", ticketId);
+                }
+                insertParkingLog(em, ticketId, staffId, "CHECK_IN");
+                ScanResult result = loadScanResult(em, ticketId, "CHECK_IN", checkInMessage);
+                em.getTransaction().commit();
+                return result != null ? result : ScanResult.success("CHECK_IN", checkInMessage, ticketId, slotCode);
+            }
+
+            // --- CHECK_OUT flow ---
+            if (!hasEntry && !"CHECKED_IN".equalsIgnoreCase(ticketStatus)) {
+                em.getTransaction().rollback();
+                return ScanResult.error(409, "INVALID_TICKET_STATE", "Ticket has not been checked in", ticketId);
+            }
+            if (!"occupied".equalsIgnoreCase(bookingStatus)) {
+                em.getTransaction().rollback();
+                return ScanResult.error(409, "BOOKING_NOT_OCCUPIED", "Booking is not occupied", ticketId);
+            }
+            java.sql.Timestamp checkoutAt = new java.sql.Timestamp(System.currentTimeMillis());
+            boolean nextBookingExists = hasNextBooking(em, bookingId, slotId, targetTimestamp);
+            PricingrulesJpaController.FeeBreakdown checkoutFee = JpaFactory.getPricingrulesController()
+                    .calculateFee(vehicleTypeId, entryTimestamp, checkoutAt,
+                            nextBookingExists ? departureTimestamp : null, JpaFactory.getSystemConfigController());
+
+            if (!isPaid && !decisionPaid) {
+                em.getTransaction().rollback();
+                return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
+                        entryTimestamp, checkoutFee, customerName, customerPhone, expectedPlate, bookedVehicleType, ticketStatus);
+            }
+            if (!isPaid && decisionPaid) {
+                markManualPaymentReceived(em, ticketId, checkoutFee.finalAmount != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO, staffId, paymentMethod);
+                isPaid = true;
+            }
+
+            int checkoutRows = em.createNativeQuery(
+                    "UPDATE dbo.Ticket SET check_out_time=?,status='CHECKED_OUT',check_out_by=? WHERE ticket_id=? AND check_out_time IS NULL")
+                    .setParameter(1, checkoutAt).setParameter(2, staffId).setParameter(3, ticketId).executeUpdate();
+            if (checkoutRows == 0) {
+                em.getTransaction().rollback();
+                return ScanResult.error(409, "ALREADY_CHECKED_OUT", "Ticket has been checked out", ticketId);
+            }
+            checkoutFee = applyCheckoutPayment(em, ticketId, vehicleTypeId, entryTimestamp, checkoutAt,
+                    departureTimestamp, paymentMethod, isPaid);
+
+            int overstayMinutes = departureTimestamp != null && checkoutAt.after(departureTimestamp)
+                    ? (int) Math.max(0L, (checkoutAt.getTime() - departureTimestamp.getTime()) / 60000L) : 0;
+            em.createNativeQuery("UPDATE dbo.Parking_slot SET status=? WHERE slot_id=?")
+                    .setParameter(1, nextBookingExists ? "Reserved" : "Empty").setParameter(2, slotId).executeUpdate();
+            em.createNativeQuery("UPDATE dbo.Booking SET status='completed',overstay_minutes=?,overstay_penalty=? WHERE booking_id=?")
+                    .setParameter(1, overstayMinutes).setParameter(2, checkoutFee.overdueFee).setParameter(3, bookingId).executeUpdate();
+
+            insertParkingLog(em, ticketId, staffId, "CHECK_OUT");
+            ScanResult result = loadScanResult(em, ticketId, "CHECK_OUT", "Check-out successful");
+            if (result != null && checkoutFee.overdueFee != null && checkoutFee.overdueFee.signum() > 0) {
+                result.message = "Overstay conflict penalty: " + checkoutFee.overdueFee.setScale(0).toPlainString() + " VND";
+            }
+            if (result != null) {
+                result.parkingFee = checkoutFee.finalAmount;
+                result.overdueFee = checkoutFee.overdueFee;
+            }
+            em.getTransaction().commit();
+            return result != null ? result : ScanResult.success("CHECK_OUT", "Check-out successful", ticketId, slotCode);
+        } catch (RuntimeException ex) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            throw ex;
+        } finally {
+            em.close();
+        }
+    }
+
+    private ScanResult loadScanResult(EntityManager em, int ticketId, String action, String message) {
+        String sql = "SELECT t.ticket_id, b.booking_id, t.entry_time, t.check_out_time AS exit_time, t.status, "
+                + "b.customer_name, b.customer_phone, b.license_plate, b.target_time, "
+                + "v.type_name, s.slot_code "
+                + "FROM dbo.Ticket t "
+                + "JOIN dbo.Booking b ON t.booking_id = b.booking_id OR t.note = ? + CAST(b.booking_id AS varchar(20)) "
+                + "JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id "
+                + "JOIN dbo.Vehicle_type v ON b.vehicle_type_id = v.vehicle_type_id "
+                + "WHERE t.ticket_id = ?";
+        List<Object[]> rows = em.createNativeQuery(sql)
+                .setParameter(1, "BOOKING_ID=").setParameter(2, ticketId).getResultList();
+        if (rows.isEmpty()) return null;
+        Object[] row = rows.get(0);
+        ScanResult result = ScanResult.success(action, message, toInt(row[0]), string(row[10]));
+        result.bookingId = toInt(row[1]);
+        result.customerName = string(row[5]);
+        result.customerPhone = string(row[6]);
+        result.licensePlate = string(row[7]);
+        result.vehicleType = string(row[9]);
+        result.targetTime = string(row[8]);
+        result.entryTime = string(row[2]);
+        result.exitTime = string(row[3]);
+        result.status = string(row[4]);
+        return result;
+    }
+
+    private ScanResult buildPaymentRequiredResult(int ticketId, int bookingId, String slotCode,
+            java.sql.Timestamp targetTimestamp, java.sql.Timestamp entryTimestamp,
+            PricingrulesJpaController.FeeBreakdown fee, String customerName, String customerPhone,
+            String licensePlate, String vehicleType, String ticketStatus) {
+        java.math.BigDecimal finalAmount = fee != null && fee.finalAmount != null ? fee.finalAmount : java.math.BigDecimal.ZERO;
+        java.math.BigDecimal overdueAmount = fee != null && fee.overdueFee != null ? fee.overdueFee : java.math.BigDecimal.ZERO;
+        ScanResult result = ScanResult.error(402, "PAYMENT_REQUIRED",
+                "Payment required at checkout. Parking fee: " + finalAmount.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND"
+                        + (overdueAmount.signum() > 0 ? ", overdue: " + overdueAmount.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND" : ""),
+                ticketId);
+        result.action = "PAYMENT_REQUIRED";
+        result.bookingId = bookingId;
+        result.slot = slotCode;
+        result.customerName = customerName;
+        result.customerPhone = customerPhone;
+        result.licensePlate = licensePlate;
+        result.vehicleType = vehicleType;
+        result.targetTime = targetTimestamp != null ? targetTimestamp.toString() : "";
+        result.entryTime = entryTimestamp != null ? entryTimestamp.toString() : "";
+        result.status = ticketStatus;
+        result.parkingFee = finalAmount;
+        result.overdueFee = overdueAmount;
+        return result;
+    }
+
+    private boolean hasNextBooking(EntityManager em, int bookingId, int slotId, java.sql.Timestamp targetTimestamp) {
+        if (targetTimestamp == null) return false;
+        List rows = em.createNativeQuery(
+                "SELECT 1 FROM dbo.Booking WHERE booking_id <> ? AND slot_id = ? "
+                        + "AND LOWER(LTRIM(RTRIM(status))) = 'active' AND target_time > ?")
+                .setParameter(1, bookingId).setParameter(2, slotId).setParameter(3, targetTimestamp)
+                .setMaxResults(1).getResultList();
+        return !rows.isEmpty();
+    }
+
+    private void insertParkingLog(EntityManager em, int ticketId, int staffId, String event) {
+        em.createNativeQuery("INSERT INTO dbo.Parking_log (ticket_id, staff_id, event, created_at) VALUES (?,?,?,SYSDATETIME())")
+                .setParameter(1, ticketId).setParameter(2, staffId).setParameter(3, event).executeUpdate();
+    }
+
+    private PricingrulesJpaController.FeeBreakdown applyCheckoutPayment(EntityManager em, int ticketId, int vehicleTypeId,
+            java.sql.Timestamp entryTimestamp, java.sql.Timestamp checkoutAt, java.sql.Timestamp departureTimestamp,
+            String paymentMethod, boolean isPaid) {
+        PricingrulesJpaController.FeeBreakdown fee = JpaFactory.getPricingrulesController()
+                .calculateFee(vehicleTypeId, entryTimestamp, checkoutAt, departureTimestamp, JpaFactory.getSystemConfigController());
+        if (isPaid && fee.finalAmount != null && fee.finalAmount.signum() > 0) {
+            em.createNativeQuery("INSERT INTO dbo.Payment (ticket_id, method_id, amount, status, created_at) "
+                    + "SELECT ?, method_id, ?, 'Verified', SYSDATETIME() FROM dbo.Payment_method WHERE method_name = ?")
+                    .setParameter(1, ticketId).setParameter(2, fee.finalAmount).setParameter(3, paymentMethod).executeUpdate();
+        }
+        return fee;
+    }
+
+    private void markManualPaymentReceived(EntityManager em, int ticketId, java.math.BigDecimal amount, int staffId, String paymentMethod) {
+        em.createNativeQuery("INSERT INTO dbo.Payment (ticket_id, method_id, amount, status, created_at) "
+                + "SELECT ?, method_id, ?, 'Verified', SYSDATETIME() FROM dbo.Payment_method WHERE method_name = ?")
+                .setParameter(1, ticketId).setParameter(2, amount).setParameter(3, paymentMethod).executeUpdate();
+    }
+
+    private Object[] findAlternativeSlot(EntityManager em, int bookingId, String vehicleType,
+            java.sql.Timestamp targetTimestamp, java.sql.Timestamp departureTimestamp) {
+        List<Object[]> rows = em.createNativeQuery(
+                "SELECT TOP 1 s.slot_id, s.slot_code, s.slot_type FROM dbo.Parking_slot s "
+                        + "WHERE LOWER(LTRIM(RTRIM(s.status))) = 'empty' "
+                        + "AND NOT EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.slot_id = s.slot_id "
+                        + "AND b.booking_id <> ? AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied') "
+                        + "AND ((b.target_time <= ? AND b.departure_time >= ?) OR (b.target_time <= ? AND b.departure_time >= ?)))")
+                .setParameter(1, bookingId).setParameter(2, departureTimestamp != null ? departureTimestamp : targetTimestamp)
+                .setParameter(3, targetTimestamp)
+                .setParameter(4, targetTimestamp)
+                .setParameter(5, departureTimestamp != null ? departureTimestamp : targetTimestamp)
+                .setMaxResults(1).getResultList();
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private void updateBookingAssignment(EntityManager em, int bookingId, int newSlotId, String note) {
+        em.createNativeQuery("UPDATE dbo.Booking SET slot_id = ? WHERE booking_id = ?")
+                .setParameter(1, newSlotId).setParameter(2, bookingId).executeUpdate();
+    }
+
+    private boolean isExpired(String status) { return status != null && status.trim().equalsIgnoreCase("expired"); }
+    private boolean isCancelled(String status) { return status != null && status.trim().equalsIgnoreCase("cancelled"); }
+    private boolean isFinished(String status) { return status != null && status.trim().equalsIgnoreCase("completed"); }
+    private boolean isActiveBooking(String status) { return "active".equalsIgnoreCase(status); }
+    private boolean isOccupiedBooking(String status) { return "occupied".equalsIgnoreCase(status); }
+    private boolean isAvailableForCheckIn(String status) { return "reserved".equalsIgnoreCase(status) || "empty".equalsIgnoreCase(status); }
+
+    private String tokenFromQrText(String qrText) {
+        utils.QRUtils.ParsedQRCode parsed = utils.QRUtils.parse(qrText);
+        return parsed != null ? parsed.getToken() : "";
+    }
+
+    /**
+     * QR scan result — standalone class used by QRScanController.
+     */
+    public static final class ScanResult {
+        private int httpStatus;
+        private boolean success;
+        private String action;
+        private String message;
+        private int ticketId;
+        private int bookingId;
+        private String slot;
+        private String customerName;
+        private String customerPhone;
+        private String licensePlate;
+        private String vehicleType;
+        private String targetTime;
+        private String entryTime;
+        private String exitTime;
+        private String status;
+        private String errorCode;
+        private Object parkingFee;
+        private Object overdueFee;
+        private Object refundAmount;
+        private int refundPercent;
+
+        private ScanResult() {}
+
+        static ScanResult success(String action, String message, int ticketId, String slot) {
+            ScanResult r = new ScanResult();
+            r.httpStatus = 200; r.success = true; r.action = action; r.message = message;
+            r.ticketId = ticketId; r.slot = slot; return r;
+        }
+
+        static ScanResult error(int httpStatus, String errorCode, String message, int ticketId) {
+            ScanResult r = new ScanResult();
+            r.httpStatus = httpStatus; r.success = false; r.errorCode = errorCode;
+            r.message = message; r.ticketId = ticketId; return r;
+        }
+
+        public int getHttpStatus() { return httpStatus; }
+        public boolean isSuccess() { return success; }
+        public String getAction() { return action; }
+        public String getMessage() { return message; }
+        public int getTicketId() { return ticketId; }
+        public int getBookingId() { return bookingId; }
+        public String getSlot() { return slot; }
+        public String getCustomerName() { return customerName; }
+        public String getCustomerPhone() { return customerPhone; }
+        public String getLicensePlate() { return licensePlate; }
+        public String getVehicleType() { return vehicleType; }
+        public String getTargetTime() { return targetTime; }
+        public String getEntryTime() { return entryTime; }
+        public String getExitTime() { return exitTime; }
+        public String getStatus() { return status; }
+        public Object getParkingFee() { return parkingFee; }
+        public Object getOverdueFee() { return overdueFee; }
+        public Object getRefundAmount() { return refundAmount; }
+        public int getRefundPercent() { return refundPercent; }
+        public String getErrorCode() { return errorCode; }
+    }
+
+    /* ── Integration Payments ───────────────────────── */
+
+    /**
+     * Creates a ticket for a booking or returns the existing ticket.
+     * Evaluates {@link utils.SQLCommands#PAYMENT_BOOKING_TICKET_SOURCE_NATIVE},
+     * {@link utils.SQLCommands#PAYMENT_INSERT_TICKET_NATIVE}, and
+     * {@link utils.SQLCommands#PAYMENT_UPDATE_TICKET_QR_NATIVE}.
+     *
+     * @param bookingId booking id
+     * @param paymentMethod payment method name
+     * @param amount payment amount
+     * @param paid whether payment is already paid
+     * @return ticket view, or null when the booking does not exist
+     */
+    public TicketView createTicketForBooking(int bookingId, String paymentMethod, long amount, boolean paid) {
+        return createBookingTicket(bookingId, paymentMethod, amount, paid, null);
+    }
+
+    /**
+     * Creates a zero-charge booking ticket covered by a monthly pass.
+     * The pass is attached directly to the ticket so checkout authorization
+     * does not depend on a synthetic payment record.
+     *
+     * @param bookingId booking id
+     * @param monthlyPassId active pass id validated by the payment controller
+     * @return ticket view, or null when the booking does not exist
+     */
+    public TicketView createTicketForMonthlyPass(int bookingId, int monthlyPassId) {
+        return createBookingTicket(bookingId, "Monthly Pass", 0L, true, monthlyPassId);
+    }
+
+    private TicketView createBookingTicket(int bookingId, String paymentMethod, long amount,
+            boolean paid, Integer monthlyPassId) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            // Validate potential collision preventing duplicate tickets mapping identical bookings
+            TicketView existing = findByBookingIdInTx(em, bookingId);
+            if (existing != null) {
+                if (monthlyPassId != null) {
+                    attachMonthlyPass(em, existing.ticketId, monthlyPassId);
+                } else {
+                    ensurePayment(em, existing.ticketId, paymentMethod, amount, paid);
+                }
+                em.getTransaction().commit();
+                existing.newlyCreated = false;
+                return existing;
+            }
+
+            // Extract essential parameters natively eliminating overhead mapping full entities
+            List rows = em.createNativeQuery(SQLCommands.PAYMENT_BOOKING_TICKET_SOURCE_NATIVE)
+                    .setParameter(1, bookingId)
+                    .getResultList();
+            if (rows.isEmpty()) {
+                em.getTransaction().rollback();
+                return null;
+            }
+
+            // Inject core database components directly guaranteeing sequential consistency
+            Object[] bookingRow = (Object[]) rows.get(0);
+            String token = QRUtils.generateToken();
+            Query insertTicket = em.createNativeQuery(monthlyPassId == null
+                    ? SQLCommands.PAYMENT_INSERT_TICKET_NATIVE
+                    : SQLCommands.PAYMENT_INSERT_MONTHLY_PASS_TICKET_NATIVE)
+                    .setParameter(1, bookingId)
+                    .setParameter(2, bookingRow[2])
+                    .setParameter(3, token)
+                    .setParameter(4, token)
+                    .setParameter(5, "BOOKING_ID=" + bookingId);
+            if (monthlyPassId != null) {
+                insertTicket.setParameter(6, monthlyPassId);
+            }
+            Object idValue = insertTicket.getSingleResult();
+            int ticketId = toInt(idValue);
+            
+            // Build visual representation code and synchronize storage
+            String qrText = QRUtils.buildQrText(ticketId, token);
+            em.createNativeQuery(SQLCommands.PAYMENT_UPDATE_TICKET_QR_NATIVE)
+                    .setParameter(1, qrText)
+                    .setParameter(2, token)
+                    .setParameter(3, ticketId)
+                    .executeUpdate();
+            
+            // Monthly passes are the financial authorization themselves. Other
+            // bookings keep the existing per-ticket payment workflow.
+            if (monthlyPassId == null) {
+                ensurePayment(em, ticketId, paymentMethod, amount, paid);
+            }
+            em.getTransaction().commit();
+
+            TicketView view = new TicketView(ticketId, bookingId, qrText, "ACTIVE", string(bookingRow[1]));
+            view.newlyCreated = true;
+            return view;
+        } catch (RuntimeException exception) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Creates or returns a paid ticket for a booking.
+     *
+     * @param bookingId booking id
+     * @param paymentMethod payment method name
+     * @param amount payment amount
+     * @return ticket view, or null when the booking does not exist
+     */
+    public TicketView createTicketForPaidBooking(int bookingId, String paymentMethod, long amount) {
+        return createTicketForBooking(bookingId, paymentMethod, amount, true);
+    }
+
+    /**
+     * Finds a ticket by VNPay transaction reference.
+     * Evaluates {@link utils.SQLCommands#PAYMENT_TICKET_BY_TXN_REF_NATIVE}.
+     *
+     * @param txnRef transaction reference
+     * @return ticket view, or null when not found
+     */
+    public TicketView findByTxnRef(String txnRef) {
+        EntityManager em = getEntityManager();
+        try {
+            List rows = em.createNativeQuery(SQLCommands.PAYMENT_TICKET_BY_TXN_REF_NATIVE)
+                    .setParameter(1, txnRef)
+                    .getResultList();
+            if (rows.isEmpty()) {
+                return null;
+            }
+            return toTicketView((Object[]) rows.get(0));
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Marks payment status for tickets associated with a booking.
+     * Evaluates {@link utils.SQLCommands#PAYMENT_MARK_STATUS_BY_BOOKING_NATIVE}.
+     *
+     * @param bookingId booking id
+     * @param status payment status
+     * @param note update note
+     */
+    public void markPaymentStatusByBooking(int bookingId, String status, String note) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            em.createNativeQuery(SQLCommands.PAYMENT_MARK_STATUS_BY_BOOKING_NATIVE)
+                    .setParameter(1, status)
+                    .setParameter(2, note)
+                    .setParameter(3, bookingId)
+                    .setParameter(4, bookingId)
+                    .executeUpdate();
+            em.getTransaction().commit();
+        } catch (RuntimeException exception) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Finds a ticket for a booking inside an existing transaction.
+     * Evaluates {@link utils.SQLCommands#PAYMENT_TICKET_BY_BOOKING_NATIVE}.
+     *
+     * @param em entity manager bridging context boundaries
+     * @param bookingId target connection id
+     * @return ticket view mapping result or null
+     */
+    private TicketView findByBookingIdInTx(EntityManager em, int bookingId) {
+        List rows = em.createNativeQuery(SQLCommands.PAYMENT_TICKET_BY_BOOKING_NATIVE)
+                .setParameter(1, bookingId)
+                .getResultList();
+        if (rows.isEmpty()) {
+            return null;
+        }
+        return toTicketView((Object[]) rows.get(0));
+    }
+
+    /**
+     * Creates or updates a payment row for a ticket.
+     * Evaluates {@link utils.SQLCommands#PAYMENT_UPSERT_FOR_TICKET_NATIVE}.
+     * Applies conditional UPSERT syntax handling mapping gaps reliably.
+     *
+     * @param em active entity manager context
+     * @param ticketId primary associative key
+     * @param paymentMethod name controlling selection logic
+     * @param amount target value
+     * @param paid toggle evaluating commitment status
+     */
+    private void ensurePayment(EntityManager em, int ticketId, String paymentMethod, long amount, boolean paid) {
+        int methodId = ensurePaymentMethod(em, paymentMethod);
+        String status = paid ? "Verified" : "Pending";
+        BigDecimal money = BigDecimal.valueOf(amount);
+        em.createNativeQuery(SQLCommands.PAYMENT_UPSERT_FOR_TICKET_NATIVE)
+                .setParameter(1, ticketId)
+                .setParameter(2, methodId)
+                .setParameter(3, money)
+                .setParameter(4, money)
+                .setParameter(5, status)
+                .setParameter(6, status)
+                .setParameter(7, ticketId)
+                .setParameter(8, ticketId)
+                .setParameter(9, methodId)
+                .setParameter(10, money)
+                .setParameter(11, money)
+                .setParameter(12, status)
+                .executeUpdate();
+    }
+
+    private void attachMonthlyPass(EntityManager em, int ticketId, int monthlyPassId) {
+        em.createNativeQuery(SQLCommands.PAYMENT_ATTACH_MONTHLY_PASS_TICKET_NATIVE)
+                .setParameter(1, monthlyPassId)
+                .setParameter(2, ticketId)
+                .executeUpdate();
+    }
+
+    /**
+     * Finds or creates a payment method dynamically tracking configuration mapping constraints.
+     * Evaluates {@link utils.SQLCommands#PAYMENT_METHOD_ID_BY_NAME_NATIVE} and
+     * {@link utils.SQLCommands#PAYMENT_INSERT_METHOD_NATIVE}.
+     *
+     * @param em entity manager spanning current logic transaction
+     * @param paymentMethod string matching known classifications
+     * @return identified configuration key
+     */
+    private int ensurePaymentMethod(EntityManager em, String paymentMethod) {
+        String normalized = "VNPay".equalsIgnoreCase(paymentMethod) ? "VNPay" : "Cash";
+        List rows = em.createNativeQuery(SQLCommands.PAYMENT_METHOD_ID_BY_NAME_NATIVE)
+                .setParameter(1, normalized)
+                .getResultList();
+        if (!rows.isEmpty()) {
+            return toInt(rows.get(0));
+        }
+        Object idValue = em.createNativeQuery(SQLCommands.PAYMENT_INSERT_METHOD_NATIVE)
+                .setParameter(1, normalized)
+                .getSingleResult();
+        return toInt(idValue);
+    }
+
+    /**
+     * Converts a native query row directly into a domain abstraction TicketView.
+     *
+     * @param row unmapped object group
+     * @return translated object instance
+     */
+    private TicketView toTicketView(Object[] row) {
+        return new TicketView(toInt(row[0]), toInt(row[1]), string(row[2]), string(row[3]), string(row[4]));
+    }
+
+    /**
+     * Coerces arbitrary database return values into standard integer definitions.
+     *
+     * @param value source element
+     * @return safe int output
+     */
+    private int toInt(Object value) {
+        return value instanceof Number ? ((Number) value).intValue() : Integer.parseInt(value.toString());
+    }
+
+    /**
+     * Converts potentially nullable database string constructs safely.
+     *
+     * @param value source element
+     * @return standard non-null string
+     */
+    private String string(Object value) {
+        return value == null ? "" : value.toString();
+    }
+
+    /**
+     * Lightweight ticket response used by PaymentController separating visualization states.
+     */
+    public static final class TicketView {
+        private final int ticketId;
+        private final int bookingId;
+        private final String qrText;
+        private final String status;
+        private final String slotCode;
+        private boolean newlyCreated;
+
+        /**
+         * Creates a ticket view carrying visualization properties.
+         *
+         * @param ticketId ticket id
+         * @param bookingId booking id
+         * @param qrText QR text
+         * @param status ticket status
+         * @param slotCode slot code
+         */
+        public TicketView(int ticketId, int bookingId, String qrText, String status, String slotCode) {
+            this.ticketId = ticketId;
+            this.bookingId = bookingId;
+            this.qrText = qrText;
+            this.status = status;
+            this.slotCode = slotCode;
+        }
+
+        public int getTicketId() { return ticketId; }
+        public int getBookingId() { return bookingId; }
+        public String getQrText() { return qrText; }
+        public String getStatus() { return status; }
+        public String getSlotCode() { return slotCode; }
+        public boolean isNewlyCreated() { return newlyCreated; }
+    }
+}

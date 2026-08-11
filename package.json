@@ -1,0 +1,9 @@
+{
+  "name": "smartparking-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix SmartParking run dev",
+    "build": "npm --prefix SmartParking run build",
+    "lint": "npm --prefix SmartParking run lint"
+  }
+}

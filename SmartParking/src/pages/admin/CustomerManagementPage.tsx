@@ -1,0 +1,674 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useAuth } from '../../hooks/useAuth'
+import { formatDate, requestJson, titleCase } from './adminApi'
+import { AdminLayout, Alert, Modal, ModalHeader } from './adminShared'
+
+/* ── Types & Constants ──────────────────────────────────────────────────── */
+
+type CustomerSummary = {
+  customerId: number
+  name: string
+  email: string
+  phone: string
+  status: string
+  failedLoginAttempts: number
+  accountLockoutTime: string
+  createdAt: string
+  totalBookings: number
+  totalPasses: number
+}
+
+type CustomerBooking = {
+  bookingId: number
+  slotCode: string
+  licensePlate: string
+  targetTime: string
+  departureTime: string
+  status: string
+  sourceType: string
+  paymentMethod: string
+}
+
+type CustomerPass = {
+  passId: number
+  planName: string
+  licensePlate: string
+  slotCode: string
+  startDate: string
+  endDate: string
+  status: string
+}
+
+type CustomerDetail = CustomerSummary & {
+  identityCard: string
+  address: string
+  bookings: CustomerBooking[]
+  monthlyPasses: CustomerPass[]
+}
+
+type AlertState = {
+  message: string
+  type: 'danger' | 'success'
+}
+
+const CUSTOMERS_API = '/api/v1/admin/customers'
+
+/* ── Component Definition ───────────────────────────────────────────────── */
+
+/**
+ * CustomerManagementPage — Administrative interface for managing registered customer
+ * accounts, auditing individual reservation/pass history, adjusting account operational
+ * status (active/suspended), and executing security blacklisting interventions.
+ */
+export default function CustomerManagementPage() {
+  const { role } = useAuth()
+  const isManager = role === 'manager'
+  const [customers, setCustomers] = useState<CustomerSummary[]>([])
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [loading, setLoading] = useState(true)
+  const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
+
+  // Modal inspection state
+  const [detailModalOpen, setDetailModalOpen] = useState(false)
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerDetail | null>(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [actionLoading, setActionLoading] = useState(false)
+
+  // Blacklist modal state
+  const [blacklistModalOpen, setBlacklistModalOpen] = useState(false)
+  const [blacklistValue, setBlacklistValue] = useState('')
+  const [blacklistReason, setBlacklistReason] = useState('')
+
+  const showAlert = useCallback(
+    (message: string, type: AlertState['type']) => setAlert({ message, type }),
+    []
+  )
+
+  useEffect(() => {
+    if (!alert.message) return
+    const timer = window.setTimeout(() => setAlert((val) => ({ ...val, message: '' })), 4000)
+    return () => window.clearTimeout(timer)
+  }, [alert.message])
+
+  const loadCustomers = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    try {
+      const res = await requestJson<{ success: boolean; customers: CustomerSummary[]; message?: string }>(CUSTOMERS_API)
+      if (res.success && Array.isArray(res.customers)) {
+        setCustomers(res.customers)
+      } else {
+        throw new Error(res.message || 'Unable to fetch customer repository.')
+      }
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Error loading customers.', 'danger')
+    } finally {
+      setLoading(false)
+    }
+  }, [showAlert])
+
+  useEffect(() => {
+    void loadCustomers()
+  }, [loadCustomers])
+
+  const openDetailModal = async (customerId: number) => {
+    setDetailLoading(true)
+    setDetailModalOpen(true)
+    setSelectedCustomer(null)
+    try {
+      const res = await requestJson<{ success: boolean; customer: CustomerDetail; message?: string }>(`${CUSTOMERS_API}/detail?id=${customerId}`)
+      if (res.success && res.customer) {
+        setSelectedCustomer(res.customer)
+      } else {
+        throw new Error(res.message || 'Could not load customer details.')
+      }
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Error loading customer history.', 'danger')
+      setDetailModalOpen(false)
+    } finally {
+      setDetailLoading(false)
+    }
+  }
+
+  const handleStatusChange = async (customerId: number, newStatus: string) => {
+    if (!window.confirm(`Are you certain you wish to transition this account status to "${newStatus.toUpperCase()}"?`)) {
+      return
+    }
+    setActionLoading(true)
+    try {
+      const payload = new URLSearchParams()
+      payload.append('customerId', String(customerId))
+      payload.append('status', newStatus)
+
+      const res = await requestJson<{ success: boolean; message?: string }>(`${CUSTOMERS_API}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: payload.toString(),
+      })
+      if (res.success) {
+        showAlert(`Customer status successfully updated to ${newStatus}.`, 'success')
+        void loadCustomers(true)
+        if (selectedCustomer && selectedCustomer.customerId === customerId) {
+          setSelectedCustomer({ ...selectedCustomer, status: newStatus })
+        }
+      } else {
+        throw new Error(res.message || 'Status modification rejected.')
+      }
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Failed to modify account status.', 'danger')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const handleBlacklistSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!blacklistValue.trim() || !blacklistReason.trim()) {
+      showAlert('Please enter both the target email/license plate and justification reason.', 'danger')
+      return
+    }
+    setActionLoading(true)
+    try {
+      const payload = new URLSearchParams()
+      payload.append('value', blacklistValue.trim())
+      payload.append('reason', blacklistReason.trim())
+
+      const res = await requestJson<{ success: boolean; message?: string }>(`${CUSTOMERS_API}/blacklist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: payload.toString(),
+      })
+      if (res.success) {
+        showAlert(`Target "${blacklistValue}" has been added to the security blacklist.`, 'success')
+        setBlacklistModalOpen(false)
+        setBlacklistValue('')
+        setBlacklistReason('')
+        void loadCustomers(true)
+      } else {
+        throw new Error(res.message || 'Blacklist operation failed.')
+      }
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Error applying security blacklist.', 'danger')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const filteredCustomers = useMemo(() => {
+    return customers.filter((c) => {
+      const query = search.trim().toLowerCase()
+      const matchesSearch = !query || c.name.toLowerCase().includes(query) ||
+        c.email.toLowerCase().includes(query) || (c.phone && c.phone.toLowerCase().includes(query))
+      const matchesStatus = statusFilter === 'all' || c.status.toLowerCase() === statusFilter.toLowerCase()
+      return matchesSearch && matchesStatus
+    })
+  }, [customers, search, statusFilter])
+
+  const getStatusBadge = (status: string) => {
+    const s = status.toLowerCase()
+    if (s === 'active') return <span className="badge bg-success bg-opacity-10 text-success px-3 py-2 border border-success border-opacity-25 rounded-pill">Active</span>
+    if (s === 'suspended' || s === 'inactive') return <span className="badge bg-warning bg-opacity-10 text-warning px-3 py-2 border border-warning border-opacity-25 rounded-pill">Suspended</span>
+    if (s === 'blacklisted' || s === 'locked') return <span className="badge bg-danger bg-opacity-10 text-danger px-3 py-2 border border-danger border-opacity-25 rounded-pill">Blacklisted</span>
+    return <span className="badge bg-secondary px-3 py-2 rounded-pill">{titleCase(status)}</span>
+  }
+
+  return (
+    <AdminLayout
+      headerAction={
+        isManager ? (
+          <button
+            type="button"
+            onClick={() => {
+              setBlacklistValue('')
+              setBlacklistReason('')
+              setBlacklistModalOpen(true)
+            }}
+            className="btn btn-outline-danger btn-sm d-flex align-items-center gap-2 fw-semibold px-3 py-2 rounded-pill shadow-sm"
+            aria-label="Add entry to security blacklist"
+          >
+            <i className="bi bi-person-fill-slash"></i>
+            <span>Security Blacklist Entry</span>
+          </button>
+        ) : undefined
+      }
+    >
+      <div className="admin-page-header mb-4">
+        <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+          <div>
+            <h1 className="h3 fw-bold mb-1">Customer Accounts Management</h1>
+            <p className="text-secondary small mb-0">
+              Audit registered customer profiles, inspect parking reservation histories, and manage security authorizations.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {alert.message && (
+        <div className="mb-4">
+          <Alert message={alert.message} type={alert.type} />
+        </div>
+      )}
+
+      <div className="card shadow-sm border-0 rounded-3 mb-4">
+        <div className="card-header bg-transparent border-bottom p-3">
+          <div className="row g-3 align-items-center">
+            <div className="col-12 col-md-6 col-lg-5">
+              <div className="input-group">
+                <span className="input-group-text bg-transparent border-end-0 text-secondary">
+                  <i className="bi bi-search"></i>
+                </span>
+                <input
+                  type="text"
+                  className="form-control border-start-0 ps-0"
+                  placeholder="Search by customer name, email address, or phone..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="col-12 col-md-6 col-lg-4">
+              <div className="d-flex align-items-center gap-2">
+                <label htmlFor="statusFilter" className="small fw-semibold text-nowrap text-secondary">
+                  Filter Status:
+                </label>
+                <select
+                  id="statusFilter"
+                  className="form-select form-select-sm border-secondary border-opacity-25"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="all">All Statuses ({customers.length})</option>
+                  <option value="active">Active Accounts</option>
+                  <option value="suspended">Suspended Accounts</option>
+                  <option value="blacklisted">Blacklisted Accounts</option>
+                </select>
+              </div>
+            </div>
+            <div className="col-12 col-lg-3 text-end">
+              <button
+                type="button"
+                onClick={() => void loadCustomers(true)}
+                disabled={loading}
+                className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
+              >
+                <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
+                <span>Refresh Grid</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="card-body p-0">
+          <div className="table-responsive">
+            <table className="table table-hover align-middle mb-0">
+              <thead className="bg-light text-secondary small text-uppercase">
+                <tr>
+                  <th className="py-3 ps-4">Customer Details</th>
+                  <th className="py-3">Contact Information</th>
+                  <th className="py-3 text-center">Activity Metrics</th>
+                  <th className="py-3 text-center">Account Status</th>
+                  <th className="py-3 text-end pe-4">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-5">
+                      <div className="spinner-border text-primary me-2" role="status"></div>
+                      <span className="text-secondary">Loading customer accounts repository...</span>
+                    </td>
+                  </tr>
+                ) : filteredCustomers.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="text-center py-5 text-secondary">
+                      <i className="bi bi-person-x fs-1 d-block mb-2 text-muted"></i>
+                      <span>No customer records matching your filter selection were found.</span>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredCustomers.map((c) => (
+                    <tr key={c.customerId} style={{ cursor: 'pointer' }} onClick={() => openDetailModal(c.customerId)}>
+                      <td className="ps-4 py-3">
+                        <div className="d-flex align-items-center gap-3">
+                          <div
+                            className="d-flex align-items-center justify-content-center bg-primary bg-opacity-10 text-primary fw-bold rounded-circle flex-shrink-0"
+                            style={{ width: '42px', height: '42px' }}
+                          >
+                            {c.name ? c.name.charAt(0).toUpperCase() : 'C'}
+                          </div>
+                          <div>
+                            <div className="fw-semibold text-dark">{c.name || 'Unnamed Account'}</div>
+                            <div className="small text-muted">ID: #{c.customerId} &bull; Joined {formatDate(c.createdAt)}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3">
+                        <div>
+                          <a href={`mailto:${c.email}`} onClick={(e) => e.stopPropagation()} className="text-decoration-none d-flex align-items-center gap-2 mb-1">
+                            <i className="bi bi-envelope text-secondary"></i>
+                            <span className="text-dark small">{c.email}</span>
+                          </a>
+                        </div>
+                        {c.phone && (
+                          <div>
+                            <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()} className="text-decoration-none d-flex align-items-center gap-2 text-muted small">
+                              <i className="bi bi-telephone text-secondary"></i>
+                              <span>{c.phone}</span>
+                            </a>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 text-center">
+                        <div className="d-inline-flex align-items-center gap-3 bg-light px-3 py-2 rounded-3 border">
+                          <div title="Total Bookings">
+                            <i className="bi bi-calendar-check-fill text-primary me-1"></i>
+                            <span className="fw-bold">{c.totalBookings || 0}</span>
+                          </div>
+                          <div className="border-end" style={{ height: '16px' }}></div>
+                          <div title="Monthly Passes">
+                            <i className="bi bi-card-checklist text-success me-1"></i>
+                            <span className="fw-bold">{c.totalPasses || 0}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 text-center">
+                        {getStatusBadge(c.status)}
+                      </td>
+                      <td className="py-3 pe-4 text-end" onClick={(e) => e.stopPropagation()}>
+                        <div className="btn-group shadow-sm" role="group" aria-label="Customer Actions">
+                          <button
+                            type="button"
+                            onClick={() => openDetailModal(c.customerId)}
+                            className="btn btn-outline-primary btn-sm px-3"
+                            title="Inspect Profile & History"
+                          >
+                            <i className="bi bi-eye"></i> Details
+                          </button>
+                          {isManager && (
+                            c.status.toLowerCase() === 'active' ? (
+                              <button
+                                type="button"
+                                onClick={() => handleStatusChange(c.customerId, 'suspended')}
+                                disabled={actionLoading}
+                                className="btn btn-outline-warning btn-sm px-3"
+                                title="Suspend Account Access"
+                              >
+                                <i className="bi bi-pause-circle"></i> Suspend
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleStatusChange(c.customerId, 'active')}
+                                disabled={actionLoading}
+                                className="btn btn-outline-success btn-sm px-3"
+                                title="Reactivate Account"
+                              >
+                                <i className="bi bi-check-circle"></i> Reactivate
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div className="card-footer bg-transparent py-3 text-muted small d-flex justify-content-between align-items-center">
+          <span>Showing {filteredCustomers.length} of {customers.length} total registered accounts</span>
+          <span>Click any table row to inspect exhaustive reservation & pass logs</span>
+        </div>
+      </div>
+
+      {/* Customer Detail & Audit Modal */}
+      {detailModalOpen && (
+        <Modal size="lg" onClose={() => setDetailModalOpen(false)}>
+          <ModalHeader
+            title="Account Diagnostic Profile & History"
+            close={() => setDetailModalOpen(false)}
+          />
+          <div className="modal-body p-4" style={{ maxHeight: '72vh', overflowY: 'auto' }}>
+            {detailLoading || !selectedCustomer ? (
+              <div className="text-center py-5">
+                <div className="spinner-border text-primary mb-3" role="status"></div>
+                <div className="text-secondary">Loading deep diagnostic records from repository...</div>
+              </div>
+            ) : (
+              <div>
+                <div className="d-flex align-items-center justify-content-between p-3 bg-light rounded-3 mb-4 border">
+                  <div className="d-flex align-items-center gap-3">
+                    <div className="bg-primary text-white fw-bold d-flex align-items-center justify-content-center rounded-circle fs-3" style={{ width: '56px', height: '56px' }}>
+                      {selectedCustomer.name ? selectedCustomer.name.charAt(0).toUpperCase() : 'C'}
+                    </div>
+                    <div>
+                      <h4 className="fw-bold mb-1">{selectedCustomer.name}</h4>
+                      <div className="text-secondary small">Customer ID: #{selectedCustomer.customerId} &bull; Registered {formatDate(selectedCustomer.createdAt)}</div>
+                    </div>
+                  </div>
+                  <div className="text-end">
+                    {getStatusBadge(selectedCustomer.status)}
+                  </div>
+                </div>
+
+                <div className="row g-3 mb-4">
+                  <div className="col-12 col-md-6">
+                    <div className="p-3 border rounded-3 h-100 bg-white shadow-sm">
+                      <h6 className="fw-bold mb-3 text-secondary text-uppercase small"><i className="bi bi-person-lines-fill me-2"></i>Primary Contact Attributes</h6>
+                      <div className="mb-2"><span className="text-muted small d-block">Email Address:</span> <span className="fw-semibold text-dark">{selectedCustomer.email}</span></div>
+                      <div className="mb-2"><span className="text-muted small d-block">Phone Number:</span> <span className="fw-semibold text-dark">{selectedCustomer.phone || 'None Recorded'}</span></div>
+                      <div className="mb-2"><span className="text-muted small d-block">National ID / Document:</span> <span className="fw-semibold text-dark">{selectedCustomer.identityCard || 'Unspecified'}</span></div>
+                      <div><span className="text-muted small d-block">Physical Address:</span> <span className="fw-semibold text-dark">{selectedCustomer.address || 'Unspecified'}</span></div>
+                    </div>
+                  </div>
+                  <div className="col-12 col-md-6">
+                    <div className="p-3 border rounded-3 h-100 bg-white shadow-sm">
+                      <h6 className="fw-bold mb-3 text-secondary text-uppercase small"><i className="bi bi-shield-lock-fill me-2"></i>Security & Lockout Audit</h6>
+                      <div className="mb-3">
+                        <div className="d-flex justify-content-between align-items-center mb-1">
+                          <span className="small text-muted">Failed Authentication Attempts:</span>
+                          <span className={`badge ${selectedCustomer.failedLoginAttempts > 0 ? 'bg-danger text-white' : 'bg-light text-dark'}`}>
+                            {selectedCustomer.failedLoginAttempts || 0} attempts
+                          </span>
+                        </div>
+                        <div className="small text-muted">Last Lockout Trigger: {selectedCustomer.accountLockoutTime || 'No lockout incidents'}</div>
+                      </div>
+                       {isManager && (
+                        <div className="d-grid gap-2 border-top pt-3">
+                          {selectedCustomer.status.toLowerCase() !== 'blacklisted' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBlacklistValue(selectedCustomer.email)
+                                setBlacklistReason(`Administrative intervention on account #${selectedCustomer.customerId}`)
+                                setDetailModalOpen(false)
+                                setBlacklistModalOpen(true)
+                              }}
+                              className="btn btn-outline-danger btn-sm text-start d-flex align-items-center justify-content-between px-3"
+                            >
+                              <span><i className="bi bi-exclamation-triangle me-2"></i>Add to Security Blacklist</span>
+                              <i className="bi bi-arrow-right-short"></i>
+                            </button>
+                          )}
+                          {selectedCustomer.status.toLowerCase() !== 'active' && (
+                            <button
+                              type="button"
+                              onClick={() => handleStatusChange(selectedCustomer.customerId, 'active')}
+                              disabled={actionLoading}
+                              className="btn btn-success btn-sm text-start d-flex align-items-center justify-content-between px-3 text-white"
+                            >
+                              <span><i className="bi bi-unlock-fill me-2"></i>Restore Full Account Access</span>
+                              <i className="bi bi-arrow-right-short"></i>
+                            </button>
+                          )}
+                        </div>
+                       )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Active & Past Monthly Passes */}
+                <h6 className="fw-bold text-dark mb-3"><i className="bi bi-card-checklist text-success me-2"></i>Monthly Subscription Plans ({selectedCustomer.monthlyPasses?.length || 0})</h6>
+                {(!selectedCustomer.monthlyPasses || selectedCustomer.monthlyPasses.length === 0) ? (
+                  <div className="p-3 border rounded-3 bg-light text-center text-muted small mb-4">
+                    No active or historical monthly passes registered under this customer identity.
+                  </div>
+                ) : (
+                  <div className="table-responsive border rounded-3 mb-4 shadow-sm">
+                    <table className="table table-sm table-striped align-middle mb-0 small">
+                      <thead className="bg-light text-secondary">
+                        <tr>
+                          <th className="py-2 ps-3">Plan Name</th>
+                          <th className="py-2">License Plate</th>
+                          <th className="py-2">Assigned Slot</th>
+                          <th className="py-2">Start Date</th>
+                          <th className="py-2">Expiry Date</th>
+                          <th className="py-2 text-center pe-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedCustomer.monthlyPasses.map((mp) => (
+                          <tr key={mp.passId}>
+                            <td className="ps-3 fw-semibold text-dark">{mp.planName || `Plan #${mp.passId}`}</td>
+                            <td className="font-monospace fw-bold text-primary">{mp.licensePlate}</td>
+                            <td><span className="badge bg-secondary bg-opacity-10 text-secondary border">{mp.slotCode}</span></td>
+                            <td>{formatDate(mp.startDate)}</td>
+                            <td>{formatDate(mp.endDate)}</td>
+                            <td className="text-center pe-3">
+                              <span className={`badge ${mp.status.toLowerCase() === 'active' ? 'bg-success text-white' : 'bg-secondary text-white'}`}>
+                                {titleCase(mp.status)}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* Booking Transaction Log */}
+                <h6 className="fw-bold text-dark mb-3"><i className="bi bi-calendar-check-fill text-primary me-2"></i>Reservation History ({selectedCustomer.bookings?.length || 0})</h6>
+                {(!selectedCustomer.bookings || selectedCustomer.bookings.length === 0) ? (
+                  <div className="p-3 border rounded-3 bg-light text-center text-muted small">
+                    No parking reservations associated with this account.
+                  </div>
+                ) : (
+                  <div className="table-responsive border rounded-3 shadow-sm" style={{ maxHeight: '280px', overflowY: 'auto' }}>
+                    <table className="table table-sm table-hover align-middle mb-0 small">
+                      <thead className="bg-light text-secondary sticky-top">
+                        <tr>
+                          <th className="py-2 ps-3">Booking ID</th>
+                          <th className="py-2">Plate & Slot</th>
+                          <th className="py-2">Schedule</th>
+                          <th className="py-2">Booking Type / Source</th>
+                          <th className="py-2">Payment</th>
+                          <th className="py-2 text-center pe-3">State</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedCustomer.bookings.map((b) => (
+                          <tr key={b.bookingId}>
+                            <td className="ps-3 fw-bold text-secondary">#{b.bookingId}</td>
+                            <td>
+                              <span className="font-monospace fw-bold text-dark d-block">{b.licensePlate}</span>
+                              <span className="text-muted small">Slot: {b.slotCode}</span>
+                            </td>
+                            <td>
+                              <div className="text-dark">{formatDate(b.targetTime)}</div>
+                              <div className="text-muted small">to {formatDate(b.departureTime)}</div>
+                            </td>
+                            <td>
+                              <span className="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-2 py-1">
+                                {b.sourceType || 'ACCOUNT_LINKED'}
+                              </span>
+                            </td>
+                            <td className="text-uppercase text-secondary">{b.paymentMethod || 'standard'}</td>
+                            <td className="text-center pe-3">
+                              <span className={`badge ${b.status === 'completed' ? 'bg-success' : b.status === 'cancelled' ? 'bg-danger' : 'bg-primary'} text-white`}>
+                                {titleCase(b.status)}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="sp-modal-footer d-flex justify-content-end">
+            <button type="button" onClick={() => setDetailModalOpen(false)} className="btn btn-secondary px-4">
+              Close Preview
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Security Blacklist Direct Action Modal */}
+      {blacklistModalOpen && (
+        <Modal onClose={() => setBlacklistModalOpen(false)}>
+          <ModalHeader
+            title="Enforce Security Blacklist Restriction"
+            close={() => setBlacklistModalOpen(false)}
+          />
+          <form onSubmit={handleBlacklistSubmit}>
+            <div className="modal-body p-4">
+              <div className="alert alert-warning d-flex align-items-center small mb-4" role="alert">
+                <i className="bi bi-exclamation-triangle-fill fs-4 me-3 text-warning"></i>
+                <div>
+                  <strong>Attention:</strong> Blacklisted identities and license plates are instantly restricted from executing online reservations, monthly pass purchases, and attendant walk-in entries.
+                </div>
+              </div>
+
+              <div className="mb-3">
+                <label htmlFor="blackValue" className="form-label fw-semibold small text-dark">
+                  Target Email Address or License Plate Number <span className="text-danger">*</span>
+                </label>
+                <div className="input-group">
+                  <span className="input-group-text bg-light text-secondary">
+                    <i className="bi bi-lock-fill"></i>
+                  </span>
+                  <input
+                    id="blackValue"
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g. user@domain.com or 51A-999.99"
+                    value={blacklistValue}
+                    onChange={(e) => setBlacklistValue(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="mb-3">
+                <label htmlFor="blackReason" className="form-label fw-semibold small text-dark">
+                  Justification / Security Rationale <span className="text-danger">*</span>
+                </label>
+                <textarea
+                  id="blackReason"
+                  className="form-control"
+                  rows={3}
+                  placeholder="Provide detailed context for audit records (e.g. repeated payment disputes, facility safety rules violation)..."
+                  value={blacklistReason}
+                  onChange={(e) => setBlacklistReason(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="sp-modal-footer d-flex justify-content-end gap-2">
+              <button type="button" onClick={() => setBlacklistModalOpen(false)} className="btn btn-outline-secondary px-4">
+                Cancel
+              </button>
+              <button type="submit" disabled={actionLoading} className="btn btn-danger px-4 d-flex align-items-center gap-2">
+                {actionLoading ? <span className="spinner-border spinner-border-sm" role="status" /> : <i className="bi bi-shield-slash-fill" />}
+                <span>Confirm Restriction</span>
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </AdminLayout>
+  )
+}

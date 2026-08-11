@@ -1,0 +1,698 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
+package dao;
+
+import dao.exceptions.IllegalOrphanException;
+import dao.exceptions.NonexistentEntityException;
+import dao.exceptions.PreexistingEntityException;
+import java.io.Serializable;
+import javax.persistence.Query;
+import javax.persistence.EntityNotFoundException;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+import dto.Parkingarea;
+import dto.Booking;
+import dto.Parkingslot;
+import dto.Refundexception;
+import dto.Staff;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import javax.persistence.EntityManager;
+import javax.persistence.EntityManagerFactory;
+import constants.SQLCommands;
+
+/**
+ *
+ * @author Walter Otter
+ */
+public class ParkingslotJpaController implements Serializable {
+
+    public ParkingslotJpaController(EntityManagerFactory emf) {
+        this.emf = emf;
+    }
+    private EntityManagerFactory emf = null;
+
+    public EntityManager getEntityManager() {
+        return emf.createEntityManager();
+    }
+
+    public void create(Parkingslot parkingslot) throws PreexistingEntityException, Exception {
+        if (parkingslot.getBookingList() == null) {
+            parkingslot.setBookingList(new ArrayList<Booking>());
+        }
+        EntityManager em = null;
+        try {
+            em = getEntityManager();
+            em.getTransaction().begin();
+            Parkingarea areaId = parkingslot.getAreaId();
+            if (areaId != null) {
+                areaId = em.getReference(areaId.getClass(), areaId.getAreaId());
+                parkingslot.setAreaId(areaId);
+            }
+            List<Booking> attachedBookingList = new ArrayList<Booking>();
+            for (Booking bookingListBookingToAttach : parkingslot.getBookingList()) {
+                bookingListBookingToAttach = em.getReference(bookingListBookingToAttach.getClass(), bookingListBookingToAttach.getBookingId());
+                attachedBookingList.add(bookingListBookingToAttach);
+            }
+            parkingslot.setBookingList(attachedBookingList);
+            em.persist(parkingslot);
+            if (areaId != null) {
+                areaId.getParkingslotList().add(parkingslot);
+                areaId = em.merge(areaId);
+            }
+            for (Booking bookingListBooking : parkingslot.getBookingList()) {
+                Parkingslot oldSlotIdOfBookingListBooking = bookingListBooking.getSlotId();
+                bookingListBooking.setSlotId(parkingslot);
+                bookingListBooking = em.merge(bookingListBooking);
+                if (oldSlotIdOfBookingListBooking != null) {
+                    oldSlotIdOfBookingListBooking.getBookingList().remove(bookingListBooking);
+                    oldSlotIdOfBookingListBooking = em.merge(oldSlotIdOfBookingListBooking);
+                }
+            }
+            em.getTransaction().commit();
+        } catch (Exception ex) {
+            if (findParkingslot(parkingslot.getSlotId()) != null) {
+                throw new PreexistingEntityException("Parkingslot " + parkingslot + " already exists.", ex);
+            }
+            throw ex;
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    public void edit(Parkingslot parkingslot) throws IllegalOrphanException, NonexistentEntityException, Exception {
+        EntityManager em = null;
+        try {
+            em = getEntityManager();
+            em.getTransaction().begin();
+            Parkingslot persistentParkingslot = em.find(Parkingslot.class, parkingslot.getSlotId());
+            Parkingarea areaIdOld = persistentParkingslot.getAreaId();
+            Parkingarea areaIdNew = parkingslot.getAreaId();
+            List<Booking> bookingListOld = persistentParkingslot.getBookingList();
+            List<Booking> bookingListNew = parkingslot.getBookingList();
+            List<String> illegalOrphanMessages = null;
+            for (Booking bookingListOldBooking : bookingListOld) {
+                if (!bookingListNew.contains(bookingListOldBooking)) {
+                    if (illegalOrphanMessages == null) {
+                        illegalOrphanMessages = new ArrayList<String>();
+                    }
+                    illegalOrphanMessages.add("You must retain Booking " + bookingListOldBooking + " since its slotId field is not nullable.");
+                }
+            }
+            if (illegalOrphanMessages != null) {
+                throw new IllegalOrphanException(illegalOrphanMessages);
+            }
+            if (areaIdNew != null) {
+                areaIdNew = em.getReference(areaIdNew.getClass(), areaIdNew.getAreaId());
+                parkingslot.setAreaId(areaIdNew);
+            }
+            List<Booking> attachedBookingListNew = new ArrayList<Booking>();
+            for (Booking bookingListNewBookingToAttach : bookingListNew) {
+                bookingListNewBookingToAttach = em.getReference(bookingListNewBookingToAttach.getClass(), bookingListNewBookingToAttach.getBookingId());
+                attachedBookingListNew.add(bookingListNewBookingToAttach);
+            }
+            bookingListNew = attachedBookingListNew;
+            parkingslot.setBookingList(bookingListNew);
+            parkingslot = em.merge(parkingslot);
+            if (areaIdOld != null && !areaIdOld.equals(areaIdNew)) {
+                areaIdOld.getParkingslotList().remove(parkingslot);
+                areaIdOld = em.merge(areaIdOld);
+            }
+            if (areaIdNew != null && !areaIdNew.equals(areaIdOld)) {
+                areaIdNew.getParkingslotList().add(parkingslot);
+                areaIdNew = em.merge(areaIdNew);
+            }
+            for (Booking bookingListNewBooking : bookingListNew) {
+                if (!bookingListOld.contains(bookingListNewBooking)) {
+                    Parkingslot oldSlotIdOfBookingListNewBooking = bookingListNewBooking.getSlotId();
+                    bookingListNewBooking.setSlotId(parkingslot);
+                    bookingListNewBooking = em.merge(bookingListNewBooking);
+                    if (oldSlotIdOfBookingListNewBooking != null && !oldSlotIdOfBookingListNewBooking.equals(parkingslot)) {
+                        oldSlotIdOfBookingListNewBooking.getBookingList().remove(bookingListNewBooking);
+                        oldSlotIdOfBookingListNewBooking = em.merge(oldSlotIdOfBookingListNewBooking);
+                    }
+                }
+            }
+            em.getTransaction().commit();
+        } catch (Exception ex) {
+            String msg = ex.getLocalizedMessage();
+            if (msg == null || msg.length() == 0) {
+                Integer id = parkingslot.getSlotId();
+                if (findParkingslot(id) == null) {
+                    throw new NonexistentEntityException("The parkingslot with id " + id + " no longer exists.");
+                }
+            }
+            throw ex;
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    public void destroy(Integer id) throws IllegalOrphanException, NonexistentEntityException {
+        EntityManager em = null;
+        try {
+            em = getEntityManager();
+            em.getTransaction().begin();
+            Parkingslot parkingslot;
+            try {
+                parkingslot = em.getReference(Parkingslot.class, id);
+                parkingslot.getSlotId();
+            } catch (EntityNotFoundException enfe) {
+                throw new NonexistentEntityException("The parkingslot with id " + id + " no longer exists.", enfe);
+            }
+            List<String> illegalOrphanMessages = null;
+            List<Booking> bookingListOrphanCheck = parkingslot.getBookingList();
+            for (Booking bookingListOrphanCheckBooking : bookingListOrphanCheck) {
+                if (illegalOrphanMessages == null) {
+                    illegalOrphanMessages = new ArrayList<String>();
+                }
+                illegalOrphanMessages.add("This Parkingslot (" + parkingslot + ") cannot be destroyed since the Booking " + bookingListOrphanCheckBooking + " in its bookingList field has a non-nullable slotId field.");
+            }
+            if (illegalOrphanMessages != null) {
+                throw new IllegalOrphanException(illegalOrphanMessages);
+            }
+            Parkingarea areaId = parkingslot.getAreaId();
+            if (areaId != null) {
+                areaId.getParkingslotList().remove(parkingslot);
+                areaId = em.merge(areaId);
+            }
+            em.remove(parkingslot);
+            em.getTransaction().commit();
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    public List<Parkingslot> findParkingslotEntities() {
+        return findParkingslotEntities(true, -1, -1);
+    }
+
+    public List<Parkingslot> findParkingslotEntities(int maxResults, int firstResult) {
+        return findParkingslotEntities(false, maxResults, firstResult);
+    }
+
+    private List<Parkingslot> findParkingslotEntities(boolean all, int maxResults, int firstResult) {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
+            cq.select(cq.from(Parkingslot.class));
+            Query q = em.createQuery(cq);
+            if (!all) {
+                q.setMaxResults(maxResults);
+                q.setFirstResult(firstResult);
+            }
+            return q.getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    public Parkingslot findParkingslot(Integer id) {
+        EntityManager em = getEntityManager();
+        try {
+            return em.find(Parkingslot.class, id);
+        } finally {
+            em.close();
+        }
+    }
+
+    public int getParkingslotCount() {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
+            Root<Parkingslot> rt = cq.from(Parkingslot.class);
+            cq.select(em.getCriteriaBuilder().count(rt));
+            Query q = em.createQuery(cq);
+            return ((Long) q.getSingleResult()).intValue();
+        } finally {
+            em.close();
+        }
+    }
+
+    // ---------- Slot summary queries (used by SlotSummaryController) ----------
+
+    /**
+     * Returns overall parking-slot totals as {@code [total, occupied, reserved]}.
+     *
+     * <p>The caller computes {@code available = total - occupied - reserved}.
+     * Uses {@link utils.SQLCommands#SLOT_SUMMARY_TOTALS}.</p>
+     *
+     * @return an {@code int[3]} where index 0 = total, 1 = occupied, 2 = reserved
+     */
+    public int[] getSlotSummaryTotals() {
+        EntityManager em = getEntityManager();
+        try {
+            List<Object[]> rows = em.createQuery(constants.SQLCommands.SLOT_SUMMARY_TOTALS, Object[].class)
+                .getResultList();
+
+            if (rows.isEmpty()) {
+                return new int[] {0, 0, 0};
+            }
+            Object[] row = rows.get(0);
+            return new int[] {
+                ((Number) row[0]).intValue(),  // total
+                ((Number) row[1]).intValue(),  // occupied
+                ((Number) row[2]).intValue()   // reserved
+            };
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Returns a per-zone breakdown of parking slots.
+     *
+     * <p>Each row is {@code [areaCode (String), zoneTotal (int), zoneOccupied (int)]}.
+     * Uses {@link utils.SQLCommands#SLOT_SUMMARY_ZONE_BREAKDOWN}.</p>
+     *
+     * @return a list of {@code Object[3]} rows
+     */
+    public List<Object[]> getSlotZoneBreakdown() {
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(constants.SQLCommands.SLOT_SUMMARY_ZONE_BREAKDOWN, Object[].class)
+                .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+    /**
+     * Returns every parking slot's code and current status.
+     *
+     * <p>Each row is {@code [slotCode (String), status (String)]}.
+     * Uses {@link utils.SQLCommands#SLOT_STATUS_ALL}.</p>
+     *
+     * @return a list of {@code Object[2]} rows ordered by slot code
+     */
+    public List<Object[]> getSlotStatuses() {
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(constants.SQLCommands.SLOT_STATUS_ALL, Object[].class)
+                .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Returns slots for the customer payment slot map.
+     *
+     * @param arrivalTime optional arrival time
+     * @param departureTime optional departure time
+     * @param ownHoldId optional hold id to ignore
+     * @param ownHoldToken optional hold token to ignore
+     * @return rows [slotId, slotCode, slotType, status, areaCode]
+     */
+    public List<String[]> getAllSlotsForMap(Date arrivalTime, Date departureTime,
+            Integer ownHoldId, String ownHoldToken) {
+        EntityManager em = getEntityManager();
+        try {
+            boolean hasWindow = arrivalTime != null && departureTime != null;
+            String sql = hasWindow
+                    ? "SELECT s.slot_id, s.slot_code, s.slot_type, "
+                    + "CASE WHEN LOWER(LTRIM(RTRIM(s.status))) IN ('maintenance','out of service') THEN s.status "
+                    + "WHEN EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.slot_id = s.slot_id "
+                    + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
+                    + "AND b.target_time < ? AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > ?) "
+                    + "THEN 'Reserved' ELSE 'Empty' END, a.area_code, COALESCE(a.map_layout, 'STANDARD_CAR') "
+                    + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id "
+                    + "ORDER BY a.area_code, s.slot_code"
+                    : "SELECT s.slot_id, s.slot_code, s.slot_type, s.status, a.area_code, COALESCE(a.map_layout, 'STANDARD_CAR') "
+                    + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id "
+                    + "ORDER BY a.area_code, s.slot_code";
+            Query query = em.createNativeQuery(sql);
+            if (hasWindow) {
+                query.setParameter(1, departureTime);
+                query.setParameter(2, arrivalTime);
+            }
+            List rows = query.getResultList();
+            List<String[]> result = new ArrayList<String[]>();
+            for (Object rowObj : rows) {
+                Object[] row = (Object[]) rowObj;
+                result.add(new String[] {
+                    string(row[0]), string(row[1]), string(row[2]),
+                    string(row[3]).isEmpty() ? "Empty" : string(row[3]), string(row[4]),
+                    row.length > 5 && row[5] != null ? row[5].toString() : "STANDARD_CAR"
+                });
+            }
+            return result;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Converts a value to string.
+     *
+     * @param value raw value
+     * @return string or empty
+     */
+    private String string(Object value) {
+        return value == null ? "" : value.toString();
+    }
+
+    // ---------- Slot operational state queries (used by SlotOperationalStateController) ----------
+
+    /**
+     * Returns every parking slot enriched with live-booking information for the
+     * staff operational dashboard.
+     *
+     * <p>Each row is {@code [slotId (Integer), slotCode (String), slotType (String),
+     * status (String), areaCode (String), hasLiveBooking (Integer, 0/1),
+     * customerEmail (String)]}.
+     * Uses {@link SQLCommands#SLOT_OPERATIONAL_LIST}.</p>
+     *
+     * @return a list of {@code Object[7]} rows ordered by area code then slot code
+     */
+    public List<Object[]> getSlotOperationalList() {
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(SQLCommands.SLOT_OPERATIONAL_LIST, Object[].class)
+                .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Finds the most recent active or occupied booking for a given parking slot.
+     * Uses {@link SQLCommands#LIVE_BOOKING_BY_SLOT}.
+     *
+     * @param slotId the parking slot identifier
+     * @return the live booking, or {@code null} if none exists
+     */
+    public Booking findLiveBookingBySlot(Integer slotId) {
+        EntityManager em = getEntityManager();
+        try {
+            List<Booking> results = em.createQuery(SQLCommands.LIVE_BOOKING_BY_SLOT, Booking.class)
+                    .setParameter("slotId", slotId)
+                    .setMaxResults(1)
+                    .getResultList();
+            return results.isEmpty() ? null : results.get(0);
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Finds an empty slot of the same type as the given slot that has no
+     * conflicting live bookings. Uses {@link SQLCommands#FIND_COMPATIBLE_EMPTY_SLOT}.
+     *
+     * @param slotId the reference slot whose type to match
+     * @return a compatible empty slot, or {@code null} if none is available
+     */
+    public Parkingslot findCompatibleEmptySlot(Integer slotId) {
+        EntityManager em = getEntityManager();
+        try {
+            List<Parkingslot> results = em.createQuery(
+                    SQLCommands.FIND_COMPATIBLE_EMPTY_SLOT, Parkingslot.class)
+                    .setParameter("slotId", slotId)
+                    .setMaxResults(1)
+                    .getResultList();
+            return results.isEmpty() ? null : results.get(0);
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Updates a parking slot's operational state within a single transaction,
+     * handling booking relocation or cancellation when the slot is placed into
+     * maintenance.
+     *
+     * <p>When the new state is {@code Maintenance} and an active booking exists:
+     * <ul>
+     *   <li>If the booking is occupied, the operation is refused (manual
+     *       relocation required).</li>
+     *   <li>If the booking is active, the method tries to find a compatible
+     *       empty replacement slot. On success the booking is relocated; on
+     *       failure the booking is cancelled and associated tickets/payments
+     *       are updated.</li>
+     * </ul>
+     * The caller receives a {@link SlotStateChangeResult} that describes what
+     * happened so that email notifications can be sent.</p>
+     *
+     * <p>Uses {@link SQLCommands#CANCEL_TICKETS_FOR_BOOKING},
+     * {@link SQLCommands#MARK_PAYMENTS_REFUND_FOR_BOOKING}, and
+     * {@link SQLCommands#INSERT_SLOT_STATE_AUDIT}.</p>
+     *
+     * @param slotId   the parking slot to update
+     * @param newState the target operational state (e.g. "Empty", "Maintenance")
+     * @param reason   the staff-provided reason for the change (max 500 chars)
+     * @param staffId  the staff member performing the operation
+     * @return a result describing the outcome of the state change
+     */
+    public SlotStateChangeResult updateSlotOperationalState(Integer slotId, String newState,
+            String reason, Integer staffId) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+
+            Parkingslot slot = em.find(Parkingslot.class, slotId);
+            if (slot == null) {
+                rollbackIfActive(em);
+                return SlotStateChangeResult.failure("SLOT_NOT_FOUND", "Slot not found.");
+            }
+
+            String oldState = slot.getStatus();
+            String bookingAction = "none";
+            Integer affectedBookingId = null;
+            String affectedCustomerEmail = null;
+            String affectedCustomerName = null;
+            String bookingCancellationReason = null;
+            String bookingEditReason = null;
+            String oldSlotCode = slot.getSlotCode();
+            String replacementSlotCode = null;
+
+            if ("Maintenance".equals(newState)) {
+                Booking liveBooking = findLiveBookingInTx(em, slotId);
+
+                if (liveBooking != null) {
+                    affectedBookingId = liveBooking.getBookingId();
+                    affectedCustomerEmail = liveBooking.getCustomerEmail();
+                    affectedCustomerName = liveBooking.getCustomerName();
+
+                    if ("occupied".equalsIgnoreCase(liveBooking.getStatus())) {
+                        rollbackIfActive(em);
+                        return SlotStateChangeResult.failure("SLOT_OCCUPIED",
+                                "An occupied vehicle must be relocated manually before "
+                                + "changing this slot state.");
+                    }
+
+                    // Booking is active — try to relocate or cancel
+                    Parkingslot replacement = findCompatibleEmptySlotInTx(em, slotId, slot.getSlotType());
+
+                    if (replacement != null) {
+                        // Relocate: reserve replacement and reassign booking
+                        replacement.setStatus("Reserved");
+                        String detail = "Automatic maintenance relocation: " + oldSlotCode
+                                + " -> " + replacement.getSlotCode() + "; reason=" + reason;
+                        liveBooking.setSlotId(replacement);
+                        liveBooking.setEditReason(detail);
+                        bookingEditReason = detail;
+                        bookingAction = "relocated";
+                        replacementSlotCode = replacement.getSlotCode();
+                    } else {
+                        // Cancel: no compatible replacement available
+                        String cancellation = "System cancellation: assigned slot entered "
+                                + "maintenance and no compatible replacement was available";
+                        liveBooking.setStatus("canceled");
+                        liveBooking.setCancellationReason(cancellation);
+                        bookingCancellationReason = cancellation;
+                        bookingAction = "cancelled";
+
+                        // Cancel associated tickets
+                        em.createQuery(SQLCommands.CANCEL_TICKETS_FOR_BOOKING)
+                                .setParameter("bookingId", affectedBookingId)
+                                .executeUpdate();
+
+                        // Mark payments for refund
+                        em.createQuery(SQLCommands.MARK_PAYMENTS_REFUND_FOR_BOOKING)
+                                .setParameter("bookingId", affectedBookingId)
+                                .executeUpdate();
+                    }
+                }
+            }
+
+            // Update the slot status
+            slot.setStatus(newState);
+
+            // Insert audit log
+            em.createNativeQuery(SQLCommands.INSERT_SLOT_STATE_AUDIT)
+                    .setParameter("staffId", staffId)
+                    .setParameter("action", "SLOT_STATE_UPDATE")
+                    .setParameter("targetType", "Parking_slot")
+                    .setParameter("targetId", String.valueOf(slotId))
+                    .setParameter("detail", newState + " - " + reason)
+                    .executeUpdate();
+
+            em.getTransaction().commit();
+
+            return SlotStateChangeResult.success(bookingAction, affectedBookingId,
+                    affectedCustomerEmail, affectedCustomerName, bookingCancellationReason,
+                    bookingEditReason, oldSlotCode, replacementSlotCode);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Finds a live (active or occupied) booking for a slot within an active
+     * transaction.
+     *
+     * @param em     the active entity manager
+     * @param slotId the parking slot identifier
+     * @return the live booking, or {@code null}
+     */
+    private Booking findLiveBookingInTx(EntityManager em, Integer slotId) {
+        List<Booking> results = em.createQuery(SQLCommands.LIVE_BOOKING_BY_SLOT, Booking.class)
+                .setParameter("slotId", slotId)
+                .setMaxResults(1)
+                .getResultList();
+        return results.isEmpty() ? null : results.get(0);
+    }
+
+    /**
+     * Finds a compatible empty slot of the same type within an active transaction.
+     *
+     * @param em       the active entity manager
+     * @param slotId   the reference slot to exclude and match type against
+     * @param slotType the slot type to match (from the reference slot)
+     * @return a compatible empty slot, or {@code null}
+     */
+    private Parkingslot findCompatibleEmptySlotInTx(EntityManager em, Integer slotId, String slotType) {
+        List<Parkingslot> results = em.createQuery(
+                SQLCommands.FIND_COMPATIBLE_EMPTY_SLOT, Parkingslot.class)
+                .setParameter("slotId", slotId)
+                .setMaxResults(1)
+                .getResultList();
+        return results.isEmpty() ? null : results.get(0);
+    }
+
+    /**
+     * Rolls back the transaction if it is still active.
+     *
+     * @param em the entity manager whose transaction may need rollback
+     */
+    private void rollbackIfActive(EntityManager em) {
+        if (em.getTransaction().isActive()) {
+            em.getTransaction().rollback();
+        }
+    }
+
+    /**
+     * Typed outcome of a slot operational state change, returned to the
+     * controller so it can send appropriate email notifications.
+     */
+    public static final class SlotStateChangeResult {
+        private final boolean success;
+        private final String code;
+        private final String message;
+        private final String bookingAction;
+        private final Integer affectedBookingId;
+        private final String customerEmail;
+        private final String customerName;
+        private final String cancellationReason;
+        private final String editReason;
+        private final String oldSlotCode;
+        private final String replacementSlotCode;
+
+        private SlotStateChangeResult(boolean success, String code, String message,
+                String bookingAction, Integer affectedBookingId, String customerEmail,
+                String customerName, String cancellationReason, String editReason,
+                String oldSlotCode, String replacementSlotCode) {
+            this.success = success;
+            this.code = code;
+            this.message = message;
+            this.bookingAction = bookingAction;
+            this.affectedBookingId = affectedBookingId;
+            this.customerEmail = customerEmail;
+            this.customerName = customerName;
+            this.cancellationReason = cancellationReason;
+            this.editReason = editReason;
+            this.oldSlotCode = oldSlotCode;
+            this.replacementSlotCode = replacementSlotCode;
+        }
+
+        /** @return whether the state change succeeded */
+        public boolean isSuccess() { return success; }
+
+        /** @return the stable error code, or {@code null} on success */
+        public String getCode() { return code; }
+
+        /** @return a user-safe operation message */
+        public String getMessage() { return message; }
+
+        /** @return the action taken on the affected booking ("none", "relocated", "cancelled") */
+        public String getBookingAction() { return bookingAction; }
+
+        /** @return the affected booking identifier, or {@code null} */
+        public Integer getAffectedBookingId() { return affectedBookingId; }
+
+        /** @return the affected customer's email, or {@code null} */
+        public String getCustomerEmail() { return customerEmail; }
+
+        /** @return the affected customer's name, or {@code null} */
+        public String getCustomerName() { return customerName; }
+
+        /** @return the cancellation reason, or {@code null} */
+        public String getCancellationReason() { return cancellationReason; }
+
+        /** @return the booking edit reason, or {@code null} */
+        public String getEditReason() { return editReason; }
+
+        /** @return the original slot code before the change */
+        public String getOldSlotCode() { return oldSlotCode; }
+
+        /** @return the replacement slot code, or {@code null} */
+        public String getReplacementSlotCode() { return replacementSlotCode; }
+
+        /**
+         * Creates a successful result.
+         *
+         * @param bookingAction     the action taken on the booking
+         * @param affectedBookingId the affected booking, or {@code null}
+         * @param customerEmail     the customer email, or {@code null}
+         * @param customerName      the customer name, or {@code null}
+         * @param cancellationReason the cancellation reason, or {@code null}
+         * @param editReason        the edit reason, or {@code null}
+         * @param oldSlotCode       the original slot code
+         * @param replacementSlotCode the replacement slot code, or {@code null}
+         * @return the successful result
+         */
+        public static SlotStateChangeResult success(String bookingAction,
+                Integer affectedBookingId, String customerEmail, String customerName,
+                String cancellationReason, String editReason, String oldSlotCode,
+                String replacementSlotCode) {
+            return new SlotStateChangeResult(true, null, null, bookingAction,
+                    affectedBookingId, customerEmail, customerName,
+                    cancellationReason, editReason, oldSlotCode, replacementSlotCode);
+        }
+
+        /**
+         * Creates a failed result.
+         *
+         * @param code    a stable error code
+         * @param message a user-safe error message
+         * @return the failed result
+         */
+        public static SlotStateChangeResult failure(String code, String message) {
+            return new SlotStateChangeResult(false, code, message, "none",
+                    null, null, null, null, null, null, null);
+        }
+    }
+
+}

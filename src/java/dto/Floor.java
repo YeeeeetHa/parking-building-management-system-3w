@@ -1,0 +1,59 @@
+package dto;
+
+import java.io.Serializable;
+import javax.persistence.Basic;
+import javax.persistence.Column;
+import javax.persistence.Entity;
+import javax.persistence.GeneratedValue;
+import javax.persistence.GenerationType;
+import javax.persistence.Id;
+import javax.persistence.Table;
+import javax.xml.bind.annotation.XmlRootElement;
+
+/**
+ * Represents the floor entity within the parking building.
+ * Maps to the "Floor" database table.
+ */
+@Entity
+@Table(name = "Floor")
+@XmlRootElement
+public class Floor implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Basic(optional = false)
+    @Column(name = "floor_id")
+    private Integer floorId;
+
+    @Basic(optional = false)
+    @Column(name = "floor_code")
+    private String floorCode;
+
+    @Column(name = "name")
+    private String name;
+
+    @Column(name = "description")
+    private String description;
+
+    @Column(name = "is_active")
+    private Boolean isActive = true;
+
+    public Floor() { }
+
+    public Integer getFloorId() { return floorId; }
+    public void setFloorId(Integer floorId) { this.floorId = floorId; }
+
+    public String getFloorCode() { return floorCode; }
+    public void setFloorCode(String floorCode) { this.floorCode = floorCode; }
+
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+
+    public Boolean getIsActive() { return isActive; }
+    public void setIsActive(Boolean isActive) { this.isActive = isActive; }
+}

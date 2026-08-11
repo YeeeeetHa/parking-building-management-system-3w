@@ -1,0 +1,741 @@
+/* Reliability & Accessibility Improvements: Enforced proper semantic ARIA roles across icons and interactive elements. Linked form inputs with descriptive hint/error blocks via aria-describedby for screen reader compatibility. */
+import { useState, useEffect, useCallback, type FormEvent } from 'react'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useCustomerAuth } from '../../hooks/useCustomerAuth'
+import NavBar from '../../components/NavBar'
+import ParkingAssistantChat from '../../components/ParkingAssistantChat'
+import SuccessOverlay from '../../components/SuccessOverlay'
+import { apiUrl } from '../admin/adminApi'
+import { formatPlanName } from './CustomerDashboardPage'
+import styles from './CustomerDashboard.module.css'
+
+interface MonthlyPlan {
+  planId: number;
+  planName: string;
+  vehicleType: string;
+  vehicleTypeId: number;
+  price: number;
+  durationDays: number;
+  description: string;
+}
+
+interface MonthlyPassRecord {
+  passId: number;
+  passCode: string;
+  licensePlate: string;
+  vehicleType: string;
+  status: string;
+  amountPaid: number;
+  paymentMethod: string;
+  startDate: string;
+  endDate: string;
+  planName?: string;
+}
+
+type ConfirmablePassAction = 'suspend' | 'renew' | 'cancel'
+
+type PassActionConfirmation = {
+  action: ConfirmablePassAction
+  pass: MonthlyPassRecord
+}
+
+/** Returns the validation pattern and example for a given vehicle type ID. */
+function getPlateRule(vehicleTypeId: number) {
+  if (vehicleTypeId === 1) {
+    return {
+      pattern: /^[0-9]{2}-?[A-Za-z][A-Za-z0-9][ -]?[0-9]{4,5}$/,
+      example: '59-C1 12345 or 59-AA 12345',
+      label: 'motorbike',
+    };
+  }
+  return {
+    pattern: /^[0-9]{2}[A-Za-z]{1,2}-?[0-9]{4,5}$/,
+    example: '59A-12345',
+    label: 'car/SUV',
+  };
+}
+
+/**
+ * Auto-formats a raw license plate string according to Vietnamese plate rules
+ * for the given vehicle type, preventing the user from typing invalid characters.
+ */
+function formatLicensePlateInput(rawValue: string, vehicleTypeId: number): string {
+  const upper = String(rawValue ?? '').toUpperCase();
+
+  if (vehicleTypeId === 1) {
+    const compact = upper.replace(/[^0-9A-Z]/g, '').slice(0, 9);
+    const area = compact.slice(0, 2).replace(/[^0-9]/g, '');
+    const tail = compact.slice(2);
+    const seriesFirst = tail.slice(0, 1).replace(/[^A-Z]/g, '');
+    const seriesSecond = seriesFirst
+      ? tail.slice(1, 2).replace(/[^A-Z0-9]/g, '')
+      : '';
+    const numbers = tail
+      .slice(seriesFirst.length + seriesSecond.length)
+      .replace(/[^0-9]/g, '')
+      .slice(0, 5);
+    let formatted = area;
+    const series = seriesFirst + seriesSecond;
+    if (series) formatted += '-' + series;
+    if (numbers) formatted += ' ' + numbers;
+    return formatted;
+  }
+
+  const compact = upper.replace(/[^0-9A-Z]/g, '').slice(0, 9);
+  const area = compact.slice(0, 2).replace(/[^0-9]/g, '');
+  const tail = compact.slice(2);
+  const lettersMatch = tail.match(/^[A-Z]{0,2}/);
+  const letters = lettersMatch ? lettersMatch[0] : '';
+  const numbers = tail
+    .slice(letters.length)
+    .replace(/[^0-9]/g, '')
+    .slice(0, 5);
+
+  let formatted = area + letters;
+  if (numbers && area.length === 2 && letters.length >= 1) {
+    formatted += '-' + numbers;
+  } else {
+    formatted += numbers;
+  }
+  return formatted;
+}
+
+/**
+ * MyPassesPage — Comprehensive self-service interface where registered customers can subscribe to
+ * recurring monthly parking plans, temporarily pause subscriptions,
+ * process duration extensions, or terminate existing passes.
+ */
+export default function MyPassesPage() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { isAuthenticated, token } = useCustomerAuth()
+
+  const [plans, setPlans] = useState<MonthlyPlan[]>([])
+  const [passes, setPasses] = useState<MonthlyPassRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [actionLoading, setActionLoading] = useState<number | null>(null)
+
+  // System configuration flag for VNPay payment gateway (false = Mock Sandbox, true = Real VNPay Sandbox)
+  const USE_REAL_VNPAY = false
+
+  // Modal purchasing states
+  const [selectedPlan, setSelectedPlan] = useState<MonthlyPlan | null>(null)
+  const [licensePlate, setLicensePlate] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<'VNPay' | 'CASH'>('VNPay')
+  const [purchaseLoading, setPurchaseLoading] = useState(false)
+  
+  const [actionConfirmation, setActionConfirmation] = useState<PassActionConfirmation | null>(null)
+
+  // Notifications and alerts
+  const [errorMsg, setErrorMsg] = useState('')
+  const [successMsg, setSuccessMsg] = useState('')
+  const [overlayShow, setOverlayShow] = useState(false)
+  const [overlayTitle, setOverlayTitle] = useState('Pass Activated Successfully!')
+  const [overlaySubtitle, setOverlaySubtitle] = useState('Your vehicle is now eligible for 0 VND check-out waivers.')
+
+  // Redirect if guest
+  useEffect(() => {
+    if (!isAuthenticated) {
+      navigate('/customer/login', { replace: true, state: { from: location.pathname } })
+    }
+  }, [isAuthenticated, navigate, location.pathname])
+
+  const showToast = useCallback((msg: string, isError = false) => {
+    if (isError) {
+      setErrorMsg(msg)
+      setTimeout(() => setErrorMsg(''), 5000)
+    } else {
+      setSuccessMsg(msg)
+      setTimeout(() => setSuccessMsg(''), 4000)
+    }
+  }, [])
+
+  // Load plans and customer passes from server
+  const loadRecords = useCallback(async () => {
+    setLoading(true)
+    try {
+      const resPlans = await fetch(apiUrl('/api/v1/monthly-pass/plans'))
+      if (resPlans.ok) {
+        const data = await resPlans.json()
+        if (data.success) setPlans(data.plans || [])
+      }
+
+      if (token) {
+        const resMy = await fetch(apiUrl('/api/v1/monthly-pass/my-passes'), {
+          headers: { 'Authorization': `Bearer ${token}` },
+        })
+        if (resMy.ok) {
+          const mData = await resMy.json()
+          if (mData.success) setPasses(mData.passes || [])
+        }
+      }
+    } catch {
+      // Retain previous state on communication fail
+    } finally {
+      setLoading(false)
+    }
+  }, [token])
+
+  useEffect(() => {
+    if (isAuthenticated) void loadRecords()
+  }, [isAuthenticated, loadRecords])
+
+  // Purchase confirmation handler with instant activation
+  const handlePurchase = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!selectedPlan) return
+    const rule = getPlateRule(selectedPlan.vehicleTypeId);
+    if (!licensePlate.trim() || !rule.pattern.test(licensePlate.trim())) {
+      setErrorMsg(`Please enter a valid Vietnamese ${rule.label} license plate (e.g., ${rule.example}).`);
+      return
+    }
+
+    setPurchaseLoading(true)
+    setErrorMsg('')
+
+    try {
+      const actualMethod = paymentMethod === 'VNPay' ? (USE_REAL_VNPAY ? 'VNPay_Sandbox' : 'VNPay') : 'CASH'
+      const payload = JSON.stringify({
+        planId: selectedPlan.planId,
+        licensePlate: licensePlate.trim().toUpperCase(),
+        paymentMethod: actualMethod,
+      })
+
+      const res = await fetch(apiUrl('/api/v1/monthly-pass/purchase'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token || ''}`,
+        },
+        body: payload,
+      })
+
+      const data = await res.json()
+      if (res.ok && data.success) {
+        if (data.requiresRedirect && data.paymentUrl) {
+          window.location.href = data.paymentUrl
+          return
+        }
+        setOverlayTitle('Pass Activated Successfully!')
+        setOverlaySubtitle('Your vehicle is now eligible for automated 0 VND check-out waivers.')
+        setOverlayShow(true)
+        setSelectedPlan(null)
+        setLicensePlate('')
+        setTimeout(() => {
+          setOverlayShow(false)
+          void loadRecords()
+        }, 1600)
+      } else {
+        setErrorMsg(data.message || 'Could not activate pass for this vehicle.')
+      }
+    } catch {
+      setErrorMsg('Network connectivity failure during payment transaction.')
+    } finally {
+      setPurchaseLoading(false)
+    }
+  }
+
+  // Handle temporary pass suspension (pause)
+  const handleSuspend = async (pass: MonthlyPassRecord) => {
+    setActionLoading(pass.passId)
+    try {
+      const payload = new URLSearchParams()
+      payload.append('passId', String(pass.passId))
+
+      const res = await fetch(apiUrl('/api/v1/monthly-pass/suspend'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': `Bearer ${token || ''}`,
+        },
+        body: payload.toString(),
+      })
+      const data = await res.json()
+      if (data.success) {
+        showToast(`Subscription ${pass.passCode} paused successfully.`)
+        void loadRecords()
+      } else {
+        showToast(data.message || 'Could not pause subscription.', true)
+      }
+    } catch {
+      showToast('Network error while pausing subscription.', true)
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  // Handle restoring pass from paused status
+  const handleResume = async (pass: MonthlyPassRecord) => {
+    setActionLoading(pass.passId)
+    try {
+      const payload = new URLSearchParams()
+      payload.append('passId', String(pass.passId))
+
+      const res = await fetch(apiUrl('/api/v1/monthly-pass/resume'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': `Bearer ${token || ''}`,
+        },
+        body: payload.toString(),
+      })
+      const data = await res.json()
+      if (data.success) {
+        showToast(`Subscription ${pass.passCode} reactivated successfully.`)
+        void loadRecords()
+      } else {
+        showToast(data.message || 'Could not reactivate pass.', true)
+      }
+    } catch {
+      showToast('Network error while reactivating subscription.', true)
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  // Handle duration renewal (+30 days)
+  const handleRenew = async (pass: MonthlyPassRecord) => {
+    setActionLoading(pass.passId)
+    try {
+      const payload = new URLSearchParams()
+      payload.append('passId', String(pass.passId))
+
+      const res = await fetch(apiUrl('/api/v1/monthly-pass/renew'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': `Bearer ${token || ''}`,
+        },
+        body: payload.toString(),
+      })
+      const data = await res.json()
+      if (data.success) {
+        setOverlayTitle('Subscription Renewed!')
+        setOverlaySubtitle(`Pass ${pass.passCode} validity has been extended by 30 additional calendar days.`)
+        setOverlayShow(true)
+        setTimeout(() => {
+          setOverlayShow(false)
+          void loadRecords()
+        }, 1600)
+      } else {
+        showToast(data.message || 'Renewal transaction failed.', true)
+      }
+    } catch {
+      showToast('Network communication error during renewal transaction.', true)
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  // Handle final cancellation / termination
+  const handleCancel = async (pass: MonthlyPassRecord) => {
+    setActionLoading(pass.passId)
+    try {
+      const activeToken = token || localStorage.getItem('sp_cust_token') || ''
+      const payload = new URLSearchParams()
+      payload.append('passId', String(pass.passId))
+      payload.append('reason', 'Customer voluntary self-service termination')
+
+      const res = await fetch(apiUrl('/api/v1/monthly-pass/deactivate'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': `Bearer ${activeToken}`,
+        },
+        body: payload.toString(),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.success) {
+        showToast(`Subscription ${pass.passCode} has been terminated.`)
+        void loadRecords()
+      } else {
+        showToast(data.message || 'Could not terminate pass.', true)
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Network error while processing cancellation.', true)
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const confirmPassAction = () => {
+    if (!actionConfirmation) return
+    const { action, pass } = actionConfirmation
+    setActionConfirmation(null)
+    if (action === 'suspend') void handleSuspend(pass)
+    if (action === 'renew') void handleRenew(pass)
+    if (action === 'cancel') void handleCancel(pass)
+  }
+
+  const confirmationContent = actionConfirmation
+    ? actionConfirmation.action === 'suspend'
+      ? {
+          icon: 'bi-pause-circle-fill',
+          eyebrow: 'Pause subscription',
+          title: 'Pause this monthly pass?',
+          message: `Barrier check-in privileges for ${actionConfirmation.pass.passCode} will be disabled until you resume the pass.`,
+          confirmLabel: 'Pause pass',
+          tone: styles.confirmWarning,
+        }
+      : actionConfirmation.action === 'renew'
+        ? {
+            icon: 'bi-arrow-repeat',
+            eyebrow: 'Renew subscription',
+            title: 'Add 30 more days?',
+            message: `The validity of ${actionConfirmation.pass.passCode} will be extended by 30 calendar days.`,
+            confirmLabel: 'Renew +30 days',
+            tone: styles.confirmPrimary,
+          }
+        : {
+            icon: 'bi-exclamation-triangle-fill',
+            eyebrow: 'Permanent cancellation',
+            title: 'Cancel this monthly pass?',
+            message: `Subscription ${actionConfirmation.pass.passCode} will end immediately. Remaining validity will be forfeited without a refund.`,
+            confirmLabel: 'Cancel subscription',
+            tone: styles.confirmDanger,
+          }
+    : null
+
+  return (
+    <div className={styles.dashboardContainer}>
+      <NavBar />
+      <SuccessOverlay
+        show={overlayShow}
+        message={overlayTitle}
+        subtitle={overlaySubtitle}
+      />
+
+      <header className={styles.dashboardHeader} style={{ padding: '2.5rem 0 2rem' }}>
+        <div className="container">
+          <div className="d-flex align-items-center justify-content-between flex-wrap gap-3">
+            <div>
+              <Link to="/customer/dashboard" className="text-white-50 text-decoration-none small mb-2 d-inline-block">
+                <i aria-hidden="true" className="bi bi-arrow-left me-1"></i> Back to Dashboard
+              </Link>
+              <h1 className="text-white fw-bold fs-2 mb-0">Monthly Parking Passes</h1>
+              <p className="text-white-50 mb-0">Subscribe once, park freely for 30 days with automated ANPR gate recognition.</p>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="container mt-4">
+        {errorMsg && (
+          <div className="alert alert-danger d-flex align-items-center mb-4 rounded-3 shadow-sm bg-danger bg-opacity-10 text-danger border-danger border-opacity-25" role="alert">
+            <i aria-hidden="true" className="bi bi-exclamation-triangle-fill flex-shrink-0 me-3 fs-5"></i>
+            <div>{errorMsg}</div>
+          </div>
+        )}
+        {successMsg && (
+          <div className="alert alert-success d-flex align-items-center mb-4 rounded-3 shadow-sm bg-success bg-opacity-10 text-success border-success border-opacity-25" role="alert">
+            <i aria-hidden="true" className="bi bi-check-circle-fill flex-shrink-0 me-3 fs-5"></i>
+            <div>{successMsg}</div>
+          </div>
+        )}
+
+        {/* Active Subscriptions Repository */}
+        {passes.length > 0 && (
+          <section className="mb-5">
+            <h2 className="fw-bold fs-4 mb-3 text-dark d-flex align-items-center gap-2">
+              <i aria-hidden="true" className="bi bi-person-check-fill text-success"></i>
+              Your Registered Subscriptions ({passes.length})
+            </h2>
+            <div className="card shadow-sm border-0 rounded-4 p-3 bg-white mb-4">
+              <div className="table-responsive">
+                <table className="table table-hover align-middle mb-0">
+                  <thead className="table-light text-uppercase small text-secondary">
+                    <tr>
+                      <th className="ps-3 py-3 text-nowrap" style={{ minWidth: '170px' }}>Pass Code</th>
+                      <th className="py-3 text-nowrap" style={{ minWidth: '140px' }}>Registered Plate</th>
+                      <th className="py-3 text-nowrap" style={{ minWidth: '140px' }}>Vehicle Category</th>
+                      <th className="py-3 text-nowrap" style={{ minWidth: '130px' }}>Valid Expiration</th>
+                      <th className="py-3 text-nowrap" style={{ minWidth: '120px' }}>Payment Mode</th>
+                      <th className="py-3 text-nowrap" style={{ minWidth: '120px' }}>Current State</th>
+                      <th className="text-end pe-3 py-3 text-nowrap" style={{ minWidth: '190px' }}>Self-Service Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {passes.map(p => {
+                      const statusUp = p.status.toUpperCase()
+                      const isProcessing = actionLoading === p.passId
+                      return (
+                        <tr key={p.passId}>
+                          <td className="ps-3 font-monospace fw-bold text-dark text-nowrap" style={{ minWidth: '170px' }}>{p.passCode}</td>
+                          <td className="text-nowrap" style={{ minWidth: '140px' }}><span className="badge bg-dark font-monospace fs-6 text-warning px-2 py-1">{p.licensePlate}</span></td>
+                          <td className="text-secondary fw-semibold text-nowrap" style={{ minWidth: '140px' }}>{p.vehicleType}</td>
+                          <td className="small text-muted text-nowrap" style={{ minWidth: '130px' }}>{p.endDate ? p.endDate.split(' ')[0] : 'N/A'}</td>
+                          <td className="text-nowrap" style={{ minWidth: '120px' }}><span className="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1">{p.paymentMethod || 'ONLINE'}</span></td>
+                          <td className="text-nowrap" style={{ minWidth: '120px' }}>
+                            <span className={
+                              statusUp === 'ACTIVE'
+                                ? 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1'
+                                : statusUp === 'SUSPENDED' || statusUp === 'PAUSED'
+                                ? 'badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill px-3 py-1'
+                                : 'badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill px-3 py-1'
+                            }>
+                              {p.status}
+                            </span>
+                          </td>
+                          <td className="text-end pe-3">
+                            <div className={styles.passActionGroup}>
+                              {(statusUp === 'ACTIVE' || statusUp === 'SUSPENDED' || statusUp === 'PAUSED') && (
+                                <>
+                                  {statusUp === 'ACTIVE' ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setActionConfirmation({ action: 'suspend', pass: p })}
+                                      className={`${styles.compactActionButton} ${styles.actionWarning}`}
+                                      disabled={isProcessing}
+                                      aria-label="Pause subscription"
+                                      title="Pause subscription"
+                                    >
+                                      <i aria-hidden="true" className="bi bi-pause-circle"></i>
+                                      <span className={styles.actionButtonLabel}>Pause</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleResume(p)}
+                                      className={`${styles.compactActionButton} ${styles.actionSuccess}`}
+                                      disabled={isProcessing}
+                                      aria-label="Resume subscription"
+                                      title="Resume subscription"
+                                    >
+                                      <i aria-hidden="true" className="bi bi-play-circle"></i>
+                                      <span className={styles.actionButtonLabel}>Resume</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setActionConfirmation({ action: 'renew', pass: p })}
+                                    className={`${styles.compactActionButton} ${styles.actionPrimary}`}
+                                    disabled={isProcessing}
+                                    aria-label="Renew subscription for 30 days"
+                                    title="Renew subscription for 30 days"
+                                  >
+                                    <i aria-hidden="true" className="bi bi-arrow-repeat"></i>
+                                    <span className={styles.actionButtonLabel}>Renew +30d</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setActionConfirmation({ action: 'cancel', pass: p })}
+                                    className={`${styles.compactActionButton} ${styles.actionDanger}`}
+                                    disabled={isProcessing}
+                                    aria-label="Cancel subscription"
+                                    title="Cancel subscription"
+                                  >
+                                    <i aria-hidden="true" className="bi bi-x-circle"></i>
+                                    <span className={styles.actionButtonLabel}>Cancel</span>
+                                  </button>
+                                </>
+                              )}
+
+                              {(statusUp === 'CANCELLED' || statusUp === 'INACTIVE' || statusUp === 'EXPIRED') && (
+                                <span className="text-muted small fst-italic">No further actions available</span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Subscription Plan Selection */}
+        <section>
+          <h2 className={styles.sectionTitle}>
+            <i aria-hidden="true" className="bi bi-ticket-detailed-fill text-primary"></i>
+            Available Subscription Pricing Tiers
+          </h2>
+
+          {loading ? (
+            <div className="text-center py-5">
+              <div className="spinner-border text-primary" role="status"></div>
+              <p className="text-muted mt-2">Fetching subscription pricing tiers…</p>
+            </div>
+          ) : (
+            <div className={styles.planCardGrid}>
+              {plans.map(p => (
+                <div key={p.planId} className={styles.planCard}>
+                  <h3 className={styles.planName}>{formatPlanName(p.planName, p.vehicleType)}</h3>
+                  <div className={styles.planPrice}>
+                    {(p.price || 0).toLocaleString()} <span>VND / month</span>
+                  </div>
+                  <p className={styles.planDesc}>{p.description || 'Standard recurring monthly parking privileges.'}</p>
+                  <ul className={styles.planList}>
+                    <li><i aria-hidden="true" className="bi bi-check2-circle"></i> Valid for <strong>{p.vehicleType || 'Motor vehicle'}</strong> classes</li>
+                    <li><i aria-hidden="true" className="bi bi-check2-circle"></i> Instant 30-day digital pass activation</li>
+                    <li><i aria-hidden="true" className="bi bi-check2-circle"></i> 0 VND automated ANPR checkout fees</li>
+                    <li><i aria-hidden="true" className="bi bi-check2-circle"></i> Unlimited daily entry & exit events</li>
+                  </ul>
+                  <button
+                    onClick={() => { setSelectedPlan(p); setErrorMsg(''); }}
+                    className={styles.purchaseBtn}
+                  >
+                    Subscribe Now
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+
+      {actionConfirmation && confirmationContent && (
+        <div className={styles.confirmBackdrop} role="presentation">
+          <section
+            className={`${styles.confirmDialog} ${confirmationContent.tone}`}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="pass-action-title"
+            aria-describedby="pass-action-message"
+          >
+            <button
+              type="button"
+              className={styles.confirmClose}
+              onClick={() => setActionConfirmation(null)}
+              aria-label="Close confirmation"
+            >
+              <i aria-hidden="true" className="bi bi-x-lg"></i>
+            </button>
+            <div className={styles.confirmIcon}>
+              <i aria-hidden="true" className={`bi ${confirmationContent.icon}`}></i>
+            </div>
+            <div className={styles.confirmEyebrow}>{confirmationContent.eyebrow}</div>
+            <h2 id="pass-action-title" className={styles.confirmTitle}>{confirmationContent.title}</h2>
+            <p id="pass-action-message" className={styles.confirmMessage}>{confirmationContent.message}</p>
+            <div className={styles.confirmActions}>
+              <button
+                type="button"
+                className={styles.confirmCancelButton}
+                onClick={() => setActionConfirmation(null)}
+                autoFocus
+              >
+                Keep pass
+              </button>
+              <button type="button" className={styles.confirmSubmitButton} onClick={confirmPassAction}>
+                {confirmationContent.confirmLabel}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Subscription Checkout Modal */}
+      {selectedPlan && (
+        <div className="modal d-block" style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)', backdropFilter: 'blur(4px)', zIndex: 1050 }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 rounded-4 shadow-lg bg-white">
+              <div className="modal-header border-bottom py-3 px-4">
+                <h5 className="modal-title fw-bold text-dark fs-5 d-flex align-items-center gap-2">
+                  <i aria-hidden="true" className="bi bi-shield-check text-success"></i>
+                  Activate {formatPlanName(selectedPlan.planName, selectedPlan.vehicleType)}
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setSelectedPlan(null)}></button>
+              </div>
+              
+              <form onSubmit={handlePurchase}>
+                <div className="modal-body p-4">
+                  <div className="alert alert-info border-0 rounded-3 bg-info bg-opacity-10 text-info-emphasis d-flex align-items-center py-2 px-3 mb-4">
+                    <i aria-hidden="true" className="bi bi-info-circle me-2 fs-5 flex-shrink-0"></i>
+                    <span className="small">Your pass will activate instantly for 30 calendar days upon digital payment confirmation.</span>
+                  </div>
+
+                  {errorMsg && (
+                    <div className="alert alert-danger border-0 rounded-3 py-2 px-3 small mb-3 d-flex align-items-center gap-2">
+                      <i aria-hidden="true" className="bi bi-exclamation-triangle-fill flex-shrink-0"></i>
+                      <div>{errorMsg}</div>
+                    </div>
+                  )}
+
+                  <div className="mb-4">
+                    <label htmlFor="purchasePlateInput" className="form-label text-dark fw-bold small text-uppercase">Vehicle License Plate <span className="text-danger">*</span></label>
+                    <div className="input-group shadow-sm">
+                      <span className="input-group-text bg-warning bg-opacity-25 text-dark fw-bold border-secondary-subtle">VN</span>
+                      <input
+                        id="purchasePlateInput"
+                        type="text"
+                        className="form-control bg-white text-dark font-monospace text-uppercase border-secondary-subtle"
+                        placeholder={`e.g. ${getPlateRule(selectedPlan.vehicleTypeId).example}`}
+                        value={licensePlate}
+                        onChange={e => {
+                          setLicensePlate(formatLicensePlateInput(e.target.value, selectedPlan.vehicleTypeId));
+                          setErrorMsg('');
+                        }}
+                        aria-describedby="purchasePlateHint"
+                        maxLength={15}
+                        required
+                      />
+                    </div>
+                    <div id="purchasePlateHint" className="form-text text-muted small mt-1">Must match a valid Vietnamese {getPlateRule(selectedPlan.vehicleTypeId).label} license plate assigned to your {selectedPlan.vehicleType}.</div>
+                  </div>
+
+                  <div className="mb-4">
+                    <label className="form-label text-dark fw-bold small text-uppercase mb-2">Payment Method & Gateway</label>
+                    <div className="d-flex flex-column gap-3">
+                      {/* Singular VNPay choice */}
+                      <label className={`p-3 rounded-3 border d-flex align-items-center gap-3 cursor-pointer transition-all ${paymentMethod === 'VNPay' ? 'bg-primary bg-opacity-10 border-primary shadow-sm' : 'bg-light border-secondary-subtle'}`}>
+                        <input
+                          type="radio"
+                          name="payMethod"
+                          checked={paymentMethod === 'VNPay'}
+                          onChange={() => setPaymentMethod('VNPay')}
+                          className="form-check-input mt-0"
+                        />
+                        <div>
+                          <div className="fw-bold text-dark d-flex align-items-center gap-2">
+                            <i aria-hidden="true" className="bi bi-credit-card-2-front text-warning fs-5"></i>
+                            VNPay Digital Gateway
+                          </div>
+                          <div className="text-secondary small">Pay securely online with VNPay wallet or domestic ATM card</div>
+                        </div>
+                      </label>
+
+                      {/* Cash choice */}
+                      <label className={`p-3 rounded-3 border d-flex align-items-center gap-3 cursor-pointer transition-all ${paymentMethod === 'CASH' ? 'bg-primary bg-opacity-10 border-primary shadow-sm' : 'bg-light border-secondary-subtle'}`}>
+                        <input
+                          type="radio"
+                          name="payMethod"
+                          checked={paymentMethod === 'CASH'}
+                          onChange={() => setPaymentMethod('CASH')}
+                          className="form-check-input mt-0"
+                        />
+                        <div>
+                          <div className="fw-bold text-dark d-flex align-items-center gap-2">
+                            <i aria-hidden="true" className="bi bi-cash-coin text-teal fs-5"></i>
+                            Cash at Attendant Counter
+                          </div>
+                          <div className="text-secondary small">Pay cash in person at facility counter</div>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="d-flex justify-content-between align-items-center pt-3 border-top mt-4">
+                    <span className="text-secondary fw-semibold">Total Subscription Fee:</span>
+                    <span className="fs-4 fw-bold text-success">{(selectedPlan.price || 0).toLocaleString()} VND</span>
+                  </div>
+                </div>
+
+                <div className="modal-footer border-top px-4 py-3 bg-light rounded-bottom-4">
+                  <button type="button" className="btn btn-outline-secondary rounded-pill px-4" onClick={() => setSelectedPlan(null)} disabled={purchaseLoading}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary rounded-pill px-4 fw-bold d-flex align-items-center gap-2" disabled={purchaseLoading}>
+                    {purchaseLoading ? <span className="spinner-border spinner-border-sm" role="status" /> : <i className="bi bi-wallet2" />}
+                    <span>Pay & Activate ({(selectedPlan.price || 0).toLocaleString()} VND)</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+      <ParkingAssistantChat />
+    </div>
+  )
+}

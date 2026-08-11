@@ -1,0 +1,209 @@
+/* ── BookingQrPage.module.css ──────────────────────────────────────
+   Ported from web/customer/booking-qr.html inline <style> block.
+   Used by: src/pages/customer/BookingQrPage.tsx                ── */
+
+/* ── Page wrapper ───────────────────────────────────────────────── */
+.page {
+  min-height: 100svh;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at 82% 8%, rgba(45, 212, 191, 0.14), transparent 28%),
+    #f6f9fb;
+}
+
+/* ── QR Card ────────────────────────────────────────────────────── */
+.qrCard {
+  width: calc(100% - 2rem);
+  max-width: 1080px;
+  margin: clamp(1.75rem, 5vh, 3.5rem) auto;
+  background: #fff;
+  border: 1px solid rgba(203, 213, 225, 0.82);
+  border-radius: 24px;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.1);
+}
+
+/* ── QR Box ─────────────────────────────────────────────────────── */
+.qrBox {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 300px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 18px;
+}
+
+.successEyebrow {
+  display: block;
+  margin: 0.65rem 0 0.4rem;
+  color: #15803d;
+  font-family: var(--heading);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.successTitle {
+  margin: 0 0 0.55rem;
+  color: #10233f;
+  font-family: var(--heading);
+  font-size: clamp(1.9rem, 4vw, 2.65rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+
+.qrBox canvas,
+.qrBox svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.qrTextDisplay {
+  word-break: break-all;
+  font-size: 0.78rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #475569;
+}
+
+/* ── Info Grid ──────────────────────────────────────────────────── */
+.infoGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.infoItem {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #ffffff;
+}
+
+.infoLabel {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.infoValue {
+  margin-top: 4px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  word-break: break-word;
+  color: #1e293b;
+}
+
+/* ── Alert ──────────────────────────────────────────────────────── */
+.alertBox {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 14px 16px;
+  color: #166534;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* ── Success icon animation ─────────────────────────────────────── */
+.successIconWrap {
+  position: relative;
+  display: grid;
+  width: 54px;
+  height: 54px;
+  margin-inline: auto;
+  place-items: center;
+  color: #16a34a;
+  font-size: 2.55rem;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .successIconWrap {
+    animation: successPop 0.72s cubic-bezier(0.18, 0.89, 0.32, 1.28) both;
+  }
+
+  .successIconWrap::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border: 2px solid rgba(22, 163, 74, 0.48);
+    border-radius: 50%;
+    animation: successRing 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.18s both;
+  }
+
+  .successIconWrap i {
+    animation: successCheckIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both;
+  }
+}
+
+@keyframes successPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) rotate(-18deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes successCheckIn {
+  from {
+    opacity: 0;
+    transform: scale(0.35) rotate(-28deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes successRing {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+/* ── Responsive ─────────────────────────────────────────────────── */
+@media (max-width: 720px) {
+  .infoGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Loading / error states ─────────────────────────────────────── */
+.loadingState,
+.errorState {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 260px;
+  color: #64748b;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.errorState {
+  color: #dc2626;
+}

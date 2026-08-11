@@ -1,0 +1,237 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { clearAuth, getAuthToken, readSession, requestJson } from './adminApi'
+import './adminPages.css'
+
+const navItems = [
+  ['/admin/dashboard', 'bi-grid-1x2-fill', 'Dashboard', ['manager']],
+  ['/admin/bookings', 'bi-calendar-check-fill', 'Bookings', ['manager', 'staff', 'attendant']],
+  ['/admin/parking-management', 'bi-car-front-fill', 'Parking Management', ['manager']],
+  ['/admin/monthly-passes', 'bi-card-checklist', 'Monthly Passes', ['admin', 'manager']],
+  ['/admin/facility', 'bi-buildings-fill', 'Facility Management', ['admin']],
+  ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['admin', 'manager']],
+  ['/admin/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['manager']],
+  ['/admin/reports', 'bi-file-earmark-bar-graph-fill', 'Reports', ['manager']],
+  ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager']],
+  ['/admin/refund-exceptions', 'bi-exclamation-diamond-fill', 'Exception Center', ['manager']],
+  ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
+  ['/admin/staff-management', 'bi-people-fill', 'Staff Management', ['admin']],
+  ['/admin/system-config', 'bi-gear-fill', 'System Config', ['admin', 'manager']],
+  ['/admin/audit-logs', 'bi-journal-text', 'System Audit Logs', ['admin']],
+  ['/admin/revenue-adjustments', 'bi-cash-coin', 'Revenue Adjustments', ['admin']],
+  ['/staff/blacklist', 'bi-person-fill-slash', 'Customer Blacklist', ['manager']],
+] as const
+
+const staffNavItems = [
+  ['/staff/dashboard', 'bi-grid-1x2-fill', 'Dashboard', ['manager', 'staff', 'attendant']],
+  ['/staff/walk-in', 'bi-car-front-fill', 'Walk-in Check-in', ['manager', 'staff', 'attendant']],
+  ['/staff/book', 'bi-calendar-plus-fill', 'Create Booking', ['manager', 'staff']],
+  ['/staff/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['manager', 'staff', 'attendant']],
+  ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager', 'staff', 'attendant']],
+  ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
+  ['/staff/blacklist', 'bi-person-fill-slash', 'Customer Blacklist', ['manager']],
+] as const
+
+/* ── Component Definition ───────────────────────────────────── */
+// Defines the AdminLayout component, managing its local state and rendering
+export function AdminLayout({ children, headerAction }: { children: ReactNode; headerAction?: ReactNode }) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  // Holds the state for accountOpen and tracks its changes
+  const [accountOpen, setAccountOpen] = useState(false)
+  const accountMenuRef = useRef<HTMLDivElement>(null)
+  const session = readSession()
+  const name = session.name || session.fullName || session.username || session.email || 'Parking User'
+  const role = session.role || session.staffRole || 'Signed in'
+  const normalizedRole = role.trim().toLowerCase()
+  const initial = name.trim().charAt(0).toUpperCase() || 'P'
+  const usesStaffNavigation = normalizedRole === 'staff' || normalizedRole === 'attendant'
+  const visibleNavItems = usesStaffNavigation
+    ? staffNavItems.filter(([, , , allowedRoles]) => allowedRoles.some((allowed) => allowed === normalizedRole))
+    : navItems.filter(([, , , allowedRoles]) => (allowedRoles as readonly string[]).some((allowed) => allowed === normalizedRole))
+
+  /* ── Effect Hook ───────────────────────────────────────────── */
+  // Triggers on dependency changes to perform component side effects
+  useEffect(() => {
+    const token = getAuthToken()
+    if (!token) {
+      clearAuth()
+      navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`, { replace: true })
+      return
+    }
+    // Lightweight session ping – only redirect on 401 (expired), not 403 (forbidden)
+    fetch(`/api/v1/staff/dashboard`, {
+      headers: { Authorization: 'Bearer ' + token },
+      credentials: 'same-origin',
+    }).then((res) => {
+      if (res.status === 401) {
+        clearAuth()
+        navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`, { replace: true })
+      }
+    }).catch(() => {
+      // Network error – ignore, let the page's own data-fetching handle it
+    })
+  }, [location.pathname, location.search, navigate, session.role, session.staffRole])
+
+  useEffect(() => {
+    if (!accountOpen) return
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!accountMenuRef.current?.contains(event.target as Node)) {
+        setAccountOpen(false)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccountOpen(false)
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [accountOpen])
+
+  /* ── Event Handler ─────────────────────────────────────────── */
+  // Handles the logout action, processes inputs and state
+  async function logout() {
+    try { await requestJson('/api/v1/auth/logout', { method: 'POST' }) } catch { /* local logout still completes */ }
+    sessionStorage.clear()
+    localStorage.clear()
+    navigate('/login', { replace: true })
+  }
+
+  /* ── Render ────────────────────────────────────────────────── */
+  // Renders the user interface and passes down props
+  return <div className="sp-admin-page">
+    <aside className="sp-admin-sidebar">
+      <div><div className="sp-brand"><div className="sp-brand-icon">P</div><div><strong>SmartParking</strong><small>Management System</small></div></div>
+        <nav className="sp-admin-nav" aria-label={usesStaffNavigation ? 'Staff navigation' : 'Admin navigation'}>{visibleNavItems.map(([to, icon, label]) => <NavLink key={to} to={to} className={({ isActive }) => isActive ? 'active' : ''}><i className={`bi ${icon}`} /><span>{label}</span></NavLink>)}</nav>
+      </div>
+      <NavLink className="sp-account-link" to="/admin/profile"><i className="bi bi-person-circle" /> Account</NavLink>
+    </aside>
+    <main className="sp-admin-content">
+      <div className="sp-account-host">{headerAction}<div className="sp-account-menu" ref={accountMenuRef} onMouseEnter={() => setAccountOpen(true)} onMouseLeave={() => setAccountOpen(false)}><button type="button" className="sp-account-button" aria-label="Account menu" aria-expanded={accountOpen} onClick={() => setAccountOpen((open) => !open)}>{initial}</button>{accountOpen && <div className="sp-account-popover"><div className="sp-account-profile"><span>{initial}</span><div><strong>{name}</strong><small>{role}</small></div></div><button type="button" onClick={() => void logout()}><i className="bi bi-box-arrow-left me-2" />Log out</button></div>}</div></div>
+      <div key={`${location.pathname}${location.search}`} className="sp-admin-view">{children}</div>
+    </main>
+  </div>
+}
+
+/* ── Component Definition ───────────────────────────────────── */
+// Defines the Modal component, managing its local state and rendering
+export function Modal({ children, onClose, size = '', className = '' }: {
+  children: ReactNode
+  onClose: () => void
+  size?: 'lg' | ''
+  className?: string
+}) {
+  /* ── Effect Hook ───────────────────────────────────────────── */
+  // Triggers on dependency changes to perform component side effects
+  useEffect(() => {
+    /* ── Event Handler ─────────────────────────────────────────── */
+    // Manages the close execution logic
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', close)
+    /* ── Render ────────────────────────────────────────────────── */
+    // Renders the user interface and passes down props
+    return () => document.removeEventListener('keydown', close)
+  }, [onClose])
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [])
+  /* ── Render ────────────────────────────────────────────────── */
+  // Renders the user interface and passes down props
+  return createPortal(
+    <div className="sp-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div className={`sp-modal ${size ? `sp-modal-${size}` : ''} ${className}`.trim()} role="dialog" aria-modal="true">
+        {children}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/* ── Component Definition ───────────────────────────────────── */
+// Defines the Alert component, managing its local state and rendering
+export function Alert({ message, type = 'danger' }: { message: string; type?: 'danger' | 'success' | 'warning' }) {
+  return message ? <div className={`alert alert-${type} rounded-4 p-3`} role="alert">{message}</div> : null
+}
+
+/** Floating toast notification — always visible regardless of scroll position. */
+export function Toast({ message, type = 'success' }: { message: string; type?: 'success' | 'danger' }) {
+  if (!message) return null
+  const colors = type === 'danger'
+    ? { bg: '#fef2f2', border: '#fecaca', text: '#991b1b' }
+    : { bg: '#f0fdf4', border: '#86efac', text: '#166534' }
+  return (
+    <div className="sp-toast" role="status" style={{ background: colors.bg, borderColor: colors.border, color: colors.text }}>
+      <i className={`bi bi-${type === 'danger' ? 'exclamation-triangle' : 'check-circle'} me-2`}></i>
+      {message}
+    </div>
+  )
+}
+
+/** Centered modal popup with a message, icon, and close button. */
+export function MessageModal({ message, type, onClose }: {
+  message: string
+  type: 'success' | 'danger'
+  onClose: () => void
+}) {
+  const icon = type === 'danger' ? 'bi-exclamation-triangle text-danger' : 'bi-check-circle text-success'
+  return (
+    <Modal onClose={onClose}>
+      <div className="p-4 text-center" style={{ minWidth: 320 }}>
+        <i className={`bi ${icon} display-3 mb-3 d-block`}></i>
+        <p className="fs-5 mb-4">{message}</p>
+        <button className="btn sp-btn-teal px-4" onClick={onClose}>Close</button>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * Shared modal header. Standardizes the duplicated header pattern
+ * used in StaffManagementPage, RefundExceptionsPage, etc.
+ */
+/* ── Component Definition ───────────────────────────────────── */
+// Defines the ModalHeader component, managing its local state and rendering
+export function ModalHeader({ close, title }: { close: () => void; title: string }) {
+  /* ── Render ────────────────────────────────────────────────── */
+  // Renders the user interface and passes down props
+  return (
+    <div className="sp-modal-header">
+      <h2>{title}</h2>
+      <button type="button" aria-label="Close" onClick={close}>
+        &times;
+      </button>
+    </div>
+  )
+}
+
+/**
+ * Shared modal footer with Cancel + Save button pair.
+ * Standardizes the duplicated footer pattern across 5+ admin pages.
+ */
+/* ── Component Definition ───────────────────────────────────── */
+// Defines the ModalFooter component, managing its local state and rendering
+export function ModalFooter({ busy, close, label }: { busy: boolean; close: () => void; label: string }) {
+  /* ── Render ────────────────────────────────────────────────── */
+  // Renders the user interface and passes down props
+  return (
+    <div className="sp-modal-footer">
+      <button type="button" className="btn btn-outline-secondary" onClick={close} disabled={busy}>
+        Cancel
+      </button>
+      <button type="submit" className="btn sp-btn-teal" disabled={busy}>
+        {busy ? 'Saving...' : label}
+      </button>
+    </div>
+  )
+}

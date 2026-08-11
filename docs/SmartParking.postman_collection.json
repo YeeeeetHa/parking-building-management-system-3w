@@ -1,0 +1,1323 @@
+{
+    "info": {
+        "name": "SmartParking API",
+        "description": "Parking Building Management System — full API collection for Postman testing.\n\nBase URL variable: {{baseUrl}} (default http://localhost:8080/Parking_Slot)\nAuth token: after login, copy access_token → paste into {{authToken}} variable, or set it as a collection-level Bearer token.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "variable": [
+        {
+            "key": "baseUrl",
+            "value": "http://localhost:8080/Parking_Slot",
+            "type": "string"
+        },
+        {
+            "key": "authToken",
+            "value": "",
+            "type": "string"
+        }
+    ],
+    "auth": {
+        "type": "bearer",
+        "bearer": [
+            {
+                "key": "token",
+                "value": "{{authToken}}",
+                "type": "string"
+            }
+        ]
+    },
+    "item": [
+        {
+            "name": "1. Auth — Login & Session",
+            "item": [
+                {
+                    "name": "POST Login",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "var json = pm.response.json();",
+                                    "if (json.success) {",
+                                    "    pm.collectionVariables.set('authToken', json.access_token);",
+                                    "    console.log('Token set: ' + json.access_token);",
+                                    "}",
+                                    "pm.test('Status 200', function(){pm.response.to.have.status(200);});"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "name", "value": "admin", "type": "text" },
+                                { "key": "password", "value": "123456", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/auth/login",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "auth", "login"]
+                        },
+                        "description": "Authenticates staff. Returns {success, access_token, staff_id, name, role} and sets SP_AUTH cookie."
+                    }
+                },
+                {
+                    "name": "POST Logout",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/auth/logout",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "auth", "logout"]
+                        },
+                        "description": "Invalidates session token. Returns {success: true}."
+                    }
+                },
+                {
+                    "name": "GET Logout (alias)",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/auth/logout",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "auth", "logout"]
+                        },
+                        "description": "Convenience GET alias for logout."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "2. Auth — Google Sign-In",
+            "item": [
+                {
+                    "name": "GET Google Config",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/auth/google",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "auth", "google"]
+                        },
+                        "description": "Returns {enabled, clientId} — whether Google sign-in is configured."
+                    }
+                },
+                {
+                    "name": "POST Google Login",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "credential", "value": "YOUR_GOOGLE_ID_TOKEN", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/auth/google",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "auth", "google"]
+                        },
+                        "description": "Verifies Google token, creates session. Returns {success, access_token, staff_id, name, role}."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "3. Auth — Forgot / Reset Password",
+            "item": [
+                {
+                    "name": "POST Forgot Password (send OTP)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "email", "value": "staff@example.com", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/auth/forgot-password",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "auth", "forgot-password"]
+                        },
+                        "description": "Sends a 6-digit OTP to staff email. Returns {success, message: 'OTP sent.'}."
+                    }
+                },
+                {
+                    "name": "POST Verify OTP",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "email", "value": "staff@example.com", "type": "text" },
+                                { "key": "otp", "value": "123456", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/auth/verify-otp",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "auth", "verify-otp"]
+                        },
+                        "description": "Validates OTP. Returns {success, reset_token} or error for expired/invalid."
+                    }
+                },
+                {
+                    "name": "POST Reset Password",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "email", "value": "staff@example.com", "type": "text" },
+                                { "key": "token", "value": "{{resetToken}}", "type": "text" },
+                                { "key": "newPassword", "value": "newPass123", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/auth/reset-password",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "auth", "reset-password"]
+                        },
+                        "description": "Resets password (min 6 chars). Returns {success, message}."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "4. Bookings — Staff Operations",
+            "item": [
+                {
+                    "name": "GET Booking List",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/list",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "list"]
+                        },
+                        "description": "Returns staff booking ledger. Auth: staff+."
+                    }
+                },
+                {
+                    "name": "GET Track Booking (public)",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/track",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "track"]
+                        },
+                        "description": "Public — returns bookings matched by customer phone/license plate."
+                    }
+                },
+                {
+                    "name": "POST Check-In",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "1", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/checkin",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "checkin"]
+                        },
+                        "description": "Manually checks in a booking. Auth: staff+."
+                    }
+                },
+                {
+                    "name": "POST Check-Out",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "1", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/checkout",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "checkout"]
+                        },
+                        "description": "Manually checks out a booking. Auth: staff+."
+                    }
+                },
+                {
+                    "name": "POST Relocate",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "1", "type": "text" },
+                                { "key": "newSlotId", "value": "2", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/relocate",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "relocate"]
+                        },
+                        "description": "Relocates a booking to another slot. Auth: staff+."
+                    }
+                },
+                {
+                    "name": "POST Approve Booking",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "1", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/approve",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "approve"]
+                        },
+                        "description": "Approves a pending booking. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "POST Approve Vehicle Change",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "1", "type": "text" },
+                                { "key": "newPlate", "value": "59A-12345", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/approve-vehicle-change",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "approve-vehicle-change"]
+                        },
+                        "description": "Approves a license plate change. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "POST Approve Vehicle Type Change",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "1", "type": "text" },
+                                { "key": "newVehicleType", "value": "2", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/approve-vehicle-type-change",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "approve-vehicle-type-change"]
+                        },
+                        "description": "Approves a vehicle type change. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "PUT Edit Booking",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "1", "type": "text" },
+                                { "key": "customerName", "value": "Updated Name", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/edit",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "edit"]
+                        },
+                        "description": "Edits an existing booking. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "DELETE Cancel Booking",
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "1", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/cancel",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "cancel"]
+                        },
+                        "description": "Soft-cancels a booking. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "DELETE Remove Booking",
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "1", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/remove",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "remove"]
+                        },
+                        "description": "Hard-removes a booking. Auth: admin/manager."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "5. Payment — Customer Booking Flow",
+            "item": [
+                {
+                    "name": "GET Slot Map",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/payment/slots?arrivalTime=2026-07-22T08:00:00&departureTime=2026-07-22T18:00:00",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "payment", "slots"],
+                            "query": [
+                                { "key": "arrivalTime", "value": "2026-07-22T08:00:00", "description": "yyyy-MM-dd'T'HH:mm:ss" },
+                                { "key": "departureTime", "value": "2026-07-22T18:00:00", "description": "yyyy-MM-dd'T'HH:mm:ss" }
+                            ]
+                        },
+                        "description": "Public. Returns slot map [{slotId, slotCode, slotType, status, areaCode}] for time range."
+                    }
+                },
+                {
+                    "name": "GET Quote",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/payment/quote?vehicleType=1&arrivalTime=2026-07-22T08:00:00&departureTime=2026-07-22T18:00:00",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "payment", "quote"],
+                            "query": [
+                                { "key": "vehicleType", "value": "1" },
+                                { "key": "arrivalTime", "value": "2026-07-22T08:00:00" },
+                                { "key": "departureTime", "value": "2026-07-22T18:00:00" }
+                            ]
+                        },
+                        "description": "Public. Returns {success, amount, baseAmount, billedHours, billedDays, billedNights, currency:'VND'}."
+                    }
+                },
+                {
+                    "name": "GET Ticket by Ref",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/payment/ticket?ref=YOUR_TXN_REF",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "payment", "ticket"],
+                            "query": [
+                                { "key": "ref", "value": "YOUR_TXN_REF" }
+                            ]
+                        },
+                        "description": "Public. Returns ticket JSON by transaction reference."
+                    }
+                },
+                {
+                    "name": "POST Create Booking",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "customerName", "value": "Nguyen Van A", "type": "text" },
+                                { "key": "customerPhone", "value": "0901234567", "type": "text" },
+                                { "key": "customerEmail", "value": "nguyenvana@email.com", "type": "text" },
+                                { "key": "licensePlate", "value": "59A-12345", "type": "text" },
+                                { "key": "vehicleType", "value": "1", "type": "text" },
+                                { "key": "slotId", "value": "1", "type": "text" },
+                                { "key": "targetTime", "value": "2026-07-22T08:00:00", "type": "text" },
+                                { "key": "departureTime", "value": "2026-07-22T18:00:00", "type": "text" },
+                                { "key": "paymentMethod", "value": "Cash", "type": "text", "description": "Cash or VNPay" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/payment/create",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "payment", "create"]
+                        },
+                        "description": "Public. Creates booking. VNPay returns {success, bookingId, txnRef, amount, paymentUrl}. Cash returns {success, bookingId, ticketId, qrText}."
+                    }
+                },
+                {
+                    "name": "POST Hold Slot",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "slotId", "value": "1", "type": "text" },
+                                { "key": "holdToken", "value": "some-client-token", "type": "text" },
+                                { "key": "targetTime", "value": "2026-07-22T08:00:00", "type": "text" },
+                                { "key": "departureTime", "value": "2026-07-22T18:00:00", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/payment/hold",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "payment", "hold"]
+                        },
+                        "description": "Public. Acquires 10-min slot hold. Returns {success, holdId, holdUntil}."
+                    }
+                },
+                {
+                    "name": "POST Release Hold",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "holdId", "value": "1", "type": "text" },
+                                { "key": "holdToken", "value": "some-client-token", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/payment/hold/release",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "payment", "hold", "release"]
+                        },
+                        "description": "Public. Releases slot hold. Returns {success: true/false}."
+                    }
+                },
+                {
+                    "name": "POST Renew Hold",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "holdId", "value": "1", "type": "text" },
+                                { "key": "holdToken", "value": "some-client-token", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/payment/hold/renew",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "payment", "hold", "renew"]
+                        },
+                        "description": "Public. Renews hold for another 10 min. Returns {success: true}."
+                    }
+                },
+                {
+                    "name": "POST AI Slot Suggestion",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "vehicleType", "value": "Car", "type": "text" },
+                                { "key": "arrivalTime", "value": "2026-07-22T08:00:00", "type": "text" },
+                                { "key": "departureTime", "value": "2026-07-22T18:00:00", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/payment/ai-slot",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "payment", "ai-slot"]
+                        },
+                        "description": "Public. AI slot suggestion. Returns {success, slotId, slotCode, slotType, areaCode, vehicleTypeId}."
+                    }
+                },
+                {
+                    "name": "POST Confirm Mock Payment",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "txnRef", "value": "YOUR_TXN_REF", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/payment/confirm",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "payment", "confirm"]
+                        },
+                        "description": "Public (dev only). Confirms mock VNPay payment. Returns ticket JSON."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "6. Profile — Staff",
+            "item": [
+                {
+                    "name": "GET My Profile",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/profile",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "profile"]
+                        },
+                        "description": "Returns {success, staff_id, name, role, phone, email} of logged-in user."
+                    }
+                },
+                {
+                    "name": "POST Update Contact",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "email", "value": "updated@email.com", "type": "text" },
+                                { "key": "phone", "value": "0987654321", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/profile",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "profile"]
+                        },
+                        "description": "Updates own email/phone. Returns {success, message}."
+                    }
+                },
+                {
+                    "name": "PUT Change Password",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "oldPassword", "value": "currentPass", "type": "text" },
+                                { "key": "newPassword", "value": "newPass123", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/profile",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "profile"]
+                        },
+                        "description": "Changes own password. Returns {success, message}."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "7. Staff Management — Admin",
+            "item": [
+                {
+                    "name": "GET All Staff",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/staff",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "staff"]
+                        },
+                        "description": "Returns [{staff_id, name, phone, email, role, status, create_at}]. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "POST Add Staff",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"name\":\"New Staff\",\"email\":\"new@email.com\",\"role\":\"staff\",\"password\":\"123456\",\"phone\":\"0901111222\"}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/staff",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "staff"]
+                        },
+                        "description": "Creates new staff. JSON body: name, email, role, password, phone(opt). Returns {success, message}. Auth: admin."
+                    }
+                },
+                {
+                    "name": "PUT Update Staff",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"staff_id\":\"2\",\"name\":\"Updated Name\",\"email\":\"updated@email.com\",\"phone\":\"0909999888\"}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/staff",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "staff"]
+                        },
+                        "description": "Updates staff profile. Auth: admin."
+                    }
+                },
+                {
+                    "name": "POST Lock/Unlock Staff",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"staff_id\":\"2\",\"action\":\"lock\"}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/staff/lock",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "staff", "lock"]
+                        },
+                        "description": "action: lock or unlock. Returns {success, status}. Auth: admin."
+                    }
+                },
+                {
+                    "name": "POST Change Staff Role",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"staff_id\":\"2\",\"role\":\"manager\"}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/staff/role",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "staff", "role"]
+                        },
+                        "description": "role: admin/manager/staff/attendant. Returns {success: true}. Auth: admin."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "8. Damage Incidents",
+            "item": [
+                {
+                    "name": "GET List Incidents",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/damage-incidents/list",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "damage-incidents", "list"]
+                        },
+                        "description": "Returns all incidents. Optional query: ?status=submitted. Auth: staff+."
+                    }
+                },
+                {
+                    "name": "GET Incident by ID",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/damage-incidents/1",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "damage-incidents", "1"]
+                        },
+                        "description": "Returns one incident detail. Auth: staff+."
+                    }
+                },
+                {
+                    "name": "POST Create Incident",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "1", "type": "text" },
+                                { "key": "description", "value": "Scratch on left door", "type": "text" },
+                                { "key": "severity", "value": "medium", "type": "text" },
+                                { "key": "estimatedCost", "value": "500000", "type": "text" },
+                                { "key": "customerName", "value": "Nguyen Van A", "type": "text" },
+                                { "key": "customerPhone", "value": "0901234567", "type": "text" },
+                                { "key": "licensePlate", "value": "59A-12345", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/damage-incidents/create",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "damage-incidents", "create"]
+                        },
+                        "description": "Creates incident. Returns {success, damageIncidentId}. Auth: staff+."
+                    }
+                },
+                {
+                    "name": "PUT Approve Incident",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "finalCost", "value": "450000", "type": "text" },
+                                { "key": "note", "value": "Approved after review", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/damage-incidents/1/approve",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "damage-incidents", "1", "approve"]
+                        },
+                        "description": "Approves incident. Body: finalCost required. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "PUT Reject Incident",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "note", "value": "Not enough evidence", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/damage-incidents/1/reject",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "damage-incidents", "1", "reject"]
+                        },
+                        "description": "Rejects incident. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "PUT Charge Incident",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "chargeMethod", "value": "manual_invoice", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/damage-incidents/1/charge",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "damage-incidents", "1", "charge"]
+                        },
+                        "description": "Charges customer for damage. Auth: admin/manager."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "9. Refund & Operational Exceptions",
+            "item": [
+                {
+                    "name": "GET List Exceptions",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/refund-exceptions",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "refund-exceptions"]
+                        },
+                        "description": "Returns {success, items:[...]}. Query: ?status=, type=, category=, priority=, q=. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "GET Exception Detail",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/refund-exceptions/1",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "refund-exceptions", "1"]
+                        },
+                        "description": "Returns {success, item:{...}, timeline:[...]}. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "POST Create Exception",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"title\":\"Refund for double charge\",\"exception_category\":\"refund\",\"priority\":\"high\",\"description\":\"Customer was charged twice\",\"booking_id\":1}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/refund-exceptions",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "refund-exceptions"]
+                        },
+                        "description": "Creates exception. Returns {success, exceptionId, refundExceptionId}. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "PUT Apply Action",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"note\":\"Reviewed and approved\"}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/refund-exceptions/1/approve",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "refund-exceptions", "1", "approve"]
+                        },
+                        "description": "Actions: acknowledge, approve, start, hold, escalate, retry, resolve, fine, fail, reject, cancel, reopen. Returns {success, message, status, paymentStatus, retryCount}. Auth: admin/manager."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "10. Pricing Rules — Admin",
+            "item": [
+                {
+                    "name": "GET All Pricing Rules",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/pricing-rules",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "pricing-rules"]
+                        },
+                        "description": "Returns [{ruleId, vehicleTypeId, vehicleTypeName, dayType, firstHourPrice, nextHourPrice, maxDailyPrice, isActive, ...}]. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "POST Update Pricing Rule",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "ruleId", "value": "1", "type": "text" },
+                                { "key": "vehicleTypeId", "value": "1", "type": "text" },
+                                { "key": "dayType", "value": "weekday", "type": "text" },
+                                { "key": "firstHourPrice", "value": "20000", "type": "text" },
+                                { "key": "nextHourPrice", "value": "15000", "type": "text" },
+                                { "key": "maxDailyPrice", "value": "100000", "type": "text" },
+                                { "key": "isActive", "value": "true", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/pricing-rules",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "pricing-rules"]
+                        },
+                        "description": "Updates pricing rule. Returns {success: true}. Auth: admin/manager."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "11. System Config",
+            "item": [
+                {
+                    "name": "GET Config",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/config",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "config"]
+                        },
+                        "description": "Returns all non-sensitive config keys/values. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "POST Update Config",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "key", "value": "GRACE_PERIOD_MINUTES", "type": "text" },
+                                { "key": "value", "value": "30", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/config",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "config"]
+                        },
+                        "description": "Updates config. Keys: CAPACITY_THRESHOLD, EARLY_CHECK_IN_MINUTES, GRACE_PERIOD_MINUTES, FREE_CANCELLATION_MINUTES, MAX_OVERDUE_DAYS, MAX_OVERNIGHT_CHARGE, MIN_PARKING_FEE, OVERDUE_FEE_PER_HOUR, CURRENCY_SYMBOL, MAINTENANCE_MODE. Auth: admin."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "12. Slots — Public & Admin",
+            "item": [
+                {
+                    "name": "GET Slot Summary (public)",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/slots/summary",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "slots", "summary"]
+                        },
+                        "description": "Public. Returns {total, occupied, reserved, available, zones:[{name, total, occupied}]}."
+                    }
+                },
+                {
+                    "name": "GET Slot Status (legacy)",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/slots/status",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "slots", "status"]
+                        },
+                        "description": "Public (deprecated). Returns [{slotCode, status}]."
+                    }
+                },
+                {
+                    "name": "GET Admin Slot List",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/slots/list",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "slots", "list"]
+                        },
+                        "description": "Returns all slots with operational state, booking status, customer email. Auth: admin/manager/staff."
+                    }
+                },
+                {
+                    "name": "POST Update Slot State",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "slotId", "value": "1", "type": "text" },
+                                { "key": "state", "value": "Maintenance", "type": "text", "description": "Empty/Reserved/Occupied/Maintenance/Blocked" },
+                                { "key": "reason", "value": "Scheduled repair", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/admin/slots/state",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "admin", "slots", "state"]
+                        },
+                        "description": "Updates slot operational state. Auth: admin/manager."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "13. Staff Dashboard",
+            "item": [
+                {
+                    "name": "GET Dashboard",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/staff/dashboard",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "staff", "dashboard"]
+                        },
+                        "description": "Returns full dashboard: slot totals, zone breakdown, active vehicles, revenue, today's payments. Auth: staff roles."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "14. Reports",
+            "item": [
+                {
+                    "name": "GET Payment Report",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/ReportController?startDate=2026-07-01&endDate=2026-07-21",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["ReportController"],
+                            "query": [
+                                { "key": "startDate", "value": "2026-07-01" },
+                                { "key": "endDate", "value": "2026-07-21" }
+                            ]
+                        },
+                        "description": "Returns payment & ticket statistics report. Auth: admin/manager."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "15. Vehicle Tracking",
+            "item": [
+                {
+                    "name": "GET Active Vehicles",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/vehicles/active",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "vehicles", "active"]
+                        },
+                        "description": "Returns [{ticket_id, booking_id, customer_name, license_plate, vehicle_type, slot_code, entry_time, ticket_status, booking_status, ...}]. Auth: admin/manager."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "16. Ticket QR",
+            "item": [
+                {
+                    "name": "GET Ticket QR Details",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/ticket/qr?ticketId=1",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "ticket", "qr"],
+                            "query": [
+                                { "key": "ticketId", "value": "1" }
+                            ]
+                        },
+                        "description": "Public. Returns {success, ticketId, bookingId, qrText, slot, customerName, licensePlate, targetTime, departureTime, status}."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "17. QR Scan — Staff",
+            "item": [
+                {
+                    "name": "POST QR Scan",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"qrText\":\"TICKET-123|TOKEN-abc\",\"observedPlate\":\"59A-12345\",\"observedSlot\":\"A1\",\"observedVehicleType\":\"Car\",\"scanDecision\":\"ENTRY\"}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/scan/qr",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "scan", "qr"]
+                        },
+                        "description": "Processes QR scan at barriers. JSON body: qrText, observedPlate, observedSlot, observedVehicleType, scanDecision. Returns {success, action, message, ticketId, bookingId, slot, customerName, licensePlate, parkingFee, overdueFee, refundAmount, ...}. Auth: staff+."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "18. Feedback",
+            "item": [
+                {
+                    "name": "POST Submit Feedback (public)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "customerName", "value": "Nguyen Van A", "type": "text" },
+                                { "key": "phone", "value": "0901234567", "type": "text" },
+                                { "key": "email", "value": "nguyenvana@email.com", "type": "text" },
+                                { "key": "licensePlate", "value": "59A-12345", "type": "text" },
+                                { "key": "feedbackType", "value": "complaint", "type": "text" },
+                                { "key": "content", "value": "Parking lot was full even though I had a reservation", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/feedback",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "feedback"]
+                        },
+                        "description": "Public. Submits feedback. Returns {success, feedbackId}."
+                    }
+                },
+                {
+                    "name": "GET List Feedback",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/feedback",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "feedback"]
+                        },
+                        "description": "Returns [{feedbackId, customerName, phone, email, licensePlate, feedbackType, content, status, staffNote}]. Optional ?status=pending. Auth: admin/manager."
+                    }
+                },
+                {
+                    "name": "PUT Update Feedback Status",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "feedbackId", "value": "1", "type": "text" },
+                                { "key": "status", "value": "resolved", "type": "text", "description": "pending/in_progress/resolved/rejected" },
+                                { "key": "staffNote", "value": "Issue resolved via phone", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/feedback",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "feedback"]
+                        },
+                        "description": "Updates feedback status. Returns {success: true}. Auth: admin/manager."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "19. Vehicle Types — Public",
+            "item": [
+                {
+                    "name": "GET Vehicle Types",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/vehicle-types",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "vehicle-types"]
+                        },
+                        "description": "Public. Returns [{id, typeName, pricePerHour, pricePerDay, description}]."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "20. Parking Assistant Chat",
+            "item": [
+                {
+                    "name": "POST Chat",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "message", "value": "How do I book a parking slot?", "type": "text" },
+                                { "key": "page", "value": "book.html", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/assistant/chat",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "assistant", "chat"]
+                        },
+                        "description": "Public (POST only). Sends question to AI assistant. Returns {success, reply}."
+                    }
+                }
+            ]
+        }
+    ]
+}

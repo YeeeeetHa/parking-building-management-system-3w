@@ -1,0 +1,85 @@
+
+1. CAU HINH GOOGLE LOGIN
+------------------------------------------------------------
+
+Tat ca thanh vien phai mo project bang URL:
+
+http://localhost:8080/Parking_Slot/
+
+Trong Google Cloud Console, OAuth Client ID cua project phai co
+Authorized JavaScript origin:
+
+http://localhost:8080
+
+Chi them origin, khong them /Parking_Slot vao cuoi.
+
+Neu OAuth app dang o che do Testing, them Gmail cua thanh vien vao:
+
+Google Cloud Console -> Audience -> Test users
+
+Email Google Login cung phai ton tai trong bang Staff va co
+status = active.
+
+
+2. CAU HINH GMAIL GUI OTP
+------------------------------------------------------------
+
+Moi may chay local phai cau hinh SMTP rieng mot lan.
+
+Co the dung:
+
+- Gmail rieng cua thanh vien; hoac
+- Mot Gmail rieng danh cho project duoc chia se qua kenh bao mat.
+
+Khong dung mat khau dang nhap Gmail thong thuong. Phai dung Google App
+Password gom 16 ky tu.
+
+Cach tao App Password:
+
+1. Dang nhap Gmail dung de gui OTP.
+2. Bat 2-Step Verification.
+3. Mo https://myaccount.google.com/apppasswords
+4. Tao App Password voi ten SmartParking.
+5. Copy ma 16 ky tu va bo khoang trang.
+6. Khong gui App Password vao chat, anh chup hoac Git.
+
+Mo PowerShell bang Run as administrator va chay:
+
+[Environment]::SetEnvironmentVariable(
+    "SMARTPARKING_SMTP_USERNAME",
+    "gmail-gui-otp@gmail.com",
+    "Machine"
+)
+
+[Environment]::SetEnvironmentVariable(
+    "SMARTPARKING_SMTP_APP_PASSWORD",
+    "APP_PASSWORD_16_KY_TU",
+    "Machine"
+)
+
+Thay gmail-gui-otp@gmail.com va APP_PASSWORD_16_KY_TU bang gia tri
+thuc. Khong them ky tu $, <, > va khong de khoang trang trong App
+Password.
+
+Kiem tra username:
+
+[Environment]::GetEnvironmentVariable(
+    "SMARTPARKING_SMTP_USERNAME",
+    "Machine"
+)
+
+Kiem tra do dai App Password ma khong hien mat khau:
+
+$p = [Environment]::GetEnvironmentVariable(
+    "SMARTPARKING_SMTP_APP_PASSWORD",
+    "Machine"
+)
+
+$p.Length
+
+Ket qua phai la:
+
+16
+
+Sau khi cau hinh, restart Windows de NetBeans va Tomcat nhan bien moi.
+

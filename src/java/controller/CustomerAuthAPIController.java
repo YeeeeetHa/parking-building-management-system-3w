@@ -1,0 +1,721 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
+ */
+package controller;
+
+import dao.CustomerJpaController;
+import dao.BookingJpaController;
+import dto.Booking;
+import dto.Customer;
+import utils.CustomerSessionManager;
+import utils.GoogleIdTokenVerifier;
+import utils.InputValidator;
+import utils.JpaFactory;
+import constants.ParkingConstants;
+import utils.PasswordUtils;
+import utils.RateLimiter;
+import utils.TokenProvider;
+
+import java.io.IOException;
+import java.security.SecureRandom;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Scanner;
+import java.util.UUID;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.Cookie;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import utils.GmailNotifier;
+import utils.OtpStore;
+
+/**
+ * Handles all customer authentication endpoints including registration, traditional email/phone login,
+ * direct Google (Gmail) OAuth sign-in, profile retrieval (/me), and logout.
+ *
+ * <p>Endpoints:
+ * <ul>
+ *   <li>POST /api/v1/customer/auth/login — authenticate via email/phone and password</li>
+ *   <li>POST /api/v1/customer/auth/register — sign up a new customer account</li>
+ *   <li>POST /api/v1/customer/auth/google — sign in or auto-register using Google OAuth ID token</li>
+ *   <li>POST /api/v1/customer/auth/logout — terminate session token and clear cookie</li>
+ *   <li>GET /api/v1/customer/auth/me — return profile of authenticated customer</li>
+ *   <li>GET /api/v1/customer/auth/google — check if Google OAuth is configured</li>
+ * </ul>
+ * </p>
+ *
+ * @author SmartParking Team
+ */
+@WebServlet(name = "CustomerAuthAPIController", urlPatterns = { "/api/v1/customer/auth/*" })
+public class CustomerAuthAPIController extends HttpServlet {
+
+    private static final long serialVersionUID = 1L;
+    private static final String CUST_AUTH_COOKIE = "SP_CUST_AUTH";
+
+    private final CustomerJpaController customerDao = JpaFactory.getCustomerController();
+    private final BookingJpaController bookingDao = JpaFactory.getBookingController();
+    private final CustomerSessionManager sessionStore = CustomerSessionManager.getInstance();
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        prepareJson(response);
+        String pathInfo = request.getPathInfo();
+        if (pathInfo == null) pathInfo = "";
+
+        if (pathInfo.equals("/google")) {
+            try {
+                String clientId = configuredClientId();
+                response.getWriter().write("{\"enabled\":" + !clientId.isEmpty()
+                        + ",\"clientId\":\"" + escape(clientId) + "\"}");
+            } catch (Exception exception) {
+                writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load Google configuration.");
+            }
+            return;
+        }
+
+        // Provide cryptographic nonce for secure OAuth state validation
+        if (pathInfo.equals("/nonce")) {
+            String nonce = UUID.randomUUID().toString().replace("-", "");
+            OtpStore.store("nonce:" + nonce, "valid", 600);
+            response.getWriter().write("{\"success\":true,\"nonce\":\"" + escape(nonce) + "\"}");
+            return;
+        }
+
+        if (pathInfo.equals("/bookings")) {
+            handleCustomerBookings(request, response);
+            return;
+        }
+
+        if (pathInfo.equals("/me") || pathInfo.isEmpty()) {
+            String token = extractToken(request);
+            Integer customerId = sessionStore.getCustomerIdByToken(token);
+            if (customerId == null) {
+                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+                return;
+            }
+            sessionStore.touchToken(token);
+            Customer cust = customerDao.findCustomer(customerId);
+            if (cust == null || !"ACTIVE".equalsIgnoreCase(cust.getStatus())) {
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+                return;
+            }
+            response.getWriter().write("{\"success\":true,\"customer\":" + customerToJson(cust) + "}");
+            return;
+        }
+
+        writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown endpoint.");
+    }
+
+    /** Returns bookings belonging to the currently authenticated customer. */
+    private void handleCustomerBookings(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = sessionStore.getCustomerIdByToken(token);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        sessionStore.touchToken(token);
+        Customer customer = customerDao.findCustomer(customerId);
+        if (customer == null || !"ACTIVE".equalsIgnoreCase(customer.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        try {
+            List<Booking> bookings = bookingDao.findBookingsForCustomerAccount(
+                    customerId, customer.getEmail(), customer.getPhone());
+            StringBuilder json = new StringBuilder("{\"success\":true,\"bookings\":[");
+            for (int index = 0; index < bookings.size(); index++) {
+                if (index > 0) json.append(',');
+                appendCustomerBookingJson(json, bookings.get(index));
+            }
+            json.append("]}");
+            response.getWriter().write(json.toString());
+        } catch (Exception exception) {
+            log("Unable to load customer bookings", exception);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load your bookings.");
+        }
+    }
+
+    private void appendCustomerBookingJson(StringBuilder json, Booking booking) {
+        json.append('{');
+        json.append("\"bookingId\":").append(booking.getBookingId()).append(',');
+        json.append("\"slotCode\":\"").append(escape(
+                booking.getSlotId() == null ? "" : booking.getSlotId().getSlotCode())).append("\",");
+        json.append("\"vehicleTypeName\":\"").append(escape(
+                booking.getVehicleTypeId() == null ? "" : booking.getVehicleTypeId().getTypeName())).append("\",");
+        json.append("\"licensePlate\":\"").append(escape(booking.getLicensePlate())).append("\",");
+        json.append("\"targetTime\":\"").append(escape(formatBookingDate(booking.getTargetTime()))).append("\",");
+        json.append("\"departureTime\":\"").append(escape(formatBookingDate(booking.getDepartureTime()))).append("\",");
+        json.append("\"createdAt\":\"").append(escape(formatBookingDate(booking.getCreatedAt()))).append("\",");
+        json.append("\"status\":\"").append(escape(booking.getStatus())).append("\",");
+        json.append("\"paymentMethod\":\"").append(escape(booking.getPaymentMethod())).append("\"");
+        json.append('}');
+    }
+
+    private String formatBookingDate(Date value) {
+        return value == null ? "" : new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss").format(value);
+    }
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        prepareJson(response);
+        String pathInfo = request.getPathInfo();
+        if (pathInfo == null) pathInfo = "";
+
+        // Read body once for JSON fallback
+        String body = "";
+        try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
+            body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
+        }
+
+        if (pathInfo.equals("/login")) {
+            handleLogin(request, response, body);
+        } else if (pathInfo.equals("/register")) {
+            handleRegister(request, response, body);
+        } else if (pathInfo.equals("/google") || pathInfo.equals("/google-login")) {
+            handleGoogleLogin(request, response, body);
+        } else if (pathInfo.equals("/forgot-password")) {
+            handleForgotPassword(request, response, body);
+        } else if (pathInfo.equals("/verify-otp")) {
+            handleVerifyOtp(request, response, body);
+        } else if (pathInfo.equals("/reset-password")) {
+            handleResetPassword(request, response, body);
+        } else if (pathInfo.equals("/profile")) {
+            handleUpdateProfile(request, response, body);
+        } else if (pathInfo.equals("/password")) {
+            handleChangePassword(request, response, body);
+        } else if (pathInfo.equals("/logout")) {
+            handleLogout(request, response);
+        } else {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown auth action.");
+        }
+    }
+
+    @Override
+    protected void doPut(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        prepareJson(response);
+        String pathInfo = request.getPathInfo();
+        if (pathInfo == null) pathInfo = "";
+
+        String body = "";
+        try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
+            body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
+        }
+
+        if (pathInfo.equals("/password") || pathInfo.equals("/profile")) {
+            if (extractParam(request, body, "oldPassword") != null || pathInfo.equals("/password")) {
+                handleChangePassword(request, response, body);
+            } else {
+                handleUpdateProfile(request, response, body);
+            }
+        } else {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown PUT endpoint.");
+        }
+    }
+
+    private void handleLogin(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String clientIp = getClientIp(request);
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null, null)) {
+            response.setStatus(429);
+            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many login attempts. Please wait 10 minutes and try again.\"}");
+            return;
+        }
+
+        String identifier = extractParam(request, body, "identifier");
+        if (identifier == null || identifier.isEmpty()) {
+            identifier = extractParam(request, body, "email");
+        }
+        if (identifier == null || identifier.isEmpty()) {
+            identifier = extractParam(request, body, "phone");
+        }
+        String password = extractParam(request, body, "password");
+
+        if (identifier == null || password == null || identifier.trim().isEmpty() || password.isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Please enter both email/phone and password.");
+            return;
+        }
+
+        Customer cust = customerDao.verifyCredentials(identifier, password);
+        if (cust != null) {
+            customerDao.resetFailedAttempts(cust);
+            String token = TokenProvider.generateNewToken();
+            sessionStore.saveToken(cust.getCustomerId(), token);
+            setAuthCookie(request, response, token, ParkingConstants.AUTH_COOKIE_MAX_AGE_SECONDS);
+            response.getWriter().write("{\"success\":true,\"token\":\"" + escape(token) + "\",\"access_token\":\"" + escape(token) + "\",\"customer\":" + customerToJson(cust) + "}");
+            return;
+        }
+
+        String status = customerDao.getStatusForValidCredentials(identifier, password);
+        if ("LOCKED".equalsIgnoreCase(status)) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is temporarily locked due to failed attempts. Try again in 10 minutes.");
+        } else if ("INACTIVE".equalsIgnoreCase(status) || "SUSPENDED".equalsIgnoreCase(status)) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Your customer account has been suspended or deactivated.");
+        } else {
+            customerDao.recordFailedLoginAttempt(identifier);
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid email/phone or password.");
+        }
+    }
+
+    private void handleRegister(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String clientIp = getClientIp(request);
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null, null)) {
+            response.setStatus(429);
+            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many registration attempts. Please wait 10 minutes and try again.\"}");
+            return;
+        }
+
+        String name = extractParam(request, body, "name");
+        String email = extractParam(request, body, "email");
+        String phone = extractParam(request, body, "phone");
+        String password = extractParam(request, body, "password");
+        String identityCard = extractParam(request, body, "identityCard");
+        String address = extractParam(request, body, "address");
+
+        if (name == null || name.trim().isEmpty() || email == null || email.trim().isEmpty() ||
+            password == null || password.trim().length() < 6) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Please provide a valid name, email, and password (at least 6 characters).");
+            return;
+        }
+
+        email = email.trim().toLowerCase();
+        if (customerDao.findByEmail(email) != null) {
+            writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
+            return;
+        }
+        if (phone != null && !phone.trim().isEmpty() && customerDao.findByPhone(phone.trim()) != null) {
+            writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this phone number already exists.");
+            return;
+        }
+
+        try {
+            Customer cust = new Customer();
+            cust.setName(name.trim());
+            cust.setEmail(email);
+            cust.setPhone(phone == null || phone.trim().isEmpty() ? null : phone.trim());
+            cust.setPasswordHash(PasswordUtils.hash(password));
+            cust.setIdentityCard(identityCard == null || identityCard.trim().isEmpty() ? null : identityCard.trim());
+            cust.setAddress(address == null || address.trim().isEmpty() ? null : address.trim());
+            cust.setStatus("ACTIVE");
+            cust.setCreatedAt(new Date());
+            cust.setFailedAttempts(0);
+
+            customerDao.create(cust);
+
+            String token = TokenProvider.generateNewToken();
+            sessionStore.saveToken(cust.getCustomerId(), token);
+            setAuthCookie(request, response, token, ParkingConstants.AUTH_COOKIE_MAX_AGE_SECONDS);
+            response.setStatus(HttpServletResponse.SC_CREATED);
+            response.getWriter().write("{\"success\":true,\"message\":\"Account registered successfully.\",\"token\":\"" + escape(token) + "\",\"access_token\":\"" + escape(token) + "\",\"customer\":" + customerToJson(cust) + "}");
+        } catch (Exception ex) {
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Registration failed: " + ex.getMessage());
+        }
+    }
+
+    private void handleGoogleLogin(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String clientIp = getClientIp(request);
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null, null)) {
+            response.setStatus(429);
+            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many login attempts. Please wait 10 minutes and try again.\"}");
+            return;
+        }
+
+        String credential = extractParam(request, body, "credential");
+        if (credential == null || credential.isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing Google ID credential token.");
+            return;
+        }
+        try {
+            // Verify mandatory cryptographic nonce to prevent login replay attacks
+            String nonce = extractParam(request, body, "nonce");
+            if (nonce == null || nonce.trim().isEmpty()) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing OAuth authentication state (nonce).");
+                return;
+            }
+            if (OtpStore.verify("nonce:" + nonce.trim(), "valid") != OtpStore.VerifyResult.VALID) {
+                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired OAuth authentication state.");
+                return;
+            }
+            GoogleIdTokenVerifier.VerifiedIdentity identity = GoogleIdTokenVerifier.verify(credential, configuredClientId(), nonce);
+            String email = identity.getEmail().trim().toLowerCase();
+            Customer cust = customerDao.findByEmail(email);
+
+            if (cust == null) {
+                // Just-In-Time automatic customer account creation via verified Gmail
+                cust = new Customer();
+                cust.setName(email.split("@")[0]);
+                cust.setEmail(email);
+                cust.setPhone(null);
+                cust.setPasswordHash(PasswordUtils.hash(TokenProvider.generateNewToken())); // Random secure hash for OAuth user
+                cust.setStatus("ACTIVE");
+                cust.setCreatedAt(new Date());
+                cust.setFailedAttempts(0);
+                customerDao.create(cust);
+            } else if (!"ACTIVE".equalsIgnoreCase(cust.getStatus())) {
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "Your Google-linked customer account is inactive.");
+                return;
+            }
+
+            customerDao.resetFailedAttempts(cust);
+            String token = TokenProvider.generateNewToken();
+            sessionStore.saveToken(cust.getCustomerId(), token);
+            setAuthCookie(request, response, token, ParkingConstants.AUTH_COOKIE_MAX_AGE_SECONDS);
+            response.getWriter().write("{\"success\":true,\"token\":\"" + escape(token) + "\",\"access_token\":\"" + escape(token) + "\",\"customer\":" + customerToJson(cust) + "}");
+        } catch (Exception exception) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Google verification failed: " + exception.getMessage());
+        }
+    }
+
+    private static final SecureRandom OTP_RANDOM = new SecureRandom();
+
+    private void handleForgotPassword(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String clientIp = getClientIp(request);
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null, null)) {
+            response.setStatus(429);
+            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many password recovery requests. Please wait 10 minutes before retrying.\"}");
+            return;
+        }
+
+        String identifier = extractParam(request, body, "email");
+        if (identifier == null || identifier.trim().isEmpty()) {
+            identifier = extractParam(request, body, "identifier");
+        }
+        if (identifier == null || identifier.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Email or phone number is required.");
+            return;
+        }
+        identifier = identifier.trim().toLowerCase();
+
+        Customer cust = customerDao.findByEmail(identifier);
+        if (cust == null) {
+            cust = customerDao.findByPhone(identifier);
+        }
+        if (cust == null || cust.getEmail() == null || cust.getEmail().trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Customer account with specified email/phone not found.");
+            return;
+        }
+
+        String targetEmail = cust.getEmail().trim().toLowerCase();
+        String otp = String.valueOf(100000 + OTP_RANDOM.nextInt(900000));
+        log("Password reset OTP successfully issued for account associated with " + targetEmail);
+
+        if (!GmailNotifier.sendCustomerPasswordResetOtp(targetEmail, cust.getName(), otp)) {
+            writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                    "OTP email could not be sent. Check SMTP configuration and try again.");
+            return;
+        }
+
+        OtpStore.store("cust:" + targetEmail, otp, 300);
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.getWriter().write("{\"success\":true,\"message\":\"OTP sent to your email.\",\"email\":\"" + escape(targetEmail) + "\"}");
+    }
+
+    private void handleVerifyOtp(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String clientIp = getClientIp(request);
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null, null)) {
+            response.setStatus(429);
+            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many verification attempts. Please wait 10 minutes.\"}");
+            return;
+        }
+
+        String email = extractParam(request, body, "email");
+        String otp = extractParam(request, body, "otp");
+
+        if (email == null || email.trim().isEmpty() || otp == null || otp.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Email and OTP are required.");
+            return;
+        }
+        email = email.trim().toLowerCase();
+        otp = otp.trim();
+
+        OtpStore.VerifyResult result = OtpStore.verify("cust:" + email, otp);
+        if (result == OtpStore.VerifyResult.VALID) {
+            String resetToken = UUID.randomUUID().toString().replace("-", "");
+            OtpStore.storeResetToken("cust:" + email, resetToken, 600);
+            response.setStatus(HttpServletResponse.SC_OK);
+            response.getWriter().write("{\"success\":true,\"reset_token\":\"" + escape(resetToken) + "\"}");
+        } else if (result == OtpStore.VerifyResult.EXPIRED) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "OTP has expired. Please request a new code.");
+        } else {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid OTP code.");
+        }
+    }
+
+    private void handleResetPassword(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String email = extractParam(request, body, "email");
+        String token = extractParam(request, body, "token");
+        String newPassword = extractParam(request, body, "newPassword");
+
+        if (email == null || email.trim().isEmpty() || token == null || token.trim().isEmpty() || newPassword == null || newPassword.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "All fields are required.");
+            return;
+        }
+        email = email.trim().toLowerCase();
+        token = token.trim();
+        newPassword = newPassword.trim();
+
+        if (newPassword.length() < 6) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Password must be at least 6 characters.");
+            return;
+        }
+
+        if (!OtpStore.verifyResetToken("cust:" + email, token)) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired password reset token.");
+            return;
+        }
+
+        Customer cust = customerDao.findByEmail(email);
+        if (cust == null) {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Customer account not found.");
+            return;
+        }
+
+        try {
+            cust.setPasswordHash(PasswordUtils.hash(newPassword));
+            cust.setFailedAttempts(0);
+            customerDao.edit(cust);
+            OtpStore.invalidateResetToken("cust:" + email);
+            response.setStatus(HttpServletResponse.SC_OK);
+            response.getWriter().write("{\"success\":true,\"message\":\"Password reset successfully. You can now sign in.\"}");
+        } catch (Exception ex) {
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to reset password: " + ex.getMessage());
+        }
+    }
+
+    private void handleUpdateProfile(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = token != null ? sessionStore.getCustomerIdByToken(token) : null;
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        Customer cust = customerDao.findCustomer(customerId);
+        if (cust == null || !"ACTIVE".equalsIgnoreCase(cust.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        String name = extractParam(request, body, "name");
+        String email = extractParam(request, body, "email");
+        String phone = extractParam(request, body, "phone");
+        String identityCard = extractParam(request, body, "identityCard");
+        String address = extractParam(request, body, "address");
+
+        if (name != null && name.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Name cannot be empty.");
+            return;
+        }
+        if (email != null && email.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Email cannot be empty.");
+            return;
+        }
+
+        if (email != null) {
+            String cleanEmail = email.trim().toLowerCase();
+            Customer existing = customerDao.findByEmail(cleanEmail);
+            if (existing != null && !existing.getCustomerId().equals(cust.getCustomerId())) {
+                writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
+                return;
+            }
+            cust.setEmail(cleanEmail);
+        }
+        if (phone != null && !phone.trim().isEmpty()) {
+            String cleanPhone = phone.trim();
+            Customer existing = customerDao.findByPhone(cleanPhone);
+            if (existing != null && !existing.getCustomerId().equals(cust.getCustomerId())) {
+                writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this phone number already exists.");
+                return;
+            }
+            cust.setPhone(cleanPhone);
+        } else if (phone != null) {
+            cust.setPhone("");
+        }
+
+        if (name != null) cust.setName(name.trim());
+        if (identityCard != null) cust.setIdentityCard(identityCard.trim());
+        if (address != null) cust.setAddress(address.trim());
+
+        try {
+            customerDao.edit(cust);
+            response.setStatus(HttpServletResponse.SC_OK);
+            response.getWriter().write("{\"success\":true,\"message\":\"Profile updated successfully.\",\"customer\":" + customerToJson(cust) + "}");
+        } catch (Exception ex) {
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update profile: " + ex.getMessage());
+        }
+    }
+
+    private void handleChangePassword(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = token != null ? sessionStore.getCustomerIdByToken(token) : null;
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        Customer cust = customerDao.findCustomer(customerId);
+        if (cust == null || !"ACTIVE".equalsIgnoreCase(cust.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        String oldPassword = extractParam(request, body, "oldPassword");
+        String newPassword = extractParam(request, body, "newPassword");
+        String confirmPassword = extractParam(request, body, "confirmPassword");
+
+        if (oldPassword == null || oldPassword.trim().isEmpty() ||
+            newPassword == null || newPassword.trim().isEmpty() ||
+            confirmPassword == null || confirmPassword.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "All password fields are required.");
+            return;
+        }
+
+        if (!newPassword.equals(confirmPassword)) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "New password and confirmation do not match.");
+            return;
+        }
+
+        if (newPassword.trim().length() < 6) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "New password must be at least 6 characters.");
+            return;
+        }
+
+        String storedHash = cust.getPasswordHash();
+        if (storedHash == null || !PasswordUtils.verify(oldPassword.trim(), storedHash.trim())) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Current password is incorrect.");
+            return;
+        }
+
+        try {
+            cust.setPasswordHash(PasswordUtils.hash(newPassword.trim()));
+            customerDao.edit(cust);
+            response.setStatus(HttpServletResponse.SC_OK);
+            response.getWriter().write("{\"success\":true,\"message\":\"Password changed successfully.\"}");
+        } catch (Exception ex) {
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to change password: " + ex.getMessage());
+        }
+    }
+
+    private void handleLogout(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = extractToken(request);
+        if (token != null) {
+            sessionStore.invalidateToken(token);
+        }
+        setAuthCookie(request, response, "", 0);
+        response.getWriter().write("{\"success\":true,\"message\":\"Logged out successfully.\"}");
+    }
+
+    @Override
+    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        response.setStatus(HttpServletResponse.SC_OK);
+    }
+
+    private String configuredClientId() {
+        String clientId = getServletContext().getInitParameter(ParkingConstants.GOOGLE_CLIENT_ID_VAR);
+        return clientId == null || clientId.trim().isEmpty()
+                ? GoogleIdTokenVerifier.configuredClientId() : clientId.trim();
+    }
+
+    private String extractParam(HttpServletRequest request, String jsonBody, String key) {
+        String val = request.getParameter(key);
+        if (val != null && !val.isEmpty()) return val;
+        String jsonVal = extractJsonValue(jsonBody, key);
+        if (jsonVal != null && !jsonVal.isEmpty()) return jsonVal;
+        if (jsonBody != null && jsonBody.contains(key + "=")) {
+            for (String pair : jsonBody.split("&")) {
+                String[] parts = pair.split("=", 2);
+                if (parts.length == 2 && parts[0].equals(key)) {
+                    try {
+                        return java.net.URLDecoder.decode(parts[1], "UTF-8");
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+        return null;
+    }
+
+    private String extractJsonValue(String json, String key) {
+        if (json == null || json.isEmpty()) return null;
+        String pattern = "\"" + key + "\"\\s*:\\s*\"([^\"]+)\"";
+        java.util.regex.Pattern r = java.util.regex.Pattern.compile(pattern);
+        java.util.regex.Matcher m = r.matcher(json);
+        if (m.find()) return m.group(1);
+        // try integer/boolean unquoted
+        pattern = "\"" + key + "\"\\s*:\\s*([0-9a-zA-Z._-]+)";
+        r = java.util.regex.Pattern.compile(pattern);
+        m = r.matcher(json);
+        if (m.find()) return m.group(1);
+        return null;
+    }
+
+    private String extractToken(HttpServletRequest request) {
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            return authHeader.substring(7).trim();
+        }
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (Cookie c : cookies) {
+                if (CUST_AUTH_COOKIE.equals(c.getName())) {
+                    return c.getValue();
+                }
+            }
+        }
+        return null;
+    }
+
+    private void setAuthCookie(HttpServletRequest request, HttpServletResponse response, String token, int maxAge) {
+        String path = request.getContextPath();
+        path = path == null || path.isEmpty() ? "/" : path;
+        String cookie = CUST_AUTH_COOKIE + "=" + token + "; Path=" + path
+                + "; Max-Age=" + maxAge + "; HttpOnly; SameSite=Strict";
+        response.addHeader("Set-Cookie", request.isSecure() ? cookie + "; Secure" : cookie);
+    }
+
+    private String customerToJson(Customer cust) {
+        if (cust == null) return "null";
+        StringBuilder sb = new StringBuilder("{");
+        sb.append("\"customerId\":").append(cust.getCustomerId());
+        sb.append(",\"name\":\"").append(escape(cust.getName())).append("\"");
+        sb.append(",\"email\":\"").append(escape(cust.getEmail())).append("\"");
+        sb.append(",\"phone\":\"").append(escape(cust.getPhone())).append("\"");
+        sb.append(",\"identityCard\":\"").append(escape(cust.getIdentityCard())).append("\"");
+        sb.append(",\"address\":\"").append(escape(cust.getAddress())).append("\"");
+        sb.append(",\"status\":\"").append(escape(cust.getStatus())).append("\"");
+        sb.append("}");
+        return sb.toString();
+    }
+
+    private String getClientIp(HttpServletRequest request) {
+        String xf = request.getHeader("X-Forwarded-For");
+        if (xf != null && !xf.isEmpty()) {
+            return xf.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
+    }
+
+    private void prepareJson(HttpServletResponse response) {
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Access-Control-Allow-Origin", "*");
+    }
+
+    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
+        prepareJson(response);
+        response.setStatus(status);
+        response.getWriter().write("{\"success\":false,\"message\":\"" + escape(message) + "\"}");
+    }
+
+    private String escape(String value) {
+        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "\\r");
+    }
+}

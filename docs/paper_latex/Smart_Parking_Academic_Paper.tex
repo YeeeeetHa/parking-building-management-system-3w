@@ -1,0 +1,652 @@
+\documentclass[12pt,a4paper]{article}
+
+% ---- Encoding & Fonts ----
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}          % Times New Roman body font
+\usepackage{helvet}            % Helvetica for sans-serif (headings if needed)
+
+% ---- Page Layout (A4, single column, standard margins) ----
+\usepackage[
+  a4paper,
+  top=2.54cm,
+  bottom=2.54cm,
+  left=3.18cm,
+  right=3.18cm
+]{geometry}
+
+% ---- Typography ----
+\usepackage{setspace}
+\setstretch{1.15}
+\usepackage{microtype}
+\usepackage{parskip}           % Space between paragraphs instead of indent
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+% ---- Figures & Captions ----
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[
+  labelfont=bf,
+  textfont=it,
+  justification=centering,
+  font=small
+]{caption}
+
+% ---- Section Heading Formatting ----
+\usepackage{titlesec}
+\titleformat{\section}
+  {\normalfont\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}
+  {\normalfont\normalsize\bfseries\itshape}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+
+% ---- Lists ----
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=1.5em, itemsep=2pt, parsep=0pt, topsep=4pt}
+
+% ---- Hyperlinks & References ----
+\usepackage[
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=black,
+  urlcolor=blue
+]{hyperref}
+\usepackage{url}
+
+% ---- Header / Footer ----
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small SmartParking -- Parking Facility Management System}
+\lhead{\small Group 3}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% =========================================================
+\begin{document}
+% =========================================================
+
+% ---- Title Block ----
+\begin{center}
+  {\LARGE\bfseries SmartParking: A Web-Based Parking Facility Management System}\\[12pt]
+  {\normalsize Nguyen Dang Quoc Bao, Pham An Khang, Pham Tung Duong, Pham Quoc Duy, Nguyen Vu Duc Phuong}\\[4pt]
+  {\normalsize Software Development Project (SWP-SU26) - Software Engineering}\\[4pt]
+  {\normalsize FPT University HCMC, Vietnam}\\[6pt]
+\end{center}
+
+\hrule
+\vspace{8pt}
+
+% ---- Abstract ----
+\begin{center}
+  \textbf{Abstract}
+\end{center}
+
+\noindent
+The growth of vehicle ownership in urban areas has created a pressing need for
+efficient, reliable parking management solutions. This paper documents the
+design, architecture, and implementation of \textit{SmartParking} -- a
+full-stack, web-based parking facility management system built on a fully
+decoupled Java Servlet backend (using the Java Persistence API with EclipseLink),
+a component-based React frontend, and Microsoft SQL Server. The system manages
+the complete lifecycle of a parking session: advance slot booking with
+time-window filtering, QR-code-based check-in, dynamic pricing computed by
+vehicle type and time of day, online payment integration via the VNPay gateway,
+structured exception handling for refunds and overstay penalties, and automated
+check-out with slot release. A role-based access model serves four distinct
+actor types: System Administrator, Parking Facility Manager, Parking Staff, and
+Customer. This document presents the system's business process analysis,
+conceptual and physical data models, application architecture, and key
+implementation decisions, providing a comprehensive reference for both current
+contributors and future maintainers.
+
+\vspace{4pt}
+\noindent\textbf{Keywords:} parking management system, Java web application,
+Apache Ant, Microsoft SQL Server, QR code, role-based access control, dynamic
+pricing, WebSocket
+
+\hrule
+\vspace{10pt}
+
+% =========================================================
+\section{Introduction}
+% =========================================================
+
+Urban areas across Southeast Asia and beyond are experiencing sustained growth
+in private vehicle ownership. This creates mounting pressure on parking
+infrastructure that was not designed for current demand levels. Facilities
+relying on manual processes -- paper tickets, cash-only payment counters,
+verbal slot assignments -- suffer predictable consequences: congestion at
+entry and exit lanes during peak hours, revenue leakage from unrecorded or
+mishandled transactions, and a complete absence of real-time visibility into
+occupancy~\cite{pham2020}. These inefficiencies represent a solvable problem
+for facilities willing to invest in a management software layer.
+
+SmartParking was developed in response to these operational gaps. The system's
+primary objective is to digitize the full vehicle lifecycle within a
+multi-floor parking building. This spans from a customer booking a slot in
+advance, through the active parking session, to payment processing and gate
+release at departure. Centralizing all operations in a single web application
+-- accessible by every staff role simultaneously -- eliminates paper-based
+records, enforces consistent pricing rules, and provides management with a
+live operational picture.
+
+The system deliberately targets the \textit{management and coordination layer}
+rather than the hardware infrastructure layer. Solutions requiring dedicated
+sensors, automated barriers, or license plate recognition
+cameras~\cite{ullah2024} carry substantial upfront cost and maintenance burden.
+SmartParking is designed to run on commodity server hardware and be operated by
+staff on standard workstations, tablet computers, or mobile devices, without
+any facility-specific hardware procurement.
+
+This paper is organized as follows. Section~\ref{sec:actors} defines the
+system's actors and role boundaries. Section~\ref{sec:processes} describes the
+three primary business processes, supported by swimlane diagrams.
+Section~\ref{sec:architecture} presents the conceptual and physical data models
+and the application architecture. Section~\ref{sec:features} details key
+technical features: time-window slot filtering, VNPay integration, exception
+handling, reporting, and the parking slot state machine. Section~\ref{sec:conclusion}
+concludes with lessons learned and future directions.
+
+% =========================================================
+\section{System Actors and Roles}
+\label{sec:actors}
+% =========================================================
+
+SmartParking defines four distinct user roles. Role boundaries are enforced at
+the HTTP request level on every incoming call: unauthenticated requests are
+intercepted by an authentication filter before reaching any servlet, and role
+mismatches are rejected after authentication. This design prevents privilege
+escalation through URL manipulation and ensures staff members cannot accidentally
+access administrative functions.
+
+\subsection{System Administrator}
+The System Administrator holds the broadest scope of access. Their responsibilities
+focus on system health and configuration rather than day-to-day parking operations.
+This includes managing user accounts and role assignments, configuring global
+parameters (such as capacity thresholds, grace periods, and maintenance mode), and
+reviewing the system audit log. All security-sensitive actions -- account creation,
+role changes, configuration updates -- are recorded in a non-deletable audit log
+with actor ID, timestamp, and action detail.
+
+\subsection{Parking Facility Manager}
+The Facility Manager is responsible for the physical and commercial definition of
+the facility. They create and configure parking areas (floors, zones) and assign
+vehicle type affinities to each area, define individual slots and set their initial
+statuses, author and activate pricing rule sets per vehicle type and day type, and
+review revenue and occupancy reports. They also have authority to override exception
+cases escalated from staff -- such as approving refunds on VNPay-paid cancellations
+or resolving disputed overstay penalties.
+
+\subsection{Parking Staff}
+Parking Staff execute the front-line operations of the facility: conducting
+walk-in and pre-booked vehicle check-ins, scanning QR-coded tickets at the exit
+gate for check-out, recording payment outcomes, and handling routine exception cases
+such as refunds or damage incidents. The staff dashboard is strictly scoped to these
+functions; pricing configuration, user management, and reporting screens are not
+rendered in the staff interface at all, rather than simply hidden.
+
+\subsection{Customer / Driver / Parking User}
+Customers interact with the system through the unauthenticated public booking
+interface. They can browse slot availability for a selected time window, select
+a compatible slot from the live slot map, enter their vehicle details and
+contact information, and complete payment via VNPay or elect cash-on-arrival.
+On successful booking confirmation, they are redirected to a confirmation page
+displaying a unique QR code for use at the entry gate. Customers also have
+access to a public feedback submission form for post-visit issue reporting, as
+well as a dedicated self-service cancellation page to cancel their active
+bookings directly without requiring staff involvement.
+
+% =========================================================
+\section{Business Processes}
+\label{sec:processes}
+% =========================================================
+
+The system's core operational logic is organized around three primary workflows:
+\textbf{Advance Booking}, \textbf{Check-In}, and \textbf{Check-Out with
+Payment}. These are supported by Space Management (slot and area configuration)
+and Exception Handling (refunds, damage, overstays, cancellations) as secondary
+processes. Each primary workflow is depicted as a swimlane diagram below, with
+lanes corresponding to the Customer, System, and Admin/Staff actors.
+
+\subsection{Advance Booking}
+The Advance Booking workflow (Figure~\ref{fig:sw_booking}) begins when a customer
+submits their vehicle details, contact information, and a desired arrival and
+departure time window. The system validates the inputs and performs a
+time-window-aware availability query to identify non-conflicting compatible slots.
+A 10-minute hold is placed on the selected slot to prevent concurrent bookings
+during the confirmation step. The customer then selects a payment method: VNPay
+(immediate online payment) or Cash (paid on arrival).
+
+For VNPay bookings, the system includes a signed sandbox payment path and a local mock path for development. On a successful, verified VNPay return, the booking is located by its transaction reference, a unique QR ticket is generated, and the customer is redirected to the QR confirmation page. The slot remains Reserved for the relevant booking window. For cash bookings, the QR ticket is issued immediately pending cash collection at the gate. No-show expiration checks run during relevant booking and slot operations; bookings that exceed the configured grace period are expired and their slots are released.
+
+The Admin/Staff lane includes the ability to edit or cancel an ACTIVE booking
+with a mandatory reason field. Cancellation of a VNPay-paid booking triggers a
+refund review notification to the Facility Manager.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{Swimlane_Booking.png}
+  \caption{Swimlane diagram: Advance Booking workflow.}
+  \label{fig:sw_booking}
+\end{figure}
+
+\subsection{Check-In}
+The Check-In workflow (Figure~\ref{fig:sw_checkin}) begins when a customer
+presents their QR code at the entry gate. Staff scan the QR code, and the system
+authenticates the staff role and parses the ticket ID and QR token from the code.
+Three sequential validation checks are then applied: (1) the booking must be in
+ACTIVE status and not cancelled or already completed; (2) the current time must
+be within the configured grace window around the target arrival time; and (3) if
+a vehicle plate or type was observed and entered by staff, it must match the
+booking record.
+
+On a successful validation, the system performs an atomic update: the slot status
+transitions to Occupied, the ticket status is set to CHECKED\_IN, the entry staff
+ID and timestamp are recorded, and the booking status is updated accordingly.
+Staff then direct the customer to the confirmed slot. If validation fails, the
+system returns a specific error (late no-show, cancelled booking, plate mismatch)
+and staff handle the exception -- either expiring the booking and releasing the
+slot, or finding a replacement slot if the original is no longer suitable.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{Swimlane_CheckIn.png}
+  \caption{Swimlane diagram: Check-In workflow.}
+  \label{fig:sw_checkin}
+\end{figure}
+
+\subsection{Check-Out and Payment}
+The Check-Out workflow (Figure~\ref{fig:sw_checkout}) begins when the customer
+presents the same QR code at the exit gate. The system validates that the ticket
+is in CHECKED\_IN status, the corresponding booking is occupied, and no prior
+checkout has been recorded for this ticket. A fee calculation is then performed:
+the base fee uses the first-hour rate from the applicable pricing rule, with
+subsequent hours billed at the incremental hourly rate, capped at the configured
+daily maximum. If the actual departure time exceeds the booked departure time
+beyond the grace period, an overstay penalty is computed and added.
+
+The resulting total is presented to the customer via a prompt. If the booking was
+already paid via VNPay at the time of booking, this step confirms and records the
+final amount (which may include an overstay surcharge). If unpaid, the customer can
+pay at the counter or online. A Payment Required response is returned for online
+payment flows. On finalization, an atomic checkout is executed: the ticket status
+transitions to CHECKED\_OUT, the booking is marked completed, and the slot is
+released (either back to Empty, or to Reserved if a future booking already
+exists for that slot in the next window). Overstay metrics and early-checkout
+refund eligibility are computed and persisted.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{Swimlane_CheckOut.png}
+  \caption{Swimlane diagram: Check-Out and Payment workflow.}
+  \label{fig:sw_checkout}
+\end{figure}
+
+\subsection{End-to-End Activity Flow}
+While the swimlane diagrams above separate the business processes by actor and phase, the system's core "QR Parking" algorithmic logic is unified in the End-to-End Activity Diagram (Figure~\ref{fig:activity}). This diagram illustrates the strict control flow of a complete parking lifecycle, abstracting away the actors to focus purely on the sequence of validation conditions, state mutations, and payment decisions. It demonstrates how exceptions---such as invalid QR tokens, expired bookings, or failed VNPay transactions---are caught and resolved before allowing the process to continue.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{ActivityDiagram.png}
+  \caption{Activity diagram of the end-to-end QR parking lifecycle.}
+  \label{fig:activity}
+\end{figure}
+
+% =========================================================
+\section{Data Model and System Architecture}
+\label{sec:architecture}
+% =========================================================
+
+\subsection{Context Diagram}
+The Context Diagram (Figure~\ref{fig:context}) establishes the system boundary for the SmartParking Management System, illustrating it as a centralized node that facilitates data exchange with five primary external actors: Customer, Attendant, Staff, Manager, and System Administrator. This high-level architectural view abstracts away internal processing logic and database operations to focus exclusively on external interfaces. Customers provide booking constraints, vehicle credentials, and payment authorizations to the system, receiving in return QR-based access tickets, slot availability metrics, and transaction receipts. On the operational side, Attendants and Staff transmit gate-level scan events and exception reports (such as vehicle relocation or damage claims) to the central system, enabling real-time slot state synchronization. Concurrently, Managers and Administrators interact with the system to extract aggregated occupancy analytics, adjust dynamic pricing models, and provision role-based access credentials, ensuring seamless facility oversight.
+
+\begin{figure}[h!]
+  \centering
+  \includegraphics[width=\linewidth]{ContextDiagram.png}
+  \caption{System Context Diagram}
+  \label{fig:context}
+\end{figure}
+
+\subsection{Use Case Diagram}
+The Use Case Diagram (Figure~\ref{fig:usecase}) delineates the functional scope of the SmartParking platform by mapping specific system capabilities to the defined actor roles. The system architecture enforces strict role-based access control, grouping use cases into discrete operational domains to ensure security, accountability, and streamlined workflows across five primary actors.
+
+The \textbf{Customer} role encompasses all autonomous self-service features required for managing a parking lifecycle. Users can search for available slots filtered by vehicle type and time window, initiate advance bookings, and securely process payments through the integrated VNPay gateway or opt for cash settlement. Customers may also self-cancel an active booking, submit post-visit feedback, and track their booking and transaction history.
+
+Ground-level operations are assigned to \textbf{Attendants}, who require a highly optimized, high-throughput interface. Their primary responsibilities center on executing QR ticket scans to validate vehicle check-ins and check-outs in real-time. Attendants are also tasked with front-line incident logging, such as reporting vehicle damage or gate malfunctions, which are immediately flagged for administrative review.
+
+\textbf{Parking Staff} handle complex exception flows and maintain active oversight of the facility floor. Unlike Attendants, Staff are equipped with the authorization to perform manual check-ins when QR validation fails, relocate vehicles across sectors to optimize space, and monitor real-time slot occupancy statuses. This role acts as the critical bridge between automated gate operations and management oversight.
+
+\textbf{Facility Managers} are provisioned with comprehensive business oversight capabilities. They hold the authority to override standard system constraints, such as manually canceling bookings in emergency scenarios or resolving disputed refund requests. Furthermore, Managers are responsible for configuring dynamic pricing rules based on time or demand, and generating detailed revenue and occupancy reports to drive business decisions.
+
+Finally, the \textbf{System Administrator} role is strictly isolated from daily parking operations to focus on system-level configuration and security. Administrators manage the provisioning and revocation of internal staff accounts, assign appropriate authorization levels, and maintain global parameter tuning (such as grace period durations and penalty fee multipliers) to ensure the platform operates within established business policies.
+
+\begin{figure}[h!]
+  \centering
+  \includegraphics[width=\linewidth]{UseCaseDiagram.png}
+  \caption{System Use Case Diagram}
+  \label{fig:usecase}
+\end{figure}
+
+\subsection{Conceptual Entity-Relationship Model}
+The conceptual model (Figure~\ref{fig:concept}) captures the primary entities
+and their relationships as established during the requirements phase. The central
+operational entity is \textsc{Parking\_Session}, which represents a single
+vehicle occupying a single slot for a defined period. A \textsc{Parking\_Session}
+is associated with exactly one \textsc{Parking\_Slot} (which belongs to a
+\textsc{Floor\_Sector} in a \textsc{Parking\_Building}) and exactly one
+\textsc{Vehicle} (owned by a \textsc{Customer} and classified under a
+\textsc{Vehicle\_Type}). Each session generates a \textsc{Parking\_Ticket} (the
+physical QR artifact) and is eventually settled by a \textsc{Payment}.
+
+\textsc{Pricing\_Policy} entities govern fee computation and are associated with
+a \textsc{Vehicle\_Type}. \textsc{Gate} entities represent physical entry and exit
+points, recording which gate processed each session. The \textsc{Incident} entity
+tracks exception cases -- refunds, damage claims, disputes -- that arise
+during or after a session. \textsc{User} entities with assigned \textsc{Role}s
+represent all internal actors (Admin, Manager, Staff), with Staff linked to both
+entry and exit gate actions via the session record.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.88\linewidth]{ConceptualModel.png}
+  \caption{Conceptual Entity-Relationship model.}
+  \label{fig:concept}
+\end{figure}
+
+\subsection{Physical Database Schema}
+The physical schema (Figure~\ref{fig:erd}) reflects the tables implemented in
+Microsoft SQL Server. The key tables and their design decisions are described below.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{ERD.png}
+  \caption{Physical database Entity-Relationship diagram (SQL Server implementation).}
+  \label{fig:erd}
+\end{figure}
+
+The \textbf{Booking} table is the primary record for advance reservations. It
+stores customer contact details, vehicle information (plate, type), the assigned
+slot FK, target arrival and planned departure timestamps, payment method (VNPay or
+Cash), the VNPay transaction reference, and a status field covering active,
+occupied, review, completed, cancelled, and expired cases. Overstay data --
+accumulated overstay minutes and the computed penalty -- are stored here and
+populated at check-out time.
+
+The \textbf{Ticket} table tracks live parking sessions. Each ticket is created at
+check-in (either from a booking or as a standalone walk-in) and holds the entry
+timestamp, QR code token (UNIQUE-constrained), entry and exit staff IDs, check-out
+timestamp, and a status field (ACTIVE, CHECKED\_IN, CHECKED\_OUT, CANCELED).
+Ticket and Booking are intentionally decoupled: the Ticket represents the physical
+session, while the Booking represents the pre-existing commercial agreement.
+Walk-in tickets have no associated Booking record.
+
+The \textbf{Parking\_slot} table maintains the real-time status of each slot
+(Empty, Reserved, Occupied, Maintenance, or Blocked),
+its area FK, code, and vehicle type affinity. The \textbf{Parking\_area} table
+groups slots by zone and carries the vehicle type compatibility mapping. The
+\textbf{Pricing\_rules} table defines time-windowed fee bands: \texttt{start\_time},
+\texttt{day\_type} (Weekday, Weekend, Holiday), \texttt{vehicle\_type\_id},
+\texttt{first\_hour\_price}, \texttt{next\_hour\_price}, and \texttt{max\_daily\_price},
+with \texttt{effective\_from} and \texttt{effective\_to} dates for versioning.
+
+The \textbf{Staff} table stores internal user accounts with hashed passwords
+and role assignments (ADMIN, MANAGER, STAFF, or ATTENDANT). The \textbf{SystemConfig}
+table is a key-value store for runtime-configurable parameters: booking grace period,
+minimum parking fee, overdue fees, and capacity thresholds.
+
+\subsection{Application Architecture}
+SmartParking follows a modern decoupled architecture. The backend is a RESTful API
+built on Java Servlets and the Java Persistence API (JPA) with EclipseLink as the
+persistence provider, managed via Apache Ant. The controller layer consists of
+Servlets mapped via \texttt{@WebServlet} annotations, which delegate data operations
+to JPA Controllers (DAOs) via a centralized \texttt{JpaFactory} singleton and return
+structured JSON responses. All authentication is handled via a shared
+\texttt{SessionManager} backed by in-memory token storage with configurable TTL.
+
+The frontend is a single-page application (SPA) built with React, TypeScript,
+and Vite. Unlike legacy Java web applications that rely on JavaServer Pages (JSP)
+or static HTML, SmartParking employs a dynamic, component-based React architecture
+with role-segregated pages for all staff types. Reusable UI components
+(\texttt{DataTable}, \texttt{StatCard}, \texttt{FormCard}, \texttt{StatusBadge},
+\texttt{StepProgress}, \texttt{LoadingSpinner}) are shared across views to ensure
+consistency and maintainability. The React frontend communicates with the backend
+exclusively via authenticated REST API calls, carrying Bearer tokens in request
+headers. DTOs carry query results between the backend layers, serialized into JSON
+and consumed by custom React hooks.
+
+All database operations go through JPA entity managers, managed by a shared
+\texttt{EntityManagerFactory} in \texttt{JpaFactory}. Each domain has a dedicated
+JPA controller -- \texttt{BookingJpaController}, \texttt{TicketJpaController},
+\texttt{PricingrulesJpaController}, \texttt{StaffJpaController} -- encapsulating
+its persistence logic separately from the controller layer.
+
+Real-time slot map updates are delivered to browser clients via WebSocket, managed
+by the \texttt{SlotSocket} class at the \texttt{/ws/slots} server endpoint. When
+any slot status change occurs -- on check-in, check-out, booking creation, or
+expiry -- the server broadcasts the updated slot grid to all active WebSocket
+sessions, eliminating the need for client-side polling.
+
+QR code generation is handled server-side by a self-contained custom renderer
+(\texttt{QrCodePng}) that produces binary PNG output without external library
+dependencies. QR scanning at the gate is performed client-side by the
+\texttt{html5-qrcode} JavaScript library, which processes frames from the device
+camera feed in real time.
+
+A \texttt{ScheduledExecutorService} launched by a \texttt{@WebListener}
+(\texttt{BookingExpirationScheduler}) polls every 60 seconds to expire no-show
+bookings past the configured grace period and release their reserved slots.
+Transactional emails (booking cancellations, refund notifications) are dispatched
+via a configurable SMTP email service, with settings sourced from environment
+variables at startup.
+
+% =========================================================
+\section{Key Features and Implementation Details}
+\label{sec:features}
+% =========================================================
+
+\subsection{Time-Window-Aware Slot Availability}
+Accurate slot availability for a future booking window is more complex than
+checking the current slot status field. A slot may be Empty at this moment
+but Reserved for a period that overlaps the customer's requested window. A naive
+query against the current status would present that slot as bookable, leading to
+a conflict at check-in.
+
+The \texttt{BookingJpaController} implements a time-window-aware availability
+query using a \texttt{NOT EXISTS} subquery that excludes any slot having an
+overlapping Booking or Slot\_hold record within the requested interval. The overlap
+condition checks whether the existing record's planned arrival is before the
+requested departure \textit{and} the existing record's planned departure is after
+the requested arrival. This query runs on every slot map render during the booking
+flow and is re-executed as a final guard at booking confirmation time, eliminating
+race conditions where two customers simultaneously attempt to book the same slot.
+
+\subsection{VNPay Payment Integration}
+The real VNPay sandbox path is implemented by VNPayService for the VNPay v2.1.0 API. It assembles the required parameters in sorted order, URL-encodes the values using US-ASCII, and computes an HMAC-SHA512 signature over the canonical query string. The current PaymentController configuration enables the local mock VNPay path for development; switching that flag off activates the real sandbox URL flow.
+
+The handleReturn method receives the browser return from VNPay after the customer completes payment. It collects the vnp\_ parameters, excludes the secure-hash fields from the signed data, re-sorts and re-encodes the remaining values, and recomputes the HMAC-SHA512 signature. When the signature is valid and vnp\_ResponseCode is '00', the handler finds the booking by transaction reference, creates the corresponding ticket and payment record, and redirects the customer to the QR confirmation page. Failed or cancelled returns cause the booking and payment flow to be marked unsuccessful.
+
+To ensure end-to-end testing of the system's booking and checkout workflows could
+proceed uninterrupted, a mock bypass screen was implemented. This allows testers
+and developers to simulate successful payment callbacks locally without relying on
+the external VNPay sandbox infrastructure.
+
+\subsection{Exception Handling}
+The system handles five operational exception categories that fall outside the
+normal check-in/check-out flow:
+
+\begin{itemize}
+  \item \textbf{Refund and Financial Adjustments:} Staff can manage refund exceptions for failed bookings or cancellations, ensuring the system maintains a robust financial audit trail through a dedicated Refund\_exception workflow.
+  \item \textbf{Overstay:} If the customer's actual departure time exceeds the booked departure time by more than the grace period, the overstay duration in minutes is recorded and a penalty is added to the base parking fee. Both the overstay minutes and penalty amount are persisted to the Booking record for reporting purposes.
+  \item \textbf{Booking Cancellation:} Customers can self-cancel their active bookings via a dedicated cancellation page. Staff or managers can also cancel an ACTIVE booking by selecting a cancellation reason from a controlled list. For online paid bookings, the system flags the cancellation for a management refund review and does not automatically initiate the VNPay refund API call. For cash bookings, the slot is released immediately and the booking is marked CANCELLED. In both flows, a cancellation notification email is dispatched to the customer.
+  \item \textbf{Booking Expiry:} Expiration checks run during relevant booking, slot-map, and check-in operations. An active booking whose target arrival time has passed beyond the configured grace period, and for which no checked-in ticket exists, is transitioned to EXPIRED. Any unused ticket is cancelled and the reserved slot is released.
+  \item \textbf{Slot Maintenance:} A Facility Manager can transition any slot to Maintenance status at any time, provided it is not currently Occupied. This removes the slot from the availability pool without affecting the count of active sessions in any other slot. The transition back to Empty requires an explicit manager action.
+\end{itemize}
+
+\subsection{Reporting and Analytics}
+The management dashboard provides revenue and occupancy reports aggregated at day,
+week, and month granularities. All report data is computed server-side from joins
+across the Booking, Ticket, Payment, Vehicle\_type, Parking\_slot, and Parking\_area
+tables. The primary metrics are: total revenue by vehicle type and by zone; occupancy
+rate by zone and time band; average session duration by vehicle type; and an exception
+log enumerating all refunds, overstays, and cancellations in the period. These reports
+are intended for shift-end reconciliation and capacity planning decisions rather than
+real-time operational monitoring.
+
+\subsection{Parking Session and Ticket State Machine}
+The end-to-end parking session progresses through validation, active parking, payment processing, and terminal outcomes, as illustrated in Figure~\ref{fig:state}. Correct coordination depends on the Booking, Ticket, Payment, and Parking\_slot records remaining consistent throughout the workflow.
+
+The diagram groups the lifecycle into checking, active parking, payment processing, completed, and cancelled paths. Slot operational states are maintained separately by the application as Empty, Reserved, Occupied, Maintenance, and Blocked.
+
+Transitions are triggered by QR validation, check-in, exit scanning, fee calculation, payment confirmation or failure, refund requests or cancellation, and authorized staff actions. The composite states and guard conditions map the session lifecycle from vehicle arrival to ticket closure.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\linewidth]{StateChart.png}
+  \caption{Parking slot state machine.}
+  \label{fig:state}
+\end{figure}
+
+% =========================================================
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+% =========================================================
+
+SmartParking shows that a well-structured Java web application can replace manual
+parking management processes in a production facility environment without requiring
+purpose-built hardware beyond a standard server and a SQL Server database instance.
+The system manages the full operational lifecycle -- advance booking with time-window
+conflict detection, QR-based check-in, dynamic time-of-day and day-type pricing,
+VNPay online payment with HMAC signature verification, structured exception handling,
+and automated check-out with slot release -- within a coherent four-role access model
+that mirrors actual facility staffing.
+
+Several natural directions exist for extending the system. The Check-In flow currently
+relies on staff to observe and enter the vehicle plate; integrating automated license
+plate recognition using computer vision models such as those described
+in~\cite{garcia2024, mehmood2026} would accelerate check-in throughput and eliminate
+manual transcription errors. Equipping slots with IoT occupancy
+sensors~\cite{ullah2024, hassan2020} would allow the system's slot status display to
+reflect physical ground truth independently of staff actions, reducing the risk of
+status drift from missed check-ins. On the commercial side, real-time demand-based
+dynamic pricing -- adjusting rates up or down based on current occupancy across zones
+-- is a direct extension of the existing pricing rule architecture. Containerizing
+the application using Docker Compose (application + SQL Server) would also make local
+development setup deterministic and deployment reproducible.
+
+% =========================================================
+\section{Code Mapping Reference}
+\label{sec:code_mapping}
+% =========================================================
+
+This section maps the architectural and operational concepts described above to their respective implementations in the SmartParking source code.
+
+\subsection{Controllers and API Endpoints}
+\begin{itemize}
+  \item \textbf{Advance Booking \& Cancellation (Section 3.1, 5.3):}
+  \begin{itemize}
+    \item \texttt{src/java/controller/BookingAPIController.java}: Handles public booking submission, customer self-cancellation (\texttt{/api/v1/bookings/customer-cancel}), and staff actions.
+    \item \texttt{src/java/controller/PaymentController.java}: Handles VNPay callback and validation (\texttt{handleReturn} method) described in Section 5.2.
+  \end{itemize}
+  \item \textbf{Check-In \& Check-Out (Section 3.2, 3.3):}
+  \begin{itemize}
+    \item \texttt{src/java/controller/TicketQRController.java}: Processes QR scans for both check-in and check-out flows, computing overstay penalties.
+  \end{itemize}
+  \item \textbf{Real-Time Map Updates (Section 4.5):}
+  \begin{itemize}
+    \item \texttt{src/java/websocket/SlotSocket.java} (or similar WebSocket endpoint): WebSocket server handling real-time status broadcasts (\texttt{/ws/slots}).
+  \end{itemize}
+\end{itemize}
+
+\subsection{Core Services and Utilities}
+\begin{itemize}
+  \item \textbf{Time-Window Availability Logic (Section 5.1):}
+  \begin{itemize}
+    \item \texttt{src/java/dao/BookingJpaController.java}: Contains queries enforcing the \texttt{NOT EXISTS} time-window overlap logic.
+  \end{itemize}
+  \item \textbf{Booking Expiration Background Task (Section 5.3):}
+  \begin{itemize}
+    \item \texttt{src/java/controller/BookingExpirationScheduler.java}: Implements \texttt{ServletContextListener} and uses \texttt{ScheduledExecutorService} to poll every 60 seconds and expire no-show bookings.
+  \end{itemize}
+  \item \textbf{QR Code Generation (Section 4.5):}
+  \begin{itemize}
+    \item \texttt{src/java/utils/QrCodePng.java}: Self-contained server-side QR image renderer.
+  \end{itemize}
+  \item \textbf{Email Notifications (Section 5.3):}
+  \begin{itemize}
+    \item \texttt{src/java/utils/GmailNotifier.java} / \texttt{EmailService.java}: Formats and dispatches transactional emails via SMTP.
+  \end{itemize}
+  \item \textbf{VNPay Integration (Section 5.2):}
+  \begin{itemize}
+    \item \texttt{src/java/utils/VNPayService.java}: Computes HMAC-SHA512 signatures and URL-encodes parameters.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Architecture and Data Access}
+\begin{itemize}
+  \item \textbf{Persistence Layer (Section 4.5):}
+  \begin{itemize}
+    \item \texttt{src/java/utils/JpaFactory.java}: Singleton that initializes the EclipseLink \texttt{EntityManagerFactory} and vends DAO instances.
+  \end{itemize}
+  \item \textbf{Authentication \& Role Control (Section 2, 4.5):}
+  \begin{itemize}
+    \item \texttt{src/java/utils/SessionManager.java}: Manages in-memory token registry and TTL.
+    \item \texttt{src/java/filter/ApiAuthFilter.java}: Intercepts API requests, verifies Bearer tokens, and enforces role-based access.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Frontend Components}
+\begin{itemize}
+  \item \textbf{QR Scanning (Section 4.5):}
+  \begin{itemize}
+    \item \texttt{SmartParking/src/components/QrScanner.tsx}: Client-side wrapper utilizing the \texttt{html5-qrcode} library for processing camera frames.
+  \end{itemize}
+  \item \textbf{Customer Self-Cancellation (Section 2.4, 5.3):}
+  \begin{itemize}
+    \item \texttt{SmartParking/src/pages/CancelBookingPage.tsx}: Dedicated UI for customers to cancel active reservations.
+  \end{itemize}
+\end{itemize}
+
+% =========================================================
+% REFERENCES
+% =========================================================
+\begin{thebibliography}{9}
+
+\bibitem{pham2020}
+T.~Pham \textit{et al.},
+``The Smart Parking Management System,''
+\textit{arXiv preprint arXiv:2009.13443}, 2020.
+[Online]. Available: \url{https://arxiv.org/abs/2009.13443}
+
+\bibitem{ullah2024}
+A.~Ullah \textit{et al.},
+``IoT-Enabled Smart Car Parking System through Integrated Sensors and Mobile
+Applications,''
+\textit{arXiv preprint arXiv:2412.10774}, 2024.
+[Online]. Available: \url{https://arxiv.org/abs/2412.10774}
+
+\bibitem{garcia2024}
+R.~Garcia \textit{et al.},
+``Smart Parking with Pixel-Wise ROI Selection for Vehicle Detection Using
+YOLOv8, YOLOv9, YOLOv10, and YOLOv11,''
+\textit{arXiv preprint arXiv:2412.01983}, 2024.
+[Online]. Available: \url{https://arxiv.org/abs/2412.01983}
+
+\bibitem{mehmood2026}
+D.~Mehmood \textit{et al.},
+``Spot-Wise Smart Parking: An Edge-Enabled Architecture with YOLOv11 and
+Digital Twin Integration,''
+\textit{arXiv preprint arXiv:2602.01754}, 2026.
+[Online]. Available: \url{https://arxiv.org/abs/2602.01754}
+
+\bibitem{hassan2020}
+A.~Hassan \textit{et al.},
+``Smart Parking: IoT and Blockchain,''
+\textit{arXiv preprint arXiv:1912.01697}, 2020.
+[Online]. Available: \url{https://arxiv.org/abs/1912.01697}
+
+\end{thebibliography}
+
+\end{document}

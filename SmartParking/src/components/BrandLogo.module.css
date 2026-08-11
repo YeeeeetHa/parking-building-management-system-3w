@@ -1,0 +1,33 @@
+/* ── BrandLogo.module.css ──────────────────────────────────────────
+   Shared brand logo styles.  Formerly duplicated in:
+   NavBar.module.css, TrackPage.module.css, FeedbackPage.module.css,
+   BookingQrPage.module.css, HomePage.module.css.               ── */
+
+.brandIcon {
+  width: 36px;
+  height: 36px;
+  background: linear-gradient(145deg, #14b8a6, var(--sp-primary-dark, #0b5d57));
+  color: #fff;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 15px;
+  flex-shrink: 0;
+  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.2);
+}
+
+.brandName {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+  font-family: var(--heading);
+  letter-spacing: -0.02em;
+}
+
+.brandSub {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 1px;
+}

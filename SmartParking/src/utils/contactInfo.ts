@@ -1,0 +1,2 @@
+export const SUPPORT_PHONE = '0813583888'
+

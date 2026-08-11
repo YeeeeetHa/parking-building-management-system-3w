@@ -1,0 +1,45 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "npm: install (SmartParking)",
+			"type": "shell",
+			"command": "npm install",
+			"options": {
+				"cwd": "${workspaceFolder}\\SmartParking"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "npm: dev (SmartParking)",
+			"type": "shell",
+			"command": "npm run dev",
+			"options": {
+				"cwd": "${workspaceFolder}\\SmartParking"
+			},
+			"isBackground": true,
+			"presentation": {
+				"panel": "shared",
+				"showReuseMessage": false
+			}
+		},
+		{
+			"label": "ant: dist",
+			"type": "shell",
+			"command": "ant -f \"${workspaceFolder}\\build.xml\" dist",
+			"problemMatcher": []
+		},
+		{
+			"label": "ant: run (if exists)",
+			"type": "shell",
+			"command": "ant -f \"${workspaceFolder}\\build.xml\" run",
+			"problemMatcher": []
+		},
+		{
+			"label": "ant: dist",
+			"type": "shell",
+			"command": "ant -f \"${workspaceFolder}\\build.xml\" dist",
+			"group": "build"
+		}
+	]
+}

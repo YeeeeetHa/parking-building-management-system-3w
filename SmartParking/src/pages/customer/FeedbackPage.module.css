@@ -1,0 +1,75 @@
+/* ── FeedbackPage.module.css ────────────────────────────────────────
+   Ported from web/customer/feedback.html inline <style> block.
+   Used by: src/pages/customer/FeedbackPage.tsx                  ── */
+
+/* ── Page ───────────────────────────────────────────────────────── */
+.page {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 40%, #ccfbf1 100%);
+}
+
+/* ── Container ──────────────────────────────────────────────────── */
+.container {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 3rem 1rem 4rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* ── Feedback card ──────────────────────────────────────────────── */
+.feedbackCard {
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.07);
+  padding: 2.5rem 2rem;
+  border: 2px solid transparent;
+}
+
+/* ── Submit button ──────────────────────────────────────────────── */
+.btnSubmit {
+  background: #0f766e;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 12px 28px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-family: var(--heading), 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btnSubmit:hover:not(:disabled) {
+  background: #0c5e58;
+  transform: translateY(-1px);
+}
+
+.btnSubmit:disabled {
+  background: #94a3b8;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ── Heading icon ───────────────────────────────────────────────── */
+.headingIcon {
+  width: 56px;
+  height: 56px;
+  background: #fef3c7;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  margin: 0 auto 1rem;
+}
+
+/* ── Responsive ─────────────────────────────────────────────────── */
+@media (max-width: 576px) {
+  .feedbackCard {
+    padding: 1.5rem 1.25rem;
+  }
+}

@@ -1,0 +1,139 @@
+import { AdminLayout, Alert } from './adminShared'
+import useBookingAdmin from '../../hooks/useBookingAdmin'
+import BookingSearchBar from './bookings/BookingSearchBar'
+import BookingsTable from './bookings/BookingsTable'
+import MassActionBar from './bookings/MassActionBar'
+import CancelBookingModal from './bookings/CancelBookingModal'
+import EditBookingModal from './bookings/EditBookingModal'
+
+/**
+ * AdminBookingPage — Administrative booking dashboard.
+ * Orchestrates search, filterable table, inline row actions,
+ * bulk operations, and modal forms via dedicated sub-components.
+ */
+export default function AdminBookingPage() {
+  const {
+    alert,
+    searchType, setSearchType, searchText, setSearchText,
+    currentPage, setCurrentPage, totalPages,
+    paginatedBookings, allSelectedInView,
+    selectedIds, expandedRowId,
+    toggleSelectAll, toggleRowSelection, toggleRowExpand,
+    executeAction, handleMassAction, fetchBookings,
+    cancelModalOpen, setCancelModalOpen, cancelIds, cancelReason, cancelError,
+    setCancelReason, submitCancel, openSingleCancel,
+    editModalOpen, setEditModalOpen, editingBooking,
+    editSlotId, setEditSlotId,
+    editCustomerName, setEditCustomerName,
+    editCustomerPhone, setEditCustomerPhone,
+    editCustomerEmail, setEditCustomerEmail,
+    editTargetTime, setEditTargetTime,
+    editDepartureTime, setEditDepartureTime,
+    editReason, setEditReason,
+    editError,
+    availableSlots,
+    initiateEdit, submitEdit,
+    submitting,
+  } = useBookingAdmin()
+
+  const headerAction = (
+    <a
+      href="/customer/entry"
+      target="_blank"
+      rel="noreferrer"
+      className="btn btn-sm text-white fw-semibold"
+      style={{ backgroundColor: '#0f766e' }}
+    >
+      <i className="bi bi-box-arrow-up-right me-1" /> Customer Portal
+    </a>
+  )
+
+  return (
+    <AdminLayout headerAction={headerAction}>
+      <div className="d-flex flex-column gap-4 h-100 position-relative pb-5">
+        {/* ── Header + search ────────────────────────────────────────── */}
+        <header className="d-flex justify-content-between align-items-center">
+          <div>
+            <h1 className="h3 fw-bold text-dark m-0">Bookings</h1>
+            <p className="small text-muted m-0">Manage customer reservations and check-ins</p>
+          </div>
+          <BookingSearchBar
+            searchType={searchType}
+            searchText={searchText}
+            onSearchTypeChange={setSearchType}
+            onSearchTextChange={setSearchText}
+            onRefresh={fetchBookings}
+          />
+        </header>
+
+        {/* ── Alert ──────────────────────────────────────────────────── */}
+        <Alert message={alert.message} type={alert.type} />
+
+        {/* ── Table ──────────────────────────────────────────────────── */}
+        <BookingsTable
+          paginatedBookings={paginatedBookings}
+          allSelectedInView={allSelectedInView}
+          selectedIds={selectedIds}
+          expandedRowId={expandedRowId}
+          submitting={submitting}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onToggleSelectAll={toggleSelectAll}
+          onToggleRowSelection={toggleRowSelection}
+          onToggleRowExpand={toggleRowExpand}
+          onExecuteAction={executeAction}
+          onInitiateEdit={initiateEdit}
+          onOpenSingleCancel={openSingleCancel}
+          onPageChange={setCurrentPage}
+        />
+      </div>
+
+      {/* ── Mass action bar ──────────────────────────────────────────── */}
+      <MassActionBar
+        selectedCount={selectedIds.size}
+        submitting={submitting}
+        onCheckIn={() => handleMassAction('checkin')}
+        onCheckOut={() => handleMassAction('checkout')}
+        onCancel={() => handleMassAction('cancel')}
+        onRemove={() => handleMassAction('remove')}
+      />
+
+      {/* ── Cancel modal ─────────────────────────────────────────────── */}
+      <CancelBookingModal
+        open={cancelModalOpen}
+        count={cancelIds.length}
+        reason={cancelReason}
+        error={cancelError}
+        submitting={submitting}
+        onClose={() => setCancelModalOpen(false)}
+        onReasonChange={setCancelReason}
+        onSubmit={submitCancel}
+      />
+
+      {/* ── Edit modal ───────────────────────────────────────────────── */}
+      <EditBookingModal
+        open={editModalOpen}
+        booking={editingBooking}
+        customerName={editCustomerName}
+        customerPhone={editCustomerPhone}
+        customerEmail={editCustomerEmail}
+        targetTime={editTargetTime}
+        departureTime={editDepartureTime}
+        slotId={editSlotId}
+        availableSlots={availableSlots}
+        reason={editReason}
+        error={editError}
+        submitting={submitting}
+        onClose={() => setEditModalOpen(false)}
+        onCustomerNameChange={setEditCustomerName}
+        onCustomerPhoneChange={setEditCustomerPhone}
+        onCustomerEmailChange={setEditCustomerEmail}
+        onTargetTimeChange={setEditTargetTime}
+        onDepartureTimeChange={setEditDepartureTime}
+        onSlotChange={setEditSlotId}
+        onReasonChange={setEditReason}
+        onSubmit={submitEdit}
+      />
+    </AdminLayout>
+  )
+}

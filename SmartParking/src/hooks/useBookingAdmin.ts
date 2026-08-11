@@ -1,0 +1,400 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { requestJson } from '../pages/admin/adminApi'
+import { getBookingStatusText, toDateTimeLocalValue, toBookingApiDateTime } from '../utils/bookingAdminUtils'
+import type { Booking, Slot, AlertState } from '../types/bookingAdmin'
+
+const ROWS_PER_PAGE = 10
+
+/**
+ * useBookingAdmin — Consolidates all state, API calls, filtering, pagination,
+ * selection, modal orchestration, and action handlers for the admin bookings view.
+ */
+export default function useBookingAdmin() {
+  // ── Repository ──────────────────────────────────────────────────────
+  const [bookings, setBookings] = useState<Booking[]>([])
+  const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
+
+  // ── Search & Filter ─────────────────────────────────────────────────
+  const [searchType, setSearchType] = useState('plate')
+  const [searchText, setSearchText] = useState('')
+
+  // ── Pagination & Selection ───────────────────────────────────────────
+  const [currentPage, setCurrentPage] = useState(1)
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
+  const [expandedRowId, setExpandedRowId] = useState<number | null>(null)
+
+  // ── Cancel modal ────────────────────────────────────────────────────
+  const [cancelModalOpen, setCancelModalOpen] = useState(false)
+  const [cancelIds, setCancelIds] = useState<number[]>([])
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelError, setCancelError] = useState('')
+
+  // ── Edit modal ──────────────────────────────────────────────────────
+  const [editModalOpen, setEditModalOpen] = useState(false)
+  const [editingBooking, setEditingBooking] = useState<Booking | null>(null)
+  const [editSlotId, setEditSlotId] = useState('')
+  const [editCustomerName, setEditCustomerName] = useState('')
+  const [editCustomerPhone, setEditCustomerPhone] = useState('')
+  const [editCustomerEmail, setEditCustomerEmail] = useState('')
+  const [editTargetTime, setEditTargetTime] = useState('')
+  const [editDepartureTime, setEditDepartureTime] = useState('')
+  const [editReason, setEditReason] = useState('')
+  const [editError, setEditError] = useState('')
+  const [availableSlots, setAvailableSlots] = useState<Slot[]>([])
+
+  // ── Global submitting lock ───────────────────────────────────────────
+  const [submitting, setSubmitting] = useState(false)
+
+  // ── Alert auto-dismiss ───────────────────────────────────────────────
+  const showAlert = useCallback((message: string, type: AlertState['type']) => setAlert({ message, type }), [])
+
+  useEffect(() => {
+    if (!alert.message) return
+    const timer = window.setTimeout(() => setAlert(v => ({ ...v, message: '' })), 5000)
+    return () => window.clearTimeout(timer)
+  }, [alert.message])
+
+  // ── Data fetching ────────────────────────────────────────────────────
+  const fetchBookings = useCallback(async () => {
+    try {
+      const data = await requestJson<any>('/api/v1/bookings/list')
+      const rawList: Booking[] = Array.isArray(data)
+        ? data
+        : (Array.isArray(data?.bookings) ? data.bookings : [])
+
+      rawList.sort((a, b) => {
+        const timeA = a?.targetTime ? new Date(a.targetTime).getTime() : 0
+        const timeB = b?.targetTime ? new Date(b.targetTime).getTime() : 0
+        return (isNaN(timeA) ? 0 : timeA) - (isNaN(timeB) ? 0 : timeB)
+      })
+
+      const activeIds = new Set(rawList.map(b => b.bookingId))
+      setSelectedIds(prev => {
+        const next = new Set(prev)
+        for (const id of next) if (!activeIds.has(id)) next.delete(id)
+        return next
+      })
+
+      setBookings(rawList)
+    } catch (err: any) {
+      showAlert(err?.message || 'Unable to load reservations.', 'danger')
+    }
+  }, [showAlert])
+
+  useEffect(() => {
+    fetchBookings()
+  }, [fetchBookings])
+
+  // ── Filtering ────────────────────────────────────────────────────────
+  const filteredBookings = useMemo(() => {
+    const query = searchText.trim().toLowerCase()
+    return bookings.filter(b => {
+      if (!b) return false
+      if (!query) return true
+      if (searchType === 'plate') return (b.licensePlate || '').toLowerCase().includes(query)
+      if (searchType === 'name') return (b.customerName || '').toLowerCase().includes(query)
+      if (searchType === 'slot') return (b.slotCode || '').toLowerCase().includes(query)
+      if (searchType === 'status') {
+        return getBookingStatusText(b).toLowerCase().includes(query)
+      }
+      return false
+    })
+  }, [bookings, searchText, searchType])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchType, searchText])
+
+  // ── Pagination ───────────────────────────────────────────────────────
+  const totalPages = Math.ceil(filteredBookings.length / ROWS_PER_PAGE)
+  const paginatedBookings = filteredBookings.slice(
+    (currentPage - 1) * ROWS_PER_PAGE,
+    currentPage * ROWS_PER_PAGE,
+  )
+  const allSelectedInView = paginatedBookings.length > 0
+    && paginatedBookings.every(b => selectedIds.has(b.bookingId))
+
+  // ── Selection togglers ───────────────────────────────────────────────
+  const toggleSelectAll = () => {
+    if (allSelectedInView) {
+      setSelectedIds(new Set())
+    } else {
+      const next = new Set<number>()
+      filteredBookings.forEach(b => next.add(b.bookingId))
+      setSelectedIds(next)
+      setExpandedRowId(null)
+    }
+  }
+
+  const toggleRowSelection = (id: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    e.stopPropagation()
+    const next = new Set(selectedIds)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setSelectedIds(next)
+    setExpandedRowId(null)
+  }
+
+  const toggleRowExpand = (id: number) => {
+    if (selectedIds.size > 0) return
+    setExpandedRowId(prev => prev === id ? null : id)
+  }
+
+  // ── Single action ────────────────────────────────────────────────────
+  const executeAction = async (id: number, action: string, suppliedReason = '') => {
+    setSubmitting(true)
+    try {
+      const method = ['checkin', 'checkout', 'approve'].includes(action) ? 'POST' : 'DELETE'
+      let url = ['checkin', 'checkout', 'approve'].includes(action)
+        ? `/api/v1/bookings/${action}`
+        : `/api/v1/bookings/${action}?bookingId=${id}`
+
+      if (action === 'cancel' && suppliedReason) {
+        url += `&reason=${encodeURIComponent(suppliedReason.trim())}`
+      }
+
+      const body = ['checkin', 'checkout', 'approve'].includes(action) ? `bookingId=${id}` : undefined
+
+      const res = await requestJson<any>(url, {
+        method,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      })
+
+      if (action === 'cancel') {
+        const emailMsg = res.emailSent
+          ? 'The cancellation reason was emailed to the customer.'
+          : 'The booking was cancelled, but the customer email could not be sent.'
+        const refMsg = res.refundRequired
+          ? `Refund exception #${res.refundExceptionId} was created for manager review.`
+          : ''
+        showAlert(
+          `Booking cancelled successfully. ${refMsg} ${emailMsg}`,
+          res.emailSent ? (res.refundRequired ? 'warning' : 'success') : 'warning',
+        )
+      } else if (action === 'checkout') {
+        if (Number(res.penaltyAmount || 0) > 0) {
+          showAlert(
+            `Overstay detected. Penalty: ${Number(res.penaltyAmount).toLocaleString('vi-VN')} VND (${res.overstayMinutes} minutes late).`,
+            'warning',
+          )
+        } else {
+          showAlert('Vehicle successfully checked out!', 'success')
+        }
+      } else {
+        showAlert(action === 'checkin' ? 'Vehicle successfully checked in!' : 'Action completed.', 'success')
+      }
+
+      setSelectedIds(prev => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+      fetchBookings()
+    } catch (err: any) {
+      showAlert(`Error: ${err.message || 'Request failed'}`, 'danger')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  // ── Mass action ──────────────────────────────────────────────────────
+  const handleMassAction = async (action: string) => {
+    if (selectedIds.size === 0) return
+
+    if (action === 'cancel') {
+      setCancelIds(Array.from(selectedIds))
+      setCancelReason('')
+      setCancelError('')
+      setCancelModalOpen(true)
+      return
+    }
+
+    setSubmitting(true)
+    let successCount = 0
+    let lastError = ''
+
+    for (const id of selectedIds) {
+      try {
+        const method = ['checkin', 'checkout'].includes(action) ? 'POST' : 'DELETE'
+        let url = ['checkin', 'checkout'].includes(action)
+          ? `/api/v1/bookings/${action}`
+          : `/api/v1/bookings/${action}?bookingId=${id}`
+
+        const body = ['checkin', 'checkout'].includes(action) ? `bookingId=${id}` : undefined
+
+        await requestJson<any>(url, {
+          method,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body,
+        })
+        successCount++
+      } catch (err: any) {
+        lastError = err.message
+      }
+    }
+
+    if (successCount > 0) {
+      showAlert(`Successfully processed ${successCount} bookings!`, 'success')
+      setSelectedIds(new Set())
+    }
+    if (lastError) showAlert(`Some actions failed: ${lastError}`, 'warning')
+
+    fetchBookings()
+    setSubmitting(false)
+  }
+
+  // ── Cancel submission ────────────────────────────────────────────────
+  const submitCancel = async () => {
+    const reason = cancelReason.trim()
+    if (!reason) {
+      setCancelError('Please enter a cancellation reason.')
+      return
+    }
+    setSubmitting(true)
+    setCancelError('')
+
+    let successCount = 0
+    let lastError = ''
+
+    for (const id of cancelIds) {
+      try {
+        await requestJson<any>(
+          `/api/v1/bookings/cancel?bookingId=${id}&reason=${encodeURIComponent(reason)}`,
+          { method: 'DELETE' },
+        )
+        successCount++
+        setSelectedIds(prev => {
+          const next = new Set(prev)
+          next.delete(id)
+          return next
+        })
+      } catch (err: any) {
+        lastError = err.message
+      }
+    }
+
+    if (successCount > 0) showAlert(`Successfully cancelled ${successCount} booking(s).`, 'success')
+    if (lastError) showAlert(`Failure on some cancellations: ${lastError}`, 'danger')
+
+    setCancelModalOpen(false)
+    fetchBookings()
+    setSubmitting(false)
+  }
+
+  // ── Edit initiation ──────────────────────────────────────────────────
+  const initiateEdit = async (booking: Booking) => {
+    setEditingBooking(booking)
+    setEditSlotId(booking.slotId ? String(booking.slotId) : '')
+    setEditCustomerName(booking.customerName || '')
+    setEditCustomerPhone(booking.customerPhone || '')
+    setEditCustomerEmail(booking.customerEmail || '')
+    setEditTargetTime(toDateTimeLocalValue(booking.targetTime))
+    setEditDepartureTime(toDateTimeLocalValue(booking.departureTime))
+    setEditReason('')
+    setEditError('')
+    setEditModalOpen(true)
+
+    try {
+      const slots = await requestJson<Slot[]>('/api/v1/payment/slots')
+      const available = slots.filter(s => s.areaCode === booking.areaCode && s.status === 'Empty')
+      const currentSlot = booking.slotId
+        ? [{ slotId: Number(booking.slotId), slotCode: booking.slotCode, areaCode: booking.areaCode || '', status: 'Current' }]
+        : []
+      setAvailableSlots([...currentSlot, ...available.filter(s => s.slotId !== booking.slotId)])
+    } catch {
+      setEditError('Could not load target slot pools.')
+      setAvailableSlots(
+        booking.slotId
+          ? [{ slotId: Number(booking.slotId), slotCode: booking.slotCode, areaCode: booking.areaCode || '', status: 'Current' }]
+          : [],
+      )
+    }
+  }
+
+  // ── Edit submission ──────────────────────────────────────────────────
+  const submitEdit = async () => {
+    if (!editingBooking) return
+    if (!editSlotId) return setEditError('Please select a new slot.')
+    if (!editCustomerName.trim()) return setEditError('Customer name is required.')
+    if (!/^\d{10}$/.test(editCustomerPhone.trim())) return setEditError('Customer phone must be exactly 10 digits.')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editCustomerEmail.trim())) return setEditError('Customer email is invalid.')
+    if (!editTargetTime || !editDepartureTime) return setEditError('Arrival and departure date/time are required.')
+    if (new Date(editDepartureTime) <= new Date(editTargetTime)) {
+      return setEditError('Departure must be after the arrival date and time.')
+    }
+    const reason = editReason.trim()
+    if (!reason) return setEditError('A reason is required for editing a booking.')
+
+    setSubmitting(true)
+    setEditError('')
+
+    try {
+      const body = new URLSearchParams()
+      body.append('bookingId', String(editingBooking.bookingId))
+      body.append('customerName', editCustomerName.trim())
+      body.append('customerPhone', editCustomerPhone.trim())
+      body.append('customerEmail', editCustomerEmail.trim())
+      body.append('licensePlate', editingBooking.licensePlate)
+      body.append('vehicleType', editingBooking.vehicleTypeId || '1')
+      body.append('slotId', editSlotId)
+      body.append('targetTime', toBookingApiDateTime(editTargetTime))
+      body.append('departureTime', toBookingApiDateTime(editDepartureTime))
+      body.append('reason', reason)
+
+      await requestJson('/api/v1/bookings/edit', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      })
+
+      showAlert('Booking modified successfully. (Email preview simulated in legacy)', 'success')
+      setEditModalOpen(false)
+      fetchBookings()
+    } catch (err: any) {
+      setEditError(err.message || 'Error editing booking.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  // ── Single-cancel shortcut (opens modal for one booking) ─────────────
+  const openSingleCancel = (id: number) => {
+    setCancelIds([id])
+    setCancelReason('')
+    setCancelModalOpen(true)
+  }
+
+  // ── Return ───────────────────────────────────────────────────────────
+  return {
+    // Data
+    bookings, alert,
+    // Search
+    searchType, setSearchType, searchText, setSearchText,
+    // Pagination
+    currentPage, setCurrentPage, totalPages,
+    paginatedBookings, allSelectedInView,
+    // Selection
+    selectedIds, expandedRowId,
+    toggleSelectAll, toggleRowSelection, toggleRowExpand,
+    // Actions
+    executeAction, handleMassAction, fetchBookings,
+    // Cancel modal
+    cancelModalOpen, setCancelModalOpen, cancelIds, cancelReason, cancelError,
+    setCancelReason, submitCancel, openSingleCancel,
+    // Edit modal
+    editModalOpen, setEditModalOpen, editingBooking,
+    editSlotId, setEditSlotId,
+    editCustomerName, setEditCustomerName,
+    editCustomerPhone, setEditCustomerPhone,
+    editCustomerEmail, setEditCustomerEmail,
+    editTargetTime, setEditTargetTime,
+    editDepartureTime, setEditDepartureTime,
+    editReason, setEditReason,
+    editError,
+    availableSlots,
+    initiateEdit, submitEdit,
+    // Global
+    submitting,
+  }
+}

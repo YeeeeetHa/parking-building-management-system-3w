@@ -1,0 +1,35 @@
+.entryModal {
+  width: min(760px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+}
+
+.entryModal > form {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  min-height: 0;
+}
+
+.entryModal :global(.sp-modal-header),
+.entryModal :global(.sp-modal-footer) {
+  flex: 0 0 auto;
+}
+
+.entryModal :global(.sp-modal-body) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-width: 576px) {
+  .entryModal {
+    width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+    border-radius: 14px;
+  }
+
+  .entryModal :global(.sp-modal-body) {
+    padding: 1rem;
+  }
+}
