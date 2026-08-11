@@ -139,7 +139,9 @@
   align-items: center;
   min-height: 100svh;
   padding: 5rem 0;
-  background: #0b1724;
+  background: rgba(5, 18, 29, 0.12);
+  backdrop-filter: brightness(0.58) contrast(1.55) saturate(1.25);
+  -webkit-backdrop-filter: brightness(0.58) contrast(1.55) saturate(1.25);
 }
 
 .hero::before {
@@ -149,8 +151,7 @@
   inset: -3%;
   background:
     radial-gradient(circle at 75% 40%, rgba(20, 184, 166, 0.14), transparent 34%),
-    linear-gradient(100deg, rgba(8, 20, 34, 0.91) 0%, rgba(17, 35, 50, 0.76) 50%, rgba(15, 23, 42, 0.66) 100%),
-    url('../../assets/parking-auth-background.png') center / cover no-repeat;
+    linear-gradient(100deg, rgba(8, 20, 34, 0.91) 0%, rgba(17, 35, 50, 0.76) 50%, rgba(15, 23, 42, 0.66) 100%);
   transform: scale(1);
 }
 
@@ -267,6 +268,7 @@
 
 .introSection {
   padding: 4rem 0;
+  background: #fff;
   border-bottom: 1px solid #e2e8f0;
 }
 
@@ -289,7 +291,7 @@
 /* ── STATS / PARKING STATUS ──────────────────────────────────── */
 .statsSection {
   padding: 3rem 0;
-  background: #f8fafc;
+  background: #fff;
 }
 
 .statCard {
@@ -379,6 +381,7 @@
 /* ── PRICING ─────────────────────────────────────────────────── */
 .pricingSection {
   padding: 80px 0;
+  background: transparent;
 }
 
 .pricingCard {
@@ -452,6 +455,7 @@
 /* ── SOLUTIONS / FEATURES ────────────────────────────────────── */
 .solutionsSection {
   padding: 4rem 0;
+  background: transparent;
   border-bottom: 1px solid #e2e8f0;
 }
 
@@ -499,7 +503,7 @@
 /* ── CONTACT ─────────────────────────────────────────────────── */
 .contactSection {
   padding: 3rem 0;
-  background: #f8fafc;
+  background: #fff;
   border-top: 1px solid #e2e8f0;
 }
 

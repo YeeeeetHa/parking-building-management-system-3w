@@ -1,6 +1,6 @@
 .dashboardContainer {
   min-height: 100vh;
-  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+  background: transparent;
   color: #0f172a;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   padding-bottom: 4rem;

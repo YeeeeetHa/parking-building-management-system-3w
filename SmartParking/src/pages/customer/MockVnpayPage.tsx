@@ -130,7 +130,7 @@ export default function MockVnpayPage() {
   /* ── Render ───────────────────────────────────────────────────────────── */
 
   return (
-    <div className="min-vh-100 bg-light">
+    <div className="sp-app-background">
       {/* Renders the top navigation bar */}
       <NavBar />
 

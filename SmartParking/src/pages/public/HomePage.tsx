@@ -247,7 +247,7 @@ export default function HomePage() {
      RENDER
      ================================================================= */
   return (
-    <div ref={revealRef}>
+    <div ref={revealRef} className="sp-app-background">
       {/* ── NAVBAR ──────────────────────────────────────────────── */}
       <nav className={styles.navbarSm}>
         <Link to="/" className={styles.brand} onClick={handleBrandReset}>

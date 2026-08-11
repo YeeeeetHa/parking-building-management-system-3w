@@ -210,7 +210,7 @@ export default function AccountPasswordResetPage() {
       minHeight: "100vh",
       fontFamily: "\"Inter\", sans-serif",
       color: "#172033",
-      background: "radial-gradient(circle at 85% 15%, rgba(45, 212, 191, .18), transparent 27rem), linear-gradient(135deg, #f8fafc 0%, #eef2f7 55%, #e6fffb 100%)"
+      background: "transparent"
     }}>
       {/* Top Header */}
       <header className="d-flex align-items-center justify-content-between px-4 border-bottom" style={{ height: "72px", background: "rgba(255, 255, 255, .9)", backdropFilter: "blur(12px)" }}>

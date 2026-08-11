@@ -3,7 +3,7 @@
 .page {
   min-height: 100vh;
   font-family: "DM Sans", sans-serif;
-  background: #f8fafc;
+  background: transparent;
   color: #1e293b;
 }
 

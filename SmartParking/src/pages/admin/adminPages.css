@@ -4,9 +4,7 @@
 
 /* ── Root / Page shell ───────────────────────────────────── */
 body:has(.sp-admin-page) {
-  background:
-    radial-gradient(circle at 92% 4%, rgba(45, 212, 191, 0.2), transparent 30%),
-    linear-gradient(145deg, #f7f9fb 0%, #edf2f6 52%, #e6f7f4 100%);
+  background: var(--sp-canvas);
 }
 
 body:has(.sp-admin-page) #root {

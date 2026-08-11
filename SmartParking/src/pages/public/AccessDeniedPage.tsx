@@ -15,7 +15,7 @@ export default function AccessDeniedPage() {
         justifyContent: 'center',
         padding: 24,
         fontFamily: '"Inter", sans-serif',
-        background: 'linear-gradient(135deg, #eef0fb 0%, #e8eaf6 40%, #e0f2f1 100%)',
+        background: 'transparent',
       }}
     >
       <div
