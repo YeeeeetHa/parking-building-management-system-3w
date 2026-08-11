@@ -292,3 +292,142 @@
   font-size: 12px;
 }
 
+/* ── Mobile / Phone Responsive ── */
+@media (max-width: 576px) {
+  .authContainer {
+    padding: 1rem 0.75rem;
+  }
+
+  .authCard {
+    max-width: 100%;
+    padding: 1.5rem 1rem;
+    border-radius: 18px;
+  }
+
+  .headerWrap {
+    margin-bottom: 1.25rem;
+  }
+
+  .logoBadge {
+    width: 48px;
+    height: 48px;
+    font-size: 1.4rem;
+    border-radius: 14px;
+    margin-bottom: 0.75rem;
+  }
+
+  .title {
+    font-size: 1.35rem;
+  }
+
+  .subtitle {
+    font-size: 0.82rem;
+  }
+
+  .formGroup {
+    margin-bottom: 0.9rem;
+  }
+
+  .label {
+    font-size: 0.72rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .inputField {
+    padding: 0.7rem 0.85rem 0.7rem 2.4rem;
+    font-size: 0.85rem;
+    border-radius: 10px;
+  }
+
+  .inputIcon {
+    left: 10px;
+    font-size: 0.95rem;
+  }
+
+  .eyeButton {
+    right: 10px;
+    font-size: 0.95rem;
+  }
+
+  .submitBtn {
+    padding: 0.75rem;
+    font-size: 0.9rem;
+    border-radius: 10px;
+  }
+
+  .rememberRow {
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.8rem;
+    margin-bottom: 1rem;
+  }
+
+  .divider {
+    margin: 1.25rem 0;
+    font-size: 0.72rem;
+  }
+
+  .footerNav {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    font-size: 0.8rem;
+  }
+
+  .backLink {
+    font-size: 0.78rem;
+    margin-top: 0.9rem;
+  }
+
+  .loginSignup {
+    font-size: 11px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 380px) {
+  .authCard {
+    padding: 1.15rem 0.75rem;
+    border-radius: 14px;
+  }
+
+  .logoBadge {
+    width: 40px;
+    height: 40px;
+    font-size: 1.2rem;
+    border-radius: 10px;
+  }
+
+  .title {
+    font-size: 1.2rem;
+  }
+
+  .subtitle {
+    font-size: 0.75rem;
+  }
+
+  .inputField {
+    padding: 0.6rem 0.75rem 0.6rem 2rem;
+    font-size: 0.8rem;
+  }
+
+  .inputIcon {
+    left: 8px;
+    font-size: 0.85rem;
+  }
+
+  .submitBtn {
+    padding: 0.65rem;
+    font-size: 0.85rem;
+  }
+
+  .rememberRow {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .loginSignup {
+    flex-direction: column;
+    gap: 4px;
+  }
+}
+
