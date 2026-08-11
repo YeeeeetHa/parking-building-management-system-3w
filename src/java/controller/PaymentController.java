@@ -85,12 +85,7 @@ public class PaymentController extends HttpServlet {
      * @return true if VNPAY_REAL_SANDBOX_ENABLED is 'TRUE', false otherwise
      */
     private boolean isRealVnpayEnabled() {
-        try {
-            String val = JpaFactory.getSystemConfigController().getValue("VNPAY_REAL_SANDBOX_ENABLED");
-            return "TRUE".equalsIgnoreCase(val);
-        } catch (Exception exception) {
-            return false;
-        }
+        return true; // Forced to true for VNPay sandbox integration
     }
 
     /**
