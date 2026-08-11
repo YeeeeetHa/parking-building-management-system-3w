@@ -69,7 +69,45 @@
 
 /* ── Responsive ─────────────────────────────────────────────────── */
 @media (max-width: 576px) {
+  .container {
+    padding: 1.5rem 0.75rem 3rem;
+  }
+
   .feedbackCard {
-    padding: 1.5rem 1.25rem;
+    padding: 1.25rem 1rem;
+    border-radius: 16px;
+  }
+
+  .headingIcon {
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+    border-radius: 12px;
+    margin-bottom: 0.75rem;
+  }
+
+  .btnSubmit {
+    width: 100%;
+    justify-content: center;
+    padding: 11px 20px;
+    font-size: 0.85rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .container {
+    padding: 1rem 0.5rem 2.5rem;
+  }
+
+  .feedbackCard {
+    padding: 1rem 0.75rem;
+    border-radius: 14px;
+  }
+
+  .headingIcon {
+    width: 38px;
+    height: 38px;
+    font-size: 18px;
+    border-radius: 10px;
   }
 }
