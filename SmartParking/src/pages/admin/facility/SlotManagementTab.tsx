@@ -324,6 +324,16 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
               </div>
 
               <div className="mb-3">
+                <label className="form-label fw-bold">Designated Vehicle Type FK</label>
+                <select name="vehicleTypeId" defaultValue="" className="form-select">
+                  <option value="">-- use zone default vehicle type --</option>
+                  {vehicleTypes.map(v => (
+                    <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mb-3">
                 <label className="form-label">Number of Slots to Create</label>
                 <input type="number" name="count" defaultValue={10} min={1} max={100} required className="form-control" />
                 <div className="form-text">Will automatically find the highest existing slot number in the zone and append next in sequence.</div>
@@ -359,7 +369,16 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                 </select>
               </div>
               <div className="mb-3">
-                <label className="form-label">Slot Type (Vehicle Classification)</label>
+                <label className="form-label fw-bold">Designated Vehicle Type</label>
+                <select name="vehicleTypeId" defaultValue={slotCrud.editing?.vehicleTypeId ?? ''} className="form-select">
+                  <option value="">-- select vehicle type --</option>
+                  {vehicleTypes.map(v => (
+                    <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="mb-3">
+                <label className="form-label">Slot Type Display</label>
                 <select name="slotType" defaultValue={slotCrud.editing?.slotType ?? defaultSlotType(vehicleTypes)} className="form-select" required>
                   {slotTypeOptions(vehicleTypes)}
                 </select>

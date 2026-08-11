@@ -1,10 +1,20 @@
 // ── Shared types and constants for Facility Management ──────────────
 
+export type Building = {
+  buildingId?: number
+  code: string
+  name: string
+  address?: string
+  status?: string
+}
+
 export type Floor = {
   floorId?: number
   floorCode: string
   name?: string
   description?: string
+  buildingId?: number | null
+  buildingName?: string
   isActive?: boolean
 }
 
@@ -24,6 +34,9 @@ export type Slot = {
   slotType?: string
   status?: string
   areaId?: number | null
+  vehicleTypeId?: number | null
+  vehicleTypeName?: string
+  ratePlanId?: number | null
   isActive?: boolean
 }
 
