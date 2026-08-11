@@ -1,0 +1,71 @@
+export type AnalyticsOption = { id: number; name: string }
+export type AnalyticsAreaOption = AnalyticsOption & { floorId: number | null }
+
+export type AnalyticsFilterOptions = {
+  buildingSupported: boolean
+  buildingNote: string
+  floors: AnalyticsOption[]
+  areas: AnalyticsAreaOption[]
+  vehicleTypes: AnalyticsOption[]
+  revenueSources: string[]
+}
+
+export type AnalyticsFilters = {
+  startDate: string
+  endDate: string
+  floorId: string
+  areaId: string
+  vehicleTypeId: string
+  revenueSource: string
+}
+
+export type MetricRow = {
+  label: string
+  count: number
+  revenue: number
+}
+
+export function localDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+    date.getDate(),
+  ).padStart(2, '0')}`
+}
+
+export function defaultAnalyticsFilters(): AnalyticsFilters {
+  const end = new Date()
+  const start = new Date()
+  start.setDate(start.getDate() - 29)
+  return {
+    startDate: localDate(start),
+    endDate: localDate(end),
+    floorId: '',
+    areaId: '',
+    vehicleTypeId: '',
+    revenueSource: '',
+  }
+}
+
+export function analyticsQuery(filters: AnalyticsFilters) {
+  const query = new URLSearchParams()
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value) query.set(key, value)
+  })
+  return query.toString()
+}
+
+export function numberValue(value: unknown) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
+  return Number.parseFloat(String(value ?? '').replace(/[^0-9.-]+/g, '')) || 0
+}
+
+export function formatVnd(value: unknown) {
+  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
+    numberValue(value),
+  )
+}
+
+export function csvCell(value: unknown) {
+  let text = String(value ?? '')
+  if (/^[=+@-]/.test(text)) text = `'${text}`
+  return `"${text.replace(/"/g, '""')}"`
+}

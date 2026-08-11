@@ -378,6 +378,9 @@ Base URL: `http://localhost:8080/Parking_Slot`
 | Admin | `/api/v1/admin/slots/*` | List/update slot state |
 | Admin | `/api/v1/admin/pricing-rules` | Manage pricing rules |
 | Admin | `/api/v1/admin/config` | Manage system configuration |
+| Analytics | `GET /api/v1/admin/analytics/filters` | List floor, zone, vehicle-type, and derived revenue-source filters |
+| Analytics | `GET /api/v1/admin/reports` | Filtered revenue/session reports grouped by time, source, vehicle type, and floor |
+| Analytics | `GET /api/v1/staff/dashboard` | Filtered occupancy, session, customer, vehicle, revenue, adjustment, and pass metrics |
 | Admin | `/api/v1/admin/refund-exceptions/*` | Manage exception/refund records |
 | Admin | `/api/v1/staff`, `/lock`, `/role` | Manage staff accounts |
 | Other | `POST /api/feedback` | Submit customer feedback |
