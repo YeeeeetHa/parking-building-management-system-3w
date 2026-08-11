@@ -207,7 +207,7 @@ export default function ProfilePage() {
   // Renders the user interface and passes down props
   return (
     <AdminLayout>
-      <header className="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
+      <header className="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4 sp-account-safe-header">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Account</h1>
           <p className="small text-muted-custom m-0">

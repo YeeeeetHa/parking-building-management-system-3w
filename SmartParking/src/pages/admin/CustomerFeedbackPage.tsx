@@ -274,7 +274,7 @@ export default function CustomerFeedbackPage() {
   // Renders the user interface and passes down props
   return (
     <AdminLayout>
-      <header className="d-flex justify-content-between align-items-center mb-4">
+      <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Customer Feedback & Report</h1>
           <p className="small text-muted m-0">

@@ -167,13 +167,13 @@ export default function NavBar({ rightContent, layout = "standard", notification
               : ""
         }`}
       >
-        <BrandLogo />
-        <div className="d-flex align-items-center gap-2">
+        <div className={styles.navBrand}><BrandLogo /></div>
+        <div className={styles.navActions}>
           {rightContent || (
-            <div className="d-flex align-items-center gap-3">
+            <div className={styles.navAccountCluster}>
               <Link to="/" className={styles.homeBtn}>
                 <i className="bi bi-house-door me-1" />
-                Home
+                <span className={styles.navActionLabel}>Home</span>
               </Link>
 
               {/* 1. CUSTOMER LOGGED IN */}
@@ -182,7 +182,7 @@ export default function NavBar({ rightContent, layout = "standard", notification
                   {location.pathname !== "/customer/dashboard" && (
                     <Link to="/customer/dashboard" className={styles.dashBtnSolid}>
                       <i className="bi bi-speedometer2 me-1" />
-                      Customer Dashboard
+                      <span className={styles.navActionLabel}>Customer Dashboard</span>
                     </Link>
                   )}
 
@@ -414,7 +414,7 @@ export default function NavBar({ rightContent, layout = "standard", notification
                 <>
                   <Link to={staffDashboardPath} className={styles.dashBtnStaff}>
                     <i className="bi bi-shield-lock-fill me-1" />
-                    Return to Staff Dashboard
+                    <span className={styles.navActionLabel}>Return to Staff Dashboard</span>
                   </Link>
 
                   <div
@@ -483,7 +483,7 @@ export default function NavBar({ rightContent, layout = "standard", notification
                     onClick={() => setOpen((prev) => !prev)}
                   >
                     <i className="bi bi-person-fill" />
-                    <span>Guest</span>
+                    <span className={styles.navActionLabel}>Guest</span>
                   </button>
                   {open && (
                     <div className={styles.popover}>

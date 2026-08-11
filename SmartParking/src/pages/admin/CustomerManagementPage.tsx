@@ -212,34 +212,33 @@ export default function CustomerManagementPage() {
     return <span className="badge bg-secondary px-3 py-2 rounded-pill">{titleCase(status)}</span>
   }
 
-  return (
-    <AdminLayout
-      headerAction={
-        isManager ? (
-          <button
-            type="button"
-            onClick={() => {
-              setBlacklistValue('')
-              setBlacklistReason('')
-              setBlacklistModalOpen(true)
-            }}
-            className="btn btn-outline-danger btn-sm d-flex align-items-center gap-2 fw-semibold px-3 py-2 rounded-pill shadow-sm"
-            aria-label="Add entry to security blacklist"
-          >
-            <i className="bi bi-person-fill-slash"></i>
-            <span>Security Blacklist Entry</span>
-          </button>
-        ) : undefined
-      }
+  const blacklistAction = isManager ? (
+    <button
+      type="button"
+      onClick={() => {
+        setBlacklistValue('')
+        setBlacklistReason('')
+        setBlacklistModalOpen(true)
+      }}
+      className="btn btn-outline-danger btn-sm d-flex align-items-center gap-2 fw-semibold px-3 py-2 rounded-pill shadow-sm"
+      aria-label="Add entry to security blacklist"
     >
+      <i className="bi bi-person-fill-slash"></i>
+      <span>Security Blacklist Entry</span>
+    </button>
+  ) : undefined
+
+  return (
+    <AdminLayout>
       <div className="admin-page-header mb-4">
-        <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 sp-account-safe-header">
           <div>
             <h1 className="h3 fw-bold mb-1">Customer Accounts Management</h1>
             <p className="text-secondary small mb-0">
               Audit registered customer profiles, inspect parking reservation histories, and manage security authorizations.
             </p>
           </div>
+          {blacklistAction}
         </div>
       </div>
 

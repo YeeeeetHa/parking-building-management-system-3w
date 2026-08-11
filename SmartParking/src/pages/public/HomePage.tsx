@@ -276,7 +276,7 @@ export default function HomePage() {
             <>
               <Link to="/customer/dashboard" className={`${styles.btnLogin} ${styles.btnSolid}`}>
                 <i className="bi bi-speedometer2 me-1" />
-                Customer Dashboard
+                <span className={styles.navActionLabel}>Customer Dashboard</span>
               </Link>
               <div
                 className={styles.indicatorContainer}
@@ -344,7 +344,7 @@ export default function HomePage() {
                 className={`${styles.btnLogin} ${styles.btnSolid}`}
               >
                 <i className="bi bi-shield-lock-fill me-1" />
-                Return to Staff Dashboard
+                <span className={styles.navActionLabel}>Return to Staff Dashboard</span>
               </Link>
               <div
                 className={styles.indicatorContainer}
@@ -402,11 +402,13 @@ export default function HomePage() {
             </>
           ) : (
             <>
-              <Link to="/customer/login" className={`${styles.btnLogin} ${styles.btnSolid}`}>
-                Customer Login
+              <Link to="/customer/login" className={`${styles.btnLogin} ${styles.btnSolid}`} aria-label="Customer Login">
+                <i className="bi bi-person-fill" />
+                <span className={styles.navActionLabel}>Customer Login</span>
               </Link>
-              <Link to="/login" className={`${styles.btnLogin} ${styles.btnOutline}`}>
-                Staff Login
+              <Link to="/login" className={`${styles.btnLogin} ${styles.btnOutline}`} aria-label="Staff Login">
+                <i className="bi bi-shield-lock-fill" />
+                <span className={styles.navActionLabel}>Staff Login</span>
               </Link>
             </>
           )}

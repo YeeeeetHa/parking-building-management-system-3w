@@ -90,6 +90,10 @@
 }
 
 .btnLogin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
   padding: 8px 18px;
   border-radius: 999px;
   font-size: 13px;
@@ -99,6 +103,10 @@
   border: none;
   cursor: pointer;
   font-family: var(--heading);
+}
+
+.navActionLabel {
+  white-space: nowrap;
 }
 
 .btnOutline {
@@ -746,6 +754,45 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* Collapse long role labels before they can collide with the profile button. */
+@media (max-width: 640px) {
+  .navbarSm {
+    padding-inline: 0.75rem;
+  }
+
+  .navRight {
+    gap: 0.45rem;
+  }
+
+  .navActionLabel {
+    display: none;
+  }
+
+  .btnLogin {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .btnLogin i {
+    margin: 0 !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .brand > div:last-child {
+    display: none;
+  }
+
+  .brandIcon,
+  .btnLogin,
+  .profileAvatarBtn {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 .popoverMeta strong {

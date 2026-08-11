@@ -14,7 +14,7 @@ export default function AdminFacilityManagementPage() {
       {alert && <Alert message={alert.message} type={alert.type} />}
 
       {/* ── Top Mini-Tabs Navigation ─────────────────────────────── */}
-      <div className="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+      <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 pb-2 border-bottom sp-account-safe-header">
         <ul className="nav nav-pills gap-2">
           <li className="nav-item">
             <button

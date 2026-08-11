@@ -283,7 +283,7 @@ export default function VehicleTrackingPage() {
   return (
     <AdminLayout>
       {/* Top Header section containing the title and the search filter */}
-      <header className="d-flex justify-content-between align-items-center mb-4">
+      <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
         <h1 className="h3 fw-bold text-dark m-0">Vehicle Tracking</h1>
         <div className="d-flex align-items-center gap-3">
           <div className="input-group">

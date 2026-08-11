@@ -151,10 +151,10 @@ export default function CustomerBookingQrPage() {
         <NavBar
           layout="compact"
           rightContent={
-            <div className="d-flex gap-2">
-              <Link className="btn btn-outline-secondary btn-sm" to="/">Home</Link>
-              <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard">Customer Dashboard</Link>
-              <Link className="btn btn-outline-success btn-sm" to="/customer/track">Track Booking</Link>
+            <div className="d-flex gap-2 flex-wrap justify-content-end">
+              <Link className="btn btn-outline-secondary btn-sm" to="/" aria-label="Home"><i className="bi bi-house-door" /><span className="d-none d-md-inline ms-1">Home</span></Link>
+              <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard" aria-label="Customer Dashboard"><i className="bi bi-speedometer2" /><span className="d-none d-md-inline ms-1">Customer Dashboard</span></Link>
+              <Link className="btn btn-outline-success btn-sm" to="/customer/track" aria-label="Track Booking"><i className="bi bi-search" /><span className="d-none d-md-inline ms-1">Track Booking</span></Link>
             </div>
           }
         />
@@ -172,10 +172,10 @@ export default function CustomerBookingQrPage() {
         <NavBar
           layout="compact"
           rightContent={
-            <div className="d-flex gap-2">
-              <Link className="btn btn-outline-secondary btn-sm" to="/">Home</Link>
-              <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard">Customer Dashboard</Link>
-              <Link className="btn btn-outline-success btn-sm" to="/customer/track">Track Booking</Link>
+            <div className="d-flex gap-2 flex-wrap justify-content-end">
+              <Link className="btn btn-outline-secondary btn-sm" to="/" aria-label="Home"><i className="bi bi-house-door" /><span className="d-none d-md-inline ms-1">Home</span></Link>
+              <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard" aria-label="Customer Dashboard"><i className="bi bi-speedometer2" /><span className="d-none d-md-inline ms-1">Customer Dashboard</span></Link>
+              <Link className="btn btn-outline-success btn-sm" to="/customer/track" aria-label="Track Booking"><i className="bi bi-search" /><span className="d-none d-md-inline ms-1">Track Booking</span></Link>
             </div>
           }
         />
@@ -198,10 +198,10 @@ export default function CustomerBookingQrPage() {
       <NavBar
         layout="compact"
         rightContent={
-          <div className="d-flex gap-2">
-            <Link className="btn btn-outline-secondary btn-sm" to="/">Home</Link>
-            <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard">Customer Dashboard</Link>
-            <Link className="btn btn-outline-success btn-sm" to="/customer/track">Track Booking</Link>
+          <div className="d-flex gap-2 flex-wrap justify-content-end">
+            <Link className="btn btn-outline-secondary btn-sm" to="/" aria-label="Home"><i className="bi bi-house-door" /><span className="d-none d-md-inline ms-1">Home</span></Link>
+            <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard" aria-label="Customer Dashboard"><i className="bi bi-speedometer2" /><span className="d-none d-md-inline ms-1">Customer Dashboard</span></Link>
+            <Link className="btn btn-outline-success btn-sm" to="/customer/track" aria-label="Track Booking"><i className="bi bi-search" /><span className="d-none d-md-inline ms-1">Track Booking</span></Link>
           </div>
         }
       />

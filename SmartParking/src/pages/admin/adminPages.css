@@ -143,7 +143,12 @@ body:has(.sp-admin-page) #root {
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 1.5rem;
-  padding-right: 3.25rem;
+  padding-right: 4.5rem;
+}
+
+.sp-account-safe-header {
+  min-height: 42px;
+  padding-right: 4.5rem !important;
 }
 
 .sp-page-header p {
@@ -672,7 +677,11 @@ body:has(.sp-admin-page) #root {
   }
 
   .sp-page-header {
-    padding-right: 3rem;
+    padding-right: 3.75rem;
+  }
+
+  .sp-account-safe-header {
+    padding-right: 3.75rem !important;
   }
 
   .sp-admin-nav {

@@ -201,11 +201,14 @@ export default function AdminParkingManagementPage() {
   /* ── Render ───────────────────────── */
   // Renders the user interface and passes down props
   return (
-    <AdminLayout headerAction={headerAction}>
+    <AdminLayout>
       <div className="d-flex flex-column gap-4">
-        <header>
-          <h1 className="h3 fw-bold text-dark m-0">Parking Management</h1>
-          <p className="small text-muted m-0">Control protected slot state by zone and operational status.</p>
+        <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 sp-account-safe-header">
+          <div>
+            <h1 className="h3 fw-bold text-dark m-0">Parking Management</h1>
+            <p className="small text-muted m-0">Control protected slot state by zone and operational status.</p>
+          </div>
+          {headerAction}
         </header>
 
         <Alert message={alert.message} type={alert.type} />

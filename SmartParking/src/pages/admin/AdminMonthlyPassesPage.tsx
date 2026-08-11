@@ -73,7 +73,7 @@ export default function AdminMonthlyPassesPage() {
     <AdminLayout>
       <div className="container-fluid px-0 pb-4">
         {/* ── Page header + tab switcher ───────────────────────────────── */}
-        <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3 pe-5 sp-monthly-page-header">
+        <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3 sp-account-safe-header sp-monthly-page-header">
           <div>
             <h1 className="h3 mb-1 fw-bold text-dark">Monthly Subscriptions & Plan Tier Management</h1>
             <p className="text-muted small mb-0">
