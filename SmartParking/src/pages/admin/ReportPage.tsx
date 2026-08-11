@@ -3,6 +3,14 @@ import { AdminLayout, Alert } from './adminShared'
 import { requestJson } from './adminApi'
 import AnalyticsFilterBar from './AnalyticsFilterBar'
 import {
+  AnalyticsCard,
+  DonutChart,
+  HorizontalBarChart,
+  LineChart,
+  VisualStat,
+  type ChartDatum,
+} from './AnalyticsCharts'
+import {
   analyticsQuery,
   csvCell,
   defaultAnalyticsFilters,
@@ -14,6 +22,7 @@ import {
 } from './analytics'
 
 type TimeRow = MetricRow & { period: string }
+type TrendMode = 'day' | 'week' | 'month'
 
 type ReportData = {
   startDate: string
@@ -44,6 +53,7 @@ export default function AdminReportPage() {
   const [filters, setFilters] = useState<AnalyticsFilters>(() => defaultAnalyticsFilters())
   const [options, setOptions] = useState<AnalyticsFilterOptions | null>(null)
   const [report, setReport] = useState<ReportData | null>(null)
+  const [trendMode, setTrendMode] = useState<TrendMode>('day')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -79,6 +89,12 @@ export default function AdminReportPage() {
     if (!report?.revenue.settledTransactions) return 0
     return report.revenue.settledAmount / report.revenue.settledTransactions
   }, [report])
+
+  const trendData = useMemo<ChartDatum[]>(() => {
+    if (!report) return []
+    const rows = trendMode === 'day' ? report.byDay : trendMode === 'week' ? report.byWeek : report.byMonth
+    return rows.map((row) => ({ label: row.period, value: row.revenue, meta: `${row.count} payments` }))
+  }, [report, trendMode])
 
   function exportCsv() {
     if (!report) return
@@ -121,14 +137,14 @@ export default function AdminReportPage() {
 
   return (
     <AdminLayout>
-      <header className="sp-page-header d-flex justify-content-between align-items-start">
+      <header className="sp-page-header">
         <div>
           <h1>Analytics & Reports</h1>
           <p>Verified revenue and real parking sessions grouped for operations review.</p>
         </div>
         {report && (
-          <button type="button" className="btn btn-outline-secondary" onClick={exportCsv}>
-            <i className="bi bi-download me-1" />Export CSV
+          <button type="button" className="btn sp-export-btn" onClick={exportCsv}>
+            <i className="bi bi-download" />Export CSV
           </button>
         )}
       </header>
@@ -142,82 +158,90 @@ export default function AdminReportPage() {
         onSubmit={() => void runReport()}
       />
 
-      {!report && loading && <div className="text-muted">Generating report...</div>}
+      {!report && loading && <div className="sp-loading-state"><span className="spinner-border spinner-border-sm" /> Generating report...</div>}
 
       {report && (
         <>
-          <section className="row g-3 mb-4">
-            <Stat label="Sessions" value={report.totalSessions} sub={`${report.completedSessions} completed`} />
-            <Stat
-              label="Verified Revenue"
-              value={formatVnd(report.revenue.settledAmount)}
-              sub={`${report.revenue.settledTransactions} settled payments`}
-              color="text-success"
+          <section className="sp-visual-stat-grid">
+            <VisualStat
+              icon="bi-signpost-split-fill"
+              label="Parking sessions"
+              value={report.totalSessions}
+              sub={`${report.completedSessions} completed · ${report.activeSessions} active`}
+              tone="teal"
+              progress={report.totalSessions ? (report.completedSessions / report.totalSessions) * 100 : 0}
             />
-            <Stat label="Avg Settlement" value={formatVnd(averageSettlement)} sub="per settled payment" />
-            <Stat
-              label="Slot Utilization"
-              value={`${numberValue(report.slotUtilizationRate).toFixed(2)}%`}
-              sub="occupied minutes / filtered capacity"
-              color="text-primary"
-            />
+            <VisualStat icon="bi-cash-stack" label="Verified revenue" value={formatVnd(report.revenue.settledAmount)} sub={`${report.revenue.settledTransactions} settled payments`} tone="blue" />
+            <VisualStat icon="bi-receipt-cutoff" label="Average settlement" value={formatVnd(averageSettlement)} sub="Per settled payment" tone="violet" />
+            <VisualStat icon="bi-pie-chart-fill" label="Slot utilization" value={`${numberValue(report.slotUtilizationRate).toFixed(2)}%`} sub="Occupied minutes / capacity" tone="amber" progress={report.slotUtilizationRate} />
           </section>
 
-          <section className="row g-3 mb-4">
-            <Stat
-              label="Average Duration"
-              value={`${Math.round(numberValue(report.averageDurationMinutes))} min`}
-              sub="completed sessions"
-              width="col-lg-4"
-            />
-            <Stat
-              label="Refunds"
-              value={formatVnd(report.revenue.refundAmount)}
-              sub={`${report.revenue.refundCount} posted refunds — not counted as revenue`}
-              color="text-danger"
-              width="col-lg-4"
-            />
-            <Stat
-              label="Other Adjustments"
-              value={formatVnd(report.revenue.adjustmentAmount)}
-              sub={`${report.revenue.adjustmentCount} posted adjustments — separate total`}
-              color="text-primary"
-              width="col-lg-4"
-            />
+          <AnalyticsCard
+            className="sp-trend-card"
+            title="Revenue trend"
+            subtitle="Track verified revenue movement across the selected date range."
+            action={
+              <div className="sp-chart-tabs" role="group" aria-label="Revenue grouping">
+                {(['day', 'week', 'month'] as TrendMode[]).map((mode) => (
+                  <button key={mode} type="button" className={trendMode === mode ? 'active' : ''} onClick={() => setTrendMode(mode)}>
+                    {mode[0].toUpperCase() + mode.slice(1)}
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            <LineChart data={trendData} formatValue={formatVnd} />
+          </AnalyticsCard>
+
+          <section className="sp-report-breakdowns">
+            <AnalyticsCard title="Revenue by source" subtitle="Where settled payments originated.">
+              <HorizontalBarChart
+                data={report.bySource.map((row) => ({ label: row.label, value: row.revenue, meta: `${row.count} · ${formatVnd(row.revenue)}` }))}
+                formatValue={formatVnd}
+              />
+            </AnalyticsCard>
+            <AnalyticsCard title="Revenue by vehicle type" subtitle="Revenue contribution by parking category.">
+              <HorizontalBarChart
+                data={report.byVehicleType.map((row) => ({ label: row.label, value: row.revenue, meta: `${row.count} · ${formatVnd(row.revenue)}` }))}
+                formatValue={formatVnd}
+              />
+            </AnalyticsCard>
+            <AnalyticsCard title="Revenue by floor" subtitle="Financial performance across facility levels.">
+              <HorizontalBarChart
+                data={report.byFloor.map((row) => ({ label: row.label, value: row.revenue, meta: `${row.count} · ${formatVnd(row.revenue)}` }))}
+                formatValue={formatVnd}
+              />
+            </AnalyticsCard>
+            <AnalyticsCard title="Payment status mix" subtitle="Distribution of all payment outcomes.">
+              <DonutChart
+                centerLabel="payments"
+                centerValue={String(report.paymentStatuses.reduce((sum, row) => sum + row.count, 0))}
+                data={report.paymentStatuses.map((row) => ({ label: row.label, value: row.count }))}
+              />
+            </AnalyticsCard>
           </section>
 
-          <section className="row g-3">
-            <MetricTable title="Revenue by Day" label="Date" rows={report.byDay} />
-            <MetricTable title="Revenue by Week" label="Week starting" rows={report.byWeek} />
-            <MetricTable title="Revenue by Month" label="Month" rows={report.byMonth} />
-            <NamedTable title="Revenue by Source" label="Source" rows={report.bySource} />
-            <NamedTable title="Revenue by Vehicle Type" label="Vehicle Type" rows={report.byVehicleType} />
-            <NamedTable title="Revenue by Floor" label="Floor" rows={report.byFloor} />
-            <NamedTable title="Payment Status Mix" label="Status" rows={report.paymentStatuses} showRevenue={false} />
+          <section className="sp-exception-strip">
+            <VisualStat icon="bi-stopwatch-fill" label="Average duration" value={`${Math.round(numberValue(report.averageDurationMinutes))} min`} sub="Completed parking sessions" tone="teal" />
+            <VisualStat icon="bi-arrow-counterclockwise" label="Refunds" value={formatVnd(report.revenue.refundAmount)} sub={`${report.revenue.refundCount} posted · excluded from revenue`} tone="rose" />
+            <VisualStat icon="bi-sliders" label="Other adjustments" value={formatVnd(report.revenue.adjustmentAmount)} sub={`${report.revenue.adjustmentCount} posted · separate total`} tone="blue" />
           </section>
+
+          <details className="sp-detail-panel">
+            <summary><span><i className="bi bi-table" /> Detailed report tables</span></summary>
+            <div className="sp-card sp-detail-grid">
+              <MetricTable title="Revenue by Day" label="Date" rows={report.byDay} />
+              <MetricTable title="Revenue by Week" label="Week starting" rows={report.byWeek} />
+              <MetricTable title="Revenue by Month" label="Month" rows={report.byMonth} />
+              <NamedTable title="Revenue by Source" label="Source" rows={report.bySource} />
+              <NamedTable title="Revenue by Vehicle Type" label="Vehicle Type" rows={report.byVehicleType} />
+              <NamedTable title="Revenue by Floor" label="Floor" rows={report.byFloor} />
+              <NamedTable title="Payment Status Mix" label="Status" rows={report.paymentStatuses} showRevenue={false} />
+            </div>
+          </details>
         </>
       )}
     </AdminLayout>
-  )
-}
-
-function Stat({
-  color = '', label, sub, value, width = 'col-md-3',
-}: {
-  color?: string
-  label: string
-  sub: string
-  value: number | string
-  width?: string
-}) {
-  return (
-    <div className={width}>
-      <div className="sp-stat-card">
-        <span className="sp-stat-label">{label}</span>
-        <h2 className={`sp-stat-value ${color}`}>{value}</h2>
-        <span className="sp-stat-sub">{sub}</span>
-      </div>
-    </div>
   )
 }
 
@@ -237,27 +261,25 @@ function NamedTable({
   title: string
 }) {
   return (
-    <div className="col-lg-6">
-      <div className="sp-card p-4 h-100">
-        <h2 className="h5 fw-bold text-dark mb-3">{title}</h2>
-        <div className="table-responsive">
-          <table className="table table-sm table-hover mb-0 small align-middle">
-            <thead className="table-light">
-              <tr><th>{label}</th><th className="text-end">Count</th>{showRevenue && <th className="text-end">Revenue</th>}</tr>
-            </thead>
-            <tbody>
-              {rows.length ? rows.map((row) => (
-                <tr key={row.label}>
-                  <td>{row.label}</td>
-                  <td className="text-end">{row.count}</td>
-                  {showRevenue && <td className="text-end text-success fw-semibold">{formatVnd(row.revenue)}</td>}
-                </tr>
-              )) : (
-                <tr><td colSpan={showRevenue ? 3 : 2} className="text-muted">No data</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+    <div className="sp-detail-table">
+      <h3>{title}</h3>
+      <div className="table-responsive">
+        <table className="table table-sm table-hover mb-0 small align-middle">
+          <thead className="table-light">
+            <tr><th>{label}</th><th className="text-end">Count</th>{showRevenue && <th className="text-end">Revenue</th>}</tr>
+          </thead>
+          <tbody>
+            {rows.length ? rows.map((row) => (
+              <tr key={row.label}>
+                <td>{row.label}</td>
+                <td className="text-end">{row.count}</td>
+                {showRevenue && <td className="text-end text-success fw-semibold">{formatVnd(row.revenue)}</td>}
+              </tr>
+            )) : (
+              <tr><td colSpan={showRevenue ? 3 : 2} className="text-muted">No data</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   )

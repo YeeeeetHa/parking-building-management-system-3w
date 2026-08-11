@@ -3,6 +3,12 @@ import { AdminLayout, Alert } from './adminShared'
 import { requestJson } from './adminApi'
 import AnalyticsFilterBar from './AnalyticsFilterBar'
 import {
+  AnalyticsCard,
+  DonutChart,
+  HorizontalBarChart,
+  VisualStat,
+} from './AnalyticsCharts'
+import {
   analyticsQuery,
   defaultAnalyticsFilters,
   formatVnd,
@@ -98,126 +104,98 @@ export default function DashboardPage() {
         onSubmit={() => void loadDashboard()}
       />
 
-      {!data && loading && <div className="text-muted">Loading dashboard...</div>}
+      {!data && loading && <div className="sp-loading-state"><span className="spinner-border spinner-border-sm" /> Loading dashboard...</div>}
 
       {data && (
         <>
-          <section className="row g-3 mb-4">
-            <Metric label="Customers" value={data.customers} sub="created in selected period" />
-            <Metric label="Vehicles" value={data.vehicles} sub="registered in selected period" />
-            <Metric label="Sessions" value={data.sessions.total} sub={`${data.sessions.completed} completed`} />
-            <Metric
-              label="Average Duration"
+          <section className="sp-visual-stat-grid">
+            <VisualStat icon="bi-people-fill" label="Customers" value={data.customers} sub="Created in this period" tone="blue" />
+            <VisualStat icon="bi-car-front-fill" label="Vehicles" value={data.vehicles} sub="Registered in this period" tone="violet" />
+            <VisualStat
+              icon="bi-signpost-split-fill"
+              label="Parking sessions"
+              value={data.sessions.total}
+              sub={`${data.sessions.completed} completed · ${data.sessions.active} active`}
+              tone="teal"
+              progress={data.sessions.total ? (data.sessions.completed / data.sessions.total) * 100 : 0}
+            />
+            <VisualStat
+              icon="bi-clock-history"
+              label="Average duration"
               value={`${Math.round(numberValue(data.sessions.averageDurationMinutes))} min`}
-              sub="completed sessions"
+              sub="Across completed sessions"
+              tone="amber"
             />
           </section>
 
-          <section className="row g-3 mb-4">
-            <Metric label="Total Slots" value={data.slots.total} sub="active filtered capacity" />
-            <Metric label="Available" value={data.slots.available} sub="ready for allocation" color="text-success" />
-            <Metric label="Occupied" value={data.slots.occupied} sub={`${occupancyRate}% current occupancy`} color="text-danger" />
-            <Metric label="Reserved" value={data.slots.reserved} sub="held for bookings" color="text-warning" />
+          <section className="sp-dashboard-overview">
+            <AnalyticsCard title="Live slot occupancy" subtitle="Current state across the filtered facility.">
+              <DonutChart
+                centerLabel="occupied"
+                centerValue={`${occupancyRate}%`}
+                data={[
+                  { label: 'Available', value: data.slots.available, color: '#14b8a6' },
+                  { label: 'Occupied', value: data.slots.occupied, color: '#ef4444' },
+                  { label: 'Reserved', value: data.slots.reserved, color: '#f59e0b' },
+                ]}
+              />
+              <div className="sp-card-footnote"><i className="bi bi-p-square-fill" /> {data.slots.total} active slots in filtered capacity</div>
+            </AnalyticsCard>
+
+            <AnalyticsCard title="Session completion" subtitle="Progress of sessions started in the selected period.">
+              <DonutChart
+                centerLabel="sessions"
+                centerValue={String(data.sessions.total)}
+                data={[
+                  { label: 'Completed', value: data.sessions.completed, color: '#0f766e' },
+                  { label: 'Active', value: data.sessions.active, color: '#0ea5e9' },
+                  {
+                    label: 'Other',
+                    value: Math.max(0, data.sessions.total - data.sessions.completed - data.sessions.active),
+                    color: '#cbd5e1',
+                  },
+                ]}
+              />
+            </AnalyticsCard>
+
+            <AnalyticsCard className="sp-revenue-spotlight" title="Verified revenue" subtitle="Settled payments only; exceptions stay separate.">
+              <div className="sp-revenue-main">
+                <span><i className="bi bi-wallet2" /></span>
+                <div><strong>{formatVnd(data.revenue.settledAmount)}</strong><small>{data.revenue.settledTransactions} settled payments</small></div>
+              </div>
+              <div className="sp-revenue-exceptions">
+                <div><span className="sp-exception-icon danger"><i className="bi bi-arrow-counterclockwise" /></span><span>Refunds<small>{data.revenue.refundCount} posted</small></span><strong>{formatVnd(data.revenue.refundAmount)}</strong></div>
+                <div><span className="sp-exception-icon blue"><i className="bi bi-sliders" /></span><span>Adjustments<small>{data.revenue.adjustmentCount} posted</small></span><strong>{formatVnd(data.revenue.adjustmentAmount)}</strong></div>
+              </div>
+            </AnalyticsCard>
           </section>
 
-          <section className="row g-3 mb-4">
-            <Metric
-              label="Verified Revenue"
-              value={formatVnd(data.revenue.settledAmount)}
-              sub={`${data.revenue.settledTransactions} settled payments`}
-              color="text-success"
-              width="col-lg-4"
-            />
-            <Metric
-              label="Refunds"
-              value={formatVnd(data.revenue.refundAmount)}
-              sub={`${data.revenue.refundCount} posted refunds — excluded from revenue`}
-              color="text-danger"
-              width="col-lg-4"
-            />
-            <Metric
-              label="Other Adjustments"
-              value={formatVnd(data.revenue.adjustmentAmount)}
-              sub={`${data.revenue.adjustmentCount} posted adjustments — shown separately`}
-              color="text-primary"
-              width="col-lg-4"
-            />
-          </section>
-
-          <section className="row g-3 mb-4">
-            <div className="col-lg-7">
-              <div className="sp-card p-4 h-100">
-                <h2 className="h5 fw-bold text-dark mb-1">Occupancy by Floor and Zone</h2>
-                <p className="small text-muted mb-4">Current slot state after facility filters.</p>
-                {data.zones.length === 0 && <p className="text-muted">No matching zones.</p>}
-                {data.zones.map((zone) => {
+          <section className="sp-dashboard-charts">
+            <AnalyticsCard title="Occupancy by floor & zone" subtitle="Compare live utilization across parking areas.">
+              <HorizontalBarChart
+                data={data.zones.map((zone) => {
                   const percent = zone.total ? Math.round((zone.occupied / zone.total) * 100) : 0
-                  return (
-                    <div className="mb-3" key={zone.areaId}>
-                      <div className="d-flex justify-content-between small mb-1">
-                        <strong>{zone.floorCode} / {zone.areaCode}</strong>
-                        <span>{zone.occupied} / {zone.total} ({percent}%)</span>
-                      </div>
-                      <div className="progress" style={{ height: 10 }}>
-                        <div
-                          className={`progress-bar ${percent >= 80 ? 'bg-danger' : percent >= 50 ? 'bg-warning' : 'bg-success'}`}
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </div>
-                  )
+                  return {
+                    label: `${zone.floorCode} / ${zone.areaCode}`,
+                    value: percent,
+                    meta: `${zone.occupied} / ${zone.total} · ${percent}%`,
+                    color: percent >= 80 ? '#ef4444' : percent >= 50 ? '#f59e0b' : '#14b8a6',
+                  }
                 })}
-              </div>
-            </div>
+              />
+            </AnalyticsCard>
 
-            <div className="col-lg-5">
-              <div className="sp-card p-4 h-100">
-                <h2 className="h5 fw-bold text-dark mb-1">Sessions by Vehicle Type</h2>
-                <p className="small text-muted mb-4">Sessions started in the selected period.</p>
-                {data.vehicleTypes.items.length === 0 && <p className="text-muted">No matching sessions.</p>}
-                {data.vehicleTypes.items.map((row) => (
-                  <div className="d-flex justify-content-between border-bottom py-2" key={row.label}>
-                    <span>{row.label}</span>
-                    <strong>{row.count}</strong>
-                  </div>
-                ))}
-                <div className="rounded-4 bg-light p-3 mt-4">
-                  <div className="d-flex justify-content-between">
-                    <span>Monthly passes purchased</span><strong>{data.monthlyPasses.purchased}</strong>
-                  </div>
-                  <div className="d-flex justify-content-between mt-2">
-                    <span>Active among new passes</span><strong>{data.monthlyPasses.active}</strong>
-                  </div>
-                </div>
+            <AnalyticsCard title="Sessions by vehicle type" subtitle="Traffic mix during the selected period.">
+              <HorizontalBarChart data={data.vehicleTypes.items.map((row) => ({ label: row.label, value: row.count }))} />
+              <div className="sp-pass-summary">
+                <span><i className="bi bi-credit-card-2-front-fill" /></span>
+                <div><small>Monthly passes purchased</small><strong>{data.monthlyPasses.purchased}</strong></div>
+                <div><small>Active new passes</small><strong>{data.monthlyPasses.active}</strong></div>
               </div>
-            </div>
+            </AnalyticsCard>
           </section>
         </>
       )}
     </AdminLayout>
-  )
-}
-
-function Metric({
-  color = '',
-  label,
-  sub,
-  value,
-  width = 'col-md-3',
-}: {
-  color?: string
-  label: string
-  sub: string
-  value: number | string
-  width?: string
-}) {
-  return (
-    <div className={width}>
-      <div className="sp-stat-card">
-        <span className="sp-stat-label">{label}</span>
-        <h2 className={`sp-stat-value ${color}`}>{value}</h2>
-        <span className="sp-stat-sub">{sub}</span>
-      </div>
-    </div>
   )
 }

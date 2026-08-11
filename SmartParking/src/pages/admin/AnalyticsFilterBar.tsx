@@ -27,10 +27,10 @@ export default function AnalyticsFilterBar({ filters, loading, options, onChange
   }
 
   return (
-    <section className="sp-card p-4 mt-3 mb-4">
-      <div className="row align-items-end g-3">
+    <section className="sp-card sp-filter-panel">
+      <div className="row align-items-end g-3 sp-filter-grid">
         <FilterSelect label="Building" value="" disabled>
-          <option value="">Awaiting facility handoff</option>
+          <option value="">Not available in current data</option>
         </FilterSelect>
         <FilterInput label="Start Date" value={filters.startDate} onChange={(value) => update('startDate', value)} />
         <FilterInput label="End Date" value={filters.endDate} onChange={(value) => update('endDate', value)} />
@@ -66,15 +66,15 @@ export default function AnalyticsFilterBar({ filters, loading, options, onChange
             <option key={source} value={source}>{source.replaceAll('_', ' ')}</option>
           ))}
         </FilterSelect>
-        <div className="col-12 col-md-3 col-xl-2">
-          <button type="button" className="btn sp-btn-teal w-100" disabled={loading} onClick={onSubmit}>
+        <div className="col-12 col-md-3 col-xl-2 sp-filter-field">
+          <button type="button" className="btn sp-filter-apply w-100" disabled={loading} onClick={onSubmit}>
             <i className="bi bi-funnel-fill me-1" />
             {loading ? 'Loading...' : 'Apply Filters'}
           </button>
         </div>
       </div>
       {!options?.buildingSupported && options?.buildingNote && (
-        <p className="small text-muted mt-3 mb-0">
+        <p className="sp-filter-note">
           <i className="bi bi-info-circle me-1" />{options.buildingNote}
         </p>
       )}
@@ -84,7 +84,7 @@ export default function AnalyticsFilterBar({ filters, loading, options, onChange
 
 function FilterInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
-    <div className="col-12 col-md-3 col-xl-2">
+    <div className="col-12 col-md-3 col-xl-2 sp-filter-field">
       <label className="form-label small fw-semibold text-uppercase text-muted">{label}</label>
       <input type="date" className="form-control" value={value} onChange={(event) => onChange(event.target.value)} />
     </div>
@@ -105,7 +105,7 @@ function FilterSelect({
   value: string
 }) {
   return (
-    <div className="col-12 col-md-3 col-xl-2">
+    <div className="col-12 col-md-3 col-xl-2 sp-filter-field">
       <label className="form-label small fw-semibold text-uppercase text-muted">{label}</label>
       <select
         className="form-select"

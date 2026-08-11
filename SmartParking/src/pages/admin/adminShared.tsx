@@ -113,7 +113,7 @@ export function AdminLayout({ children, headerAction }: { children: ReactNode; h
       <NavLink className="sp-account-link" to="/admin/profile"><i className="bi bi-person-circle" /> Account</NavLink>
     </aside>
     <main className="sp-admin-content">
-      <div className="sp-account-host">{headerAction}<div className="sp-account-menu" ref={accountMenuRef} onMouseEnter={() => setAccountOpen(true)} onMouseLeave={() => setAccountOpen(false)}><button type="button" className="sp-account-button" aria-label="Account menu" aria-expanded={accountOpen} onClick={() => setAccountOpen((open) => !open)}>{initial}</button>{accountOpen && <div className="sp-account-popover"><div className="sp-account-profile"><span>{initial}</span><div><strong>{name}</strong><small>{role}</small></div></div><button type="button" onClick={() => void logout()}><i className="bi bi-box-arrow-left me-2" />Log out</button></div>}</div></div>
+      <div className={`sp-account-host ${headerAction ? 'has-action' : ''}`}>{headerAction}<div className="sp-account-menu" ref={accountMenuRef} onMouseEnter={() => setAccountOpen(true)} onMouseLeave={() => setAccountOpen(false)}><button type="button" className="sp-account-button" aria-label="Account menu" aria-expanded={accountOpen} onClick={() => setAccountOpen((open) => !open)}>{initial}</button>{accountOpen && <div className="sp-account-popover"><div className="sp-account-profile"><span>{initial}</span><div><strong>{name}</strong><small>{role}</small></div></div><button type="button" onClick={() => void logout()}><i className="bi bi-box-arrow-left me-2" />Log out</button></div>}</div></div>
       <div key={`${location.pathname}${location.search}`} className="sp-admin-view">{children}</div>
     </main>
   </div>

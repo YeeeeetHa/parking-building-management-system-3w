@@ -49,21 +49,24 @@ export default function AdminBookingPage() {
   )
 
   return (
-    <AdminLayout headerAction={headerAction}>
+    <AdminLayout>
       <div className="d-flex flex-column gap-4 h-100 position-relative pb-5">
         {/* ── Header + search ────────────────────────────────────────── */}
-        <header className="d-flex justify-content-between align-items-center">
+        <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 pe-5">
           <div>
             <h1 className="h3 fw-bold text-dark m-0">Bookings</h1>
             <p className="small text-muted m-0">Manage customer reservations and check-ins</p>
           </div>
-          <BookingSearchBar
-            searchType={searchType}
-            searchText={searchText}
-            onSearchTypeChange={setSearchType}
-            onSearchTextChange={setSearchText}
-            onRefresh={fetchBookings}
-          />
+          <div className="d-flex align-items-center flex-wrap justify-content-end gap-2">
+            <BookingSearchBar
+              searchType={searchType}
+              searchText={searchText}
+              onSearchTypeChange={setSearchType}
+              onSearchTextChange={setSearchText}
+              onRefresh={fetchBookings}
+            />
+            {headerAction}
+          </div>
         </header>
 
         {/* ── Alert ──────────────────────────────────────────────────── */}
