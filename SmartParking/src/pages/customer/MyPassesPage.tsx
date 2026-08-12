@@ -121,7 +121,7 @@ export default function MyPassesPage() {
   // Modal purchasing states
   const [selectedPlan, setSelectedPlan] = useState<MonthlyPlan | null>(null)
   const [licensePlate, setLicensePlate] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState<'VNPay' | 'CASH'>('VNPay')
+  const [paymentMethod] = useState<'VNPay' | 'CASH'>('VNPay')
   const [purchaseLoading, setPurchaseLoading] = useState(false)
 
   const [vehicles, setVehicles] = useState<any[]>([])

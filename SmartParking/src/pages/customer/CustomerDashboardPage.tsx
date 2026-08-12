@@ -256,7 +256,14 @@ export default function CustomerDashboardPage() {
         clearCustomerAuth()
         return
       }
-      const data = await res.json()
+      let data;
+      const text = await res.text();
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new Error(`Server error (${res.status}). Please check your input format.`);
+      }
+
       if (res.ok && data.success) {
         setVehiclesAlert({ type: 'success', message: 'Vehicle registered successfully!' })
         resetAddVehicleForm()
@@ -288,7 +295,14 @@ export default function CustomerDashboardPage() {
         clearCustomerAuth()
         return
       }
-      const data = await res.json()
+      let data;
+      const text = await res.text();
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new Error(`Server error (${res.status}). Failed to parse error details.`);
+      }
+
       if (res.ok && data.success) {
         setVehiclesAlert({ type: 'success', message: 'Vehicle removed successfully.' })
         await fetchVehicles()
