@@ -10,6 +10,7 @@ import javax.servlet.http.HttpServletResponse;
 
 import dao.AuditlogJpaController;
 import dao.PricingrulesJpaController;
+import dao.PricingrulesJpaController.RevisionResult;
 import dto.Pricingrules;
 import dto.Vehicletype;
 
@@ -119,10 +120,10 @@ public class PricingRuleController extends BaseHttpServlet {
         }
 
         try {
-            boolean updated = pricingRuleDao.updateRuleAndVehicleInfo(ruleId, vehicleTypeId, dayType,
+            RevisionResult updated = pricingRuleDao.reviseRuleAndVehicleInfo(ruleId, vehicleTypeId, dayType,
                     firstHourPrice, nextHourPrice, maxDailyPrice, active,
                     description != null ? description.trim() : null);
-            if (!updated) {
+            if (updated == null) {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "Pricing rule not found.");
                 return;
             }
@@ -130,7 +131,10 @@ public class PricingRuleController extends BaseHttpServlet {
                     + ", nextHour=" + nextHourPrice + ", maxDaily=" + maxDailyPrice + ", active=" + active;
             auditDao.record(HelperUtils.parseInteger(staffDao.getStaffIdByToken(token)), "PRICING_RULE_UPDATE",
                     "Pricing_rules", String.valueOf(ruleId), detail);
-            response.getWriter().write("{\"success\":true}");
+            response.getWriter().write("{\"success\":true,\"ruleId\":" + updated.ruleId
+                    + ",\"previousRuleId\":" + updated.previousRuleId
+                    + ",\"revision\":" + updated.revision
+                    + ",\"revised\":" + updated.revised + "}");
         } catch (Exception exception) {
             log("Unable to save pricing rule", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to save pricing rule.");
@@ -158,6 +162,8 @@ public class PricingRuleController extends BaseHttpServlet {
                 .append("\"isActive\":").append(rule.getIsActive()).append(',')
                 .append("\"effectiveFrom\":\"").append(rule.getEffectiveFrom() != null ? dateFormat.format(rule.getEffectiveFrom()) : "").append("\",")
                 .append("\"effectiveTo\":\"").append(rule.getEffectiveTo() != null ? dateFormat.format(rule.getEffectiveTo()) : "").append("\",")
+                .append("\"revision\":").append(rule.getRevisionNo()).append(',')
+                .append("\"replacesRuleId\":").append(rule.getReplacesRuleId() != null ? rule.getReplacesRuleId() : "null").append(',')
                 .append("\"description\":\"").append(HelperUtils.escapeJson(type != null ? type.getDescription() : "")).append("\"")
                 .append('}');
     }

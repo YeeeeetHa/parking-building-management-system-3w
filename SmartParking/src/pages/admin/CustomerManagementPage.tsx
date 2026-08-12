@@ -598,14 +598,14 @@ export default function CustomerManagementPage() {
                                   <div className="mt-2">
                                     <span className="d-block text-muted mb-1 small fw-semibold">Verification Document:</span>
                                     <a 
-                                      href={apiUrl(fileUrl)} 
+                                      href={apiUrl(fileUrl)}
                                       target="_blank" 
                                       rel="noreferrer" 
                                       className="d-inline-block border rounded p-1 hover-shadow"
                                       style={{ transition: 'all 0.2s' }}
                                     >
                                       <img 
-                                        src={apiUrl(fileUrl)} 
+                                        src={apiUrl(fileUrl)}
                                         alt="Verification Doc" 
                                         className="img-fluid rounded" 
                                         style={{ maxHeight: '80px', objectFit: 'contain' }} 

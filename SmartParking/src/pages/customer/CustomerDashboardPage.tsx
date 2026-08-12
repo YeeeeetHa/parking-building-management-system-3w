@@ -737,7 +737,7 @@ export default function CustomerDashboardPage() {
                 <h4 className="fw-bold text-dark"><i className="bi bi-info-circle me-2 text-warning"></i> No Active Monthly Pass</h4>
                 <p className="text-secondary mb-0">Upgrade to a monthly subscription to park faster and save on daily parking fees.</p>
               </div>
-              <Link to="/customer/my-passes" className="btn btn-teal fw-bold px-4 py-2 rounded-3 text-white" style={{ background: '#0f766e' }}>
+              <Link to="/customer/my-passes#plans" className="btn btn-teal fw-bold px-4 py-2 rounded-3 text-white" style={{ background: '#0f766e' }}>
                 View Plans
               </Link>
             </div>
@@ -780,7 +780,7 @@ export default function CustomerDashboardPage() {
               </div>
             </Link>
 
-            <Link to="/customer/my-passes" className={styles.actionBtn}>
+            <Link to="/customer/my-passes#plans" className={styles.actionBtn}>
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-ticket-perforated-fill"></i></div>
               <div className={styles.actionText}>
                 <h4>Monthly Passes</h4>

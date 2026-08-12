@@ -5,7 +5,7 @@ import { clearAuth, getAuthToken, readSession, requestJson } from './adminApi'
 import './adminPages.css'
 
 const navItems = [
-  ['/admin/dashboard', 'bi-grid-1x2-fill', 'Dashboard', ['admin', 'manager']],
+  ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['admin', 'manager']],
   ['/admin/bookings', 'bi-calendar-check-fill', 'Bookings', ['manager', 'staff', 'attendant']],
   ['/admin/parking-management', 'bi-car-front-fill', 'Parking Management', ['manager']],
   ['/admin/monthly-passes', 'bi-card-checklist', 'Monthly Passes', ['admin', 'manager']],

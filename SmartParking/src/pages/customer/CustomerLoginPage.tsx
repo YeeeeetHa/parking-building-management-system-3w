@@ -55,7 +55,7 @@ export default function CustomerLoginPage() {
   // State variables for form inputs and toggles
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [rememberMe, setRememberMe] = useState(true)
+  const [rememberMe, setRememberMe] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
   // Status indicators and error tracking

@@ -19,7 +19,8 @@ import java.util.Set;
 public final class AnalyticsFilter {
 
     public static final Set<String> REVENUE_SOURCES = Collections.unmodifiableSet(
-            new HashSet<String>(Arrays.asList("CUSTOMER", "STAFF", "WALK_IN", "MONTHLY_PASS")));
+            new HashSet<String>(Arrays.asList("WALK_IN", "STANDARD_BOOKING", "MONTHLY_PASS",
+                    "OVERDUE_FEE", "REFUND", "ADJUSTMENT")));
 
     private final LocalDate startDate;
     private final LocalDate endDate;

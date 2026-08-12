@@ -23,7 +23,7 @@ export default function PlansTable({
   onToggleStatus,
 }: PlansTableProps) {
   return (
-    <div className="card shadow-sm border-0 rounded-4 mb-4">
+    <div className="card shadow-sm border-0 rounded-4 mb-4 sp-monthly-table-card">
       {/* ── Header ───────────────────────────────────────────────────── */}
       <div className="card-header bg-transparent border-bottom p-3 d-flex justify-content-between align-items-center">
         <h5 className="h6 mb-0 fw-bold text-dark">
@@ -48,7 +48,7 @@ export default function PlansTable({
           </div>
         ) : plans.length > 0 ? (
           <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0">
+            <table className="table table-hover align-middle mb-0 sp-monthly-table sp-monthly-plans-table">
               <thead className="table-light text-uppercase small text-secondary">
                 <tr>
                   <th className="ps-4 py-3">Plan Name</th>
