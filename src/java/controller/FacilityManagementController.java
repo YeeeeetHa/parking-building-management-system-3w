@@ -682,13 +682,6 @@ public class FacilityManagementController extends HttpServlet {
         if (count <= 0) count = 1;
         if (count > 100) count = 100;
 
-        Parkingarea area = areaDao.findParkingarea(areaId);
-        if (area == null) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            response.getWriter().write("{\"success\":false,\"message\":\"Area not found\"}");
-            return;
-        }
-
         Vehicletype vt = null;
         if (vehicleTypeIdStr != null && !vehicleTypeIdStr.trim().isEmpty()) {
             vt = vehicleTypeDao.findVehicletype(Integer.valueOf(vehicleTypeIdStr.trim()));
