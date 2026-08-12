@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { formatDate, requestJson, titleCase } from './adminApi'
 import { AdminLayout, Alert, Modal, ModalHeader } from './adminShared'
 
@@ -26,18 +26,6 @@ type TimelineEntry = {
   action?: string
   created_at?: string
   detail?: string
-}
-
-type Booking = {
-  bookingId: number | string
-  customerEmail?: string
-  departureTime?: string
-  licensePlate?: string
-  slotId?: number | string
-  status?: string
-  targetTime?: string
-  vehicleTypeId?: number | string
-  vehicleTypeName?: string
 }
 
 type Filters = {
@@ -168,14 +156,6 @@ export default function AdminRefundExceptionsPage() {
   // Holds the state for notifyEmail and tracks its changes
   const [notifyEmail, setNotifyEmail] = useState('')
 
-  // State attributes supporting AI slot re-assignment upon resolution
-  // Holds the state for bookings and tracks its changes
-  const [bookings, setBookings] = useState<Booking[]>([])
-  // Holds the state for autoAssign and tracks its changes
-  const [autoAssign, setAutoAssign] = useState(false)
-  // Holds the state for bookingId and tracks its changes
-  const [bookingId, setBookingId] = useState('')
-
   // State attributes supporting fine penalty creation
   // Holds the state for fineAmount and tracks its changes
   const [fineAmount, setFineAmount] = useState('')
@@ -232,19 +212,6 @@ export default function AdminRefundExceptionsPage() {
     // Renders the user interface and passes down props
     return () => window.clearTimeout(timer)
   }, [toast])
-
-  /* ── Computed Properties ────────────────────────────────────────────────── */
-
-  // Resolves currently selected booking object for AI spot reassignment
-  const selectedBooking = useMemo(
-    () => bookings.find((booking) => String(booking.bookingId) === bookingId.trim()) || null,
-    [bookingId, bookings]
-  )
-
-  // Checks if the selected booking is actively in-progress
-  const activeBooking = Boolean(
-    selectedBooking && String(selectedBooking.status || '').toLowerCase() === 'active'
-  )
 
   /* ── Helper Functions & Event Handlers ──────────────────────────────────── */
 
@@ -310,9 +277,6 @@ export default function AdminRefundExceptionsPage() {
     setActionNote('')
     setNotifyCustomer(CAN_NOTIFY.includes(action))
     setNotifyEmail('')
-    setBookings([])
-    setAutoAssign(false)
-    setBookingId('')
     setFineAmount('')
     setFineReason('Parking violation')
     setGenerateBill(true)
@@ -325,50 +289,10 @@ export default function AdminRefundExceptionsPage() {
     try {
       const data = await requestJson<{ item: ExceptionDetail }>(`${API}/${id}`)
       setNotifyEmail(data.item?.customer_email || '')
-      if (action === 'resolve') {
-        const rows = await requestJson<Booking[]>('/api/v1/bookings/list')
-        setBookings(Array.isArray(rows) ? rows : [])
-        setBookingId(data.item?.booking_id ? String(data.item.booking_id) : '')
-      }
+
     } catch {
       /* Optional customer/booking info fetch failure */
     }
-  }
-
-  // Invokes AI parking slot assignment to pick and update a replacement spot for active bookings
-  /* ── Event Handler ───────────────────────── */
-  // Handles the autoAssignReplacement action, processes inputs and state
-  async function autoAssignReplacement(note: string) {
-    if (!selectedBooking || !activeBooking) {
-      throw new Error('No active booking is linked to this exception.')
-    }
-    const suggestion = await requestJson<{ slotId?: number | string }>('/api/v1/slots/ai-pick', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-      body: new URLSearchParams({
-        vehicleType: selectedBooking.vehicleTypeName || '',
-        arrivalTime: selectedBooking.targetTime || '',
-        departureTime: selectedBooking.departureTime || '',
-        originalSlotId: String(selectedBooking.slotId || ''),
-      }),
-    })
-    if (!suggestion.slotId || String(suggestion.slotId) === String(selectedBooking.slotId)) {
-      throw new Error('AI could not find a different compatible parking spot.')
-    }
-    await requestJson('/api/v1/bookings/edit', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-      body: new URLSearchParams({
-        bookingId: String(selectedBooking.bookingId),
-        licensePlate: selectedBooking.licensePlate || '',
-        vehicleType: String(selectedBooking.vehicleTypeId || ''),
-        slotId: String(suggestion.slotId),
-        targetTime: selectedBooking.targetTime || '',
-        departureTime: selectedBooking.departureTime || '',
-        exceptionId: actionState?.id || '',
-        reason: note || 'Parking spot reassigned while resolving an exception.',
-      }),
-    })
   }
 
   // Submits state transition or penalty action to exception management API
@@ -414,9 +338,6 @@ export default function AdminRefundExceptionsPage() {
 
     setActionBusy(true)
     try {
-      if (autoAssign && actionState.action === 'resolve') {
-        await autoAssignReplacement(note)
-      }
       const data = await requestJson<{
         emailRequested?: boolean
         emailSent?: boolean
@@ -737,42 +658,6 @@ export default function AdminRefundExceptionsPage() {
                   email={notifyEmail}
                   setEmail={setNotifyEmail}
                 />
-              )}
-
-              {actionState.action === 'resolve' && (
-                <div className="border border-info rounded p-3 mt-3">
-                  <div className="form-check">
-                    <input
-                      id="autoAssign"
-                      className="form-check-input"
-                      type="checkbox"
-                      checked={autoAssign}
-                      disabled={!activeBooking}
-                      onChange={(event) => setAutoAssign(event.target.checked)}
-                    />
-                    <label className="form-check-label fw-semibold" htmlFor="autoAssign">
-                      AI assign a new parking spot
-                    </label>
-                  </div>
-                  <label className="form-label small mt-2">Booking ID</label>
-                  <input
-                    className="form-control form-control-sm"
-                    value={bookingId}
-                    onChange={(event) => {
-                      setBookingId(event.target.value)
-                      setAutoAssign(false)
-                    }}
-                  />
-                  <div className="form-text">
-                    {activeBooking
-                      ? `AI will choose another ${
-                          selectedBooking?.vehicleTypeName || 'compatible'
-                        } slot.`
-                      : bookingId
-                      ? 'Booking was not found or is not Active.'
-                      : 'Enter an Active Booking ID to enable AI reassignment.'}
-                  </div>
-                </div>
               )}
 
               {actionState.action === 'fine' && (
