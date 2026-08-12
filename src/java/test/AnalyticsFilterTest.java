@@ -23,10 +23,11 @@ public class AnalyticsFilterTest {
     private static void acceptsSupportedFilters() {
         AnalyticsFilter filter = new AnalyticsFilter(
                 LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31),
-                Integer.valueOf(1), Integer.valueOf(2), Integer.valueOf(3), "WALK_IN");
-        expect(Integer.valueOf(1), filter.getFloorId());
-        expect(Integer.valueOf(2), filter.getAreaId());
-        expect(Integer.valueOf(3), filter.getVehicleTypeId());
+                Integer.valueOf(1), Integer.valueOf(2), Integer.valueOf(3), Integer.valueOf(4), "WALK_IN");
+        expect(Integer.valueOf(1), filter.getBuildingId());
+        expect(Integer.valueOf(2), filter.getFloorId());
+        expect(Integer.valueOf(3), filter.getAreaId());
+        expect(Integer.valueOf(4), filter.getVehicleTypeId());
         expect("WALK_IN", filter.getRevenueSource());
     }
 
@@ -56,7 +57,7 @@ public class AnalyticsFilterTest {
         expectFailure(new Runnable() {
             @Override public void run() {
                 new AnalyticsFilter(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
-                        Integer.valueOf(0), null, null, null);
+                        Integer.valueOf(0), null, null, null, null);
             }
         });
     }

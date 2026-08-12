@@ -47,9 +47,17 @@ public class AnalyticsJpaController implements Serializable {
         EntityManager em = emf.createEntityManager();
         try {
             FilterOptions result = new FilterOptions();
-            addOptions(result.floors, listRows(em,
-                    "SELECT floor_id, COALESCE(NULLIF(name, ''), floor_code) FROM dbo.Floor "
-                    + "WHERE is_active = 1 ORDER BY floor_code", new ArrayList<Object>()));
+            addOptions(result.buildings, listRows(em,
+                    "SELECT building_id, CONCAT(code, ' / ', name) FROM dbo.Building "
+                    + "WHERE UPPER(LTRIM(RTRIM(status))) = 'ACTIVE' ORDER BY code",
+                    new ArrayList<Object>()));
+            List<Object[]> floors = listRows(em,
+                    "SELECT floor_id, COALESCE(NULLIF(name, ''), floor_code), building_id FROM dbo.Floor "
+                    + "WHERE is_active = 1 ORDER BY floor_code", new ArrayList<Object>());
+            for (Object[] row : floors) {
+                result.floors.add(new FloorOption(
+                        intValue(row[0]), text(row[1]), nullableInt(row[2])));
+            }
             List<Object[]> areas = listRows(em,
                     "SELECT a.area_id, CONCAT(COALESCE(f.floor_code, 'Unassigned'), ' / ', a.area_code), a.floor_id "
                     + "FROM dbo.Parking_area a LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
@@ -215,7 +223,7 @@ public class AnalyticsJpaController implements Serializable {
                 + "LEFT JOIN dbo.Parking_area a ON a.area_id = mpp.area_id "
                 + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
                 + "WHERE mp.created_at >= ? AND mp.created_at < ?");
-        appendFacilityFilters(sql, params, filter, "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
         Object[] row = singleRow(em, sql.toString(), params);
         data.monthlyPasses.purchased = intValue(row[0]);
         data.monthlyPasses.active = intValue(row[1]);
@@ -365,7 +373,7 @@ public class AnalyticsJpaController implements Serializable {
 
     private String ticketFilters(AnalyticsFilter filter, List<Object> params) {
         StringBuilder sql = new StringBuilder();
-        appendFacilityFilters(sql, params, filter, "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
         if (filter.getRevenueSource() != null) {
             sql.append(" AND ").append(SOURCE_EXPRESSION).append(" = ?");
             params.add(filter.getRevenueSource());
@@ -375,12 +383,16 @@ public class AnalyticsJpaController implements Serializable {
 
     private String slotFilters(AnalyticsFilter filter, List<Object> params) {
         StringBuilder sql = new StringBuilder();
-        appendFacilityFilters(sql, params, filter, "f.floor_id", "a.area_id", "a.vehicle_type_id");
+        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "a.vehicle_type_id");
         return sql.toString();
     }
 
     private void appendFacilityFilters(StringBuilder sql, List<Object> params, AnalyticsFilter filter,
-            String floorColumn, String areaColumn, String vehicleTypeColumn) {
+            String buildingColumn, String floorColumn, String areaColumn, String vehicleTypeColumn) {
+        if (filter.getBuildingId() != null) {
+            sql.append(" AND ").append(buildingColumn).append(" = ?");
+            params.add(filter.getBuildingId());
+        }
         if (filter.getFloorId() != null) {
             sql.append(" AND ").append(floorColumn).append(" = ?");
             params.add(filter.getFloorId());
@@ -443,18 +455,27 @@ public class AnalyticsJpaController implements Serializable {
     }
 
     public static final class FilterOptions {
-        public final List<Option> floors = new ArrayList<Option>();
+        public final List<Option> buildings = new ArrayList<Option>();
+        public final List<FloorOption> floors = new ArrayList<FloorOption>();
         public final List<AreaOption> areas = new ArrayList<AreaOption>();
         public final List<Option> vehicleTypes = new ArrayList<Option>();
         public final List<String> revenueSources = new ArrayList<String>();
-        public final boolean buildingSupported = false;
-        public final String buildingNote = "Building is not present in the current shared schema.";
+        public final boolean buildingSupported = true;
+        public final String buildingNote = "";
     }
 
     public static class Option {
         public final int id;
         public final String name;
         public Option(int id, String name) { this.id = id; this.name = name; }
+    }
+
+    public static final class FloorOption extends Option {
+        public final Integer buildingId;
+        public FloorOption(int id, String name, Integer buildingId) {
+            super(id, name);
+            this.buildingId = buildingId;
+        }
     }
 
     public static final class AreaOption extends Option {

@@ -1,10 +1,12 @@
 export type AnalyticsOption = { id: number; name: string }
+export type AnalyticsFloorOption = AnalyticsOption & { buildingId: number | null }
 export type AnalyticsAreaOption = AnalyticsOption & { floorId: number | null }
 
 export type AnalyticsFilterOptions = {
   buildingSupported: boolean
   buildingNote: string
-  floors: AnalyticsOption[]
+  buildings: AnalyticsOption[]
+  floors: AnalyticsFloorOption[]
   areas: AnalyticsAreaOption[]
   vehicleTypes: AnalyticsOption[]
   revenueSources: string[]
@@ -13,6 +15,7 @@ export type AnalyticsFilterOptions = {
 export type AnalyticsFilters = {
   startDate: string
   endDate: string
+  buildingId: string
   floorId: string
   areaId: string
   vehicleTypeId: string
@@ -38,6 +41,7 @@ export function defaultAnalyticsFilters(): AnalyticsFilters {
   return {
     startDate: localDate(start),
     endDate: localDate(end),
+    buildingId: '',
     floorId: '',
     areaId: '',
     vehicleTypeId: '',

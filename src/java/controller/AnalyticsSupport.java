@@ -26,6 +26,7 @@ final class AnalyticsSupport {
         LocalDate start = parseDate(request.getParameter("startDate"), today.minusDays(29), "startDate");
         LocalDate end = parseDate(request.getParameter("endDate"), today, "endDate");
         return new AnalyticsFilter(start, end,
+                optionalInt(request.getParameter("buildingId"), "buildingId"),
                 optionalInt(request.getParameter("floorId"), "floorId"),
                 optionalInt(firstNonBlank(request.getParameter("areaId"), request.getParameter("zoneId")), "areaId"),
                 optionalInt(request.getParameter("vehicleTypeId"), "vehicleTypeId"),
@@ -58,7 +59,17 @@ final class AnalyticsSupport {
         StringBuilder json = new StringBuilder("{");
         json.append("\"buildingSupported\":").append(options.buildingSupported).append(',');
         field(json, "buildingNote", options.buildingNote).append(',');
-        json.append("\"floors\":"); appendOptions(json, options.floors); json.append(',');
+        json.append("\"buildings\":"); appendOptions(json, options.buildings); json.append(',');
+        json.append("\"floors\":[");
+        for (int i = 0; i < options.floors.size(); i++) {
+            if (i > 0) json.append(',');
+            dao.AnalyticsJpaController.FloorOption option = options.floors.get(i);
+            json.append('{').append("\"id\":").append(option.id).append(',');
+            field(json, "name", option.name).append(',');
+            json.append("\"buildingId\":")
+                    .append(option.buildingId == null ? "null" : option.buildingId).append('}');
+        }
+        json.append("],");
         json.append("\"areas\":[");
         for (int i = 0; i < options.areas.size(); i++) {
             if (i > 0) json.append(',');

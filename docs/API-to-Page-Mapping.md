@@ -200,7 +200,7 @@
 
 | Method | Endpoint | Consuming Pages |
 |--------|----------|----------------|
-| `GET` | `/api/v1/admin/reports?startDate=&endDate=&floorId=&areaId=&vehicleTypeId=&revenueSource=` | `SmartParking/src/pages/admin/ReportPage.tsx` |
+| `GET` | `/api/v1/admin/reports?startDate=&endDate=&buildingId=&floorId=&areaId=&vehicleTypeId=&revenueSource=` | `SmartParking/src/pages/admin/ReportPage.tsx` |
 | `GET` | `/api/v1/admin/analytics/filters` | `SmartParking/src/pages/admin/DashboardPage.tsx`, `SmartParking/src/pages/admin/ReportPage.tsx` |
 
 ---
@@ -252,7 +252,7 @@
 
 | Method | Endpoint | Consuming Pages |
 |--------|----------|----------------|
-| `GET` | `/api/v1/staff/dashboard?startDate=&endDate=&floorId=&areaId=&vehicleTypeId=&revenueSource=` | `SmartParking/src/pages/admin/DashboardPage.tsx`, `SmartParking/src/pages/staff/DashboardPage.tsx` |
+| `GET` | `/api/v1/staff/dashboard?startDate=&endDate=&buildingId=&floorId=&areaId=&vehicleTypeId=&revenueSource=` | `SmartParking/src/pages/admin/DashboardPage.tsx`, `SmartParking/src/pages/staff/DashboardPage.tsx` |
 
 ---
 

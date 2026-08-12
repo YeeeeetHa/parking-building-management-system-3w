@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import NavBar from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'

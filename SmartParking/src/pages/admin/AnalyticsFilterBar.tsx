@@ -13,12 +13,22 @@ type Props = {
 }
 
 export default function AnalyticsFilterBar({ filters, loading, options, onChange, onSubmit }: Props) {
+  const floors = (options?.floors || []).filter(
+    (floor) => !filters.buildingId || String(floor.buildingId ?? '') === filters.buildingId,
+  )
+  const visibleFloorIds = new Set(floors.map((floor) => String(floor.id)))
   const areas = (options?.areas || []).filter(
-    (area) => !filters.floorId || String(area.floorId ?? '') === filters.floorId,
+    (area) => filters.floorId
+      ? String(area.floorId ?? '') === filters.floorId
+      : !filters.buildingId || visibleFloorIds.has(String(area.floorId ?? '')),
   )
 
   function update(key: keyof AnalyticsFilters, value: string) {
     const next = { ...filters, [key]: value }
+    if (key === 'buildingId') {
+      next.floorId = ''
+      next.areaId = ''
+    }
     if (key === 'floorId' && next.areaId) {
       const selectedArea = options?.areas.find((area) => String(area.id) === next.areaId)
       if (selectedArea && String(selectedArea.floorId ?? '') !== value) next.areaId = ''
@@ -29,14 +39,17 @@ export default function AnalyticsFilterBar({ filters, loading, options, onChange
   return (
     <section className="sp-card sp-filter-panel">
       <div className="row align-items-end g-3 sp-filter-grid">
-        <FilterSelect label="Building" value="" disabled>
-          <option value="">Not available in current data</option>
+        <FilterSelect label="Building" value={filters.buildingId} onChange={(value) => update('buildingId', value)}>
+          <option value="">All buildings</option>
+          {(options?.buildings || []).map((option) => (
+            <option key={option.id} value={option.id}>{option.name}</option>
+          ))}
         </FilterSelect>
         <FilterInput label="Start Date" value={filters.startDate} onChange={(value) => update('startDate', value)} />
         <FilterInput label="End Date" value={filters.endDate} onChange={(value) => update('endDate', value)} />
         <FilterSelect label="Floor" value={filters.floorId} onChange={(value) => update('floorId', value)}>
           <option value="">All floors</option>
-          {(options?.floors || []).map((option) => (
+          {floors.map((option) => (
             <option key={option.id} value={option.id}>{option.name}</option>
           ))}
         </FilterSelect>

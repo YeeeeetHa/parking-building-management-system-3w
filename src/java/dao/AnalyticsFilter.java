@@ -13,8 +13,8 @@ import java.util.Set;
  * Immutable, validated filter shared by the dashboard and report read models.
  *
  * <p>This class deliberately uses only fields that already exist in the shared
- * schema. Building and fee-breakdown filters are not represented because those
- * contracts have not yet been handed off by their owning modules.</p>
+ * schema. Fee-breakdown filters are not represented because that contract has
+ * not yet been handed off by its owning module.</p>
  */
 public final class AnalyticsFilter {
 
@@ -23,6 +23,7 @@ public final class AnalyticsFilter {
 
     private final LocalDate startDate;
     private final LocalDate endDate;
+    private final Integer buildingId;
     private final Integer floorId;
     private final Integer areaId;
     private final Integer vehicleTypeId;
@@ -30,6 +31,11 @@ public final class AnalyticsFilter {
 
     public AnalyticsFilter(LocalDate startDate, LocalDate endDate, Integer floorId,
             Integer areaId, Integer vehicleTypeId, String revenueSource) {
+        this(startDate, endDate, null, floorId, areaId, vehicleTypeId, revenueSource);
+    }
+
+    public AnalyticsFilter(LocalDate startDate, LocalDate endDate, Integer buildingId,
+            Integer floorId, Integer areaId, Integer vehicleTypeId, String revenueSource) {
         if (startDate == null || endDate == null) {
             throw new IllegalArgumentException("Start date and end date are required.");
         }
@@ -41,6 +47,7 @@ public final class AnalyticsFilter {
         }
         this.startDate = startDate;
         this.endDate = endDate;
+        this.buildingId = positiveOrNull(buildingId, "buildingId");
         this.floorId = positiveOrNull(floorId, "floorId");
         this.areaId = positiveOrNull(areaId, "areaId");
         this.vehicleTypeId = positiveOrNull(vehicleTypeId, "vehicleTypeId");
@@ -67,6 +74,7 @@ public final class AnalyticsFilter {
 
     public LocalDate getStartDate() { return startDate; }
     public LocalDate getEndDate() { return endDate; }
+    public Integer getBuildingId() { return buildingId; }
     public Integer getFloorId() { return floorId; }
     public Integer getAreaId() { return areaId; }
     public Integer getVehicleTypeId() { return vehicleTypeId; }

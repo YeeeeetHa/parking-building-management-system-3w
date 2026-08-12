@@ -26,6 +26,7 @@ public class AnalyticsReadModelIntegrationTest {
             require(dashboard.revenue.settledAmount.signum() >= 0, "verified revenue");
             require(report.slotUtilizationRate.signum() >= 0, "slot utilization");
             require(options.revenueSources.size() == 4, "revenue source options");
+            require(!options.buildings.isEmpty(), "building options");
 
             for (String source : options.revenueSources) {
                 AnalyticsFilter sourceFilter = new AnalyticsFilter(
@@ -34,19 +35,29 @@ public class AnalyticsReadModelIntegrationTest {
                 analytics.getReport(sourceFilter);
             }
 
-            Integer floorId = options.floors.isEmpty() ? null
-                    : Integer.valueOf(options.floors.get(0).id);
-            Integer areaId = options.areas.isEmpty() ? null
-                    : Integer.valueOf(options.areas.get(0).id);
+            Integer buildingId = options.buildings.isEmpty() ? null
+                    : Integer.valueOf(options.buildings.get(0).id);
+            Integer floorId = options.floors.stream()
+                    .filter(floor -> buildingId == null || buildingId.equals(floor.buildingId))
+                    .findFirst()
+                    .map(floor -> Integer.valueOf(floor.id))
+                    .orElse(null);
+            Integer areaId = options.areas.stream()
+                    .filter(area -> floorId == null || floorId.equals(area.floorId))
+                    .findFirst()
+                    .map(area -> Integer.valueOf(area.id))
+                    .orElse(null);
             Integer vehicleTypeId = options.vehicleTypes.isEmpty() ? null
                     : Integer.valueOf(options.vehicleTypes.get(0).id);
             AnalyticsFilter scopedFilter = new AnalyticsFilter(
-                    filter.getStartDate(), filter.getEndDate(), floorId, areaId, vehicleTypeId, null);
+                    filter.getStartDate(), filter.getEndDate(), buildingId,
+                    floorId, areaId, vehicleTypeId, null);
             analytics.getDashboard(scopedFilter);
             analytics.getReport(scopedFilter);
 
             System.out.println("AnalyticsReadModelIntegrationTest: PASS"
-                    + " (floors=" + options.floors.size()
+                    + " (buildings=" + options.buildings.size()
+                    + ", floors=" + options.floors.size()
                     + ", zones=" + options.areas.size()
                     + ", sessions=" + report.totalSessions + ")");
         } finally {
