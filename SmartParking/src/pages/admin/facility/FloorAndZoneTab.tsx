@@ -50,6 +50,24 @@ function useFloorCrud(onRefresh: () => Promise<void>, showAlert: Props['showAler
     }
   }
 
+  async function toggleActive(f: Floor) {
+    const nextState = !(f.isActive ?? true)
+    try {
+      await requestJson(`${BASE}/floors`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          floorId: String(f.floorId),
+          isActive: String(nextState),
+        }),
+      })
+      showAlert(`Floor '${f.floorCode}' ${nextState ? 'enabled' : 'disabled'} successfully`)
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to change floor status', 'danger')
+    }
+  }
+
   async function remove(id?: number) {
     if (!id) return
     if (!confirm('Delete this floor?')) return
@@ -62,7 +80,7 @@ function useFloorCrud(onRefresh: () => Promise<void>, showAlert: Props['showAler
     }
   }
 
-  return { modalOpen, editing, openCreate: () => { setEditing(null); setModalOpen(true) }, openEdit: (f: Floor) => { setEditing(f); setModalOpen(true) }, close: () => setModalOpen(false), submit, remove }
+  return { modalOpen, editing, openCreate: () => { setEditing(null); setModalOpen(true) }, openEdit: (f: Floor) => { setEditing(f); setModalOpen(true) }, close: () => setModalOpen(false), submit, toggleActive, remove }
 }
 
 /* ── Area (Zone) CRUD ────────────────────────────────────────────── */
@@ -99,6 +117,24 @@ function useAreaCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert
     }
   }
 
+  async function toggleActive(a: Area) {
+    const nextState = !(a.isActive ?? true)
+    try {
+      await requestJson(`${BASE}/areas`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          areaId: String(a.areaId),
+          isActive: String(nextState),
+        }),
+      })
+      showAlert(`Zone '${a.areaCode}' ${nextState ? 'enabled' : 'disabled'} successfully`)
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to change zone status', 'danger')
+    }
+  }
+
   async function remove(id?: number) {
     if (!id) return
     if (!confirm('Delete this area?')) return
@@ -111,12 +147,17 @@ function useAreaCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert
     }
   }
 
-  return { modalOpen, editing, openCreate: () => { setEditing(null); setModalOpen(true) }, openEdit: (a: Area) => { setEditing(a); setModalOpen(true) }, close: () => setModalOpen(false), submit, remove }
+  return { modalOpen, editing, openCreate: () => { setEditing(null); setModalOpen(true) }, openEdit: (a: Area) => { setEditing(a); setModalOpen(true) }, close: () => setModalOpen(false), submit, toggleActive, remove }
 }
 
 /* ── Column Definitions ──────────────────────────────────────────── */
 
-function floorColumns(openEdit: (f: Floor) => void, remove: (id?: number) => void, buildings?: Building[]) {
+function floorColumns(
+  openEdit: (f: Floor) => void,
+  toggleActive: (f: Floor) => void,
+  remove: (id?: number) => void,
+  buildings?: Building[],
+) {
   return [
     { header: 'ID', render: (r: Floor) => r.floorId },
     { header: 'Code', render: (r: Floor) => <span className="badge bg-secondary">{r.floorCode}</span> },
@@ -135,6 +176,14 @@ function floorColumns(openEdit: (f: Floor) => void, remove: (id?: number) => voi
       header: 'Actions',
       render: (r: Floor) => (
         <div>
+          <button
+            className={`btn btn-sm ${r.isActive ?? true ? 'btn-outline-warning' : 'btn-outline-success'} me-2`}
+            onClick={() => void toggleActive(r)}
+            title={r.isActive ?? true ? 'Inactivate floor' : 'Activate floor'}
+          >
+            <i className={`bi ${r.isActive ?? true ? 'bi-pause-circle' : 'bi-play-circle'} me-1`}></i>
+            {r.isActive ?? true ? 'Disable' : 'Enable'}
+          </button>
           <button className="btn btn-sm btn-outline-secondary me-2" onClick={() => openEdit(r)}>
             <i className="bi bi-pencil me-1"></i>Edit
           </button>
@@ -151,6 +200,7 @@ function areaColumns(
   floors: Floor[],
   vehicleTypes: VehicleType[],
   openEdit: (a: Area) => void,
+  toggleActive: (a: Area) => void,
   remove: (id?: number) => void,
 ) {
   return [
@@ -185,6 +235,14 @@ function areaColumns(
       header: 'Actions',
       render: (r: Area) => (
         <div>
+          <button
+            className={`btn btn-sm ${r.isActive ?? true ? 'btn-outline-warning' : 'btn-outline-success'} me-2`}
+            onClick={() => void toggleActive(r)}
+            title={r.isActive ?? true ? 'Inactivate zone' : 'Activate zone'}
+          >
+            <i className={`bi ${r.isActive ?? true ? 'bi-pause-circle' : 'bi-play-circle'} me-1`}></i>
+            {r.isActive ?? true ? 'Disable' : 'Enable'}
+          </button>
           <button className="btn btn-sm btn-outline-secondary me-2" onClick={() => openEdit(r)}>
             <i className="bi bi-pencil me-1"></i>Edit
           </button>
@@ -216,7 +274,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
           </div>
           <div className="card-body p-0" style={{ maxHeight: '450px', overflowY: 'auto' }}>
             <DataTable
-              columns={floorColumns(floorCrud.openEdit, floorCrud.remove, buildings)}
+              columns={floorColumns(floorCrud.openEdit, floorCrud.toggleActive, floorCrud.remove, buildings)}
               data={floors}
               loading={loading}
               keyExtractor={r => r.floorId ?? Math.random()}
@@ -237,7 +295,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
           </div>
           <div className="card-body p-0" style={{ maxHeight: '450px', overflowY: 'auto' }}>
             <DataTable
-              columns={areaColumns(floors, vehicleTypes, areaCrud.openEdit, areaCrud.remove)}
+              columns={areaColumns(floors, vehicleTypes, areaCrud.openEdit, areaCrud.toggleActive, areaCrud.remove)}
               data={areas}
               loading={loading}
               keyExtractor={r => r.areaId ?? Math.random()}
@@ -270,6 +328,15 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                 <label className="form-label">Floor Name</label>
                 <input name="name" defaultValue={floorCrud.editing?.name ?? ''} className="form-control" />
               </div>
+              {floorCrud.editing && (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Status</label>
+                  <select name="isActive" defaultValue={String(floorCrud.editing.isActive ?? true)} className="form-select">
+                    <option value="true">Active</option>
+                    <option value="false">Disabled / Inactive</option>
+                  </select>
+                </div>
+              )}
               <div className="mb-3">
                 <label className="form-label">Description</label>
                 <textarea name="description" defaultValue={floorCrud.editing?.description ?? ''} className="form-control" />
@@ -319,6 +386,16 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                 </select>
                 <div className="form-text">Controls the visual spacing and grid dimensions when rendering this zone map.</div>
               </div>
+
+              {areaCrud.editing && (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Status</label>
+                  <select name="isActive" defaultValue={String(areaCrud.editing.isActive ?? true)} className="form-select">
+                    <option value="true">Active</option>
+                    <option value="false">Disabled / Inactive</option>
+                  </select>
+                </div>
+              )}
 
               <div className="mb-3">
                 <label className="form-label">Description</label>

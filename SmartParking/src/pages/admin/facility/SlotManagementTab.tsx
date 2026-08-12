@@ -466,15 +466,46 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
               </p>
 
               {sel.bulkActionType === 'reassign-area' ? (
-                <div className="mb-3">
-                  <label className="form-label">Select Target Zone</label>
-                  <select className="form-select" value={sel.bulkTargetValue} onChange={e => sel.setBulkTargetValue(e.target.value)}>
-                    <option value="">-- select target area --</option>
-                    {areas.map(a => (
-                      <option key={a.areaId} value={a.areaId}>{a.areaCode}</option>
-                    ))}
-                  </select>
-                </div>
+                <>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Select Target Zone</label>
+                    <select className="form-select" value={sel.bulkTargetValue} onChange={e => sel.setBulkTargetValue(e.target.value)}>
+                      <option value="">-- select target area --</option>
+                      {areas.map(a => (
+                        <option key={a.areaId} value={a.areaId}>{a.areaCode}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Slot Code Prefix Option</label>
+                    <select
+                      className="form-select"
+                      value={sel.codeRenumberMode}
+                      onChange={e => sel.setCodeRenumberMode(e.target.value as 'target' | 'keep' | 'custom')}
+                    >
+                      <option value="target">Use Target Zone Code Prefix (Default)</option>
+                      <option value="keep">Keep Original Slot Codes Unchanged</option>
+                      <option value="custom">Create Brand New Custom Prefix</option>
+                    </select>
+                    <div className="form-text text-muted small mt-1">
+                      {sel.codeRenumberMode === 'target' && 'Moved slots will be re-numbered sequentially using the target zone prefix (e.g. B-001, B-002).'}
+                      {sel.codeRenumberMode === 'keep' && 'Moved slots will retain their exact existing slot codes.'}
+                      {sel.codeRenumberMode === 'custom' && 'Moved slots will be re-numbered sequentially using your custom prefix.'}
+                    </div>
+                  </div>
+                  {sel.codeRenumberMode === 'custom' && (
+                    <div className="mb-3">
+                      <label className="form-label fw-bold">Custom Code Prefix</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. VIP- or RES-"
+                        value={sel.customRenumberPrefix}
+                        onChange={e => sel.setCustomRenumberPrefix(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="mb-3">
                   <label className="form-label">Select Target Slot Type</label>
