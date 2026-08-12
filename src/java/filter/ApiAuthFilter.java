@@ -78,7 +78,6 @@ public class ApiAuthFilter implements Filter {
                 || path.endsWith("/api/v1/bookings/track/verify")
                 || path.endsWith("/api/v1/bookings/customer-cancel")
                 || path.endsWith("/api/v1/slots/summary")
-                || path.endsWith("/api/v1/slots/ai-pick")
                 || path.endsWith("/api/v1/vehicle-types")
                 || path.endsWith("/api/v1/pricing-rules/public")
                 || path.contains("/api/v1/auth/")

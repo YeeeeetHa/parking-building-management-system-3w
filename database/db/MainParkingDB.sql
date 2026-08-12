@@ -401,10 +401,10 @@ GO
 -- =====================================================================
 CREATE TABLE [dbo].[Feedback](
 	[feedback_id] [int] IDENTITY(1,1) NOT NULL,
-	[customer_name] [nvarchar](100) NOT NULL,
-	[phone] [varchar](15) NOT NULL,
+	[customer_name] [nvarchar](100) NULL,
+	[phone] [varchar](15) NULL,
 	[email] [varchar](100) NULL,
-	[license_plate] [varchar](20) NOT NULL,
+	[license_plate] [varchar](20) NULL,
 	[feedback_type] [varchar](50) NOT NULL,
 	[content] [nvarchar](max) NOT NULL,
 	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Feedback_created_at] DEFAULT (getdate()),
@@ -417,6 +417,25 @@ CREATE TABLE [dbo].[Feedback](
 	[updated_at] [datetime2] NULL,
  CONSTRAINT [PK_Feedback] PRIMARY KEY CLUSTERED ([feedback_id] ASC)
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
+GO
+
+-- =====================================================================
+-- 13b. FeedbackAttachment Table
+-- =====================================================================
+CREATE TABLE [dbo].[FeedbackAttachment](
+	[attachment_id] [int] IDENTITY(1,1) NOT NULL,
+	[feedback_id] [int] NOT NULL,
+	[file_name] [nvarchar](255) NOT NULL,
+	[file_path] [nvarchar](500) NOT NULL,
+	[file_type] [varchar](50) NOT NULL,
+	[file_size] [bigint] NOT NULL,
+	[uploaded_at] [datetime] NOT NULL CONSTRAINT [DF_FeedbackAttachment_uploaded_at] DEFAULT (GETDATE()),
+ CONSTRAINT [PK_FeedbackAttachment] PRIMARY KEY CLUSTERED ([attachment_id] ASC)
+) ON [PRIMARY]
+GO
+
+ALTER TABLE [dbo].[FeedbackAttachment] WITH CHECK ADD CONSTRAINT [FK_FeedbackAttachment_Feedback]
+    FOREIGN KEY ([feedback_id]) REFERENCES [dbo].[Feedback] ([feedback_id]) ON DELETE CASCADE
 GO
 
 -- =====================================================================
