@@ -71,6 +71,9 @@ public class Ticket implements Serializable {
     private Date checkOutTime;
     @Column(name = "note")
     private String note;
+    @Column(name = "expected_check_out_at")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date expectedCheckOutAt;
     @JoinColumn(name = "check_in_by", referencedColumnName = "staff_id")
     @ManyToOne
     private Staff checkInBy;
@@ -180,6 +183,14 @@ public class Ticket implements Serializable {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public Date getExpectedCheckOutAt() {
+        return expectedCheckOutAt;
+    }
+
+    public void setExpectedCheckOutAt(Date expectedCheckOutAt) {
+        this.expectedCheckOutAt = expectedCheckOutAt;
     }
 
     public Staff getCheckInBy() {

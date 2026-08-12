@@ -14,9 +14,9 @@
     <property name="platforms.default_platform.home" location="${java.home}"/>
     <property name="platforms.default_platform.javac" value="javac"/>
     <property name="platforms.default_platform.java" value="java"/>
-    <property name="platform.home" location="${java.home}"/>
-    <property name="platform.javac" value="javac"/>
-    <property name="platform.java" value="java"/>
+    <property name="platform.home" location="C:/Program Files/Java/jdk1.8.0_202"/>
+    <property name="platform.javac" value="C:/Program Files/Java/jdk1.8.0_202/bin/javac"/>
+    <property name="platform.java" value="C:/Program Files/Java/jdk1.8.0_202/bin/java"/>
     <property name="platform.bootcp" value=""/>
     <property name="libs.eclipselink.classpath" value="lib/javax.persistence-api-2.2.jar${path.separator}lib/eclipselink-2.7.7.jar"/>
 
