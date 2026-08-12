@@ -489,7 +489,7 @@ GO
 -- =====================================================================
 CREATE TABLE [dbo].[Refund_exception](
 	[refund_exception_id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
-	[booking_id] [int] NOT NULL,
+	[booking_id] [int] NULL,
 	[ticket_id] [int] NULL,
 	[payment_id] [int] NULL,
 	[customer_name] [nvarchar](100) NULL,

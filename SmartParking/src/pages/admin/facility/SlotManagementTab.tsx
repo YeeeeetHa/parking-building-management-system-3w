@@ -320,20 +320,35 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
               </div>
 
               <div className="mb-3">
+                <label className="form-label">Slot Type (Vehicle Classification)</label>
+                <select name="slotType" defaultValue={defaultSlotType(vehicleTypes)} className="form-select" required>
+                  {slotTypeOptions(vehicleTypes)}
+                </select>
+              </div>
+
+              <div className="mb-3">
                 <label className="form-label fw-bold">Vehicle Type Assignment</label>
                 <select
                   name="vehicleTypeId"
                   defaultValue=""
                   className="form-select"
+                  onChange={e => {
+                    const selId = e.target.value
+                    const vt = vehicleTypes.find(v => String(v.vehicleTypeId) === selId)
+                    if (vt) {
+                      const selectEl = e.currentTarget.form?.elements.namedItem('slotType') as HTMLSelectElement | null
+                      if (selectEl) selectEl.value = vt.typeName
+                    }
+                  }}
                 >
-                  <option value="">-- Use zone default --</option>
+                  <option value="">-- use zone default vehicle type --</option>
                   {concreteVehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
                 </select>
                 <div className="form-text text-muted small mt-1">
                   <i className="bi bi-info-circle me-1"></i>
-                  Dedicated zones accept only their designated vehicle type. Hybrid zones accept any vehicle type.
+                  Dedicated zones accept only their designated vehicle type. Update zone type to 'Hybrid / Multi-Vehicle' to host mixed vehicle types.
                 </div>
               </div>
 
@@ -370,20 +385,35 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
               </div>
 
               <div className="mb-3">
+                <label className="form-label">Slot Type (Vehicle Classification)</label>
+                <select name="slotType" defaultValue={slotCrud.editing?.slotType ?? defaultSlotType(vehicleTypes)} className="form-select" required>
+                  {slotTypeOptions(vehicleTypes)}
+                </select>
+              </div>
+
+              <div className="mb-3">
                 <label className="form-label fw-bold">Vehicle Type Assignment</label>
                 <select
                   name="vehicleTypeId"
                   defaultValue={slotCrud.editing?.vehicleTypeId ?? ''}
                   className="form-select"
+                  onChange={e => {
+                    const selId = e.target.value
+                    const vt = vehicleTypes.find(v => String(v.vehicleTypeId) === selId)
+                    if (vt) {
+                      const selectEl = e.currentTarget.form?.elements.namedItem('slotType') as HTMLSelectElement | null
+                      if (selectEl) selectEl.value = vt.typeName
+                    }
+                  }}
                 >
-                  <option value="">-- Use zone default --</option>
+                  <option value="">-- use zone default vehicle type --</option>
                   {concreteVehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
                 </select>
                 <div className="form-text text-muted small mt-1">
                   <i className="bi bi-info-circle me-1"></i>
-                  Dedicated zones accept only their designated vehicle type. Hybrid zones accept any vehicle type.
+                  Dedicated zones accept only their designated vehicle type. Update zone type to 'Hybrid / Multi-Vehicle' to host mixed vehicle types.
                 </div>
               </div>
 
