@@ -28,7 +28,7 @@ Added three new columns/configs and one performance index:
 
 | Method | What Changed |
 |---|---|
-| `createAdvanceBooking()` | Slot overlap query now applies `BOOKING_UI_BUFFER_MINUTES` buffer to the requested window (was: no buffer; now: `target_time < DATEADD(minute, buffer, departureTime)`) |
+| `createAdvanceBooking()` | Slot overlap query now applies `BOOKING_TURNAROUND_BUFFER_MINUTES` buffer to the requested window (was: no buffer; now: `target_time < DATEADD(minute, buffer, departureTime)`) |
 | `checkIn()` | Added **early-arrival policy gate** — rejects check-in if `now` is more than `BOOKING_EARLY_ARRIVAL_MINUTES` before `target_time`. Added **`expected_check_out_at` population** — copies `Booking.departure_time` into `Ticket.expected_check_out_at`. |
 | `checkOut()` | Added **overstay flagging** — after completing the booking, runs a native UPDATE that populates `overstay_minutes` using `COALESCE(Ticket.expected_check_out_at, Booking.departure_time)`. |
 | `markOverstayBookings()` | **Rewritten** from JPQL loop to a single native SQL UPDATE that joins `Ticket` and uses `COALESCE(t.expected_check_out_at, b.departure_time)` for accurate overstay calculation. Runs every 60s via the existing scheduler. |
@@ -56,7 +56,9 @@ For the requested slot, is there any existing booking where:
   - AND (requested.target_time - BUFFER) < existing.departure_time
 ```
 
-The buffer (`BOOKING_UI_BUFFER_MINUTES`, default 5 min) prevents back-to-back bookings with zero gap. Two bookings at 10:00–11:00 and 11:00–12:00 on the same slot would be **rejected** if buffer > 0.
+The buffer (`BOOKING_TURNAROUND_BUFFER_MINUTES`, default 5 min) prevents back-to-back bookings with zero gap. Two bookings at 10:00–11:00 and 11:00–12:00 on the same slot would be **rejected** if buffer > 0.
+
+> **Naming note:** This overlap buffer was previously read from `BOOKING_UI_BUFFER_MINUTES`, which was confusing because that key also drives the customer-facing lead-time message. It has now been split — `BOOKING_UI_BUFFER_MINUTES` controls only the UI completion buffer, while the dedicated `BOOKING_TURNAROUND_BUFFER_MINUTES` controls the backend overlap check.
 
 **User-facing behavior:** The slot map now reflects buffer-aware availability — slots that would be blocked by the buffer appear as "Reserved" (yellow) on the map. Additionally, when you click **Continue** after selecting a slot, the system re-validates availability before letting you proceed to the details page. If the slot was taken in the meantime (or would be blocked by the buffer), you'll see a clear, user-friendly message explaining why and what to do next.
 
@@ -182,6 +184,9 @@ When a manager reschedules a booking (`PUT /api/v1/bookings/reschedule`):
 | `src/java/dto/Ticket.java` | Added `expectedCheckOutAt` field |
 | `src/java/dao/BookingJpaController.java` | Buffer in overlap query, early-arrival check, expected_check_out_at population, overstay at checkout, rewritten `markOverstayBookings()`, new `rescheduleBooking()` + `isReschedulable()` |
 | `src/java/controller/PaymentController.java` | Added `GET /validate-slot` endpoint + `handleValidateSlot()` method, added `EntityManager` import |
-| `src/java/dao/ParkingslotJpaController.java` | Updated `getAllSlotsForMap()` to apply `BOOKING_UI_BUFFER_MINUTES` to the overlap query; added `JpaFactory` import |
+| `src/java/dao/ParkingslotJpaController.java` | Updated `getAllSlotsForMap()` to apply `BOOKING_TURNAROUND_BUFFER_MINUTES` to the overlap query; added `JpaFactory` import |
+| `database/db/MainParkingDB_SeedData.sql` | Seeded new `BOOKING_TURNAROUND_BUFFER_MINUTES` config (default `5`) for the backend overlap buffer |
+| `src/java/controller/SystemConfigController.java` | Added `BOOKING_TURNAROUND_BUFFER_MINUTES` to the numeric config validation |
+| `SmartParking/src/pages/admin/SystemConfigPage.tsx` | Added admin parameter for `BOOKING_TURNAROUND_BUFFER_MINUTES` |
 | `SmartParking/src/hooks/useBookingFlow.ts` | Added `validateSlotForContinue()` method; wired into `goToStep(2)` to check slot availability before proceeding to details page |
 | `docs/Dui/Booking, Availability and Parking Sessions.md` | Updated test case 3.1 to reflect the improved UX flow |

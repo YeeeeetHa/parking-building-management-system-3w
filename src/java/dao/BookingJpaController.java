@@ -488,10 +488,10 @@ public class BookingJpaController implements Serializable {
             }
 
             // 5. Double check slot utilization blocking double bookings definitively
-            //    Apply BOOKING_UI_BUFFER_MINUTES to the requested window.
+            //    Apply BOOKING_TURNAROUND_BUFFER_MINUTES to the requested window.
             int bufferMinutes = 5; // default
             try {
-                String bufStr = JpaFactory.getSystemConfigController().getValue("BOOKING_UI_BUFFER_MINUTES");
+                String bufStr = JpaFactory.getSystemConfigController().getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
                 if (bufStr != null && !bufStr.trim().isEmpty()) {
                     bufferMinutes = Math.max(0, Integer.parseInt(bufStr.trim()));
                 }
@@ -1458,7 +1458,7 @@ public class BookingJpaController implements Serializable {
             int bufferMinutes = 5;
             try {
                 String bufStr = JpaFactory.getSystemConfigController()
-                        .getValue("BOOKING_UI_BUFFER_MINUTES");
+                        .getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
                 if (bufStr != null && !bufStr.trim().isEmpty()) {
                     bufferMinutes = Math.max(0, Integer.parseInt(bufStr.trim()));
                 }
