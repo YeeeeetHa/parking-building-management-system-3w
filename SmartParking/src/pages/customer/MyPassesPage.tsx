@@ -633,7 +633,17 @@ export default function MyPassesPage() {
                     <li><i aria-hidden="true" className="bi bi-check2-circle"></i> Unlimited daily entry & exit events</li>
                   </ul>
                   <button
-                    onClick={() => { setSelectedPlan(p); setErrorMsg(''); }}
+                    onClick={() => {
+                      const hasMatchingVehicle = vehicles.some(v => v.vehicleTypeId === p.vehicleTypeId)
+                      if (!hasMatchingVehicle) {
+                        navigate('/customer/dashboard?tab=vehicles', {
+                          state: { message: `Please register a ${p.vehicleType || 'vehicle'} before subscribing to the ${formatPlanName(p.planName, p.vehicleType)}.` }
+                        })
+                        return
+                      }
+                      setSelectedPlan(p)
+                      setErrorMsg('')
+                    }}
                     className={styles.purchaseBtn}
                   >
                     Subscribe Now
