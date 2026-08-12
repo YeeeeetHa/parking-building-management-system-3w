@@ -40,6 +40,7 @@ public class Vehicle implements Serializable {
 
     private static final long serialVersionUID = 1L;
     @Id
+    @javax.persistence.GeneratedValue(strategy = javax.persistence.GenerationType.IDENTITY)
     @Basic(optional = false)
     @Column(name = "vehicle_id")
     private Integer vehicleId;

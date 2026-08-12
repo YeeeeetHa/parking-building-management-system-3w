@@ -24,6 +24,7 @@ import dao.StaffJpaController;
 import dao.SystemConfigJpaController;
 import dao.TicketJpaController;
 import dao.VehicleJpaController;
+import dao.VehicleOwnershipHistoryJpaController;
 import dao.VehicletypeJpaController;
 import dao.WalkInJpaController;
 import javax.persistence.EntityManagerFactory;
@@ -77,6 +78,7 @@ public class JpaFactory {
     private static volatile SystemConfigJpaController systemConfigController;
     private static volatile TicketJpaController ticketController;
     private static volatile VehicleJpaController vehicleController;
+    private static volatile VehicleOwnershipHistoryJpaController vehicleOwnershipHistoryController;
     private static volatile VehicletypeJpaController vehicletypeController;
     private static volatile WalkInJpaController walkInController;
     private static volatile QrcardJpaController qrcardController;
@@ -140,6 +142,7 @@ public class JpaFactory {
             systemConfigController = null;
             ticketController = null;
             vehicleController = null;
+            vehicleOwnershipHistoryController = null;
             vehicletypeController = null;
             walkInController = null;
         }
@@ -361,6 +364,17 @@ public class JpaFactory {
             }
         }
         return vehicleController;
+    }
+
+    public static VehicleOwnershipHistoryJpaController getVehicleOwnershipHistoryController() {
+        if (vehicleOwnershipHistoryController == null) {
+            synchronized (JpaFactory.class) {
+                if (vehicleOwnershipHistoryController == null) {
+                    vehicleOwnershipHistoryController = new VehicleOwnershipHistoryJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return vehicleOwnershipHistoryController;
     }
 
     public static FloorJpaController getFloorController() {

@@ -197,6 +197,23 @@ CREATE TABLE [dbo].[Vehicle](
 GO
 
 -- =====================================================================
+-- 6b. Vehicle Ownership History Table
+-- =====================================================================
+CREATE TABLE [dbo].[Vehicle_ownership_history](
+	[history_id] [int] IDENTITY(1,1) NOT NULL,
+	[vehicle_id] [int] NOT NULL,
+	[old_customer_id] [int] NULL,
+	[new_customer_id] [int] NULL,
+	[changed_at] [datetime] NOT NULL CONSTRAINT [DF_Vehicle_ownership_history_changed_at] DEFAULT (getdate()),
+	[notes] [nvarchar](500) NULL,
+ CONSTRAINT [PK_Vehicle_ownership_history] PRIMARY KEY CLUSTERED ([history_id] ASC),
+ CONSTRAINT [FK_Vehicle_ownership_history_Vehicle] FOREIGN KEY([vehicle_id]) REFERENCES [dbo].[Vehicle] ([vehicle_id]),
+ CONSTRAINT [FK_Vehicle_ownership_history_OldCustomer] FOREIGN KEY([old_customer_id]) REFERENCES [dbo].[Customer] ([customer_id]),
+ CONSTRAINT [FK_Vehicle_ownership_history_NewCustomer] FOREIGN KEY([new_customer_id]) REFERENCES [dbo].[Customer] ([customer_id])
+) ON [PRIMARY]
+GO
+
+-- =====================================================================
 -- 7. Staff Table
 -- =====================================================================
 CREATE TABLE [dbo].[Staff](

@@ -144,6 +144,7 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
             vehicleTypeLocked={flow.vehicleTypeLocked}
             onBack={flow.goBackOneStep}
             onContinue={() => flow.goToStep(3)}
+            customerVehicles={flow.customerVehicles}
           />
         )}
 

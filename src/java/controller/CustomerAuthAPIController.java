@@ -92,6 +92,11 @@ public class CustomerAuthAPIController extends HttpServlet {
             return;
         }
 
+        if (pathInfo.equals("/vehicles")) {
+            handleCustomerVehicles(request, response);
+            return;
+        }
+
         if (pathInfo.equals("/me") || pathInfo.isEmpty()) {
             String token = extractToken(request);
             Integer customerId = sessionStore.getCustomerIdByToken(token);
@@ -717,5 +722,40 @@ public class CustomerAuthAPIController extends HttpServlet {
     private String escape(String value) {
         return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
                 .replace("\n", "\\n").replace("\r", "\\r");
+    }
+    private void handleCustomerVehicles(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = sessionStore.getCustomerIdByToken(token);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        sessionStore.touchToken(token);
+        Customer customer = customerDao.findCustomer(customerId);
+        if (customer == null || !"ACTIVE".equalsIgnoreCase(customer.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        try {
+            List<dto.Vehicle> vehicles = JpaFactory.getVehicleController().findByCustomerId(customerId);
+            StringBuilder json = new StringBuilder("{\"success\":true,\"vehicles\":[");
+            for (int index = 0; index < vehicles.size(); index++) {
+                if (index > 0) json.append(',');
+                dto.Vehicle v = vehicles.get(index);
+                json.append("{\"vehicleId\":").append(v.getVehicleId())
+                    .append(",\"licensePlate\":\"").append(escape(v.getLicensePlate()))
+                    .append("\",\"vehicleTypeId\":").append(v.getVehicleTypeId().getVehicleTypeId())
+                    .append(",\"vehicleTypeName\":\"").append(escape(v.getVehicleTypeId().getTypeName()))
+                    .append("\",\"model\":\"").append(escape(v.getModel()))
+                    .append("\",\"color\":\"").append(escape(v.getColor()))
+                    .append("\"}");
+            }
+            json.append("]}");
+            response.getWriter().write(json.toString());
+        } catch (Exception exception) {
+            log("Unable to load customer vehicles", exception);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to load registered vehicles.");
+        }
     }
 }

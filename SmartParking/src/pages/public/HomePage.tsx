@@ -2,7 +2,6 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, type MouseEv
 import { Link } from 'react-router-dom'
 import { useSlotSummary } from '../../hooks/useSlotSummary'
 import { usePricingRules } from '../../hooks/usePricingRules'
-import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import { useCustomerAuth, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth, clearAuth } from '../../hooks/useAuth'
 import type { SlotSummary } from '../../types/slot'
@@ -106,7 +105,6 @@ export default function HomePage() {
       : '/admin/dashboard'
   const { data: slotData, error: slotError, loading: slotLoading, lastUpdated } = useSlotSummary()
   const { data: pricingData, error: pricingError, loading: pricingLoading } = usePricingRules()
-  const { data: vehicleTypes } = useVehicleTypes()
 
   /* ── Scroll spy ─────────────────────────────────────────────── */
   // Tracks the current scroll position to highlight the active navigation section.

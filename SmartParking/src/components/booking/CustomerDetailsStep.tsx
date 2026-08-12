@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import type { FieldErrorKey } from "../../types/booking";
 import { getPlateRule, formatLicensePlateInput } from "../../utils/bookingUtils";
 import styles from "./bookingComponents.module.css";
@@ -21,6 +22,7 @@ interface CustomerDetailsStepProps {
   vehicleTypeLocked: boolean;
   onBack: () => void;
   onContinue: () => void;
+  customerVehicles?: any[];
 }
 
 export default function CustomerDetailsStep({
@@ -42,7 +44,45 @@ export default function CustomerDetailsStep({
   vehicleTypeLocked,
   onBack,
   onContinue,
+  customerVehicles = [],
 }: CustomerDetailsStepProps) {
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string>(() => {
+    if (customerVehicles && customerVehicles.length > 0 && licensePlate) {
+      const found = customerVehicles.find(v => v.licensePlate === licensePlate);
+      return found ? String(found.vehicleId) : "new";
+    }
+    return customerVehicles && customerVehicles.length > 0 ? String(customerVehicles[0].vehicleId) : "new";
+  });
+
+  useEffect(() => {
+    if (customerVehicles && customerVehicles.length > 0) {
+      const found = customerVehicles.find(v => v.licensePlate === licensePlate);
+      if (found) {
+        setSelectedVehicleId(String(found.vehicleId));
+      } else if (!licensePlate) {
+        setSelectedVehicleId(String(customerVehicles[0].vehicleId));
+        setLicensePlate(customerVehicles[0].licensePlate);
+        setVehicleType(String(customerVehicles[0].vehicleTypeId));
+      } else {
+        setSelectedVehicleId("new");
+      }
+    }
+  }, [customerVehicles]);
+
+  const handleVehicleSelect = (vehicleIdStr: string) => {
+    setSelectedVehicleId(vehicleIdStr);
+    setFieldError("licensePlate", "");
+    if (vehicleIdStr === "new") {
+      setLicensePlate("");
+      setVehicleType("1");
+    } else {
+      const found = customerVehicles.find(v => String(v.vehicleId) === vehicleIdStr);
+      if (found) {
+        setLicensePlate(found.licensePlate);
+        setVehicleType(String(found.vehicleTypeId));
+      }
+    }
+  };
   return (
     <div>
       <div className={styles.formCard}>
@@ -124,6 +164,26 @@ export default function CustomerDetailsStep({
 
         <div className={`${styles.sectionLabel} mt-3`}>Vehicle Info</div>
 
+        {customerVehicles.length > 0 && (
+          <div className="mb-3">
+            <label className="form-label fw-semibold" style={{ fontSize: "0.78rem" }}>
+              Select Vehicle <span className="text-danger">*</span>
+            </label>
+            <select
+              className="form-select"
+              value={selectedVehicleId}
+              onChange={(e) => handleVehicleSelect(e.target.value)}
+            >
+              {customerVehicles.map((v: any) => (
+                <option key={v.vehicleId} value={v.vehicleId}>
+                  {v.licensePlate} ({v.vehicleTypeName})
+                </option>
+              ))}
+              <option value="new">+ Register new vehicle</option>
+            </select>
+          </div>
+        )}
+
         <div className="mb-3">
           <label className="form-label fw-semibold" style={{ fontSize: "0.78rem" }}>
             License Plate <span className="text-danger">*</span>
@@ -134,15 +194,18 @@ export default function CustomerDetailsStep({
             placeholder={`e.g. ${getPlateRule(vehicleType).example}`}
             maxLength={12}
             value={licensePlate}
+            disabled={selectedVehicleId !== "new"}
             onChange={(e) => {
               const formatted = formatLicensePlateInput(e.target.value, vehicleType);
               setLicensePlate(formatted);
               if (fieldErrors.licensePlate) setFieldError("licensePlate", "");
             }}
             onBlur={async () => {
-              if (validateDetailField("licensePlate")) {
-                const blacklisted = await checkCustomerBlacklist(false, true);
-                if (!blacklisted) void checkVehicleScheduleConflict();
+              if (selectedVehicleId === "new") {
+                if (validateDetailField("licensePlate")) {
+                  const blacklisted = await checkCustomerBlacklist(false, true);
+                  if (!blacklisted) void checkVehicleScheduleConflict();
+                }
               }
             }}
           />
@@ -158,7 +221,7 @@ export default function CustomerDetailsStep({
           <select
             className="form-select"
             value={vehicleType}
-            disabled={vehicleTypeLocked}
+            disabled={vehicleTypeLocked || selectedVehicleId !== "new"}
             onChange={(e) => {
               setVehicleType(e.target.value);
               setLicensePlate("");
