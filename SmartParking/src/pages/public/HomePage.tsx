@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, type MouseEv
 import { Link } from 'react-router-dom'
 import { useSlotSummary } from '../../hooks/useSlotSummary'
 import { usePricingRules } from '../../hooks/usePricingRules'
+import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import { useCustomerAuth, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth, clearAuth } from '../../hooks/useAuth'
 import type { AiSlotResponse, SlotSummary } from '../../types/slot'
@@ -105,6 +106,7 @@ export default function HomePage() {
       : '/admin/dashboard'
   const { data: slotData, error: slotError, loading: slotLoading, lastUpdated } = useSlotSummary()
   const { data: pricingData, error: pricingError, loading: pricingLoading } = usePricingRules()
+  const { data: vehicleTypes } = useVehicleTypes()
 
   /* ── AI slot modal state ────────────────────────────────────── */
   // Manages the visibility and loading states for the AI slot recommendation modal interface.
