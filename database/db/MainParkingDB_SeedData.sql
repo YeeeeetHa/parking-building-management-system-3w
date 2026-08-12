@@ -153,7 +153,6 @@ SET IDENTITY_INSERT [dbo].[Vehicle_type] ON
 INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (1, N'Motorbike', 4000.0, 20000.0, N'Standard two-wheel motorbike/scooter')
 INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (2, N'Sedan', 6000.0, 40000.0, N'Standard 4-seat or 5-seat sedan car')
 INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (3, N'SUV', 7000.0, 50000.0, N'SUV or large vehicle')
-INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (4, N'Hybrid / Multi-Vehicle', 0.0, 0.0, N'Mixed vehicle zone supporting multiple vehicle classifications')
 SET IDENTITY_INSERT [dbo].[Vehicle_type] OFF
 GO
 

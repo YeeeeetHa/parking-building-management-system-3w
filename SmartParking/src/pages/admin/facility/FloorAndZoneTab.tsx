@@ -210,8 +210,11 @@ function areaColumns(
     {
       header: 'Vehicle Type',
       render: (r: Area) => {
+        if (r.vehicleTypeId == null) {
+          return <span className="badge bg-secondary"><i className="bi bi-shuffle me-1"></i>Hybrid / Multi-Vehicle</span>
+        }
         const vt = vehicleTypes.find(v => v.vehicleTypeId === r.vehicleTypeId)
-        return vt ? <span className="fw-semibold text-primary">{vt.typeName}</span> : <span className="text-muted">None</span>
+        return vt ? <span className="fw-semibold text-primary">{vt.typeName}</span> : <span className="badge bg-secondary">Hybrid / Multi-Vehicle</span>
       },
     },
     {
@@ -369,12 +372,15 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
 
               <div className="mb-3">
                 <label className="form-label fw-bold">Designated Vehicle Type</label>
-                <select name="vehicleTypeId" defaultValue={areaCrud.editing?.vehicleTypeId ?? ''} className="form-select" required>
-                  <option value="">-- select vehicle type --</option>
+                <select name="vehicleTypeId" defaultValue={areaCrud.editing?.vehicleTypeId ?? ''} className="form-select">
+                  <option value="">-- Hybrid / Multi-Vehicle (Mixed Vehicles) --</option>
                   {vehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
                 </select>
+                <div className="form-text text-muted small mt-1">
+                  Select a specific vehicle type for a dedicated zone, or choose 'Hybrid / Multi-Vehicle' to allow slots of multiple vehicle classifications inside the same zone.
+                </div>
               </div>
 
               <div className="mb-3">

@@ -683,24 +683,12 @@ public class FacilityManagementController extends HttpServlet {
      * @return Detailed error message string if invalid, or NULL if valid.
      */
     private String validateZoneSlotVehicleTypeCompatibility(Parkingarea area, Integer requestedVehicleTypeId) {
-        if (requestedVehicleTypeId != null) {
-            Vehicletype slotVt = vehicleTypeDao.findVehicletype(requestedVehicleTypeId);
-            if (slotVt != null && isHybridVehicleType(slotVt.getTypeName())) {
-                return "Slots cannot be assigned to 'Hybrid / Multi-Vehicle'. Hybrid zones host slots of specific vehicle types (e.g. Motorbike, Sedan, SUV).";
-            }
-        }
-
         if (area == null || area.getVehicleTypeId() == null) {
-            return null; // Hybrid / unrestricted zone
+            return null; // Hybrid / unrestricted zone (vehicleTypeId == null)
         }
 
         Integer zoneVtId = area.getVehicleTypeId();
         Vehicletype zoneVt = vehicleTypeDao.findVehicletype(zoneVtId);
-        
-        // If zone is configured as Hybrid / Multi-Vehicle, all slot vehicle types are permitted
-        if (zoneVt != null && isHybridVehicleType(zoneVt.getTypeName())) {
-            return null;
-        }
 
         // If zone is dedicated and slot specifies a different vehicle type, reject
         if (requestedVehicleTypeId != null && !requestedVehicleTypeId.equals(zoneVtId)) {
@@ -710,13 +698,13 @@ public class FacilityManagementController extends HttpServlet {
 
             return "Zone '" + escapeJson(area.getAreaCode()) + "' is designated exclusively for " + escapeJson(zoneTypeName) + 
                    ". Cannot assign " + escapeJson(slotTypeName) + " slots to this zone. " +
-                   "To allow mixed vehicle types, update the zone's vehicle type to 'Hybrid / Multi-Vehicle'.";
+                   "To allow mixed vehicle types, update the zone's vehicle type to '-- Hybrid / Multi-Vehicle (Mixed Vehicles) --'.";
         }
 
         return null;
     }
 
-    /** Helper method checking if a vehicle type name represents a Hybrid / Multi-Vehicle layout. */
+    /** Helper method checking if a vehicle type name represents a legacy Hybrid row. */
     private boolean isHybridVehicleType(String typeName) {
         if (typeName == null) return false;
         String lower = typeName.toLowerCase();
@@ -724,7 +712,7 @@ public class FacilityManagementController extends HttpServlet {
     }
 
     /**
-     * Resolves a concrete, non-hybrid Vehicletype for a parking slot.
+     * Resolves a concrete Vehicletype for a parking slot.
      */
     private Vehicletype resolveConcreteVehicleType(Integer reqVtId, Parkingarea targetArea, String slotType) {
         if (reqVtId != null) {
@@ -1246,6 +1234,7 @@ public class FacilityManagementController extends HttpServlet {
         StringBuilder sb = new StringBuilder("[");
         boolean first = true;
         for (Vehicletype v : types) {
+            if (isHybridVehicleType(v.getTypeName())) continue;
             if (!first) sb.append(','); first = false;
             Pricingrules pr = ruleMap.get(v.getVehicleTypeId());
             sb.append('{')
