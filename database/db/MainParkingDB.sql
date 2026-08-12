@@ -90,10 +90,25 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 -- =====================================================================
+-- 0. Building Table
+-- =====================================================================
+CREATE TABLE [dbo].[Building](
+	[building_id] [int] IDENTITY(1,1) NOT NULL,
+	[code] [varchar](50) NOT NULL,
+	[name] [nvarchar](255) NOT NULL,
+	[address] [nvarchar](500) NULL,
+	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Building_status] DEFAULT ('ACTIVE'),
+ CONSTRAINT [PK_Building] PRIMARY KEY CLUSTERED ([building_id] ASC),
+ CONSTRAINT [UQ_Building_Code] UNIQUE NONCLUSTERED ([code] ASC)
+) ON [PRIMARY]
+GO
+
+-- =====================================================================
 -- 1. Floor Table
 -- =====================================================================
 CREATE TABLE [dbo].[Floor](
 	[floor_id] [int] IDENTITY(1,1) NOT NULL,
+	[building_id] [int] NULL,
 	[floor_code] [nvarchar](100) NOT NULL,
 	[name] [nvarchar](255) NULL,
 	[description] [nvarchar](1000) NULL,
@@ -129,6 +144,8 @@ GO
 CREATE TABLE [dbo].[Parking_slot](
 	[slot_id] [int] IDENTITY(1,1) NOT NULL,
 	[area_id] [int] NOT NULL,
+	[vehicle_type_id] [int] NULL,
+	[rate_plan_id] [int] NULL,
 	[slot_code] [varchar](50) NOT NULL,
 	[slot_type] [varchar](20) NOT NULL,
 	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Parking_slot_status] DEFAULT ('Empty'),
@@ -193,23 +210,6 @@ CREATE TABLE [dbo].[Vehicle](
 	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Vehicle_created_at] DEFAULT (getdate()),
  CONSTRAINT [PK_Vehicle] PRIMARY KEY CLUSTERED ([vehicle_id] ASC),
  CONSTRAINT [UQ_Vehicle_Plate] UNIQUE NONCLUSTERED ([license_plate] ASC)
-) ON [PRIMARY]
-GO
-
--- =====================================================================
--- 6b. Vehicle Ownership History Table
--- =====================================================================
-CREATE TABLE [dbo].[Vehicle_ownership_history](
-	[history_id] [int] IDENTITY(1,1) NOT NULL,
-	[vehicle_id] [int] NOT NULL,
-	[old_customer_id] [int] NULL,
-	[new_customer_id] [int] NULL,
-	[changed_at] [datetime] NOT NULL CONSTRAINT [DF_Vehicle_ownership_history_changed_at] DEFAULT (getdate()),
-	[notes] [nvarchar](500) NULL,
- CONSTRAINT [PK_Vehicle_ownership_history] PRIMARY KEY CLUSTERED ([history_id] ASC),
- CONSTRAINT [FK_Vehicle_ownership_history_Vehicle] FOREIGN KEY([vehicle_id]) REFERENCES [dbo].[Vehicle] ([vehicle_id]),
- CONSTRAINT [FK_Vehicle_ownership_history_OldCustomer] FOREIGN KEY([old_customer_id]) REFERENCES [dbo].[Customer] ([customer_id]),
- CONSTRAINT [FK_Vehicle_ownership_history_NewCustomer] FOREIGN KEY([new_customer_id]) REFERENCES [dbo].[Customer] ([customer_id])
 ) ON [PRIMARY]
 GO
 
@@ -720,8 +720,11 @@ GO
 -- =====================================================================
 -- 20. Foreign Key Constraints
 -- =====================================================================
+ALTER TABLE [dbo].[Floor] WITH CHECK ADD CONSTRAINT [FK_Floor_Building] FOREIGN KEY([building_id]) REFERENCES [dbo].[Building] ([building_id]);
 ALTER TABLE [dbo].[Parking_area] WITH CHECK ADD CONSTRAINT [FK_ParkingArea_Floor] FOREIGN KEY([floor_id]) REFERENCES [dbo].[Floor] ([floor_id]);
 ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_Area] FOREIGN KEY([area_id]) REFERENCES [dbo].[Parking_area] ([area_id]);
+ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_VehicleType] FOREIGN KEY([vehicle_type_id]) REFERENCES [dbo].[Vehicle_type] ([vehicle_type_id]);
+ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_RatePlan] FOREIGN KEY([rate_plan_id]) REFERENCES [dbo].[Pricing_rules] ([rule_id]);
 ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_Slot] FOREIGN KEY([slot_id]) REFERENCES [dbo].[Parking_slot] ([slot_id]);
 ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_VehicleType] FOREIGN KEY([vehicle_type_id]) REFERENCES [dbo].[Vehicle_type] ([vehicle_type_id]);
 ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_Staff_created_by] FOREIGN KEY([created_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);

@@ -168,7 +168,7 @@ export default function CustomerLoginPage() {
           size: 'large',
           text: 'continue_with',
           shape: 'rectangular',
-          width: Math.min(330, window.innerWidth - 64),
+          width: 330,
           logo_alignment: 'left',
           locale: 'en',
         })
@@ -329,7 +329,7 @@ export default function CustomerLoginPage() {
 
         <div className="auth-divider">or</div>
 
-        <div ref={googleBtnRef} className="d-flex justify-content-center" style={{ maxWidth: '100%', overflow: 'hidden' }}></div>
+        <div ref={googleBtnRef} className="d-flex justify-content-center"></div>
         <div className="text-center text-muted mt-2" style={{ fontSize: '11px' }}>
           {googleNote}
         </div>

@@ -387,17 +387,29 @@ public class FacilityManagementController extends HttpServlet {
         response.getWriter().write("{\"success\":true}");
     }
 
-    /** Deletes a floor entity if it contains no areas. */
+    /** Deletes a floor entity if it contains no assigned areas. */
     private void deleteFloor(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
         String idStr = param(request, body, "floorId");
         if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
         Integer id = Integer.valueOf(idStr);
+        Floor f = floorDao.findFloor(id);
+        if (f == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+
+        // Verify no areas are currently assigned to this floor
+        List<Parkingarea> areas = areaDao.findParkingareaEntities();
+        boolean hasAreas = areas.stream().anyMatch(a -> a.getFloorId() != null && a.getFloorId().getFloorId().equals(id));
+        if (hasAreas) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete floor '" + escapeJson(f.getFloorCode()) + "' because active zones are assigned to it. Remove or reassign zones first.\"}");
+            return;
+        }
+
         try {
             floorDao.destroy(id);
             response.getWriter().write("{\"success\":true}");
         } catch (Exception e) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
-            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete floor with existing areas\"}");
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete floor with existing area dependencies.\"}");
         }
     }
 
@@ -486,6 +498,53 @@ public class FacilityManagementController extends HttpServlet {
         response.getWriter().write("{\"success\":true}");
     }
 
+    /**
+     * Validates vehicle type compatibility between a parking slot and its assigned parking area (zone).
+     * 
+     * Business Rules:
+     * 1. Dedicated Zones: If a zone is configured for a specific vehicle type (e.g. Motorbike, Sedan, SUV),
+     *    only slots matching that exact vehicle type can be created, updated, or assigned inside the zone.
+     * 2. Hybrid Zones: If a zone's vehicle type is 'Hybrid / Multi-Vehicle' (or NULL),
+     *    slots of any vehicle type can be freely accommodated inside the zone.
+     *
+     * @param area The target parking area (zone).
+     * @param requestedVehicleTypeId The vehicle type ID requested for the slot (or NULL).
+     * @return Detailed error message string if invalid, or NULL if valid.
+     */
+    private String validateZoneSlotVehicleTypeCompatibility(Parkingarea area, Integer requestedVehicleTypeId) {
+        if (area == null || area.getVehicleTypeId() == null) {
+            return null; // No vehicle type constraint set on zone
+        }
+
+        Integer zoneVtId = area.getVehicleTypeId();
+        Vehicletype zoneVt = vehicleTypeDao.findVehicletype(zoneVtId);
+        
+        // If zone is configured as Hybrid / Multi-Vehicle, all slot vehicle types are permitted
+        if (zoneVt != null && isHybridVehicleType(zoneVt.getTypeName())) {
+            return null;
+        }
+
+        // If zone is dedicated and slot specifies a different vehicle type, reject
+        if (requestedVehicleTypeId != null && !requestedVehicleTypeId.equals(zoneVtId)) {
+            Vehicletype slotVt = vehicleTypeDao.findVehicletype(requestedVehicleTypeId);
+            String zoneTypeName = zoneVt != null ? zoneVt.getTypeName() : "Type #" + zoneVtId;
+            String slotTypeName = slotVt != null ? slotVt.getTypeName() : "Type #" + requestedVehicleTypeId;
+
+            return "Zone '" + escapeJson(area.getAreaCode()) + "' is designated exclusively for " + escapeJson(zoneTypeName) + 
+                   ". Cannot assign " + escapeJson(slotTypeName) + " slots to this zone. " +
+                   "To allow mixed vehicle types, update the zone's vehicle type to 'Hybrid / Multi-Vehicle'.";
+        }
+
+        return null;
+    }
+
+    /** Helper method checking if a vehicle type name represents a Hybrid / Multi-Vehicle layout. */
+    private boolean isHybridVehicleType(String typeName) {
+        if (typeName == null) return false;
+        String lower = typeName.toLowerCase();
+        return lower.contains("hybrid") || lower.contains("multi-vehicle") || lower.contains("mixed");
+    }
+
     // ---------- Slot Handlers ----------
 
     /** Lists all parking slots with vehicle type and rate plan mapping. */
@@ -528,6 +587,21 @@ public class FacilityManagementController extends HttpServlet {
             return;
         }
         Integer targetAreaId = Integer.valueOf(areaId);
+        Parkingarea targetArea = areaDao.findParkingarea(targetAreaId);
+        if (targetArea == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            response.getWriter().write("{\"success\":false,\"message\":\"Zone not found\"}");
+            return;
+        }
+
+        Integer reqVtId = (vehicleTypeIdStr != null && !vehicleTypeIdStr.trim().isEmpty()) ? Integer.valueOf(vehicleTypeIdStr.trim()) : null;
+        String compatErr = validateZoneSlotVehicleTypeCompatibility(targetArea, reqVtId);
+        if (compatErr != null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"" + compatErr + "\"}");
+            return;
+        }
+
         List<Parkingslot> allSlots = slotDao.findParkingslotEntities();
         int existingInArea = 0;
         for (Parkingslot slotInZone : allSlots) {
@@ -545,13 +619,19 @@ public class FacilityManagementController extends HttpServlet {
         s.setSlotCode(code.trim());
         s.setStatus("AVAILABLE");
         s.setIsActive(true);
-        s.setAreaId(areaDao.findParkingarea(targetAreaId));
+        s.setAreaId(targetArea);
 
-        if (vehicleTypeIdStr != null && !vehicleTypeIdStr.trim().isEmpty()) {
-            Vehicletype vt = vehicleTypeDao.findVehicletype(Integer.valueOf(vehicleTypeIdStr.trim()));
+        if (reqVtId != null) {
+            Vehicletype vt = vehicleTypeDao.findVehicletype(reqVtId);
             if (vt != null) {
                 s.setVehicleTypeId(vt);
                 s.setSlotType(vt.getTypeName());
+            }
+        } else if (targetArea.getVehicleTypeId() != null) {
+            Vehicletype zoneVt = vehicleTypeDao.findVehicletype(targetArea.getVehicleTypeId());
+            if (zoneVt != null) {
+                s.setVehicleTypeId(zoneVt);
+                s.setSlotType(zoneVt.getTypeName());
             }
         }
         if (s.getSlotType() == null || s.getSlotType().trim().isEmpty()) {
@@ -584,6 +664,20 @@ public class FacilityManagementController extends HttpServlet {
         }
 
         Integer areaId = Integer.valueOf(areaIdStr);
+        Parkingarea area = areaDao.findParkingarea(areaId);
+        if (area == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            response.getWriter().write("{\"success\":false,\"message\":\"Zone not found\"}");
+            return;
+        }
+
+        Integer reqVtId = (vehicleTypeIdStr != null && !vehicleTypeIdStr.trim().isEmpty()) ? Integer.valueOf(vehicleTypeIdStr.trim()) : null;
+        String compatErr = validateZoneSlotVehicleTypeCompatibility(area, reqVtId);
+        if (compatErr != null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"" + compatErr + "\"}");
+            return;
+        }
         int count = Integer.parseInt(countStr);
         if (count <= 0) count = 1;
         if (count > 100) count = 100;
@@ -673,14 +767,28 @@ public class FacilityManagementController extends HttpServlet {
         Integer id = Integer.valueOf(idStr);
         Parkingslot s = slotDao.findParkingslot(id);
         if (s == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+
+        String areaId = param(request, body, "areaId");
+        Parkingarea targetArea = (areaId != null && !areaId.isEmpty()) ? areaDao.findParkingarea(Integer.valueOf(areaId)) : s.getAreaId();
+        String vehicleTypeIdStr = param(request, body, "vehicleTypeId");
+        Integer reqVtId = (vehicleTypeIdStr != null && !vehicleTypeIdStr.trim().isEmpty())
+                ? Integer.valueOf(vehicleTypeIdStr.trim())
+                : (s.getVehicleTypeId() != null ? s.getVehicleTypeId().getVehicleTypeId() : null);
+
+        String compatErr = validateZoneSlotVehicleTypeCompatibility(targetArea, reqVtId);
+        if (compatErr != null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"" + compatErr + "\"}");
+            return;
+        }
+
         String code = param(request, body, "slotCode"); if (code != null) s.setSlotCode(code.trim());
         String type = param(request, body, "slotType"); if (type != null) s.setSlotType(type);
-        String areaId = param(request, body, "areaId"); if (areaId != null && !areaId.isEmpty()) s.setAreaId(areaDao.findParkingarea(Integer.valueOf(areaId)));
+        if (targetArea != null) s.setAreaId(targetArea);
         String isActive = param(request, body, "isActive"); if (isActive != null) s.setIsActive(Boolean.valueOf(isActive));
         
-        String vehicleTypeIdStr = param(request, body, "vehicleTypeId");
-        if (vehicleTypeIdStr != null && !vehicleTypeIdStr.trim().isEmpty()) {
-            Vehicletype vt = vehicleTypeDao.findVehicletype(Integer.valueOf(vehicleTypeIdStr.trim()));
+        if (reqVtId != null) {
+            Vehicletype vt = vehicleTypeDao.findVehicletype(reqVtId);
             if (vt != null) {
                 s.setVehicleTypeId(vt);
                 s.setSlotType(vt.getTypeName());
@@ -765,9 +873,13 @@ public class FacilityManagementController extends HttpServlet {
                         if (targetValue != null && !targetValue.isEmpty()) {
                             Parkingarea newArea = areaDao.findParkingarea(Integer.valueOf(targetValue));
                             if (newArea != null) {
-                                s.setAreaId(newArea);
-                                slotDao.edit(s);
-                                updatedCount++;
+                                Integer slotVtId = s.getVehicleTypeId() != null ? s.getVehicleTypeId().getVehicleTypeId() : null;
+                                String err = validateZoneSlotVehicleTypeCompatibility(newArea, slotVtId);
+                                if (err == null) {
+                                    s.setAreaId(newArea);
+                                    slotDao.edit(s);
+                                    updatedCount++;
+                                } else { skippedCount++; }
                             } else { skippedCount++; }
                         }
                         break;

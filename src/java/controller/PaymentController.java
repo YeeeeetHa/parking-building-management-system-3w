@@ -33,7 +33,6 @@ import dto.Customer;
 import dto.MonthlyPass;
 import dto.Parkingslot;
 import dto.Vehicletype;
-import dto.Vehicle;
 
 import utils.InputValidator;
 import utils.CustomerSessionManager;
@@ -232,22 +231,12 @@ public class PaymentController extends HttpServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Phone number must be exactly 10 digits and email must be valid.");
             return;
         }
-        Customer owner = null;
-        Integer customerId = resolveCustomerId(request);
-        if (customerId != null) {
-            owner = customerDao.findCustomer(customerId);
-        } else {
-            owner = customerDao.findByEmail(customerEmail);
-            if (owner != null && !samePhone(owner.getPhone(), customerPhone)) {
-                owner = null;
-            }
-        }
-        Vehicle vehicle = null;
-        try {
-            vehicle = service.VehicleService.getInstance().resolveVehicle(licensePlate, vehicleType, owner);
-        } catch (service.VehicleService.VehicleException ex) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"success\":false,\"errorCode\":\"" + escapeJson(ex.getCode().toUpperCase()) + "\",\"message\":\"" + escapeJson(ex.getMessage()) + "\"}");
+        if (!InputValidator.isValidLicensePlate(licensePlate, vehicleType)) {
+            String example = vehicleType.intValue() == 1
+                    ? "59-C1 12345 or 59-AA 12345"
+                    : "59A-12345";
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "License plate does not match the selected vehicle type. Use Vietnamese format, e.g. " + example + ".");
             return;
         }
 

@@ -38,3 +38,14 @@ export interface VehicleTypeWithRules {
   ruleCount: number
   rules: PricingRule[]
 }
+
+export interface AiSlotResponse {
+  success: boolean
+  message?: string
+  vehicleType: string
+  vehicleTypeId: number
+  slotId: number
+  slotCode: string
+  areaCode: string
+  strategy: string
+}

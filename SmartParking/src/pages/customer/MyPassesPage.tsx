@@ -1,5 +1,5 @@
 /* Reliability & Accessibility Improvements: Enforced proper semantic ARIA roles across icons and interactive elements. Linked form inputs with descriptive hint/error blocks via aria-describedby for screen reader compatibility. */
-import { useState, useEffect, useCallback, useMemo, type FormEvent } from 'react'
+import { useState, useEffect, useCallback, type FormEvent } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar from '../../components/NavBar'
@@ -123,55 +123,6 @@ export default function MyPassesPage() {
   const [licensePlate, setLicensePlate] = useState('')
   const [paymentMethod, setPaymentMethod] = useState<'VNPay' | 'CASH'>('VNPay')
   const [purchaseLoading, setPurchaseLoading] = useState(false)
-
-  const [vehicles, setVehicles] = useState<any[]>([])
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string>('new')
-
-  useEffect(() => {
-    if (isAuthenticated && token) {
-      fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-        .then(res => res.json())
-        .then(data => {
-          if (data.success && data.vehicles) {
-            setVehicles(data.vehicles)
-          }
-        })
-        .catch(() => {})
-    }
-  }, [isAuthenticated, token])
-
-  const eligibleVehicles = useMemo(() => {
-    if (!selectedPlan) return []
-    return vehicles.filter(v => v.vehicleTypeId === selectedPlan.vehicleTypeId)
-  }, [vehicles, selectedPlan])
-
-  useEffect(() => {
-    if (selectedPlan) {
-      const eligible = vehicles.filter(v => v.vehicleTypeId === selectedPlan.vehicleTypeId)
-      if (eligible.length > 0) {
-        setSelectedVehicleId(String(eligible[0].vehicleId))
-        setLicensePlate(eligible[0].licensePlate)
-      } else {
-        setSelectedVehicleId('new')
-        setLicensePlate('')
-      }
-    }
-  }, [selectedPlan, vehicles])
-
-  const handleVehicleSelect = (vehicleIdStr: string) => {
-    setSelectedVehicleId(vehicleIdStr)
-    setErrorMsg('')
-    if (vehicleIdStr === 'new') {
-      setLicensePlate('')
-    } else {
-      const found = vehicles.find(v => String(v.vehicleId) === vehicleIdStr)
-      if (found) {
-        setLicensePlate(found.licensePlate)
-      }
-    }
-  }
   
   const [actionConfirmation, setActionConfirmation] = useState<PassActionConfirmation | null>(null)
 
@@ -701,24 +652,6 @@ export default function MyPassesPage() {
                     </div>
                   )}
 
-                   {eligibleVehicles.length > 0 && (
-                    <div className="mb-3">
-                      <label className="form-label text-dark fw-bold small text-uppercase">Select Saved Vehicle <span className="text-danger">*</span></label>
-                      <select
-                        className="form-select border-secondary-subtle"
-                        value={selectedVehicleId}
-                        onChange={e => handleVehicleSelect(e.target.value)}
-                      >
-                        {eligibleVehicles.map((v: any) => (
-                          <option key={v.vehicleId} value={v.vehicleId}>
-                            {v.licensePlate} ({v.model || 'No Model'})
-                          </option>
-                        ))}
-                        <option value="new">+ Register new vehicle</option>
-                      </select>
-                    </div>
-                  )}
-
                   <div className="mb-4">
                     <label htmlFor="purchasePlateInput" className="form-label text-dark fw-bold small text-uppercase">Vehicle License Plate <span className="text-danger">*</span></label>
                     <div className="input-group shadow-sm">
@@ -729,7 +662,6 @@ export default function MyPassesPage() {
                         className="form-control bg-white text-dark font-monospace text-uppercase border-secondary-subtle"
                         placeholder={`e.g. ${getPlateRule(selectedPlan.vehicleTypeId).example}`}
                         value={licensePlate}
-                        disabled={selectedVehicleId !== "new"}
                         onChange={e => {
                           setLicensePlate(formatLicensePlateInput(e.target.value, selectedPlan.vehicleTypeId));
                           setErrorMsg('');

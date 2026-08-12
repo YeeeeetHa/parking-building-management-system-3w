@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import NavBar from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
@@ -6,6 +6,7 @@ import { useSlotSummary } from '../../hooks/useSlotSummary'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth } from '../../hooks/useAuth'
+import type { AiSlotResponse } from '../../types/slot'
 import styles from './CustomerEntryPage.module.css'
 
 /* ── Constants ───────────────────────────────────────────────────── */
@@ -75,7 +76,62 @@ export default function CustomerEntryPage() {
   // Fetches available vehicle categories and hourly rates.
   const { data: vehicleTypes, loading: pricingLoading } = useVehicleTypes()
 
+  // Controls the visibility of the automated slot recommendation modal. Changes on user click.
+  const [showAi, setShowAi] = useState(false)
+
+  // Holds the selected vehicle category for the automated slot recommendation request. Changes on dropdown selection.
+  const [vehicleType, setVehicleType] = useState('')
+
+  // Tracks the loading state during the automated recommendation API request. Changes during the request cycle.
+  const [aiLoading, setAiLoading] = useState(false)
+
+  // Holds error messages for invalid selection or API failures. Changes when validation or requests fail.
+  const [aiError, setAiError] = useState('')
+
   /* ── Handlers ──────────────────────────────────────────────────── */
+
+  /**
+   * Requests an automated parking slot assignment based on the selected vehicle type.
+   * Validates input, calls the recommendation API, and navigates to the booking page with query parameters.
+   */
+  const recommendSlot = async () => {
+    if (!vehicleType || aiLoading) {
+      if (!vehicleType) setAiError('Please choose a vehicle type first.')
+      return
+    }
+
+    setAiLoading(true)
+    setAiError('')
+
+    try {
+      const response = await fetch('/api/v1/payment/ai-slot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: new URLSearchParams({ vehicleType }),
+      })
+
+      const data = (await response.json()) as AiSlotResponse
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Unable to find a suitable slot right now.')
+      }
+
+      // Constructs query string with recommended slot attributes and redirects to booking
+      const query = new URLSearchParams({
+        ai: '1',
+        vehicleType: data.vehicleType,
+        vehicleTypeId: String(data.vehicleTypeId),
+        slotId: String(data.slotId),
+        slotCode: data.slotCode || '',
+        areaCode: data.areaCode || '',
+        strategy: data.strategy || 'heuristic',
+      })
+
+      navigate(`/customer/book?${query.toString()}`)
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : 'Unable to recommend a slot.')
+      setAiLoading(false)
+    }
+  }
 
   /* ── Render ────────────────────────────────────────────────────── */
 
@@ -135,6 +191,17 @@ export default function CustomerEntryPage() {
             </Link>
           ))}
 
+          {/* Renders the trigger card for the automated booking modal */}
+          <button type="button" className={styles.actionCard} onClick={() => setShowAi(true)}>
+            <span className={`${styles.actionIcon} ${styles.iconPurple}`}>
+              <i className="bi bi-robot" />
+            </span>
+            <h2>AI Auto Slot</h2>
+            <p>Let SmartParking automatically select a compatible available space for your vehicle.</p>
+            <span className={styles.actionLink}>
+              Try AI booking <i className="bi bi-arrow-right" />
+            </span>
+          </button>
         </section>
 
         {/* Renders the table of parking rates based on fetched vehicle types */}
@@ -157,6 +224,75 @@ export default function CustomerEntryPage() {
           </div>
         </section>
       </main>
+
+      {/* Renders the modal dialog for automated slot recommendation */}
+      {showAi && (
+        <div
+          className={styles.modalBackdrop}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowAi(false)
+          }}
+        >
+          <section
+            className={styles.modalCard}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ai-slot-title"
+          >
+            <div className={styles.modalHeader}>
+              <h2 id="ai-slot-title">
+                <i className="bi bi-stars" /> AI Slot Recommendation
+              </h2>
+              <button
+                type="button"
+                className="btn-close"
+                aria-label="Close"
+                onClick={() => setShowAi(false)}
+              />
+            </div>
+            <p>Choose your vehicle type and SmartParking will select an optimal available slot.</p>
+
+            <label htmlFor="entryVehicleType" className="form-label fw-semibold">
+              Vehicle Type
+            </label>
+            <select
+              id="entryVehicleType"
+              className="form-select"
+              value={vehicleType}
+              onChange={(event) => setVehicleType(event.target.value)}
+            >
+              <option value="">Select vehicle type</option>
+              {(vehicleTypes || []).map((type) => (
+                <option key={type.typeId} value={type.typeName}>
+                  {type.typeName}
+                </option>
+              ))}
+            </select>
+
+            {aiError && <div className="alert alert-danger mt-3 mb-0">{aiError}</div>}
+
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className="btn btn-outline-secondary"
+                onClick={() => setShowAi(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn text-white fw-semibold"
+                style={{ background: '#0f766e' }}
+                disabled={aiLoading}
+                onClick={() => void recommendSlot()}
+              >
+                {aiLoading ? 'Finding slot...' : 'Recommend Slot'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Renders the floating parking assistant chat widget */}
       <ParkingAssistantChat />

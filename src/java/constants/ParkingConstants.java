@@ -47,9 +47,9 @@ public final class ParkingConstants {
     public static final int DEFAULT_LOGIN_LOCKOUT_MINUTES = 15;
 
     // ============================================================
-    //  GeminiChatAssistant.java
+    //  GeminiChatAssistant.java & GeminiSlotAdvisor.java
     // ============================================================
-    /** Gemini model identifier shared by the chat assistant. */
+    /** Gemini model identifier shared by the chat assistant and slot advisor. */
     public static final String GEMINI_MODEL = "gemini-3.1-flash-lite";
 
     /**
@@ -110,10 +110,10 @@ public final class ParkingConstants {
     //  InputValidator.java
     // ============================================================
     /** Regex pattern for Vietnamese motorbike license plates. */
-    public static final String MOTORBIKE_PLATE_PATTERN = "^[0-9]{2}[- ]?[A-Z][0-9][- ]?(?:[0-9]{4,5}|[0-9]{3}\\.[0-9]{2})$";
+    public static final String MOTORBIKE_PLATE_PATTERN = "^[0-9]{2}-?[A-Z][A-Z0-9][ -]?[0-9]{4,5}$";
 
     /** Regex pattern for Vietnamese car license plates. */
-    public static final String CAR_PLATE_PATTERN = "^[0-9]{2}[A-Z][- ]?(?:[0-9]{4,5}|[0-9]{3}\\.[0-9]{2})$";
+    public static final String CAR_PLATE_PATTERN = "^[0-9]{2}-?[A-Z]{1,2}[ -]?[0-9]{4,5}$";
 
     /** Regex pattern for Vietnamese personal names. */
     public static final String VIETNAMESE_NAME_PATTERN = "^[\\p{L}]+(?:[\\s'.-]+[\\p{L}]+)*$";

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { requestJson } from '../adminApi'
-import { ModalFooter, ModalHeader } from '../adminShared'
+import { Modal, ModalFooter, ModalHeader } from '../adminShared'
 import DataTable from '../../../components/DataTable'
 import type { Building } from './types'
 import { BASE } from './types'
@@ -145,60 +145,56 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
 
       {/* ── Building Create/Edit Modal ─────────────────────────────── */}
       {modalOpen && (
-        <div className="modal show d-block tab-modal-backdrop" tabIndex={-1}>
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content shadow-lg border-0">
-              <form onSubmit={(e) => void handleSubmit(e)}>
-                <ModalHeader close={closeModal} title={editing ? 'Edit Building' : 'Create Building'} />
-                <div className="modal-body">
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold">Building Code *</label>
-                    <input
-                      name="code"
-                      type="text"
-                      className="form-control"
-                      defaultValue={editing?.code || ''}
-                      placeholder="e.g. B01"
-                      required
-                    />
-                    <div className="form-text">Unique identifier code for this building structure.</div>
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold">Building Name *</label>
-                    <input
-                      name="name"
-                      type="text"
-                      className="form-control"
-                      defaultValue={editing?.name || ''}
-                      placeholder="e.g. Main Central Complex"
-                      required
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label fw-semibold">Physical Address</label>
-                    <textarea
-                      name="address"
-                      className="form-control"
-                      rows={2}
-                      defaultValue={editing?.address || ''}
-                      placeholder="Street address, city, district"
-                    />
-                  </div>
-                  {editing && (
-                    <div className="mb-3">
-                      <label className="form-label fw-semibold">Operational Status</label>
-                      <select name="status" className="form-select" defaultValue={editing.status || 'ACTIVE'}>
-                        <option value="ACTIVE">ACTIVE</option>
-                        <option value="INACTIVE">INACTIVE</option>
-                      </select>
-                    </div>
-                  )}
+        <Modal onClose={closeModal}>
+          <form onSubmit={(e) => void handleSubmit(e)}>
+            <ModalHeader close={closeModal} title={editing ? 'Edit Building' : 'Create Building'} />
+            <div className="p-3">
+              <div className="mb-3">
+                <label className="form-label fw-semibold">Building Code *</label>
+                <input
+                  name="code"
+                  type="text"
+                  className="form-control"
+                  defaultValue={editing?.code || ''}
+                  placeholder="e.g. B01"
+                  required
+                />
+                <div className="form-text">Unique identifier code for this building structure.</div>
+              </div>
+              <div className="mb-3">
+                <label className="form-label fw-semibold">Building Name *</label>
+                <input
+                  name="name"
+                  type="text"
+                  className="form-control"
+                  defaultValue={editing?.name || ''}
+                  placeholder="e.g. Main Central Complex"
+                  required
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label fw-semibold">Physical Address</label>
+                <textarea
+                  name="address"
+                  className="form-control"
+                  rows={2}
+                  defaultValue={editing?.address || ''}
+                  placeholder="Street address, city, district"
+                />
+              </div>
+              {editing && (
+                <div className="mb-3">
+                  <label className="form-label fw-semibold">Operational Status</label>
+                  <select name="status" className="form-select" defaultValue={editing.status || 'ACTIVE'}>
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="INACTIVE">INACTIVE</option>
+                  </select>
                 </div>
-                <ModalFooter busy={busy} close={closeModal} label={editing ? 'Save Changes' : 'Create Building'} />
-              </form>
+              )}
             </div>
-          </div>
-        </div>
+            <ModalFooter busy={busy} close={closeModal} label={editing ? 'Save Changes' : 'Create Building'} />
+          </form>
+        </Modal>
       )}
     </div>
   )

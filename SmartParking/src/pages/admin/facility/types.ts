@@ -79,4 +79,10 @@ export const MAP_LAYOUT_OPTIONS = [
     badgeBg: 'bg-success',
     description: 'Wide premium bays with EV chargers',
   },
+  {
+    value: 'HYBRID_MIXED',
+    label: 'Hybrid / Mixed Vehicles',
+    badgeBg: 'bg-secondary',
+    description: 'Flexible multi-vehicle zone accommodating mixed vehicle types',
+  },
 ] as const

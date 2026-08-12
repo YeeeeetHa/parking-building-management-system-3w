@@ -133,9 +133,6 @@ export interface UseBookingFlowReturn {
 
   // Navigate helpers
   navigateToCustomerLogin: () => void;
-
-  // Customer Vehicles
-  customerVehicles: any[];
 }
 
 interface UseBookingFlowOptions {
@@ -277,33 +274,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customer]);
-
-  const [customerVehicles, setCustomerVehicles] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (isCustomerAuthenticated && customerToken) {
-      fetch("/api/v1/customer/auth/vehicles", {
-        headers: {
-          Authorization: `Bearer ${customerToken}`,
-        },
-      })
-        .then((res) => {
-          if (!res.ok) throw new Error();
-          return res.json();
-        })
-        .then((data) => {
-          if (data.success && data.vehicles) {
-            setCustomerVehicles(data.vehicles);
-            if (data.vehicles.length > 0 && !licensePlate) {
-              setLicensePlate(data.vehicles[0].licensePlate);
-              setVehicleType(String(data.vehicles[0].vehicleTypeId));
-            }
-          }
-        })
-        .catch(() => {});
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCustomerAuthenticated, customerToken]);
 
   const [vehicleType, setVehicleType] = useState("1");
   const [vehicleTypeLocked, setVehicleTypeLocked] = useState(false);
@@ -1170,6 +1140,5 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     bookingUiLeadMinutes, bookingUiBufferText, bookingLeadMinutes,
     customerToken, isCustomerAuthenticated,
     navigateToCustomerLogin,
-    customerVehicles,
   };
 }

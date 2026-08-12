@@ -81,5 +81,10 @@ SET s.[rate_plan_id] = (
     ORDER BY r.[rule_id] ASC
 )
 FROM [dbo].[Parking_slot] s
-WHERE s.[rate_plan_id] IS NULL AND s.[vehicle_type_id] IS NOT NULL;
+-- 7. Seed Hybrid / Multi-Vehicle vehicle type if not present
+IF NOT EXISTS (SELECT 1 FROM [dbo].[Vehicle_type] WHERE [type_name] LIKE '%Hybrid%' OR [type_name] LIKE '%Multi-Vehicle%')
+BEGIN
+    INSERT INTO [dbo].[Vehicle_type] ([type_name], [price_per_hour], [price_per_day], [description])
+    VALUES (N'Hybrid / Multi-Vehicle', 0.0, 0.0, N'Mixed vehicle zone supporting multiple vehicle classifications');
+END
 GO

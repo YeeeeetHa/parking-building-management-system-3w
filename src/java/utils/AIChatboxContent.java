@@ -114,14 +114,15 @@ public class AIChatboxContent {
             + "Ground Floor (FL-1): Motorbike zones A1 and A2 (192 slots)\n"
             + "Second Floor (FL-2): Sedan zones B1 and B2 (120 slots)\n"
             + "Third Floor (FL-3): SUV zone C1\n"
-            + "Check Parking Status for current availability.";
+            + "Check Parking Status for current availability, or use AI Auto "
+            + "Pick Slot to choose a suitable available space automatically.";
 
     public static final String ANSWER_BOOKING =
             "To book a parking space:\n"
             + "1. Open Book a Slot.\n"
             + "2. Choose Motorbike, Sedan, or SUV.\n"
             + "3. Select your arrival and expected departure time.\n"
-            + "4. Choose an available slot.\n"
+            + "4. Choose an available slot, or use AI Auto Pick Slot.\n"
             + "5. Enter your details and select Cash or VNPay to confirm.\n"
             + "You can cancel for free up to 60 minutes before your arrival "
             + "time. Monthly passes and walk-in bookings at the gate are also "

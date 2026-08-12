@@ -324,13 +324,17 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
               </div>
 
               <div className="mb-3">
-                <label className="form-label fw-bold">Designated Vehicle Type FK</label>
+                <label className="form-label fw-bold">Vehicle Type Assignment</label>
                 <select name="vehicleTypeId" defaultValue="" className="form-select">
                   <option value="">-- use zone default vehicle type --</option>
                   {vehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
                 </select>
+                <div className="form-text text-muted small mt-1">
+                  <i className="bi bi-info-circle me-1"></i>
+                  Dedicated zones accept only their designated vehicle type. Update zone type to 'Hybrid / Multi-Vehicle' to host mixed vehicle types.
+                </div>
               </div>
 
               <div className="mb-3">
@@ -376,6 +380,10 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
                 </select>
+                <div className="form-text text-muted small mt-1">
+                  <i className="bi bi-info-circle me-1"></i>
+                  Must match target zone type unless zone is set to 'Hybrid / Multi-Vehicle'.
+                </div>
               </div>
               <div className="mb-3">
                 <label className="form-label">Slot Type Display</label>
