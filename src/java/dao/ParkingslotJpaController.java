@@ -24,6 +24,7 @@ import java.util.List;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import constants.SQLCommands;
+import utils.JpaFactory;
 
 /**
  *
@@ -318,12 +319,22 @@ public class ParkingslotJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             boolean hasWindow = arrivalTime != null && departureTime != null;
+            // Read buffer from SystemConfig (default 5 minutes)
+            int bufferMin = 5;
+            try {
+                String bufStr = JpaFactory.getSystemConfigController()
+                        .getValue("BOOKING_UI_BUFFER_MINUTES");
+                if (bufStr != null && !bufStr.trim().isEmpty()) {
+                    bufferMin = Math.max(0, Integer.parseInt(bufStr.trim()));
+                }
+            } catch (Exception e) { /* fallback to 5 */ }
             String sql = hasWindow
                     ? "SELECT s.slot_id, s.slot_code, s.slot_type, "
                     + "CASE WHEN LOWER(LTRIM(RTRIM(s.status))) IN ('maintenance','out of service') THEN s.status "
                     + "WHEN EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.slot_id = s.slot_id "
                     + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
-                    + "AND b.target_time < ? AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > ?) "
+                    + "AND b.target_time < DATEADD(minute, ?, ?) "
+                    + "AND DATEADD(minute, -?, ?) < COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time))) "
                     + "THEN 'Reserved' ELSE 'Empty' END, a.area_code, COALESCE(a.map_layout, 'STANDARD_CAR') "
                     + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id "
                     + "ORDER BY a.area_code, s.slot_code"
@@ -332,8 +343,10 @@ public class ParkingslotJpaController implements Serializable {
                     + "ORDER BY a.area_code, s.slot_code";
             Query query = em.createNativeQuery(sql);
             if (hasWindow) {
-                query.setParameter(1, departureTime);
-                query.setParameter(2, arrivalTime);
+                query.setParameter(1, bufferMin);
+                query.setParameter(2, departureTime);
+                query.setParameter(3, bufferMin);
+                query.setParameter(4, arrivalTime);
             }
             List rows = query.getResultList();
             List<String[]> result = new ArrayList<String[]>();

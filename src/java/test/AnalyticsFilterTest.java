@@ -1,0 +1,87 @@
+package test;
+
+import dao.AnalyticsFilter;
+import java.time.LocalDate;
+
+/** Pure unit checks for analytics filter validation; no database is required. */
+public class AnalyticsFilterTest {
+
+    private static int passed;
+    private static int failed;
+
+    public static void main(String[] args) {
+        acceptsSupportedFilters();
+        normalizesRevenueSource();
+        rejectsInvalidRanges();
+        rejectsInvalidIdentifiers();
+        rejectsUnknownRevenueSource();
+
+        System.out.println("AnalyticsFilterTest: " + passed + " passed, " + failed + " failed");
+        if (failed > 0) System.exit(1);
+    }
+
+    private static void acceptsSupportedFilters() {
+        AnalyticsFilter filter = new AnalyticsFilter(
+                LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31),
+                Integer.valueOf(1), Integer.valueOf(2), Integer.valueOf(3), "WALK_IN");
+        expect(Integer.valueOf(1), filter.getFloorId());
+        expect(Integer.valueOf(2), filter.getAreaId());
+        expect(Integer.valueOf(3), filter.getVehicleTypeId());
+        expect("WALK_IN", filter.getRevenueSource());
+    }
+
+    private static void normalizesRevenueSource() {
+        AnalyticsFilter filter = new AnalyticsFilter(
+                LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
+                null, null, null, " monthly_pass ");
+        expect("MONTHLY_PASS", filter.getRevenueSource());
+    }
+
+    private static void rejectsInvalidRanges() {
+        expectFailure(new Runnable() {
+            @Override public void run() {
+                new AnalyticsFilter(LocalDate.of(2026, 8, 2), LocalDate.of(2026, 8, 1),
+                        null, null, null, null);
+            }
+        });
+        expectFailure(new Runnable() {
+            @Override public void run() {
+                new AnalyticsFilter(LocalDate.of(2025, 1, 1), LocalDate.of(2026, 8, 1),
+                        null, null, null, null);
+            }
+        });
+    }
+
+    private static void rejectsInvalidIdentifiers() {
+        expectFailure(new Runnable() {
+            @Override public void run() {
+                new AnalyticsFilter(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
+                        Integer.valueOf(0), null, null, null);
+            }
+        });
+    }
+
+    private static void rejectsUnknownRevenueSource() {
+        expectFailure(new Runnable() {
+            @Override public void run() {
+                new AnalyticsFilter(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
+                        null, null, null, "OVERDUE_FEE");
+            }
+        });
+    }
+
+    private static void expect(Object expected, Object actual) {
+        if (expected == null ? actual == null : expected.equals(actual)) passed++;
+        else { failed++; System.err.println("Expected " + expected + " but got " + actual); }
+    }
+
+    private static void expectFailure(Runnable action) {
+        try {
+            action.run();
+            failed++;
+            System.err.println("Expected IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+            passed++;
+        }
+    }
+}

@@ -42,6 +42,8 @@ const PARAMETERS = [
   { key: 'OVERDUE_FEE_PER_HOUR', label: 'Overdue Fee Per Hour', description: 'Penalty rate per hour added on top of normal pricing after the grace window expires.', type: 'money' },
   { key: 'MAINTENANCE_MODE', label: 'Global Booking Gate Maintenance Lock', description: 'When TRUE, disables all customer-facing booking and shows a maintenance page.', type: 'select' },
   { key: 'VNPAY_REAL_SANDBOX_ENABLED', label: 'Real VNPay Gateway Sandbox Toggle', description: 'FALSE = mock VNPay (no real money). TRUE = real VNPay sandbox with test bank cards.', type: 'select' },
+  { key: 'FEEDBACK_ATTACHMENT_MAX_SIZE_MB', label: 'Feedback Attachment Max Size (MB)', description: 'Maximum file size for each image/video uploaded with customer feedback.', type: 'number', min: 1, max: 100 },
+  { key: 'FEEDBACK_ATTACHMENT_MAX_COUNT', label: 'Feedback Attachment Max Count', description: 'Maximum number of files a customer can attach to a single feedback submission.', type: 'number', min: 1, max: 20 },
 ] as const
 
 /** Formats a numeric string with thousand separators (e.g. "100000" → "100,000"). */
@@ -287,9 +289,9 @@ export default function AdminSystemConfigPage() {
                   className="form-control"
                   type={parameter.type}
                   value={config[parameter.key] || ''}
-                  min={'min' in parameter ? parameter.min as string | number : undefined}
-                  max={'max' in parameter ? parameter.max as string | number : undefined}
-                  step={'step' in parameter ? parameter.step as string | number : undefined}
+                  min={'min' in parameter ? (parameter.min as number | string | undefined) : undefined}
+                  max={'max' in parameter ? (parameter.max as number | string | undefined) : undefined}
+                  step={'step' in parameter ? (parameter.step as number | string | undefined) : undefined}
                   disabled={configLoading || !isAdmin}
                   onChange={(event) =>
                     setConfig((values) => ({ ...values, [parameter.key]: event.target.value }))

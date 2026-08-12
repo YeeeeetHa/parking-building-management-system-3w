@@ -179,10 +179,10 @@ export default function CancelBookingPage() {
       {/* Renders the top navigation bar with a back button */}
       <NavBar
         rightContent={
-          <div className="d-flex gap-2">
+          <div className="d-flex gap-2 flex-wrap justify-content-end">
             <Link to="/customer/track" className="btn btn-sm btn-outline-secondary">
               <i className="bi bi-arrow-left me-1" />
-              Back to Tracking
+              <span className="d-none d-sm-inline">Back to Tracking</span>
             </Link>
           </div>
         }

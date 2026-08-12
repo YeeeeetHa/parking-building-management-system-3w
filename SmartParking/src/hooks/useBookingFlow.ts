@@ -133,9 +133,6 @@ export interface UseBookingFlowReturn {
 
   // Navigate helpers
   navigateToCustomerLogin: () => void;
-
-  // Customer Vehicles
-  customerVehicles: any[];
 }
 
 interface UseBookingFlowOptions {
@@ -308,7 +305,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isCustomerAuthenticated, customerToken]);
-
   const [vehicleType, setVehicleType] = useState("1");
   const [vehicleTypeLocked, setVehicleTypeLocked] = useState(false);
 
@@ -816,6 +812,29 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   }, []);
 
   // ── Step Navigation ─────────────────────────────────────
+  // ── Validate slot availability before Continue ─────────
+  const validateSlotForContinue = useCallback(async (): Promise<boolean> => {
+    if (selectedSlotId == null || !arrivalTime || !departureTime) return false;
+    try {
+      const params = new URLSearchParams({
+        slotId: String(selectedSlotId),
+        slotCode: selectedSlotCode ?? "",
+        arrivalTime,
+        departureTime,
+      });
+      const res = await fetch("/api/v1/payment/validate-slot?" + params.toString());
+      if (!res.ok) return true; // backend error → let the user proceed, final check will catch it
+      const data = await res.json();
+      if (data.available) return true;
+      // Slot unavailable — show user-friendly message
+      slotSelectionErrRef.current = data.reason
+        ?? "This parking space is no longer available for your selected time. Please choose a different space or adjust your times.";
+      return false;
+    } catch {
+      return true; // network error → let user proceed, final check at submit will catch it
+    }
+  }, [selectedSlotId, selectedSlotCode, arrivalTime, departureTime]);
+
   const goToStep = useCallback(
     async (step: number) => {
       setAlertMsg("");
@@ -825,6 +844,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
           return;
         }
         if (!validateBookingWindow()) return;
+        // Pre-validate slot availability with buffer before letting user proceed
+        if (!(await validateSlotForContinue())) return;
         slotSelectionErrRef.current = "";
       }
       if (step === 3) {
@@ -856,7 +877,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
     [
-      selectedSlotId, validateBookingWindow, validateCustomerDetails,
+      selectedSlotId, validateBookingWindow, validateSlotForContinue, validateCustomerDetails,
       checkVehicleScheduleConflict, checkCustomerBlacklist, checkMonthlyPassEligibility,
       loadPriceQuote, loadCaptcha, currentStep,
     ],
@@ -1176,6 +1197,5 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     bookingUiLeadMinutes, bookingUiBufferText, bookingLeadMinutes,
     customerToken, isCustomerAuthenticated,
     navigateToCustomerLogin,
-    customerVehicles,
   };
 }

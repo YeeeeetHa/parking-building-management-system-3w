@@ -7,9 +7,6 @@ import dao.TicketJpaController.TicketView;
 import dto.Booking;
 import dto.Parkingslot;
 import dto.Vehicletype;
-import dto.Customer;
-import dto.Vehicle;
-import dao.CustomerJpaController;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
@@ -37,7 +34,6 @@ public class StaffBookingController extends HttpServlet {
     private final BookingJpaController bookingDao = JpaFactory.getBookingController();
     private final BlacklistJpaController blacklistDao = JpaFactory.getBlacklistController();
     private final TicketJpaController ticketDao = JpaFactory.getTicketController();
-    private final CustomerJpaController customerDao = JpaFactory.getCustomerController();
 
     @Override
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
@@ -134,12 +130,8 @@ public class StaffBookingController extends HttpServlet {
             return;
         }
 
-        Customer owner = customerDao.findByEmail(customerEmail);
-        Vehicle vehicle = null;
-        try {
-            vehicle = service.VehicleService.getInstance().resolveVehicle(licensePlate, vehicleType, owner);
-        } catch (service.VehicleService.VehicleException ex) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, ex.getCode().toUpperCase(), ex.getMessage());
+        if (!InputValidator.isValidLicensePlate(licensePlate, vehicleType)) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_PLATE", "Invalid license plate format for this vehicle type.");
             return;
         }
 

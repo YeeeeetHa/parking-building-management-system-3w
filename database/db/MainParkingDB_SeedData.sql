@@ -64,6 +64,8 @@ IF OBJECT_ID('dbo.Parking_area', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Parking_
 GO
 IF OBJECT_ID('dbo.Floor', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Floor; DBCC CHECKIDENT ('dbo.Floor', RESEED, 0); END
 GO
+IF OBJECT_ID('dbo.Building', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Building; DBCC CHECKIDENT ('dbo.Building', RESEED, 0); END
+GO
 IF OBJECT_ID('dbo.Pricing_rules', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Pricing_rules; DBCC CHECKIDENT ('dbo.Pricing_rules', RESEED, 0); END
 GO
 IF OBJECT_ID('dbo.Vehicle', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Vehicle; DBCC CHECKIDENT ('dbo.Vehicle', RESEED, 0); END
@@ -136,8 +138,11 @@ INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('LOGIN_LOCKOUT_M
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('RATE_LIMIT_LOGIN_IP_MAX', '10');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('RATE_LIMIT_LOGIN_IP_WINDOW_SECONDS', '60');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('VNPAY_REAL_SANDBOX_ENABLED', 'FALSE');
+INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('FEEDBACK_ATTACHMENT_MAX_SIZE_MB', '10');
+INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('FEEDBACK_ATTACHMENT_MAX_COUNT', '5');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_LEAD_MINUTES', '15');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_UI_BUFFER_MINUTES', '5');
+INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_EARLY_ARRIVAL_MINUTES', '15');
 GO
 
 -- =====================================================================
@@ -147,6 +152,7 @@ SET IDENTITY_INSERT [dbo].[Vehicle_type] ON
 INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (1, N'Motorbike', 4000.0, 20000.0, N'Standard two-wheel motorbike/scooter')
 INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (2, N'Sedan', 6000.0, 40000.0, N'Standard 4-seat or 5-seat sedan car')
 INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (3, N'SUV', 7000.0, 50000.0, N'SUV or large vehicle')
+INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (4, N'Hybrid / Multi-Vehicle', 0.0, 0.0, N'Mixed vehicle zone supporting multiple vehicle classifications')
 SET IDENTITY_INSERT [dbo].[Vehicle_type] OFF
 GO
 
@@ -177,13 +183,22 @@ SET IDENTITY_INSERT dbo.Pricing_rules OFF;
 GO
 
 -- =====================================================================
+-- 4.4. Building
+-- =====================================================================
+SET IDENTITY_INSERT [dbo].[Building] ON;
+INSERT INTO [dbo].[Building] ([building_id],[code],[name],[address],[status]) VALUES
+(1, 'B01', N'Main Parking Building', N'123 Central Boulevard, District 1, HCMC', 'ACTIVE');
+SET IDENTITY_INSERT [dbo].[Building] OFF;
+GO
+
+-- =====================================================================
 -- 4.5. Floor
 -- =====================================================================
 SET IDENTITY_INSERT [dbo].[Floor] ON;
-INSERT INTO [dbo].[Floor] ([floor_id],[floor_code],[name],[description],[is_active]) VALUES
-(1, N'FL-1', N'Ground Floor', N'Main entrance and motorbike parking', 1),
-(2, N'FL-2', N'Second Floor', N'Sedan and compact car parking', 1),
-(3, N'FL-3', N'Third Floor', N'SUV and heavy vehicle parking', 1);
+INSERT INTO [dbo].[Floor] ([floor_id],[building_id],[floor_code],[name],[description],[is_active]) VALUES
+(1, 1, N'FL-1', N'Ground Floor', N'Main entrance and motorbike parking', 1),
+(2, 1, N'FL-2', N'Second Floor', N'Sedan and compact car parking', 1),
+(3, 1, N'FL-3', N'Third Floor', N'SUV and heavy vehicle parking', 1);
 SET IDENTITY_INSERT [dbo].[Floor] OFF;
 GO
 
@@ -580,6 +595,39 @@ INSERT INTO [dbo].[Parking_slot] ([slot_id],[area_id],[slot_code],[slot_type],[s
 SET IDENTITY_INSERT [dbo].[Parking_slot] OFF;
 GO
 
+-- Backfill vehicle_type_id and rate_plan_id for Parking_slot based on assigned Parking_area and active Pricing_rules
+UPDATE s
+SET s.[vehicle_type_id] = a.[vehicle_type_id]
+FROM [dbo].[Parking_slot] s
+INNER JOIN [dbo].[Parking_area] a ON s.[area_id] = a.[area_id]
+WHERE s.[vehicle_type_id] IS NULL AND a.[vehicle_type_id] IS NOT NULL AND a.[vehicle_type_id] <> 4;
+GO
+
+-- Ensure slots in hybrid zones get mapped to concrete vehicle types based on slot_type
+UPDATE s
+SET s.[vehicle_type_id] = (
+    CASE 
+        WHEN s.[slot_type] LIKE '%Motorbike%' THEN 1
+        WHEN s.[slot_type] LIKE '%Sedan%' THEN 2
+        WHEN s.[slot_type] LIKE '%SUV%' THEN 3
+        ELSE 1
+    END
+)
+FROM [dbo].[Parking_slot] s
+WHERE s.[vehicle_type_id] IS NULL OR s.[vehicle_type_id] = 4;
+GO
+
+UPDATE s
+SET s.[rate_plan_id] = (
+    SELECT TOP 1 r.[rule_id]
+    FROM [dbo].[Pricing_rules] r
+    WHERE r.[vehicle_type_id] = s.[vehicle_type_id] AND r.[is_active] = 1
+    ORDER BY r.[rule_id] ASC
+)
+FROM [dbo].[Parking_slot] s
+WHERE s.[rate_plan_id] IS NULL AND s.[vehicle_type_id] IS NOT NULL;
+GO
+
 
 
 -- =====================================================================
@@ -832,19 +880,19 @@ VALUES
      N'Looking into the slot assignment logs. Will follow up.', 'Medium'),
 
     (3, N'Ho Hoang Phuong', '0900000011', 'hoangphuong@gmail.com', '15A-719.93',
-     'Service Quality', N'Check-in was quick and the staff were helpful.',
+     'Staff Conduct', N'Check-in was quick and the staff were helpful.',
      '2026-07-23 09:20:00', 'resolved', N'Thanked the customer for the feedback.', 'Low'),
 
     (4, N'Ho Kim Linh', '0900000012', 'kimlinh@gmail.com', '70A-909.60',
-     'Payment Issue', N'VNPay showed pending even though the bank deducted the amount.',
+     'Wrong Fee', N'VNPay showed pending even though the bank deducted the amount.',
      '2026-07-23 11:45:00', 'resolved', N'Payment reference has been reconciled.', 'High'),
 
     (5, N'Ngo Van Phong', '0900000013', 'vanphong@gmail.com', '47C-230.76',
-     'Slot Condition', N'The assigned SUV slot had poor lighting at night.',
+     'Facility Condition', N'The assigned SUV slot had poor lighting at night.',
      '2026-07-22 21:10:00', 'pending', NULL, 'Low'),
 
     (6, N'Nguyen Duc Trang', '0900000014', 'ductrang@gmail.com', '94A-365.63',
-     'QR Code', N'The scanner needed several attempts to read my booking QR code.',
+     'Other', N'The scanner needed several attempts to read my booking QR code.',
      '2026-07-21 18:30:00', 'in_progress', N'Scanner logs forwarded to the technical team.', 'Low'),
 
     (7, N'Ly Huu Bao', '0900000015', 'huubao@gmail.com', '23C-558.86',

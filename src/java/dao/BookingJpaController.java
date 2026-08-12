@@ -488,13 +488,26 @@ public class BookingJpaController implements Serializable {
             }
 
             // 5. Double check slot utilization blocking double bookings definitively
+            //    Apply BOOKING_UI_BUFFER_MINUTES to the requested window.
+            int bufferMinutes = 5; // default
+            try {
+                String bufStr = JpaFactory.getSystemConfigController().getValue("BOOKING_UI_BUFFER_MINUTES");
+                if (bufStr != null && !bufStr.trim().isEmpty()) {
+                    bufferMinutes = Math.max(0, Integer.parseInt(bufStr.trim()));
+                }
+            } catch (Exception e) {
+                // fallback to default 5
+            }
             Long slotConflicts = ((Number) em.createNativeQuery(
                     "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE slot_id = ? "
                     + "AND LOWER(LTRIM(RTRIM(status))) IN ('active','occupied','pending-approval','needs-review') "
-                    + "AND target_time < ? AND COALESCE(departure_time, DATEADD(hour, 2, target_time)) > ?")
+                    + "AND target_time < DATEADD(minute, ?, ?) "
+                    + "AND DATEADD(minute, -?, ?) < COALESCE(departure_time, DATEADD(hour, 2, target_time))")
                     .setParameter(1, booking.getSlotId().getSlotId())
-                    .setParameter(2, booking.getDepartureTime())
-                    .setParameter(3, booking.getTargetTime())
+                    .setParameter(2, bufferMinutes)
+                    .setParameter(3, booking.getDepartureTime())
+                    .setParameter(4, bufferMinutes)
+                    .setParameter(5, booking.getTargetTime())
                     .getSingleResult()).longValue();
             if (slotConflicts.longValue() > 0L) {
                 em.getTransaction().rollback();
@@ -734,7 +747,8 @@ public class BookingJpaController implements Serializable {
 
     /**
      * Marks an active booking as occupied toggling internal mapping rules concurrently.
-     * Validates slot transition availability blocking impossible configurations securely.
+     * Validates slot transition availability and enforces early-arrival policy.
+     * Populates Ticket.expected_check_out_at from Booking.departure_time.
      *
      * @param bookingId the target tracking integer
      * @return operational abstraction evaluating success factors
@@ -747,6 +761,29 @@ public class BookingJpaController implements Serializable {
             if (booking == null || !"active".equalsIgnoreCase(booking.getStatus())) {
                 return rollback(em, "BOOKING_NOT_ACTIVE", "Booking is not active.");
             }
+
+            // ── Early-arrival policy gate ────────────────────
+            Date now = new Date();
+            int earlyMinutes = 15; // default
+            try {
+                String earlyStr = JpaFactory.getSystemConfigController()
+                        .getValue("BOOKING_EARLY_ARRIVAL_MINUTES");
+                if (earlyStr != null && !earlyStr.trim().isEmpty()) {
+                    earlyMinutes = Math.max(0, Integer.parseInt(earlyStr.trim()));
+                }
+            } catch (Exception e) {
+                // fallback to default 15
+            }
+            if (booking.getTargetTime() != null) {
+                long diffMs = booking.getTargetTime().getTime() - now.getTime();
+                long earlyWindowMs = earlyMinutes * 60L * 1000L;
+                if (diffMs > earlyWindowMs) {
+                    return rollback(em, "TOO_EARLY",
+                            "Cannot check in more than " + earlyMinutes
+                            + " minutes before target time.");
+                }
+            }
+
             Parkingslot slot = booking.getSlotId();
             if (slot == null || !("reserved".equalsIgnoreCase(slot.getStatus())
                     || "empty".equalsIgnoreCase(slot.getStatus()))) {
@@ -754,6 +791,16 @@ public class BookingJpaController implements Serializable {
             }
             booking.setStatus("occupied");
             slot.setStatus("Occupied");
+
+            // ── Populate Ticket.expected_check_out_at ────────
+            if (booking.getDepartureTime() != null) {
+                em.createNativeQuery(
+                        "UPDATE dbo.Ticket SET expected_check_out_at = ? WHERE booking_id = ?")
+                        .setParameter(1, booking.getDepartureTime())
+                        .setParameter(2, bookingId)
+                        .executeUpdate();
+            }
+
             em.getTransaction().commit();
             return BookingOperationResult.success("Checked in successfully.", booking, null);
         } catch (RuntimeException exception) {
@@ -791,6 +838,20 @@ public class BookingJpaController implements Serializable {
             if (booking.getSlotId() != null) {
                 booking.getSlotId().setStatus("Empty");
             }
+
+            // ── Overstay flagging at checkout ───────────────
+            em.createNativeQuery(
+                    "UPDATE dbo.Booking "
+                    + "SET overstay_minutes = DATEDIFF(minute, "
+                    + "  COALESCE((SELECT expected_check_out_at FROM dbo.Ticket WHERE booking_id = ?), departure_time), "
+                    + "  GETDATE()) "
+                    + "WHERE booking_id = ? "
+                    + "AND COALESCE((SELECT expected_check_out_at FROM dbo.Ticket WHERE booking_id = ?), departure_time) < GETDATE()")
+                    .setParameter(1, bookingId)
+                    .setParameter(2, bookingId)
+                    .setParameter(3, bookingId)
+                    .executeUpdate();
+
             em.getTransaction().commit();
             return BookingOperationResult.success("Checked out successfully.", booking, null);
         } catch (RuntimeException exception) {
@@ -1267,7 +1328,8 @@ public class BookingJpaController implements Serializable {
 
     /**
      * Tracks vehicle parking lengths documenting violations systematically.
-     * Evaluates {@link SQLCommands#BOOKING_OVERSTAY_CANDIDATES} locating infractions precisely.
+     * Uses COALESCE(Ticket.expected_check_out_at, Booking.departure_time) for
+     * accurate overstay calculation. Updates all occupied+overdue bookings.
      *
      * @param now current chronological position checking limits
      * @return calculation result resolving total flagged instances
@@ -1276,17 +1338,23 @@ public class BookingJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             em.getTransaction().begin();
-            List<Booking> candidates = em.createQuery(SQLCommands.BOOKING_OVERSTAY_CANDIDATES, Booking.class)
-                    .setParameter("now", now)
-                    .getResultList();
-            for (Booking booking : candidates) {
-                long elapsedMinutes = Math.max(0L,
-                        (now.getTime() - booking.getDepartureTime().getTime()) / 60000L);
-                booking.setOverstayMinutes((int) Math.min(Integer.MAX_VALUE, elapsedMinutes));
-                booking.setEditReason("OVERSTAY");
-            }
+            // Use native SQL to join Ticket for expected_check_out_at
+            int updated = em.createNativeQuery(
+                    "UPDATE b "
+                    + "SET overstay_minutes = DATEDIFF(minute, "
+                    + "  COALESCE(t.expected_check_out_at, b.departure_time), "
+                    + "  GETDATE()), "
+                    + "  overstay_penalty = 0 "
+                    + "FROM dbo.Booking b "
+                    + "JOIN dbo.Ticket t ON t.booking_id = b.booking_id "
+                    + "WHERE LOWER(LTRIM(RTRIM(b.status))) = 'occupied' "
+                    + "AND LOWER(LTRIM(RTRIM(t.status))) = 'active' "
+                    + "AND COALESCE(t.expected_check_out_at, b.departure_time) < GETDATE() "
+                    + "AND (b.overstay_minutes = 0 "
+                    + "  OR DATEDIFF(minute, COALESCE(t.expected_check_out_at, b.departure_time), GETDATE()) > b.overstay_minutes)")
+                    .executeUpdate();
             em.getTransaction().commit();
-            return candidates.size();
+            return updated;
         } catch (RuntimeException exception) {
             rollbackIfActive(em);
             throw exception;
@@ -1347,6 +1415,118 @@ public class BookingJpaController implements Serializable {
     private boolean isCancellable(String status) {
         return "active".equalsIgnoreCase(status) || "confirmed".equalsIgnoreCase(status)
                 || "pending-approval".equalsIgnoreCase(status) || "needs-review".equalsIgnoreCase(status);
+    }
+
+    /**
+     * Determines whether a booking is eligible for reschedule.
+     * Only 'active' and 'pending-approval' bookings can be rescheduled.
+     *
+     * @param status the current booking status
+     * @return true if the booking can be rescheduled
+     */
+    private boolean isReschedulable(String status) {
+        return "active".equalsIgnoreCase(status)
+                || "pending-approval".equalsIgnoreCase(status);
+    }
+
+    /**
+     * Reschedules an existing booking to a new time slot.
+     * Cancels the old booking and creates a new one linked via rescheduled_from_id,
+     * all within a single transaction. Re-runs overlap check to prevent conflicts.
+     *
+     * @param oldBookingId the booking to reschedule
+     * @param newSlotId the new slot (can be same as old)
+     * @param newTargetTime the new arrival time
+     * @param newDepartureTime the new departure time
+     * @param reason staff justification
+     * @return BookingOperationResult with the new booking ID on success
+     */
+    public BookingOperationResult rescheduleBooking(int oldBookingId, int newSlotId,
+            Date newTargetTime, Date newDepartureTime, String reason) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+
+            // 1. Lock and validate old booking
+            Booking old = em.find(Booking.class, oldBookingId);
+            if (old == null || !isReschedulable(old.getStatus())) {
+                return rollback(em, "BOOKING_NOT_RESCHEDULABLE",
+                        "Booking is not eligible for reschedule.");
+            }
+
+            // 2. Re-run overlap check excluding the old booking
+            int bufferMinutes = 5;
+            try {
+                String bufStr = JpaFactory.getSystemConfigController()
+                        .getValue("BOOKING_UI_BUFFER_MINUTES");
+                if (bufStr != null && !bufStr.trim().isEmpty()) {
+                    bufferMinutes = Math.max(0, Integer.parseInt(bufStr.trim()));
+                }
+            } catch (Exception e) {
+                // fallback
+            }
+            Number conflicts = (Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE slot_id = ? "
+                    + "AND booking_id <> ? "
+                    + "AND LOWER(LTRIM(RTRIM(status))) IN ('active','occupied','pending-approval','needs-review') "
+                    + "AND target_time < DATEADD(minute, ?, ?) "
+                    + "AND DATEADD(minute, -?, ?) < COALESCE(departure_time, DATEADD(hour, 2, target_time))")
+                    .setParameter(1, newSlotId)
+                    .setParameter(2, oldBookingId)
+                    .setParameter(3, bufferMinutes)
+                    .setParameter(4, newDepartureTime)
+                    .setParameter(5, bufferMinutes)
+                    .setParameter(6, newTargetTime)
+                    .getSingleResult();
+            if (conflicts != null && conflicts.longValue() > 0L) {
+                return rollback(em, "SLOT_CONFLICT",
+                        "The new time conflicts with an existing booking on this slot.");
+            }
+
+            // 3. Mark old booking canceled with reschedule reason
+            old.setStatus("canceled");
+            old.setCancellationReason("Rescheduled: " + (reason != null ? reason : ""));
+            if (old.getSlotId() != null
+                    && "Reserved".equalsIgnoreCase(old.getSlotId().getStatus())) {
+                old.getSlotId().setStatus("Empty");
+            }
+
+            // 4. Create new booking linked to old
+            Booking neu = new Booking();
+            neu.setCustomerName(old.getCustomerName());
+            neu.setCustomerPhone(old.getCustomerPhone());
+            neu.setCustomerEmail(old.getCustomerEmail());
+            neu.setLicensePlate(old.getLicensePlate());
+            neu.setVehicleTypeId(old.getVehicleTypeId());
+            if (newSlotId == old.getSlotId().getSlotId()) {
+                neu.setSlotId(old.getSlotId());
+            } else {
+                Parkingslot newSlot = em.find(Parkingslot.class, newSlotId);
+                neu.setSlotId(newSlot);
+            }
+            neu.setTargetTime(newTargetTime);
+            neu.setDepartureTime(newDepartureTime);
+            neu.setCreatedAt(new Date());
+            neu.setStatus("active");
+            neu.setPaymentMethod(old.getPaymentMethod());
+            neu.setSourceType(old.getSourceType() != null ? old.getSourceType() : "CUSTOMER");
+            neu.setRescheduledFromId(oldBookingId);
+            if (old.getCustomer() != null) {
+                neu.setCustomer(old.getCustomer());
+            }
+            neu.setRefundexceptionList(new java.util.ArrayList<Refundexception>());
+            em.persist(neu);
+
+            em.getTransaction().commit();
+            return BookingOperationResult.success(
+                    "Booking rescheduled successfully. New booking: " + neu.getBookingId(),
+                    neu, null);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
     }
 
     /**

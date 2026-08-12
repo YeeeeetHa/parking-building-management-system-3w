@@ -348,13 +348,39 @@ public class WalkInJpaController implements Serializable {
     }
 
     private int findOrUpdateVehicle(EntityManager em, int customerId, int vehicleTypeId, String plate) {
-        dto.Customer owner = customerId > 0 ? em.find(dto.Customer.class, customerId) : null;
-        try {
-            dto.Vehicle vehicle = service.VehicleService.getInstance().resolveVehicle(em, plate, vehicleTypeId, owner);
-            return vehicle.getVehicleId();
-        } catch (service.VehicleService.VehicleException ex) {
-            throw new WalkInException(409, ex.getCode().toUpperCase(), ex.getMessage());
+        List rows = em.createNativeQuery(
+                "SELECT vehicle_id FROM dbo.Vehicle WITH (UPDLOCK, HOLDLOCK) WHERE "
+                + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(license_plate)),'-',''),' ',''),'.','')) = "
+                + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(?)),'-',''),' ',''),'.',''))")
+                .setParameter(1, plate)
+                .getResultList();
+        if (!rows.isEmpty()) {
+            int vehicleId = toInt(rows.get(0));
+            if (customerId > 0) {
+                em.createNativeQuery(
+                        "UPDATE dbo.Vehicle SET customer_id = ?, vehicle_type_id = ?, license_plate = ? WHERE vehicle_id = ?")
+                        .setParameter(1, customerId)
+                        .setParameter(2, vehicleTypeId)
+                        .setParameter(3, plate)
+                        .setParameter(4, vehicleId)
+                        .executeUpdate();
+            } else {
+                em.createNativeQuery(
+                        "UPDATE dbo.Vehicle SET vehicle_type_id = ?, license_plate = ? WHERE vehicle_id = ?")
+                        .setParameter(1, vehicleTypeId)
+                        .setParameter(2, plate)
+                        .setParameter(3, vehicleId)
+                        .executeUpdate();
+            }
+            return vehicleId;
         }
+        return toInt(em.createNativeQuery(
+                "INSERT INTO dbo.Vehicle (customer_id, vehicle_type_id, license_plate, created_at) "
+                + "OUTPUT INSERTED.vehicle_id VALUES (?, ?, ?, GETDATE())")
+                .setParameter(1, customerId > 0 ? customerId : null)
+                .setParameter(2, vehicleTypeId)
+                .setParameter(3, plate)
+                .getSingleResult());
     }
 
     private void recordAudit(EntityManager em, int staffId, String action, String targetType,

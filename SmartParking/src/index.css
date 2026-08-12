@@ -31,6 +31,9 @@
   --sp-shadow: 0 12px 34px rgba(15, 23, 42, 0.09);
   --sp-shadow-lg: 0 24px 60px rgba(15, 23, 42, 0.14);
   --sp-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --sp-page-background:
+    linear-gradient(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.75)),
+    url("./assets/parking-auth-background.png");
 
   /* Legacy variables still used by shared heading/code rules. */
   --text: #475569;
@@ -57,19 +60,44 @@
 html {
   color-scheme: light;
   scroll-behavior: smooth;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
 }
 
 body {
   min-height: 100vh;
+  position: relative;
+  isolation: isolate;
   color: var(--sp-ink);
-  background-color: var(--sp-canvas);
+  background: var(--sp-canvas);
   font-family: var(--sans);
   font-size: 15px;
   line-height: 1.55;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* A single viewport-anchored canvas prevents the photo from being resized or
+   repositioned when route content has a different height. */
+body::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: var(--sp-page-background) center / cover no-repeat;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* Shared page canvas for public, customer, staff, and admin screens. */
+.sp-app-background {
+  min-height: 100vh;
+  background: transparent !important;
 }
 
 /* Keep secondary copy readable across every React page. */
@@ -573,162 +601,17 @@ code {
   box-shadow: 0 16px 30px rgba(15, 118, 110, 0.3);
 }
 
-/* ── Mobile / Phone Responsive ── */
 @media (max-width: 576px) {
   .auth-bg {
-    align-items: center;
+    align-items: flex-start;
     padding: 1rem;
     background-attachment: scroll;
   }
 
   .auth-card {
-    margin: 0;
-    padding: 1.25rem 1rem;
-    border-radius: 16px;
-    max-width: 360px;
-  }
-
-  .auth-logo-wrap {
-    margin-bottom: 1rem;
-    gap: 4px;
-  }
-
-  .auth-logo-icon {
-    width: 38px;
-    height: 38px;
-    font-size: 16px;
-    border-radius: 10px;
-  }
-
-  .auth-logo-title {
-    font-size: 16px;
-  }
-
-  .auth-logo-sub {
-    font-size: 10px;
-  }
-
-  .auth-field {
-    margin-bottom: 0.6rem;
-  }
-
-  .auth-label {
-    font-size: 10px;
-    margin-bottom: 3px;
-  }
-
-  .auth-input {
-    height: 40px;
-    font-size: 12px;
-    padding: 0 8px 0 30px;
-    border-radius: 8px;
-  }
-
-  .auth-input-has-toggle {
-    padding-right: 30px !important;
-  }
-
-  .auth-input-wrap .auth-ico {
-    left: 8px;
-  }
-
-  .auth-row-mid {
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 0.75rem;
-  }
-
-  .auth-remember {
-    font-size: 11px;
-    gap: 4px;
-  }
-
-  .auth-forgot {
-    font-size: 11px;
-  }
-
-  .auth-btn-primary {
-    height: 40px;
-    font-size: 13px;
-    border-radius: 8px;
-  }
-
-  .auth-divider {
-    margin: 0.75rem 0;
-    font-size: 10px;
-    gap: 6px;
-  }
-
-  .auth-alert {
-    font-size: 12px;
-    padding: 8px 10px;
-    border-radius: 8px;
-  }
-
-  .auth-err-msg {
-    font-size: 10.5px;
-  }
-
-  .auth-toggle-pass {
-    right: 8px;
-  }
-
-  .auth-overlay-check {
-    width: 48px;
-    height: 48px;
-  }
-
-  .auth-overlay {
-    gap: 10px;
-    padding: 2rem 1rem;
-    text-align: center;
-  }
-}
-
-@media (max-width: 380px) {
-  .auth-bg {
-    padding: 0.625rem;
-  }
-
-  .auth-card {
-    padding: 1rem 0.75rem;
-    border-radius: 14px;
-    max-width: 100%;
-  }
-
-  .auth-logo-icon {
-    width: 34px;
-    height: 34px;
-    font-size: 14px;
-  }
-
-  .auth-logo-title {
-    font-size: 15px;
-  }
-
-  .auth-input {
-    height: 38px;
-    font-size: 11px;
-    padding: 0 6px 0 28px;
-  }
-
-  .auth-input-has-toggle {
-    padding-right: 28px !important;
-  }
-
-  .auth-input-wrap .auth-ico {
-    left: 6px;
-  }
-
-  .auth-btn-primary {
-    height: 38px;
-    font-size: 12px;
-  }
-
-  .auth-row-mid {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    margin: max(1rem, 4vh) 0;
+    padding: 1.75rem 1.25rem;
+    border-radius: 20px;
   }
 }
 
@@ -911,8 +794,7 @@ code {
   min-height: 100vh;
   margin: 0;
   color: var(--legal-ink);
-  background: radial-gradient(circle at 85% 8%, rgba(20, 184, 166, 0.12), transparent 24rem),
-    var(--legal-canvas);
+  background: transparent;
   font-family: "DM Sans", "Segoe UI", sans-serif;
 }
 

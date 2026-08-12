@@ -92,11 +92,6 @@ public class CustomerAuthAPIController extends HttpServlet {
             return;
         }
 
-        if (pathInfo.equals("/vehicles")) {
-            handleCustomerVehicles(request, response);
-            return;
-        }
-
         if (pathInfo.equals("/me") || pathInfo.isEmpty()) {
             String token = extractToken(request);
             Integer customerId = sessionStore.getCustomerIdByToken(token);
@@ -890,6 +885,5 @@ public class CustomerAuthAPIController extends HttpServlet {
         } catch (Exception ex) {
             log("Unable to delete/unlink vehicle", ex);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to remove vehicle.");
-        }
     }
 }

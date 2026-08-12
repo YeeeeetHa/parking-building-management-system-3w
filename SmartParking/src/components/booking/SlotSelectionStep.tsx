@@ -172,7 +172,17 @@ export default function SlotSelectionStep({
         {/* Zone floor switcher */}
         <div className={styles.floorNav}>
           {zones.map((z) => {
-            const descSlot = allSlots.find((s) => s.areaCode === z);
+            const slotsInZone = allSlots.filter((s) => s.areaCode === z);
+            const distinctTypes = Array.from(
+              new Set(slotsInZone.map((s) => s.slotType).filter(Boolean))
+            );
+            const isHybrid =
+              distinctTypes.length > 1 ||
+              distinctTypes.some((t) => /hybrid|multi-vehicle|mixed/i.test(t));
+            const zoneLabel = isHybrid
+              ? "Hybrid / Multi-Vehicle"
+              : distinctTypes[0] || "";
+
             return (
               <button
                 key={z}
@@ -180,10 +190,10 @@ export default function SlotSelectionStep({
                 onClick={() => setCurrentZone(z)}
               >
                 Zone {z}
-                {descSlot?.slotType && (
+                {zoneLabel && (
                   <span className="ms-1 fw-normal" style={{ fontSize: "0.65rem", opacity: 0.75 }}>
                     {" "}
-                    &mdash; {descSlot.slotType}
+                    &mdash; {zoneLabel}
                   </span>
                 )}
               </button>

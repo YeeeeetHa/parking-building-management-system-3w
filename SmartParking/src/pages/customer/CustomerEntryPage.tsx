@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import NavBar from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
@@ -74,8 +74,6 @@ export default function CustomerEntryPage() {
 
   // Fetches available vehicle categories and hourly rates.
   const { data: vehicleTypes, loading: pricingLoading } = useVehicleTypes()
-
-  /* ── Handlers ──────────────────────────────────────────────────── */
 
   /* ── Render ────────────────────────────────────────────────────── */
 

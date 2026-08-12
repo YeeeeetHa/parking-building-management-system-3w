@@ -123,18 +123,4 @@ public class InputValidator {
         }
         return email.trim().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     }
-
-    /**
-     * Normalizes a license plate by trimming, converting to uppercase, and
-     * removing all spaces, hyphens, dots, and other separators.
-     *
-     * @param plate the license plate string to normalize
-     * @return the normalized plate containing only alphanumeric characters
-     */
-    public static String normalizePlate(String plate) {
-        if (plate == null) {
-            return "";
-        }
-        return plate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
-    }
 }

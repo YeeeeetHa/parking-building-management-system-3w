@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, type MouseEv
 import { Link } from 'react-router-dom'
 import { useSlotSummary } from '../../hooks/useSlotSummary'
 import { usePricingRules } from '../../hooks/usePricingRules'
+import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import { useCustomerAuth, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth, clearAuth } from '../../hooks/useAuth'
 import type { SlotSummary } from '../../types/slot'
@@ -105,6 +106,7 @@ export default function HomePage() {
       : '/admin/dashboard'
   const { data: slotData, error: slotError, loading: slotLoading, lastUpdated } = useSlotSummary()
   const { data: pricingData, error: pricingError, loading: pricingLoading } = usePricingRules()
+  const { data: vehicleTypes } = useVehicleTypes()
 
   /* ── Scroll spy ─────────────────────────────────────────────── */
   // Tracks the current scroll position to highlight the active navigation section.
@@ -247,7 +249,7 @@ export default function HomePage() {
      RENDER
      ================================================================= */
   return (
-    <div ref={revealRef}>
+    <div ref={revealRef} className="sp-app-background">
       {/* ── NAVBAR ──────────────────────────────────────────────── */}
       <nav className={styles.navbarSm}>
         <Link to="/" className={styles.brand} onClick={handleBrandReset}>
@@ -276,7 +278,7 @@ export default function HomePage() {
             <>
               <Link to="/customer/dashboard" className={`${styles.btnLogin} ${styles.btnSolid}`}>
                 <i className="bi bi-speedometer2 me-1" />
-                Customer Dashboard
+                <span className={styles.navActionLabel}>Customer Dashboard</span>
               </Link>
               <div
                 className={styles.indicatorContainer}
@@ -344,7 +346,7 @@ export default function HomePage() {
                 className={`${styles.btnLogin} ${styles.btnSolid}`}
               >
                 <i className="bi bi-shield-lock-fill me-1" />
-                Return to Staff Dashboard
+                <span className={styles.navActionLabel}>Return to Staff Dashboard</span>
               </Link>
               <div
                 className={styles.indicatorContainer}
@@ -402,11 +404,13 @@ export default function HomePage() {
             </>
           ) : (
             <>
-              <Link to="/customer/login" className={`${styles.btnLogin} ${styles.btnSolid}`}>
-                Customer Login
+              <Link to="/customer/login" className={`${styles.btnLogin} ${styles.btnSolid}`} aria-label="Customer Login">
+                <i className="bi bi-person-fill" />
+                <span className={styles.navActionLabel}>Customer Login</span>
               </Link>
-              <Link to="/login" className={`${styles.btnLogin} ${styles.btnOutline}`}>
-                Staff Login
+              <Link to="/login" className={`${styles.btnLogin} ${styles.btnOutline}`} aria-label="Staff Login">
+                <i className="bi bi-shield-lock-fill" />
+                <span className={styles.navActionLabel}>Staff Login</span>
               </Link>
             </>
           )}

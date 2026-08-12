@@ -5,14 +5,14 @@ import { clearAuth, getAuthToken, readSession, requestJson } from './adminApi'
 import './adminPages.css'
 
 const navItems = [
-  ['/admin/dashboard', 'bi-grid-1x2-fill', 'Dashboard', ['manager']],
+  ['/admin/dashboard', 'bi-grid-1x2-fill', 'Dashboard', ['admin', 'manager']],
   ['/admin/bookings', 'bi-calendar-check-fill', 'Bookings', ['manager', 'staff', 'attendant']],
   ['/admin/parking-management', 'bi-car-front-fill', 'Parking Management', ['manager']],
   ['/admin/monthly-passes', 'bi-card-checklist', 'Monthly Passes', ['admin', 'manager']],
   ['/admin/facility', 'bi-buildings-fill', 'Facility Management', ['admin']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['admin', 'manager']],
   ['/admin/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['manager']],
-  ['/admin/reports', 'bi-file-earmark-bar-graph-fill', 'Reports', ['manager']],
+  ['/admin/reports', 'bi-file-earmark-bar-graph-fill', 'Reports', ['admin', 'manager']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager']],
   ['/admin/refund-exceptions', 'bi-exclamation-diamond-fill', 'Exception Center', ['manager']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
@@ -113,7 +113,7 @@ export function AdminLayout({ children, headerAction }: { children: ReactNode; h
       <NavLink className="sp-account-link" to="/admin/profile"><i className="bi bi-person-circle" /> Account</NavLink>
     </aside>
     <main className="sp-admin-content">
-      <div className="sp-account-host">{headerAction}<div className="sp-account-menu" ref={accountMenuRef} onMouseEnter={() => setAccountOpen(true)} onMouseLeave={() => setAccountOpen(false)}><button type="button" className="sp-account-button" aria-label="Account menu" aria-expanded={accountOpen} onClick={() => setAccountOpen((open) => !open)}>{initial}</button>{accountOpen && <div className="sp-account-popover"><div className="sp-account-profile"><span>{initial}</span><div><strong>{name}</strong><small>{role}</small></div></div><button type="button" onClick={() => void logout()}><i className="bi bi-box-arrow-left me-2" />Log out</button></div>}</div></div>
+      <div className={`sp-account-host ${headerAction ? 'has-action' : ''}`}>{headerAction}<div className="sp-account-menu" ref={accountMenuRef} onMouseEnter={() => setAccountOpen(true)} onMouseLeave={() => setAccountOpen(false)}><button type="button" className="sp-account-button" aria-label="Account menu" aria-expanded={accountOpen} onClick={() => setAccountOpen((open) => !open)}>{initial}</button>{accountOpen && <div className="sp-account-popover"><div className="sp-account-profile"><span>{initial}</span><div><strong>{name}</strong><small>{role}</small></div></div><button type="button" onClick={() => void logout()}><i className="bi bi-box-arrow-left me-2" />Log out</button></div>}</div></div>
       <div key={`${location.pathname}${location.search}`} className="sp-admin-view">{children}</div>
     </main>
   </div>

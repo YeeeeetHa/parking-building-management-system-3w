@@ -73,6 +73,7 @@ public class BookingAPIController extends HttpServlet {
     private static final String PATH_CANCEL = "/cancel";
     private static final String PATH_REMOVE = "/remove";
     private static final String PATH_EDIT = "/edit";
+    private static final String PATH_RESCHEDULE = "/reschedule";
     private static final String DATE_PATTERN = "yyyy-MM-dd'T'HH:mm:ss";
     private static final int TRACK_OTP_EXPIRY_SECONDS = 300;
     private static final SecureRandom OTP_RANDOM = new SecureRandom();
@@ -233,6 +234,8 @@ public class BookingAPIController extends HttpServlet {
             }
             if (PATH_EDIT.equals(request.getPathInfo())) {
                 handleEdit(request, response, token);
+            } else if (PATH_RESCHEDULE.equals(request.getPathInfo())) {
+                handleReschedule(request, response, token);
             } else {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
             }
@@ -578,6 +581,50 @@ public class BookingAPIController extends HttpServlet {
                     + "\",\"message\":\"Vehicle relocated successfully.\"}");
         } catch (Exception exception) {
             handleServerError(response, "Unable to relocate vehicle.", exception);
+        }
+    }
+
+    /**
+     * Reschedules an existing booking to a new time slot.
+     * Cancels the old booking and creates a new linked booking atomically.
+     */
+    private void handleReschedule(HttpServletRequest request, HttpServletResponse response, String token) throws IOException {
+        Integer bookingId = parsePositiveId(request.getParameter("bookingId"));
+        Integer slotId = parsePositiveId(request.getParameter("newSlotId"));
+        if (bookingId == null || slotId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Booking ID, new slot, target time, departure time, and reason are required.");
+            return;
+        }
+        String reason = trim(request.getParameter("reason"));
+        Date newTargetTime = parseDate(request.getParameter("newTargetTime"));
+        Date newDepartureTime = parseDate(request.getParameter("newDepartureTime"));
+        if (newTargetTime == null || newDepartureTime == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Valid target time and departure time (yyyy-MM-dd'T'HH:mm:ss) are required.");
+            return;
+        }
+        if (!newDepartureTime.after(newTargetTime)) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Departure time must be after target time.");
+            return;
+        }
+        try {
+            BookingOperationResult result = bookingDao.rescheduleBooking(
+                    bookingId, slotId, newTargetTime, newDepartureTime, reason);
+            if (!result.isSuccess()) {
+                writeOperationError(response, result);
+                return;
+            }
+            Booking neu = (Booking) result.getBooking();
+            recordAudit(token, "BOOKING_RESCHEDULE", bookingId,
+                    "Rescheduled to booking " + (neu != null ? neu.getBookingId() : "?"));
+            response.getWriter().write("{\"success\":true,"
+                    + "\"oldBookingId\":" + bookingId + ","
+                    + "\"newBookingId\":" + (neu != null ? neu.getBookingId() : -1) + ","
+                    + "\"message\":\"" + escapeJson(result.getMessage()) + "\"}");
+        } catch (Exception exception) {
+            handleServerError(response, "Unable to reschedule booking.", exception);
         }
     }
 

@@ -203,7 +203,7 @@ function App() {
         <Route
           path="/admin/dashboard"
           element={
-            <ProtectedRoute allowedRoles={['manager']}>
+            <ProtectedRoute allowedRoles={['admin', 'manager']}>
               <AdminDashboardPage />
             </ProtectedRoute>
           }
@@ -299,7 +299,7 @@ function App() {
         <Route
           path="/admin/reports"
           element={
-            <ProtectedRoute allowedRoles={['manager']}>
+            <ProtectedRoute allowedRoles={['admin', 'manager']}>
               <AdminReportPage />
             </ProtectedRoute>
           }

@@ -193,24 +193,16 @@ public class MonthlyPassAPIController extends HttpServlet {
             return;
         }
 
-        Customer cust = customerDao.findCustomer(customerId);
-        if (cust == null) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Customer account not found.");
-            return;
-        }
-
-        try {
-            service.VehicleService.getInstance().resolveVehicle(licensePlate, plan.getVehicleType().getVehicleTypeId(), cust);
-        } catch (service.VehicleService.VehicleException ex) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"success\":false,\"errorCode\":\"" + ex.getCode().toUpperCase() + "\",\"message\":\"" + ex.getMessage() + "\"}");
-            return;
-        }
-
-        String cleanPlate = utils.InputValidator.normalizePlate(licensePlate);
+        String cleanPlate = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
         MonthlyPass existing = passDao.findActiveByLicensePlate(cleanPlate);
         if (existing != null) {
             writeError(response, HttpServletResponse.SC_CONFLICT, "Vehicle (" + cleanPlate + ") already has an active monthly pass valid until " + formatDate(existing.getEndDate()) + ".");
+            return;
+        }
+
+        Customer cust = customerDao.findCustomer(customerId);
+        if (cust == null) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Customer account not found.");
             return;
         }
 
@@ -419,14 +411,7 @@ public class MonthlyPassAPIController extends HttpServlet {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied for modifying this pass.");
             return;
         }
-        try {
-            service.VehicleService.getInstance().resolveVehicle(newPlate, pass.getVehicleType().getVehicleTypeId(), pass.getCustomer());
-        } catch (service.VehicleService.VehicleException ex) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"success\":false,\"errorCode\":\"" + ex.getCode().toUpperCase() + "\",\"message\":\"" + ex.getMessage() + "\"}");
-            return;
-        }
-        String cleanPlate = utils.InputValidator.normalizePlate(newPlate);
+        String cleanPlate = newPlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
         MonthlyPass existing = passDao.findActiveByLicensePlate(cleanPlate);
         if (existing != null && !existing.getPassId().equals(pass.getPassId())) {
             writeError(response, HttpServletResponse.SC_CONFLICT, "Vehicle plate (" + cleanPlate + ") is already registered to another active pass.");
