@@ -69,6 +69,11 @@ export function formatLicensePlateInput(
 ): string {
   const upper = String(rawValue ?? "").toUpperCase();
 
+  // If it starts with T/TEMP, preserve as a temporary/special case plate
+  if (/^T[0-9]/i.test(upper) || /^TEMP/i.test(upper)) {
+    return upper.replace(/[^0-9A-Z.-]/g, "").slice(0, 16);
+  }
+
   if (vehicleType === "1") {
     const compact = upper.replace(/[^0-9A-Z]/g, "").slice(0, 9);
     const area = compact.slice(0, 2).replace(/[^0-9]/g, "");

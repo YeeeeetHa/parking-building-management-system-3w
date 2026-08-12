@@ -674,10 +674,12 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) msg = "Enter a valid email address.";
       } else if (field === "licensePlate") {
         const v = licensePlate.trim();
+        const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp])[- ]?(?:[A-Za-z0-9.-]{4,12})$/;
+        const isTemp = tempPattern.test(v);
         const rule = getPlateRule(vehicleType);
         if (!v) msg = "License plate is required.";
-        else if (!rule.pattern.test(v))
-          msg = `Enter a valid Vietnamese ${rule.label} plate, e.g. ${rule.example}.`;
+        else if (!isTemp && !rule.pattern.test(v))
+          msg = `Enter a valid Vietnamese ${rule.label} plate (e.g. ${rule.example}) or a temporary plate (e.g. T51-123.45, TEMP-MATBIEN).`;
       }
       setFieldError(field, msg);
       return !msg;

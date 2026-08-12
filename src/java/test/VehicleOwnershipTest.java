@@ -49,6 +49,13 @@ public class VehicleOwnershipTest {
         assert InputValidator.isValidLicensePlate("59A-12345", 2);
         assert InputValidator.isValidLicensePlate("30G-123.45", 2);
         assert !InputValidator.isValidLicensePlate("59-C1 12345", 2); // Motorbike plate in car type
+
+        // Temporary/Universal plate validation tests
+        assert InputValidator.isValidLicensePlate("T51-123.45", 1);
+        assert InputValidator.isValidLicensePlate("T51-123.45", 2);
+        assert InputValidator.isValidLicensePlate("TEMP-MATBIEN", 1);
+        assert InputValidator.isValidLicensePlate("TEMP-0988776655", 2);
+        assert !InputValidator.isValidLicensePlate("X51-12345", 2);
         System.out.println("testPlateValidation PASS");
     }
 
@@ -62,6 +69,8 @@ public class VehicleOwnershipTest {
             // Cleanup any previous test data
             em.createQuery("DELETE FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT'").executeUpdate();
             em.createQuery("DELETE FROM VehicleOwnershipHistory h").executeUpdate();
+            em.createQuery("DELETE FROM MonthlyPass mp WHERE mp.customer.name LIKE 'TEST%'").executeUpdate();
+            em.createQuery("DELETE FROM Vehicle v WHERE v.customerId IS NOT NULL AND v.customerId.name LIKE 'TEST%'").executeUpdate();
             em.createQuery("DELETE FROM Vehicle v WHERE v.licensePlate = '59A-99999'").executeUpdate();
             em.createQuery("DELETE FROM Customer c WHERE c.name LIKE 'TEST%'").executeUpdate();
             

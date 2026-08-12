@@ -62,6 +62,11 @@ function getPlateRule(vehicleTypeId: number) {
 function formatLicensePlateInput(rawValue: string, vehicleTypeId: number): string {
   const upper = String(rawValue ?? '').toUpperCase();
 
+  // If it starts with T/TEMP, preserve as a temporary/special case plate
+  if (/^T[0-9]/i.test(upper) || /^TEMP/i.test(upper)) {
+    return upper.replace(/[^0-9A-Z.-]/g, '').slice(0, 16);
+  }
+
   if (vehicleTypeId === 1) {
     const compact = upper.replace(/[^0-9A-Z]/g, '').slice(0, 9);
     const area = compact.slice(0, 2).replace(/[^0-9]/g, '');
@@ -243,9 +248,11 @@ export default function MyPassesPage() {
   const handlePurchase = async (e: FormEvent) => {
     e.preventDefault()
     if (!selectedPlan) return
+    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
+    const isTempPlate = tempPattern.test(licensePlate.trim())
     const rule = getPlateRule(selectedPlan.vehicleTypeId);
-    if (!licensePlate.trim() || !rule.pattern.test(licensePlate.trim())) {
-      setErrorMsg(`Please enter a valid Vietnamese ${rule.label} license plate (e.g., ${rule.example}).`);
+    if (!licensePlate.trim() || (!isTempPlate && !rule.pattern.test(licensePlate.trim()))) {
+      setErrorMsg(`Please enter a valid Vietnamese ${rule.label} license plate (e.g., ${rule.example}) or a temporary plate (e.g., T51-123.45, TEMP-MATBIEN).`);
       return
     }
 
@@ -760,7 +767,7 @@ export default function MyPassesPage() {
                         required
                       />
                     </div>
-                    <div id="purchasePlateHint" className="form-text text-muted small mt-1">Must match a valid Vietnamese {getPlateRule(selectedPlan.vehicleTypeId).label} license plate assigned to your {selectedPlan.vehicleType}.</div>
+                    <div id="purchasePlateHint" className="form-text text-muted small mt-1">Must match a valid Vietnamese {getPlateRule(selectedPlan.vehicleTypeId).label} license plate or a temporary plate starting with T or TEMP (e.g. T51-123.45, TEMP-MATBIEN).</div>
                   </div>
 
                   <div className="mb-4">
