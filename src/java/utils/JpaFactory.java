@@ -3,6 +3,7 @@ package utils;
 import dao.AuditlogJpaController;
 import dao.BlacklistJpaController;
 import dao.BookingJpaController;
+import dao.BuildingJpaController;
 import dao.CustomerJpaController;
 import dao.DamageincidentJpaController;
 import dao.FeedbackJpaController;
@@ -58,6 +59,7 @@ public class JpaFactory {
     private static volatile AuditlogJpaController auditlogController;
     private static volatile BlacklistJpaController blacklistController;
     private static volatile BookingJpaController bookingController;
+    private static volatile BuildingJpaController buildingController;
     private static volatile CustomerJpaController customerController;
     private static volatile DamageincidentJpaController damageincidentController;
     private static volatile FeedbackJpaController feedbackController;
@@ -122,6 +124,7 @@ public class JpaFactory {
             auditlogController = null;
             blacklistController = null;
             bookingController = null;
+            buildingController = null;
             customerController = null;
             damageincidentController = null;
             feedbackController = null;
@@ -180,6 +183,17 @@ public class JpaFactory {
             }
         }
         return bookingController;
+    }
+
+    public static BuildingJpaController getBuildingController() {
+        if (buildingController == null) {
+            synchronized (JpaFactory.class) {
+                if (buildingController == null) {
+                    buildingController = new BuildingJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return buildingController;
     }
 
     public static CustomerJpaController getCustomerController() {

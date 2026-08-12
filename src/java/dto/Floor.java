@@ -7,11 +7,14 @@ import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
+import javax.persistence.JoinColumn;
+import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.xml.bind.annotation.XmlRootElement;
 
 /**
- * Represents the floor entity within the parking building.
+ * Represents the floor entity within a parking building.
+ * Belongs to a Building and contains multiple Parkingarea (zones).
  * Maps to the "Floor" database table.
  */
 @Entity
@@ -40,7 +43,18 @@ public class Floor implements Serializable {
     @Column(name = "is_active")
     private Boolean isActive = true;
 
+    /**
+     * Parent building that this floor belongs to.
+     * Maps to the "building_id" foreign key column.
+     */
+    @JoinColumn(name = "building_id", referencedColumnName = "building_id")
+    @ManyToOne(optional = true)
+    private Building buildingId;
+
     public Floor() { }
+
+    public Building getBuildingId() { return buildingId; }
+    public void setBuildingId(Building buildingId) { this.buildingId = buildingId; }
 
     public Integer getFloorId() { return floorId; }
     public void setFloorId(Integer floorId) { this.floorId = floorId; }

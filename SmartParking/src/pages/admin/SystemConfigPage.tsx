@@ -287,9 +287,9 @@ export default function AdminSystemConfigPage() {
                   className="form-control"
                   type={parameter.type}
                   value={config[parameter.key] || ''}
-                  min={'min' in parameter ? parameter.min as string | number : undefined}
-                  max={'max' in parameter ? parameter.max as string | number : undefined}
-                  step={'step' in parameter ? parameter.step as string | number : undefined}
+                  min={'min' in parameter ? (parameter.min as number | string | undefined) : undefined}
+                  max={'max' in parameter ? (parameter.max as number | string | undefined) : undefined}
+                  step={'step' in parameter ? (parameter.step as number | string | undefined) : undefined}
                   disabled={configLoading || !isAdmin}
                   onChange={(event) =>
                     setConfig((values) => ({ ...values, [parameter.key]: event.target.value }))

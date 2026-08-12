@@ -4,7 +4,7 @@ import { useSlotSummary } from '../../hooks/useSlotSummary'
 import { usePricingRules } from '../../hooks/usePricingRules'
 import { useCustomerAuth, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth, clearAuth } from '../../hooks/useAuth'
-import type { SlotSummary } from '../../types/slot'
+import type { AiSlotResponse, SlotSummary } from '../../types/slot'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import styles from './HomePage.module.css'
@@ -105,6 +105,13 @@ export default function HomePage() {
       : '/admin/dashboard'
   const { data: slotData, error: slotError, loading: slotLoading, lastUpdated } = useSlotSummary()
   const { data: pricingData, error: pricingError, loading: pricingLoading } = usePricingRules()
+
+  /* ── AI slot modal state ────────────────────────────────────── */
+  // Manages the visibility and loading states for the AI slot recommendation modal interface.
+  const [showAiModal, setShowAiModal] = useState(false)
+  const [aiVehicleType, setAiVehicleType] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
 
   /* ── Scroll spy ─────────────────────────────────────────────── */
   // Tracks the current scroll position to highlight the active navigation section.
@@ -234,6 +241,49 @@ export default function HomePage() {
       mo.disconnect()
     }
   }, [slotData, pricingData])
+
+  /* ── AI slot helpers ──────────────────────────────────────── */
+
+  // Executes the AI recommendation endpoint with the selected vehicle type and redirects the user to the booking page upon success.
+  const redirectWithAiSlot = useCallback(async (vehicleTypeName: string) => {
+    const body = new URLSearchParams({ vehicleType: vehicleTypeName })
+    const res = await fetch('/api/v1/slots/ai-pick', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body,
+    })
+    const data: AiSlotResponse = await res.json()
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || 'Unable to find a suitable slot right now.')
+    }
+    const params = new URLSearchParams({
+      ai: '1',
+      vehicleType: data.vehicleType,
+      vehicleTypeId: String(data.vehicleTypeId),
+      slotId: String(data.slotId),
+      slotCode: data.slotCode || '',
+      areaCode: data.areaCode || '',
+      strategy: data.strategy || 'heuristic',
+    })
+    window.location.href = `/customer/book?${params.toString()}`
+  }, [])
+
+  // Validates the vehicle type selection, toggles the loading state, and invokes the redirection helper.
+  const handleAiRecommend = useCallback(async () => {
+    setAiError('')
+    if (!aiVehicleType) {
+      setAiError('Please choose a vehicle type first.')
+      return
+    }
+    setAiLoading(true)
+    try {
+      await redirectWithAiSlot(aiVehicleType)
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Unable to recommend slot at the moment.')
+    } finally {
+      setAiLoading(false)
+    }
+  }, [aiVehicleType, redirectWithAiSlot])
 
   // Redirects the user to the booking interface with the selected vehicle type pre-populated.
   const handlePricingSelect = useCallback(async (_vtName: string, vtId: number) => {
@@ -451,6 +501,13 @@ export default function HomePage() {
                   <Link to="/customer/book" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                     <i className="bi bi-calendar-check-fill" /> Book a Slot
                   </Link>
+                  <button
+                    type="button"
+                    className={`${styles.ctaBtn} ${styles.ctaSky}`}
+                    onClick={() => setShowAiModal(true)}
+                  >
+                    <i className="bi bi-stars" /> AI Auto Pick Slot
+                  </button>
                   <Link to="/customer/track" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
                     <i className="bi bi-eye-fill" /> Track Your Booking
                   </Link>
@@ -463,6 +520,91 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* ── AI SLOT MODAL ───────────────────────────────────────── */}
+      {showAiModal && (
+        <div
+          className="modal fade show d-block"
+          tabIndex={-1}
+          role="dialog"
+          style={{ background: 'rgba(0,0,0,0.5)' }}
+          onClick={e => {
+            if (e.target === e.currentTarget) setShowAiModal(false)
+          }}
+          onKeyDown={e => {
+            if (e.key === 'Escape') setShowAiModal(false)
+          }}
+        >
+          <div className="modal-dialog modal-dialog-centered">
+            <div className={`modal-content ${styles.modalContent}`}>
+              <div className="modal-header border-0 pb-0">
+                <h5 className="modal-title fw-bold">
+                  <i className="bi bi-stars me-2" style={{ color: '#0ea5e9' }} />
+                  AI Slot Recommendation
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setShowAiModal(false)} />
+              </div>
+              <div className="modal-body pt-3">
+                <p className="text-muted" style={{ fontSize: 14 }}>
+                  Choose your vehicle type and SmartParking AI will auto-select an optimal available
+                  slot for faster parking.
+                </p>
+                <div className="mb-3">
+                  <label
+                    htmlFor="aiVehicleType"
+                    className="form-label fw-semibold"
+                    style={{ fontSize: 13 }}
+                  >
+                    Vehicle Type
+                  </label>
+                  <select
+                    id="aiVehicleType"
+                    className="form-select"
+                    value={aiVehicleType}
+                    onChange={e => setAiVehicleType(e.target.value)}
+                  >
+                    <option value="" disabled>
+                      Select vehicle type
+                    </option>
+                    {(vehicleTypes ?? []).map(vt => (
+                      <option key={vt.typeId} value={vt.typeName}>{vt.typeName}</option>
+                    ))}
+                  </select>
+                </div>
+                {aiError && (
+                  <div className="alert alert-danger" style={{ fontSize: 13 }}>
+                    {aiError}
+                  </div>
+                )}
+              </div>
+              <div className="modal-footer border-0 pt-0">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => setShowAiModal(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn text-white"
+                  style={{ background: '#0ea5e9' }}
+                  onClick={handleAiRecommend}
+                  disabled={aiLoading}
+                >
+                  {aiLoading ? (
+                    <span className="spinner-border spinner-border-sm" role="status" />
+                  ) : (
+                    <>
+                      <i className="bi bi-cpu me-1" /> Recommend Slot
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── ABOUT ───────────────────────────────────────────────── */}
       <section className={styles.introSection} id="about">

@@ -345,6 +345,7 @@ Base URL: `http://localhost:8080/Parking_Slot`
 | Auth | `POST /api/v1/auth/verify-otp` | Verify reset OTP |
 | Auth | `POST /api/v1/auth/reset-password` | Store a new password |
 | Public | `GET /api/v1/slots/summary` | Capacity summary |
+| Public | `POST /api/v1/slots/ai-pick` | Recommend an available slot |
 | Slot | `GET /api/v1/slots/status` | Authenticated legacy slot status list |
 | Public | `GET /api/v1/vehicle-types` | Vehicle types and base prices |
 | Public | `GET /api/v1/pricing-rules/public` | Active public pricing rules |

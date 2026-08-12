@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from '../adminApi'
-import type { Floor, Area, Slot, VehicleType } from './types'
+import type { Building, Floor, Area, Slot, VehicleType } from './types'
 import { BASE } from './types'
 
 export interface FacilityData {
+  buildings: Building[]
   floors: Floor[]
   areas: Area[]
   slots: Slot[]
@@ -20,6 +21,7 @@ export interface FacilityData {
  * only need to receive props, not manage their own data loading.
  */
 export function useFacilityData(): FacilityData {
+  const [buildings, setBuildings] = useState<Building[]>([])
   const [floors, setFloors] = useState<Floor[]>([])
   const [areas, setAreas] = useState<Area[]>([])
   const [slots, setSlots] = useState<Slot[]>([])
@@ -35,13 +37,15 @@ export function useFacilityData(): FacilityData {
   const loadAll = useCallback(async () => {
     setLoading(true)
     try {
-      const [fs, as, ss, vts] = await Promise.all([
+      const [bs, fs, as, ss, vts] = await Promise.all([
+        requestJson<Building[]>(`${BASE}/buildings`),
         requestJson<Floor[]>(`${BASE}/floors`),
         requestJson<Area[]>(`${BASE}/areas`),
         requestJson<Slot[]>(`${BASE}/slots`),
         requestJson<VehicleType[]>(`${BASE}/vehicle-types`),
       ])
 
+      setBuildings(Array.isArray(bs) ? bs : [])
       setFloors(Array.isArray(fs) ? fs : [])
       setAreas(Array.isArray(as) ? as : [])
       setSlots(Array.isArray(ss) ? ss : [])
@@ -57,5 +61,5 @@ export function useFacilityData(): FacilityData {
     void loadAll()
   }, [loadAll])
 
-  return { floors, areas, slots, vehicleTypes, loading, alert, loadAll, showAlert }
+  return { buildings, floors, areas, slots, vehicleTypes, loading, alert, loadAll, showAlert }
 }

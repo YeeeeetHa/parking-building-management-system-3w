@@ -4,9 +4,10 @@ import { Modal, ModalHeader, ModalFooter } from '../adminShared'
 import DataTable from '../../../components/DataTable'
 import { BASE, MAP_LAYOUT_OPTIONS } from './types'
 import { resolveEffectiveLayout } from './facilityHelpers'
-import type { Floor, Area, VehicleType } from './types'
+import type { Building, Floor, Area, VehicleType } from './types'
 
 interface Props {
+  buildings?: Building[]
   floors: Floor[]
   areas: Area[]
   vehicleTypes: VehicleType[]
@@ -115,10 +116,11 @@ function useAreaCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert
 
 /* ── Column Definitions ──────────────────────────────────────────── */
 
-function floorColumns(openEdit: (f: Floor) => void, remove: (id?: number) => void) {
+function floorColumns(openEdit: (f: Floor) => void, remove: (id?: number) => void, buildings?: Building[]) {
   return [
     { header: 'ID', render: (r: Floor) => r.floorId },
     { header: 'Code', render: (r: Floor) => <span className="badge bg-secondary">{r.floorCode}</span> },
+    { header: 'Building', render: (r: Floor) => r.buildingName || buildings?.find(b => b.buildingId === r.buildingId)?.name || '-' },
     { header: 'Name', render: (r: Floor) => r.name || '-' },
     { header: 'Description', render: (r: Floor) => r.description || '-' },
     {
@@ -197,7 +199,7 @@ function areaColumns(
 
 /* ── Main Tab Component ──────────────────────────────────────────── */
 
-export default function FloorAndZoneTab({ floors, areas, vehicleTypes, loading, onRefresh, showAlert }: Props) {
+export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes, loading, onRefresh, showAlert }: Props) {
   const floorCrud = useFloorCrud(onRefresh, showAlert)
   const areaCrud = useAreaCrud(onRefresh, showAlert)
 
@@ -214,7 +216,7 @@ export default function FloorAndZoneTab({ floors, areas, vehicleTypes, loading, 
           </div>
           <div className="card-body p-0" style={{ maxHeight: '450px', overflowY: 'auto' }}>
             <DataTable
-              columns={floorColumns(floorCrud.openEdit, floorCrud.remove)}
+              columns={floorColumns(floorCrud.openEdit, floorCrud.remove, buildings)}
               data={floors}
               loading={loading}
               keyExtractor={r => r.floorId ?? Math.random()}
@@ -251,6 +253,15 @@ export default function FloorAndZoneTab({ floors, areas, vehicleTypes, loading, 
           <form onSubmit={floorCrud.submit}>
             <ModalHeader close={floorCrud.close} title={floorCrud.editing ? 'Edit Floor' : 'Create Floor'} />
             <div className="p-3">
+              <div className="mb-3">
+                <label className="form-label fw-bold">Parent Building</label>
+                <select name="buildingId" defaultValue={floorCrud.editing?.buildingId ?? ''} className="form-select">
+                  <option value="">-- select building --</option>
+                  {buildings?.map(b => (
+                    <option key={b.buildingId} value={b.buildingId}>{b.code} ({b.name})</option>
+                  ))}
+                </select>
+              </div>
               <div className="mb-3">
                 <label className="form-label">Floor Code</label>
                 <input name="floorCode" defaultValue={floorCrud.editing?.floorCode ?? ''} required className="form-control" />

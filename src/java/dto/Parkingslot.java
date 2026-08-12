@@ -94,6 +94,22 @@ public class Parkingslot implements Serializable {
     @ManyToOne(optional = false)
     private Parkingarea areaId;
 
+    /**
+     * Designated vehicle type allowed in this slot.
+     * Maps to the "vehicle_type_id" foreign key column.
+     */
+    @JoinColumn(name = "vehicle_type_id", referencedColumnName = "vehicle_type_id")
+    @ManyToOne(optional = true)
+    private Vehicletype vehicleTypeId;
+
+    /**
+     * Applicable rate plan/pricing rule for this slot.
+     * Maps to the "rate_plan_id" foreign key column.
+     */
+    @JoinColumn(name = "rate_plan_id", referencedColumnName = "rule_id")
+    @ManyToOne(optional = true)
+    private Pricingrules ratePlanId;
+
     /* ── Constructors ───────────────────────────────── */
 
     /**
@@ -250,6 +266,42 @@ public class Parkingslot implements Serializable {
      */
     public void setAreaId(Parkingarea areaId) {
         this.areaId = areaId;
+    }
+
+    /**
+     * Retrieves the designated vehicle type for this slot.
+     *
+     * @return The Vehicletype entity, or null if unassigned.
+     */
+    public Vehicletype getVehicleTypeId() {
+        return vehicleTypeId;
+    }
+
+    /**
+     * Sets the designated vehicle type for this slot.
+     *
+     * @param vehicleTypeId The Vehicletype entity to assign.
+     */
+    public void setVehicleTypeId(Vehicletype vehicleTypeId) {
+        this.vehicleTypeId = vehicleTypeId;
+    }
+
+    /**
+     * Retrieves the assigned rate plan for this slot.
+     *
+     * @return The Pricingrules entity, or null if unassigned.
+     */
+    public Pricingrules getRatePlanId() {
+        return ratePlanId;
+    }
+
+    /**
+     * Sets the assigned rate plan for this slot.
+     *
+     * @param ratePlanId The Pricingrules entity to assign.
+     */
+    public void setRatePlanId(Pricingrules ratePlanId) {
+        this.ratePlanId = ratePlanId;
     }
 
     /* ── Overrides ──────────────────────────────────── */

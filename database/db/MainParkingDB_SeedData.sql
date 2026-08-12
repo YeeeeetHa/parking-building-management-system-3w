@@ -64,6 +64,8 @@ IF OBJECT_ID('dbo.Parking_area', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Parking_
 GO
 IF OBJECT_ID('dbo.Floor', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Floor; DBCC CHECKIDENT ('dbo.Floor', RESEED, 0); END
 GO
+IF OBJECT_ID('dbo.Building', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Building; DBCC CHECKIDENT ('dbo.Building', RESEED, 0); END
+GO
 IF OBJECT_ID('dbo.Pricing_rules', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Pricing_rules; DBCC CHECKIDENT ('dbo.Pricing_rules', RESEED, 0); END
 GO
 IF OBJECT_ID('dbo.Vehicle', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Vehicle; DBCC CHECKIDENT ('dbo.Vehicle', RESEED, 0); END
@@ -147,6 +149,7 @@ SET IDENTITY_INSERT [dbo].[Vehicle_type] ON
 INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (1, N'Motorbike', 4000.0, 20000.0, N'Standard two-wheel motorbike/scooter')
 INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (2, N'Sedan', 6000.0, 40000.0, N'Standard 4-seat or 5-seat sedan car')
 INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (3, N'SUV', 7000.0, 50000.0, N'SUV or large vehicle')
+INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description]) VALUES (4, N'Hybrid / Multi-Vehicle', 0.0, 0.0, N'Mixed vehicle zone supporting multiple vehicle classifications')
 SET IDENTITY_INSERT [dbo].[Vehicle_type] OFF
 GO
 
@@ -177,13 +180,22 @@ SET IDENTITY_INSERT dbo.Pricing_rules OFF;
 GO
 
 -- =====================================================================
+-- 4.4. Building
+-- =====================================================================
+SET IDENTITY_INSERT [dbo].[Building] ON;
+INSERT INTO [dbo].[Building] ([building_id],[code],[name],[address],[status]) VALUES
+(1, 'B01', N'Main Parking Building', N'123 Central Boulevard, District 1, HCMC', 'ACTIVE');
+SET IDENTITY_INSERT [dbo].[Building] OFF;
+GO
+
+-- =====================================================================
 -- 4.5. Floor
 -- =====================================================================
 SET IDENTITY_INSERT [dbo].[Floor] ON;
-INSERT INTO [dbo].[Floor] ([floor_id],[floor_code],[name],[description],[is_active]) VALUES
-(1, N'FL-1', N'Ground Floor', N'Main entrance and motorbike parking', 1),
-(2, N'FL-2', N'Second Floor', N'Sedan and compact car parking', 1),
-(3, N'FL-3', N'Third Floor', N'SUV and heavy vehicle parking', 1);
+INSERT INTO [dbo].[Floor] ([floor_id],[building_id],[floor_code],[name],[description],[is_active]) VALUES
+(1, 1, N'FL-1', N'Ground Floor', N'Main entrance and motorbike parking', 1),
+(2, 1, N'FL-2', N'Second Floor', N'Sedan and compact car parking', 1),
+(3, 1, N'FL-3', N'Third Floor', N'SUV and heavy vehicle parking', 1);
 SET IDENTITY_INSERT [dbo].[Floor] OFF;
 GO
 

@@ -9,7 +9,15 @@
 <!-- in the project's Project Properties dialog box.-->
 <project name="Parking_Slot" default="default" basedir=".">
     <description>Builds, tests, and runs the project Parking_Slot.</description>
-    <!-- Keep platform and server properties owned by NetBeans project settings. -->
+    <!-- Cross-IDE & CLI Portability Fallbacks (IntelliJ, Eclipse, VSCode, Antigravity, NetBeans) -->
+    <property name="j2ee.server.home" location="."/>
+    <property name="platforms.default_platform.home" location="${java.home}"/>
+    <property name="platforms.default_platform.javac" value="javac"/>
+    <property name="platforms.default_platform.java" value="java"/>
+    <property name="platform.home" location="${java.home}"/>
+    <property name="platform.javac" value="javac"/>
+    <property name="platform.java" value="java"/>
+    <property name="platform.bootcp" value=""/>
     <property name="libs.eclipselink.classpath" value="lib/javax.persistence-api-2.2.jar${path.separator}lib/eclipselink-2.7.7.jar"/>
 
     <import file="nbproject/build-impl.xml"/>

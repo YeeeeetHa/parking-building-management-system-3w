@@ -47,9 +47,9 @@ public final class ParkingConstants {
     public static final int DEFAULT_LOGIN_LOCKOUT_MINUTES = 15;
 
     // ============================================================
-    //  GeminiChatAssistant.java
+    //  GeminiChatAssistant.java & GeminiSlotAdvisor.java
     // ============================================================
-    /** Gemini model identifier shared by the chat assistant. */
+    /** Gemini model identifier shared by the chat assistant and slot advisor. */
     public static final String GEMINI_MODEL = "gemini-3.1-flash-lite";
 
     /**
