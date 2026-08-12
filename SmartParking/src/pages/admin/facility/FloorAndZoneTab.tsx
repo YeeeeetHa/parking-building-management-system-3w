@@ -373,7 +373,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
               <div className="mb-3">
                 <label className="form-label fw-bold">Designated Vehicle Type</label>
                 <select name="vehicleTypeId" defaultValue={areaCrud.editing?.vehicleTypeId ?? ''} className="form-select">
-                  <option value="">-- Hybrid / Multi-Vehicle (Mixed Vehicles) --</option>
+                  <option value="">Hybrid / Multi-Vehicle</option>
                   {vehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
@@ -387,7 +387,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                 <label className="form-label fw-bold">Map Grid Layout</label>
                 <select name="mapLayout" defaultValue={areaCrud.editing?.mapLayout ?? 'STANDARD_CAR'} className="form-select">
                   {MAP_LAYOUT_OPTIONS.map(opt => (
-                    <option key={opt.value} value={opt.value}>{opt.label} — {opt.description}</option>
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
                 </select>
                 <div className="form-text">Controls the visual spacing and grid dimensions when rendering this zone map.</div>
