@@ -70,15 +70,16 @@ export default function CustomerLoginPage() {
   const googleCredentialHandlerRef = useRef<(response: GoogleCredentialResponse) => void>(() => {})
   const rememberMeRef = useRef(rememberMe)
   const oauthNonceRef = useRef('')
+  const loggingInRef = useRef(false)
 
   // Synchronize rememberMe state with ref for closure access in Google handler
   useEffect(() => {
     rememberMeRef.current = rememberMe
   }, [rememberMe])
 
-  // Redirect if customer is already logged in
+  // Redirect if customer is already logged in (skip when mid-login to allow overlay)
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !loggingInRef.current) {
       const target = (location.state as any)?.from || '/customer/dashboard'
       navigate(target, { replace: true })
     }
@@ -86,6 +87,7 @@ export default function CustomerLoginPage() {
 
   // Completes session storage registration upon verification
   const completeLogin = (token: string, customer: CustomerProfile) => {
+    loggingInRef.current = true
     setCustomerAuth(token, customer, rememberMeRef.current)
     setOverlayShow(true)
     setTimeout(() => {

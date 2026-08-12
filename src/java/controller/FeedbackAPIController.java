@@ -1,27 +1,40 @@
 package controller;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.URLDecoder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import javax.servlet.ServletException;
+import javax.servlet.annotation.MultipartConfig;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.Part;
 
 import dao.AuditlogJpaController;
 import dao.CustomerJpaController;
+import dao.FeedbackAttachmentJpaController;
 import dao.FeedbackJpaController;
 import utils.CustomerSessionManager;
 import utils.SessionManager;
+import dto.Booking;
 import dto.Customer;
 import dto.Feedback;
+import dto.FeedbackAttachment;
 
 import utils.AuthUtils;
 import utils.GmailNotifier;
@@ -31,90 +44,169 @@ import utils.JpaFactory;
 /**
  * Accepts customer feedback and lets managers update its workflow status.
  *
- * <p>Endpoints: POST /api/feedback submits feedback; GET /api/feedback lists
- * feedback for managers; PUT /api/feedback updates one feedback item.</p>
+ * <p>Endpoints:
+ * POST /api/feedback — submits feedback (multipart/form-data, auth-aware);
+ * GET  /api/feedback — lists feedback for managers or a customer's own;
+ * PUT  /api/feedback — updates one feedback item.</p>
  *
  * @author SmartParking Team
  */
 @WebServlet(name = "FeedbackAPIController", urlPatterns = { "/api/feedback" })
+@MultipartConfig(
+    maxFileSize = 10 * 1024 * 1024,       // 10 MB per file
+    maxRequestSize = 50 * 1024 * 1024,     // 50 MB total request
+    fileSizeThreshold = 1024 * 1024        // 1 MB memory buffer before disk
+)
 public class FeedbackAPIController extends HttpServlet {
 
     private final FeedbackJpaController feedbackDao = JpaFactory.getFeedbackController();
+    private final FeedbackAttachmentJpaController attachmentDao = JpaFactory.getFeedbackAttachmentController();
     private final AuditlogJpaController auditLogDao = JpaFactory.getAuditlogController();
     private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
     private final CustomerSessionManager custSessionDao = CustomerSessionManager.getInstance();
     private final CustomerJpaController customerDao = JpaFactory.getCustomerController();
 
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
+
+    private static final String UPLOAD_DIR_RELATIVE = "/uploads/feedback";
 
     /* ── HTTP Method Handlers ───────────────── */
 
     /**
      * Accepts a public customer feedback submission.
-     *
-     * @param request the request containing feedback fields
-     * @param response the JSON response
-     * @throws ServletException if servlet processing fails
-     * @throws IOException if writing the response fails
+     * Supports multipart/form-data for file uploads.
+     * Detects auth state and applies the appropriate flow.
      */
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         prepareJson(response);
         request.setCharacterEncoding("UTF-8");
+
         try {
-            // Instantiates a new feedback entity.
+            // ── 1. Detect auth state ──
+            Integer customerId = resolveCustomerIdFromRequest(request);
+            Customer customer = null;
+            if (customerId != null) {
+                customer = customerDao.findCustomer(customerId);
+            }
+            boolean isAuthenticated = customer != null;
+
+            // ── 2. Read form fields ──
+            String customerName = null;
+            String phone = null;
+            String email = null;
+            String licensePlate = null;
+            String feedbackType = null;
+            String content = null;
+            List<Part> attachmentParts = new ArrayList<>();
+
+            Collection<Part> parts = request.getParts();
+            for (Part part : parts) {
+                String partName = part.getName();
+                if ("attachments".equals(partName) && part.getSize() > 0) {
+                    attachmentParts.add(part);
+                } else if (!"attachments".equals(partName)) {
+                    String val = readPartValue(part);
+                    switch (partName) {
+                        case "customerName":  customerName  = blankToNull(val); break;
+                        case "phone":         phone         = blankToNull(val); break;
+                        case "email":         email         = blankToNull(val); break;
+                        case "licensePlate":  licensePlate  = blankToNull(val); break;
+                        case "feedbackType":  feedbackType  = blankToNull(val); break;
+                        case "content":       content       = blankToNull(val); break;
+                    }
+                }
+            }
+
+            // ── 3. Build feedback entity ──
             Feedback feedback = new Feedback();
-            feedback.setCustomerName(blankToNull(value(request, "customerName")));
-            feedback.setPhone(blankToNull(value(request, "phone")));
-            feedback.setEmail(blankToNull(value(request, "email")));
-            feedback.setLicensePlate(blankToNull(value(request, "licensePlate")));
-            feedback.setFeedbackType(blankToNull(value(request, "feedbackType")));
-            feedback.setContent(blankToNull(value(request, "content")));
-            String severity = value(request, "severity");
-            feedback.setSeverity(!severity.isEmpty() ? severity : "Low");
-            feedback.setStatus("pending");
             Date now = new Date();
             feedback.setCreatedAt(now);
             feedback.setUpdatedAt(now);
+            feedback.setStatus("pending");
+            feedback.setFeedbackType(feedbackType);
+            feedback.setContent(content);
 
-            // Link feedback to the authenticated customer account when available.
-            resolveCustomerFromRequest(request, feedback);
-            
-            // Validates mandatory fields before persistence.
-            if (feedback.getCustomerName() == null || feedback.getPhone() == null ||
-                    feedback.getLicensePlate() == null || feedback.getFeedbackType() == null ||
-                    feedback.getContent() == null) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Name, phone, license plate, type, and content are required.");
-                return;
+            // ── 3a. Authenticated path ──
+            if (isAuthenticated) {
+                feedback.setCustomer(customer);
+                feedback.setCustomerName(customer.getName());
+                feedback.setPhone(customer.getPhone());
+                feedback.setEmail(customer.getEmail());
+                // License plate: pull from most recent booking
+                String plateFromBooking = resolveRecentLicensePlate(customerId);
+                feedback.setLicensePlate(plateFromBooking);
+
+                if (feedbackType == null || content == null) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Issue type and description are required.");
+                    return;
+                }
+            }
+            // ── 3b. Guest path ──
+            else {
+                feedback.setCustomerName(customerName);
+                feedback.setPhone(phone);
+                feedback.setEmail(email);
+                feedback.setLicensePlate(licensePlate);
+
+                // Validate required guest fields
+                if (customerName == null || licensePlate == null
+                        || feedbackType == null || content == null) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Full name, license plate, issue type, and description are required.");
+                    return;
+                }
+
+                // Name format validation
+                if (!InputValidator.isValidVietnameseName(customerName)) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Customer name must contain only letters, spaces, apostrophes, dots, or hyphens.");
+                    return;
+                }
+
+                // Phone format (if provided)
+                if (phone != null && !InputValidator.isValidPhone(phone)) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Phone number must start with 0 and contain 9–11 digits.");
+                    return;
+                }
+
+                // Email format (if provided; required for guest)
+                if (email == null || email.isEmpty()) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Email is required for guest feedback submissions.");
+                    return;
+                }
+                if (!InputValidator.isValidEmail(email)) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Invalid email address format.");
+                    return;
+                }
             }
 
-            // Validates that customer name contains only letters and allowed punctuation.
-            if (!InputValidator.isValidVietnameseName(feedback.getCustomerName())) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Customer name must contain only letters, spaces, apostrophes, dots, or hyphens.");
-                return;
-            }
+            // ── 4. Auto-compute severity ──
+            feedback.setSeverity(computeSeverity(feedbackType, content));
 
-            // Validates phone number format (Vietnamese: starts with 0, 9–11 digits).
-            if (!InputValidator.isValidPhone(feedback.getPhone())) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Phone number must start with 0 and contain 9–11 digits.");
-                return;
-            }
-
-            // Validates email format when provided (email is optional).
-            if (!InputValidator.isValidEmail(feedback.getEmail())) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Invalid email address format.");
-                return;
-            }
-            
-            // Persists feedback record and captures generated ID.
+            // ── 5. Persist feedback ──
             Integer id = feedbackDao.createFeedback(feedback);
-            
-            // Issues success response with created resource identifier.
+
+            // ── 6. Save uploaded files ──
+            if (!attachmentParts.isEmpty()) {
+                saveAttachments(request, id, attachmentParts);
+            }
+
+            // ── 7. Send confirmation email (best-effort) ──
+            if (feedback.getEmail() != null && !feedback.getEmail().trim().isEmpty()) {
+                try {
+                    GmailNotifier.sendFeedbackConfirmation(feedback);
+                } catch (Exception ignored) {
+                    log("Failed to send feedback confirmation email for #" + id);
+                }
+            }
+
+            // ── 8. Return success ──
             response.setStatus(HttpServletResponse.SC_CREATED);
             response.getWriter().write("{\"success\":true,\"feedbackId\":" + id + "}");
         } catch (RuntimeException exception) {
@@ -123,36 +215,30 @@ public class FeedbackAPIController extends HttpServlet {
     }
 
     /**
-     * Returns feedback records to authorized managers with optional filtering.
-     *
-     * @param request the request containing optional filters (status, severity, type, phone, plate, dateFrom, dateTo)
-     * @param response the JSON response
-     * @throws ServletException if servlet processing fails
-     * @throws IOException if writing the response fails
+     * Returns feedback records.
+     * Customer-auth returns only that customer's feedback.
+     * Staff-auth returns all with optional filters.
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         prepareJson(response);
+        String contextPath = request.getContextPath(); // e.g. "/Parking_Slot" or ""
         try {
-            // Try customer auth first; fall back to staff auth.
             Integer customerId = resolveCustomerIdFromRequest(request);
             if (customerId != null) {
-                // Customer fetching only their own feedback.
                 List<Feedback> items = feedbackDao.findFeedbackByCustomerId(customerId);
                 StringBuilder json = new StringBuilder("[");
                 for (Feedback feedback : items) {
                     if (json.length() > 1) json.append(',');
-                    appendFeedback(json, feedback);
+                    appendFeedback(json, feedback, contextPath);
                 }
                 response.getWriter().write(json.append(']').toString());
                 return;
             }
 
-            // Restricts data access to authorized roles when no customer token is present.
             if (requireFeedbackStaff(request, response) == null) return;
-            
-            // Extracts search criteria.
+
             String statusFilter = value(request, "status").toLowerCase(Locale.ROOT);
             String severityFilter = value(request, "severity").toLowerCase(Locale.ROOT);
             String typeFilter = value(request, "type");
@@ -167,13 +253,10 @@ public class FeedbackAPIController extends HttpServlet {
             String dateTo = value(request, "dateTo");
             if (dateTo.isEmpty()) dateTo = value(request, "to");
 
-            Date fromDate = null;
-            Date toDate = null;
+            Date fromDate = null, toDate = null;
             SimpleDateFormat dateOnlyParser = new SimpleDateFormat("yyyy-MM-dd");
             if (!dateFrom.isEmpty()) {
-                try {
-                    fromDate = dateOnlyParser.parse(dateFrom);
-                } catch (Exception e) {}
+                try { fromDate = dateOnlyParser.parse(dateFrom); } catch (Exception e) {}
             }
             if (!dateTo.isEmpty()) {
                 try {
@@ -187,31 +270,26 @@ public class FeedbackAPIController extends HttpServlet {
                     toDate = cal.getTime();
                 } catch (Exception e) {}
             }
-            
-            // Retrieves the complete feedback catalog.
+
             List<Feedback> items = feedbackDao.findFeedbackEntities();
 
-            // Sort deterministically (ascending feedback ID first, then oldest created_at first)
             java.util.Collections.sort(items, new java.util.Comparator<Feedback>() {
                 @Override
                 public int compare(Feedback f1, Feedback f2) {
                     int id1 = f1.getFeedbackId() == null ? 0 : f1.getFeedbackId();
                     int id2 = f2.getFeedbackId() == null ? 0 : f2.getFeedbackId();
-                    if (id1 != id2) {
-                        return Integer.compare(id1, id2);
-                    }
-                    if (f1.getCreatedAt() != null && f2.getCreatedAt() != null) {
+                    if (id1 != id2) return Integer.compare(id1, id2);
+                    if (f1.getCreatedAt() != null && f2.getCreatedAt() != null)
                         return f1.getCreatedAt().compareTo(f2.getCreatedAt());
-                    }
                     return 0;
                 }
             });
-            
+
             StringBuilder json = new StringBuilder("[");
             for (Feedback feedback : items) {
-                // Apply filters
                 if (!statusFilter.isEmpty() && !"all".equals(statusFilter)) {
-                    String s = (feedback.getStatus() == null ? "" : feedback.getStatus()).toLowerCase(Locale.ROOT).replace('-', '_');
+                    String s = (feedback.getStatus() == null ? "" : feedback.getStatus())
+                            .toLowerCase(Locale.ROOT).replace('-', '_');
                     String targetStatus = statusFilter.replace('-', '_');
                     if (!s.equals(targetStatus)) {
                         boolean match = (targetStatus.equals("pending") && (s.equals("new") || s.equals("open")))
@@ -220,20 +298,22 @@ public class FeedbackAPIController extends HttpServlet {
                         if (!match) continue;
                     }
                 }
-                String itemSeverity = (feedback.getSeverity() == null || feedback.getSeverity().trim().isEmpty()) ? "low" : feedback.getSeverity().trim().toLowerCase(Locale.ROOT);
+                String itemSeverity = (feedback.getSeverity() == null || feedback.getSeverity().trim().isEmpty())
+                        ? "low" : feedback.getSeverity().trim().toLowerCase(Locale.ROOT);
                 if (!severityFilter.isEmpty() && !"all".equals(severityFilter) && !severityFilter.equals(itemSeverity)) continue;
-                if (!typeFilter.isEmpty() && (feedback.getFeedbackType() == null || !feedback.getFeedbackType().toLowerCase(Locale.ROOT).contains(typeFilter))) continue;
-                if (!phoneFilter.isEmpty() && (feedback.getPhone() == null || !feedback.getPhone().toLowerCase(Locale.ROOT).contains(phoneFilter))) continue;
-                if (!plateFilter.isEmpty() && (feedback.getLicensePlate() == null || !feedback.getLicensePlate().toLowerCase(Locale.ROOT).contains(plateFilter))) continue;
-                
+                if (!typeFilter.isEmpty() && (feedback.getFeedbackType() == null
+                        || !feedback.getFeedbackType().toLowerCase(Locale.ROOT).contains(typeFilter))) continue;
+                if (!phoneFilter.isEmpty() && (feedback.getPhone() == null
+                        || !feedback.getPhone().toLowerCase(Locale.ROOT).contains(phoneFilter))) continue;
+                if (!plateFilter.isEmpty() && (feedback.getLicensePlate() == null
+                        || !feedback.getLicensePlate().toLowerCase(Locale.ROOT).contains(plateFilter))) continue;
+
                 Date fbDate = feedback.getCreatedAt();
                 if (fromDate != null && (fbDate == null || fbDate.before(fromDate))) continue;
                 if (toDate != null && (fbDate == null || fbDate.after(toDate))) continue;
-                
+
                 if (json.length() > 1) json.append(',');
-                
-                // Serializes feedback object properties.
-                appendFeedback(json, feedback);
+                appendFeedback(json, feedback, contextPath);
             }
             response.getWriter().write(json.append(']').toString());
         } catch (RuntimeException exception) {
@@ -243,11 +323,6 @@ public class FeedbackAPIController extends HttpServlet {
 
     /**
      * Updates feedback status and a manager's response note.
-     *
-     * @param request the request containing feedbackId, status, staffNote, and optional severity
-     * @param response the JSON response
-     * @throws ServletException if servlet processing fails
-     * @throws IOException if writing the response fails
      */
     @Override
     protected void doPut(HttpServletRequest request, HttpServletResponse response)
@@ -265,7 +340,6 @@ public class FeedbackAPIController extends HttpServlet {
                 return;
             }
 
-            // Lookup actor staff member from session
             dto.Staff handledByStaff = null;
             String staffIdStr = sessionDao.getStaffIdByToken(token);
             if (staffIdStr != null && !staffIdStr.isEmpty()) {
@@ -274,28 +348,24 @@ public class FeedbackAPIController extends HttpServlet {
                 } catch (Exception ignored) {}
             }
 
-            Feedback updated = feedbackDao.updateFeedbackStatus(feedbackId, status, blankToNull(value(request, form, "staffNote")), blankToNull(severity), handledByStaff);
+            Feedback updated = feedbackDao.updateFeedbackStatus(
+                    feedbackId, status, blankToNull(value(request, form, "staffNote")),
+                    blankToNull(severity), handledByStaff);
             if (updated == null) {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "Feedback not found.");
                 return;
             }
             recordAudit(token, feedbackId, status);
             boolean emailAvailable = updated.getEmail() != null && !updated.getEmail().trim().isEmpty();
-            boolean emailSent = emailAvailable && GmailNotifier.sendFeedbackResponse(updated, status, updated.getStaffNote());
+            boolean emailSent = emailAvailable
+                    && GmailNotifier.sendFeedbackResponse(updated, status, updated.getStaffNote());
             response.getWriter().write("{\"success\":true,\"emailAvailable\":"
-                    + emailAvailable
-                    + ",\"emailSent\":" + emailSent + "}");
+                    + emailAvailable + ",\"emailSent\":" + emailSent + "}");
         } catch (RuntimeException exception) {
             handleError(response, "Unable to update feedback.", exception);
         }
     }
 
-    /**
-     * Handles CORS preflight for feedback operations.
-     *
-     * @param request the incoming preflight request
-     * @param response the CORS response
-     */
     @Override
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Access-Control-Allow-Origin", "*");
@@ -304,16 +374,192 @@ public class FeedbackAPIController extends HttpServlet {
         response.setStatus(HttpServletResponse.SC_OK);
     }
 
-    /* ── Internal Utilities ─────────────────── */
+    /* ── Severity Auto-Computation ──────────── */
 
-    /** @param request the authenticated request @param response the error response @return the token or null @throws IOException if writing fails */
-    private String requireFeedbackStaff(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, sessionDao, "manager");
+    /**
+     * Determines severity based on feedback type and optional content keywords.
+     * Never exposed to the customer — backend-only logic.
+     */
+    private String computeSeverity(String feedbackType, String content) {
+        String typeLower = (feedbackType != null) ? feedbackType.toLowerCase(Locale.ROOT).trim() : "";
+        String contentLower = (content != null) ? content.toLowerCase(Locale.ROOT).trim() : "";
+        String combined = typeLower + " " + contentLower;
+
+        // Critical safety keywords override everything
+        if (matchesAny(combined, "fire", "explosion", "accident", "injured", "bleeding",
+                "emergency", "collision", "death", "trapped"))
+            return "Critical";
+
+        // Base severity by feedback type
+        String base;
+        switch (typeLower) {
+            case "lost card":
+            case "occupied slot":
+            case "damage to vehicle":
+            case "security issue":
+                base = "High";
+                break;
+            case "wrong fee":
+            case "difficulty finding car":
+            case "wrong license plate":
+            case "wrong parking area":
+            case "expired parking time":
+                base = "Medium";
+                break;
+            case "facility condition":
+            case "staff conduct":
+            case "other":
+            default:
+                base = "Low";
+                break;
+        }
+
+        // Wrong Fee with dispute language → Critical
+        if ("wrong fee".equals(typeLower) && matchesAny(contentLower,
+                "wrong", "error", "mistake", "incorrect", "re-check", "refund", "overcharge"))
+            return "Critical";
+
+        // Damage/theft keywords → High (from Low/Medium)
+        if (("Low".equals(base) || "Medium".equals(base)) && matchesAny(contentLower,
+                "stolen", "theft", "broken", "damaged", "vandalism",
+                "smashed", "hit and run", "scratch", "dent", "tow", "police"))
+            return "High";
+
+        // Staff Conduct with abuse allegations → Medium
+        if ("staff conduct".equals(typeLower) && matchesAny(contentLower,
+                "harass", "abuse", "threat", "rude", "aggressive"))
+            return "Medium";
+
+        // Facility Condition with safety hazard keywords → Medium
+        if ("facility condition".equals(typeLower) && matchesAny(contentLower,
+                "trip", "fall", "slippery", "dark", "broken glass", "leak", "flood"))
+            return "Medium";
+
+        return base;
     }
 
-    /** @param json output buffer @param feedback feedback to serialize */
-    private void appendFeedback(StringBuilder json, Feedback feedback) {
-        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+    private boolean matchesAny(String text, String... keywords) {
+        for (String kw : keywords) {
+            if (text.contains(kw)) return true;
+        }
+        return false;
+    }
+
+    /* ── Attachment Handling ────────────────── */
+
+    /**
+     * Saves uploaded file parts to the filesystem and persists FeedbackAttachment records.
+     */
+    private void saveAttachments(HttpServletRequest request, Integer feedbackId,
+                                  List<Part> parts) throws IOException {
+        int maxCount = getMaxAttachmentCount();
+        long maxSizeBytes = getMaxAttachmentSize();
+
+        String uploadRoot = request.getServletContext().getRealPath(UPLOAD_DIR_RELATIVE);
+        File feedbackDir = new File(uploadRoot, String.valueOf(feedbackId));
+        if (!feedbackDir.exists()) {
+            feedbackDir.mkdirs();
+        }
+
+        int count = 0;
+        for (Part part : parts) {
+            if (count >= maxCount) break;
+
+            String submittedFileName = extractFileName(part);
+            if (submittedFileName == null || submittedFileName.isEmpty()) continue;
+
+            // Validate MIME type
+            String mimeType = part.getContentType();
+            if (mimeType == null || (!mimeType.startsWith("image/") && !mimeType.startsWith("video/"))) {
+                continue; // skip non-image/video files
+            }
+
+            // Validate file size (runtime limit from SystemConfig)
+            if (part.getSize() > maxSizeBytes) {
+                continue; // skip oversized files
+            }
+
+            // Generate unique filename
+            String ext = "";
+            int dotIdx = submittedFileName.lastIndexOf('.');
+            if (dotIdx >= 0) ext = submittedFileName.substring(dotIdx);
+            String uniqueName = UUID.randomUUID().toString() + ext;
+
+            // Save to disk
+            File destFile = new File(feedbackDir, uniqueName);
+            Path destPath = destFile.toPath();
+            Files.copy(part.getInputStream(), destPath, StandardCopyOption.REPLACE_EXISTING);
+
+            // Persist metadata
+            FeedbackAttachment att = new FeedbackAttachment();
+            Feedback fbRef = new Feedback();
+            fbRef.setFeedbackId(feedbackId);
+            att.setFeedback(fbRef);
+            att.setFileName(submittedFileName);
+            att.setFilePath(UPLOAD_DIR_RELATIVE + "/" + feedbackId + "/" + uniqueName);
+            att.setFileType(mimeType);
+            att.setFileSize(part.getSize());
+            att.setUploadedAt(new Date());
+
+            attachmentDao.create(att);
+            count++;
+        }
+    }
+
+    private String extractFileName(Part part) {
+        String disposition = part.getHeader("content-disposition");
+        if (disposition == null) return null;
+        for (String token : disposition.split(";")) {
+            token = token.trim();
+            if (token.startsWith("filename")) {
+                String name = token.substring(token.indexOf('=') + 1).trim();
+                return name.replaceAll("^\"|\"$", ""); // strip surrounding quotes
+            }
+        }
+        return null;
+    }
+
+    /* ── SystemConfig Helpers ───────────────── */
+
+    private long getMaxAttachmentSize() {
+        String mb = JpaFactory.getSystemConfigController().getValue("FEEDBACK_ATTACHMENT_MAX_SIZE_MB");
+        long value = 10;
+        try { value = Long.parseLong(mb); } catch (Exception ignored) {}
+        return Math.max(1, Math.min(value, 100)) * 1024 * 1024;
+    }
+
+    private int getMaxAttachmentCount() {
+        String count = JpaFactory.getSystemConfigController().getValue("FEEDBACK_ATTACHMENT_MAX_COUNT");
+        int value = 5;
+        try { value = Integer.parseInt(count); } catch (Exception ignored) {}
+        return Math.max(1, Math.min(value, 20));
+    }
+
+    /* ── License Plate Resolution ───────────── */
+
+    /**
+     * Pulls the license plate from the customer's most recent booking.
+     */
+    private String resolveRecentLicensePlate(Integer customerId) {
+        try {
+            List<Booking> bookings = JpaFactory.getBookingController()
+                    .findBookingsForCustomerAccount(customerId, null, null);
+            if (bookings != null && !bookings.isEmpty()) {
+                // Bookings are typically sorted by booking time desc
+                for (Booking b : bookings) {
+                    if (b.getLicensePlate() != null && !b.getLicensePlate().trim().isEmpty()) {
+                        return b.getLicensePlate().trim();
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    /* ── Serialization ──────────────────────── */
+
+    private void appendFeedback(StringBuilder json, Feedback feedback, String contextPath) {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         String createdAtStr = feedback.getCreatedAt() != null ? sdf.format(feedback.getCreatedAt())
                 : (feedback.getUpdatedAt() != null ? sdf.format(feedback.getUpdatedAt()) : "");
         String resolvedAtStr = feedback.getResolvedAt() != null ? sdf.format(feedback.getResolvedAt()) : "";
@@ -333,18 +579,45 @@ public class FeedbackAPIController extends HttpServlet {
                 .append("\",\"submittedAt\":\"").append(createdAtStr)
                 .append("\",\"resolvedAt\":\"").append(resolvedAtStr)
                 .append("\",\"updatedAt\":\"").append(updatedAtStr)
-                .append("\",\"staffNote\":\"").append(escape(feedback.getStaffNote())).append("\"}");
+                .append("\",\"staffNote\":\"").append(escape(feedback.getStaffNote()))
+                .append("\"");
+
+        // Include attachments array
+        try {
+            List<FeedbackAttachment> atts = attachmentDao.findByFeedbackId(feedback.getFeedbackId());
+            json.append(",\"attachments\":[");
+            boolean firstAtt = true;
+            for (FeedbackAttachment att : atts) {
+                if (!firstAtt) json.append(',');
+                firstAtt = false;
+                json.append("{\"attachmentId\":").append(att.getAttachmentId())
+                    .append(",\"fileName\":\"").append(escape(att.getFileName()))
+                    .append("\",\"filePath\":\"").append(escape(contextPath + att.getFilePath()))
+                    .append("\",\"fileType\":\"").append(escape(att.getFileType()))
+                    .append("\",\"fileSize\":").append(att.getFileSize())
+                    .append("}");
+            }
+            json.append(']');
+        } catch (Exception ignored) {
+            json.append(",\"attachments\":[]");
+        }
+
+        json.append('}');
     }
 
+    /* ── Internal Utilities ─────────────────── */
 
-    /** @param request request containing the field @param name field name @return trimmed field value */
+    private String requireFeedbackStaff(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return AuthUtils.requireRole(request, response, sessionDao, "manager");
+    }
+
     private String value(HttpServletRequest request, String name) { return trim(request.getParameter(name)); }
     private String value(HttpServletRequest request, Map<String, String> form, String name) {
         String param = request.getParameter(name);
         return trim(param != null ? param : form.get(name));
     }
     private Map<String, String> readFormBody(HttpServletRequest request) throws IOException {
-        Map<String, String> values = new HashMap<String, String>();
+        Map<String, String> values = new HashMap<>();
         String contentType = request.getContentType();
         if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("application/x-www-form-urlencoded")) {
             return values;
@@ -359,35 +632,53 @@ public class FeedbackAPIController extends HttpServlet {
             if (pair.isEmpty()) continue;
             String[] parts = pair.split("=", 2);
             String key = decode(parts[0]);
-            String value = parts.length > 1 ? decode(parts[1]) : "";
-            values.put(key, value);
+            String val = parts.length > 1 ? decode(parts[1]) : "";
+            values.put(key, val);
         }
         return values;
     }
     private String decode(String value) throws IOException { return URLDecoder.decode(value, "UTF-8"); }
-    /** @param value input text @return positive ID or null */
-    private Integer positive(String value) { try { int id = Integer.parseInt(value); return id > 0 ? id : null; } catch (NumberFormatException e) { return null; } }
-    /** @param value input text @return null for blank text */
+    private Integer positive(String value) {
+        try { int id = Integer.parseInt(value); return id > 0 ? id : null; }
+        catch (NumberFormatException e) { return null; }
+    }
     private String blankToNull(String value) { return blank(value) ? null : value; }
-    /** @param value input text @return whether blank */
     private boolean blank(String value) { return trim(value).isEmpty(); }
-    /** @param value input text @return trimmed non-null text */
     private String trim(String value) { return value == null ? "" : value.trim(); }
-    /** @param value source text @return escaped JSON text */
-    private String escape(String value) { return trim(value).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r"); }
-    /** @param response response to configure */
-    private void prepareJson(HttpServletResponse response) { response.setContentType("application/json;charset=UTF-8"); response.setHeader("Access-Control-Allow-Origin", "*"); }
-    /** @param response response @param status status code @param message error message @throws IOException if writing fails */
-    private void writeError(HttpServletResponse response, int status, String message) throws IOException { prepareJson(response); response.setStatus(status); response.getWriter().write("{\"success\":false,\"message\":\"" + escape(message) + "\"}"); }
-    /** @param response response @param message safe message @param exception logged exception @throws IOException if writing fails */
-    private void handleError(HttpServletResponse response, String message, RuntimeException exception) throws IOException { log(message, exception); writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, message); }
-    /** @param token authorized token @param feedbackId affected feedback ID @param status new status */
-    private void recordAudit(String token, Integer feedbackId, String status) { try { auditLogDao.record(Integer.valueOf(sessionDao.getStaffIdByToken(token)), "FEEDBACK_UPDATE", "Feedback", String.valueOf(feedbackId), "status=" + status); } catch (RuntimeException exception) { log("Feedback updated but audit logging failed", exception); } }
+    private String escape(String value) {
+        return trim(value).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+    }
+    private void prepareJson(HttpServletResponse response) {
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Access-Control-Allow-Origin", "*");
+    }
+    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
+        prepareJson(response);
+        response.setStatus(status);
+        response.getWriter().write("{\"success\":false,\"message\":\"" + escape(message) + "\"}");
+    }
+    private void handleError(HttpServletResponse response, String message, RuntimeException exception) throws IOException {
+        log(message, exception);
+        writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, message);
+    }
+    private void recordAudit(String token, Integer feedbackId, String status) {
+        try {
+            auditLogDao.record(Integer.valueOf(sessionDao.getStaffIdByToken(token)),
+                    "FEEDBACK_UPDATE", "Feedback", String.valueOf(feedbackId), "status=" + status);
+        } catch (RuntimeException exception) {
+            log("Feedback updated but audit logging failed", exception);
+        }
+    }
 
-    /**
-     * Resolves the customer ID from the Authorization header or the {@code customerId}
-     * request parameter and, when found, links the feedback to that customer account.
-     */
+    /** Reads the value of a non-file Part as a UTF-8 string. */
+    private String readPartValue(Part part) throws IOException {
+        if (part == null) return "";
+        java.io.InputStream is = part.getInputStream();
+        byte[] bytes = new byte[is.available()];
+        is.read(bytes);
+        return new String(bytes, "UTF-8").trim();
+    }
+
     private void resolveCustomerFromRequest(HttpServletRequest request, Feedback feedback) {
         Integer customerId = resolveCustomerIdFromRequest(request);
         if (customerId != null) {
@@ -396,18 +687,11 @@ public class FeedbackAPIController extends HttpServlet {
                 if (customer != null) {
                     feedback.setCustomer(customer);
                 }
-            } catch (Exception ignored) {
-                // Customer linkage is best-effort; feedback is still saved.
-            }
+            } catch (Exception ignored) {}
         }
     }
 
-    /**
-     * Extracts the customer ID from the Authorization Bearer token, or falls
-     * back to the {@code customerId} request parameter.
-     */
     private Integer resolveCustomerIdFromRequest(HttpServletRequest request) {
-        // Try Authorization: Bearer <customer-token>
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7).trim();
@@ -416,12 +700,10 @@ public class FeedbackAPIController extends HttpServlet {
                 if (customerId != null) return customerId;
             }
         }
-        // Fall back to explicit customerId parameter
         String customerIdParam = value(request, "customerId");
         if (!customerIdParam.isEmpty()) {
-            try {
-                return Integer.parseInt(customerIdParam);
-            } catch (NumberFormatException ignored) { }
+            try { return Integer.parseInt(customerIdParam); }
+            catch (NumberFormatException ignored) {}
         }
         return null;
     }

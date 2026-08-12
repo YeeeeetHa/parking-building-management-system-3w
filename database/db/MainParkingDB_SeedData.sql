@@ -138,6 +138,8 @@ INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('LOGIN_LOCKOUT_M
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('RATE_LIMIT_LOGIN_IP_MAX', '10');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('RATE_LIMIT_LOGIN_IP_WINDOW_SECONDS', '60');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('VNPAY_REAL_SANDBOX_ENABLED', 'FALSE');
+INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('FEEDBACK_ATTACHMENT_MAX_SIZE_MB', '10');
+INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('FEEDBACK_ATTACHMENT_MAX_COUNT', '5');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_LEAD_MINUTES', '15');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_UI_BUFFER_MINUTES', '5');
 GO
@@ -844,19 +846,19 @@ VALUES
      N'Looking into the slot assignment logs. Will follow up.', 'Medium'),
 
     (3, N'Ho Hoang Phuong', '0900000011', 'hoangphuong@gmail.com', '15A-719.93',
-     'Service Quality', N'Check-in was quick and the staff were helpful.',
+     'Staff Conduct', N'Check-in was quick and the staff were helpful.',
      '2026-07-23 09:20:00', 'resolved', N'Thanked the customer for the feedback.', 'Low'),
 
     (4, N'Ho Kim Linh', '0900000012', 'kimlinh@gmail.com', '70A-909.60',
-     'Payment Issue', N'VNPay showed pending even though the bank deducted the amount.',
+     'Wrong Fee', N'VNPay showed pending even though the bank deducted the amount.',
      '2026-07-23 11:45:00', 'resolved', N'Payment reference has been reconciled.', 'High'),
 
     (5, N'Ngo Van Phong', '0900000013', 'vanphong@gmail.com', '47C-230.76',
-     'Slot Condition', N'The assigned SUV slot had poor lighting at night.',
+     'Facility Condition', N'The assigned SUV slot had poor lighting at night.',
      '2026-07-22 21:10:00', 'pending', NULL, 'Low'),
 
     (6, N'Nguyen Duc Trang', '0900000014', 'ductrang@gmail.com', '94A-365.63',
-     'QR Code', N'The scanner needed several attempts to read my booking QR code.',
+     'Other', N'The scanner needed several attempts to read my booking QR code.',
      '2026-07-21 18:30:00', 'in_progress', N'Scanner logs forwarded to the technical team.', 'Low'),
 
     (7, N'Ly Huu Bao', '0900000015', 'huubao@gmail.com', '23C-558.86',

@@ -47,6 +47,26 @@ public final class GmailNotifier {
     }
 
     /**
+     * Sends an immediate confirmation email after a customer submits feedback,
+     * letting them know staff have received it and are looking into it.
+     */
+    public static boolean sendFeedbackConfirmation(dto.Feedback feedback) {
+        if (feedback == null) return false;
+        String subject = "SmartParking - Feedback #" + feedback.getFeedbackId() + " received";
+        String body = "Hello " + safe(feedback.getCustomerName()) + ",\r\n\r\n"
+                + "We have received your feedback #" + feedback.getFeedbackId()
+                + " and our staff are looking into it.\r\n\r\n"
+                + "Issue type: " + safe(feedback.getFeedbackType()) + "\r\n"
+                + "License plate: " + safe(feedback.getLicensePlate()) + "\r\n"
+                + "Your message: " + safe(feedback.getContent()) + "\r\n"
+                + "Severity: " + safe(feedback.getSeverity()) + "\r\n\r\n"
+                + "Our staff will review your report and send you the result as soon as possible.\r\n\r\n"
+                + "Thank you for helping us improve SmartParking.\r\n\r\n"
+                + "SmartParking";
+        return send(feedback.getEmail(), subject, body);
+    }
+
+    /**
      * Sends a password reset OTP email to a staff member.
      *
      * @param recipient the recipient's email address
