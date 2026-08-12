@@ -177,7 +177,7 @@ When a manager reschedules a booking (`PUT /api/v1/bookings/reschedule`):
 
 | File | Change |
 |---|---|
-| `database/db/2026-08-12_booking_session_overstay_enrichment.sql` | **NEW** — migration script |
+| `database/outdated/2026-08-12_booking_session_overstay_enrichment.sql` | **MERGED** — merged into `MainParkingDB.sql` & `MainParkingDB_SeedData.sql` (moved to `outdated/`) |
 | `src/java/dto/Booking.java` | Added `rescheduledFromId` field |
 | `src/java/dto/Ticket.java` | Added `expectedCheckOutAt` field |
 | `src/java/dao/BookingJpaController.java` | Buffer in overlap query, early-arrival check, expected_check_out_at population, overstay at checkout, rewritten `markOverstayBookings()`, new `rescheduleBooking()` + `isReschedulable()` |

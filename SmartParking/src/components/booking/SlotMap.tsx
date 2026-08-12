@@ -32,16 +32,18 @@ export default function SlotMap({
   const renderSlotBtn = (s: BookingSlot) => {
     const normalizedStatus = String(s.status ?? "").trim();
     const statusLower = normalizedStatus.toLowerCase();
-    const icon = SLOT_ICONS[s.slotType] || "bi-p-circle";
+    const isSlotMotorbike = /motor|bike/i.test(s.slotType || "");
+    const isSlotSuv = /suv|truck|van/i.test(s.slotType || "");
+    const icon = SLOT_ICONS[s.slotType] || (isSlotMotorbike ? "bi-bicycle" : isSlotSuv ? "bi-truck" : "bi-car-front");
     const disabled = statusLower !== "empty";
-    const sizeStyle = isMotorbike
+    const sizeStyle = (isMotorbike || isSlotMotorbike)
       ? { width: 56, height: 50, fontSize: "0.62rem" }
-      : isSuvTruck
+      : (isSuvTruck || isSlotSuv)
         ? { width: 96, height: 105, fontSize: "0.85rem" }
         : isVipEv
           ? { width: 90, height: 95, fontSize: "0.82rem" }
           : { width: 80, height: 88, fontSize: "0.78rem" };
-    const iconSize = isMotorbike ? "16px" : isSuvTruck ? "32px" : "28px";
+    const iconSize = (isMotorbike || isSlotMotorbike) ? "16px" : (isSuvTruck || isSlotSuv) ? "32px" : "28px";
 
     const statusClassMap: Record<string, string> = {
       empty: styles.slotBtnEmpty,

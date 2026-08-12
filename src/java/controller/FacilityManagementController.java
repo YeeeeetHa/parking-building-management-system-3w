@@ -291,7 +291,53 @@ public class FacilityManagementController extends HttpServlet {
         if (code != null && !code.trim().isEmpty()) b.setCode(code.trim());
         if (name != null && !name.trim().isEmpty()) b.setName(name.trim());
         if (address != null) b.setAddress(address);
-        if (status != null && !status.trim().isEmpty()) b.setStatus(status.trim());
+        if (status != null && !status.trim().isEmpty()) {
+            String newStatus = status.trim();
+            if ("INACTIVE".equalsIgnoreCase(newStatus) && !"INACTIVE".equalsIgnoreCase(b.getStatus())) {
+                boolean hasOccupied = false;
+                if (b.getFloorList() != null) {
+                    List<Parkingarea> allAreas = areaDao.findParkingareaEntities();
+                    for (Floor f : b.getFloorList()) {
+                        List<Parkingarea> floorAreas = allAreas.stream().filter(a -> a.getFloorId() != null && a.getFloorId().getFloorId().equals(f.getFloorId())).collect(java.util.stream.Collectors.toList());
+                        for (Parkingarea a : floorAreas) {
+                            if (a.getParkingslotList() != null) {
+                                for (Parkingslot s : a.getParkingslotList()) {
+                                    if ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(s.getSlotId()) != null) {
+                                        hasOccupied = true; break;
+                                    }
+                                }
+                            }
+                            if (hasOccupied) break;
+                        }
+                        if (hasOccupied) break;
+                    }
+                }
+                if (hasOccupied) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Cannot deactivate building containing occupied slots.\"}");
+                    return;
+                }
+                if (b.getFloorList() != null) {
+                    List<Parkingarea> allAreas = areaDao.findParkingareaEntities();
+                    for (Floor f : b.getFloorList()) {
+                        f.setIsActive(false);
+                        floorDao.edit(f);
+                        List<Parkingarea> floorAreas = allAreas.stream().filter(a -> a.getFloorId() != null && a.getFloorId().getFloorId().equals(f.getFloorId())).collect(java.util.stream.Collectors.toList());
+                        for (Parkingarea a : floorAreas) {
+                            a.setIsActive(false);
+                            areaDao.edit(a);
+                            if (a.getParkingslotList() != null) {
+                                for (Parkingslot s : a.getParkingslotList()) {
+                                    s.setIsActive(false);
+                                    slotDao.edit(s);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            b.setStatus(newStatus);
+        }
         buildingDao.edit(b);
         response.getWriter().write("{\"success\":true}");
     }
@@ -378,7 +424,47 @@ public class FacilityManagementController extends HttpServlet {
         if (code != null) f.setFloorCode(code.trim());
         if (name != null) f.setName(name);
         if (desc != null) f.setDescription(desc);
-        if (isActive != null) f.setIsActive(Boolean.valueOf(isActive));
+        if (isActive != null) {
+            boolean active = Boolean.parseBoolean(isActive);
+            Building targetB = (buildingIdStr != null && !buildingIdStr.trim().isEmpty())
+                    ? buildingDao.findBuilding(Integer.valueOf(buildingIdStr.trim()))
+                    : f.getBuildingId();
+            if (active && targetB != null && "INACTIVE".equalsIgnoreCase(targetB.getStatus())) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                response.getWriter().write("{\"success\":false,\"message\":\"Cannot activate floor under an inactive building ('" + escapeJson(targetB.getName()) + "'). Activate the building first.\"}");
+                return;
+            }
+            if (!active && (f.getIsActive() == null || f.getIsActive())) {
+                boolean hasOccupied = false;
+                List<Parkingarea> floorAreas = areaDao.findParkingareaEntities().stream().filter(a -> a.getFloorId() != null && a.getFloorId().getFloorId().equals(f.getFloorId())).collect(java.util.stream.Collectors.toList());
+                for (Parkingarea a : floorAreas) {
+                    if (a.getParkingslotList() != null) {
+                        for (Parkingslot s : a.getParkingslotList()) {
+                            if ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(s.getSlotId()) != null) {
+                                hasOccupied = true; break;
+                            }
+                        }
+                    }
+                    if (hasOccupied) break;
+                }
+                if (hasOccupied) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Cannot deactivate floor containing occupied slots.\"}");
+                    return;
+                }
+                for (Parkingarea a : floorAreas) {
+                    a.setIsActive(false);
+                    areaDao.edit(a);
+                    if (a.getParkingslotList() != null) {
+                        for (Parkingslot s : a.getParkingslotList()) {
+                            s.setIsActive(false);
+                            slotDao.edit(s);
+                        }
+                    }
+                }
+            }
+            f.setIsActive(active);
+        }
         if (buildingIdStr != null && !buildingIdStr.trim().isEmpty()) {
             Building b = buildingDao.findBuilding(Integer.valueOf(buildingIdStr.trim()));
             if (b != null) f.setBuildingId(b);
@@ -473,10 +559,62 @@ public class FacilityManagementController extends HttpServlet {
         String code = param(request, body, "areaCode");
         if (code != null) a.setAreaCode(code.trim());
         String desc = param(request, body, "description"); if (desc != null) a.setDescription(desc);
-        String vt = param(request, body, "vehicleTypeId"); if (vt != null && !vt.isEmpty()) a.setVehicleTypeId(Integer.valueOf(vt));
+        String vt = param(request, body, "vehicleTypeId"); 
+        if (vt != null && !vt.isEmpty()) {
+            Integer newVtId = Integer.valueOf(vt);
+            Vehicletype newVt = vehicleTypeDao.findVehicletype(newVtId);
+            if (newVt != null && !isHybridVehicleType(newVt.getTypeName())) {
+                if (a.getParkingslotList() != null) {
+                    for (Parkingslot s : a.getParkingslotList()) {
+                        if (s.getVehicleTypeId() != null && !s.getVehicleTypeId().getVehicleTypeId().equals(newVtId)) {
+                            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                            response.getWriter().write("{\"success\":false,\"message\":\"Cannot set zone '" + escapeJson(a.getAreaCode()) + 
+                                    "' to dedicated " + escapeJson(newVt.getTypeName()) + 
+                                    " because it contains incompatible slot(s) (e.g. '" + escapeJson(s.getSlotCode()) + "' - " + 
+                                    escapeJson(s.getVehicleTypeId().getTypeName()) + "). Reassign or update existing slots first.\"}");
+                            return;
+                        }
+                    }
+                }
+            }
+            a.setVehicleTypeId(newVtId);
+        }
         String floorId = param(request, body, "floorId");
         if (floorId != null && !floorId.isEmpty()) a.setFloorId(floorDao.findFloor(Integer.valueOf(floorId)));
-        String isActive = param(request, body, "isActive"); if (isActive != null) a.setIsActive(Boolean.valueOf(isActive));
+        String isActive = param(request, body, "isActive"); 
+        if (isActive != null) {
+            boolean active = Boolean.parseBoolean(isActive);
+            Floor targetF = a.getFloorId();
+            if (active && targetF != null) {
+                if (Boolean.FALSE.equals(targetF.getIsActive()) || (targetF.getBuildingId() != null && "INACTIVE".equalsIgnoreCase(targetF.getBuildingId().getStatus()))) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Cannot activate zone under an inactive floor or building. Activate the parent floor/building first.\"}");
+                    return;
+                }
+            }
+            if (!active && (a.getIsActive() == null || a.getIsActive())) {
+                boolean hasOccupied = false;
+                if (a.getParkingslotList() != null) {
+                    for (Parkingslot s : a.getParkingslotList()) {
+                        if ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(s.getSlotId()) != null) {
+                            hasOccupied = true; break;
+                        }
+                    }
+                }
+                if (hasOccupied) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Cannot deactivate zone containing occupied slots.\"}");
+                    return;
+                }
+                if (a.getParkingslotList() != null) {
+                    for (Parkingslot s : a.getParkingslotList()) {
+                        s.setIsActive(false);
+                        slotDao.edit(s);
+                    }
+                }
+            }
+            a.setIsActive(active);
+        }
         String layout = param(request, body, "mapLayout"); if (layout != null && !layout.isEmpty()) a.setMapLayout(layout);
         areaDao.edit(a);
         response.getWriter().write("{\"success\":true}");
@@ -512,8 +650,15 @@ public class FacilityManagementController extends HttpServlet {
      * @return Detailed error message string if invalid, or NULL if valid.
      */
     private String validateZoneSlotVehicleTypeCompatibility(Parkingarea area, Integer requestedVehicleTypeId) {
+        if (requestedVehicleTypeId != null) {
+            Vehicletype slotVt = vehicleTypeDao.findVehicletype(requestedVehicleTypeId);
+            if (slotVt != null && isHybridVehicleType(slotVt.getTypeName())) {
+                return "Slots cannot be assigned to 'Hybrid / Multi-Vehicle'. Hybrid zones host slots of specific vehicle types (e.g. Motorbike, Sedan, SUV).";
+            }
+        }
+
         if (area == null || area.getVehicleTypeId() == null) {
-            return null; // No vehicle type constraint set on zone
+            return null; // Hybrid / unrestricted zone
         }
 
         Integer zoneVtId = area.getVehicleTypeId();
@@ -543,6 +688,47 @@ public class FacilityManagementController extends HttpServlet {
         if (typeName == null) return false;
         String lower = typeName.toLowerCase();
         return lower.contains("hybrid") || lower.contains("multi-vehicle") || lower.contains("mixed");
+    }
+
+    /**
+     * Resolves a concrete, non-hybrid Vehicletype for a parking slot.
+     */
+    private Vehicletype resolveConcreteVehicleType(Integer reqVtId, Parkingarea targetArea, String slotType) {
+        if (reqVtId != null) {
+            Vehicletype vt = vehicleTypeDao.findVehicletype(reqVtId);
+            if (vt != null && !isHybridVehicleType(vt.getTypeName())) {
+                return vt;
+            }
+        }
+
+        if (targetArea != null && targetArea.getVehicleTypeId() != null) {
+            Vehicletype zoneVt = vehicleTypeDao.findVehicletype(targetArea.getVehicleTypeId());
+            if (zoneVt != null && !isHybridVehicleType(zoneVt.getTypeName())) {
+                return zoneVt;
+            }
+        }
+
+        if (slotType != null && !slotType.trim().isEmpty() && !isHybridVehicleType(slotType)) {
+            List<Vehicletype> allVts = vehicleTypeDao.findVehicletypeEntities();
+            for (Vehicletype vt : allVts) {
+                if (!isHybridVehicleType(vt.getTypeName()) && vt.getTypeName().equalsIgnoreCase(slotType.trim())) {
+                    return vt;
+                }
+            }
+            for (Vehicletype vt : allVts) {
+                if (!isHybridVehicleType(vt.getTypeName()) && (vt.getTypeName().toLowerCase().contains(slotType.trim().toLowerCase()) || slotType.trim().toLowerCase().contains(vt.getTypeName().toLowerCase()))) {
+                    return vt;
+                }
+            }
+        }
+
+        List<Vehicletype> allVts = vehicleTypeDao.findVehicletypeEntities();
+        for (Vehicletype vt : allVts) {
+            if (!isHybridVehicleType(vt.getTypeName())) {
+                return vt;
+            }
+        }
+        return null;
     }
 
     // ---------- Slot Handlers ----------
@@ -605,6 +791,11 @@ public class FacilityManagementController extends HttpServlet {
         List<Parkingslot> allSlots = slotDao.findParkingslotEntities();
         int existingInArea = 0;
         for (Parkingslot slotInZone : allSlots) {
+            if (code.trim().equalsIgnoreCase(slotInZone.getSlotCode())) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                response.getWriter().write("{\"success\":false,\"message\":\"Slot code '" + escapeJson(code.trim()) + "' already exists.\"}");
+                return;
+            }
             if (slotInZone.getAreaId() != null && targetAreaId.equals(slotInZone.getAreaId().getAreaId())) {
                 existingInArea++;
             }
@@ -621,26 +812,25 @@ public class FacilityManagementController extends HttpServlet {
         s.setIsActive(true);
         s.setAreaId(targetArea);
 
-        if (reqVtId != null) {
-            Vehicletype vt = vehicleTypeDao.findVehicletype(reqVtId);
-            if (vt != null) {
-                s.setVehicleTypeId(vt);
-                s.setSlotType(vt.getTypeName());
-            }
-        } else if (targetArea.getVehicleTypeId() != null) {
-            Vehicletype zoneVt = vehicleTypeDao.findVehicletype(targetArea.getVehicleTypeId());
-            if (zoneVt != null) {
-                s.setVehicleTypeId(zoneVt);
-                s.setSlotType(zoneVt.getTypeName());
-            }
-        }
-        if (s.getSlotType() == null || s.getSlotType().trim().isEmpty()) {
-            s.setSlotType(type == null || type.trim().isEmpty() ? "Standard" : type.trim());
+        Vehicletype vt = resolveConcreteVehicleType(reqVtId, targetArea, type);
+        if (vt != null) {
+            s.setVehicleTypeId(vt);
+            s.setSlotType(vt.getTypeName());
+        } else {
+            s.setSlotType(type == null || type.trim().isEmpty() ? "Motorbike" : type.trim());
         }
 
         if (ratePlanIdStr != null && !ratePlanIdStr.trim().isEmpty()) {
             Pricingrules pr = pricingRuleDao.findPricingrules(Integer.valueOf(ratePlanIdStr.trim()));
             if (pr != null) s.setRatePlanId(pr);
+        } else if (vt != null) {
+            List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
+            for (Pricingrules r : rules) {
+                if (r.getVehicleTypeId() != null && r.getVehicleTypeId().getVehicleTypeId().equals(vt.getVehicleTypeId()) && Boolean.TRUE.equals(r.getIsActive())) {
+                    s.setRatePlanId(r);
+                    break;
+                }
+            }
         }
 
         slotDao.create(s);
@@ -682,16 +872,19 @@ public class FacilityManagementController extends HttpServlet {
         if (count <= 0) count = 1;
         if (count > 100) count = 100;
 
-        Vehicletype vt = null;
-        if (vehicleTypeIdStr != null && !vehicleTypeIdStr.trim().isEmpty()) {
-            vt = vehicleTypeDao.findVehicletype(Integer.valueOf(vehicleTypeIdStr.trim()));
-        } else if (area.getVehicleTypeId() != null) {
-            vt = vehicleTypeDao.findVehicletype(area.getVehicleTypeId());
-        }
+        Vehicletype vt = resolveConcreteVehicleType(reqVtId, area, slotType);
 
         Pricingrules pr = null;
         if (ratePlanIdStr != null && !ratePlanIdStr.trim().isEmpty()) {
             pr = pricingRuleDao.findPricingrules(Integer.valueOf(ratePlanIdStr.trim()));
+        } else if (vt != null) {
+            List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
+            for (Pricingrules r : rules) {
+                if (r.getVehicleTypeId() != null && r.getVehicleTypeId().getVehicleTypeId().equals(vt.getVehicleTypeId()) && Boolean.TRUE.equals(r.getIsActive())) {
+                    pr = r;
+                    break;
+                }
+            }
         }
 
         String prefix = customPrefix != null && !customPrefix.trim().isEmpty()
@@ -699,7 +892,7 @@ public class FacilityManagementController extends HttpServlet {
                 : (area.getAreaCode() + "-");
 
         String effectiveSlotType = vt != null ? vt.getTypeName()
-                : (slotType != null && !slotType.trim().isEmpty() ? slotType.trim() : "Standard");
+                : (slotType != null && !slotType.trim().isEmpty() ? slotType.trim() : "Motorbike");
 
         List<Parkingslot> existingSlots = slotDao.findParkingslotEntities();
         int existingInArea = 0;
@@ -780,17 +973,35 @@ public class FacilityManagementController extends HttpServlet {
         if (targetArea != null) s.setAreaId(targetArea);
         String isActive = param(request, body, "isActive"); if (isActive != null) s.setIsActive(Boolean.valueOf(isActive));
         
-        if (reqVtId != null) {
-            Vehicletype vt = vehicleTypeDao.findVehicletype(reqVtId);
-            if (vt != null) {
-                s.setVehicleTypeId(vt);
-                s.setSlotType(vt.getTypeName());
+        if (isActive != null && "true".equalsIgnoreCase(isActive)) {
+            if (targetArea != null) {
+                Floor fl = targetArea.getFloorId();
+                if (Boolean.FALSE.equals(targetArea.getIsActive()) || (fl != null && (Boolean.FALSE.equals(fl.getIsActive()) || (fl.getBuildingId() != null && "INACTIVE".equalsIgnoreCase(fl.getBuildingId().getStatus()))))) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Cannot activate slot under an inactive zone, floor, or building.\"}");
+                    return;
+                }
             }
         }
+
+        Vehicletype vt = resolveConcreteVehicleType(reqVtId, targetArea, type);
+        if (vt != null) {
+            s.setVehicleTypeId(vt);
+            s.setSlotType(vt.getTypeName());
+        }
+
         String ratePlanIdStr = param(request, body, "ratePlanId");
         if (ratePlanIdStr != null && !ratePlanIdStr.trim().isEmpty()) {
             Pricingrules pr = pricingRuleDao.findPricingrules(Integer.valueOf(ratePlanIdStr.trim()));
             if (pr != null) s.setRatePlanId(pr);
+        } else if (vt != null) {
+            List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
+            for (Pricingrules r : rules) {
+                if (r.getVehicleTypeId() != null && r.getVehicleTypeId().getVehicleTypeId().equals(vt.getVehicleTypeId()) && Boolean.TRUE.equals(r.getIsActive())) {
+                    s.setRatePlanId(r);
+                    break;
+                }
+            }
         }
 
         // Block disabling an occupied slot
@@ -853,6 +1064,13 @@ public class FacilityManagementController extends HttpServlet {
                         updatedCount++;
                         break;
                     case "enable":
+                        Parkingarea parentArea = s.getAreaId();
+                        if (parentArea != null) {
+                            Floor fl = parentArea.getFloorId();
+                            if (Boolean.FALSE.equals(parentArea.getIsActive()) || (fl != null && (Boolean.FALSE.equals(fl.getIsActive()) || (fl.getBuildingId() != null && "INACTIVE".equalsIgnoreCase(fl.getBuildingId().getStatus()))))) {
+                                skippedCount++; break;
+                            }
+                        }
                         s.setIsActive(true);
                         slotDao.edit(s);
                         updatedCount++;
@@ -866,6 +1084,9 @@ public class FacilityManagementController extends HttpServlet {
                         if (targetValue != null && !targetValue.isEmpty()) {
                             Parkingarea newArea = areaDao.findParkingarea(Integer.valueOf(targetValue));
                             if (newArea != null) {
+                                List<Parkingslot> existingInTarget = slotDao.findParkingslotEntities();
+                                long countInTarget = existingInTarget.stream().filter(st -> st.getAreaId() != null && newArea.getAreaId().equals(st.getAreaId().getAreaId())).count();
+                                if (countInTarget >= 999) { skippedCount++; break; }
                                 Integer slotVtId = s.getVehicleTypeId() != null ? s.getVehicleTypeId().getVehicleTypeId() : null;
                                 String err = validateZoneSlotVehicleTypeCompatibility(newArea, slotVtId);
                                 if (err == null) {
@@ -878,7 +1099,27 @@ public class FacilityManagementController extends HttpServlet {
                         break;
                     case "change-type":
                         if (targetValue != null && !targetValue.isEmpty()) {
-                            s.setSlotType(targetValue.trim());
+                            String newTypeName = targetValue.trim();
+                            List<Vehicletype> vts = vehicleTypeDao.findVehicletypeEntities();
+                            Vehicletype matchedVt = null;
+                            for (Vehicletype vtItem : vts) {
+                                if (vtItem.getTypeName().equalsIgnoreCase(newTypeName)) {
+                                    matchedVt = vtItem; break;
+                                }
+                            }
+                            Integer reqVtId = matchedVt != null ? matchedVt.getVehicleTypeId() : null;
+                            String compatErr = validateZoneSlotVehicleTypeCompatibility(s.getAreaId(), reqVtId);
+                            if (compatErr != null) { skippedCount++; break; }
+                            s.setSlotType(newTypeName);
+                            if (matchedVt != null) {
+                                s.setVehicleTypeId(matchedVt);
+                                List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
+                                for (Pricingrules r : rules) {
+                                    if (r.getVehicleTypeId() != null && r.getVehicleTypeId().getVehicleTypeId().equals(matchedVt.getVehicleTypeId()) && Boolean.TRUE.equals(r.getIsActive())) {
+                                        s.setRatePlanId(r); break;
+                                    }
+                                }
+                            }
                             slotDao.edit(s);
                             updatedCount++;
                         }

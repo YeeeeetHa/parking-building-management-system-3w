@@ -140,6 +140,7 @@ INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('RATE_LIMIT_LOGI
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('VNPAY_REAL_SANDBOX_ENABLED', 'FALSE');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_LEAD_MINUTES', '15');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_UI_BUFFER_MINUTES', '5');
+INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_EARLY_ARRIVAL_MINUTES', '15');
 GO
 
 -- =====================================================================
@@ -590,6 +591,39 @@ INSERT INTO [dbo].[Parking_slot] ([slot_id],[area_id],[slot_code],[slot_type],[s
 INSERT INTO [dbo].[Parking_slot] ([slot_id],[area_id],[slot_code],[slot_type],[status]) VALUES (371, 5, 'C1-059', 'SUV', 'Empty');
 INSERT INTO [dbo].[Parking_slot] ([slot_id],[area_id],[slot_code],[slot_type],[status]) VALUES (372, 5, 'C1-060', 'SUV', 'Empty');
 SET IDENTITY_INSERT [dbo].[Parking_slot] OFF;
+GO
+
+-- Backfill vehicle_type_id and rate_plan_id for Parking_slot based on assigned Parking_area and active Pricing_rules
+UPDATE s
+SET s.[vehicle_type_id] = a.[vehicle_type_id]
+FROM [dbo].[Parking_slot] s
+INNER JOIN [dbo].[Parking_area] a ON s.[area_id] = a.[area_id]
+WHERE s.[vehicle_type_id] IS NULL AND a.[vehicle_type_id] IS NOT NULL AND a.[vehicle_type_id] <> 4;
+GO
+
+-- Ensure slots in hybrid zones get mapped to concrete vehicle types based on slot_type
+UPDATE s
+SET s.[vehicle_type_id] = (
+    CASE 
+        WHEN s.[slot_type] LIKE '%Motorbike%' THEN 1
+        WHEN s.[slot_type] LIKE '%Sedan%' THEN 2
+        WHEN s.[slot_type] LIKE '%SUV%' THEN 3
+        ELSE 1
+    END
+)
+FROM [dbo].[Parking_slot] s
+WHERE s.[vehicle_type_id] IS NULL OR s.[vehicle_type_id] = 4;
+GO
+
+UPDATE s
+SET s.[rate_plan_id] = (
+    SELECT TOP 1 r.[rule_id]
+    FROM [dbo].[Pricing_rules] r
+    WHERE r.[vehicle_type_id] = s.[vehicle_type_id] AND r.[is_active] = 1
+    ORDER BY r.[rule_id] ASC
+)
+FROM [dbo].[Parking_slot] s
+WHERE s.[rate_plan_id] IS NULL AND s.[vehicle_type_id] IS NOT NULL;
 GO
 
 

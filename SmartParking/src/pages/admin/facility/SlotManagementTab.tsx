@@ -104,6 +104,9 @@ function defaultSlotType(vehicleTypes: VehicleType[]): string {
 export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, onRefresh, showAlert }: Props) {
   const sel = useSlotSelection(areas, slots, onRefresh, showAlert)
   const slotCrud = useSlotCrud(onRefresh, showAlert)
+  const concreteVehicleTypes = vehicleTypes.filter(
+    v => !v.typeName.toLowerCase().includes('hybrid') && !v.typeName.toLowerCase().includes('multi-vehicle')
+  )
 
   // Bulk Addition state (kept here as it's specific to this tab)
   const [bulkAddModalOpen, setBulkAddModalOpen] = useState(false)
@@ -327,7 +330,7 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                 <label className="form-label fw-bold">Vehicle Type Assignment</label>
                 <select name="vehicleTypeId" defaultValue="" className="form-select">
                   <option value="">-- use zone default vehicle type --</option>
-                  {vehicleTypes.map(v => (
+                  {concreteVehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
                 </select>
@@ -376,7 +379,7 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                 <label className="form-label fw-bold">Designated Vehicle Type</label>
                 <select name="vehicleTypeId" defaultValue={slotCrud.editing?.vehicleTypeId ?? ''} className="form-select">
                   <option value="">-- select vehicle type --</option>
-                  {vehicleTypes.map(v => (
+                  {concreteVehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
                 </select>

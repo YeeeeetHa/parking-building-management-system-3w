@@ -259,6 +259,7 @@ CREATE TABLE [dbo].[Booking](
 	[created_by_staff_id] [int] NULL,
 	[idempotency_key] [varchar](100) NULL,
 	[customer_id] [int] NULL,
+	[rescheduled_from_id] [int] NULL,
  CONSTRAINT [PK_Booking] PRIMARY KEY CLUSTERED ([booking_id] ASC)
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
 GO
@@ -279,6 +280,7 @@ CREATE TABLE [dbo].[Ticket](
 	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Ticket_status] DEFAULT ('ACTIVE'),
 	[ticket_type] [varchar](20) NOT NULL CONSTRAINT [DF_Ticket_ticket_type] DEFAULT ('BOOKING'),
 	[monthly_pass_id] [int] NULL,
+	[expected_check_out_at] [datetime] NULL,
 	[check_out_time] [datetime] NULL,
 	[check_out_by] [int] NULL,
 	[note] [nvarchar](max) NULL,
@@ -700,6 +702,7 @@ CREATE INDEX [IX_Feedback_handled_by] ON [dbo].[Feedback]([handled_by_staff_id])
 CREATE INDEX [IX_RefundException_booking_status] ON [dbo].[Refund_exception]([booking_id], [status]);
 CREATE INDEX [IX_RefundException_payment_status] ON [dbo].[Refund_exception]([payment_id], [status]);
 CREATE INDEX [IX_RefundException_category_status_priority] ON [dbo].[Refund_exception]([exception_category], [status], [priority], [created_at] DESC);
+CREATE INDEX [IX_Booking_Slot_Status_Target] ON [dbo].[Booking]([slot_id], [status], [target_time]) INCLUDE ([departure_time]);
 GO
 
 -- =====================================================================
@@ -743,6 +746,7 @@ ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [FK_LicenseP
 ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [FK_LicensePlateOcr_Booking] FOREIGN KEY([booking_id]) REFERENCES [dbo].[Booking] ([booking_id]);
 ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [FK_LicensePlateOcr_Staff] FOREIGN KEY([staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_Customer] FOREIGN KEY([customer_id]) REFERENCES [dbo].[Customer] ([customer_id]);
+ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_RescheduledFrom] FOREIGN KEY([rescheduled_from_id]) REFERENCES [dbo].[Booking] ([booking_id]);
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_Method] FOREIGN KEY([payment_method_id]) REFERENCES [dbo].[Payment_method] ([payment_method_id]);
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_Ticket] FOREIGN KEY([ticket_id]) REFERENCES [dbo].[Ticket] ([ticket_id]);
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_CollectedBy] FOREIGN KEY([collected_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);

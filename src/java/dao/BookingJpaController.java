@@ -1340,15 +1340,14 @@ public class BookingJpaController implements Serializable {
             em.getTransaction().begin();
             // Use native SQL to join Ticket for expected_check_out_at
             int updated = em.createNativeQuery(
-                    "UPDATE dbo.Booking "
+                    "UPDATE b "
                     + "SET overstay_minutes = DATEDIFF(minute, "
-                    + "  COALESCE(t.expected_check_out_at, departure_time), "
+                    + "  COALESCE(t.expected_check_out_at, b.departure_time), "
                     + "  GETDATE()), "
                     + "  overstay_penalty = 0 "
                     + "FROM dbo.Booking b "
                     + "JOIN dbo.Ticket t ON t.booking_id = b.booking_id "
-                    + "WHERE b.booking_id = dbo.Booking.booking_id "
-                    + "AND LOWER(LTRIM(RTRIM(b.status))) = 'occupied' "
+                    + "WHERE LOWER(LTRIM(RTRIM(b.status))) = 'occupied' "
                     + "AND LOWER(LTRIM(RTRIM(t.status))) = 'active' "
                     + "AND COALESCE(t.expected_check_out_at, b.departure_time) < GETDATE() "
                     + "AND (b.overstay_minutes = 0 "
