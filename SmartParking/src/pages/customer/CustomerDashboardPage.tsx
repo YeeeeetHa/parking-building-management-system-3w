@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { useCustomerAuth, updateCustomerProfile } from '../../hooks/useCustomerAuth'
+import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { apiUrl } from '../admin/adminApi'
@@ -49,6 +49,15 @@ interface FeedbackRecord {
   handledBy: string | null;
 }
 
+interface VehicleRecord {
+  vehicleId: number;
+  licensePlate: string;
+  vehicleTypeId: number;
+  vehicleTypeName: string;
+  model: string;
+  color: string;
+}
+
 export function formatPlanName(planName?: string, vehicleType?: string): string {
   const name = (planName || vehicleType || '').trim()
   if (!name) return 'Monthly Parking Pass'
@@ -61,6 +70,62 @@ export function formatPlanName(planName?: string, vehicleType?: string): string 
   return name
 }
 
+function getPlateRule(vehicleTypeId: number) {
+  if (vehicleTypeId === 1) {
+    return {
+      pattern: /^[0-9]{2}-?[A-Za-z][A-Za-z0-9][ -]?[0-9]{4,5}$/,
+      example: '59-C1 12345 or 59-AA 12345',
+      label: 'motorbike',
+    };
+  }
+  return {
+    pattern: /^[0-9]{2}[A-Za-z]{1,2}-?[0-9]{4,5}$/,
+    example: '59A-12345',
+    label: 'car/SUV',
+  };
+}
+
+function formatLicensePlateInput(rawValue: string, vehicleTypeId: number): string {
+  const upper = String(rawValue ?? '').toUpperCase();
+
+  if (vehicleTypeId === 1) {
+    const compact = upper.replace(/[^0-9A-Z]/g, '').slice(0, 9);
+    const area = compact.slice(0, 2).replace(/[^0-9]/g, '');
+    const tail = compact.slice(2);
+    const seriesFirst = tail.slice(0, 1).replace(/[^A-Z]/g, '');
+    const seriesSecond = seriesFirst
+      ? tail.slice(1, 2).replace(/[^A-Z0-9]/g, '')
+      : '';
+    const numbers = tail
+      .slice(seriesFirst.length + seriesSecond.length)
+      .replace(/[^0-9]/g, '')
+      .slice(0, 5);
+    let formatted = area;
+    const series = seriesFirst + seriesSecond;
+    if (series) formatted += '-' + series;
+    if (numbers) formatted += ' ' + numbers;
+    return formatted;
+  }
+
+  const compact = upper.replace(/[^0-9A-Z]/g, '').slice(0, 9);
+  const area = compact.slice(0, 2).replace(/[^0-9]/g, '');
+  const tail = compact.slice(2);
+  const lettersMatch = tail.match(/^[A-Z]{0,2}/);
+  const letters = lettersMatch ? lettersMatch[0] : '';
+  const numbers = tail
+    .slice(letters.length)
+    .replace(/[^0-9]/g, '')
+    .slice(0, 5);
+
+  let formatted = area + letters;
+  if (numbers && area.length === 2 && letters.length >= 1) {
+    formatted += '-' + numbers;
+  } else {
+    formatted += numbers;
+  }
+  return formatted;
+}
+
 /**
  * CustomerDashboardPage — main account hub displaying server status, quick action portals,
  * active pass countdown timer, and tabbed historical record views (Bookings, Passes, Feedback, Settings).
@@ -69,25 +134,26 @@ export default function CustomerDashboardPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const tabParam = searchParams.get('tab') as 'bookings' | 'passes' | 'feedback' | 'settings' | null
+  const tabParam = searchParams.get('tab') as 'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings' | null
   const { isAuthenticated, customer, token } = useCustomerAuth()
-  const [activeTab, setActiveTabState] = useState<'bookings' | 'passes' | 'feedback' | 'settings'>(
-    tabParam && ['bookings', 'passes', 'feedback', 'settings'].includes(tabParam) ? tabParam : 'bookings'
+  const [activeTab, setActiveTabState] = useState<'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings'>(
+    tabParam && ['bookings', 'passes', 'vehicles', 'feedback', 'settings'].includes(tabParam) ? tabParam : 'bookings'
   )
 
   useEffect(() => {
-    if (tabParam && ['bookings', 'passes', 'feedback', 'settings'].includes(tabParam)) {
+    if (tabParam && ['bookings', 'passes', 'vehicles', 'feedback', 'settings'].includes(tabParam)) {
       setActiveTabState(tabParam)
     }
   }, [tabParam])
 
-  const setActiveTab = (tab: 'bookings' | 'passes' | 'feedback' | 'settings') => {
+  const setActiveTab = (tab: 'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings') => {
     setActiveTabState(tab)
   }
 
   const [bookings, setBookings] = useState<BookingRecord[]>([])
   const [passes, setPasses] = useState<MonthlyPassRecord[]>([])
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
+  const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [now, setNow] = useState(Date.now())
   const [blacklistStatus, setBlacklistStatus] = useState<{
@@ -122,6 +188,144 @@ export default function CustomerDashboardPage() {
 
   // Per-field validation errors for the profile form
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
+
+  // Vehicle management states
+  const [showAddVehicleModal, setShowAddVehicleModal] = useState(false)
+  const [submittingVehicle, setSubmittingVehicle] = useState(false)
+  const [deletingVehicleId, setDeletingVehicleId] = useState<number | null>(null)
+  const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+
+  useEffect(() => {
+    if (location.state && typeof location.state === 'object' && 'message' in location.state) {
+      setVehiclesAlert({ type: 'danger', message: String((location.state as any).message) })
+      window.history.replaceState({}, document.title)
+    }
+  }, [location])
+
+  const [modalError, setModalError] = useState<string | null>(null)
+  const [addVehicleForm, setAddVehicleForm] = useState({
+    licensePlate: '',
+    vehicleTypeId: '1',
+    model: '',
+    color: '',
+  })
+
+  const resetAddVehicleForm = () => {
+    setAddVehicleForm({
+      licensePlate: '',
+      vehicleTypeId: '1',
+      model: '',
+      color: '',
+    })
+    setModalError(null)
+    setShowAddVehicleModal(false)
+  }
+
+  const handleAddVehicleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setModalError(null)
+    const { licensePlate, vehicleTypeId, model, color } = addVehicleForm
+
+    if (!licensePlate.trim()) {
+      setModalError("License plate is required.")
+      return
+    }
+
+    const rule = getPlateRule(Number(vehicleTypeId))
+    if (!rule.pattern.test(licensePlate.trim())) {
+      setModalError(`Please enter a valid Vietnamese ${rule.label} license plate format (e.g., ${rule.example}).`)
+      return
+    }
+
+    setSubmittingVehicle(true)
+    try {
+      const res = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token || ''}`,
+        },
+        body: JSON.stringify({
+          licensePlate,
+          vehicleTypeId,
+          model,
+          color,
+        }),
+      })
+      if (res.status === 401) {
+        clearCustomerAuth()
+        return
+      }
+      const data = await res.json()
+      if (res.ok && data.success) {
+        setVehiclesAlert({ type: 'success', message: 'Vehicle registered successfully!' })
+        resetAddVehicleForm()
+        await fetchVehicles()
+      } else {
+        throw new Error(data.message || 'Failed to register vehicle.')
+      }
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Error registering vehicle.')
+    } finally {
+      setSubmittingVehicle(false)
+    }
+  }
+
+  const handleDeleteVehicleClick = async (vehicleId: number) => {
+    if (!window.confirm("Are you sure you want to remove this vehicle? This will unlink it from your account.")) {
+      return
+    }
+    setDeletingVehicleId(vehicleId)
+    setVehiclesAlert(null)
+    try {
+      const res = await fetch(apiUrl(`/api/v1/customer/auth/vehicles?vehicleId=${vehicleId}`), {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token || ''}`,
+        },
+      })
+      if (res.status === 401) {
+        clearCustomerAuth()
+        return
+      }
+      const data = await res.json()
+      if (res.ok && data.success) {
+        setVehiclesAlert({ type: 'success', message: 'Vehicle removed successfully.' })
+        await fetchVehicles()
+      } else {
+        throw new Error(data.message || 'Failed to remove vehicle.')
+      }
+    } catch (err) {
+      setVehiclesAlert({
+        type: 'danger',
+        message: err instanceof Error ? err.message : 'Error removing vehicle.',
+      })
+    } finally {
+      setDeletingVehicleId(null)
+    }
+  }
+
+  const fetchVehicles = async () => {
+    try {
+      const resVehicles = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
+        headers: {
+          'Authorization': `Bearer ${token || ''}`,
+        },
+      })
+      if (resVehicles.status === 401) {
+        clearCustomerAuth()
+        return
+      }
+      if (resVehicles.ok) {
+        const vData = await resVehicles.json()
+        if (vData.success && vData.vehicles) {
+          setVehicles(vData.vehicles)
+        }
+      }
+    } catch (err) {
+      console.error("Failed to fetch vehicles", err)
+    }
+  }
 
   /* ── Profile field validators ─────────────────────────────── */
 
@@ -199,6 +403,10 @@ export default function CustomerDashboardPage() {
         },
         body: JSON.stringify(profileForm),
       })
+      if (res.status === 401) {
+        clearCustomerAuth()
+        return
+      }
       const data = await res.json()
       if (res.ok && data.success && data.customer) {
         setProfileAlert({ type: 'success', message: 'Profile information updated successfully!' })
@@ -242,6 +450,10 @@ export default function CustomerDashboardPage() {
         },
         body: JSON.stringify({ oldPassword, newPassword, confirmPassword }),
       })
+      if (res.status === 401) {
+        clearCustomerAuth()
+        return
+      }
       const data = await res.json()
       if (res.ok && data.success) {
         setPasswordAlert({ type: 'success', message: 'Your password has been changed successfully!' })
@@ -281,6 +493,10 @@ export default function CustomerDashboardPage() {
             'Authorization': `Bearer ${token || ''}`,
           },
         })
+        if (resBook.status === 401) {
+          clearCustomerAuth()
+          return
+        }
         if (resBook.ok) {
           const data = await resBook.json()
           if (data.success && data.bookings) {
@@ -294,6 +510,10 @@ export default function CustomerDashboardPage() {
             'Authorization': `Bearer ${token || ''}`,
           },
         })
+        if (resPass.status === 401) {
+          clearCustomerAuth()
+          return
+        }
         if (resPass.ok) {
           const pData = await resPass.json()
           if (pData.success && pData.passes) {
@@ -307,10 +527,31 @@ export default function CustomerDashboardPage() {
             'Authorization': `Bearer ${token || ''}`,
           },
         })
+        if (resFeedback.status === 401) {
+          clearCustomerAuth()
+          return
+        }
         if (resFeedback.ok) {
           const fData = await resFeedback.json()
           if (Array.isArray(fData)) {
             if (isMounted) setFeedbacks(fData)
+          }
+        }
+
+        // Fetch user vehicles list
+        const resVehicles = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
+          headers: {
+            'Authorization': `Bearer ${token || ''}`,
+          },
+        })
+        if (resVehicles.status === 401) {
+          clearCustomerAuth()
+          return
+        }
+        if (resVehicles.ok) {
+          const vData = await resVehicles.json()
+          if (vData.success && vData.vehicles) {
+            if (isMounted) setVehicles(vData.vehicles)
           }
         }
       } catch {
@@ -588,6 +829,18 @@ export default function CustomerDashboardPage() {
                 Monthly Subscriptions ({passes.length})
               </button>
               <button
+                id="dashboard-tab-vehicles"
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'vehicles'}
+                aria-controls="dashboard-tab-panel"
+                className={`${styles.tabBtn} ${activeTab === 'vehicles' ? styles.tabActive : ''}`}
+                onClick={() => setActiveTab('vehicles')}
+              >
+                <i className="bi bi-car-front me-2"></i>
+                My Vehicles ({vehicles.length})
+              </button>
+              <button
                 id="dashboard-tab-feedback"
                 type="button"
                 role="tab"
@@ -711,6 +964,159 @@ export default function CustomerDashboardPage() {
                     <Link to="/customer/my-passes" className="btn btn-outline-primary mt-2">Explore Monthly Plans</Link>
                   </div>
                 )
+              )}
+
+              {activeTab === 'vehicles' && (
+                <div>
+                  <div className="d-flex justify-content-between align-items-center mb-4">
+                    <h5 className="mb-0 fw-bold">My Registered Vehicles</h5>
+                    <button
+                      className="btn btn-primary rounded-pill px-4"
+                      onClick={() => setShowAddVehicleModal(true)}
+                    >
+                      <i className="bi bi-plus-circle me-2"></i>Register Vehicle
+                    </button>
+                  </div>
+
+                  {vehiclesAlert && (
+                    <div className={`alert alert-${vehiclesAlert.type} alert-dismissible fade show`} role="alert">
+                      {vehiclesAlert.message}
+                      <button type="button" className="btn-close" onClick={() => setVehiclesAlert(null)}></button>
+                    </div>
+                  )}
+
+                  {vehicles.length > 0 ? (
+                    <table className={styles.dataTable}>
+                      <thead>
+                        <tr>
+                          <th>License Plate</th>
+                          <th>Type</th>
+                          <th>Model</th>
+                          <th>Color</th>
+                          <th className="text-end">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {vehicles.map((v) => (
+                          <tr key={v.vehicleId}>
+                            <td className="fw-bold text-dark font-monospace">{v.licensePlate}</td>
+                            <td>{v.vehicleTypeName}</td>
+                            <td>{v.model || '—'}</td>
+                            <td>{v.color || '—'}</td>
+                            <td className="text-end">
+                              <button
+                                className="btn btn-outline-danger btn-sm rounded-pill px-3"
+                                onClick={() => handleDeleteVehicleClick(v.vehicleId)}
+                                disabled={deletingVehicleId === v.vehicleId}
+                              >
+                                <i className="bi bi-trash me-1"></i>
+                                {deletingVehicleId === v.vehicleId ? 'Removing...' : 'Remove'}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <div className={styles.emptyState}>
+                      <i className="bi bi-car-front" style={{ fontSize: '3rem', color: '#ccc' }}></i>
+                      <p className="mt-3">No vehicles registered under your account yet.</p>
+                      <button
+                        className="btn btn-outline-primary mt-2"
+                        onClick={() => setShowAddVehicleModal(true)}
+                      >
+                        Register New Vehicle
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Add Vehicle Modal */}
+                  {showAddVehicleModal && (
+                    <div className="modal fade show d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}>
+                      <div className="modal-dialog modal-dialog-centered">
+                        <div className="modal-content text-dark">
+                          <div className="modal-header">
+                            <h5 className="modal-title fw-bold">Register a New Vehicle</h5>
+                            <button type="button" className="btn-close" onClick={resetAddVehicleForm}></button>
+                          </div>
+                          <form onSubmit={handleAddVehicleSubmit}>
+                            <div className="modal-body text-start">
+                              {modalError && (
+                                <div className="alert alert-danger" role="alert">
+                                  {modalError}
+                                </div>
+                              )}
+                              <div className="mb-3">
+                                <label className="form-label fw-semibold">License Plate <span className="text-danger">*</span></label>
+                                <input
+                                  type="text"
+                                  className="form-control text-uppercase font-monospace"
+                                  placeholder={`e.g. ${getPlateRule(Number(addVehicleForm.vehicleTypeId)).example}`}
+                                  value={addVehicleForm.licensePlate}
+                                  onChange={(e) => {
+                                    setAddVehicleForm({
+                                      ...addVehicleForm,
+                                      licensePlate: formatLicensePlateInput(e.target.value, Number(addVehicleForm.vehicleTypeId))
+                                    })
+                                    setModalError(null)
+                                  }}
+                                  required
+                                />
+                                <div className="form-text text-muted small mt-1">Must match a valid Vietnamese {getPlateRule(Number(addVehicleForm.vehicleTypeId)).label} license plate format.</div>
+                              </div>
+                              <div className="mb-3">
+                                <label className="form-label fw-semibold">Vehicle Type <span className="text-danger">*</span></label>
+                                <select
+                                  className="form-select"
+                                  value={addVehicleForm.vehicleTypeId}
+                                  onChange={(e) => {
+                                    setAddVehicleForm({
+                                      ...addVehicleForm,
+                                      vehicleTypeId: e.target.value,
+                                      licensePlate: ''
+                                    })
+                                    setModalError(null)
+                                  }}
+                                  required
+                                >
+                                  <option value="1">Motorbike</option>
+                                  <option value="2">Car (Sedan)</option>
+                                  <option value="3">SUV / Truck</option>
+                                </select>
+                              </div>
+                              <div className="mb-3">
+                                <label className="form-label fw-semibold">Model (Optional)</label>
+                                <input
+                                  type="text"
+                                  className="form-control"
+                                  placeholder="e.g. Honda Civic"
+                                  value={addVehicleForm.model}
+                                  onChange={(e) => setAddVehicleForm({ ...addVehicleForm, model: e.target.value })}
+                                />
+                              </div>
+                              <div className="mb-3">
+                                <label className="form-label fw-semibold">Color (Optional)</label>
+                                <input
+                                  type="text"
+                                  className="form-control"
+                                  placeholder="e.g. White"
+                                  value={addVehicleForm.color}
+                                  onChange={(e) => setAddVehicleForm({ ...addVehicleForm, color: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                            <div className="modal-footer">
+                              <button type="button" className="btn btn-secondary rounded-pill px-4" onClick={resetAddVehicleForm}>Cancel</button>
+                              <button type="submit" className="btn btn-primary rounded-pill px-4" disabled={submittingVehicle}>
+                                {submittingVehicle ? 'Registering...' : 'Register'}
+                              </button>
+                            </div>
+                          </form>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
 
               {activeTab === 'feedback' && (

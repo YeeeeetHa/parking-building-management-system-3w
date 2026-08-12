@@ -141,30 +141,13 @@ export default function PaymentStep({
             {/* Payment method */}
             <div className={styles.sectionLabel}>Pay With</div>
             <div className={styles.paymentMethods}>
-              <label className={`${styles.payTab} ${paymentMethod === "Cash" ? styles.payTabActive : ""}`}>
-                <input
-                  type="radio"
-                  name="payMethod"
-                  value="Cash"
-                  checked={paymentMethod === "Cash"}
-                  onChange={() => setPaymentMethod("Cash")}
-                  className={styles.payRadio}
-                />
-                <div className={styles.payContent}>
-                  <span className={styles.payTitle}>
-                    <i className="bi bi-cash-coin" style={{ color: "#0f766e" }} />
-                    Cash at Booth
-                  </span>
-                  <span className={styles.payDescription}>Pay when you arrive</span>
-                </div>
-              </label>
-              <label className={`${styles.payTab} ${paymentMethod === "VNPay" ? styles.payTabActive : ""}`}>
+              <label className={`${styles.payTab} ${styles.payTabActive}`}>
                 <input
                   type="radio"
                   name="payMethod"
                   value="VNPay"
-                  checked={paymentMethod === "VNPay"}
-                  onChange={() => setPaymentMethod("VNPay")}
+                  checked={true}
+                  readOnly
                   className={styles.payRadio}
                 />
                 <div className={styles.payContent}>

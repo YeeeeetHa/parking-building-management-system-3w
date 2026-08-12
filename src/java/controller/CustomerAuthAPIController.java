@@ -199,6 +199,8 @@ public class CustomerAuthAPIController extends HttpServlet {
             handleChangePassword(request, response, body);
         } else if (pathInfo.equals("/logout")) {
             handleLogout(request, response);
+        } else if (pathInfo.equals("/vehicles")) {
+            handleRegisterVehicle(request, response, body);
         } else {
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown auth action.");
         }
@@ -222,8 +224,20 @@ public class CustomerAuthAPIController extends HttpServlet {
             } else {
                 handleUpdateProfile(request, response, body);
             }
+        }
+    }
+
+    @Override
+    protected void doDelete(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        prepareJson(response);
+        String pathInfo = request.getPathInfo();
+        if (pathInfo == null) pathInfo = "";
+
+        if (pathInfo.equals("/vehicles")) {
+            handleDeleteVehicle(request, response);
         } else {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown PUT endpoint.");
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown DELETE endpoint.");
         }
     }
 
@@ -756,6 +770,126 @@ public class CustomerAuthAPIController extends HttpServlet {
         } catch (Exception exception) {
             log("Unable to load customer vehicles", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to load registered vehicles.");
+        }
+    }
+
+    private void handleRegisterVehicle(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = sessionStore.getCustomerIdByToken(token);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        sessionStore.touchToken(token);
+        Customer owner = customerDao.findCustomer(customerId);
+        if (owner == null || !"ACTIVE".equalsIgnoreCase(owner.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        String licensePlate = extractParam(request, body, "licensePlate");
+        String vehicleTypeIdStr = extractParam(request, body, "vehicleTypeId");
+        String model = extractParam(request, body, "model");
+        String color = extractParam(request, body, "color");
+
+        if (licensePlate == null || licensePlate.trim().isEmpty() || vehicleTypeIdStr == null || vehicleTypeIdStr.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing required plate or vehicle type parameter.");
+            return;
+        }
+
+        try {
+            int vehicleTypeId = Integer.parseInt(vehicleTypeIdStr.trim());
+            dto.Vehicle vehicle = service.VehicleService.getInstance().resolveVehicle(licensePlate, vehicleTypeId, owner);
+
+            // Update optional details
+            javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+            javax.persistence.EntityTransaction tx = em.getTransaction();
+            try {
+                tx.begin();
+                dto.Vehicle mergedVehicle = em.find(dto.Vehicle.class, vehicle.getVehicleId());
+                if (model != null) mergedVehicle.setModel(model.trim());
+                if (color != null) mergedVehicle.setColor(color.trim());
+                em.merge(mergedVehicle);
+                tx.commit();
+            } catch (Exception e) {
+                if (tx.isActive()) tx.rollback();
+                e.printStackTrace();
+            } finally {
+                em.close();
+            }
+
+            response.getWriter().write("{\"success\":true,\"message\":\"Vehicle registered successfully.\"}");
+        } catch (service.VehicleService.VehicleException ex) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"errorCode\":\"" + ex.getCode().toUpperCase() + "\",\"message\":\"" + escape(ex.getMessage()) + "\"}");
+        } catch (Exception ex) {
+            log("Unable to register vehicle", ex);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to register vehicle.");
+        }
+    }
+
+    private void handleDeleteVehicle(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = sessionStore.getCustomerIdByToken(token);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        sessionStore.touchToken(token);
+        Customer owner = customerDao.findCustomer(customerId);
+        if (owner == null || !"ACTIVE".equalsIgnoreCase(owner.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        String vehicleIdStr = request.getParameter("vehicleId");
+        if (vehicleIdStr == null || vehicleIdStr.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing vehicleId parameter.");
+            return;
+        }
+
+        try {
+            int vehicleId = Integer.parseInt(vehicleIdStr.trim());
+            dto.Vehicle vehicle = JpaFactory.getVehicleController().findVehicle(vehicleId);
+            if (vehicle == null) {
+                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Vehicle not found.");
+                return;
+            }
+
+            if (vehicle.getCustomerId() == null || !vehicle.getCustomerId().getCustomerId().equals(customerId)) {
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "You do not own this vehicle.");
+                return;
+            }
+
+            javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+            javax.persistence.EntityTransaction tx = em.getTransaction();
+            try {
+                tx.begin();
+                dto.Vehicle mergedVehicle = em.find(dto.Vehicle.class, vehicleId);
+
+                // Log history
+                dto.VehicleOwnershipHistory history = new dto.VehicleOwnershipHistory();
+                history.setVehicle(mergedVehicle);
+                history.setOldCustomer(owner);
+                history.setNewCustomer(null);
+                history.setChangedAt(new Date());
+                history.setNotes("Removed vehicle from registered list in customer dashboard");
+                em.persist(history);
+
+                mergedVehicle.setCustomerId(null);
+                em.merge(mergedVehicle);
+
+                tx.commit();
+                response.getWriter().write("{\"success\":true,\"message\":\"Vehicle successfully removed.\"}");
+            } catch (Exception ex) {
+                if (tx.isActive()) tx.rollback();
+                throw ex;
+            } finally {
+                em.close();
+            }
+        } catch (Exception ex) {
+            log("Unable to delete/unlink vehicle", ex);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to remove vehicle.");
         }
     }
 }

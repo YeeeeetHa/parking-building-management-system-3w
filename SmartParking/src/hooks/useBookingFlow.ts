@@ -294,7 +294,11 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         .then((data) => {
           if (data.success && data.vehicles) {
             setCustomerVehicles(data.vehicles);
-            if (data.vehicles.length > 0 && !licensePlate) {
+            if (data.vehicles.length === 0) {
+              navigate("/customer/dashboard?tab=vehicles", {
+                state: { message: "Please register a vehicle before booking a parking slot." }
+              });
+            } else if (data.vehicles.length > 0 && !licensePlate) {
               setLicensePlate(data.vehicles[0].licensePlate);
               setVehicleType(String(data.vehicles[0].vehicleTypeId));
             }
@@ -315,7 +319,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   const [captchaAnswer, setCaptchaAnswer] = useState("");
 
   // ── Payment ─────────────────────────────────────────────
-  const [paymentMethod, setPaymentMethod] = useState<"Cash" | "VNPay">("Cash");
+  const [paymentMethod, setPaymentMethod] = useState<"Cash" | "VNPay">("VNPay");
   const [quoteAmount, setQuoteAmount] = useState<number | null>(null);
   const [billedHours, setBilledHours] = useState(0);
   const [billedNights, setBilledNights] = useState(0);

@@ -127,20 +127,30 @@ export default function MyPassesPage() {
   const [vehicles, setVehicles] = useState<any[]>([])
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('new')
 
-  useEffect(() => {
+  const fetchVehicles = useCallback(async () => {
     if (isAuthenticated && token) {
-      fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-        .then(res => res.json())
-        .then(data => {
-          if (data.success && data.vehicles) {
-            setVehicles(data.vehicles)
-          }
+      try {
+        const res = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
+          headers: { 'Authorization': `Bearer ${token}` }
         })
-        .catch(() => {})
+        const data = await res.json()
+        if (data.success && data.vehicles) {
+          setVehicles(data.vehicles)
+          if (data.vehicles.length === 0) {
+            navigate('/customer/dashboard?tab=vehicles', {
+              state: { message: "Please register a vehicle before purchasing a monthly pass." }
+            })
+          }
+        }
+      } catch (err) {
+        console.error("Failed to fetch vehicles", err)
+      }
     }
-  }, [isAuthenticated, token])
+  }, [isAuthenticated, token, navigate])
+
+  useEffect(() => {
+    void fetchVehicles()
+  }, [fetchVehicles])
 
   const eligibleVehicles = useMemo(() => {
     if (!selectedPlan) return []
@@ -273,6 +283,7 @@ export default function MyPassesPage() {
         setTimeout(() => {
           setOverlayShow(false)
           void loadRecords()
+          void fetchVehicles()
         }, 1600)
       } else {
         setErrorMsg(data.message || 'Could not activate pass for this vehicle.')
@@ -746,12 +757,12 @@ export default function MyPassesPage() {
                     <label className="form-label text-dark fw-bold small text-uppercase mb-2">Payment Method & Gateway</label>
                     <div className="d-flex flex-column gap-3">
                       {/* Singular VNPay choice */}
-                      <label className={`p-3 rounded-3 border d-flex align-items-center gap-3 cursor-pointer transition-all ${paymentMethod === 'VNPay' ? 'bg-primary bg-opacity-10 border-primary shadow-sm' : 'bg-light border-secondary-subtle'}`}>
+                      <label className="p-3 rounded-3 border d-flex align-items-center gap-3 bg-primary bg-opacity-10 border-primary shadow-sm">
                         <input
                           type="radio"
                           name="payMethod"
-                          checked={paymentMethod === 'VNPay'}
-                          onChange={() => setPaymentMethod('VNPay')}
+                          checked={true}
+                          readOnly
                           className="form-check-input mt-0"
                         />
                         <div>
@@ -760,24 +771,6 @@ export default function MyPassesPage() {
                             VNPay Digital Gateway
                           </div>
                           <div className="text-secondary small">Pay securely online with VNPay wallet or domestic ATM card</div>
-                        </div>
-                      </label>
-
-                      {/* Cash choice */}
-                      <label className={`p-3 rounded-3 border d-flex align-items-center gap-3 cursor-pointer transition-all ${paymentMethod === 'CASH' ? 'bg-primary bg-opacity-10 border-primary shadow-sm' : 'bg-light border-secondary-subtle'}`}>
-                        <input
-                          type="radio"
-                          name="payMethod"
-                          checked={paymentMethod === 'CASH'}
-                          onChange={() => setPaymentMethod('CASH')}
-                          className="form-check-input mt-0"
-                        />
-                        <div>
-                          <div className="fw-bold text-dark d-flex align-items-center gap-2">
-                            <i aria-hidden="true" className="bi bi-cash-coin text-teal fs-5"></i>
-                            Cash at Attendant Counter
-                          </div>
-                          <div className="text-secondary small">Pay cash in person at facility counter</div>
                         </div>
                       </label>
                     </div>
