@@ -1,4 +1,5 @@
 USE [MainParkingDB];
+SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
 GO
 
@@ -61,12 +62,20 @@ BEGIN
         payment_method_id int NULL,
         revenue_source varchar(30) NOT NULL CONSTRAINT DF_MonthlyPassRenewal_source DEFAULT ('MONTHLY_PASS'),
         status varchar(20) NOT NULL CONSTRAINT DF_MonthlyPassRenewal_status DEFAULT ('VERIFIED'),
+        vnpay_txn_ref varchar(100) NULL,
         created_at datetime NOT NULL CONSTRAINT DF_MonthlyPassRenewal_created_at DEFAULT GETDATE(),
         CONSTRAINT FK_MonthlyPassRenewal_Pass FOREIGN KEY(pass_id) REFERENCES dbo.Monthly_pass(pass_id),
         CONSTRAINT FK_MonthlyPassRenewal_Method FOREIGN KEY(payment_method_id) REFERENCES dbo.Payment_method(payment_method_id)
     );
     CREATE INDEX IX_MonthlyPassRenewal_pass_id ON dbo.Monthly_pass_renewal(pass_id,created_at);
+    CREATE UNIQUE INDEX UQ_MonthlyPassRenewal_vnpay_txn_ref ON dbo.Monthly_pass_renewal(vnpay_txn_ref) WHERE vnpay_txn_ref IS NOT NULL;
 END;
+GO
+
+IF COL_LENGTH('dbo.Monthly_pass_renewal','vnpay_txn_ref') IS NULL
+    ALTER TABLE dbo.Monthly_pass_renewal ADD vnpay_txn_ref varchar(100) NULL;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.Monthly_pass_renewal') AND name='UQ_MonthlyPassRenewal_vnpay_txn_ref')
+    CREATE UNIQUE INDEX UQ_MonthlyPassRenewal_vnpay_txn_ref ON dbo.Monthly_pass_renewal(vnpay_txn_ref) WHERE vnpay_txn_ref IS NOT NULL;
 GO
 
 IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.Monthly_pass') AND name='UQ_MonthlyPass_Active_LicensePlate')

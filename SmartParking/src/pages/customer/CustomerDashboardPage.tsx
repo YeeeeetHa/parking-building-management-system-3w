@@ -784,7 +784,7 @@ export default function CustomerDashboardPage() {
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-ticket-perforated-fill"></i></div>
               <div className={styles.actionText}>
                 <h4>Monthly Passes</h4>
-                <p>Purchase passes using Cash or MockVNPay with instant activation.</p>
+                <p>Purchase passes securely through the VNPay Sandbox test gateway.</p>
               </div>
             </Link>
 

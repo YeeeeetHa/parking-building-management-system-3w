@@ -730,12 +730,14 @@ CREATE TABLE [dbo].[Monthly_pass_renewal](
 	[payment_method_id] [int] NULL,
 	[revenue_source] [varchar](30) NOT NULL CONSTRAINT [DF_MonthlyPassRenewal_source] DEFAULT ('MONTHLY_PASS'),
 	[status] [varchar](20) NOT NULL CONSTRAINT [DF_MonthlyPassRenewal_status] DEFAULT ('VERIFIED'),
+	[vnpay_txn_ref] [varchar](100) NULL,
 	[created_at] [datetime] NOT NULL CONSTRAINT [DF_MonthlyPassRenewal_created_at] DEFAULT GETDATE(),
 	CONSTRAINT [FK_MonthlyPassRenewal_Pass] FOREIGN KEY ([pass_id]) REFERENCES [dbo].[Monthly_pass] ([pass_id]),
 	CONSTRAINT [FK_MonthlyPassRenewal_Method] FOREIGN KEY ([payment_method_id]) REFERENCES [dbo].[Payment_method] ([payment_method_id]),
 	CONSTRAINT [CK_MonthlyPassRenewal_source] CHECK ([revenue_source] = 'MONTHLY_PASS')
 );
 CREATE INDEX [IX_MonthlyPassRenewal_pass_id] ON [dbo].[Monthly_pass_renewal]([pass_id], [created_at]);
+CREATE UNIQUE INDEX [UQ_MonthlyPassRenewal_vnpay_txn_ref] ON [dbo].[Monthly_pass_renewal]([vnpay_txn_ref]) WHERE [vnpay_txn_ref] IS NOT NULL;
 GO
 
 -- =====================================================================
