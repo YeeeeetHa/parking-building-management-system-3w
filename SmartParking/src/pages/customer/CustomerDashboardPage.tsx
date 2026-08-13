@@ -137,8 +137,14 @@ export default function CustomerDashboardPage() {
   })
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
-  const [profileAlert, setProfileAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
-  const [passwordAlert, setPasswordAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+  const [toast, setToast] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+
+  useEffect(() => {
+    if (toast) {
+      const timer = window.setTimeout(() => setToast(null), 3500)
+      return () => window.clearTimeout(timer)
+    }
+  }, [toast])
 
   // Per-field validation errors for the profile form
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
@@ -147,7 +153,6 @@ export default function CustomerDashboardPage() {
   const [showAddVehicleModal, setShowAddVehicleModal] = useState(false)
   const [submittingVehicle, setSubmittingVehicle] = useState(false)
   const [deletingVehicleId, setDeletingVehicleId] = useState<number | null>(null)
-  const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
 
   // "Use booking" QR modal state
   const [useBookingId, setUseBookingId] = useState<number | null>(null)
@@ -222,7 +227,7 @@ export default function CustomerDashboardPage() {
 
   useEffect(() => {
     if (location.state && typeof location.state === 'object' && 'message' in location.state) {
-      setVehiclesAlert({ type: 'danger', message: String((location.state as any).message) })
+      setToast({ type: 'danger', message: String((location.state as any).message) })
       window.history.replaceState({}, document.title)
     }
   }, [location])
@@ -315,7 +320,7 @@ export default function CustomerDashboardPage() {
       }
 
       if (res.ok && data.success) {
-        setVehiclesAlert({ type: 'success', message: 'Vehicle registered successfully!' })
+        setToast({ type: 'success', message: 'Vehicle registered successfully!' })
         resetAddVehicleForm()
         await fetchVehicles()
       } else {
@@ -333,7 +338,7 @@ export default function CustomerDashboardPage() {
       return
     }
     setDeletingVehicleId(vehicleId)
-    setVehiclesAlert(null)
+    setToast(null)
     try {
       const res = await fetch(apiUrl(`/api/v1/customer/auth/vehicles?vehicleId=${vehicleId}`), {
         method: 'DELETE',
@@ -354,13 +359,13 @@ export default function CustomerDashboardPage() {
       }
 
       if (res.ok && data.success) {
-        setVehiclesAlert({ type: 'success', message: 'Vehicle removed successfully.' })
+        setToast({ type: 'success', message: 'Vehicle removed successfully.' })
         await fetchVehicles()
       } else {
         throw new Error(data.message || 'Failed to remove vehicle.')
       }
     } catch (err) {
-      setVehiclesAlert({
+      setToast({
         type: 'danger',
         message: err instanceof Error ? err.message : 'Error removing vehicle.',
       })
@@ -437,7 +442,7 @@ export default function CustomerDashboardPage() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
-    setProfileAlert(null)
+    setToast(null)
     setProfileErrors({})
 
     const errors: Record<string, string> = {}
@@ -473,13 +478,13 @@ export default function CustomerDashboardPage() {
       }
       const data = await res.json()
       if (res.ok && data.success && data.customer) {
-        setProfileAlert({ type: 'success', message: 'Profile information updated successfully!' })
+        setToast({ type: 'success', message: 'Profile information updated successfully!' })
         updateCustomerProfile(data.customer)
       } else {
         throw new Error(data.message || 'Failed to update profile information.')
       }
     } catch (err) {
-      setProfileAlert({
+      setToast({
         type: 'danger',
         message: err instanceof Error ? err.message : 'Error updating profile.',
       })
@@ -490,18 +495,18 @@ export default function CustomerDashboardPage() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
-    setPasswordAlert(null)
+    setToast(null)
     const { oldPassword, newPassword, confirmPassword } = passwordForm
     if (!oldPassword || !newPassword || !confirmPassword) {
-      setPasswordAlert({ type: 'danger', message: 'Please fill out all password fields.' })
+      setToast({ type: 'danger', message: 'Please fill out all password fields.' })
       return
     }
     if (newPassword !== confirmPassword) {
-      setPasswordAlert({ type: 'danger', message: 'New password and confirm password do not match.' })
+      setToast({ type: 'danger', message: 'New password and confirm password do not match.' })
       return
     }
     if (newPassword.length < 6) {
-      setPasswordAlert({ type: 'danger', message: 'New password must be at least 6 characters.' })
+      setToast({ type: 'danger', message: 'New password must be at least 6 characters.' })
       return
     }
     setSavingPassword(true)
@@ -520,13 +525,13 @@ export default function CustomerDashboardPage() {
       }
       const data = await res.json()
       if (res.ok && data.success) {
-        setPasswordAlert({ type: 'success', message: 'Your password has been changed successfully!' })
+        setToast({ type: 'success', message: 'Your password has been changed successfully!' })
         setPasswordForm({ oldPassword: '', newPassword: '', confirmPassword: '' })
       } else {
         throw new Error(data.message || 'Failed to change password.')
       }
     } catch (err) {
-      setPasswordAlert({
+      setToast({
         type: 'danger',
         message: err instanceof Error ? err.message : 'Error changing password.',
       })
@@ -1074,12 +1079,6 @@ export default function CustomerDashboardPage() {
                             <i className="bi bi-plus-circle me-1" /> Add Vehicle
                           </button>
                         </div>
-                        {vehiclesAlert && (
-                          <div className={`alert alert-${vehiclesAlert.type} alert-dismissible fade show`} role="alert">
-                            {vehiclesAlert.message}
-                            <button type="button" className="btn-close" onClick={() => setVehiclesAlert(null)} aria-label="Close"></button>
-                          </div>
-                        )}
                         {vehicles.length > 0 ? (
                           <div className="table-responsive">
                             <table className={styles.dataTable}>
@@ -1209,12 +1208,6 @@ export default function CustomerDashboardPage() {
                         <p className={styles.sectionDescSm}>
                           Update your display name, contact email, phone number, and vehicle billing address.
                         </p>
-                        {profileAlert && (
-                          <div className={`alert alert-${profileAlert.type} mb-4`} role="alert">
-                            <i className={`bi bi-${profileAlert.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
-                            {profileAlert.message}
-                          </div>
-                        )}
                         <form onSubmit={handleSaveProfile}>
                           <div className="row g-3">
                             <div className="col-md-6">
@@ -1306,12 +1299,6 @@ export default function CustomerDashboardPage() {
                         <p className={styles.sectionDescSm}>
                           To update your login credentials, provide your current password followed by your new password.
                         </p>
-                        {passwordAlert && (
-                          <div className={`alert alert-${passwordAlert.type} mb-4`} role="alert">
-                            <i className={`bi bi-${passwordAlert.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
-                            {passwordAlert.message}
-                          </div>
-                        )}
                         <form onSubmit={handleChangePassword}>
                           <div className="row g-3">
                             <div className="col-md-4">
@@ -1552,6 +1539,14 @@ export default function CustomerDashboardPage() {
       )}
 
       <ParkingAssistantChat />
+      
+      {/* Floating Toast Notification */}
+      {toast && (
+        <div className={`sp-toast sp-toast-${toast.type} show`} role="alert">
+          <i className={`bi bi-${toast.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
+          {toast.message}
+        </div>
+      )}
     </div>
   )
 }
