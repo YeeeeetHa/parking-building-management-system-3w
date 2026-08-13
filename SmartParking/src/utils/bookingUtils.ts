@@ -20,6 +20,17 @@ export function toLocalInputValue(date: Date): string {
     .slice(0, 16);
 }
 
+export function toDisplayDateTime(value: string): string {
+  if (!value) return "";
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!match) return value;
+  const [, y, mo, d, h, mi] = match;
+  const hour24 = parseInt(h, 10);
+  const ampm = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 || 12;
+  return `${mo}/${d}/${y} ${String(hour12).padStart(2, "0")}:${mi} ${ampm}`;
+}
+
 export function getMinimumArrivalTime(uiLeadMinutes: number): Date {
   const minimum = Date.now() + uiLeadMinutes * 60 * 1000;
   return new Date(Math.ceil(minimum / 60_000) * 60_000);

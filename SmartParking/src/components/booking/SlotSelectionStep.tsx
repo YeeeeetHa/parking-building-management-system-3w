@@ -3,6 +3,7 @@ import type { BookingSlot, FieldErrorKey } from "../../types/booking";
 import { MOTORBIKE_BAY_SIZE, CAR_BAY_SIZE } from "../../constants/bookingConstants";
 import { toLocalInputValue, getMinimumArrivalTime } from "../../utils/bookingUtils";
 import SlotMap from "./SlotMap";
+import DateTimePicker from "./DateTimePicker";
 import styles from "./bookingComponents.module.css";
 
 interface SlotSelectionStepProps {
@@ -78,6 +79,67 @@ export default function SlotSelectionStep({
     activeLayout === "VIP_CHARGING" || /ev|vip/i.test(zoneSlots[0]?.slotType || "");
   const baySize = isMotorbike ? MOTORBIKE_BAY_SIZE : isSuvTruck ? 6 : CAR_BAY_SIZE;
 
+  const DURATIONS = [
+    { label: "+1h", hours: 1 },
+    { label: "+2h", hours: 2 },
+    { label: "+3h", hours: 3 },
+    { label: "+6h", hours: 6 },
+    { label: "+12h", hours: 12 },
+  ];
+
+  const arrivalDate = arrivalTime ? new Date(arrivalTime) : null;
+  const departureDate = departureTime ? new Date(departureTime) : null;
+  const overnightDate = arrivalDate
+    ? new Date(
+        arrivalDate.getFullYear(),
+        arrivalDate.getMonth(),
+        arrivalDate.getDate() + 1,
+        8,
+        0,
+        0,
+        0,
+      )
+    : null;
+
+  const applyDuration = (hours: number) => {
+    if (!arrivalDate || isNaN(arrivalDate.getTime())) return;
+    setDepartureTime(
+      toLocalInputValue(new Date(arrivalDate.getTime() + hours * 60 * 60 * 1000)),
+    );
+    if (fieldErrors.departureTime) validateBookingWindow();
+  };
+
+  const applyOvernight = () => {
+    if (!overnightDate) return;
+    setDepartureTime(toLocalInputValue(overnightDate));
+    if (fieldErrors.departureTime) validateBookingWindow();
+  };
+
+  const isDurationActive = (hours: number) =>
+    !!arrivalDate &&
+    !!departureDate &&
+    Math.abs(departureDate.getTime() - (arrivalDate.getTime() + hours * 60 * 60 * 1000)) <
+      60_000;
+
+  const isOvernightActive = () =>
+    !!departureDate &&
+    !!overnightDate &&
+    Math.abs(departureDate.getTime() - overnightDate.getTime()) < 60_000;
+
+  const handleArrivalChange = (v: string) => {
+    setArrivalTime(v);
+    if (!v) return;
+    if (departureTime && new Date(departureTime) <= new Date(v)) {
+      setDepartureTime("");
+    }
+    if (fieldErrors.targetTime) validateBookingWindow();
+  };
+
+  const handleDepartureChange = (v: string) => {
+    setDepartureTime(v);
+    if (fieldErrors.departureTime) validateBookingWindow();
+  };
+
   return (
     <div>
       <div className={styles.formCard}>
@@ -93,28 +155,38 @@ export default function SlotSelectionStep({
             <label className="form-label fw-semibold" style={{ fontSize: "0.78rem" }}>
               Arrival Date &amp; Time <span className="text-danger">*</span>
             </label>
-            <input
-              type="datetime-local"
-              inputMode="numeric"
-              step={60}
-              autoComplete="off"
-              title="Type the arrival date and time, or use the calendar button."
-              className={`form-control ${fieldErrors.targetTime ? styles.inputInvalid : ""}`}
+            <DateTimePicker
+              id="arrival-time"
               value={arrivalTime}
-              min={toLocalInputValue(getMinimumArrivalTime(bookingUiLeadMinutes))}
-              onFocus={(event) => {
-                event.currentTarget.min = toLocalInputValue(getMinimumArrivalTime(bookingUiLeadMinutes));
-              }}
+              min={getMinimumArrivalTime(bookingUiLeadMinutes)}
+              onChange={handleArrivalChange}
               onBlur={validateBookingWindow}
-              onChange={(e) => {
-                setArrivalTime(e.target.value);
-                if (!e.target.value) return;
-                if (departureTime && new Date(departureTime) <= new Date(e.target.value)) {
-                  setDepartureTime("");
-                }
-                if (fieldErrors.targetTime) validateBookingWindow();
-              }}
+              invalid={!!fieldErrors.targetTime}
+              align="start"
             />
+            <div className={styles.durationChips} aria-label="Quick departure duration">
+              {DURATIONS.map((d) => (
+                <button
+                  key={d.hours}
+                  type="button"
+                  className={`${styles.durationChip} ${
+                    isDurationActive(d.hours) ? styles.durationChipActive : ""
+                  }`}
+                  onClick={() => applyDuration(d.hours)}
+                >
+                  {d.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`${styles.durationChip} ${
+                  isOvernightActive() ? styles.durationChipActive : ""
+                }`}
+                onClick={applyOvernight}
+              >
+                Overnight
+              </button>
+            </div>
             {fieldErrors.targetTime && (
               <div className={styles.fieldErrorShow}>{fieldErrors.targetTime}</div>
             )}
@@ -123,28 +195,26 @@ export default function SlotSelectionStep({
             <label className="form-label fw-semibold" style={{ fontSize: "0.78rem" }}>
               Departure Date &amp; Time <span className="text-danger">*</span>
             </label>
-            <input
-              type="datetime-local"
-              inputMode="numeric"
-              step={60}
-              autoComplete="off"
-              title="Type the departure date and time, or use the calendar button."
-              className={`form-control ${fieldErrors.departureTime ? styles.inputInvalid : ""}`}
+            <DateTimePicker
+              id="departure-time"
               value={departureTime}
-              min={toLocalInputValue(
-                new Date(new Date(arrivalTime || "").getTime() + 30 * 60 * 1000),
-              )}
-              onChange={(e) => {
-                setDepartureTime(e.target.value);
-                if (fieldErrors.departureTime) validateBookingWindow();
-              }}
+              min={
+                arrivalTime
+                  ? new Date(new Date(arrivalTime).getTime() + 30 * 60 * 1000)
+                  : undefined
+              }
+              onChange={handleDepartureChange}
+              onBlur={validateBookingWindow}
+              invalid={!!fieldErrors.departureTime}
+              align="end"
             />
             {fieldErrors.departureTime && (
               <div className={styles.fieldErrorShow}>{fieldErrors.departureTime}</div>
             )}
           </div>
           <div className="col-12 form-text">
-            You can type the date and time directly with the keyboard or use the calendar button.{" "}
+            Pick a date, then set the time in the same panel — no second step. Use a quick
+            duration button to auto-fill departure.{" "}
             <br />
             Start at least {bookingUiLeadMinutes} minutes before arrival: the{" "}
             {bookingLeadMinutes}-minute booking rule plus a {bookingUiBufferText} completion buffer.
