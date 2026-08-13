@@ -37,17 +37,26 @@ import javax.servlet.http.HttpServletResponse;
 
 /**
  * REST controller managing monthly pass pricing tiers and subscriptions.
- * Supports plan listing, customer pass purchasing and renewal through VNPay Sandbox,
- * automated license plate lookup for check-in/checkout, and staff monitoring/deactivation.
+ * Supports plan listing, customer pass purchasing (Cash & MockVNPay with
+ * immediate activation),
+ * automated license plate lookup for check-in/checkout, and staff
+ * monitoring/deactivation.
  *
- * <p>Endpoints:
+ * <p>
+ * Endpoints:
  * <ul>
- *   <li>GET /api/v1/monthly-pass/plans — list available monthly pass pricing plans</li>
- *   <li>GET /api/v1/monthly-pass/my-passes — list subscriptions owned by logged-in customer</li>
- *   <li>POST /api/v1/monthly-pass/purchase — purchase and instantly activate a monthly pass</li>
- *   <li>GET /api/v1/monthly-pass/check?plate=XXX — verify active pass by license plate</li>
- *   <li>GET /api/v1/monthly-pass/all — list all subscriptions (staff admin monitoring)</li>
- *   <li>POST /api/v1/monthly-pass/deactivate — staff/admin revocation of an active pass</li>
+ * <li>GET /api/v1/monthly-pass/plans — list available monthly pass pricing
+ * plans</li>
+ * <li>GET /api/v1/monthly-pass/my-passes — list subscriptions owned by
+ * logged-in customer</li>
+ * <li>POST /api/v1/monthly-pass/purchase — purchase and instantly activate a
+ * monthly pass</li>
+ * <li>GET /api/v1/monthly-pass/check?plate=XXX — verify active pass by license
+ * plate</li>
+ * <li>GET /api/v1/monthly-pass/all — list all subscriptions (staff admin
+ * monitoring)</li>
+ * <li>POST /api/v1/monthly-pass/deactivate — staff/admin revocation of an
+ * active pass</li>
  * </ul>
  * </p>
  *
@@ -69,7 +78,8 @@ public class MonthlyPassAPIController extends HttpServlet {
             throws ServletException, IOException {
         prepareJson(response);
         String pathInfo = request.getPathInfo();
-        if (pathInfo == null) pathInfo = "";
+        if (pathInfo == null)
+            pathInfo = "";
 
         // Auto-expire any elapsed active passes before querying
         passDao.updateStatusForExpiredPasses();
@@ -85,7 +95,8 @@ public class MonthlyPassAPIController extends HttpServlet {
             return;
         }
 
-        // Endpoint for administrative management of pricing plans (includes inactive tiers)
+        // Endpoint for administrative management of pricing plans (includes inactive
+        // tiers)
         if (pathInfo.equals("/all-plans")) {
             if (!isStaffAuthenticated(request)) {
                 writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Staff authentication required.");
@@ -115,9 +126,11 @@ public class MonthlyPassAPIController extends HttpServlet {
             }
             MonthlyPass active = passDao.findActiveByLicensePlate(plate);
             if (active != null) {
-                response.getWriter().write("{\"success\":true,\"hasActivePass\":true,\"pass\":" + passToJson(active) + "}");
+                response.getWriter()
+                        .write("{\"success\":true,\"hasActivePass\":true,\"pass\":" + passToJson(active) + "}");
             } else {
-                response.getWriter().write("{\"success\":true,\"hasActivePass\":false,\"message\":\"No active pass found for vehicle.\"}");
+                response.getWriter().write(
+                        "{\"success\":true,\"hasActivePass\":false,\"message\":\"No active pass found for vehicle.\"}");
             }
             return;
         }
@@ -140,7 +153,8 @@ public class MonthlyPassAPIController extends HttpServlet {
             throws ServletException, IOException {
         prepareJson(response);
         String pathInfo = request.getPathInfo();
-        if (pathInfo == null) pathInfo = "";
+        if (pathInfo == null)
+            pathInfo = "";
 
         String body = "";
         try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
@@ -170,7 +184,8 @@ public class MonthlyPassAPIController extends HttpServlet {
         }
     }
 
-    private void handlePurchase(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+    private void handlePurchase(HttpServletRequest request, HttpServletResponse response, String body)
+            throws IOException {
         Integer customerId = resolveCustomerId(request);
         if (customerId == null) {
             writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Please log in to purchase a monthly pass.");
@@ -203,7 +218,8 @@ public class MonthlyPassAPIController extends HttpServlet {
         String cleanPlate = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
         MonthlyPass existing = passDao.findActiveByLicensePlate(cleanPlate);
         if (existing != null) {
-            writeError(response, HttpServletResponse.SC_CONFLICT, "Vehicle (" + cleanPlate + ") already has an active monthly pass valid until " + formatDate(existing.getEndDate()) + ".");
+            writeError(response, HttpServletResponse.SC_CONFLICT, "Vehicle (" + cleanPlate
+                    + ") already has an active monthly pass valid until " + formatDate(existing.getEndDate()) + ".");
             return;
         }
 
@@ -236,9 +252,7 @@ public class MonthlyPassAPIController extends HttpServlet {
                     || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
             pass.setStatus(isRealVnpay ? "PENDING_PAYMENT" : "ACTIVE");
             pass.setPricePaid(plan.getMonthlyPrice());
-            pass.setTotalPaid(isRealVnpay ? BigDecimal.ZERO : plan.getMonthlyPrice());
-            pass.setRenewalCount(0);
-            
+
             int paymentMethodId = (paymentMethod != null && paymentMethod.equalsIgnoreCase("CASH")) ? 1 : 2;
             pass.setPaymentMethod(new Paymentmethod(paymentMethodId));
             pass.setCreatedAt(new Date());
@@ -246,22 +260,24 @@ public class MonthlyPassAPIController extends HttpServlet {
             String txnRef = isRealVnpay ? "MP" + nowMs + "-" + Math.abs((cleanPlate + customerId).hashCode()) : null;
             pass.setVnpayTxnRef(txnRef);
             if (!passDao.createIfNotActive(pass)) {
-                writeError(response, HttpServletResponse.SC_CONFLICT, "Vehicle (" + cleanPlate + ") already has an active monthly pass registered concurrently.");
+                writeError(response, HttpServletResponse.SC_CONFLICT,
+                        "Vehicle (" + cleanPlate + ") already has an active monthly pass registered concurrently.");
                 return;
             }
 
+            boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
+                    || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
             if (isRealVnpay) {
                 try {
                     String paymentUrl = utils.VNPayService.buildPaymentUrl(
-                        plan.getMonthlyPrice().longValue(),
-                        txnRef,
-                        "SmartParking Pass " + plan.getPlanName(),
-                        request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort()
-                                + request.getContextPath() + "/api/v1/monthly-pass/return",
-                        getClientIp(request)
-                    );
+                            plan.getMonthlyPrice().longValue(),
+                            txnRef,
+                            "SmartParking Pass " + plan.getPlanName(),
+                            getFrontendUrl() + "/customer/my-passes",
+                            getClientIp(request));
                     response.setStatus(HttpServletResponse.SC_CREATED);
-                    response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"paymentUrl\":\"" + escape(paymentUrl) + "\",\"pass\":" + passToJson(pass) + "}");
+                    response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"paymentUrl\":\""
+                            + escape(paymentUrl) + "\",\"pass\":" + passToJson(pass) + "}");
                     return;
                 } catch (Exception vnpEx) {
                     passDao.failPendingVnpay(txnRef);
@@ -272,24 +288,23 @@ public class MonthlyPassAPIController extends HttpServlet {
             }
 
             response.setStatus(HttpServletResponse.SC_CREATED);
-            response.getWriter().write("{\"success\":true,\"message\":\"Monthly pass activated successfully.\",\"pass\":" + passToJson(pass) + "}");
+            response.getWriter()
+                    .write("{\"success\":true,\"message\":\"Monthly pass activated successfully.\",\"pass\":"
+                            + passToJson(pass) + "}");
         } catch (Exception e) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to activate monthly pass: " + e.getMessage());
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to activate monthly pass: " + e.getMessage());
         }
     }
 
     /**
-     * Checks SystemConfig table to determine if real VNPay Sandbox is enabled vs simulated Mock VNPay.
+     * Checks SystemConfig table to determine if real VNPay Sandbox is enabled vs
+     * simulated Mock VNPay.
      *
      * @return true if VNPAY_REAL_SANDBOX_ENABLED is 'TRUE', false otherwise
      */
     private boolean isRealVnpayEnabled() {
-        try {
-            String val = JpaFactory.getSystemConfigController().getValue("VNPAY_REAL_SANDBOX_ENABLED");
-            return "TRUE".equalsIgnoreCase(val);
-        } catch (Exception exception) {
-            return false;
-        }
+        return true; // Forced to true for VNPay sandbox integration
     }
 
     private String getClientIp(HttpServletRequest request) {
@@ -303,46 +318,20 @@ public class MonthlyPassAPIController extends HttpServlet {
         return (ip == null || ip.isEmpty()) ? "127.0.0.1" : ip;
     }
 
-    private void handleVnpayReturn(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String redirectBase = request.getContextPath() + "/customer/my-passes";
-        String txnRef = request.getParameter("vnp_TxnRef");
+    private String getFrontendUrl() {
         try {
-            Map<String, String> params = new HashMap<String, String>();
-            for (Map.Entry<String, String[]> entry : request.getParameterMap().entrySet()) {
-                if (entry.getValue() != null && entry.getValue().length > 0) {
-                    params.put(entry.getKey(), entry.getValue()[0]);
-                }
+            String url = JpaFactory.getSystemConfigController().getValue("FRONTEND_URL");
+            if (url != null && !url.trim().isEmpty()) {
+                return url.trim();
             }
-            boolean valid = utils.VNPayService.verifyReturnHash(params);
-            boolean paid = "00".equals(params.get("vnp_ResponseCode"))
-                    && "00".equals(params.get("vnp_TransactionStatus"));
-            long minorAmount = Long.parseLong(params.get("vnp_Amount"));
-            BigDecimal amount = BigDecimal.valueOf(minorAmount).divide(BigDecimal.valueOf(100L));
-            if (valid && paid && txnRef != null) {
-                if (txnRef.startsWith("MPR")) {
-                    if (passDao.settleVnpayRenewal(txnRef, amount)) {
-                        response.sendRedirect(redirectBase + "?result=renew-success");
-                        return;
-                    }
-                } else {
-                    if (passDao.settleVnpay(txnRef, amount)) {
-                        response.sendRedirect(redirectBase + "?result=success");
-                        return;
-                    }
-                }
-            }
-        } catch (Exception exception) {
-            // Pending records are failed below; no unverified callback activates access.
+        } catch (Exception e) {
+            // fallback to default
         }
-        if (txnRef != null) {
-            if (txnRef.startsWith("MPR")) passDao.failPendingVnpayRenewal(txnRef);
-            else passDao.failPendingVnpay(txnRef);
-        }
-        response.sendRedirect(redirectBase + (txnRef != null && txnRef.startsWith("MPR")
-                ? "?result=renew-failed" : "?result=failed"));
+        return "http://localhost:5173";
     }
 
-    private void handleDeactivate(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+    private void handleDeactivate(HttpServletRequest request, HttpServletResponse response, String body)
+            throws IOException {
         String passIdStr = extractParam(request, body, "passId");
         String reason = extractParam(request, body, "reason");
         if (passIdStr == null) {
@@ -365,7 +354,8 @@ public class MonthlyPassAPIController extends HttpServlet {
 
         boolean isStaff = isStaffAuthenticated(request);
         Integer custId = resolveCustomerId(request);
-        boolean isOwner = custId != null && pass.getCustomer() != null && pass.getCustomer().getCustomerId().equals(custId);
+        boolean isOwner = custId != null && pass.getCustomer() != null
+                && pass.getCustomer().getCustomerId().equals(custId);
 
         if (!isStaff && !isOwner) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Unauthorized to deactivate this monthly pass.");
@@ -378,16 +368,21 @@ public class MonthlyPassAPIController extends HttpServlet {
                 pass.setDeactivationReason(reason.trim());
             }
             passDao.edit(pass);
-            response.getWriter().write("{\"success\":true,\"message\":\"Monthly pass deactivated successfully.\",\"pass\":" + passToJson(pass) + "}");
+            response.getWriter()
+                    .write("{\"success\":true,\"message\":\"Monthly pass deactivated successfully.\",\"pass\":"
+                            + passToJson(pass) + "}");
         } catch (Exception e) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update pass status: " + e.getMessage());
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to update pass status: " + e.getMessage());
         }
     }
 
     /**
-     * Handles pausing/suspending an active monthly subscription by its authorized owner or administrative staff.
+     * Handles pausing/suspending an active monthly subscription by its authorized
+     * owner or administrative staff.
      */
-    private void handleSuspend(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+    private void handleSuspend(HttpServletRequest request, HttpServletResponse response, String body)
+            throws IOException {
         String passIdStr = extractParam(request, body, "passId");
         if (passIdStr == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing pass ID.");
@@ -400,7 +395,8 @@ public class MonthlyPassAPIController extends HttpServlet {
         }
         boolean isStaff = isStaffAuthenticated(request);
         Integer custId = resolveCustomerId(request);
-        boolean isOwner = custId != null && pass.getCustomer() != null && pass.getCustomer().getCustomerId().equals(custId);
+        boolean isOwner = custId != null && pass.getCustomer() != null
+                && pass.getCustomer().getCustomerId().equals(custId);
         if (!isStaff && !isOwner) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied for modifying this pass.");
             return;
@@ -408,16 +404,20 @@ public class MonthlyPassAPIController extends HttpServlet {
         try {
             pass.setStatus("SUSPENDED");
             passDao.edit(pass);
-            response.getWriter().write("{\"success\":true,\"message\":\"Monthly pass paused successfully.\",\"pass\":" + passToJson(pass) + "}");
+            response.getWriter().write("{\"success\":true,\"message\":\"Monthly pass paused successfully.\",\"pass\":"
+                    + passToJson(pass) + "}");
         } catch (Exception e) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update pass status: " + e.getMessage());
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to update pass status: " + e.getMessage());
         }
     }
 
     /**
-     * Restores a previously paused/suspended subscription back to active status, provided its expiration date remains in the future.
+     * Restores a previously paused/suspended subscription back to active status,
+     * provided its expiration date remains in the future.
      */
-    private void handleResume(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+    private void handleResume(HttpServletRequest request, HttpServletResponse response, String body)
+            throws IOException {
         String passIdStr = extractParam(request, body, "passId");
         if (passIdStr == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing pass ID.");
@@ -430,28 +430,34 @@ public class MonthlyPassAPIController extends HttpServlet {
         }
         boolean isStaff = isStaffAuthenticated(request);
         Integer custId = resolveCustomerId(request);
-        boolean isOwner = custId != null && pass.getCustomer() != null && pass.getCustomer().getCustomerId().equals(custId);
+        boolean isOwner = custId != null && pass.getCustomer() != null
+                && pass.getCustomer().getCustomerId().equals(custId);
         if (!isStaff && !isOwner) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied for modifying this pass.");
             return;
         }
         if (pass.getEndDate().before(new Date())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot resume pass because the validity duration has expired.");
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Cannot resume pass because the validity duration has expired.");
             return;
         }
         try {
             pass.setStatus("ACTIVE");
             passDao.edit(pass);
-            response.getWriter().write("{\"success\":true,\"message\":\"Monthly pass resumed successfully.\",\"pass\":" + passToJson(pass) + "}");
+            response.getWriter().write("{\"success\":true,\"message\":\"Monthly pass resumed successfully.\",\"pass\":"
+                    + passToJson(pass) + "}");
         } catch (Exception e) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to resume pass: " + e.getMessage());
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to resume pass: " + e.getMessage());
         }
     }
 
     /**
-     * Enables customer subscription holders or administrators to update the registered vehicle license plate number on an existing pass.
+     * Enables customer subscription holders or administrators to update the
+     * registered vehicle license plate number on an existing pass.
      */
-    private void handleChangePlate(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+    private void handleChangePlate(HttpServletRequest request, HttpServletResponse response, String body)
+            throws IOException {
         String passIdStr = extractParam(request, body, "passId");
         String newPlate = extractParam(request, body, "licensePlate");
         if (passIdStr == null || newPlate == null || newPlate.trim().isEmpty()) {
@@ -465,7 +471,8 @@ public class MonthlyPassAPIController extends HttpServlet {
         }
         boolean isStaff = isStaffAuthenticated(request);
         Integer custId = resolveCustomerId(request);
-        boolean isOwner = custId != null && pass.getCustomer() != null && pass.getCustomer().getCustomerId().equals(custId);
+        boolean isOwner = custId != null && pass.getCustomer() != null
+                && pass.getCustomer().getCustomerId().equals(custId);
         if (!isStaff && !isOwner) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied for modifying this pass.");
             return;
@@ -473,20 +480,24 @@ public class MonthlyPassAPIController extends HttpServlet {
         String cleanPlate = newPlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
         MonthlyPass existing = passDao.findActiveByLicensePlate(cleanPlate);
         if (existing != null && !existing.getPassId().equals(pass.getPassId())) {
-            writeError(response, HttpServletResponse.SC_CONFLICT, "Vehicle plate (" + cleanPlate + ") is already registered to another active pass.");
+            writeError(response, HttpServletResponse.SC_CONFLICT,
+                    "Vehicle plate (" + cleanPlate + ") is already registered to another active pass.");
             return;
         }
         try {
             pass.setLicensePlate(cleanPlate);
             passDao.edit(pass);
-            response.getWriter().write("{\"success\":true,\"message\":\"License plate updated successfully.\",\"pass\":" + passToJson(pass) + "}");
+            response.getWriter().write("{\"success\":true,\"message\":\"License plate updated successfully.\",\"pass\":"
+                    + passToJson(pass) + "}");
         } catch (Exception e) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update license plate: " + e.getMessage());
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to update license plate: " + e.getMessage());
         }
     }
 
     /**
-     * Processes pass renewal by adding 30 days to the expiration date without sacrificing existing remaining duration.
+     * Processes pass renewal by adding 30 days to the expiration date without
+     * sacrificing existing remaining duration.
      */
     private void handleRenew(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String passIdStr = extractParam(request, body, "passId");
@@ -509,57 +520,25 @@ public class MonthlyPassAPIController extends HttpServlet {
         }
         boolean isStaff = isStaffAuthenticated(request);
         Integer custId = resolveCustomerId(request);
-        boolean isOwner = custId != null && pass.getCustomer() != null && pass.getCustomer().getCustomerId().equals(custId);
+        boolean isOwner = custId != null && pass.getCustomer() != null
+                && pass.getCustomer().getCustomerId().equals(custId);
         if (!isStaff && !isOwner) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied for renewing this pass.");
             return;
         }
         try {
-            if (!isStaff && !"VNPay_Sandbox".equalsIgnoreCase(paymentMethod)) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Customer renewals must be paid through VNPay Sandbox.");
-                return;
+            long baseMs = pass.getEndDate() != null && pass.getEndDate().after(new Date()) ? pass.getEndDate().getTime()
+                    : System.currentTimeMillis();
+            long extensionMs = 30L * 86400_000L;
+            pass.setEndDate(new Date(baseMs + extensionMs));
+            pass.setStatus("ACTIVE");
+            if (pass.getPricePaid() == null && pass.getPlan() != null) {
+                pass.setPricePaid(pass.getPlan().getMonthlyPrice());
             }
-
-            if ("VNPay_Sandbox".equalsIgnoreCase(paymentMethod)) {
-                if (pass.getPlan() == null || pass.getPlan().getMonthlyPrice() == null) {
-                    writeError(response, HttpServletResponse.SC_CONFLICT,
-                            "The current plan does not have a renewal price.");
-                    return;
-                }
-                BigDecimal renewalPrice = pass.getPlan().getMonthlyPrice();
-                String txnRef = "MPR" + System.currentTimeMillis() + "-" + pass.getPassId();
-                if (!passDao.createPendingVnpayRenewal(pass.getPassId(), txnRef, renewalPrice, 2)) {
-                    writeError(response, HttpServletResponse.SC_CONFLICT,
-                            "This pass already has a pending renewal or cannot be renewed.");
-                    return;
-                }
-                try {
-                    String paymentUrl = utils.VNPayService.buildPaymentUrl(
-                            renewalPrice.longValue(),
-                            txnRef,
-                            "SmartParking renewal " + pass.getPassCode(),
-                            request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort()
-                                    + request.getContextPath() + "/api/v1/monthly-pass/return",
-                            getClientIp(request));
-                    response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"paymentUrl\":\""
-                            + escape(paymentUrl) + "\"}");
-                    return;
-                } catch (Exception vnpEx) {
-                    passDao.failPendingVnpayRenewal(txnRef);
-                    writeError(response, HttpServletResponse.SC_BAD_GATEWAY,
-                            "Unable to start VNPay. The pass was not renewed.");
-                    return;
-                }
-            }
-
-            Integer methodId = pass.getPaymentMethod() != null ? pass.getPaymentMethod().getPaymentMethodId() : null;
-            if (!passDao.renew(pass.getPassId(), methodId)) {
-                writeError(response, HttpServletResponse.SC_CONFLICT, "This pass cannot be renewed.");
-                return;
-            }
-            pass = passDao.findMonthlyPass(pass.getPassId());
-            response.getWriter().write("{\"success\":true,\"message\":\"Pass renewed successfully for 30 additional days.\",\"pass\":" + passToJson(pass) + "}");
+            passDao.edit(pass);
+            response.getWriter().write(
+                    "{\"success\":true,\"message\":\"Pass renewed successfully for 30 additional days.\",\"pass\":"
+                            + passToJson(pass) + "}");
         } catch (Exception e) {
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Renewal failed: " + e.getMessage());
         }
@@ -568,18 +547,22 @@ public class MonthlyPassAPIController extends HttpServlet {
     /**
      * Administrative creation of a new monthly pass plan pricing tier.
      */
-    private void handleCreatePlan(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+    private void handleCreatePlan(HttpServletRequest request, HttpServletResponse response, String body)
+            throws IOException {
         String role = getStaffRole(request);
         if (!"admin".equals(role)) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Plan tier creation and modification is restricted to System Administrators.");
+            writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Plan tier creation and modification is restricted to System Administrators.");
             return;
         }
         String name = extractParam(request, body, "planName");
         String priceStr = extractParam(request, body, "price");
         String vehicleTypeIdStr = extractParam(request, body, "vehicleTypeId");
         String description = extractParam(request, body, "description");
-        if (name == null || name.trim().isEmpty() || priceStr == null || priceStr.trim().isEmpty() || vehicleTypeIdStr == null || vehicleTypeIdStr.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Plan name, vehicle type, and monthly price are required.");
+        if (name == null || name.trim().isEmpty() || priceStr == null || priceStr.trim().isEmpty()
+                || vehicleTypeIdStr == null || vehicleTypeIdStr.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Plan name, vehicle type, and monthly price are required.");
             return;
         }
         try {
@@ -594,17 +577,21 @@ public class MonthlyPassAPIController extends HttpServlet {
             response.setStatus(HttpServletResponse.SC_CREATED);
             response.getWriter().write("{\"success\":true,\"message\":\"Plan created successfully.\"}");
         } catch (Exception e) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to create plan: " + e.getMessage());
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to create plan: " + e.getMessage());
         }
     }
 
     /**
-     * Administrative modification of an existing monthly pass pricing plan (pricing, details, or activation status).
+     * Administrative modification of an existing monthly pass pricing plan
+     * (pricing, details, or activation status).
      */
-    private void handleUpdatePlan(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+    private void handleUpdatePlan(HttpServletRequest request, HttpServletResponse response, String body)
+            throws IOException {
         String role = getStaffRole(request);
         if (!"admin".equals(role)) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Plan tier creation and modification is restricted to System Administrators.");
+            writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Plan tier creation and modification is restricted to System Administrators.");
             return;
         }
         String planIdStr = extractParam(request, body, "planId");
@@ -619,27 +606,35 @@ public class MonthlyPassAPIController extends HttpServlet {
                 return;
             }
             String name = extractParam(request, body, "planName");
-            if (name != null && !name.trim().isEmpty()) plan.setPlanName(name.trim());
+            if (name != null && !name.trim().isEmpty())
+                plan.setPlanName(name.trim());
             String priceStr = extractParam(request, body, "price");
-            if (priceStr != null && !priceStr.trim().isEmpty()) plan.setMonthlyPrice(new BigDecimal(priceStr.trim()));
+            if (priceStr != null && !priceStr.trim().isEmpty())
+                plan.setMonthlyPrice(new BigDecimal(priceStr.trim()));
             String description = extractParam(request, body, "description");
-            if (description != null) plan.setDescription(description.trim());
+            if (description != null)
+                plan.setDescription(description.trim());
             String activeStr = extractParam(request, body, "isActive");
-            if (activeStr != null) plan.setIsActive("true".equalsIgnoreCase(activeStr.trim()) || "1".equals(activeStr.trim()));
+            if (activeStr != null)
+                plan.setIsActive("true".equalsIgnoreCase(activeStr.trim()) || "1".equals(activeStr.trim()));
             planDao.edit(plan);
             response.getWriter().write("{\"success\":true,\"message\":\"Plan updated successfully.\"}");
         } catch (Exception e) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update plan: " + e.getMessage());
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to update plan: " + e.getMessage());
         }
     }
 
     /**
-     * Allows staff administrators to issue a monthly subscription directly on behalf of a customer account.
+     * Allows staff administrators to issue a monthly subscription directly on
+     * behalf of a customer account.
      */
-    private void handleStaffIssue(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+    private void handleStaffIssue(HttpServletRequest request, HttpServletResponse response, String body)
+            throws IOException {
         String role = getStaffRole(request);
         if (!"admin".equals(role) && !"manager".equals(role)) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Direct pass issuance is restricted to Administrators and Managers.");
+            writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Direct pass issuance is restricted to Administrators and Managers.");
             return;
         }
         String customerIdStr = extractParam(request, body, "customerId");
@@ -656,7 +651,8 @@ public class MonthlyPassAPIController extends HttpServlet {
             cust = customerDao.findCustomer(Integer.parseInt(customerIdStr.trim()));
         } else if (identifier != null && !identifier.trim().isEmpty()) {
             cust = customerDao.findByEmail(identifier.trim().toLowerCase());
-            if (cust == null) cust = customerDao.findByPhone(identifier.trim());
+            if (cust == null)
+                cust = customerDao.findByPhone(identifier.trim());
         }
         if (cust == null) {
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "Target customer account could not be found.");
@@ -670,7 +666,8 @@ public class MonthlyPassAPIController extends HttpServlet {
         String cleanPlate = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
         MonthlyPass existing = passDao.findActiveByLicensePlate(cleanPlate);
         if (existing != null) {
-            writeError(response, HttpServletResponse.SC_CONFLICT, "Vehicle plate (" + cleanPlate + ") already possesses an active subscription.");
+            writeError(response, HttpServletResponse.SC_CONFLICT,
+                    "Vehicle plate (" + cleanPlate + ") already possesses an active subscription.");
             return;
         }
         try {
@@ -694,13 +691,17 @@ public class MonthlyPassAPIController extends HttpServlet {
             pass.setCreatedAt(new Date());
 
             if (!passDao.createIfNotActive(pass)) {
-                writeError(response, HttpServletResponse.SC_CONFLICT, "Concurrent subscription creation detected for vehicle plate.");
+                writeError(response, HttpServletResponse.SC_CONFLICT,
+                        "Concurrent subscription creation detected for vehicle plate.");
                 return;
             }
             response.setStatus(HttpServletResponse.SC_CREATED);
-            response.getWriter().write("{\"success\":true,\"message\":\"Pass issued successfully to customer.\",\"pass\":" + passToJson(pass) + "}");
+            response.getWriter()
+                    .write("{\"success\":true,\"message\":\"Pass issued successfully to customer.\",\"pass\":"
+                            + passToJson(pass) + "}");
         } catch (Exception e) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Staff issuance failed: " + e.getMessage());
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Staff issuance failed: " + e.getMessage());
         }
     }
 
@@ -768,8 +769,10 @@ public class MonthlyPassAPIController extends HttpServlet {
 
     private String extractParam(HttpServletRequest request, String jsonBody, String key) {
         String val = request.getParameter(key);
-        if (val != null && !val.isEmpty()) return val;
-        if (jsonBody == null || jsonBody.isEmpty()) return null;
+        if (val != null && !val.isEmpty())
+            return val;
+        if (jsonBody == null || jsonBody.isEmpty())
+            return null;
 
         // doPost reads the input stream before handlers run. For URL-encoded
         // forms that means the servlet container may no longer populate
@@ -791,44 +794,52 @@ public class MonthlyPassAPIController extends HttpServlet {
         String pattern = "\"" + key + "\"\\s*:\\s*\"([^\"]+)\"";
         java.util.regex.Pattern r = java.util.regex.Pattern.compile(pattern);
         java.util.regex.Matcher m = r.matcher(jsonBody);
-        if (m.find()) return m.group(1);
+        if (m.find())
+            return m.group(1);
         pattern = "\"" + key + "\"\\s*:\\s*([0-9a-zA-Z._-]+)";
         r = java.util.regex.Pattern.compile(pattern);
         m = r.matcher(jsonBody);
-        if (m.find()) return m.group(1);
+        if (m.find())
+            return m.group(1);
         return null;
     }
 
     private String plansToJson(List<MonthlyPassPlan> list) {
-        if (list == null) return "[]";
+        if (list == null)
+            return "[]";
         StringBuilder sb = new StringBuilder("[");
         boolean first = true;
         for (MonthlyPassPlan p : list) {
-            if (!first) sb.append(",");
+            if (!first)
+                sb.append(",");
             first = false;
             String vehicleTypeName = p.getVehicleType() != null ? p.getVehicleType().getTypeName() : "";
-            int vehicleTypeId = p.getVehicleType() != null && p.getVehicleType().getVehicleTypeId() != null ? p.getVehicleType().getVehicleTypeId() : 0;
+            int vehicleTypeId = p.getVehicleType() != null && p.getVehicleType().getVehicleTypeId() != null
+                    ? p.getVehicleType().getVehicleTypeId()
+                    : 0;
             sb.append("{")
-              .append("\"planId\":").append(p.getPlanId())
-              .append(",\"planName\":\"").append(escape(p.getPlanName())).append("\"")
-              .append(",\"vehicleType\":\"").append(escape(vehicleTypeName)).append("\"")
-              .append(",\"vehicleTypeId\":").append(vehicleTypeId)
-              .append(",\"price\":").append(p.getMonthlyPrice() != null ? p.getMonthlyPrice() : 0)
-              .append(",\"durationDays\":").append(30)
-              .append(",\"description\":\"").append(escape(p.getDescription())).append("\"")
-              .append(",\"isActive\":").append(p.getIsActive() != null && p.getIsActive())
-              .append("}");
+                    .append("\"planId\":").append(p.getPlanId())
+                    .append(",\"planName\":\"").append(escape(p.getPlanName())).append("\"")
+                    .append(",\"vehicleType\":\"").append(escape(vehicleTypeName)).append("\"")
+                    .append(",\"vehicleTypeId\":").append(vehicleTypeId)
+                    .append(",\"price\":").append(p.getMonthlyPrice() != null ? p.getMonthlyPrice() : 0)
+                    .append(",\"durationDays\":").append(30)
+                    .append(",\"description\":\"").append(escape(p.getDescription())).append("\"")
+                    .append(",\"isActive\":").append(p.getIsActive() != null && p.getIsActive())
+                    .append("}");
         }
         sb.append("]");
         return sb.toString();
     }
 
     private String passesToJson(List<MonthlyPass> list) {
-        if (list == null) return "[]";
+        if (list == null)
+            return "[]";
         StringBuilder sb = new StringBuilder("[");
         boolean first = true;
         for (MonthlyPass m : list) {
-            if (!first) sb.append(",");
+            if (!first)
+                sb.append(",");
             first = false;
             sb.append(passToJson(m));
         }
@@ -837,22 +848,22 @@ public class MonthlyPassAPIController extends HttpServlet {
     }
 
     private String passToJson(MonthlyPass m) {
-        if (m == null) return "null";
+        if (m == null)
+            return "null";
         StringBuilder sb = new StringBuilder("{");
         String vehicleTypeName = m.getVehicleType() != null ? m.getVehicleType().getTypeName() : "";
-        String methodName = m.getPaymentMethod() != null && m.getPaymentMethod().getMethodName() != null ? m.getPaymentMethod().getMethodName() : "VNPay";
+        String methodName = m.getPaymentMethod() != null && m.getPaymentMethod().getMethodName() != null
+                ? m.getPaymentMethod().getMethodName()
+                : "VNPay";
         sb.append("\"passId\":").append(m.getPassId())
-          .append(",\"passCode\":\"").append(escape(m.getPassCode())).append("\"")
-          .append(",\"licensePlate\":\"").append(escape(m.getLicensePlate())).append("\"")
-          .append(",\"vehicleType\":\"").append(escape(vehicleTypeName)).append("\"")
-          .append(",\"status\":\"").append(escape(m.getStatus())).append("\"")
-          .append(",\"amountPaid\":").append(m.getPricePaid() != null ? m.getPricePaid() : 0)
-          .append(",\"totalPaid\":").append(m.getTotalPaid() != null ? m.getTotalPaid() : 0)
-          .append(",\"lastRenewalPrice\":").append(m.getLastRenewalPrice() != null ? m.getLastRenewalPrice() : 0)
-          .append(",\"renewalCount\":").append(m.getRenewalCount())
-          .append(",\"paymentMethod\":\"").append(escape(methodName)).append("\"")
-          .append(",\"startDate\":\"").append(formatDate(m.getStartDate())).append("\"")
-          .append(",\"endDate\":\"").append(formatDate(m.getEndDate())).append("\"");
+                .append(",\"passCode\":\"").append(escape(m.getPassCode())).append("\"")
+                .append(",\"licensePlate\":\"").append(escape(m.getLicensePlate())).append("\"")
+                .append(",\"vehicleType\":\"").append(escape(vehicleTypeName)).append("\"")
+                .append(",\"status\":\"").append(escape(m.getStatus())).append("\"")
+                .append(",\"amountPaid\":").append(m.getPricePaid() != null ? m.getPricePaid() : 0)
+                .append(",\"paymentMethod\":\"").append(escape(methodName)).append("\"")
+                .append(",\"startDate\":\"").append(formatDate(m.getStartDate())).append("\"")
+                .append(",\"endDate\":\"").append(formatDate(m.getEndDate())).append("\"");
         if (m.getCustomer() != null) {
             sb.append(",\"customerId\":").append(m.getCustomer().getCustomerId());
             sb.append(",\"customerName\":\"").append(escape(m.getCustomer().getName())).append("\"");
@@ -865,7 +876,8 @@ public class MonthlyPassAPIController extends HttpServlet {
     }
 
     private String formatDate(Date d) {
-        if (d == null) return "";
+        if (d == null)
+            return "";
         return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(d);
     }
 
@@ -881,7 +893,8 @@ public class MonthlyPassAPIController extends HttpServlet {
     }
 
     private String escape(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r");
+        return value == null ? ""
+                : value.replace("\\", "\\\\").replace("\"", "\\\"")
+                        .replace("\n", "\\n").replace("\r", "\\r");
     }
 }
