@@ -714,7 +714,7 @@ ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [FK_MonthlyPass_Payme
 ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [CK_MonthlyPass_Status] CHECK ([status] IN ('ACTIVE', 'EXPIRED', 'PENDING_PAYMENT', 'CANCELLED', 'SUSPENDED'));
 CREATE INDEX [IX_MonthlyPass_license_plate] ON [dbo].[Monthly_pass]([license_plate]);
 CREATE UNIQUE NONCLUSTERED INDEX [UQ_MonthlyPass_Active_LicensePlate]
-    ON [dbo].[Monthly_pass]([live_license_plate]) WHERE [live_license_plate] IS NOT NULL;
+    ON [dbo].[Monthly_pass]([license_plate]) WHERE [status] IN ('ACTIVE','SUSPENDED','PENDING_PAYMENT');
 CREATE INDEX [IX_MonthlyPass_customer_id] ON [dbo].[Monthly_pass]([customer_id]);
 CREATE INDEX [IX_MonthlyPass_status_end_date] ON [dbo].[Monthly_pass]([status], [end_date]);
 CREATE UNIQUE INDEX [UQ_MonthlyPass_vnpay_txn_ref] ON [dbo].[Monthly_pass]([vnpay_txn_ref]) WHERE [vnpay_txn_ref] IS NOT NULL;

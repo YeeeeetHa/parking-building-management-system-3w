@@ -81,7 +81,7 @@ GO
 IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.Monthly_pass') AND name='UQ_MonthlyPass_Active_LicensePlate')
     DROP INDEX UQ_MonthlyPass_Active_LicensePlate ON dbo.Monthly_pass;
 CREATE UNIQUE NONCLUSTERED INDEX UQ_MonthlyPass_Active_LicensePlate
-    ON dbo.Monthly_pass(live_license_plate) WHERE live_license_plate IS NOT NULL;
+    ON dbo.Monthly_pass(license_plate) WHERE status IN ('ACTIVE','SUSPENDED','PENDING_PAYMENT');
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.Monthly_pass') AND name='UQ_MonthlyPass_vnpay_txn_ref')
     CREATE UNIQUE INDEX UQ_MonthlyPass_vnpay_txn_ref ON dbo.Monthly_pass(vnpay_txn_ref) WHERE vnpay_txn_ref IS NOT NULL;
 GO
