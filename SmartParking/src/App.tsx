@@ -44,6 +44,7 @@ import CustomerLoginPage from './pages/customer/CustomerLoginPage'
 import CustomerRegisterPage from './pages/customer/CustomerRegisterPage'
 import CustomerDashboardPage from './pages/customer/CustomerDashboardPage'
 import MyPassesPage from './pages/customer/MyPassesPage'
+import MyBookingsPassesPage from './pages/customer/MyBookingsPassesPage'
 import CustomerReportIssuePage from './pages/customer/ReportIssuePage'
 
 // Staff Pages
@@ -93,6 +94,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/customer/register': 'Customer Sign Up',
   '/customer/dashboard': 'Customer Dashboard',
   '/customer/my-passes': 'My Monthly Passes',
+  '/customer/my-bookings-passes': 'My Bookings & Passes',
   '/customer/issues': 'Report an Issue',
   '/staff/issues': 'Customer Issues',
   '/customer-entry': 'Customer Portal',
@@ -200,6 +202,7 @@ function App() {
         <Route path="/customer/register" element={<CustomerRegisterPage />} />
         <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
         <Route path="/customer/my-passes" element={<MyPassesPage />} />
+        <Route path="/customer/my-bookings-passes" element={<MyBookingsPassesPage />} />
         <Route path="/customer/issues" element={<CustomerReportIssuePage />} />
         <Route path="/customer-entry" element={<CustomerEntryPage />} />
         <Route path="/Customer_Portal" element={<CustomerEntryPage />} />

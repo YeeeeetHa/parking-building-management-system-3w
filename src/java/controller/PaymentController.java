@@ -270,9 +270,12 @@ public class PaymentController extends HttpServlet {
             return;
         }
 
+        // Resolve the authenticated customer (if any) up front so the booking can
+        // be linked to the account even when the email/phone heuristic fails.
+        Integer authenticatedCustomerId = resolveCustomerId(request);
+
         MonthlyPass coveringPass = null;
         if (monthlyPassRequested) {
-            Integer authenticatedCustomerId = resolveCustomerId(request);
             if (authenticatedCustomerId == null) {
                 writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
                         "Please log in again to use your monthly pass.");
@@ -320,7 +323,16 @@ public class PaymentController extends HttpServlet {
             Customer account = coveringPass != null
                     ? coveringPass.getCustomer()
                     : customerDao.findByEmail(customerEmail);
-            if (account != null && samePhone(account.getPhone(), customerPhone)) {
+            // A valid customer token is authoritative: link to that account even
+            // when the email/phone heuristic would otherwise fail.
+            if (authenticatedCustomerId != null) {
+                Customer authAccount = customerDao.findCustomer(authenticatedCustomerId);
+                if (authAccount != null) {
+                    account = authAccount;
+                }
+            }
+            if (account != null && (authenticatedCustomerId != null
+                    || samePhone(account.getPhone(), customerPhone))) {
                 booking.setCustomer(account);
             }
             // source_type records where the booking was created, not the customer's

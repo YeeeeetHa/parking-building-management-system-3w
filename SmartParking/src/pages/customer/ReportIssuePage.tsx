@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar from '../../components/NavBar'
@@ -87,11 +87,15 @@ export default function ReportIssuePage() {
   const [submitting, setSubmitting] = useState(false)
   const [alert, setAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
 
-  const authHeaders: Record<string, string> =
-    isAuthenticated && token ? { Authorization: `Bearer ${token}` } : {}
+  // Stable headers object — avoids re-running the effect on every render.
+  const authHeaders = useMemo<Record<string, string>>(() => {
+    const headers: Record<string, string> = {}
+    if (isAuthenticated && token) headers.Authorization = `Bearer ${token}`
+    return headers
+  }, [isAuthenticated, token])
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || !token) {
       setLoading(false)
       return
     }

@@ -1149,7 +1149,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-          ...(monthlyPassEnabled && customerToken ? { Authorization: `Bearer ${customerToken}` } : {}),
+          ...(customerToken ? { Authorization: `Bearer ${customerToken}` } : {}),
         },
         body,
       });

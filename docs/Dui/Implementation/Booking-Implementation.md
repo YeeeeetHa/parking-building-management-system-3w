@@ -32,7 +32,7 @@ Added JPA-mapped fields: `ticketCode`, `qrTokenExpiresAt`, `guestClaimToken` (wi
 | File | Change |
 |---|---|
 | `ParkingslotJpaController.java` | Added `findAutoPickSlots(...)`; enriched `getAllSlotsForMap(...)` rows with `floorId`, `floorName`, `buildingName` |
-| `PaymentController.java` | New `GET /api/v1/payment/slots/auto-pick`; `handleCreate` made phone-optional; `handleReturn` redirects now prefix `request.getContextPath()` |
+| `PaymentController.java` | New `GET /api/v1/payment/slots/auto-pick`; `handleCreate` made phone-optional; links bookings to the authenticated account via the customer token; `handleReturn` redirects now prefix `request.getContextPath()` |
 | `TicketJpaController.java` | Generates `ticket_code` + `guest_claim_token` on ticket creation; rotates `qr_token` with `qr_token_expires_at`; `QR_EXPIRED` check in `processQrScan`; `getQrDetails` returns code + `expiresInSeconds` + slot location (area/floor/building); `findTicketIdByCodeAndClaim`; `getAccountTicketQr` |
 | `TicketQRController.java` | Response now includes `ticketCode`, `expiresInSeconds`, and `areaCode`/`floorName`/`buildingName` (and rotates the token) |
 | `TicketUseController.java` (new) | `GET /api/v1/ticket/use?code&key` (guest) and `GET /api/v1/customer/auth/ticket-qr?bookingId=` (account) — return QR + ticket code + slot location + TTL |
@@ -44,15 +44,16 @@ Added JPA-mapped fields: `ticketCode`, `qrTokenExpiresAt`, `guestClaimToken` (wi
 | File | Change |
 |---|---|
 | `types/booking.ts` | `AutoPickCandidate`, `AutoPickResult`, `TicketUseResult`; `BookingSlot` gained `floorId/floorName/buildingName` |
-| `hooks/useBookingFlow.ts` | Auto-pick state (`candidates`, cursor, rejected list), `autoPickSlot` / `pickAnotherSlot` / `changeVehicleType`, `selectedSlotLocation`, phone removed from required validation, short-delay success popup for both audiences |
+| `hooks/useBookingFlow.ts` | Auto-pick state (`candidates`, cursor, rejected list), `autoPickSlot` / `pickAnotherSlot` / `changeVehicleType`, `selectedSlotLocation`, phone removed from required validation, short-delay success popup for both audiences, always sends the auth header when logged in |
 | `components/booking/SlotSelectionStep.tsx` | Vehicle-type selector, **Auto-pick Slot** / **Pick another slot** buttons, small read-only slot map preview with the picked slot highlighted (interactive map removed) |
 | `components/booking/SlotMap.tsx` | Added `readonly` mode so the map renders non-interactive in the step-1 preview |
 | `components/booking/CustomerDetailsStep.tsx` | Phone field removed; "Your selected slot" panel (code/floor/zone/building); registered-vehicle auto-select for accounts |
 | `pages/customer/BookPage.tsx` | Wired the new step-1 and step-2 props |
 | `pages/customer/BookingQrPage.tsx` | Shows the short ticket code, a live QR countdown timer, and auto-refreshes the QR |
 | `pages/customer/UseBookingPage.tsx` (new) | Public `/customer/use` page reached from the guest email link; shows slot location (zone/floor/building), ticket code, and a QR countdown |
-| `pages/customer/CustomerDashboardPage.tsx` | "Use" button per active booking + QR modal with countdown + auto-refresh |
-| `App.tsx` | Registered route `/customer/use` |
+| `pages/customer/CustomerDashboardPage.tsx` | "Use" button per active booking + QR modal with countdown + auto-refresh; Quick Actions "My Bookings & Passes" card |
+| `pages/customer/MyBookingsPassesPage.tsx` (new) | `/customer/my-bookings-passes` — combined bookings + passes view split into Group 1 (unused / in-use) and Group 2 (used / finished), with per-row **Use** (active bookings) and **Report Issue** buttons |
+| `App.tsx` | Registered routes `/customer/use` and `/customer/my-bookings-passes` |
 
 ---
 
@@ -81,6 +82,7 @@ Each displayed candidate is immediately reserved with the existing `Slot_hold` f
 - **Step 2 — DETAILS:** phone field removed; a read-only "Your selected slot" panel shows the chosen slot. For account customers, the license plate is auto-selected from their registered vehicles (locked when there is exactly one, dropdown when several); guests type their plate.
 - **Step 3 — SUMMARY/PAYMENT:** unchanged (quote, payment method, CAPTCHA, confirm).
 - **After confirm:** both audiences get a short-delay "Booking created successfully" popup. Account customers are then taken to the dashboard "My Bookings" tab; guests continue to the full ticket view.
+- **Account linking:** `handleCreate` resolves the authenticated customer from the token (Bearer header / `SP_CUST_AUTH` cookie) and links the booking to that account — it no longer relies solely on the email+phone match. The frontend sends the `Authorization` header whenever the customer is logged in, so account bookings always appear in "My Bookings" and the "Use" popup can verify ownership.
 
 ### 2.3 Short ticket code + rotating QR token
 
@@ -105,6 +107,14 @@ Each displayed candidate is immediately reserved with the existing `Slot_hold` f
 ### 2.6 VNPay cancel/return redirect fix
 
 `PaymentController.handleReturn(...)` previously redirected with a leading `/` (`/customer/book?result=failed`), which resolved to the Tomcat host root and 404'd under the `/Parking_Slot` context path. All return redirects now use `request.getContextPath()` so they land on the React app.
+
+### 2.7 "My Bookings & Passes" page
+
+`pages/customer/MyBookingsPassesPage.tsx` (route `/customer/my-bookings-passes`, reached from the dashboard Quick Actions) is the combined view of a customer's bookings **and** monthly passes, split into two groups:
+
+- **Group 1 — Unused / currently in use:** bookings `confirmed / pending-approval / needs-review / active / occupied` and passes `pending_payment / active`. Active booking rows show a **Use** button (the same rotating-QR modal as the dashboard) next to **Report Issue**; active pass rows show **Manage** next to **Report Issue**.
+- **Group 2 — Used / finished:** bookings `completed / cancelled / expired` and passes `expired / suspended / cancelled`, each with **Report Issue**.
+- **Report Issue** reuses the existing customer issue flow (`POST /api/v1/customer/issues` with the row's `bookingId` or `passId`), the same logic as `/customer/issues`.
 
 ---
 
@@ -154,3 +164,10 @@ Each displayed candidate is immediately reserved with the existing `Slot_hold` f
 
 - Walk-in, monthly-pass, cash booking, cancellation, track-by-email still work.
 - Staff QR scan still performs plate/slot cross-checks and now also enforces token expiry.
+
+### F. My Bookings & Passes
+
+1. Log in as a customer and open the dashboard → Quick Actions → **My Bookings & Passes** (or open `/customer/my-bookings-passes` directly).
+2. Verify Group 1 lists unused / in-use bookings and passes, and Group 2 lists used / finished ones.
+3. On an `active` booking in Group 1, press **Use** → the QR modal opens with the ticket code and a live countdown that auto-refreshes.
+4. Press **Report Issue** on any row → the modal submits to the customer issue flow and confirms with the new issue number.
