@@ -7,6 +7,7 @@ import { apiUrl } from '../admin/adminApi'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
+import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import styles from './CustomerDashboard.module.css'
 
 interface BookingRecord {
@@ -105,6 +106,7 @@ export default function CustomerDashboardPage() {
   const [passes, setPasses] = useState<MonthlyPassRecord[]>([])
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
+  const { data: vehicleTypes, loading: vehicleTypesLoading } = useVehicleTypes()
   const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
   const [loading, setLoading] = useState(true)
   const [now, setNow] = useState(Date.now())
@@ -196,7 +198,7 @@ export default function CustomerDashboardPage() {
       margin: 2,
       color: { dark: '#0f172a', light: '#ffffff' },
       errorCorrectionLevel: 'M',
-    }).catch(() => {})
+    }).catch(() => { })
   }, [useQr])
 
   useEffect(() => {
@@ -1059,6 +1061,77 @@ export default function CustomerDashboardPage() {
                       )
                     )}
 
+                    {activeTab === 'vehicles' && (
+                      <div className="vehicles-section">
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                          <h3 className={styles.sectionTitleSm}>
+                            <i className="bi bi-car-front text-primary" /> My Registered Vehicles
+                          </h3>
+                          <button
+                            className="btn btn-primary"
+                            onClick={() => setShowAddVehicleModal(true)}
+                          >
+                            <i className="bi bi-plus-circle me-1" /> Add Vehicle
+                          </button>
+                        </div>
+                        {vehiclesAlert && (
+                          <div className={`alert alert-${vehiclesAlert.type} alert-dismissible fade show`} role="alert">
+                            {vehiclesAlert.message}
+                            <button type="button" className="btn-close" onClick={() => setVehiclesAlert(null)} aria-label="Close"></button>
+                          </div>
+                        )}
+                        {vehicles.length > 0 ? (
+                          <div className="table-responsive">
+                            <table className={styles.dataTable}>
+                              <thead>
+                                <tr>
+                                  <th>License Plate</th>
+                                  <th>Vehicle Type</th>
+                                  <th>Model</th>
+                                  <th>Color</th>
+                                  <th className="text-end">Actions</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {vehicles.map((v) => (
+                                  <tr key={v.vehicleId}>
+                                    <td className="fw-bold text-dark font-monospace">{v.licensePlate}</td>
+                                    <td>{v.vehicleTypeName}</td>
+                                    <td>{v.model || '-'}</td>
+                                    <td>{v.color || '-'}</td>
+                                    <td className="text-end">
+                                      <button
+                                        className="btn btn-outline-danger btn-sm"
+                                        onClick={() => handleDeleteVehicleClick(v.vehicleId)}
+                                        disabled={deletingVehicleId === v.vehicleId}
+                                      >
+                                        {deletingVehicleId === v.vehicleId ? (
+                                          <span className="spinner-border spinner-border-sm" />
+                                        ) : (
+                                          <><i className="bi bi-trash" /> Remove</>
+                                        )}
+                                      </button>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <div className={styles.emptyState}>
+                            <i className="bi bi-car-front"></i>
+                            <p>No vehicles registered to your account yet.</p>
+                            <button
+                              className="btn btn-primary mt-2"
+                              onClick={() => setShowAddVehicleModal(true)}
+                            >
+                              Register a Vehicle
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {activeTab === 'feedback' && (
                       <>
                         {feedbacks.length > 0 ? (
@@ -1300,6 +1373,131 @@ export default function CustomerDashboardPage() {
           </div>
         </section>
       </main>
+
+      {/* Add Vehicle Modal */}
+      {showAddVehicleModal && (
+        <div
+          className="modal fade show d-block"
+          tabIndex={-1}
+          role="dialog"
+          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1055 }}
+          onClick={() => setShowAddVehicleModal(false)}
+        >
+          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-content text-dark">
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold">
+                  <i className="bi bi-car-front me-2" />
+                  Register New Vehicle
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setShowAddVehicleModal(false)} aria-label="Close" />
+              </div>
+              <form onSubmit={handleAddVehicleSubmit}>
+                <div className="modal-body">
+                  {modalError && (
+                    <div className="alert alert-danger p-2 mb-3 small">
+                      {modalError}
+                    </div>
+                  )}
+                  <div className="mb-3">
+                    <label className="form-label">Vehicle Type <span className="text-danger">*</span></label>
+                    <select
+                      className="form-select"
+                      value={addVehicleForm.vehicleTypeId}
+                      onChange={(e) => setAddVehicleForm({ ...addVehicleForm, vehicleTypeId: e.target.value })}
+                      required
+                    >
+                      <option value="">Select a type...</option>
+                      {vehicleTypes?.map(vt => (
+                        <option key={vt.typeId} value={vt.typeId}>
+                          {vt.typeName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label">License Plate <span className="text-danger">*</span></label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. 29A-123.45"
+                      value={addVehicleForm.licensePlate}
+                      onChange={(e) => setAddVehicleForm({ ...addVehicleForm, licensePlate: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="row mb-3">
+                    <div className="col-6">
+                      <label className="form-label">Model (Optional)</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. Honda Vision"
+                        value={addVehicleForm.model}
+                        onChange={(e) => setAddVehicleForm({ ...addVehicleForm, model: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label">Color (Optional)</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. Black"
+                        value={addVehicleForm.color}
+                        onChange={(e) => setAddVehicleForm({ ...addVehicleForm, color: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  {isTemporaryPlate(addVehicleForm.licensePlate) && (
+                    <div className="alert alert-warning p-3 small mb-0">
+                      <strong>Temporary Plate Detected!</strong>
+                      <div className="mt-2 mb-2">
+                        <label className="form-label mb-1">Registration Document ID <span className="text-danger">*</span></label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="Doc ID / Contract ID"
+                          value={addVehicleForm.tempDocId}
+                          onChange={(e) => setAddVehicleForm({ ...addVehicleForm, tempDocId: e.target.value })}
+                          required
+                        />
+                      </div>
+                      <div className="mb-0">
+                        <label className="form-label mb-1">Attachment (Image) <span className="text-danger">*</span></label>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="form-control form-control-sm"
+                          onChange={(e) => {
+                            if (e.target.files && e.target.files.length > 0) {
+                              setTempDocFile(e.target.files[0])
+                            } else {
+                              setTempDocFile(null)
+                            }
+                          }}
+                          required
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn btn-light" onClick={() => setShowAddVehicleModal(false)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={submittingVehicle || vehicleTypesLoading}>
+                    {submittingVehicle ? (
+                      <><span className="spinner-border spinner-border-sm me-2" />Registering...</>
+                    ) : (
+                      'Register Vehicle'
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* "Use booking" QR modal */}
       {useBookingId != null && (
