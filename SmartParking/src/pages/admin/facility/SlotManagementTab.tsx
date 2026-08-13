@@ -320,28 +320,25 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
               </div>
 
               <div className="mb-3">
-                <label className="form-label">Slot Type (Vehicle Classification)</label>
-                <select name="slotType" defaultValue={defaultSlotType(vehicleTypes)} className="form-select" required>
-                  {slotTypeOptions(vehicleTypes)}
-                </select>
-              </div>
-
-              <div className="mb-3">
                 <label className="form-label fw-bold">Vehicle Type Assignment</label>
-                <select name="vehicleTypeId" defaultValue="" className="form-select">
-                  <option value="">-- use zone default vehicle type --</option>
+                <select
+                  name="vehicleTypeId"
+                  defaultValue=""
+                  className="form-select"
+                >
+                  <option value="">-- Use zone default --</option>
                   {concreteVehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
                 </select>
                 <div className="form-text text-muted small mt-1">
                   <i className="bi bi-info-circle me-1"></i>
-                  Dedicated zones accept only their designated vehicle type. Update zone type to 'Hybrid / Multi-Vehicle' to host mixed vehicle types.
+                  Dedicated zones accept only their designated vehicle type. Hybrid zones accept any vehicle type.
                 </div>
               </div>
 
               <div className="mb-3">
-                <label className="form-label">Number of Slots to Create</label>
+                <label className="form-label fw-bold">Number of Slots to Create</label>
                 <input type="number" name="count" defaultValue={10} min={1} max={100} required className="form-control" />
                 <div className="form-text">Will automatically find the highest existing slot number in the zone and append next in sequence.</div>
               </div>
@@ -363,37 +360,53 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
             <ModalHeader close={slotCrud.close} title={slotCrud.editing ? 'Edit Parking Slot' : 'Create Parking Slot'} />
             <div className="p-3">
               <div className="mb-3">
-                <label className="form-label">Slot Code</label>
-                <input name="slotCode" defaultValue={slotCrud.editing?.slotCode ?? ''} required className="form-control" placeholder="e.g. A-101" />
-              </div>
-              <div className="mb-3">
-                <label className="form-label">Assigned Zone (Area)</label>
+                <label className="form-label fw-bold">Target Zone (Area)</label>
                 <select name="areaId" defaultValue={slotCrud.editing?.areaId ?? ''} required className="form-select">
-                  <option value="">-- select zone --</option>
+                  <option value="">-- select target zone --</option>
                   {areas.map(a => (
                     <option key={a.areaId} value={a.areaId}>{a.areaCode}</option>
                   ))}
                 </select>
               </div>
+
               <div className="mb-3">
-                <label className="form-label fw-bold">Designated Vehicle Type</label>
-                <select name="vehicleTypeId" defaultValue={slotCrud.editing?.vehicleTypeId ?? ''} className="form-select">
-                  <option value="">-- select vehicle type --</option>
+                <label className="form-label fw-bold">Vehicle Type Assignment</label>
+                <select
+                  name="vehicleTypeId"
+                  defaultValue={slotCrud.editing?.vehicleTypeId ?? ''}
+                  className="form-select"
+                >
+                  <option value="">-- Use zone default --</option>
                   {concreteVehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
                 </select>
                 <div className="form-text text-muted small mt-1">
                   <i className="bi bi-info-circle me-1"></i>
-                  Must match target zone type unless zone is set to 'Hybrid / Multi-Vehicle'.
+                  Dedicated zones accept only their designated vehicle type. Hybrid zones accept any vehicle type.
                 </div>
               </div>
+
               <div className="mb-3">
-                <label className="form-label">Slot Type Display</label>
-                <select name="slotType" defaultValue={slotCrud.editing?.slotType ?? defaultSlotType(vehicleTypes)} className="form-select" required>
-                  {slotTypeOptions(vehicleTypes)}
-                </select>
+                <label className="form-label">Custom Slot Code (Optional)</label>
+                <input
+                  name="slotCode"
+                  defaultValue={slotCrud.editing?.slotCode ?? ''}
+                  className="form-control"
+                  placeholder={slotCrud.editing ? 'e.g. A-101' : 'Leave blank to auto-generate next in sequence (e.g. A-005)'}
+                  required={!!slotCrud.editing}
+                />
+                {!slotCrud.editing && (
+                  <div className="form-text">Leave blank to automatically find the highest existing slot number in the zone and append next in sequence.</div>
+                )}
               </div>
+
+              {!slotCrud.editing && (
+                <div className="mb-3">
+                  <label className="form-label">Custom Code Prefix (Optional)</label>
+                  <input name="prefix" className="form-control" placeholder="Defaults to Zone Code prefix (e.g. A-)" />
+                </div>
+              )}
             </div>
             <ModalFooter busy={false} close={slotCrud.close} label={slotCrud.editing ? 'Save Changes' : 'Create Slot'} />
           </form>
@@ -423,15 +436,46 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
               </p>
 
               {sel.bulkActionType === 'reassign-area' ? (
-                <div className="mb-3">
-                  <label className="form-label">Select Target Zone</label>
-                  <select className="form-select" value={sel.bulkTargetValue} onChange={e => sel.setBulkTargetValue(e.target.value)}>
-                    <option value="">-- select target area --</option>
-                    {areas.map(a => (
-                      <option key={a.areaId} value={a.areaId}>{a.areaCode}</option>
-                    ))}
-                  </select>
-                </div>
+                <>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Select Target Zone</label>
+                    <select className="form-select" value={sel.bulkTargetValue} onChange={e => sel.setBulkTargetValue(e.target.value)}>
+                      <option value="">-- select target area --</option>
+                      {areas.map(a => (
+                        <option key={a.areaId} value={a.areaId}>{a.areaCode}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Slot Code Prefix Option</label>
+                    <select
+                      className="form-select"
+                      value={sel.codeRenumberMode}
+                      onChange={e => sel.setCodeRenumberMode(e.target.value as 'target' | 'keep' | 'custom')}
+                    >
+                      <option value="target">Use Target Zone Code Prefix (Default)</option>
+                      <option value="keep">Keep Original Slot Codes Unchanged</option>
+                      <option value="custom">Create Brand New Custom Prefix</option>
+                    </select>
+                    <div className="form-text text-muted small mt-1">
+                      {sel.codeRenumberMode === 'target' && 'Moved slots will be re-numbered sequentially using the target zone prefix (e.g. B-001, B-002).'}
+                      {sel.codeRenumberMode === 'keep' && 'Moved slots will retain their exact existing slot codes.'}
+                      {sel.codeRenumberMode === 'custom' && 'Moved slots will be re-numbered sequentially using your custom prefix.'}
+                    </div>
+                  </div>
+                  {sel.codeRenumberMode === 'custom' && (
+                    <div className="mb-3">
+                      <label className="form-label fw-bold">Custom Code Prefix</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. VIP- or RES-"
+                        value={sel.customRenumberPrefix}
+                        onChange={e => sel.setCustomRenumberPrefix(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="mb-3">
                   <label className="form-label">Select Target Slot Type</label>
