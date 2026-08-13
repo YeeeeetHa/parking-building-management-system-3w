@@ -260,7 +260,7 @@ GO
 CREATE TABLE [dbo].[Booking](
 	[booking_id] [int] IDENTITY(1,1) NOT NULL,
 	[customer_name] [nvarchar](100) NOT NULL,
-	[customer_phone] [varchar](15) NOT NULL,
+	[customer_phone] [varchar](15) NULL,
 	[customer_email] [varchar](100) NULL,
 	[license_plate] [varchar](20) NOT NULL,
 	[vehicle_type_id] [int] NOT NULL,
@@ -297,6 +297,9 @@ CREATE TABLE [dbo].[Ticket](
 	[license_plate_snapshot] [varchar](20) NULL,
 	[qr_code] [varchar](255) NULL,
 	[qr_token] [varchar](255) NULL,
+	[ticket_code] [varchar](20) NULL,
+	[qr_token_expires_at] [datetime] NULL,
+	[guest_claim_token] [varchar](255) NULL,
 	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Ticket_status] DEFAULT ('ACTIVE'),
 	[ticket_type] [varchar](20) NOT NULL CONSTRAINT [DF_Ticket_ticket_type] DEFAULT ('BOOKING'),
 	[monthly_pass_id] [int] NULL,
@@ -307,6 +310,10 @@ CREATE TABLE [dbo].[Ticket](
  CONSTRAINT [PK_Ticket] PRIMARY KEY CLUSTERED ([ticket_id] ASC),
  CONSTRAINT [UQ_Ticket_QR] UNIQUE NONCLUSTERED ([qr_code] ASC)
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_Ticket_Code] ON [dbo].[Ticket]([ticket_code])
+    WHERE [ticket_code] IS NOT NULL;
 GO
 
 -- =====================================================================
@@ -886,6 +893,55 @@ ALTER TABLE [dbo].[Feedback] WITH CHECK ADD CONSTRAINT [FK_Feedback_HandledBy_St
 ALTER TABLE [dbo].[Feedback] WITH CHECK ADD CONSTRAINT [FK_Feedback_Customer] FOREIGN KEY([customer_id]) REFERENCES [dbo].[Customer] ([customer_id]);
 CREATE INDEX [IX_Customer_phone] ON [dbo].[Customer]([phone]);
 CREATE INDEX [IX_Customer_email] ON [dbo].[Customer]([email]);
+GO
+
+-- =====================================================================
+-- 20b. Customer Issue (Report Issue track)
+-- =====================================================================
+CREATE TABLE [dbo].[Customer_issue](
+    [customer_issue_id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    [customer_id]       [int] NOT NULL,
+    [booking_id]        [int] NULL,
+    [pass_id]           [int] NULL,
+    [ticket_id]         [int] NULL,
+    [issue_type]        [varchar](50) NOT NULL,
+    [description]       [nvarchar](1000) NULL,
+    [status]            [varchar](30) NOT NULL
+                        CONSTRAINT [DF_CustomerIssue_status] DEFAULT ('open'),
+    [priority]          [varchar](20) NOT NULL
+                        CONSTRAINT [DF_CustomerIssue_priority] DEFAULT ('medium'),
+    [staff_response]    [nvarchar](1000) NULL,
+    [staff_note]        [nvarchar](1000) NULL,
+    [handled_by_staff_id] [int] NULL,
+    [created_at]        [datetime2] NOT NULL
+                        CONSTRAINT [DF_CustomerIssue_created_at] DEFAULT SYSDATETIME(),
+    [updated_at]        [datetime2] NOT NULL
+                        CONSTRAINT [DF_CustomerIssue_updated_at] DEFAULT SYSDATETIME(),
+    [resolved_at]       [datetime2] NULL,
+    CONSTRAINT [FK_CustomerIssue_Customer] FOREIGN KEY([customer_id])
+        REFERENCES [dbo].[Customer]([customer_id]),
+    CONSTRAINT [FK_CustomerIssue_Booking] FOREIGN KEY([booking_id])
+        REFERENCES [dbo].[Booking]([booking_id]),
+    CONSTRAINT [FK_CustomerIssue_Pass] FOREIGN KEY([pass_id])
+        REFERENCES [dbo].[Monthly_pass]([pass_id]),
+    CONSTRAINT [FK_CustomerIssue_Ticket] FOREIGN KEY([ticket_id])
+        REFERENCES [dbo].[Ticket]([ticket_id]),
+    CONSTRAINT [FK_CustomerIssue_Staff] FOREIGN KEY([handled_by_staff_id])
+        REFERENCES [dbo].[Staff]([staff_id])
+) ON [PRIMARY];
+
+CREATE INDEX [IX_CustomerIssue_status_created] ON [dbo].[Customer_issue]([status], [created_at] DESC);
+CREATE INDEX [IX_CustomerIssue_customer]     ON [dbo].[Customer_issue]([customer_id]);
+CREATE INDEX [IX_CustomerIssue_booking]      ON [dbo].[Customer_issue]([booking_id]) WHERE [booking_id] IS NOT NULL;
+
+ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_status]
+    CHECK ([status] IN ('open','in_progress','resolved','closed','escalated'));
+
+ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_priority]
+    CHECK ([priority] IN ('low','medium','high','critical'));
+
+ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_anchor]
+    CHECK ([booking_id] IS NOT NULL OR [pass_id] IS NOT NULL);
 GO
 
 -- =====================================================================

@@ -130,6 +130,8 @@ export default function TermsOfServicePage() {
           <Link to="/privacy-policy">Privacy Policy</Link>
           <span aria-hidden="true">&bull;</span>
           <Link to="/terms-of-service" aria-current="page">Terms of Service</Link>
+          <span aria-hidden="true">&bull;</span>
+          <Link to="/customer/feedback">Feedback</Link>
         </nav>
       </footer>
     </div>

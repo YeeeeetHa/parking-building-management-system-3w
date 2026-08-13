@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -155,6 +156,7 @@ public class PaymentController extends HttpServlet {
             prepareJson(response);
 
             if ("/slots".equals(pathInfo)) handleGetSlots(request, response);
+            else if ("/slots/auto-pick".equals(pathInfo)) handleAutoPick(request, response);
             else if ("/validate-slot".equals(pathInfo)) handleValidateSlot(request, response);
             else if ("/quote".equals(pathInfo)) handleQuote(request, response);
             else if ("/monthly-pass-eligibility".equals(pathInfo)) handleMonthlyPassEligibility(request, response);
@@ -219,7 +221,7 @@ public class PaymentController extends HttpServlet {
             }
         }
 
-        if (blank(customerName) || blank(customerPhone) || blank(customerEmail) || blank(licensePlate)
+        if (blank(customerName) || blank(customerEmail) || blank(licensePlate)
                 || vehicleType == null || slotId == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing fields.");
             return;
@@ -228,7 +230,7 @@ public class PaymentController extends HttpServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Full Name must contain only letters and spaces.");
             return;
         }
-        if (!customerPhone.matches("^[0-9]{10}$")
+        if ((!blank(customerPhone) && !customerPhone.matches("^[0-9]{10}$"))
                 || !customerEmail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Phone number must be exactly 10 digits and email must be valid.");
             return;
@@ -268,9 +270,12 @@ public class PaymentController extends HttpServlet {
             return;
         }
 
+        // Resolve the authenticated customer (if any) up front so the booking can
+        // be linked to the account even when the email/phone heuristic fails.
+        Integer authenticatedCustomerId = resolveCustomerId(request);
+
         MonthlyPass coveringPass = null;
         if (monthlyPassRequested) {
-            Integer authenticatedCustomerId = resolveCustomerId(request);
             if (authenticatedCustomerId == null) {
                 writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
                         "Please log in again to use your monthly pass.");
@@ -313,12 +318,21 @@ public class PaymentController extends HttpServlet {
             holdDao.expireSlotHolds();
             Booking booking = new Booking();
             booking.setCustomerName(customerName);
-            booking.setCustomerPhone(customerPhone);
+            booking.setCustomerPhone(blank(customerPhone) ? "" : customerPhone);
             booking.setCustomerEmail(customerEmail);
             Customer account = coveringPass != null
                     ? coveringPass.getCustomer()
                     : customerDao.findByEmail(customerEmail);
-            if (account != null && samePhone(account.getPhone(), customerPhone)) {
+            // A valid customer token is authoritative: link to that account even
+            // when the email/phone heuristic would otherwise fail.
+            if (authenticatedCustomerId != null) {
+                Customer authAccount = customerDao.findCustomer(authenticatedCustomerId);
+                if (authAccount != null) {
+                    account = authAccount;
+                }
+            }
+            if (account != null && (authenticatedCustomerId != null
+                    || samePhone(account.getPhone(), customerPhone))) {
                 booking.setCustomer(account);
             }
             // source_type records where the booking was created, not the customer's
@@ -465,13 +479,13 @@ public class PaymentController extends HttpServlet {
                     long amount = calculateAmount(booking);
                     long returnedAmount = parseLong(params.get("vnp_Amount"), -1L);
                     if (returnedAmount != Math.multiplyExact(amount, 100L)) {
-                        response.sendRedirect("/customer/book?result=failed");
+                        response.sendRedirect(request.getContextPath() + "/customer/book?result=failed");
                         return;
                     }
                     TicketView ticket = ticketDao.createTicketForBooking(
                             booking.getBookingId(), booking.getPaymentMethod(), amount, true);
                     sendConfirmationEmailAsync(booking.getBookingId(), ticket, amount);
-                    response.sendRedirect("/customer/booking-qr?ticketId="
+                    response.sendRedirect(request.getContextPath() + "/customer/booking-qr?ticketId="
                             + urlEncode(String.valueOf(ticket.getTicketId())));
                     return;
                 }
@@ -484,7 +498,7 @@ public class PaymentController extends HttpServlet {
                             "VNPay return failed: responseCode=" + (responseCode != null ? responseCode : "null"));
                 }
             }
-            response.sendRedirect("/customer/book?result=failed");
+            response.sendRedirect(request.getContextPath() + "/customer/book?result=failed");
         } catch (Exception exception) {
             throw new ServletException(exception);
         }
@@ -748,12 +762,76 @@ public class PaymentController extends HttpServlet {
                         .append("\",\"slotType\":\"").append(escapeJson(s[2]))
                         .append("\",\"status\":\"").append(escapeJson(s[3]))
                         .append("\",\"areaCode\":\"").append(escapeJson(s[4]))
-                        .append("\",\"mapLayout\":\"").append(escapeJson(s.length > 5 && s[5] != null ? s[5] : "STANDARD_CAR")).append("\"}");
+                        .append("\",\"mapLayout\":\"").append(escapeJson(s.length > 5 && s[5] != null ? s[5] : "STANDARD_CAR"))
+                        .append("\",\"floorId\":\"").append(escapeJson(s.length > 6 ? s[6] : ""))
+                        .append("\",\"floorName\":\"").append(escapeJson(s.length > 7 ? s[7] : ""))
+                        .append("\",\"buildingName\":\"").append(escapeJson(s.length > 8 ? s[8] : "")).append("\"}");
             }
             response.getWriter().write(json.append(']').toString());
         } catch (Exception exception) {
             throw new ServletException(exception);
         }
+    }
+
+    /**
+     * Auto-picks a batch of candidate slots for the selected vehicle type and
+     * time window. The frontend walks through the batch and re-queries with
+     * {@code exclude} when the batch is exhausted.
+     */
+    private void handleAutoPick(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        Integer vehicleTypeId = parseInteger(request.getParameter("vehicleTypeId"));
+        if (vehicleTypeId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid vehicle type.");
+            return;
+        }
+        try {
+            Date arrival = parseDate(request.getParameter("arrivalTime"));
+            Date departure = parseDate(request.getParameter("departureTime"));
+            if (arrival == null || departure == null || !departure.after(arrival)) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Valid arrival and departure time are required.");
+                return;
+            }
+            int limit = readAutoPickSlotCount();
+            List<Integer> exclude = new ArrayList<Integer>();
+            String excludeParam = trim(request.getParameter("exclude"));
+            if (!blank(excludeParam)) {
+                for (String token : excludeParam.split(",")) {
+                    Integer id = parseInteger(token);
+                    if (id != null) exclude.add(id);
+                }
+            }
+            List<Object[]> candidates = slotDao.findAutoPickSlots(
+                    vehicleTypeId, arrival, departure, exclude, limit);
+            StringBuilder json = new StringBuilder("{\"success\":true,\"candidates\":[");
+            for (int i = 0; i < candidates.size(); i++) {
+                if (i > 0) json.append(',');
+                Object[] row = candidates.get(i);
+                json.append("{\"slotId\":").append(row[0])
+                    .append(",\"slotCode\":\"").append(escapeJson(row[1] == null ? "" : row[1].toString()))
+                    .append("\",\"areaCode\":\"").append(escapeJson(row[2] == null ? "" : row[2].toString()))
+                    .append("\",\"floorId\":").append(row[3] == null ? "null" : row[3].toString())
+                    .append(",\"floorName\":\"").append(escapeJson(row[4] == null ? "" : row[4].toString()))
+                    .append("\",\"buildingName\":\"").append(escapeJson(row[5] == null ? "" : row[5].toString()))
+                    .append("\",\"slotType\":\"").append(escapeJson(row[6] == null ? "" : row[6].toString()))
+                    .append("\"}");
+            }
+            json.append("],\"exhausted\":").append(candidates.size() < limit).append('}');
+            response.getWriter().write(json.toString());
+        } catch (Exception exception) {
+            throw new ServletException(exception);
+        }
+    }
+
+    private int readAutoPickSlotCount() {
+        try {
+            String value = JpaFactory.getSystemConfigController().getValue("AUTO_PICK_SLOT_COUNT");
+            if (value != null && !value.trim().isEmpty()) {
+                return Math.max(1, Integer.parseInt(value.trim()));
+            }
+        } catch (Exception ignored) { /* fallback below */ }
+        return 5;
     }
 
     /**

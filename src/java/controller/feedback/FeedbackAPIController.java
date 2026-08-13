@@ -1,4 +1,4 @@
-package controller;
+package controller.feedback;
 
 import java.io.File;
 import java.io.IOException;
@@ -611,7 +611,7 @@ public class FeedbackAPIController extends HttpServlet {
     /* ── Internal Utilities ─────────────────── */
 
     private String requireFeedbackStaff(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, sessionDao, "manager");
+        return AuthUtils.requireRole(request, response, sessionDao, "manager", "staff");
     }
 
     private String value(HttpServletRequest request, String name) { return trim(request.getParameter(name)); }

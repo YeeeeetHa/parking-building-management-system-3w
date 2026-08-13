@@ -8,6 +8,36 @@ export interface BookingSlot {
   slotType: string;
   status: string;
   mapLayout?: string;
+  floorId?: string;
+  floorName?: string;
+  buildingName?: string;
+}
+
+export interface AutoPickCandidate {
+  slotId: number;
+  slotCode: string;
+  areaCode: string;
+  floorId: number | null;
+  floorName: string;
+  buildingName: string;
+  slotType: string;
+}
+
+export interface AutoPickResult {
+  success: boolean;
+  candidates: AutoPickCandidate[];
+  exhausted: boolean;
+}
+
+export interface TicketUseResult {
+  success: boolean;
+  ticketId?: number;
+  bookingId?: number;
+  qrText?: string;
+  ticketCode?: string;
+  expiresInSeconds?: number;
+  slot?: string;
+  message?: string;
 }
 
 export interface HoldResult {

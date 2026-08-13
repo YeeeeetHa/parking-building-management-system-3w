@@ -29,18 +29,10 @@ const PHONE_PATTERN = /^0\d{8,10}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const FEEDBACK_TYPES = [
-  { value: 'Lost Card', label: 'Lost Parking Card / Ticket' },
-  { value: 'Wrong Fee', label: 'Wrong Fee Charged' },
-  { value: 'Difficulty Finding Car', label: 'Difficulty Finding My Car' },
-  { value: 'Occupied Slot', label: 'My Booked Slot Was Already Occupied' },
-  { value: 'Wrong License Plate', label: 'Wrong License Plate on My Booking' },
-  { value: 'Wrong Parking Area', label: 'Vehicle Parked in Wrong Zone' },
-  { value: 'Expired Parking Time', label: 'Parking Time Expired' },
-  { value: 'Damage to Vehicle', label: 'Damage Found on My Vehicle' },
-  { value: 'Facility Condition', label: 'Poor Lighting / Cleanliness / Maintenance' },
+  { value: 'Suggestion', label: 'Suggestion for Improvement' },
   { value: 'Staff Conduct', label: 'Staff Behavior (Positive or Negative)' },
-  { value: 'Security Issue', label: 'Suspicious Activity / Safety Concern' },
-  { value: 'Other', label: 'Other' },
+  { value: 'Facility Condition', label: 'Cleanliness / Lighting / Maintenance' },
+  { value: 'Other', label: 'Other Feedback' },
 ] as const
 
 /* ── Component ─────────────────────────────────────────────────────────── */
@@ -257,8 +249,9 @@ export default function CustomerFeedbackPage() {
           <h1 className="fw-bold mb-1" style={{ fontSize: '1.7rem', letterSpacing: '-0.02em' }}>
             Submit Feedback
           </h1>
-          <p className="text-muted mx-auto" style={{ maxWidth: 300, fontSize: '0.88rem' }}>
-            Report a parking issue or share an incident. Our staff will follow up as soon as possible.
+          <p className="text-muted mx-auto" style={{ maxWidth: 360, fontSize: '0.88rem' }}>
+            Share suggestions, compliments, or facility feedback. For operational problems
+            (lost ticket, occupied slot, vehicle damage), use Report an Issue instead.
           </p>
         </div>
 
@@ -366,7 +359,7 @@ export default function CustomerFeedbackPage() {
             {/* Issue type — shown for both flows */}
             <div className="mb-3">
               <label className="form-label fw-semibold" htmlFor="feedbackType" style={{ fontSize: '0.8rem' }}>
-                Issue Type <span className="text-danger">*</span>
+                Feedback Type <span className="text-danger">*</span>
               </label>
               <select
                 id="feedbackType"
@@ -375,7 +368,7 @@ export default function CustomerFeedbackPage() {
                 onChange={(e) => setFeedbackType(e.target.value)}
                 required
               >
-                <option value="" disabled>Select the type of issue...</option>
+                <option value="" disabled>Select the type of feedback...</option>
                 {FEEDBACK_TYPES.map((ft) => (
                   <option key={ft.value} value={ft.value}>{ft.label}</option>
                 ))}
@@ -385,7 +378,7 @@ export default function CustomerFeedbackPage() {
             {/* Description */}
             <div className="mb-3">
               <label className="form-label fw-semibold" htmlFor="content" style={{ fontSize: '0.8rem' }}>
-                Describe Your Issue <span className="text-danger">*</span>
+                Describe Your Feedback <span className="text-danger">*</span>
               </label>
               <textarea
                 id="content"

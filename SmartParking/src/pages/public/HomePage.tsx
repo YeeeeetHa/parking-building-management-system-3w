@@ -886,6 +886,10 @@ export default function HomePage() {
               &bull;
             </span>
             <Link to="/terms-of-service">Terms of Service</Link>
+            <span className={styles.footerLegalSep} aria-hidden="true">
+              &bull;
+            </span>
+            <Link to="/customer/feedback">Feedback</Link>
           </nav>
         </div>
       </footer>

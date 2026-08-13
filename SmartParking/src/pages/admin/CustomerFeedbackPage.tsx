@@ -348,14 +348,10 @@ export default function CustomerFeedbackPage() {
               title={filterType || "All Types"}
             >
               <option value="">All Types</option>
-              <option value="Lost Card">Lost Card</option>
-              <option value="Wrong Fee">Wrong Fee</option>
-              <option value="Difficulty Finding Car">Difficulty Finding Car</option>
-              <option value="Occupied Slot">Occupied Slot</option>
-              <option value="Wrong License Plate">Wrong License Plate</option>
-              <option value="Wrong Parking Area">Wrong Parking Area</option>
-              <option value="Expired Parking Time">Expired Parking Time</option>
-              <option value="Other">Other</option>
+              <option value="Suggestion">Suggestion for Improvement</option>
+              <option value="Staff Conduct">Staff Behavior</option>
+              <option value="Facility Condition">Facility Condition</option>
+              <option value="Other">Other Feedback</option>
             </select>
           </div>
           <div className="col-6 col-md-3 col-lg-2">

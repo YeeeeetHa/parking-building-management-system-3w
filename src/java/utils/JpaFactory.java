@@ -4,6 +4,7 @@ import dao.AuditlogJpaController;
 import dao.BlacklistJpaController;
 import dao.BookingJpaController;
 import dao.BuildingJpaController;
+import dao.CustomerIssueJpaController;
 import dao.CustomerJpaController;
 import dao.DamageincidentJpaController;
 import dao.FeedbackAttachmentJpaController;
@@ -63,6 +64,7 @@ public class JpaFactory {
     private static volatile BookingJpaController bookingController;
     private static volatile BuildingJpaController buildingController;
     private static volatile CustomerJpaController customerController;
+    private static volatile CustomerIssueJpaController customerIssueController;
     private static volatile DamageincidentJpaController damageincidentController;
     private static volatile FeedbackAttachmentJpaController feedbackAttachmentController;
     private static volatile FeedbackJpaController feedbackController;
@@ -130,6 +132,7 @@ public class JpaFactory {
             bookingController = null;
             buildingController = null;
             customerController = null;
+            customerIssueController = null;
             damageincidentController = null;
             feedbackAttachmentController = null;
             feedbackController = null;
@@ -211,6 +214,22 @@ public class JpaFactory {
             }
         }
         return customerController;
+    }
+
+    /**
+     * Returns the shared JPA controller for customer-reported issues.
+     *
+     * @return the lazily initialized customer-issue controller
+     */
+    public static CustomerIssueJpaController getCustomerIssueController() {
+        if (customerIssueController == null) {
+            synchronized (JpaFactory.class) {
+                if (customerIssueController == null) {
+                    customerIssueController = new CustomerIssueJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return customerIssueController;
     }
 
     /**
