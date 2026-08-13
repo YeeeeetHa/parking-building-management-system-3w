@@ -110,6 +110,7 @@ export default function MyBookingsPassesPage() {
   const [passes, setPasses] = useState<PassRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [group, setGroup] = useState<'active' | 'finished'>('active')
 
   // Report-issue modal state
   const [target, setTarget] = useState<ReportTarget | null>(null)
@@ -302,6 +303,29 @@ export default function MyBookingsPassesPage() {
             <p>Use an active booking to enter, or report a problem against any booking or monthly pass.</p>
           </div>
 
+          <div className={styles.tabs} role="tablist" aria-label="Booking and pass groups">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={group === 'active'}
+              className={`${styles.tabBtn} ${group === 'active' ? styles.tabActive : ''}`}
+              onClick={() => setGroup('active')}
+            >
+              Unused / In use
+              <span className={styles.tabCount}>{activeBookings.length + activePasses.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={group === 'finished'}
+              className={`${styles.tabBtn} ${group === 'finished' ? styles.tabActive : ''}`}
+              onClick={() => setGroup('finished')}
+            >
+              Used / Finished
+              <span className={styles.tabCount}>{finishedBookings.length + finishedPasses.length}</span>
+            </button>
+          </div>
+
           {alert && <div className={`alert alert-${alert.type}`} role="alert" style={{ borderRadius: 12, fontSize: '0.88rem' }}>{alert.message}</div>}
           {error && <div className="alert alert-danger" role="alert" style={{ borderRadius: 12, fontSize: '0.88rem' }}>{error}</div>}
 
@@ -310,71 +334,57 @@ export default function MyBookingsPassesPage() {
               <span className="spinner-border spinner-border-sm" role="status" />
               <span>Loading your bookings and passes…</span>
             </div>
+          ) : group === 'active' ? (
+            <div className={styles.cardList}>
+              {activeBookings.map((b) => (
+                <BookingCard
+                  key={`b-${b.bookingId}`}
+                  booking={b}
+                  showUse={String(b.status).toLowerCase() === 'active'}
+                  onUse={() => openUseBooking(b.bookingId)}
+                  onReport={() => openReport('booking', b.bookingId, `Booking #${b.bookingId}`)}
+                />
+              ))}
+              {activePasses.map((p) => (
+                <PassCard
+                  key={`p-${p.passId}`}
+                  pass={p}
+                  showManage
+                  onReport={() => openReport('pass', p.passId, `Pass ${p.passCode || p.passId}`)}
+                />
+              ))}
+              {activeBookings.length === 0 && activePasses.length === 0 && (
+                <div className={styles.emptyState}>
+                  <i className="bi bi-inbox" />
+                  <span>No active bookings or monthly passes.</span>
+                </div>
+              )}
+            </div>
           ) : (
-            <>
-              <section className={styles.group}>
-                <h2 className={styles.groupTitle}>
-                  Group 1 — Unused / currently in use
-                  <span className={styles.groupCount}>{activeBookings.length + activePasses.length}</span>
-                </h2>
-                <div className={styles.cardList}>
-                  {activeBookings.map((b) => (
-                    <BookingCard
-                      key={`b-${b.bookingId}`}
-                      booking={b}
-                      showUse={String(b.status).toLowerCase() === 'active'}
-                      onUse={() => openUseBooking(b.bookingId)}
-                      onReport={() => openReport('booking', b.bookingId, `Booking #${b.bookingId}`)}
-                    />
-                  ))}
-                  {activePasses.map((p) => (
-                    <PassCard
-                      key={`p-${p.passId}`}
-                      pass={p}
-                      showManage
-                      onReport={() => openReport('pass', p.passId, `Pass ${p.passCode || p.passId}`)}
-                    />
-                  ))}
-                  {activeBookings.length === 0 && activePasses.length === 0 && (
-                    <div className={styles.emptyState}>
-                      <i className="bi bi-inbox" />
-                      <span>No active bookings or monthly passes.</span>
-                    </div>
-                  )}
+            <div className={styles.cardList}>
+              {finishedBookings.map((b) => (
+                <BookingCard
+                  key={`b-${b.bookingId}`}
+                  booking={b}
+                  showUse={false}
+                  onReport={() => openReport('booking', b.bookingId, `Booking #${b.bookingId}`)}
+                />
+              ))}
+              {finishedPasses.map((p) => (
+                <PassCard
+                  key={`p-${p.passId}`}
+                  pass={p}
+                  showManage={false}
+                  onReport={() => openReport('pass', p.passId, `Pass ${p.passCode || p.passId}`)}
+                />
+              ))}
+              {finishedBookings.length === 0 && finishedPasses.length === 0 && (
+                <div className={styles.emptyState}>
+                  <i className="bi bi-inbox" />
+                  <span>No used or finished bookings or passes.</span>
                 </div>
-              </section>
-
-              <section className={styles.group}>
-                <h2 className={styles.groupTitle}>
-                  Group 2 — Used / finished
-                  <span className={styles.groupCount}>{finishedBookings.length + finishedPasses.length}</span>
-                </h2>
-                <div className={styles.cardList}>
-                  {finishedBookings.map((b) => (
-                    <BookingCard
-                      key={`b-${b.bookingId}`}
-                      booking={b}
-                      showUse={false}
-                      onReport={() => openReport('booking', b.bookingId, `Booking #${b.bookingId}`)}
-                    />
-                  ))}
-                  {finishedPasses.map((p) => (
-                    <PassCard
-                      key={`p-${p.passId}`}
-                      pass={p}
-                      showManage={false}
-                      onReport={() => openReport('pass', p.passId, `Pass ${p.passCode || p.passId}`)}
-                    />
-                  ))}
-                  {finishedBookings.length === 0 && finishedPasses.length === 0 && (
-                    <div className={styles.emptyState}>
-                      <i className="bi bi-inbox" />
-                      <span>No used or finished bookings or passes.</span>
-                    </div>
-                  )}
-                </div>
-              </section>
-            </>
+              )}
+            </div>
           )}
         </div>
       </main>
