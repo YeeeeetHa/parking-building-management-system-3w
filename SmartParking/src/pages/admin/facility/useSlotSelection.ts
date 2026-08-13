@@ -9,6 +9,8 @@ export interface SlotSelection {
   bulkModalOpen: boolean
   bulkActionType: 'reassign-area' | 'change-type' | null
   bulkTargetValue: string
+  codeRenumberMode: 'target' | 'keep' | 'custom'
+  customRenumberPrefix: string
 
   toggleSlotSelection: (slotId: number) => void
   toggleSelectAllInZone: (zoneSlots: Slot[]) => void
@@ -16,6 +18,8 @@ export interface SlotSelection {
   setBulkModalOpen: (open: boolean) => void
   setBulkActionType: (type: 'reassign-area' | 'change-type' | null) => void
   setBulkTargetValue: (value: string) => void
+  setCodeRenumberMode: (mode: 'target' | 'keep' | 'custom') => void
+  setCustomRenumberPrefix: (prefix: string) => void
   clearSelection: () => void
   executeBatchAction: (
     action: 'disable' | 'enable' | 'delete' | 'reassign-area' | 'change-type',

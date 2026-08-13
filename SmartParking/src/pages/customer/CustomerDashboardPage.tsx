@@ -5,6 +5,7 @@ import NavBar, { type CustomerNotification } from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { apiUrl } from '../admin/adminApi'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
+import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import styles from './CustomerDashboard.module.css'
 
@@ -70,102 +71,10 @@ export function formatPlanName(planName?: string, vehicleType?: string): string 
   return name
 }
 
-function getPlateRule(vehicleTypeId: number) {
-  if (vehicleTypeId === 1) {
-    return {
-      pattern: /^[0-9]{2}-?[A-Za-z][A-Za-z0-9][ -]?[0-9]{4,5}$/,
-      example: '59-C1 12345 or 59-AA 12345',
-      label: 'motorbike',
-    };
-  }
-  return {
-    pattern: /^[0-9]{2}[A-Za-z]{1,2}-?[0-9]{4,5}$/,
-    example: '59A-12345',
-    label: 'car/SUV',
-  };
-}
+const TEMP_PLATE_PATTERN = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
 
-function formatLicensePlateInput(rawValue: string, vehicleTypeId: number): string {
-  const upper = String(rawValue ?? '').toUpperCase();
-
-  // Check if it's a temporary plate (starts with T or TEMP) and format accordingly
-  if (/^T/i.test(upper)) {
-    const clean = upper.replace(/[^0-9A-Z]/g, "");
-    
-    // 1. Starts with TEMP
-    if (clean.startsWith("TEMP")) {
-      const rest = clean.slice(4).slice(0, 12);
-      return rest ? `TEMP-${rest}` : "TEMP";
-    }
-    
-    // 2. Starts with T followed by 2 digits (e.g. T51)
-    const matchT2 = clean.match(/^T([0-9]{0,2})/);
-    if (matchT2 && matchT2[1].length === 2) {
-      const prefix = "T" + matchT2[1];
-      const rest = clean.slice(3);
-      if (rest) {
-        if (/^[0-9]+$/.test(rest)) {
-          if (rest.length <= 3) {
-            return `${prefix}-${rest}`;
-          } else {
-            const firstThree = rest.slice(0, 3);
-            const lastTwo = rest.slice(3, 5);
-            return `${prefix}-${firstThree}.${lastTwo}`;
-          }
-        } else {
-          return `${prefix}-${rest.slice(0, 12)}`;
-        }
-      }
-      return prefix;
-    }
-    
-    // 3. Starts with T followed by non-digits, or just T
-    const matchT1 = clean.match(/^T[0-9]?$/);
-    if (matchT1) {
-      return clean;
-    }
-    
-    // Otherwise it is T + letters, format as T-rest
-    const rest = clean.slice(1).slice(0, 12);
-    return rest ? `T-${rest}` : "T";
-  }
-
-  if (vehicleTypeId === 1) {
-    const compact = upper.replace(/[^0-9A-Z]/g, '').slice(0, 9);
-    const area = compact.slice(0, 2).replace(/[^0-9]/g, '');
-    const tail = compact.slice(2);
-    const seriesFirst = tail.slice(0, 1).replace(/[^A-Z]/g, '');
-    const seriesSecond = seriesFirst
-      ? tail.slice(1, 2).replace(/[^A-Z0-9]/g, '')
-      : '';
-    const numbers = tail
-      .slice(seriesFirst.length + seriesSecond.length)
-      .replace(/[^0-9]/g, '')
-      .slice(0, 5);
-    let formatted = area;
-    const series = seriesFirst + seriesSecond;
-    if (series) formatted += '-' + series;
-    if (numbers) formatted += ' ' + numbers;
-    return formatted;
-  }
-
-  const compact = upper.replace(/[^0-9A-Z]/g, '').slice(0, 9);
-  const area = compact.slice(0, 2).replace(/[^0-9]/g, '');
-  const tail = compact.slice(2);
-  const lettersMatch = tail.match(/^[A-Z]{0,2}/);
-  const letters = lettersMatch ? lettersMatch[0] : '';
-  const numbers = tail
-    .slice(letters.length)
-    .replace(/[^0-9]/g, '')
-    .slice(0, 5);
-
-  let formatted = area + letters;
-  if (numbers && area.length === 2 && letters.length >= 1) {
-    formatted += '-' + numbers;
-  } else {
-    formatted += numbers;
-  }
-  return formatted;
+function isTemporaryPlate(value: string): boolean {
+  return TEMP_PLATE_PATTERN.test((value ?? '').trim())
 }
 
 /**
@@ -249,7 +158,7 @@ export default function CustomerDashboardPage() {
   const [tempDocFile, setTempDocFile] = useState<File | null>(null)
   const [addVehicleForm, setAddVehicleForm] = useState({
     licensePlate: '',
-    vehicleTypeId: '1',
+    vehicleTypeId: '',
     model: '',
     color: '',
     tempDocId: '',
@@ -258,7 +167,7 @@ export default function CustomerDashboardPage() {
   const resetAddVehicleForm = () => {
     setAddVehicleForm({
       licensePlate: '',
-      vehicleTypeId: '1',
+      vehicleTypeId: '',
       model: '',
       color: '',
       tempDocId: '',
@@ -273,16 +182,22 @@ export default function CustomerDashboardPage() {
     setModalError(null)
     const { licensePlate, vehicleTypeId, model, color, tempDocId } = addVehicleForm
 
+    if (!vehicleTypeId) {
+      setModalError("Please select a vehicle type first.")
+      return
+    }
+
     if (!licensePlate.trim()) {
       setModalError("License plate is required.")
       return
     }
 
-    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
-    const isTempPlate = tempPattern.test(licensePlate.trim())
+    // Normalize using the same formatter/validator as the booking "Your Details" step.
+    const normalizedPlate = formatLicensePlateInput(licensePlate, vehicleTypeId)
+    const isTempPlate = isTemporaryPlate(normalizedPlate)
+    const rule = getPlateRule(vehicleTypeId)
 
-    const rule = getPlateRule(Number(vehicleTypeId))
-    if (!isTempPlate && !rule.pattern.test(licensePlate.trim())) {
+    if (!isTempPlate && !rule.pattern.test(normalizedPlate)) {
       setModalError(`Please enter a valid Vietnamese ${rule.label} license plate format (e.g., ${rule.example}) or a temporary plate (e.g., T51-123.45, TEMP-MATBIEN).`)
       return
     }
@@ -298,7 +213,7 @@ export default function CustomerDashboardPage() {
     }
 
     const formData = new FormData()
-    formData.append('licensePlate', licensePlate)
+    formData.append('licensePlate', normalizedPlate)
     formData.append('vehicleTypeId', vehicleTypeId)
     formData.append('model', model)
     formData.append('color', color)
@@ -1158,24 +1073,6 @@ export default function CustomerDashboardPage() {
                                 </div>
                               )}
                               <div className="mb-3">
-                                <label className="form-label fw-semibold">License Plate <span className="text-danger">*</span></label>
-                                <input
-                                  type="text"
-                                  className="form-control text-uppercase font-monospace"
-                                  placeholder={`e.g. ${getPlateRule(Number(addVehicleForm.vehicleTypeId)).example}`}
-                                  value={addVehicleForm.licensePlate}
-                                  onChange={(e) => {
-                                    setAddVehicleForm({
-                                      ...addVehicleForm,
-                                      licensePlate: formatLicensePlateInput(e.target.value, Number(addVehicleForm.vehicleTypeId))
-                                    })
-                                    setModalError(null)
-                                  }}
-                                  required
-                                />
-                                <div className="form-text text-muted small mt-1">Must match a valid Vietnamese {getPlateRule(Number(addVehicleForm.vehicleTypeId)).label} license plate format or a temporary plate starting with T or TEMP (e.g., T51-123.45, TEMP-MATBIEN).</div>
-                              </div>
-                              <div className="mb-3">
                                 <label className="form-label fw-semibold">Vehicle Type <span className="text-danger">*</span></label>
                                 <select
                                   className="form-select"
@@ -1190,12 +1087,32 @@ export default function CustomerDashboardPage() {
                                   }}
                                   required
                                 >
+                                  <option value="" disabled>Select vehicle type</option>
                                   <option value="1">Motorbike</option>
                                   <option value="2">Car (Sedan)</option>
                                   <option value="3">SUV / Truck</option>
                                 </select>
                               </div>
-                              {/^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/.test(addVehicleForm.licensePlate.trim()) && (
+                              <div className="mb-3">
+                                <label className="form-label fw-semibold">License Plate <span className="text-danger">*</span></label>
+                                <input
+                                  type="text"
+                                  className="form-control text-uppercase font-monospace"
+                                  placeholder={addVehicleForm.vehicleTypeId ? `e.g. ${getPlateRule(addVehicleForm.vehicleTypeId).example}` : 'Select a vehicle type first'}
+                                  value={addVehicleForm.licensePlate}
+                                  disabled={!addVehicleForm.vehicleTypeId}
+                                  onChange={(e) => {
+                                    setAddVehicleForm({
+                                      ...addVehicleForm,
+                                      licensePlate: formatLicensePlateInput(e.target.value, addVehicleForm.vehicleTypeId)
+                                    })
+                                    setModalError(null)
+                                  }}
+                                  required
+                                />
+                                <div className="form-text text-muted small mt-1">Must match a valid Vietnamese {addVehicleForm.vehicleTypeId ? getPlateRule(addVehicleForm.vehicleTypeId).label : 'license plate'} format or a temporary plate starting with T or TEMP (e.g., T51-123.45, TEMP-MATBIEN).</div>
+                              </div>
+                              {isTemporaryPlate(addVehicleForm.licensePlate) && (
                                 <>
                                   <div className="mb-3">
                                     <label className="form-label fw-semibold">Temporary Registration ID / Sales Contract ID <span className="text-danger">*</span></label>
