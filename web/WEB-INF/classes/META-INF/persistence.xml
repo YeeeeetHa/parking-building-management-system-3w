@@ -2,30 +2,37 @@
 <persistence version="2.1" xmlns="http://xmlns.jcp.org/xml/ns/persistence" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/persistence http://xmlns.jcp.org/xml/ns/persistence/persistence_2_1.xsd">
   <persistence-unit name="Parking_SlotPU" transaction-type="RESOURCE_LOCAL">
     <provider>org.eclipse.persistence.jpa.PersistenceProvider</provider>
-    <class>dto.Revenueadjustment</class>
-    <class>dto.Booking</class>
-    <class>dto.Refundexception</class>
-    <class>dto.Payment</class>
-    <class>dto.Floor</class>
-    <class>dto.Parkingarea</class>
-    <class>dto.Vehicle</class>
-    <class>dto.Ticket</class>
-    <class>dto.Customer</class>
-    <class>dto.Parkingslot</class>
-    <class>dto.Pricingrules</class>
-    <class>dto.Vehicletype</class>
-    <class>dto.Paymentmethod</class>
-    <class>dto.Parkinglog</class>
-    <class>dto.Staff</class>
-    <class>dto.Feedback</class>
-    <class>dto.Slothold</class>
-    <class>dto.SystemConfig</class>
     <class>dto.Auditlog</class>
+    <class>dto.Booking</class>
+    <class>dto.Building</class>
+    <class>dto.Customer</class>
+    <class>dto.Customerissue</class>
     <class>dto.Damageincident</class>
+    <class>dto.Feedback</class>
+    <class>dto.FeedbackAttachment</class>
+    <class>dto.Floor</class>
+    <class>dto.Licenseplateocrlog</class>
+    <class>dto.MonthlyPass</class>
+    <class>dto.MonthlyPassPlan</class>
+    <class>dto.Parkingarea</class>
+    <class>dto.Parkinglog</class>
+    <class>dto.Parkingslot</class>
+    <class>dto.Payment</class>
+    <class>dto.Paymentmethod</class>
     <class>dto.PaymentStatusHistory</class>
     <class>dto.PaymentStatusOverride</class>
-    <class>dto.MonthlyPassPlan</class>
-    <class>dto.MonthlyPass</class>
+    <class>dto.Pricingrules</class>
+    <class>dto.Qrcard</class>
+    <class>dto.Qrcardsession</class>
+    <class>dto.Refundexception</class>
+    <class>dto.Revenueadjustment</class>
+    <class>dto.Slothold</class>
+    <class>dto.Staff</class>
+    <class>dto.SystemConfig</class>
+    <class>dto.Ticket</class>
+    <class>dto.Vehicle</class>
+    <class>dto.VehicleOwnershipHistory</class>
+    <class>dto.Vehicletype</class>
     <exclude-unlisted-classes>false</exclude-unlisted-classes>
     <properties>
       <property name="javax.persistence.jdbc.url" value="jdbc:sqlserver://localhost:1433;databaseName=MainParkingDB;encrypt=false;trustServerCertificate=true;"/>

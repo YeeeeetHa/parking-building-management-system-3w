@@ -55,7 +55,7 @@ export default function CustomerLoginPage() {
   // State variables for form inputs and toggles
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [rememberMe, setRememberMe] = useState(true)
+  const [rememberMe, setRememberMe] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
   // Status indicators and error tracking
@@ -70,15 +70,16 @@ export default function CustomerLoginPage() {
   const googleCredentialHandlerRef = useRef<(response: GoogleCredentialResponse) => void>(() => {})
   const rememberMeRef = useRef(rememberMe)
   const oauthNonceRef = useRef('')
+  const loggingInRef = useRef(false)
 
   // Synchronize rememberMe state with ref for closure access in Google handler
   useEffect(() => {
     rememberMeRef.current = rememberMe
   }, [rememberMe])
 
-  // Redirect if customer is already logged in
+  // Redirect if customer is already logged in (skip when mid-login to allow overlay)
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !loggingInRef.current) {
       const target = (location.state as any)?.from || '/customer/dashboard'
       navigate(target, { replace: true })
     }
@@ -86,6 +87,7 @@ export default function CustomerLoginPage() {
 
   // Completes session storage registration upon verification
   const completeLogin = (token: string, customer: CustomerProfile) => {
+    loggingInRef.current = true
     setCustomerAuth(token, customer, rememberMeRef.current)
     setOverlayShow(true)
     setTimeout(() => {
@@ -168,7 +170,7 @@ export default function CustomerLoginPage() {
           size: 'large',
           text: 'continue_with',
           shape: 'rectangular',
-          width: Math.min(330, window.innerWidth - 64),
+          width: 330,
           logo_alignment: 'left',
           locale: 'en',
         })
@@ -329,7 +331,7 @@ export default function CustomerLoginPage() {
 
         <div className="auth-divider">or</div>
 
-        <div ref={googleBtnRef} className="d-flex justify-content-center" style={{ maxWidth: '100%', overflow: 'hidden' }}></div>
+        <div ref={googleBtnRef} className="d-flex justify-content-center"></div>
         <div className="text-center text-muted mt-2" style={{ fontSize: '11px' }}>
           {googleNote}
         </div>

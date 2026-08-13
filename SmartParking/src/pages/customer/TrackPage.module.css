@@ -5,9 +5,7 @@
 /* ── Page layout ────────────────────────────────────────────────── */
 .page {
   min-height: 100svh;
-  background:
-    radial-gradient(circle at 75% 12%, rgba(45, 212, 191, 0.2), transparent 28%),
-    linear-gradient(135deg, #f7fafc 0%, #e7f4fa 46%, #d6fbf5 100%);
+  background: transparent;
 }
 
 /* ── Workspace ──────────────────────────────────────────────────── */

@@ -289,6 +289,7 @@ export default function AdminRefundExceptionsPage() {
     try {
       const data = await requestJson<{ item: ExceptionDetail }>(`${API}/${id}`)
       setNotifyEmail(data.item?.customer_email || '')
+
     } catch {
       /* Optional customer/booking info fetch failure */
     }

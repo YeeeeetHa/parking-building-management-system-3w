@@ -24,7 +24,9 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -81,6 +83,11 @@ public class MonthlyPassAPIController extends HttpServlet {
 
         // Auto-expire any elapsed active passes before querying
         passDao.updateStatusForExpiredPasses();
+
+        if (pathInfo.equals("/return")) {
+            handleVnpayReturn(request, response);
+            return;
+        }
 
         if (pathInfo.equals("/plans") || pathInfo.isEmpty()) {
             List<MonthlyPassPlan> plans = planDao.findActivePlans();
@@ -216,6 +223,11 @@ public class MonthlyPassAPIController extends HttpServlet {
             return;
         }
 
+        if (!service.VehicleService.getInstance().isPlateApproved(licensePlate)) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "This temporary license plate is awaiting Manager approval.");
+            return;
+        }
+
         Customer cust = customerDao.findCustomer(customerId);
         if (cust == null) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Customer account not found.");
@@ -236,13 +248,17 @@ public class MonthlyPassAPIController extends HttpServlet {
             pass.setVehicleType(plan.getVehicleType());
             pass.setStartDate(startDate);
             pass.setEndDate(endDate);
-            pass.setStatus("ACTIVE"); // Passes become active immediately upon payment per system specification
+            boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
+                    || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
+            pass.setStatus(isRealVnpay ? "PENDING_PAYMENT" : "ACTIVE");
             pass.setPricePaid(plan.getMonthlyPrice());
 
             int paymentMethodId = (paymentMethod != null && paymentMethod.equalsIgnoreCase("CASH")) ? 1 : 2;
             pass.setPaymentMethod(new Paymentmethod(paymentMethodId));
             pass.setCreatedAt(new Date());
 
+            String txnRef = isRealVnpay ? "MP" + nowMs + "-" + Math.abs((cleanPlate + customerId).hashCode()) : null;
+            pass.setVnpayTxnRef(txnRef);
             if (!passDao.createIfNotActive(pass)) {
                 writeError(response, HttpServletResponse.SC_CONFLICT,
                         "Vehicle (" + cleanPlate + ") already has an active monthly pass registered concurrently.");
@@ -253,7 +269,6 @@ public class MonthlyPassAPIController extends HttpServlet {
                     || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
             if (isRealVnpay) {
                 try {
-                    String txnRef = "MP" + pass.getPassId() + (nowMs % 100000L);
                     String paymentUrl = utils.VNPayService.buildPaymentUrl(
                             plan.getMonthlyPrice().longValue(),
                             txnRef,
@@ -265,7 +280,10 @@ public class MonthlyPassAPIController extends HttpServlet {
                             + escape(paymentUrl) + "\",\"pass\":" + passToJson(pass) + "}");
                     return;
                 } catch (Exception vnpEx) {
-                    // Fall back to instant active provision if URL generation encounters exception
+                    passDao.failPendingVnpay(txnRef);
+                    writeError(response, HttpServletResponse.SC_BAD_GATEWAY,
+                            "Unable to start VNPay. The pass was not activated.");
+                    return;
                 }
             }
 
@@ -483,11 +501,19 @@ public class MonthlyPassAPIController extends HttpServlet {
      */
     private void handleRenew(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String passIdStr = extractParam(request, body, "passId");
+        String paymentMethod = extractParam(request, body, "paymentMethod");
         if (passIdStr == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing pass ID to renew.");
             return;
         }
-        MonthlyPass pass = passDao.findMonthlyPass(Integer.parseInt(passIdStr));
+        Integer passId;
+        try {
+            passId = Integer.parseInt(passIdStr);
+        } catch (NumberFormatException exception) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid pass ID format.");
+            return;
+        }
+        MonthlyPass pass = passDao.findMonthlyPass(passId);
         if (pass == null) {
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "Subscription record not found.");
             return;
@@ -658,6 +684,8 @@ public class MonthlyPassAPIController extends HttpServlet {
             pass.setEndDate(endDate);
             pass.setStatus("ACTIVE");
             pass.setPricePaid(plan.getMonthlyPrice());
+            pass.setTotalPaid(plan.getMonthlyPrice());
+            pass.setRenewalCount(0);
             int paymentMethodId = (paymentMethod != null && paymentMethod.equalsIgnoreCase("CASH")) ? 1 : 2;
             pass.setPaymentMethod(new Paymentmethod(paymentMethodId));
             pass.setCreatedAt(new Date());

@@ -1,0 +1,384 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { requestJson, readSession, formatDate } from '../admin/adminApi'
+import { AdminLayout, Alert, Modal, ModalHeader, Toast } from '../admin/adminShared'
+
+/* ── Types ─────────────────────────────────────────────────────────────── */
+
+type SessionInfo = {
+  bookingId?: number | null
+  ticketId?: number | null
+  passId?: number | null
+  licensePlate?: string
+  slotCode?: string
+  areaCode?: string
+  status?: string
+  entryTime?: string
+  expectedCheckOutAt?: string
+  startDate?: string
+  endDate?: string
+}
+
+type CustomerIssue = {
+  customerIssueId: number
+  issueType: string
+  description: string
+  status: string
+  priority: string
+  staffResponse: string
+  staffNote: string
+  bookingId: number | null
+  passId: number | null
+  ticketId: number | null
+  licensePlate: string
+  customerName: string
+  createdAt: string
+  updatedAt: string
+  resolvedAt: string
+  session: SessionInfo
+}
+
+const ISSUE_LABELS: Record<string, string> = {
+  forgot_slot: 'Forgot where I parked',
+  lost_ticket: 'Lost parking card / ticket',
+  vehicle_damage: 'Damage / incident on vehicle',
+  wrong_fee: 'Wrong fee / billing dispute',
+  occupied_slot: 'Booked slot occupied',
+  facility_problem: 'Facility / safety problem',
+  other: 'Other issue',
+}
+
+function label(type: string): string {
+  return ISSUE_LABELS[type] ?? type.replace(/_/g, ' ')
+}
+
+function statusBadge(status: string) {
+  const norm = (status || '').toLowerCase()
+  switch (norm) {
+    case 'open': return <span className="badge" style={{ background: '#fef3c7', color: '#92400e' }}><i className="bi bi-clock me-1" />Open</span>
+    case 'in_progress': return <span className="badge" style={{ background: '#eff6ff', color: '#1d4ed8' }}><i className="bi bi-arrow-repeat me-1" />In Progress</span>
+    case 'resolved': return <span className="badge" style={{ background: '#f0fdf4', color: '#15803d' }}><i className="bi bi-check-circle me-1" />Resolved</span>
+    case 'closed': return <span className="badge bg-secondary">Closed</span>
+    case 'escalated': return <span className="badge" style={{ background: '#fef2f2', color: '#b91c1c' }}><i className="bi bi-exclamation-octagon me-1" />Escalated</span>
+    default: return <span className="badge bg-secondary">{status}</span>
+  }
+}
+
+function priorityBadge(priority: string) {
+  const norm = (priority || 'medium').toLowerCase()
+  const map: Record<string, string> = {
+    low: '#e0f2fe', medium: '#fef3c7', high: '#ffedd5', critical: '#dc2626',
+  }
+  const color = norm === 'critical' ? '#ffffff' : '#1f2937'
+  return <span className="badge" style={{ background: map[norm] || '#e5e7eb', color }}>{norm}</span>
+}
+
+/* ── Component ─────────────────────────────────────────────────────────── */
+
+export default function CustomerIssuesPage() {
+  const [issues, setIssues] = useState<CustomerIssue[]>([])
+  const [loading, setLoading] = useState(true)
+  const [globalAlert, setGlobalAlert] = useState<{ message: string; type: 'danger' | 'success' | 'warning' } | null>(null)
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'danger' } | null>(null)
+
+  const [filterStatus, setFilterStatus] = useState('')
+  const [filterType, setFilterType] = useState('')
+  const [filterPriority, setFilterPriority] = useState('')
+  const [filterQ, setFilterQ] = useState('')
+
+  const [selected, setSelected] = useState<CustomerIssue | null>(null)
+  const [replyText, setReplyText] = useState('')
+  const [noteText, setNoteText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [suggestion, setSuggestion] = useState<{ slotId: number; slotCode: string; areaCode: string; message: string } | null>(null)
+
+  const session = readSession()
+  const role = (session.role || '').toLowerCase()
+  const canEscalate = role === 'manager' || role === 'staff'
+
+  const load = async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams()
+      if (filterStatus) params.append('status', filterStatus)
+      if (filterType) params.append('type', filterType)
+      if (filterPriority) params.append('priority', filterPriority)
+      if (filterQ.trim()) params.append('q', filterQ.trim())
+      const data = await requestJson<{ success: boolean; items: CustomerIssue[] }>(`/api/v1/staff/issues?${params.toString()}`)
+      setIssues(data.items || [])
+    } catch (e: unknown) {
+      setGlobalAlert({ type: 'danger', message: (e as Error).message || 'Could not load issues.' })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function openDetail(issue: CustomerIssue) {
+    setSelected(issue)
+    setReplyText(issue.staffResponse || '')
+    setNoteText(issue.staffNote || '')
+    setSuggestion(null)
+  }
+
+  async function runAction(path: string, body: unknown, successMsg: string) {
+    if (!selected) return
+    setBusy(true)
+    try {
+      await requestJson(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      setSelected(null)
+      setToast({ type: 'success', message: successMsg })
+      load()
+    } catch (e: unknown) {
+      setToast({ type: 'danger', message: (e as Error).message || 'Action failed.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function saveReply(e: FormEvent) {
+    e.preventDefault()
+    if (!selected) return
+    setBusy(true)
+    try {
+      await requestJson(`/api/v1/staff/issues/${selected.customerIssueId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: replyText ? 'in_progress' : selected.status,
+          staffResponse: replyText,
+          staffNote: noteText,
+        }),
+      })
+      setSelected(null)
+      setToast({ type: 'success', message: `Issue #${selected.customerIssueId} updated.` })
+      load()
+    } catch (e: unknown) {
+      setToast({ type: 'danger', message: (e as Error).message || 'Could not save.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function checkout() {
+    if (!selected?.session?.bookingId) return
+    setBusy(true)
+    try {
+      await requestJson(`/api/v1/bookings/checkout?bookingId=${selected.session.bookingId}`, { method: 'POST' })
+      setToast({ type: 'success', message: 'Vehicle checked out.' })
+    } catch (e: unknown) {
+      setToast({ type: 'danger', message: (e as Error).message || 'Check-out failed.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function suggestRelocate() {
+    if (!selected?.session?.bookingId) return
+    setBusy(true)
+    try {
+      const data = await requestJson<{ success: boolean; suggestions: { slotId: number; slotCode: string; areaCode: string; message?: string }[]; message: string }>(
+        `/api/v1/bookings/relocate/suggest?bookingId=${selected.session.bookingId}`,
+      )
+      const first = data.suggestions?.[0]
+      setSuggestion(first
+        ? { slotId: first.slotId, slotCode: first.slotCode, areaCode: first.areaCode, message: data.message }
+        : { slotId: 0, slotCode: '', areaCode: '', message: data.message || 'No available slot of this vehicle type.' })
+    } catch (e: unknown) {
+      setToast({ type: 'danger', message: (e as Error).message || 'Could not suggest a slot.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function executeRelocate() {
+    if (!selected?.session?.bookingId || !suggestion || !suggestion.slotId) return
+    setBusy(true)
+    try {
+      await requestJson(`/api/v1/bookings/relocate?bookingId=${selected.session.bookingId}&newSlotId=${suggestion.slotId}&reason=${encodeURIComponent('Customer issue relocation')}`, { method: 'POST' })
+      setSuggestion(null)
+      setToast({ type: 'success', message: `Vehicle relocated to ${suggestion.slotCode}.` })
+    } catch (e: unknown) {
+      setToast({ type: 'danger', message: (e as Error).message || 'Relocation failed.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const resetFilters = () => {
+    setFilterStatus(''); setFilterType(''); setFilterPriority(''); setFilterQ('')
+    requestJson<{ success: boolean; items: CustomerIssue[] }>('/api/v1/staff/issues')
+      .then((d) => setIssues(d.items || []))
+      .catch(() => setGlobalAlert({ type: 'danger', message: 'Could not load issues.' }))
+  }
+
+  return (
+    <AdminLayout>
+      <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
+        <div>
+          <h1 className="h3 fw-bold text-dark m-0">Customer Issues</h1>
+          <p className="small text-muted m-0">Operational incidents tied to a booking or pass — reply, check-out, relocate, resolve, or escalate.</p>
+        </div>
+      </header>
+
+      {globalAlert && <Alert type={globalAlert.type} message={globalAlert.message} />}
+      {toast && <Toast type={toast.type} message={toast.message} />}
+
+      <div className="bg-card-custom p-4 mb-4 border rounded bg-white shadow-sm">
+        <div className="row g-2 align-items-end">
+          <div className="col-6 col-md-3 col-lg-2">
+            <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>STATUS</label>
+            <select className="form-select form-select-sm" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+              <option value="">All</option>
+              <option value="open">Open</option>
+              <option value="in_progress">In Progress</option>
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+              <option value="escalated">Escalated</option>
+            </select>
+          </div>
+          <div className="col-6 col-md-3 col-lg-2">
+            <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>TYPE</label>
+            <select className="form-select form-select-sm" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+              <option value="">All</option>
+              {Object.entries(ISSUE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </div>
+          <div className="col-6 col-md-3 col-lg-2">
+            <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>PRIORITY</label>
+            <select className="form-select form-select-sm" value={filterPriority} onChange={(e) => setFilterPriority(e.target.value)}>
+              <option value="">All</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="critical">Critical</option>
+            </select>
+          </div>
+          <div className="col-6 col-md-3 col-lg-3">
+            <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>SEARCH</label>
+            <input className="form-control form-control-sm" placeholder="Plate, customer, text…" value={filterQ} onChange={(e) => setFilterQ(e.target.value)} />
+          </div>
+          <div className="col d-flex gap-2">
+            <button className="btn btn-sm btn-outline-secondary" onClick={resetFilters}>Reset</button>
+            <button className="btn btn-sm sp-btn-teal" onClick={load}>Apply</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="card border-0 shadow-sm">
+        <div className="table-responsive">
+          <table className="table align-middle mb-0">
+            <thead className="table-light">
+              <tr>
+                <th>Issue #</th><th>Customer</th><th>Plate</th><th>Type</th><th>Priority</th><th>Status</th><th>Linked session</th><th>Submitted</th><th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={9} className="text-center text-muted py-4">Loading…</td></tr>
+              ) : issues.length === 0 ? (
+                <tr><td colSpan={9} className="text-center text-muted py-4">No issues found.</td></tr>
+              ) : issues.map((i) => (
+                <tr key={i.customerIssueId}>
+                  <td className="ps-3 fw-semibold">#{i.customerIssueId}</td>
+                  <td>{i.customerName || '-'}</td>
+                  <td>{i.licensePlate || '-'}</td>
+                  <td>{label(i.issueType)}</td>
+                  <td>{priorityBadge(i.priority)}</td>
+                  <td>{statusBadge(i.status)}</td>
+                  <td>{i.session?.slotCode ? `${i.session.slotCode}${i.session.areaCode ? ' (' + i.session.areaCode + ')' : ''}` : (i.session?.passId ? `Pass #${i.session.passId}` : '-')}</td>
+                  <td>{formatDate(i.createdAt)}</td>
+                  <td><button className="btn btn-sm btn-outline-primary" onClick={() => openDetail(i)}>Open</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {selected && (
+        <Modal onClose={() => setSelected(null)} size="lg">
+          <ModalHeader close={() => setSelected(null)} title={`Issue #${selected.customerIssueId}`} />
+          <div className="p-4">
+            <div className="d-flex gap-2 mb-3 flex-wrap">
+              {statusBadge(selected.status)} {priorityBadge(selected.priority)}
+              <span className="badge bg-light text-dark border">{label(selected.issueType)}</span>
+            </div>
+            <p className="mb-1"><strong>Customer:</strong> {selected.customerName || '-'} · <strong>Plate:</strong> {selected.licensePlate || '-'}</p>
+            <p><strong>Description:</strong> {selected.description || <em className="text-muted">None</em>}</p>
+
+            {selected.session && (selected.session.bookingId || selected.session.passId) && (
+              <div className="p-3 mb-3 rounded border" style={{ background: '#f8fafc' }}>
+                <h6 className="fw-bold mb-2">Linked session</h6>
+                {selected.session.bookingId ? (
+                  <>
+                    <div className="row small">
+                      <div className="col-6">Booking: <strong>#{selected.session.bookingId}</strong></div>
+                      <div className="col-6">Slot: <strong>{selected.session.slotCode || '-'}</strong> ({selected.session.areaCode || '-'})</div>
+                      <div className="col-6">Status: <strong>{selected.session.status || '-'}</strong></div>
+                      <div className="col-6">Entry: <strong>{formatDate(selected.session.entryTime)}</strong></div>
+                      <div className="col-6">Expected out: <strong>{formatDate(selected.session.expectedCheckOutAt)}</strong></div>
+                    </div>
+                    <div className="d-flex gap-2 mt-3 flex-wrap">
+                      <button className="btn btn-sm btn-outline-dark" onClick={checkout} disabled={busy || !selected.session.bookingId}>
+                        <i className="bi bi-box-arrow-right me-1" />Check-out
+                      </button>
+                      <button className="btn btn-sm btn-outline-dark" onClick={suggestRelocate} disabled={busy}>
+                        <i className="bi bi-arrows-move me-1" />Relocate
+                      </button>
+                    </div>
+                    {suggestion && (
+                      <div className="alert alert-info mt-3 mb-0 py-2 small">
+                        {suggestion.slotId
+                          ? <>Suggested slot: <strong>{suggestion.slotCode}</strong> ({suggestion.areaCode}). {suggestion.message}</>
+                          : suggestion.message}
+                        {suggestion.slotId ? (
+                          <button className="btn btn-sm btn-primary ms-2" onClick={executeRelocate} disabled={busy}>Confirm relocate</button>
+                        ) : null}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="small">
+                    Pass: <strong>#{selected.session.passId}</strong> · Plate: {selected.session.licensePlate || '-'} ·
+                    {formatDate(selected.session.startDate)} → {formatDate(selected.session.endDate)}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <form onSubmit={saveReply}>
+              <label className="form-label fw-semibold">Reply to customer (visible)</label>
+              <textarea className="form-control mb-3" rows={2} value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="e.g. Your car is at slot A-12…" />
+              <label className="form-label fw-semibold">Internal note (staff only)</label>
+              <textarea className="form-control mb-3" rows={2} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
+              <div className="d-flex gap-2 flex-wrap">
+                <button type="submit" className="btn sp-btn-teal" disabled={busy}>Save reply / note</button>
+                <button type="button" className="btn btn-outline-success"
+                  onClick={() => runAction(`/api/v1/staff/issues/${selected.customerIssueId}/resolve`, { staffResponse: replyText, staffNote: noteText }, `Issue #${selected.customerIssueId} resolved.`)}
+                  disabled={busy}>Resolve</button>
+                <button type="button" className="btn btn-outline-secondary"
+                  onClick={() => runAction(`/api/v1/staff/issues/${selected.customerIssueId}/close`, { staffNote: noteText }, `Issue #${selected.customerIssueId} closed.`)}
+                  disabled={busy}>Close</button>
+                {canEscalate && selected.session?.bookingId && (
+                  <button type="button" className="btn btn-outline-danger"
+                    onClick={() => runAction(`/api/v1/staff/issues/${selected.customerIssueId}/escalate`, { description: selected.description, severity: 'medium', estimatedCost: 0 }, `Issue #${selected.customerIssueId} escalated to a damage incident.`)}
+                    disabled={busy}>
+                    <i className="bi bi-exclamation-octagon me-1" />Escalate to damage incident
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+          <div className="sp-modal-footer">
+            <button type="button" className="btn btn-outline-secondary" onClick={() => setSelected(null)} disabled={busy}>Close</button>
+          </div>
+        </Modal>
+      )}
+    </AdminLayout>
+  )
+}

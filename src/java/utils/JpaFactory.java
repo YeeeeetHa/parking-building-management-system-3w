@@ -3,8 +3,11 @@ package utils;
 import dao.AuditlogJpaController;
 import dao.BlacklistJpaController;
 import dao.BookingJpaController;
+import dao.BuildingJpaController;
+import dao.CustomerIssueJpaController;
 import dao.CustomerJpaController;
 import dao.DamageincidentJpaController;
+import dao.FeedbackAttachmentJpaController;
 import dao.FeedbackJpaController;
 import dao.LicenseplateocrlogJpaController;
 import dao.MonthlyPassJpaController;
@@ -24,6 +27,7 @@ import dao.StaffJpaController;
 import dao.SystemConfigJpaController;
 import dao.TicketJpaController;
 import dao.VehicleJpaController;
+import dao.VehicleOwnershipHistoryJpaController;
 import dao.VehicletypeJpaController;
 import dao.WalkInJpaController;
 import javax.persistence.EntityManagerFactory;
@@ -58,8 +62,11 @@ public class JpaFactory {
     private static volatile AuditlogJpaController auditlogController;
     private static volatile BlacklistJpaController blacklistController;
     private static volatile BookingJpaController bookingController;
+    private static volatile BuildingJpaController buildingController;
     private static volatile CustomerJpaController customerController;
+    private static volatile CustomerIssueJpaController customerIssueController;
     private static volatile DamageincidentJpaController damageincidentController;
+    private static volatile FeedbackAttachmentJpaController feedbackAttachmentController;
     private static volatile FeedbackJpaController feedbackController;
     private static volatile MonthlyPassJpaController monthlyPassController;
     private static volatile MonthlyPassPlanJpaController monthlyPassPlanController;
@@ -77,6 +84,7 @@ public class JpaFactory {
     private static volatile SystemConfigJpaController systemConfigController;
     private static volatile TicketJpaController ticketController;
     private static volatile VehicleJpaController vehicleController;
+    private static volatile VehicleOwnershipHistoryJpaController vehicleOwnershipHistoryController;
     private static volatile VehicletypeJpaController vehicletypeController;
     private static volatile WalkInJpaController walkInController;
     private static volatile QrcardJpaController qrcardController;
@@ -122,8 +130,11 @@ public class JpaFactory {
             auditlogController = null;
             blacklistController = null;
             bookingController = null;
+            buildingController = null;
             customerController = null;
+            customerIssueController = null;
             damageincidentController = null;
+            feedbackAttachmentController = null;
             feedbackController = null;
             monthlyPassController = null;
             monthlyPassPlanController = null;
@@ -140,6 +151,7 @@ public class JpaFactory {
             systemConfigController = null;
             ticketController = null;
             vehicleController = null;
+            vehicleOwnershipHistoryController = null;
             vehicletypeController = null;
             walkInController = null;
         }
@@ -182,6 +194,17 @@ public class JpaFactory {
         return bookingController;
     }
 
+    public static BuildingJpaController getBuildingController() {
+        if (buildingController == null) {
+            synchronized (JpaFactory.class) {
+                if (buildingController == null) {
+                    buildingController = new BuildingJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return buildingController;
+    }
+
     public static CustomerJpaController getCustomerController() {
         if (customerController == null) {
             synchronized (JpaFactory.class) {
@@ -191,6 +214,22 @@ public class JpaFactory {
             }
         }
         return customerController;
+    }
+
+    /**
+     * Returns the shared JPA controller for customer-reported issues.
+     *
+     * @return the lazily initialized customer-issue controller
+     */
+    public static CustomerIssueJpaController getCustomerIssueController() {
+        if (customerIssueController == null) {
+            synchronized (JpaFactory.class) {
+                if (customerIssueController == null) {
+                    customerIssueController = new CustomerIssueJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return customerIssueController;
     }
 
     /**
@@ -207,6 +246,17 @@ public class JpaFactory {
             }
         }
         return damageincidentController;
+    }
+
+    public static FeedbackAttachmentJpaController getFeedbackAttachmentController() {
+        if (feedbackAttachmentController == null) {
+            synchronized (JpaFactory.class) {
+                if (feedbackAttachmentController == null) {
+                    feedbackAttachmentController = new FeedbackAttachmentJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return feedbackAttachmentController;
     }
 
     public static FeedbackJpaController getFeedbackController() {
@@ -361,6 +411,17 @@ public class JpaFactory {
             }
         }
         return vehicleController;
+    }
+
+    public static VehicleOwnershipHistoryJpaController getVehicleOwnershipHistoryController() {
+        if (vehicleOwnershipHistoryController == null) {
+            synchronized (JpaFactory.class) {
+                if (vehicleOwnershipHistoryController == null) {
+                    vehicleOwnershipHistoryController = new VehicleOwnershipHistoryJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return vehicleOwnershipHistoryController;
     }
 
     public static FloorJpaController getFloorController() {

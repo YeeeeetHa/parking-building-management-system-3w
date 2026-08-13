@@ -1,4 +1,4 @@
-package controller;
+package controller.issue;
 
 import java.io.IOException;
 import java.math.BigDecimal;

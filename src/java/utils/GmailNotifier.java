@@ -47,6 +47,26 @@ public final class GmailNotifier {
     }
 
     /**
+     * Sends an immediate confirmation email after a customer submits feedback,
+     * letting them know staff have received it and are looking into it.
+     */
+    public static boolean sendFeedbackConfirmation(dto.Feedback feedback) {
+        if (feedback == null) return false;
+        String subject = "SmartParking - Feedback #" + feedback.getFeedbackId() + " received";
+        String body = "Hello " + safe(feedback.getCustomerName()) + ",\r\n\r\n"
+                + "We have received your feedback #" + feedback.getFeedbackId()
+                + " and our staff are looking into it.\r\n\r\n"
+                + "Issue type: " + safe(feedback.getFeedbackType()) + "\r\n"
+                + "License plate: " + safe(feedback.getLicensePlate()) + "\r\n"
+                + "Your message: " + safe(feedback.getContent()) + "\r\n"
+                + "Severity: " + safe(feedback.getSeverity()) + "\r\n\r\n"
+                + "Our staff will review your report and send you the result as soon as possible.\r\n\r\n"
+                + "Thank you for helping us improve SmartParking.\r\n\r\n"
+                + "SmartParking";
+        return send(feedback.getEmail(), subject, body);
+    }
+
+    /**
      * Sends a password reset OTP email to a staff member.
      *
      * @param recipient the recipient's email address
@@ -80,14 +100,15 @@ public final class GmailNotifier {
     public static boolean sendBookingConfirmation(dto.Booking booking, dao.TicketJpaController.TicketView ticket, long amount) {
         if (booking == null || ticket == null) return false;
         try {
-            String contentId = "smartparking-ticket-qr";
-            byte[] qrPng = QrCodePng.generate(ticket.getQrText(), 7, 4);
             String slot = !blank(ticket.getSlotCode()) ? ticket.getSlotCode() : (booking.getSlotId() != null ? booking.getSlotId().getSlotCode() : "");
             String vehicleType = (booking.getVehicleTypeId() != null && !blank(booking.getVehicleTypeId().getTypeName()))
                     ? booking.getVehicleTypeId().getTypeName() : "";
             String payment = safe(booking.getPaymentMethod());
             String amountText = NumberFormat.getCurrencyInstance(new Locale("vi", "VN"))
                     .format(Math.max(0L, amount));
+            String useLink = siteBaseUrl() + "/customer/use?code="
+                    + urlEncode(ticket.getTicketCode()) + "&key=" + urlEncode(ticket.getClaimToken());
+            String ticketCode = blank(ticket.getTicketCode()) ? "#" + ticket.getTicketId() : ticket.getTicketCode();
 
             String subject = "SmartParking - Ticket #" + ticket.getTicketId() + " confirmed";
             String html = "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
@@ -95,9 +116,9 @@ public final class GmailNotifier {
                     + "<div style=\"background:#0f8b82;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
                     + "<div style=\"margin-top:5px;opacity:.9\">Your parking ticket is ready</div></div>"
                     + "<div style=\"padding:26px 28px\"><p>Hello " + html(booking.getCustomerName()) + ",</p>"
-                    + "<p>Your booking was completed successfully. Please keep this email and present the QR code at the parking entrance.</p>"
+                    + "<p>Your booking was completed successfully. Keep this email — the button below shows a fresh QR code when you arrive.</p>"
                     + "<div style=\"background:#eef9f8;border:1px solid #bfe4e0;border-radius:10px;padding:18px;margin:20px 0\">"
-                    + row("Ticket ID", "#" + ticket.getTicketId())
+                    + row("Ticket code", ticketCode)
                     + row("Booking ID", "#" + booking.getBookingId())
                     + row("Customer", booking.getCustomerName())
                     + row("License plate", booking.getLicensePlate())
@@ -108,20 +129,36 @@ public final class GmailNotifier {
                     + row("Payment", payment + " - " + amountText)
                     + row("Ticket status", ticket.getStatus())
                     + "</div>"
-                    + "<div style=\"text-align:center;margin:24px 0\"><img src=\"cid:" + contentId
-                    + "\" width=\"315\" height=\"315\" alt=\"SmartParking ticket QR code\" style=\"max-width:100%;height:auto\">"
-                    + "<div style=\"font-weight:700;margin-top:10px\">Scan this QR at the parking gate</div></div>"
-                    + "<p style=\"font-size:12px;color:#667085;word-break:break-all\">QR data: "
-                    + html(ticket.getQrText()) + "</p>"
-                    + "<p style=\"font-size:13px;color:#667085\">Do not share this QR code. It is the access credential for your ticket.</p>"
+                    + "<div style=\"text-align:center;margin:24px 0\"><a href=\"" + html(useLink)
+                    + "\" style=\"display:inline-block;background:#0f8b82;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px\">Use booking</a>"
+                    + "<div style=\"margin-top:10px;font-size:12px;color:#667085\">This link opens a QR code that refreshes automatically. For your security, the QR code is short-lived and cannot be reused from an old screenshot.</div></div>"
+                    + "<p style=\"font-size:13px;color:#667085\">Do not share this email. It is the access credential for your ticket.</p>"
                     + "</div></div></body></html>";
 
-            return EMAIL_SERVICE.sendHtmlWithInlinePng(
-                    booking.getCustomerEmail(), subject, html, qrPng, contentId,
-                    "smartparking-ticket-" + ticket.getTicketId() + "-qr.png");
+            return EMAIL_SERVICE.sendHtml(booking.getCustomerEmail(), subject, html);
         } catch (Exception exception) {
             LOGGER.log(Level.SEVERE, "Booking confirmation email could not be prepared.", exception);
             return false;
+        }
+    }
+
+    private static String siteBaseUrl() {
+        try {
+            String value = JpaFactory.getSystemConfigController().getValue("PUBLIC_SITE_BASE_URL");
+            if (!blank(value)) {
+                String trimmed = value.trim();
+                while (trimmed.endsWith("/")) trimmed = trimmed.substring(0, trimmed.length() - 1);
+                return trimmed;
+            }
+        } catch (Exception ignored) { /* fallback below */ }
+        return "http://localhost:5173";
+    }
+
+    private static String urlEncode(String value) {
+        try {
+            return java.net.URLEncoder.encode(blank(value) ? "" : value, "UTF-8");
+        } catch (Exception ignored) {
+            return "";
         }
     }
 
@@ -184,6 +221,47 @@ public final class GmailNotifier {
                 + "Reason: " + safe(reason) + "\r\n\r\n"
                 + "SmartParking";
         return send(customerEmail, subject, body);
+    }
+
+    /**
+     * Sends a confirmation email after a customer reports an operational issue.
+     *
+     * @param customer the reporting customer
+     * @param issueId  the generated issue identifier
+     * @param issueType the issue type value
+     * @return true when the email was delivered to Gmail's SMTP server
+     */
+    public static boolean sendIssueConfirmation(dto.Customer customer, Integer issueId, String issueType) {
+        if (customer == null || blank(customer.getEmail())) return false;
+        String subject = "SmartParking - Issue #" + issueId + " received";
+        String body = "Hello " + safe(customer.getName()) + ",\r\n\r\n"
+                + "We have received your issue #" + issueId
+                + " and our staff are looking into it.\r\n\r\n"
+                + "Issue type: " + safe(issueType) + "\r\n\r\n"
+                + "Our staff will contact you as soon as possible.\r\n\r\n"
+                + "SmartParking";
+        return send(customer.getEmail(), subject, body);
+    }
+
+    /**
+     * Sends a staff response notification for a customer issue.
+     *
+     * @param issue  the updated issue
+     * @param status the new status
+     * @return true when the email was delivered to Gmail's SMTP server
+     */
+    public static boolean sendIssueResponse(dto.Customerissue issue, String status) {
+        if (issue == null || issue.getCustomer() == null || blank(issue.getCustomer().getEmail())) {
+            return false;
+        }
+        String subject = "SmartParking - Update on issue #" + issue.getCustomerIssueId();
+        String body = "Hello " + safe(issue.getCustomer().getName()) + ",\r\n\r\n"
+                + "Our staff have updated your issue #" + issue.getCustomerIssueId() + ".\r\n"
+                + "Status: " + readable(status) + "\r\n"
+                + "Staff response: "
+                + (blank(issue.getStaffResponse()) ? "No additional note was provided." : safe(issue.getStaffResponse()))
+                + "\r\n\r\nThank you for contacting SmartParking.\r\n\r\nSmartParking";
+        return send(issue.getCustomer().getEmail(), subject, body);
     }
 
     /**

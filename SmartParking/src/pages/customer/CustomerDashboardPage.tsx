@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { apiUrl } from '../admin/adminApi'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
+import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import styles from './CustomerDashboard.module.css'
 
@@ -49,6 +50,15 @@ interface FeedbackRecord {
   handledBy: string | null;
 }
 
+interface VehicleRecord {
+  vehicleId: number;
+  licensePlate: string;
+  vehicleTypeId: number;
+  vehicleTypeName: string;
+  model: string;
+  color: string;
+}
+
 export function formatPlanName(planName?: string, vehicleType?: string): string {
   const name = (planName || vehicleType || '').trim()
   if (!name) return 'Monthly Parking Pass'
@@ -61,6 +71,12 @@ export function formatPlanName(planName?: string, vehicleType?: string): string 
   return name
 }
 
+const TEMP_PLATE_PATTERN = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
+
+function isTemporaryPlate(value: string): boolean {
+  return TEMP_PLATE_PATTERN.test((value ?? '').trim())
+}
+
 /**
  * CustomerDashboardPage — main account hub displaying server status, quick action portals,
  * active pass countdown timer, and tabbed historical record views (Bookings, Passes, Feedback, Settings).
@@ -69,25 +85,27 @@ export default function CustomerDashboardPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const tabParam = searchParams.get('tab') as 'bookings' | 'passes' | 'feedback' | 'settings' | null
+  const tabParam = searchParams.get('tab') as 'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings' | null
   const { isAuthenticated, customer, token } = useCustomerAuth()
-  const [activeTab, setActiveTabState] = useState<'bookings' | 'passes' | 'feedback' | 'settings'>(
-    tabParam && ['bookings', 'passes', 'feedback', 'settings'].includes(tabParam) ? tabParam : 'bookings'
+  const [activeTab, setActiveTabState] = useState<'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings'>(
+    tabParam && ['bookings', 'passes', 'vehicles', 'feedback', 'settings'].includes(tabParam) ? tabParam : 'bookings'
   )
 
   useEffect(() => {
-    if (tabParam && ['bookings', 'passes', 'feedback', 'settings'].includes(tabParam)) {
+    if (tabParam && ['bookings', 'passes', 'vehicles', 'feedback', 'settings'].includes(tabParam)) {
       setActiveTabState(tabParam)
     }
   }, [tabParam])
 
-  const setActiveTab = (tab: 'bookings' | 'passes' | 'feedback' | 'settings') => {
+  const setActiveTab = (tab: 'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings') => {
     setActiveTabState(tab)
   }
 
   const [bookings, setBookings] = useState<BookingRecord[]>([])
   const [passes, setPasses] = useState<MonthlyPassRecord[]>([])
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
+  const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
+  const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
   const [loading, setLoading] = useState(true)
   const [now, setNow] = useState(Date.now())
   const [blacklistStatus, setBlacklistStatus] = useState<{
@@ -122,6 +140,254 @@ export default function CustomerDashboardPage() {
 
   // Per-field validation errors for the profile form
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
+
+  // Vehicle management states
+  const [showAddVehicleModal, setShowAddVehicleModal] = useState(false)
+  const [submittingVehicle, setSubmittingVehicle] = useState(false)
+  const [deletingVehicleId, setDeletingVehicleId] = useState<number | null>(null)
+  const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+
+  // "Use booking" QR modal state
+  const [useBookingId, setUseBookingId] = useState<number | null>(null)
+  const [useQr, setUseQr] = useState<{ qrText: string; ticketCode?: string; expiresInSeconds?: number } | null>(null)
+  const [useQrLoading, setUseQrLoading] = useState(false)
+  const [useQrError, setUseQrError] = useState('')
+  const [useQrSecondsLeft, setUseQrSecondsLeft] = useState(0)
+  const useQrCanvasRef = useRef<HTMLCanvasElement>(null)
+
+  const loadUseQr = useCallback(async (bookingId: number) => {
+    setUseQrLoading(true)
+    setUseQrError('')
+    try {
+      const res = await fetch(apiUrl(`/api/v1/customer/auth/ticket-qr?bookingId=${bookingId}`), {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const json = await res.json()
+      if (res.ok && json.success && json.qrText) {
+        setUseQr(json)
+      } else {
+        setUseQrError(json?.message || 'Unable to load the QR code.')
+      }
+    } catch {
+      setUseQrError('Unable to load the QR code. Please try again.')
+    } finally {
+      setUseQrLoading(false)
+    }
+  }, [token])
+
+  const openUseBooking = useCallback((bookingId: number) => {
+    setUseBookingId(bookingId)
+    setUseQr(null)
+    setUseQrError('')
+    void loadUseQr(bookingId)
+  }, [loadUseQr])
+
+  const closeUseBooking = useCallback(() => {
+    setUseBookingId(null)
+    setUseQr(null)
+    setUseQrError('')
+  }, [])
+
+  useEffect(() => {
+    const canvas = useQrCanvasRef.current
+    if (!canvas || !useQr?.qrText) return
+    QRCode.toCanvas(canvas, useQr.qrText, {
+      width: 280,
+      margin: 2,
+      color: { dark: '#0f172a', light: '#ffffff' },
+      errorCorrectionLevel: 'M',
+    }).catch(() => {})
+  }, [useQr])
+
+  useEffect(() => {
+    if (!useBookingId || !useQr?.qrText) {
+      setUseQrSecondsLeft(0)
+      return
+    }
+    const ttlSeconds = useQr.expiresInSeconds && useQr.expiresInSeconds > 0 ? useQr.expiresInSeconds : 2
+    const expiresAt = Date.now() + ttlSeconds * 1000
+    setUseQrSecondsLeft(ttlSeconds)
+    const id = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
+      setUseQrSecondsLeft(remaining)
+      if (remaining <= 0) {
+        window.clearInterval(id)
+        void loadUseQr(useBookingId)
+      }
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [useQr, useBookingId, loadUseQr])
+
+  useEffect(() => {
+    if (location.state && typeof location.state === 'object' && 'message' in location.state) {
+      setVehiclesAlert({ type: 'danger', message: String((location.state as any).message) })
+      window.history.replaceState({}, document.title)
+    }
+  }, [location])
+
+  const [modalError, setModalError] = useState<string | null>(null)
+  const [tempDocFile, setTempDocFile] = useState<File | null>(null)
+  const [addVehicleForm, setAddVehicleForm] = useState({
+    licensePlate: '',
+    vehicleTypeId: '',
+    model: '',
+    color: '',
+    tempDocId: '',
+  })
+
+  const resetAddVehicleForm = () => {
+    setAddVehicleForm({
+      licensePlate: '',
+      vehicleTypeId: '',
+      model: '',
+      color: '',
+      tempDocId: '',
+    })
+    setTempDocFile(null)
+    setModalError(null)
+    setShowAddVehicleModal(false)
+  }
+
+  const handleAddVehicleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setModalError(null)
+    const { licensePlate, vehicleTypeId, model, color, tempDocId } = addVehicleForm
+
+    if (!vehicleTypeId) {
+      setModalError("Please select a vehicle type first.")
+      return
+    }
+
+    if (!licensePlate.trim()) {
+      setModalError("License plate is required.")
+      return
+    }
+
+    // Normalize using the same formatter/validator as the booking "Your Details" step.
+    const normalizedPlate = formatLicensePlateInput(licensePlate, vehicleTypeId)
+    const isTempPlate = isTemporaryPlate(normalizedPlate)
+    const rule = getPlateRule(vehicleTypeId)
+
+    if (!isTempPlate && !rule.pattern.test(normalizedPlate)) {
+      setModalError(`Please enter a valid Vietnamese ${rule.label} license plate format (e.g., ${rule.example}) or a temporary plate (e.g., T51-123.45, TEMP-MATBIEN).`)
+      return
+    }
+
+    if (isTempPlate && !tempDocId.trim()) {
+      setModalError("Temporary Registration Document ID / Sales Contract ID is required.")
+      return
+    }
+
+    if (isTempPlate && !tempDocFile) {
+      setModalError("An attachment of your temporary registration document is required.")
+      return
+    }
+
+    const formData = new FormData()
+    formData.append('licensePlate', normalizedPlate)
+    formData.append('vehicleTypeId', vehicleTypeId)
+    formData.append('model', model)
+    formData.append('color', color)
+    if (tempDocId) formData.append('tempDocId', tempDocId)
+    if (tempDocFile) formData.append('tempDocFile', tempDocFile)
+
+    setSubmittingVehicle(true)
+    try {
+      const res = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token || ''}`,
+        },
+        body: formData,
+      })
+      if (res.status === 401) {
+        clearCustomerAuth()
+        return
+      }
+      let data;
+      const text = await res.text();
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new Error(`Server error (${res.status}). Please check your input format.`);
+      }
+
+      if (res.ok && data.success) {
+        setVehiclesAlert({ type: 'success', message: 'Vehicle registered successfully!' })
+        resetAddVehicleForm()
+        await fetchVehicles()
+      } else {
+        throw new Error(data.message || 'Failed to register vehicle.')
+      }
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Error registering vehicle.')
+    } finally {
+      setSubmittingVehicle(false)
+    }
+  }
+
+  const handleDeleteVehicleClick = async (vehicleId: number) => {
+    if (!window.confirm("Are you sure you want to remove this vehicle? This will unlink it from your account.")) {
+      return
+    }
+    setDeletingVehicleId(vehicleId)
+    setVehiclesAlert(null)
+    try {
+      const res = await fetch(apiUrl(`/api/v1/customer/auth/vehicles?vehicleId=${vehicleId}`), {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token || ''}`,
+        },
+      })
+      if (res.status === 401) {
+        clearCustomerAuth()
+        return
+      }
+      let data;
+      const text = await res.text();
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new Error(`Server error (${res.status}). Failed to parse error details.`);
+      }
+
+      if (res.ok && data.success) {
+        setVehiclesAlert({ type: 'success', message: 'Vehicle removed successfully.' })
+        await fetchVehicles()
+      } else {
+        throw new Error(data.message || 'Failed to remove vehicle.')
+      }
+    } catch (err) {
+      setVehiclesAlert({
+        type: 'danger',
+        message: err instanceof Error ? err.message : 'Error removing vehicle.',
+      })
+    } finally {
+      setDeletingVehicleId(null)
+    }
+  }
+
+  const fetchVehicles = async () => {
+    try {
+      const resVehicles = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
+        headers: {
+          'Authorization': `Bearer ${token || ''}`,
+        },
+      })
+      if (resVehicles.status === 401) {
+        clearCustomerAuth()
+        return
+      }
+      if (resVehicles.ok) {
+        const vData = await resVehicles.json()
+        if (vData.success && vData.vehicles) {
+          setVehicles(vData.vehicles)
+        }
+      }
+    } catch (err) {
+      console.error("Failed to fetch vehicles", err)
+    }
+  }
 
   /* ── Profile field validators ─────────────────────────────── */
 
@@ -199,6 +465,10 @@ export default function CustomerDashboardPage() {
         },
         body: JSON.stringify(profileForm),
       })
+      if (res.status === 401) {
+        clearCustomerAuth()
+        return
+      }
       const data = await res.json()
       if (res.ok && data.success && data.customer) {
         setProfileAlert({ type: 'success', message: 'Profile information updated successfully!' })
@@ -242,6 +512,10 @@ export default function CustomerDashboardPage() {
         },
         body: JSON.stringify({ oldPassword, newPassword, confirmPassword }),
       })
+      if (res.status === 401) {
+        clearCustomerAuth()
+        return
+      }
       const data = await res.json()
       if (res.ok && data.success) {
         setPasswordAlert({ type: 'success', message: 'Your password has been changed successfully!' })
@@ -299,6 +573,10 @@ export default function CustomerDashboardPage() {
             'Authorization': `Bearer ${token || ''}`,
           },
         })
+        if (resPass.status === 401) {
+          clearCustomerAuth()
+          return
+        }
         if (resPass.ok) {
           const pData = await resPass.json()
           if (pData.success && pData.passes) {
@@ -312,10 +590,43 @@ export default function CustomerDashboardPage() {
             'Authorization': `Bearer ${token || ''}`,
           },
         })
+        if (resFeedback.status === 401) {
+          clearCustomerAuth()
+          return
+        }
         if (resFeedback.ok) {
           const fData = await resFeedback.json()
           if (Array.isArray(fData)) {
             if (isMounted) setFeedbacks(fData)
+          }
+        }
+
+        // Fetch user vehicles list
+        const resVehicles = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
+          headers: {
+            'Authorization': `Bearer ${token || ''}`,
+          },
+        })
+        if (resVehicles.status === 401) {
+          clearCustomerAuth()
+          return
+        }
+        if (resVehicles.ok) {
+          const vData = await resVehicles.json()
+          if (vData.success && vData.vehicles) {
+            if (isMounted) setVehicles(vData.vehicles)
+          }
+        }
+
+        const resNotifications = await fetch(apiUrl('/api/v1/customer/auth/notifications'), {
+          headers: {
+            'Authorization': `Bearer ${token || ''}`,
+          },
+        })
+        if (resNotifications.ok) {
+          const nData = await resNotifications.json()
+          if (nData.success && nData.notifications) {
+            if (isMounted) setDbNotifications(nData.notifications)
           }
         }
       } catch {
@@ -444,6 +755,8 @@ export default function CustomerDashboardPage() {
     }
   })
 
+  notifications.push(...dbNotifications)
+
   const getStatusBadge = (status: string) => {
     const s = status.toUpperCase()
     if (s === 'ACTIVE' || s === 'COMPLETED' || s === 'CHECKED_IN') {
@@ -496,7 +809,7 @@ export default function CustomerDashboardPage() {
                 <h4 className="fw-bold text-dark"><i className="bi bi-info-circle me-2 text-warning"></i> No Active Monthly Pass</h4>
                 <p className="text-secondary mb-0">Upgrade to a monthly subscription to park faster and save on daily parking fees.</p>
               </div>
-              <Link to="/customer/my-passes" className="btn btn-teal fw-bold px-4 py-2 rounded-3 text-white" style={{ background: '#0f766e' }}>
+              <Link to="/customer/my-passes#plans" className="btn btn-teal fw-bold px-4 py-2 rounded-3 text-white" style={{ background: '#0f766e' }}>
                 View Plans
               </Link>
             </div>
@@ -539,11 +852,11 @@ export default function CustomerDashboardPage() {
               </div>
             </Link>
 
-            <Link to="/customer/my-passes" className={styles.actionBtn}>
+            <Link to="/customer/my-passes#plans" className={styles.actionBtn}>
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-ticket-perforated-fill"></i></div>
               <div className={styles.actionText}>
                 <h4>Monthly Passes</h4>
-                <p>Purchase passes using Cash or MockVNPay with instant activation.</p>
+                <p>Purchase passes securely through the VNPay Sandbox test gateway.</p>
               </div>
             </Link>
 
@@ -555,11 +868,27 @@ export default function CustomerDashboardPage() {
               </div>
             </Link>
 
+            <Link to="/customer/my-bookings-passes" className={styles.actionBtn}>
+              <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-journal-check"></i></div>
+              <div className={styles.actionText}>
+                <h4>My Bookings &amp; Passes</h4>
+                <p>Use an active booking or report an issue against any booking or pass.</p>
+              </div>
+            </Link>
+
             <Link to="/customer/feedback" className={styles.actionBtn}>
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-chat-heart-fill"></i></div>
               <div className={styles.actionText}>
                 <h4>Submit Feedback</h4>
                 <p>Rate parking cleanliness, attendant service, and report bugs.</p>
+              </div>
+            </Link>
+
+            <Link to="/customer/issues" className={styles.actionBtn}>
+              <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-exclamation-triangle-fill"></i></div>
+              <div className={styles.actionText}>
+                <h4>Report an Issue</h4>
+                <p>Lost ticket, occupied slot, or vehicle damage tied to a booking or pass.</p>
               </div>
             </Link>
           </div>
@@ -591,6 +920,18 @@ export default function CustomerDashboardPage() {
               >
                 <i className="bi bi-card-heading me-2"></i>
                 Monthly Subscriptions ({passes.length})
+              </button>
+              <button
+                id="dashboard-tab-vehicles"
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'vehicles'}
+                aria-controls="dashboard-tab-panel"
+                className={`${styles.tabBtn} ${activeTab === 'vehicles' ? styles.tabActive : ''}`}
+                onClick={() => setActiveTab('vehicles')}
+              >
+                <i className="bi bi-car-front me-2"></i>
+                My Vehicles ({vehicles.length})
               </button>
               <button
                 id="dashboard-tab-feedback"
@@ -959,6 +1300,59 @@ export default function CustomerDashboardPage() {
           </div>
         </section>
       </main>
+
+      {/* "Use booking" QR modal */}
+      {useBookingId != null && (
+        <div
+          className="modal fade show d-block"
+          tabIndex={-1}
+          role="dialog"
+          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1055 }}
+          onClick={closeUseBooking}
+        >
+          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-content text-dark">
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold">
+                  <i className="bi bi-qr-code me-2" />
+                  Use Booking #{useBookingId}
+                </h5>
+                <button type="button" className="btn-close" onClick={closeUseBooking} aria-label="Close" />
+              </div>
+              <div className="modal-body text-center">
+                {useQrLoading && (
+                  <div className="py-4 text-muted">
+                    <div className="spinner-border spinner-border-sm me-2" role="status" />
+                    Loading QR code…
+                  </div>
+                )}
+                {!useQrLoading && useQrError && (
+                  <div className="alert alert-danger">{useQrError}</div>
+                )}
+                {!useQrLoading && useQr && (
+                  <>
+                    <canvas ref={useQrCanvasRef} style={{ maxWidth: '100%', height: 'auto' }} />
+                    {useQr.ticketCode && (
+                      <div className="mt-3">
+                        <span className="text-muted small">Ticket code: </span>
+                        <code className="fw-bold">{useQr.ticketCode}</code>
+                      </div>
+                    )}
+                    <div className="text-muted small mt-2">
+                      {useQrSecondsLeft > 0 ? (
+                        <>QR refreshes in {useQrSecondsLeft}s.</>
+                      ) : (
+                        <>This QR refreshes automatically before it expires.</>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <ParkingAssistantChat />
     </div>
   )

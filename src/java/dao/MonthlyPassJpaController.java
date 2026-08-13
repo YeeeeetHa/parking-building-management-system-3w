@@ -68,7 +68,7 @@ public class MonthlyPassJpaController implements Serializable {
             List rows = em.createNativeQuery(
                 "SELECT TOP 1 pass_id FROM dbo.Monthly_pass WITH (UPDLOCK, HOLDLOCK) "
                 + "WHERE UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(license_plate)),'-',''),' ',''),'.','')) = ? "
-                + "AND status = 'ACTIVE' AND start_date <= GETDATE() AND end_date >= GETDATE()")
+                + "AND status IN ('ACTIVE','SUSPENDED','PENDING_PAYMENT') AND end_date >= GETDATE()")
                 .setParameter(1, cleanPlate)
                 .getResultList();
             if (!rows.isEmpty()) {
@@ -245,6 +245,207 @@ public class MonthlyPassJpaController implements Serializable {
         }
     }
 
+    /** Finds a pass awaiting a VNPay callback by its immutable transaction reference. */
+    public MonthlyPass findByVnpayTxnRef(String txnRef) {
+        if (txnRef == null || txnRef.trim().isEmpty()) return null;
+        EntityManager em = getEntityManager();
+        try {
+            List<MonthlyPass> rows = em.createQuery(
+                    "SELECT m FROM MonthlyPass m WHERE m.vnpayTxnRef = :ref", MonthlyPass.class)
+                    .setParameter("ref", txnRef.trim()).setMaxResults(1).getResultList();
+            return rows.isEmpty() ? null : rows.get(0);
+        } finally {
+            em.close();
+        }
+    }
+
+    /** Atomically activates a pending pass only when VNPay returned the snapshotted amount. */
+    public boolean settleVnpay(String txnRef, java.math.BigDecimal returnedAmount) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            List<Object[]> rows = em.createNativeQuery(
+                    "SELECT pass_id,price_paid,status FROM dbo.Monthly_pass WITH (UPDLOCK,HOLDLOCK) WHERE vnpay_txn_ref=?")
+                    .setParameter(1, txnRef).getResultList();
+            if (rows.isEmpty()) { em.getTransaction().rollback(); return false; }
+            Object[] row = rows.get(0);
+            java.math.BigDecimal expected = new java.math.BigDecimal(row[1].toString());
+            String status = row[2] == null ? "" : row[2].toString();
+            if (expected.compareTo(returnedAmount) != 0 || (!"PENDING_PAYMENT".equalsIgnoreCase(status)
+                    && !"ACTIVE".equalsIgnoreCase(status))) {
+                em.getTransaction().rollback();
+                return false;
+            }
+            if ("PENDING_PAYMENT".equalsIgnoreCase(status)) {
+                em.createNativeQuery("UPDATE dbo.Monthly_pass SET status='ACTIVE',total_paid=price_paid WHERE pass_id=?")
+                        .setParameter(1, row[0]).executeUpdate();
+            }
+            em.getTransaction().commit();
+            return true;
+        } catch (RuntimeException exception) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    public void failPendingVnpay(String txnRef) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            em.createNativeQuery("UPDATE dbo.Monthly_pass SET status='CANCELLED',deactivation_reason=? "
+                    + "WHERE vnpay_txn_ref=? AND status='PENDING_PAYMENT'")
+                    .setParameter(1, "VNPay payment was not completed").setParameter(2, txnRef).executeUpdate();
+            em.getTransaction().commit();
+        } finally {
+            em.close();
+        }
+    }
+
+    /** Creates a durable pending renewal without extending the pass yet. */
+    public boolean createPendingVnpayRenewal(Integer passId, String txnRef,
+            java.math.BigDecimal price, Integer paymentMethodId) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            List<Object[]> rows = em.createNativeQuery(
+                    "SELECT end_date,status FROM dbo.Monthly_pass WITH (UPDLOCK,HOLDLOCK) WHERE pass_id=?")
+                    .setParameter(1, passId).getResultList();
+            String passStatus = rows.isEmpty() ? "" : String.valueOf(rows.get(0)[1]);
+            if (rows.isEmpty() || "CANCELLED".equalsIgnoreCase(passStatus)
+                    || "PENDING_PAYMENT".equalsIgnoreCase(passStatus)) {
+                em.getTransaction().rollback();
+                return false;
+            }
+            Number pending = (Number) em.createNativeQuery(
+                    "SELECT COUNT(*) FROM dbo.Monthly_pass_renewal WITH (UPDLOCK,HOLDLOCK) "
+                    + "WHERE pass_id=? AND status='PENDING'")
+                    .setParameter(1, passId).getSingleResult();
+            if (pending.intValue() > 0) {
+                em.getTransaction().rollback();
+                return false;
+            }
+            Date previousEnd = (Date) rows.get(0)[0];
+            long base = previousEnd != null && previousEnd.after(new Date())
+                    ? previousEnd.getTime() : System.currentTimeMillis();
+            Date newEnd = new Date(base + 30L * 86400_000L);
+            em.createNativeQuery("INSERT INTO dbo.Monthly_pass_renewal "
+                    + "(pass_id,previous_end_date,new_end_date,price_snapshot,payment_method_id,"
+                    + "revenue_source,status,vnpay_txn_ref) VALUES (?,?,?,?,?,'MONTHLY_PASS','PENDING',?)")
+                    .setParameter(1, passId)
+                    .setParameter(2, previousEnd != null ? previousEnd : new Date(base))
+                    .setParameter(3, newEnd).setParameter(4, price)
+                    .setParameter(5, paymentMethodId).setParameter(6, txnRef).executeUpdate();
+            em.getTransaction().commit();
+            return true;
+        } catch (RuntimeException exception) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /** Settles one sandbox renewal exactly once and then extends the pass. */
+    public boolean settleVnpayRenewal(String txnRef, java.math.BigDecimal returnedAmount) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            List<Object[]> rows = em.createNativeQuery(
+                    "SELECT renewal_id,pass_id,new_end_date,price_snapshot,status,payment_method_id "
+                    + "FROM dbo.Monthly_pass_renewal WITH (UPDLOCK,HOLDLOCK) WHERE vnpay_txn_ref=?")
+                    .setParameter(1, txnRef).getResultList();
+            if (rows.isEmpty()) { em.getTransaction().rollback(); return false; }
+            Object[] row = rows.get(0);
+            java.math.BigDecimal expected = new java.math.BigDecimal(row[3].toString());
+            String renewalStatus = String.valueOf(row[4]);
+            if (expected.compareTo(returnedAmount) != 0) {
+                em.getTransaction().rollback();
+                return false;
+            }
+            if ("VERIFIED".equalsIgnoreCase(renewalStatus)) {
+                em.getTransaction().commit();
+                return true;
+            }
+            if (!"PENDING".equalsIgnoreCase(renewalStatus)) {
+                em.getTransaction().rollback();
+                return false;
+            }
+            em.createNativeQuery("UPDATE dbo.Monthly_pass SET end_date=?,status='ACTIVE',"
+                    + "last_renewal_price=?,total_paid=COALESCE(NULLIF(total_paid,0),price_paid)+?,"
+                    + "renewal_count=renewal_count+1,last_renewed_at=GETDATE(),payment_method_id=? WHERE pass_id=?")
+                    .setParameter(1, row[2]).setParameter(2, expected).setParameter(3, expected)
+                    .setParameter(4, row[5]).setParameter(5, row[1]).executeUpdate();
+            em.createNativeQuery("UPDATE dbo.Monthly_pass_renewal SET status='VERIFIED' WHERE renewal_id=?")
+                    .setParameter(1, row[0]).executeUpdate();
+            em.getTransaction().commit();
+            return true;
+        } catch (RuntimeException exception) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    public void failPendingVnpayRenewal(String txnRef) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            em.createNativeQuery("UPDATE dbo.Monthly_pass_renewal SET status='FAILED' "
+                    + "WHERE vnpay_txn_ref=? AND status='PENDING'")
+                    .setParameter(1, txnRef).executeUpdate();
+            em.getTransaction().commit();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Extends a pass and records an immutable renewal-price snapshot in one
+     * transaction. The original purchase price remains unchanged.
+     */
+    public boolean renew(Integer passId, Integer paymentMethodId) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            List<Object[]> rows = em.createNativeQuery(
+                    "SELECT mp.end_date,mp.status,mpp.monthly_price,mp.payment_method_id "
+                    + "FROM dbo.Monthly_pass mp WITH (UPDLOCK,HOLDLOCK) "
+                    + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id WHERE mp.pass_id=?")
+                    .setParameter(1, passId).getResultList();
+            if (rows.isEmpty()) { em.getTransaction().rollback(); return false; }
+            Object[] row = rows.get(0);
+            String status = row[1] == null ? "" : row[1].toString();
+            if ("CANCELLED".equalsIgnoreCase(status)) { em.getTransaction().rollback(); return false; }
+            Date previousEnd = (Date) row[0];
+            long base = previousEnd != null && previousEnd.after(new Date())
+                    ? previousEnd.getTime() : System.currentTimeMillis();
+            Date newEnd = new Date(base + 30L * 86400_000L);
+            java.math.BigDecimal price = new java.math.BigDecimal(row[2].toString());
+            Integer method = paymentMethodId != null ? paymentMethodId
+                    : (row[3] == null ? null : ((Number) row[3]).intValue());
+            em.createNativeQuery("UPDATE dbo.Monthly_pass SET end_date=?,status='ACTIVE',last_renewal_price=?,"
+                    + "total_paid=COALESCE(NULLIF(total_paid,0),price_paid)+?,renewal_count=renewal_count+1,"
+                    + "last_renewed_at=GETDATE() WHERE pass_id=?")
+                    .setParameter(1, newEnd).setParameter(2, price).setParameter(3, price)
+                    .setParameter(4, passId).executeUpdate();
+            em.createNativeQuery("INSERT INTO dbo.Monthly_pass_renewal "
+                    + "(pass_id,previous_end_date,new_end_date,price_snapshot,payment_method_id,revenue_source,status) "
+                    + "VALUES (?,?,?,?,?,'MONTHLY_PASS','VERIFIED')")
+                    .setParameter(1, passId).setParameter(2, previousEnd != null ? previousEnd : new Date(base))
+                    .setParameter(3, newEnd).setParameter(4, price).setParameter(5, method).executeUpdate();
+            em.getTransaction().commit();
+            return true;
+        } catch (RuntimeException exception) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
     /**
      * Automatically transitions any ACTIVE passes whose end_date has elapsed to EXPIRED status.
      */
@@ -252,7 +453,7 @@ public class MonthlyPassJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             em.getTransaction().begin();
-            em.createQuery("UPDATE MonthlyPass m SET m.status = 'EXPIRED' WHERE m.status = 'ACTIVE' AND m.endDate < :now")
+            em.createQuery("UPDATE MonthlyPass m SET m.status = 'EXPIRED' WHERE m.status IN ('ACTIVE','SUSPENDED') AND m.endDate < :now")
                     .setParameter("now", new Date())
                     .executeUpdate();
             em.getTransaction().commit();

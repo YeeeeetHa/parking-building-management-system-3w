@@ -8,6 +8,7 @@ import dao.CustomerJpaController;
 import dao.BookingJpaController;
 import dto.Booking;
 import dto.Customer;
+import dto.Refundexception;
 import utils.CustomerSessionManager;
 import utils.GoogleIdTokenVerifier;
 import utils.InputValidator;
@@ -30,6 +31,8 @@ import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.Part;
+import java.util.Locale;
 
 import utils.GmailNotifier;
 import utils.OtpStore;
@@ -52,6 +55,11 @@ import utils.OtpStore;
  * @author SmartParking Team
  */
 @WebServlet(name = "CustomerAuthAPIController", urlPatterns = { "/api/v1/customer/auth/*" })
+@javax.servlet.annotation.MultipartConfig(
+    fileSizeThreshold = 1024 * 1024 * 2,  // 2MB
+    maxFileSize = 1024 * 1024 * 10,       // 10MB
+    maxRequestSize = 1024 * 1024 * 50     // 50MB
+)
 public class CustomerAuthAPIController extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -89,6 +97,16 @@ public class CustomerAuthAPIController extends HttpServlet {
 
         if (pathInfo.equals("/bookings")) {
             handleCustomerBookings(request, response);
+            return;
+        }
+
+        if (pathInfo.equals("/vehicles")) {
+            handleCustomerVehicles(request, response);
+            return;
+        }
+
+        if (pathInfo.equals("/notifications")) {
+            handleCustomerNotifications(request, response);
             return;
         }
 
@@ -170,10 +188,15 @@ public class CustomerAuthAPIController extends HttpServlet {
         String pathInfo = request.getPathInfo();
         if (pathInfo == null) pathInfo = "";
 
-        // Read body once for JSON fallback
+        String contentType = request.getContentType();
+        boolean isMultipart = contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/");
+
+        // Read body once for JSON fallback (only if not multipart)
         String body = "";
-        try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
-            body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
+        if (!isMultipart) {
+            try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
+                body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
+            }
         }
 
         if (pathInfo.equals("/login")) {
@@ -194,6 +217,8 @@ public class CustomerAuthAPIController extends HttpServlet {
             handleChangePassword(request, response, body);
         } else if (pathInfo.equals("/logout")) {
             handleLogout(request, response);
+        } else if (pathInfo.equals("/vehicles")) {
+            handleRegisterVehicle(request, response, body);
         } else {
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown auth action.");
         }
@@ -217,8 +242,20 @@ public class CustomerAuthAPIController extends HttpServlet {
             } else {
                 handleUpdateProfile(request, response, body);
             }
+        }
+    }
+
+    @Override
+    protected void doDelete(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        prepareJson(response);
+        String pathInfo = request.getPathInfo();
+        if (pathInfo == null) pathInfo = "";
+
+        if (pathInfo.equals("/vehicles")) {
+            handleDeleteVehicle(request, response);
         } else {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown PUT endpoint.");
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown DELETE endpoint.");
         }
     }
 
@@ -717,5 +754,308 @@ public class CustomerAuthAPIController extends HttpServlet {
     private String escape(String value) {
         return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
                 .replace("\n", "\\n").replace("\r", "\\r");
+    }
+    private void handleCustomerVehicles(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = sessionStore.getCustomerIdByToken(token);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        sessionStore.touchToken(token);
+        Customer customer = customerDao.findCustomer(customerId);
+        if (customer == null || !"ACTIVE".equalsIgnoreCase(customer.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        try {
+            List<dto.Vehicle> vehicles = JpaFactory.getVehicleController().findByCustomerId(customerId);
+            StringBuilder json = new StringBuilder("{\"success\":true,\"vehicles\":[");
+            for (int index = 0; index < vehicles.size(); index++) {
+                if (index > 0) json.append(',');
+                dto.Vehicle v = vehicles.get(index);
+                json.append("{\"vehicleId\":").append(v.getVehicleId())
+                    .append(",\"licensePlate\":\"").append(escape(v.getLicensePlate()))
+                    .append("\",\"vehicleTypeId\":").append(v.getVehicleTypeId().getVehicleTypeId())
+                    .append(",\"vehicleTypeName\":\"").append(escape(v.getVehicleTypeId().getTypeName()))
+                    .append("\",\"model\":\"").append(escape(v.getModel()))
+                    .append("\",\"color\":\"").append(escape(v.getColor()))
+                    .append("\"}");
+            }
+            json.append("]}");
+            response.getWriter().write(json.toString());
+        } catch (Exception exception) {
+            log("Unable to load customer vehicles", exception);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to load registered vehicles.");
+        }
+    }
+
+    private void handleRegisterVehicle(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = sessionStore.getCustomerIdByToken(token);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        sessionStore.touchToken(token);
+        Customer owner = customerDao.findCustomer(customerId);
+        if (owner == null || !"ACTIVE".equalsIgnoreCase(owner.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        String licensePlate = extractParam(request, body, "licensePlate");
+        String vehicleTypeIdStr = extractParam(request, body, "vehicleTypeId");
+        String model = extractParam(request, body, "model");
+        String color = extractParam(request, body, "color");
+        String tempDocId = extractParam(request, body, "tempDocId");
+
+        if (licensePlate == null || licensePlate.trim().isEmpty() || vehicleTypeIdStr == null || vehicleTypeIdStr.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing required plate or vehicle type parameter.");
+            return;
+        }
+
+        String upperPlate = licensePlate.trim().toUpperCase();
+        boolean isTempPlate = upperPlate.startsWith("T") || upperPlate.startsWith("TEMP");
+        if (isTempPlate && (tempDocId == null || tempDocId.trim().isEmpty())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Temporary Registration Document ID / Sales Contract ID is required.");
+            return;
+        }
+
+        // Handle file upload for temporary plate
+        String fileRelativePath = null;
+        String contentType = request.getContentType();
+        boolean isMultipart = contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("multipart/");
+        if (isTempPlate) {
+            Part filePart = null;
+            if (isMultipart) {
+                try {
+                    filePart = request.getPart("tempDocFile");
+                } catch (Exception ignored) {}
+            }
+            if (filePart == null || filePart.getSize() == 0) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "An attachment of your temporary registration document is required.");
+                return;
+            }
+            try {
+                fileRelativePath = savePlateApprovalFile(request, filePart, customerId);
+            } catch (Exception e) {
+                writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to upload document image: " + e.getMessage());
+                return;
+            }
+            if (fileRelativePath == null) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid file format. Only images and videos are allowed.");
+                return;
+            }
+        }
+
+        String docInfo = tempDocId;
+        if (fileRelativePath != null) {
+            docInfo += " [File: " + fileRelativePath + "]";
+        }
+
+        try {
+            int vehicleTypeId = Integer.parseInt(vehicleTypeIdStr.trim());
+            dto.Vehicle vehicle = service.VehicleService.getInstance().resolveVehicle(licensePlate, vehicleTypeId, owner, docInfo);
+
+            // Update optional details
+            javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+            javax.persistence.EntityTransaction tx = em.getTransaction();
+            try {
+                tx.begin();
+                dto.Vehicle mergedVehicle = em.find(dto.Vehicle.class, vehicle.getVehicleId());
+                if (model != null) mergedVehicle.setModel(model.trim());
+                if (color != null) mergedVehicle.setColor(color.trim());
+                em.merge(mergedVehicle);
+                tx.commit();
+            } catch (Exception e) {
+                if (tx.isActive()) tx.rollback();
+                e.printStackTrace();
+            } finally {
+                em.close();
+            }
+
+            response.getWriter().write("{\"success\":true,\"message\":\"Vehicle registered successfully.\"}");
+        } catch (service.VehicleService.VehicleException ex) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"errorCode\":\"" + ex.getCode().toUpperCase() + "\",\"message\":\"" + escape(ex.getMessage()) + "\"}");
+        } catch (Exception ex) {
+            log("Unable to register vehicle", ex);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to register vehicle.");
+        }
+    }
+
+    private void handleDeleteVehicle(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = sessionStore.getCustomerIdByToken(token);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        sessionStore.touchToken(token);
+        Customer owner = customerDao.findCustomer(customerId);
+        if (owner == null || !"ACTIVE".equalsIgnoreCase(owner.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        String vehicleIdStr = request.getParameter("vehicleId");
+        if (vehicleIdStr == null || vehicleIdStr.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing vehicleId parameter.");
+            return;
+        }
+
+        try {
+            int vehicleId = Integer.parseInt(vehicleIdStr.trim());
+            dto.Vehicle vehicle = JpaFactory.getVehicleController().findVehicle(vehicleId);
+            if (vehicle == null) {
+                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Vehicle not found.");
+                return;
+            }
+
+            if (vehicle.getCustomerId() == null || !vehicle.getCustomerId().getCustomerId().equals(customerId)) {
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "You do not own this vehicle.");
+                return;
+            }
+
+            javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+            javax.persistence.EntityTransaction tx = em.getTransaction();
+            try {
+                tx.begin();
+                dto.Vehicle mergedVehicle = em.find(dto.Vehicle.class, vehicleId);
+
+                // Log history
+                dto.VehicleOwnershipHistory history = new dto.VehicleOwnershipHistory();
+                history.setVehicle(mergedVehicle);
+                history.setOldCustomer(owner);
+                history.setNewCustomer(null);
+                history.setChangedAt(new Date());
+                history.setNotes("Removed vehicle from registered list in customer dashboard");
+                em.persist(history);
+
+                mergedVehicle.setCustomerId(null);
+                em.merge(mergedVehicle);
+
+                tx.commit();
+                response.getWriter().write("{\"success\":true,\"message\":\"Vehicle successfully removed.\"}");
+            } catch (Exception ex) {
+                if (tx.isActive()) tx.rollback();
+                throw ex;
+            } finally {
+                em.close();
+            }
+        } catch (Exception ex) {
+            log("Unable to delete/unlink vehicle", ex);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to remove vehicle.");
+        }
+    }
+
+    private void handleCustomerNotifications(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = sessionStore.getCustomerIdByToken(token);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        sessionStore.touchToken(token);
+        Customer customer = customerDao.findCustomer(customerId);
+        if (customer == null || !"ACTIVE".equalsIgnoreCase(customer.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        try {
+            javax.persistence.EntityManager em = JpaFactory.getCustomerController().getEntityManager();
+            List<Refundexception> list = em.createQuery(
+                "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.exceptionType = 'PLATE_APPROVAL' ORDER BY r.createdAt DESC", 
+                Refundexception.class)
+                .setParameter("email", customer.getEmail())
+                .getResultList();
+
+            StringBuilder json = new StringBuilder("{\"success\":true,\"notifications\":[");
+            for (int index = 0; index < list.size(); index++) {
+                Refundexception ex = list.get(index);
+                if (index > 0) json.append(',');
+                json.append('{');
+                json.append("\"id\":\"plate-approval-").append(ex.getRefundExceptionId()).append("\",");
+                
+                String type = "warning";
+                String title = "Special Plate Pending";
+                String message = "Your special temporary license plate " + ex.getLicensePlate() + " is waiting for Manager approval.";
+                
+                String status = ex.getStatus() != null ? ex.getStatus().trim().toLowerCase() : "";
+                if ("resolved".equals(status) || "approved".equals(status)) {
+                    type = "success";
+                    title = "Special Plate Approved";
+                    message = "Your special temporary license plate " + ex.getLicensePlate() + " has been approved by the Manager.";
+                } else if ("rejected".equals(status)) {
+                    type = "danger";
+                    title = "Special Plate Rejected";
+                    message = "Your special temporary license plate " + ex.getLicensePlate() + " was rejected by the Manager.";
+                    if (ex.getStaffNote() != null && !ex.getStaffNote().trim().isEmpty()) {
+                        message += " Reason: " + ex.getStaffNote().trim();
+                    }
+                }
+                
+                json.append("\"type\":\"").append(type).append("\",");
+                json.append("\"title\":\"").append(escape(title)).append("\",");
+                json.append("\"message\":\"").append(escape(message)).append("\",");
+                json.append("\"licensePlate\":\"").append(escape(ex.getLicensePlate())).append("\",");
+                json.append("\"status\":\"").append(escape(status)).append("\"");
+                json.append('}');
+            }
+            json.append("]}");
+            em.close();
+            response.getWriter().write(json.toString());
+        } catch (Exception exception) {
+            log("Unable to load customer notifications", exception);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to load notifications.");
+        }
+    }
+
+    private String savePlateApprovalFile(HttpServletRequest request, Part part, int customerId) throws IOException {
+        String disposition = part.getHeader("content-disposition");
+        String submittedFileName = null;
+        if (disposition != null) {
+            for (String token : disposition.split(";")) {
+                token = token.trim();
+                if (token.startsWith("filename")) {
+                    String name = token.substring(token.indexOf('=') + 1).trim();
+                    submittedFileName = name.replaceAll("^\"|\"$", "");
+                    break;
+                }
+            }
+        }
+        if (submittedFileName == null || submittedFileName.isEmpty()) {
+            return null;
+        }
+
+        // Validate MIME type
+        String mimeType = part.getContentType();
+        if (mimeType == null || (!mimeType.startsWith("image/") && !mimeType.startsWith("video/"))) {
+            return null;
+        }
+
+        // Ensure directories exist
+        String relativeDir = "/uploads/plate_approval/" + customerId;
+        String uploadRoot = request.getServletContext().getRealPath(relativeDir);
+        java.io.File dir = new java.io.File(uploadRoot);
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+
+        // Generate unique filename
+        String ext = "";
+        int dotIdx = submittedFileName.lastIndexOf('.');
+        if (dotIdx >= 0) ext = submittedFileName.substring(dotIdx);
+        String uniqueName = java.util.UUID.randomUUID().toString() + ext;
+
+        // Copy file
+        java.io.File destFile = new java.io.File(dir, uniqueName);
+        java.nio.file.Path destPath = destFile.toPath();
+        java.nio.file.Files.copy(part.getInputStream(), destPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+
+        return relativeDir + "/" + uniqueName;
     }
 }

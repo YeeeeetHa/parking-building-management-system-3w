@@ -53,7 +53,49 @@ function newIdempotencyKey() {
 }
 
 function formatLicensePlateInput(rawValue: string, vehicleTypeId: string) {
-  const compact = rawValue.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9)
+  const upper = rawValue.toUpperCase()
+  // Check if it's a temporary plate (starts with T or TEMP) and format accordingly
+  if (/^T/i.test(upper)) {
+    const clean = upper.replace(/[^0-9A-Z]/g, "");
+    
+    // 1. Starts with TEMP
+    if (clean.startsWith("TEMP")) {
+      const rest = clean.slice(4).slice(0, 12);
+      return rest ? `TEMP-${rest}` : "TEMP";
+    }
+    
+    // 2. Starts with T followed by 2 digits (e.g. T51)
+    const matchT2 = clean.match(/^T([0-9]{0,2})/);
+    if (matchT2 && matchT2[1].length === 2) {
+      const prefix = "T" + matchT2[1];
+      const rest = clean.slice(3);
+      if (rest) {
+        if (/^[0-9]+$/.test(rest)) {
+          if (rest.length <= 3) {
+            return `${prefix}-${rest}`;
+          } else {
+            const firstThree = rest.slice(0, 3);
+            const lastTwo = rest.slice(3, 5);
+            return `${prefix}-${firstThree}.${lastTwo}`;
+          }
+        } else {
+          return `${prefix}-${rest.slice(0, 12)}`;
+        }
+      }
+      return prefix;
+    }
+    
+    // 3. Starts with T followed by non-digits, or just T
+    const matchT1 = clean.match(/^T[0-9]?$/);
+    if (matchT1) {
+      return clean;
+    }
+    
+    // Otherwise it is T + letters, format as T-rest
+    const rest = clean.slice(1).slice(0, 12);
+    return rest ? `T-${rest}` : "T";
+  }
+  const compact = upper.replace(/[^A-Z0-9]/g, '').slice(0, 9)
   const area = compact.slice(0, 2).replace(/\D/g, '')
   const tail = compact.slice(2)
 
@@ -78,13 +120,22 @@ function formatLicensePlateInput(rawValue: string, vehicleTypeId: string) {
 
 function isValidFormattedLicensePlate(value: string, vehicleTypeId: string) {
   const plate = value.trim().toUpperCase()
+  const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
+  if (tempPattern.test(plate)) {
+    return true
+  }
   return vehicleTypeId === '1'
     ? /^\d{2}-[A-Z][A-Z0-9] \d{4,5}$/.test(plate)
     : /^\d{2}-[A-Z]{1,2} \d{4,5}$/.test(plate)
 }
 
 function toBackendCompatibleLicensePlate(value: string, vehicleTypeId: string) {
-  if (vehicleTypeId === '1') return value.trim().toUpperCase()
+  const plate = value.trim().toUpperCase()
+  const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
+  if (tempPattern.test(plate)) {
+    return plate
+  }
+  if (vehicleTypeId === '1') return plate
 
   const compact = value.toUpperCase().replace(/[^A-Z0-9]/g, '')
   const area = compact.slice(0, 2)

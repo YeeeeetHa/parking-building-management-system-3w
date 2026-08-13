@@ -16,6 +16,7 @@ import constants.ParkingConstants;
 public class InputValidator {
     private static final String MOTORBIKE_PLATE_PATTERN = ParkingConstants.MOTORBIKE_PLATE_PATTERN;
     private static final String CAR_PLATE_PATTERN = ParkingConstants.CAR_PLATE_PATTERN;
+    private static final String TEMP_PLATE_PATTERN = ParkingConstants.TEMP_PLATE_PATTERN;
     private static final String VIETNAMESE_NAME_PATTERN = ParkingConstants.VIETNAMESE_NAME_PATTERN;
 
     /**
@@ -54,7 +55,9 @@ public class InputValidator {
             return false;
         }
         String normalized = plate.trim().toUpperCase();
-        return normalized.matches(MOTORBIKE_PLATE_PATTERN) || normalized.matches(CAR_PLATE_PATTERN);
+        return normalized.matches(MOTORBIKE_PLATE_PATTERN) 
+                || normalized.matches(CAR_PLATE_PATTERN)
+                || normalized.matches(TEMP_PLATE_PATTERN);
     }
 
     /**
@@ -71,6 +74,9 @@ public class InputValidator {
             return false;
         }
         String normalized = plate.trim().toUpperCase();
+        if (normalized.matches(TEMP_PLATE_PATTERN)) {
+            return true;
+        }
         return vehicleTypeId == 1
                 ? normalized.matches(MOTORBIKE_PLATE_PATTERN)
                 : normalized.matches(CAR_PLATE_PATTERN);
@@ -116,5 +122,19 @@ public class InputValidator {
             return true; // optional field
         }
         return email.trim().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+    }
+
+    /**
+     * Normalizes a license plate by trimming, converting to uppercase, and
+     * removing all spaces, hyphens, dots, and other separators.
+     *
+     * @param plate the license plate string to normalize
+     * @return the normalized plate containing only alphanumeric characters
+     */
+    public static String normalizePlate(String plate) {
+        if (plate == null) {
+            return "";
+        }
+        return plate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
     }
 }

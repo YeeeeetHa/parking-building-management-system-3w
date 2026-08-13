@@ -124,6 +124,8 @@ export default function PrivacyPolicyPage() {
           <Link to="/privacy-policy" aria-current="page">Privacy Policy</Link>
           <span aria-hidden="true">&bull;</span>
           <Link to="/terms-of-service">Terms of Service</Link>
+          <span aria-hidden="true">&bull;</span>
+          <Link to="/customer/feedback">Feedback</Link>
         </nav>
       </footer>
     </div>

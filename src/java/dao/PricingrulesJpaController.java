@@ -9,10 +9,10 @@ import dao.exceptions.PreexistingEntityException;
 import dto.Pricingrules;
 import java.io.Serializable;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import javax.persistence.Query;
 import javax.persistence.EntityNotFoundException;
@@ -24,6 +24,7 @@ import java.util.List;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import constants.SQLCommands;
+import utils.FeeCalculator;
 
 /**
  *
@@ -221,7 +222,7 @@ public class PricingrulesJpaController implements Serializable {
      * @param description vehicle type description
      * @return true when both rows were found and updated
      */
-    public boolean updateRuleAndVehicleInfo(Integer ruleId, Integer vehicleTypeId, String dayType,
+    public RevisionResult reviseRuleAndVehicleInfo(Integer ruleId, Integer vehicleTypeId, String dayType,
             BigDecimal firstHourPrice, BigDecimal nextHourPrice, BigDecimal maxDailyPrice,
             boolean active, String description) {
         EntityManager em = getEntityManager();
@@ -231,19 +232,53 @@ public class PricingrulesJpaController implements Serializable {
             Vehicletype type = em.find(Vehicletype.class, vehicleTypeId);
             if (rule == null || type == null) {
                 em.getTransaction().rollback();
-                return false;
+                return null;
             }
-            rule.setVehicleTypeId(type);
-            rule.setDayType(normalizeDayType(dayType));
-            rule.setFirstHourPrice(nonNegative(firstHourPrice));
-            rule.setNextHourPrice(nonNegative(nextHourPrice));
-            rule.setMaxDailyPrice(nonNegative(maxDailyPrice));
-            rule.setIsActive(active);
+            String normalizedDay = normalizeDayType(dayType);
+            BigDecimal first = nonNegative(firstHourPrice);
+            BigDecimal next = nonNegative(nextHourPrice);
+            BigDecimal cap = nonNegative(maxDailyPrice);
+            boolean economicChange = !type.equals(rule.getVehicleTypeId())
+                    || !normalizedDay.equals(rule.getDayType())
+                    || !sameMoney(first, rule.getFirstHourPrice())
+                    || !sameMoney(next, rule.getNextHourPrice())
+                    || !sameMoney(cap, rule.getMaxDailyPrice());
+
+            Pricingrules savedRule = rule;
+            boolean revised = false;
+            if (economicChange) {
+                // Never mutate a tariff that may already be referenced by a historical payment.
+                rule.setIsActive(false);
+                Pricingrules revision = new Pricingrules();
+                revision.setVehicleTypeId(type);
+                revision.setStartTime(rule.getStartTime());
+                revision.setEndTime(rule.getEndTime());
+                revision.setDayType(normalizedDay);
+                revision.setFirstHourPrice(first);
+                revision.setNextHourPrice(next);
+                revision.setMaxDailyPrice(cap);
+                revision.setIsActive(active);
+                Date today = java.sql.Date.valueOf(java.time.LocalDate.now());
+                revision.setEffectiveFrom(today);
+                revision.setEffectiveTo(rule.getEffectiveTo() != null && !rule.getEffectiveTo().before(today)
+                        ? rule.getEffectiveTo() : java.sql.Date.valueOf("9999-12-31"));
+                revision.setRevisionNo(Math.max(1, rule.getRevisionNo()) + 1);
+                revision.setReplacesRuleId(rule.getRuleId());
+                revision.setCreatedAt(new Date());
+                em.persist(revision);
+                em.flush();
+                em.createNativeQuery("UPDATE dbo.Parking_slot SET rate_plan_id = ? WHERE rate_plan_id = ?")
+                        .setParameter(1, revision.getRuleId()).setParameter(2, rule.getRuleId()).executeUpdate();
+                savedRule = revision;
+                revised = true;
+            } else {
+                rule.setIsActive(active);
+            }
             type.setPricePerHour(nonNegative(firstHourPrice));
             type.setPricePerDay(nonNegative(maxDailyPrice));
             type.setDescription(description);
             em.getTransaction().commit();
-            return true;
+            return new RevisionResult(savedRule.getRuleId(), ruleId, savedRule.getRevisionNo(), revised);
         } catch (RuntimeException exception) {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
@@ -272,11 +307,6 @@ public class PricingrulesJpaController implements Serializable {
             exit = entry.plusHours(1);
         }
 
-        Duration stay = Duration.between(entry, exit);
-        int billedHours = (int) Math.max(1, Math.ceil(stay.toMinutes() / 60.0));
-        FeeBreakdown result = new FeeBreakdown();
-        result.billedHours = billedHours;
-
         Pricingrules rule = findApplicableRule(vehicleTypeId, entry);
         BigDecimal firstHour = rule != null && rule.getFirstHourPrice() != null
                 ? rule.getFirstHourPrice() : fallbackPrice(vehicleTypeId);
@@ -285,15 +315,10 @@ public class PricingrulesJpaController implements Serializable {
         BigDecimal dailyCap = rule != null && rule.getMaxDailyPrice() != null
                 ? rule.getMaxDailyPrice() : firstHour.add(nextHour.multiply(BigDecimal.valueOf(23L)));
 
-        int fullDays = billedHours / 24;
-        int remainHours = billedHours % 24;
-        BigDecimal dailyAmount = dailyCap.multiply(BigDecimal.valueOf(fullDays));
-        BigDecimal base = dailyAmount.add(chargeWithinDay(remainHours, firstHour, nextHour, dailyCap));
-
         BigDecimal minFee = readMoneyConfig(configDao, "MIN_PARKING_FEE", BigDecimal.ZERO);
         BigDecimal overduePerHour = readMoneyConfig(configDao, "OVERDUE_FEE_PER_HOUR", BigDecimal.ZERO);
         int graceMinutes = readIntConfig(configDao, "GRACE_PERIOD_MINUTES", 15);
-        BigDecimal overnightCap = readMoneyConfig(configDao, "MAX_OVERNIGHT_CHARGE", dailyCap);
+        int roundingMinutes = Math.max(1, readIntConfig(configDao, "BILLING_ROUNDING_MINUTES", 60));
 
         BigDecimal overdueFee = BigDecimal.ZERO;
         if (targetTime != null && overduePerHour.compareTo(BigDecimal.ZERO) > 0) {
@@ -304,29 +329,65 @@ public class PricingrulesJpaController implements Serializable {
             }
         }
 
-        long overnightCount = java.time.temporal.ChronoUnit.DAYS.between(entry.toLocalDate(), exit.toLocalDate());
-        result.billedNights = (int) overnightCount;
-
-        BigDecimal parkingAmount = base;
-        if (overnightCount > 0 && overnightCap.compareTo(BigDecimal.ZERO) > 0) {
-            int completeNights = Math.max(0, billedHours / 24);
-            int trailingHours = Math.max(0, billedHours % 24);
-            parkingAmount = overnightCap.multiply(BigDecimal.valueOf(completeNights))
-                    .add(chargeWithinDay(trailingHours, firstHour, nextHour, dailyCap));
-        }
-
-        BigDecimal finalAmount = parkingAmount.add(overdueFee);
-        if (minFee.compareTo(BigDecimal.ZERO) > 0 && finalAmount.compareTo(minFee) < 0) {
-            result.minimumFee = minFee.subtract(finalAmount);
-            finalAmount = minFee;
-        }
-
-        result.baseAmount = base;
-        result.dailyAmount = dailyAmount;
-        result.overdueFee = overdueFee;
-        result.finalAmount = finalAmount.setScale(0, RoundingMode.HALF_UP);
-        result.billedDays = fullDays;
+        FeeCalculator.Snapshot snapshot = new FeeCalculator.Snapshot(
+                rule != null ? rule.getRuleId() : null,
+                rule != null ? rule.getRevisionNo() : 1,
+                firstHour, nextHour, dailyCap, roundingMinutes);
+        FeeBreakdown result = calculateFeeFromSnapshot(snapshot, entryTime, exitTime, overdueFee,
+                BigDecimal.ZERO, minFee);
         result.ruleDayType = rule != null ? rule.getDayType() : "All";
+        result.billedNights = (int) java.time.temporal.ChronoUnit.DAYS.between(
+                entry.toLocalDate(), exit.toLocalDate());
+
+        // A narrower time-window rule is a peak/off-peak rule. Preserve the
+        // difference from the all-day baseline as surcharge/discount detail.
+        Pricingrules baseline = findBaselineRule(vehicleTypeId, entry);
+        if (rule != null && baseline != null && !rule.getRuleId().equals(baseline.getRuleId())) {
+            FeeCalculator.Snapshot baselineSnapshot = new FeeCalculator.Snapshot(
+                    baseline.getRuleId(), baseline.getRevisionNo(), baseline.getFirstHourPrice(),
+                    baseline.getNextHourPrice(), baseline.getMaxDailyPrice(), roundingMinutes);
+            FeeBreakdown baselineFee = calculateFeeFromSnapshot(baselineSnapshot, entryTime, exitTime,
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+            BigDecimal difference = result.baseAmount.subtract(baselineFee.baseAmount);
+            if (difference.signum() > 0) {
+                result.peakSurcharge = difference;
+                result.baseFee = baselineFee.baseFee;
+                result.extraHoursFee = baselineFee.extraHoursFee;
+            } else if (difference.signum() < 0) {
+                result.discount = difference.abs();
+                result.baseFee = baselineFee.baseFee;
+                result.extraHoursFee = baselineFee.extraHoursFee;
+            }
+        }
+        return result;
+    }
+
+    /** Calculates a later checkout exclusively from the booking-time snapshot. */
+    public FeeBreakdown calculateFeeFromSnapshot(FeeCalculator.Snapshot snapshot, Date entryTime,
+            Date exitTime, BigDecimal overdueFee, BigDecimal discount, BigDecimal minimumFee) {
+        long minutes = Math.max(1L, Duration.between(
+                toLocal(entryTime != null ? entryTime : new Date()),
+                toLocal(exitTime != null ? exitTime : new Date())).toMinutes());
+        FeeCalculator.Result calculated = FeeCalculator.calculate(snapshot, minutes, BigDecimal.ZERO,
+                overdueFee, discount, minimumFee);
+        FeeBreakdown result = new FeeBreakdown();
+        result.pricingRuleId = snapshot.ruleId;
+        result.rateRevision = snapshot.revision;
+        result.snapshotFirstHourPrice = snapshot.firstHourPrice;
+        result.snapshotNextHourPrice = snapshot.nextHourPrice;
+        result.snapshotMaxDailyPrice = snapshot.maxDailyPrice;
+        result.snapshotRoundingMinutes = snapshot.roundingMinutes;
+        result.baseFee = calculated.baseFee;
+        result.extraHoursFee = calculated.extraHoursFee;
+        result.baseAmount = calculated.parkingAmount;
+        result.dailyAmount = calculated.dailyAmount;
+        result.peakSurcharge = calculated.peakSurcharge;
+        result.overdueFee = calculated.overdueFee;
+        result.discount = calculated.discount;
+        result.minimumFee = calculated.minimumFeeAdjustment;
+        result.finalAmount = calculated.finalAmount;
+        result.billedHours = calculated.billedHours;
+        result.billedDays = calculated.billedDays;
         return result;
     }
 
@@ -346,12 +407,63 @@ public class PricingrulesJpaController implements Serializable {
                     .setParameter("vehicleTypeId", vehicleTypeId)
                     .setParameter("effectiveDate", Date.from(when.toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant()))
                     .setParameter("dayType", dayType)
-                    .setMaxResults(1)
                     .getResultList();
-            return rows.isEmpty() ? null : rows.get(0);
+            Pricingrules best = null;
+            long bestWindow = Long.MAX_VALUE;
+            for (Pricingrules row : rows) {
+                if (matchesTimeWindow(row, when.toLocalTime())) {
+                    long window = windowMinutes(row);
+                    if (best == null || window < bestWindow) {
+                        best = row;
+                        bestWindow = window;
+                    }
+                }
+            }
+            return best;
         } finally {
             em.close();
         }
+    }
+
+    private Pricingrules findBaselineRule(int vehicleTypeId, LocalDateTime when) {
+        EntityManager em = getEntityManager();
+        try {
+            DayOfWeek day = when.getDayOfWeek();
+            String dayType = day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? "Weekend" : "Weekday";
+            List<Pricingrules> rows = em.createQuery(SQLCommands.PRICING_RULE_APPLICABLE, Pricingrules.class)
+                    .setParameter("vehicleTypeId", vehicleTypeId)
+                    .setParameter("effectiveDate", Date.from(when.toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant()))
+                    .setParameter("dayType", dayType).getResultList();
+            Pricingrules best = null;
+            long widest = -1L;
+            for (Pricingrules row : rows) {
+                long window = windowMinutes(row);
+                if (matchesTimeWindow(row, when.toLocalTime()) && window > widest) {
+                    best = row;
+                    widest = window;
+                }
+            }
+            return best;
+        } finally {
+            em.close();
+        }
+    }
+
+    private boolean matchesTimeWindow(Pricingrules rule, LocalTime when) {
+        if (rule.getStartTime() == null || rule.getEndTime() == null) return true;
+        LocalTime start = toLocal(rule.getStartTime()).toLocalTime();
+        LocalTime end = toLocal(rule.getEndTime()).toLocalTime();
+        if (start.equals(end)) return true;
+        return start.isBefore(end) ? !when.isBefore(start) && when.isBefore(end)
+                : !when.isBefore(start) || when.isBefore(end);
+    }
+
+    private long windowMinutes(Pricingrules rule) {
+        if (rule.getStartTime() == null || rule.getEndTime() == null) return 1440L;
+        LocalTime start = toLocal(rule.getStartTime()).toLocalTime();
+        LocalTime end = toLocal(rule.getEndTime()).toLocalTime();
+        long minutes = Duration.between(start, end).toMinutes();
+        return minutes <= 0 ? minutes + 1440L : minutes;
     }
 
     /**
@@ -447,6 +559,10 @@ public class PricingrulesJpaController implements Serializable {
         return value == null || value.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : value;
     }
 
+    private boolean sameMoney(BigDecimal left, BigDecimal right) {
+        return nonNegative(left).compareTo(nonNegative(right)) == 0;
+    }
+
     /**
      * Returns a legacy fallback price when no pricing rule is configured.
      *
@@ -469,14 +585,38 @@ public class PricingrulesJpaController implements Serializable {
     /** Fee quote returned to finance/payment controllers. */
     public static final class FeeBreakdown {
         public BigDecimal baseAmount = BigDecimal.ZERO;
+        public BigDecimal baseFee = BigDecimal.ZERO;
+        public BigDecimal extraHoursFee = BigDecimal.ZERO;
         public BigDecimal dailyAmount = BigDecimal.ZERO;
         public BigDecimal minimumFee = BigDecimal.ZERO;
+        public BigDecimal peakSurcharge = BigDecimal.ZERO;
         public BigDecimal overdueFee = BigDecimal.ZERO;
+        public BigDecimal discount = BigDecimal.ZERO;
         public BigDecimal finalAmount = BigDecimal.ZERO;
+        public Integer pricingRuleId;
+        public int rateRevision = 1;
+        public BigDecimal snapshotFirstHourPrice = BigDecimal.ZERO;
+        public BigDecimal snapshotNextHourPrice = BigDecimal.ZERO;
+        public BigDecimal snapshotMaxDailyPrice = BigDecimal.ZERO;
+        public int snapshotRoundingMinutes = 60;
         public int billedHours;
         public int billedDays;
         public int billedNights;
         public String ruleDayType;
+    }
+
+    public static final class RevisionResult {
+        public final int ruleId;
+        public final int previousRuleId;
+        public final int revision;
+        public final boolean revised;
+
+        public RevisionResult(int ruleId, int previousRuleId, int revision, boolean revised) {
+            this.ruleId = ruleId;
+            this.previousRuleId = previousRuleId;
+            this.revision = revision;
+            this.revised = revised;
+        }
     }
     
 }

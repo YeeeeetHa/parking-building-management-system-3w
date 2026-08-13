@@ -345,6 +345,7 @@ Base URL: `http://localhost:8080/Parking_Slot`
 | Auth | `POST /api/v1/auth/verify-otp` | Verify reset OTP |
 | Auth | `POST /api/v1/auth/reset-password` | Store a new password |
 | Public | `GET /api/v1/slots/summary` | Capacity summary |
+| Public | `POST /api/v1/slots/ai-pick` | Recommend an available slot |
 | Slot | `GET /api/v1/slots/status` | Authenticated legacy slot status list |
 | Public | `GET /api/v1/vehicle-types` | Vehicle types and base prices |
 | Public | `GET /api/v1/pricing-rules/public` | Active public pricing rules |
@@ -377,6 +378,9 @@ Base URL: `http://localhost:8080/Parking_Slot`
 | Admin | `/api/v1/admin/slots/*` | List/update slot state |
 | Admin | `/api/v1/admin/pricing-rules` | Manage pricing rules |
 | Admin | `/api/v1/admin/config` | Manage system configuration |
+| Analytics | `GET /api/v1/admin/analytics/filters` | List floor, zone, vehicle-type, and derived revenue-source filters |
+| Analytics | `GET /api/v1/admin/reports` | Filtered revenue/session reports grouped by time, source, vehicle type, and floor |
+| Analytics | `GET /api/v1/staff/dashboard` | Filtered occupancy, session, customer, vehicle, revenue, adjustment, and pass metrics |
 | Admin | `/api/v1/admin/refund-exceptions/*` | Manage exception/refund records |
 | Admin | `/api/v1/staff`, `/lock`, `/role` | Manage staff accounts |
 | Other | `POST /api/feedback` | Submit customer feedback |

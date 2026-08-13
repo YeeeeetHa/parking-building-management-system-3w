@@ -7,6 +7,7 @@ import {
   useMemo,
 } from "react";
 import { useSearchParams } from "react-router-dom";
+import { apiUrl } from "../pages/admin/adminApi";
 import type {
   BookingSlot,
   HoldResult,
@@ -16,6 +17,8 @@ import type {
   VehicleConflictResult,
   TicketResult,
   FieldErrorKey,
+  AutoPickCandidate,
+  AutoPickResult,
 } from "../types/booking";
 import {
   FALLBACK_BOOKING_LEAD_MINUTES,
@@ -60,6 +63,12 @@ export interface UseBookingFlowReturn {
   selectedAreaCode: string | null;
   selectedSlotType: string | null;
   selectSlot: (slotId: number, slotCode: string, areaCode: string, slotType: string, status: string) => Promise<void>;
+  autoPickSlot: () => Promise<void>;
+  pickAnotherSlot: () => Promise<void>;
+  autoPicking: boolean;
+  autoPickCandidate: AutoPickCandidate | null;
+  selectedSlotLocation: { slotCode: string; areaCode: string; floorName: string; buildingName: string } | null;
+  changeVehicleType: (v: string) => Promise<void>;
 
   // Customer details
   customerName: string;
@@ -133,6 +142,7 @@ export interface UseBookingFlowReturn {
 
   // Navigate helpers
   navigateToCustomerLogin: () => void;
+  customerVehicles: any[];
 }
 
 interface UseBookingFlowOptions {
@@ -161,7 +171,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   const [loadingMaintenance, setLoadingMaintenance] = useState(true);
 
   useEffect(() => {
-    fetch("/api/v1/public/maintenance-status")
+    fetch(apiUrl("/api/v1/public/maintenance-status"))
       .then((res) => res.json())
       .then((data) => {
         setMaintenanceMode(!!data.maintenanceMode);
@@ -177,7 +187,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   const [bookingUiBufferMinutes, setBookingUiBufferMinutes] = useState(FALLBACK_BOOKING_UI_BUFFER_MINUTES);
 
   useEffect(() => {
-    fetch("/api/v1/config/public")
+    fetch(apiUrl("/api/v1/config/public"))
       .then((res) => {
         if (!res.ok) throw new Error("config/public not available");
         return res.json();
@@ -275,6 +285,32 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customer]);
 
+  const [customerVehicles, setCustomerVehicles] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (isCustomerAuthenticated && customerToken) {
+      fetch(apiUrl("/api/v1/customer/auth/vehicles"), {
+        headers: {
+          Authorization: `Bearer ${customerToken}`,
+        },
+      })
+        .then((res) => {
+          if (!res.ok) throw new Error();
+          return res.json();
+        })
+        .then((data) => {
+          if (data.success && data.vehicles) {
+            setCustomerVehicles(data.vehicles);
+            if (data.vehicles.length > 0 && !licensePlate) {
+              setLicensePlate(data.vehicles[0].licensePlate);
+              setVehicleType(String(data.vehicles[0].vehicleTypeId));
+            }
+          }
+        })
+        .catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCustomerAuthenticated, customerToken]);
   const [vehicleType, setVehicleType] = useState("1");
   const [vehicleTypeLocked, setVehicleTypeLocked] = useState(false);
 
@@ -285,7 +321,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   const [captchaAnswer, setCaptchaAnswer] = useState("");
 
   // ── Payment ─────────────────────────────────────────────
-  const [paymentMethod, setPaymentMethod] = useState<"Cash" | "VNPay">("Cash");
+  const [paymentMethod, setPaymentMethod] = useState<"Cash" | "VNPay">("VNPay");
   const [quoteAmount, setQuoteAmount] = useState<number | null>(null);
   const [billedHours, setBilledHours] = useState(0);
   const [billedNights, setBilledNights] = useState(0);
@@ -346,7 +382,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       const query = arrivalTime && departureTime
         ? "?" + new URLSearchParams({ arrivalTime, departureTime }).toString()
         : "";
-      const res = await fetch("/api/v1/payment/slots" + query);
+      const res = await fetch(apiUrl("/api/v1/payment/slots" + query));
       if (!res.ok) throw new Error("Failed to load slots");
       const slots: BookingSlot[] = await res.json();
       if (reqId !== slotRequestIdRef.current) return;
@@ -383,7 +419,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       setAlertMsg(msg);
       if (holdId) {
         try {
-          await fetch("/api/v1/payment/hold/release", {
+          await fetch(apiUrl("/api/v1/payment/hold/release"), {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
             body: new URLSearchParams({
@@ -423,7 +459,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         departureTime,
         holdToken: holdTokenRef.current,
       });
-      const res = await fetch("/api/v1/payment/hold", {
+      const res = await fetch(apiUrl("/api/v1/payment/hold"), {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
         body,
@@ -444,7 +480,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     async (hId: number, reason: string) => {
       stopHoldRenewal();
       try {
-        await fetch("/api/v1/payment/hold/release", {
+        await fetch(apiUrl("/api/v1/payment/hold/release"), {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
           body: new URLSearchParams({
@@ -470,7 +506,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
             holdId: String(hId),
             holdToken: holdTokenRef.current,
           });
-          const res = await fetch("/api/v1/payment/hold/renew", {
+          const res = await fetch(apiUrl("/api/v1/payment/hold/renew"), {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
             body,
@@ -493,7 +529,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       const hId = holdId;
       if (hId) {
         navigator.sendBeacon(
-          "/api/v1/payment/hold/release",
+          apiUrl("/api/v1/payment/hold/release"),
           new URLSearchParams({
             holdId: String(hId),
             holdToken: holdTokenRef.current,
@@ -542,6 +578,150 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     },
     [arrivalTime, departureTime, selectedSlotId, holdId, acquireSlotHold, refreshSlotsAfterConflict, startHoldRenewal],
   );
+
+  // ── Auto-pick ───────────────────────────────────────────
+  const [autoPicking, setAutoPicking] = useState(false);
+  const [autoPickCandidate, setAutoPickCandidate] = useState<AutoPickCandidate | null>(null);
+  const [selectedSlotLocation, setSelectedSlotLocation] = useState<{
+    slotCode: string;
+    areaCode: string;
+    floorName: string;
+    buildingName: string;
+  } | null>(null);
+  const autoPickCandidatesRef = useRef<AutoPickCandidate[]>([]);
+  const autoPickCursorRef = useRef(0);
+  const rejectedSlotIdsRef = useRef<number[]>([]);
+
+  const applyAutoPickCandidate = useCallback(
+    async (candidate: AutoPickCandidate): Promise<boolean> => {
+      const hold = await acquireSlotHold(candidate.slotId);
+      if (!hold.ok) {
+        await refreshSlotsAfterConflict(hold.data.message || "That slot is no longer available.");
+        return false;
+      }
+      setSelectedSlotId(candidate.slotId);
+      setSelectedSlotCode(candidate.slotCode);
+      setSelectedAreaCode(candidate.areaCode);
+      setSelectedSlotType(candidate.slotType);
+      setSelectedSlotLocation({
+        slotCode: candidate.slotCode,
+        areaCode: candidate.areaCode,
+        floorName: candidate.floorName,
+        buildingName: candidate.buildingName,
+      });
+      setHoldId(hold.data.holdId ?? null);
+      slotSelectionErrRef.current = "";
+      setAlertMsg("");
+      const vtMap: Record<string, string> = { Motorbike: "1", Sedan: "2", Truck: "3", SUV: "3" };
+      if (vtMap[candidate.slotType]) {
+        setVehicleType(vtMap[candidate.slotType]);
+        setVehicleTypeLocked(true);
+      }
+      startHoldRenewal(hold.data.holdId ?? 0);
+      setAutoPickCandidate(candidate);
+      return true;
+    },
+    [acquireSlotHold, refreshSlotsAfterConflict, startHoldRenewal],
+  );
+
+  const fetchAutoPickBatch = useCallback(async (): Promise<AutoPickCandidate[]> => {
+    const query = new URLSearchParams({ vehicleTypeId: vehicleType, arrivalTime, departureTime });
+    if (rejectedSlotIdsRef.current.length > 0) {
+      query.set("exclude", rejectedSlotIdsRef.current.join(","));
+    }
+    const res = await fetch(apiUrl("/api/v1/payment/slots/auto-pick?" + query.toString()));
+    const data = (await res.json()) as AutoPickResult;
+    if (!res.ok || !data.success) {
+      throw new Error((data as { message?: string }).message || "Unable to auto-pick a slot.");
+    }
+    return data.candidates || [];
+  }, [vehicleType, arrivalTime, departureTime]);
+
+  const autoPickSlot = useCallback(async () => {
+    if (!vehicleType) {
+      slotSelectionErrRef.current = "Please choose a vehicle type first.";
+      return;
+    }
+    if (!arrivalTime || !departureTime || new Date(departureTime) <= new Date(arrivalTime)) {
+      slotSelectionErrRef.current = "Choose a valid arrival and departure time first.";
+      return;
+    }
+    setAutoPicking(true);
+    slotSelectionErrRef.current = "";
+    try {
+      const batch = await fetchAutoPickBatch();
+      if (batch.length === 0) {
+        slotSelectionErrRef.current = "No available slots for this vehicle type in the selected window.";
+        return;
+      }
+      autoPickCandidatesRef.current = batch;
+      autoPickCursorRef.current = 0;
+      rejectedSlotIdsRef.current = [];
+      await applyAutoPickCandidate(batch[0]);
+    } catch (err) {
+      slotSelectionErrRef.current = err instanceof Error ? err.message : "Unable to auto-pick a slot.";
+    } finally {
+      setAutoPicking(false);
+    }
+  }, [vehicleType, arrivalTime, departureTime, fetchAutoPickBatch, applyAutoPickCandidate]);
+
+  const pickAnotherSlot = useCallback(async () => {
+    setAutoPicking(true);
+    slotSelectionErrRef.current = "";
+    try {
+      const candidates = autoPickCandidatesRef.current;
+      const cursor = autoPickCursorRef.current;
+      if (cursor >= 0 && cursor < candidates.length) {
+        const rejected = candidates[cursor];
+        if (rejected && !rejectedSlotIdsRef.current.includes(rejected.slotId)) {
+          rejectedSlotIdsRef.current.push(rejected.slotId);
+        }
+      }
+      if (cursor + 1 < candidates.length) {
+        autoPickCursorRef.current = cursor + 1;
+        await applyAutoPickCandidate(candidates[cursor + 1]);
+        return;
+      }
+      const batch = await fetchAutoPickBatch();
+      if (batch.length === 0) {
+        slotSelectionErrRef.current = "No more available slots for this vehicle type in the selected window.";
+        return;
+      }
+      autoPickCandidatesRef.current = batch;
+      autoPickCursorRef.current = 0;
+      await applyAutoPickCandidate(batch[0]);
+    } catch (err) {
+      slotSelectionErrRef.current = err instanceof Error ? err.message : "Unable to pick another slot.";
+    } finally {
+      setAutoPicking(false);
+    }
+  }, [fetchAutoPickBatch, applyAutoPickCandidate]);
+
+  const changeVehicleType = useCallback(async (v: string) => {
+    if (holdId) {
+      await releaseHold(holdId, "vehicle type changed");
+      setHoldId(null);
+    }
+    setSelectedSlotId(null);
+    setSelectedSlotCode(null);
+    setSelectedAreaCode(null);
+    setSelectedSlotType(null);
+    setSelectedSlotLocation(null);
+    setVehicleTypeLocked(false);
+    autoPickCandidatesRef.current = [];
+    autoPickCursorRef.current = 0;
+    rejectedSlotIdsRef.current = [];
+    setAutoPickCandidate(null);
+    setVehicleType(v);
+  }, [holdId, releaseHold]);
+
+  // Reset the auto-pick batch when the window or vehicle type changes.
+  useEffect(() => {
+    autoPickCandidatesRef.current = [];
+    autoPickCursorRef.current = 0;
+    rejectedSlotIdsRef.current = [];
+    setAutoPickCandidate(null);
+  }, [vehicleType, arrivalTime, departureTime]);
 
   // ── AI Prefill ──────────────────────────────────────────
   const aiPrefillApplied = useRef(false);
@@ -640,10 +820,12 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) msg = "Enter a valid email address.";
       } else if (field === "licensePlate") {
         const v = licensePlate.trim();
+        const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/;
+        const isTemp = tempPattern.test(v);
         const rule = getPlateRule(vehicleType);
         if (!v) msg = "License plate is required.";
-        else if (!rule.pattern.test(v))
-          msg = `Enter a valid Vietnamese ${rule.label} plate, e.g. ${rule.example}.`;
+        else if (!isTemp && !rule.pattern.test(v))
+          msg = `Enter a valid Vietnamese ${rule.label} plate (e.g. ${rule.example}) or a temporary plate (e.g. T51-123.45, TEMP-MATBIEN).`;
       }
       setFieldError(field, msg);
       return !msg;
@@ -652,17 +834,19 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   );
 
   const validateCustomerDetails = useCallback((): boolean => {
-    const fields: FieldErrorKey[] = ["customerName", "customerPhone", "customerEmail", "licensePlate"];
+    const fields: FieldErrorKey[] = ["customerName", "customerEmail", "licensePlate"];
     return fields.map((f) => validateDetailField(f)).every(Boolean);
   }, [validateDetailField]);
 
   const checkVehicleScheduleConflict = useCallback(async (): Promise<boolean> => {
     const normalizedPlate = formatLicensePlateInput(licensePlate, vehicleType);
+    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/;
+    const isTemp = tempPattern.test(normalizedPlate);
     const rule = getPlateRule(vehicleType);
-    if (!rule.pattern.test(normalizedPlate) || !arrivalTime || !departureTime) return false;
+    if ((!isTemp && !rule.pattern.test(normalizedPlate)) || !arrivalTime || !departureTime) return false;
     try {
       const query = new URLSearchParams({ licensePlate: normalizedPlate, vehicleType, arrivalTime, departureTime });
-      const response = await fetch(`/api/v1/payment/vehicle-conflict?${query}`);
+      const response = await fetch(apiUrl(`/api/v1/payment/vehicle-conflict?${query}`));
       const data = (await response.json()) as VehicleConflictResult;
       if (!response.ok || !data.success) {
         setFieldError("licensePlate", data.message || "Unable to verify this vehicle's booking schedule.");
@@ -686,9 +870,11 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   ): Promise<boolean> => {
     const emailValue = customerEmail.trim();
     const plateValue = formatLicensePlateInput(licensePlate, vehicleType);
+    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/;
+    const isTemp = tempPattern.test(plateValue);
     const checkedEmail = checkEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue) ? emailValue : undefined;
     const checkedPlate =
-      checkLicensePlate && getPlateRule(vehicleType).pattern.test(plateValue) ? plateValue : undefined;
+      checkLicensePlate && (isTemp || getPlateRule(vehicleType).pattern.test(plateValue)) ? plateValue : undefined;
     if (!checkedEmail && !checkedPlate) return false;
     try {
       const status = await checkBlacklistIdentifiers({ email: checkedEmail, licensePlate: checkedPlate });
@@ -707,7 +893,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     setQuoteAmount(null);
     try {
       const query = new URLSearchParams({ vehicleType, arrivalTime, departureTime });
-      const res = await fetch("/api/v1/payment/quote?" + query);
+      const res = await fetch(apiUrl("/api/v1/payment/quote?" + query));
       const data: QuoteResult = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Unable to calculate the parking fee.");
       setQuoteAmount(data.amount);
@@ -734,7 +920,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         arrivalTime,
         departureTime,
       });
-      const res = await fetch("/api/v1/payment/monthly-pass-eligibility?" + query, {
+      const res = await fetch(apiUrl("/api/v1/payment/monthly-pass-eligibility?" + query), {
         headers: customerToken ? { Authorization: `Bearer ${customerToken}` } : undefined,
       });
       const data: MonthlyPassEligibility = await res.json();
@@ -764,7 +950,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   // ── CAPTCHA ─────────────────────────────────────────────
   const loadCaptcha = useCallback(async () => {
     try {
-      const res = await fetch("/api/v1/payment/captcha");
+      const res = await fetch(apiUrl("/api/v1/payment/captcha"));
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
@@ -780,6 +966,29 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   }, []);
 
   // ── Step Navigation ─────────────────────────────────────
+  // ── Validate slot availability before Continue ─────────
+  const validateSlotForContinue = useCallback(async (): Promise<boolean> => {
+    if (selectedSlotId == null || !arrivalTime || !departureTime) return false;
+    try {
+      const params = new URLSearchParams({
+        slotId: String(selectedSlotId),
+        slotCode: selectedSlotCode ?? "",
+        arrivalTime,
+        departureTime,
+      });
+      const res = await fetch(apiUrl("/api/v1/payment/validate-slot?" + params.toString()));
+      if (!res.ok) return true; // backend error → let the user proceed, final check will catch it
+      const data = await res.json();
+      if (data.available) return true;
+      // Slot unavailable — show user-friendly message
+      slotSelectionErrRef.current = data.reason
+        ?? "This parking space is no longer available for your selected time. Please choose a different space or adjust your times.";
+      return false;
+    } catch {
+      return true; // network error → let user proceed, final check at submit will catch it
+    }
+  }, [selectedSlotId, selectedSlotCode, arrivalTime, departureTime]);
+
   const goToStep = useCallback(
     async (step: number) => {
       setAlertMsg("");
@@ -789,6 +998,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
           return;
         }
         if (!validateBookingWindow()) return;
+        // Pre-validate slot availability with buffer before letting user proceed
+        if (!(await validateSlotForContinue())) return;
         slotSelectionErrRef.current = "";
       }
       if (step === 3) {
@@ -820,7 +1031,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       window.scrollTo({ top: 0, behavior: "smooth" });
     },
     [
-      selectedSlotId, validateBookingWindow, validateCustomerDetails,
+      selectedSlotId, validateBookingWindow, validateSlotForContinue, validateCustomerDetails,
       checkVehicleScheduleConflict, checkCustomerBlacklist, checkMonthlyPassEligibility,
       loadPriceQuote, loadCaptcha, currentStep,
     ],
@@ -896,7 +1107,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         holdId: String(holdId ?? ""),
         holdToken: holdTokenRef.current,
       });
-      const res = await fetch("/api/v1/payment/slots?" + query);
+      const res = await fetch(apiUrl("/api/v1/payment/slots?" + query));
       if (res.ok) {
         const slots: BookingSlot[] = await res.json();
         setAllSlots(slots);
@@ -925,7 +1136,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       holdToken: holdTokenRef.current,
       targetTime: arrivalTime,
       departureTime,
-      paymentMethod,
+      paymentMethod: paymentMethod === "VNPay" ? "VNPay_Sandbox" : paymentMethod,
       monthlyPassRequested: String(
         monthlyPassEnabled && monthlyPassEligibility?.eligible === true,
       ),
@@ -934,11 +1145,11 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     });
 
     try {
-      const res = await fetch("/api/v1/payment/create", {
+      const res = await fetch(apiUrl("/api/v1/payment/create"), {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-          ...(monthlyPassEnabled && customerToken ? { Authorization: `Bearer ${customerToken}` } : {}),
+          ...(customerToken ? { Authorization: `Bearer ${customerToken}` } : {}),
         },
         body,
       });
@@ -1012,11 +1223,30 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
 
       if (data.success && data.ticketId && data.qrText) {
         if (holdId) await releaseHold(holdId, "booking created");
+        const ticketId = data.ticketId;
         localStorage.setItem(
           "lastBookingQr",
-          JSON.stringify({ bookingId: data.bookingId, ticketId: data.ticketId, qrText: data.qrText }),
+          JSON.stringify({ bookingId: data.bookingId, ticketId, qrText: data.qrText }),
         );
-        window.location.href = "/customer/booking-qr?ticketId=" + encodeURIComponent(data.ticketId);
+        if (isCustomerAuthenticated) {
+          setResultOverlay({
+            type: "success",
+            title: "Booking created successfully",
+            msg: "Your booking is confirmed. Find it in My Bookings and press \"Use\" to show your QR code.",
+          });
+          window.setTimeout(() => {
+            navigate("/customer/dashboard?tab=bookings", { replace: true });
+          }, 1600);
+        } else {
+          setResultOverlay({
+            type: "success",
+            title: "Booking created successfully",
+            msg: "Opening your ticket…",
+          });
+          window.setTimeout(() => {
+            window.location.href = "/customer/booking-qr?ticketId=" + encodeURIComponent(ticketId);
+          }, 1600);
+        }
         return;
       }
 
@@ -1024,8 +1254,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         if (holdId) await releaseHold(holdId, "booking created");
         setResultOverlay({
           type: "success",
-          title: "Booking Confirmed!",
-          msg: "Your booking is confirmed. Use your phone number or license plate to track it later.",
+          title: "Booking created successfully",
+          msg: "Your booking is confirmed.",
         });
       } else {
         setAlertMsg(data.message || "Something went wrong. Please try again.");
@@ -1043,7 +1273,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     paymentMethod, monthlyPassEnabled, monthlyPassEligibility, customerToken,
     validateCustomerDetails, validateBookingWindow, checkVehicleScheduleConflict,
     checkCustomerBlacklist, setFieldError, refreshSlotsAfterConflict, releaseHold,
-    captchaToken, captchaAnswer, loadCaptcha,
+    captchaToken, captchaAnswer, loadCaptcha, isCustomerAuthenticated, navigate,
   ]);
 
   // ── VNPay Return Check ──────────────────────────────────
@@ -1057,7 +1287,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       });
       const ref = searchParams.get("ref");
       if (ref) {
-        fetch(`/api/v1/payment/ticket?ref=${encodeURIComponent(ref)}`)
+        fetch(apiUrl(`/api/v1/payment/ticket?ref=${encodeURIComponent(ref)}`))
           .then((r) => r.json())
           .then((d: TicketResult) => {
             if (d.success)
@@ -1123,6 +1353,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     validateBookingWindow, defaultArrival,
     allSlots, zones, currentZone, setCurrentZone, loadingSlots,
     selectedSlotId, selectedSlotCode, selectedAreaCode, selectedSlotType, selectSlot,
+    autoPickSlot, pickAnotherSlot, autoPicking, autoPickCandidate, selectedSlotLocation,
+    changeVehicleType,
     customerName, customerPhone, customerEmail, licensePlate,
     setCustomerName, setCustomerPhone, setCustomerEmail, setLicensePlate,
     validateDetailField, validateCustomerDetails,
@@ -1140,5 +1372,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     bookingUiLeadMinutes, bookingUiBufferText, bookingLeadMinutes,
     customerToken, isCustomerAuthenticated,
     navigateToCustomerLogin,
+    customerVehicles,
   };
 }

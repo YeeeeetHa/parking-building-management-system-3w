@@ -18,6 +18,8 @@ interface BookingQrData {
   departureTime?: string
   customerName?: string
   qrText?: string
+  ticketCode?: string
+  expiresInSeconds?: number
   message?: string
 }
 
@@ -58,6 +60,9 @@ export default function CustomerBookingQrPage() {
   
   // References the HTML canvas element for rendering the QR code.
   const qrCanvasRef = useRef<HTMLCanvasElement>(null)
+
+  // Seconds remaining until the current QR token expires.
+  const [secondsLeft, setSecondsLeft] = useState(0)
 
   /* ── Handlers ──────────────────────────────────────────────────── */
 
@@ -115,6 +120,29 @@ export default function CustomerBookingQrPage() {
   }, [loadQrData])
 
   /**
+   * Auto-refreshes the QR shortly before its token expires so the customer
+   * never presents an expired code at the gate.
+   */
+  useEffect(() => {
+    if (!data?.qrText) {
+      setSecondsLeft(0)
+      return
+    }
+    const ttlSeconds = data.expiresInSeconds && data.expiresInSeconds > 0 ? data.expiresInSeconds : 2
+    const expiresAt = Date.now() + ttlSeconds * 1000
+    setSecondsLeft(ttlSeconds)
+    const id = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
+      setSecondsLeft(remaining)
+      if (remaining <= 0) {
+        window.clearInterval(id)
+        void loadQrData()
+      }
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [data, loadQrData])
+
+  /**
    * Renders the QR code onto the canvas whenever the data changes.
    * Side effect: Modifies the canvas pixel data. Draws a placeholder if the QR library fails.
    */
@@ -151,10 +179,10 @@ export default function CustomerBookingQrPage() {
         <NavBar
           layout="compact"
           rightContent={
-            <div className="d-flex gap-2">
-              <Link className="btn btn-outline-secondary btn-sm" to="/">Home</Link>
-              <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard">Customer Dashboard</Link>
-              <Link className="btn btn-outline-success btn-sm" to="/customer/track">Track Booking</Link>
+            <div className="d-flex gap-2 flex-wrap justify-content-end">
+              <Link className="btn btn-outline-secondary btn-sm" to="/" aria-label="Home"><i className="bi bi-house-door" /><span className="d-none d-md-inline ms-1">Home</span></Link>
+              <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard" aria-label="Customer Dashboard"><i className="bi bi-speedometer2" /><span className="d-none d-md-inline ms-1">Customer Dashboard</span></Link>
+              <Link className="btn btn-outline-success btn-sm" to="/customer/track" aria-label="Track Booking"><i className="bi bi-search" /><span className="d-none d-md-inline ms-1">Track Booking</span></Link>
             </div>
           }
         />
@@ -172,10 +200,10 @@ export default function CustomerBookingQrPage() {
         <NavBar
           layout="compact"
           rightContent={
-            <div className="d-flex gap-2">
-              <Link className="btn btn-outline-secondary btn-sm" to="/">Home</Link>
-              <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard">Customer Dashboard</Link>
-              <Link className="btn btn-outline-success btn-sm" to="/customer/track">Track Booking</Link>
+            <div className="d-flex gap-2 flex-wrap justify-content-end">
+              <Link className="btn btn-outline-secondary btn-sm" to="/" aria-label="Home"><i className="bi bi-house-door" /><span className="d-none d-md-inline ms-1">Home</span></Link>
+              <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard" aria-label="Customer Dashboard"><i className="bi bi-speedometer2" /><span className="d-none d-md-inline ms-1">Customer Dashboard</span></Link>
+              <Link className="btn btn-outline-success btn-sm" to="/customer/track" aria-label="Track Booking"><i className="bi bi-search" /><span className="d-none d-md-inline ms-1">Track Booking</span></Link>
             </div>
           }
         />
@@ -198,10 +226,10 @@ export default function CustomerBookingQrPage() {
       <NavBar
         layout="compact"
         rightContent={
-          <div className="d-flex gap-2">
-            <Link className="btn btn-outline-secondary btn-sm" to="/">Home</Link>
-            <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard">Customer Dashboard</Link>
-            <Link className="btn btn-outline-success btn-sm" to="/customer/track">Track Booking</Link>
+          <div className="d-flex gap-2 flex-wrap justify-content-end">
+            <Link className="btn btn-outline-secondary btn-sm" to="/" aria-label="Home"><i className="bi bi-house-door" /><span className="d-none d-md-inline ms-1">Home</span></Link>
+            <Link className="btn btn-outline-primary btn-sm" to="/customer/dashboard" aria-label="Customer Dashboard"><i className="bi bi-speedometer2" /><span className="d-none d-md-inline ms-1">Customer Dashboard</span></Link>
+            <Link className="btn btn-outline-success btn-sm" to="/customer/track" aria-label="Track Booking"><i className="bi bi-search" /><span className="d-none d-md-inline ms-1">Track Booking</span></Link>
           </div>
         }
       />
@@ -228,11 +256,20 @@ export default function CustomerBookingQrPage() {
             <code className={`d-block mt-3 ${styles.qrTextDisplay}`}>
               {data.qrText || 'No QR text available'}
             </code>
+            {secondsLeft > 0 && (
+              <div className="text-center mt-2">
+                <span className="badge bg-light text-dark border rounded-pill px-3 py-2">
+                  <i className="bi bi-clock me-1" />
+                  QR refreshes in {secondsLeft}s
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Renders a grid containing the fetched booking details */}
           <div className="col-lg-7">
             <div className={styles.infoGrid}>
+              <InfoField label="Ticket code" value={data.ticketCode || data.ticketId} />
               <InfoField label="Ticket" value={data.ticketId} />
               <InfoField label="Booking" value={data.bookingId != null ? String(data.bookingId) : undefined} />
               <InfoField label="Slot" value={data.slot} />
@@ -245,7 +282,7 @@ export default function CustomerBookingQrPage() {
             {/* Renders a usage alert for the customer */}
             <div className={styles.alertBox}>
               <i className="bi bi-info-circle-fill" />
-              This QR code is used for both check-in and check-out.
+              This QR code is short-lived and refreshes automatically. Present it for both check-in and check-out.
             </div>
           </div>
         </div>

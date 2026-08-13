@@ -1,5 +1,5 @@
 /* Reliability & Accessibility Improvements: Enforced proper semantic ARIA roles across icons and interactive elements. Linked form inputs with descriptive hint/error blocks via aria-describedby for screen reader compatibility. */
-import { useState, useEffect, useCallback, type FormEvent } from 'react'
+import { useState, useEffect, useCallback, useMemo, type FormEvent } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar from '../../components/NavBar'
@@ -26,6 +26,9 @@ interface MonthlyPassRecord {
   vehicleType: string;
   status: string;
   amountPaid: number;
+  totalPaid?: number;
+  lastRenewalPrice?: number;
+  renewalCount?: number;
   paymentMethod: string;
   startDate: string;
   endDate: string;
@@ -61,6 +64,48 @@ function getPlateRule(vehicleTypeId: number) {
  */
 function formatLicensePlateInput(rawValue: string, vehicleTypeId: number): string {
   const upper = String(rawValue ?? '').toUpperCase();
+
+  // Check if it's a temporary plate (starts with T or TEMP) and format accordingly
+  if (/^T/i.test(upper)) {
+    const clean = upper.replace(/[^0-9A-Z]/g, "");
+    
+    // 1. Starts with TEMP
+    if (clean.startsWith("TEMP")) {
+      const rest = clean.slice(4).slice(0, 12);
+      return rest ? `TEMP-${rest}` : "TEMP";
+    }
+    
+    // 2. Starts with T followed by 2 digits (e.g. T51)
+    const matchT2 = clean.match(/^T([0-9]{0,2})/);
+    if (matchT2 && matchT2[1].length === 2) {
+      const prefix = "T" + matchT2[1];
+      const rest = clean.slice(3);
+      if (rest) {
+        if (/^[0-9]+$/.test(rest)) {
+          if (rest.length <= 3) {
+            return `${prefix}-${rest}`;
+          } else {
+            const firstThree = rest.slice(0, 3);
+            const lastTwo = rest.slice(3, 5);
+            return `${prefix}-${firstThree}.${lastTwo}`;
+          }
+        } else {
+          return `${prefix}-${rest.slice(0, 12)}`;
+        }
+      }
+      return prefix;
+    }
+    
+    // 3. Starts with T followed by non-digits, or just T
+    const matchT1 = clean.match(/^T[0-9]?$/);
+    if (matchT1) {
+      return clean;
+    }
+    
+    // Otherwise it is T + letters, format as T-rest
+    const rest = clean.slice(1).slice(0, 12);
+    return rest ? `T-${rest}` : "T";
+  }
 
   if (vehicleTypeId === 1) {
     const compact = upper.replace(/[^0-9A-Z]/g, '').slice(0, 9);
@@ -121,8 +166,60 @@ export default function MyPassesPage() {
   // Modal purchasing states
   const [selectedPlan, setSelectedPlan] = useState<MonthlyPlan | null>(null)
   const [licensePlate, setLicensePlate] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState<'VNPay' | 'CASH'>('VNPay')
   const [purchaseLoading, setPurchaseLoading] = useState(false)
+  const [vehicles, setVehicles] = useState<any[]>([])
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string>('new')
+
+  const fetchVehicles = useCallback(async () => {
+    if (isAuthenticated && token) {
+      try {
+        const res = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
+          headers: { 'Authorization': `Bearer ${token}` }
+        })
+        const data = await res.json()
+        if (data.success && data.vehicles) {
+          setVehicles(data.vehicles)
+        }
+      } catch (err) {
+        console.error("Failed to fetch vehicles", err)
+      }
+    }
+  }, [isAuthenticated, token])
+
+  useEffect(() => {
+    void fetchVehicles()
+  }, [fetchVehicles])
+
+  const eligibleVehicles = useMemo(() => {
+    if (!selectedPlan) return []
+    return vehicles.filter(v => v.vehicleTypeId === selectedPlan.vehicleTypeId)
+  }, [vehicles, selectedPlan])
+
+  useEffect(() => {
+    if (selectedPlan) {
+      const eligible = vehicles.filter(v => v.vehicleTypeId === selectedPlan.vehicleTypeId)
+      if (eligible.length > 0) {
+        setSelectedVehicleId(String(eligible[0].vehicleId))
+        setLicensePlate(eligible[0].licensePlate)
+      } else {
+        setSelectedVehicleId('new')
+        setLicensePlate('')
+      }
+    }
+  }, [selectedPlan, vehicles])
+
+  const handleVehicleSelect = (vehicleIdStr: string) => {
+    setSelectedVehicleId(vehicleIdStr)
+    setErrorMsg('')
+    if (vehicleIdStr === 'new') {
+      setLicensePlate('')
+    } else {
+      const found = vehicles.find(v => String(v.vehicleId) === vehicleIdStr)
+      if (found) {
+        setLicensePlate(found.licensePlate)
+      }
+    }
+  }
   
   const [actionConfirmation, setActionConfirmation] = useState<PassActionConfirmation | null>(null)
 
@@ -132,6 +229,26 @@ export default function MyPassesPage() {
   const [overlayShow, setOverlayShow] = useState(false)
   const [overlayTitle, setOverlayTitle] = useState('Pass Activated Successfully!')
   const [overlaySubtitle, setOverlaySubtitle] = useState('Your vehicle is now eligible for 0 VND check-out waivers.')
+
+  useEffect(() => {
+    const result = new URLSearchParams(location.search).get('result')
+    if (result === 'success') {
+      setOverlayTitle('Payment Confirmed!')
+      setOverlaySubtitle('Your monthly pass is active and the purchase price snapshot has been recorded.')
+      setOverlayShow(true)
+      window.setTimeout(() => setOverlayShow(false), 1800)
+    } else if (result === 'renew-success') {
+      setOverlayTitle('Renewal Payment Confirmed!')
+      setOverlaySubtitle('Your monthly pass was extended by 30 days using the snapshotted renewal price.')
+      setOverlayShow(true)
+      window.setTimeout(() => setOverlayShow(false), 1800)
+    } else if (result === 'renew-failed') {
+      setErrorMsg('VNPay did not confirm the renewal payment. The monthly pass was not extended.')
+    } else if (result === 'failed') {
+      setErrorMsg('VNPay did not confirm the transaction. The pending pass was not activated.')
+    }
+    if (result) navigate(location.pathname, { replace: true })
+  }, [location.pathname, location.search, navigate])
 
   // Redirect if guest
   useEffect(() => {
@@ -180,13 +297,15 @@ export default function MyPassesPage() {
     if (isAuthenticated) void loadRecords()
   }, [isAuthenticated, loadRecords])
 
-  // Purchase confirmation handler with instant activation
+  // Purchase checkout handler; activation happens only after a verified VNPay callback.
   const handlePurchase = async (e: FormEvent) => {
     e.preventDefault()
     if (!selectedPlan) return
+    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
+    const isTempPlate = tempPattern.test(licensePlate.trim())
     const rule = getPlateRule(selectedPlan.vehicleTypeId);
-    if (!licensePlate.trim() || !rule.pattern.test(licensePlate.trim())) {
-      setErrorMsg(`Please enter a valid Vietnamese ${rule.label} license plate (e.g., ${rule.example}).`);
+    if (!licensePlate.trim() || (!isTempPlate && !rule.pattern.test(licensePlate.trim()))) {
+      setErrorMsg(`Please enter a valid Vietnamese ${rule.label} license plate (e.g., ${rule.example}) or a temporary plate (e.g., T51-123.45, TEMP-MATBIEN).`);
       return
     }
 
@@ -194,11 +313,10 @@ export default function MyPassesPage() {
     setErrorMsg('')
 
     try {
-      const actualMethod = paymentMethod === 'VNPay' ? (USE_REAL_VNPAY ? 'VNPay_Sandbox' : 'VNPay') : 'CASH'
       const payload = JSON.stringify({
         planId: selectedPlan.planId,
         licensePlate: licensePlate.trim().toUpperCase(),
-        paymentMethod: actualMethod,
+        paymentMethod: 'VNPay_Sandbox',
       })
 
       const res = await fetch(apiUrl('/api/v1/monthly-pass/purchase'), {
@@ -224,6 +342,7 @@ export default function MyPassesPage() {
         setTimeout(() => {
           setOverlayShow(false)
           void loadRecords()
+          void fetchVehicles()
         }, 1600)
       } else {
         setErrorMsg(data.message || 'Could not activate pass for this vehicle.')
@@ -299,6 +418,7 @@ export default function MyPassesPage() {
     try {
       const payload = new URLSearchParams()
       payload.append('passId', String(pass.passId))
+      payload.append('paymentMethod', 'VNPay_Sandbox')
 
       const res = await fetch(apiUrl('/api/v1/monthly-pass/renew'), {
         method: 'POST',
@@ -310,8 +430,13 @@ export default function MyPassesPage() {
       })
       const data = await res.json()
       if (data.success) {
+        if (data.requiresRedirect && data.paymentUrl) {
+          window.location.href = data.paymentUrl
+          return
+        }
         setOverlayTitle('Subscription Renewed!')
-        setOverlaySubtitle(`Pass ${pass.passCode} validity has been extended by 30 additional calendar days.`)
+        const renewalPrice = Number(data.pass?.lastRenewalPrice || 0)
+        setOverlaySubtitle(`Pass ${pass.passCode} was extended by 30 days${renewalPrice > 0 ? ` at the snapshotted price of ${renewalPrice.toLocaleString()} VND` : ''}.`)
         setOverlayShow(true)
         setTimeout(() => {
           setOverlayShow(false)
@@ -382,8 +507,8 @@ export default function MyPassesPage() {
             icon: 'bi-arrow-repeat',
             eyebrow: 'Renew subscription',
             title: 'Add 30 more days?',
-            message: `The validity of ${actionConfirmation.pass.passCode} will be extended by 30 calendar days.`,
-            confirmLabel: 'Renew +30 days',
+            message: `Pay the snapshotted renewal price through VNPay Sandbox. The validity of ${actionConfirmation.pass.passCode} is extended only after a verified callback.`,
+            confirmLabel: 'Pay & renew',
             tone: styles.confirmPrimary,
           }
         : {
@@ -546,11 +671,23 @@ export default function MyPassesPage() {
         )}
 
         {/* Subscription Plan Selection */}
-        <section>
+        <section id="plans">
           <h2 className={styles.sectionTitle}>
             <i aria-hidden="true" className="bi bi-ticket-detailed-fill text-primary"></i>
             Available Subscription Pricing Tiers
           </h2>
+
+          {!loading && vehicles.length === 0 && (
+            <div className="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-3 rounded-4 border-0 shadow-sm" role="status">
+              <span>
+                <i className="bi bi-info-circle-fill me-2" aria-hidden="true"></i>
+                You can review all plans now. Register a vehicle before selecting <strong>Subscribe Now</strong>.
+              </span>
+              <Link to="/customer/dashboard?tab=vehicles" className="btn btn-sm btn-outline-primary rounded-pill px-3">
+                Register Vehicle
+              </Link>
+            </div>
+          )}
 
           {loading ? (
             <div className="text-center py-5">
@@ -573,7 +710,17 @@ export default function MyPassesPage() {
                     <li><i aria-hidden="true" className="bi bi-check2-circle"></i> Unlimited daily entry & exit events</li>
                   </ul>
                   <button
-                    onClick={() => { setSelectedPlan(p); setErrorMsg(''); }}
+                    onClick={() => {
+                      const hasMatchingVehicle = vehicles.some(v => v.vehicleTypeId === p.vehicleTypeId)
+                      if (!hasMatchingVehicle) {
+                        navigate('/customer/dashboard?tab=vehicles', {
+                          state: { message: `Please register a ${p.vehicleType || 'vehicle'} before subscribing to the ${formatPlanName(p.planName, p.vehicleType)}.` }
+                        })
+                        return
+                      }
+                      setSelectedPlan(p)
+                      setErrorMsg('')
+                    }}
                     className={styles.purchaseBtn}
                   >
                     Subscribe Now
@@ -608,6 +755,15 @@ export default function MyPassesPage() {
             <div className={styles.confirmEyebrow}>{confirmationContent.eyebrow}</div>
             <h2 id="pass-action-title" className={styles.confirmTitle}>{confirmationContent.title}</h2>
             <p id="pass-action-message" className={styles.confirmMessage}>{confirmationContent.message}</p>
+            {actionConfirmation.action === 'renew' && (
+              <div className="alert alert-primary text-start d-flex align-items-center gap-3 mb-3" role="status">
+                <input type="radio" checked readOnly className="form-check-input mt-0" aria-label="VNPay Sandbox" />
+                <div>
+                  <strong className="d-block">VNPay Sandbox</strong>
+                  <span className="small">Test payment; renewal activates only after VNPay confirms it.</span>
+                </div>
+              </div>
+            )}
             <div className={styles.confirmActions}>
               <button
                 type="button"
@@ -652,6 +808,25 @@ export default function MyPassesPage() {
                     </div>
                   )}
 
+                  {eligibleVehicles.length > 0 && (
+                    <div className="mb-3">
+                      <label htmlFor="vehicleSelect" className="form-label text-dark fw-bold small text-uppercase">Select Registered Vehicle</label>
+                      <select
+                        id="vehicleSelect"
+                        className="form-select border-secondary-subtle"
+                        value={selectedVehicleId}
+                        onChange={(e) => handleVehicleSelect(e.target.value)}
+                      >
+                        {eligibleVehicles.map((v) => (
+                          <option key={v.vehicleId} value={String(v.vehicleId)}>
+                            {v.licensePlate} {v.model ? `(${v.model})` : ''}
+                          </option>
+                        ))}
+                        <option value="new">-- Enter a different license plate --</option>
+                      </select>
+                    </div>
+                  )}
+
                   <div className="mb-4">
                     <label htmlFor="purchasePlateInput" className="form-label text-dark fw-bold small text-uppercase">Vehicle License Plate <span className="text-danger">*</span></label>
                     <div className="input-group shadow-sm">
@@ -671,45 +846,27 @@ export default function MyPassesPage() {
                         required
                       />
                     </div>
-                    <div id="purchasePlateHint" className="form-text text-muted small mt-1">Must match a valid Vietnamese {getPlateRule(selectedPlan.vehicleTypeId).label} license plate assigned to your {selectedPlan.vehicleType}.</div>
+                    <div id="purchasePlateHint" className="form-text text-muted small mt-1">Must match a valid Vietnamese {getPlateRule(selectedPlan.vehicleTypeId).label} license plate or a temporary plate starting with T or TEMP (e.g. T51-123.45, TEMP-MATBIEN).</div>
                   </div>
 
                   <div className="mb-4">
                     <label className="form-label text-dark fw-bold small text-uppercase mb-2">Payment Method & Gateway</label>
                     <div className="d-flex flex-column gap-3">
-                      {/* Singular VNPay choice */}
-                      <label className={`p-3 rounded-3 border d-flex align-items-center gap-3 cursor-pointer transition-all ${paymentMethod === 'VNPay' ? 'bg-primary bg-opacity-10 border-primary shadow-sm' : 'bg-light border-secondary-subtle'}`}>
+                      {/* Explicit sandbox choice */}
+                      <label className="p-3 rounded-3 border d-flex align-items-center gap-3 bg-primary bg-opacity-10 border-primary shadow-sm">
                         <input
                           type="radio"
                           name="payMethod"
-                          checked={paymentMethod === 'VNPay'}
-                          onChange={() => setPaymentMethod('VNPay')}
+                          checked={true}
+                          readOnly
                           className="form-check-input mt-0"
                         />
                         <div>
                           <div className="fw-bold text-dark d-flex align-items-center gap-2">
                             <i aria-hidden="true" className="bi bi-credit-card-2-front text-warning fs-5"></i>
-                            VNPay Digital Gateway
+                            VNPay Sandbox
                           </div>
-                          <div className="text-secondary small">Pay securely online with VNPay wallet or domestic ATM card</div>
-                        </div>
-                      </label>
-
-                      {/* Cash choice */}
-                      <label className={`p-3 rounded-3 border d-flex align-items-center gap-3 cursor-pointer transition-all ${paymentMethod === 'CASH' ? 'bg-primary bg-opacity-10 border-primary shadow-sm' : 'bg-light border-secondary-subtle'}`}>
-                        <input
-                          type="radio"
-                          name="payMethod"
-                          checked={paymentMethod === 'CASH'}
-                          onChange={() => setPaymentMethod('CASH')}
-                          className="form-check-input mt-0"
-                        />
-                        <div>
-                          <div className="fw-bold text-dark d-flex align-items-center gap-2">
-                            <i aria-hidden="true" className="bi bi-cash-coin text-teal fs-5"></i>
-                            Cash at Attendant Counter
-                          </div>
-                          <div className="text-secondary small">Pay cash in person at facility counter</div>
+                          <div className="text-secondary small">Test payment through the VNPay sandbox; activation waits for a verified callback</div>
                         </div>
                       </label>
                     </div>
@@ -727,7 +884,7 @@ export default function MyPassesPage() {
                   </button>
                   <button type="submit" className="btn btn-primary rounded-pill px-4 fw-bold d-flex align-items-center gap-2" disabled={purchaseLoading}>
                     {purchaseLoading ? <span className="spinner-border spinner-border-sm" role="status" /> : <i className="bi bi-wallet2" />}
-                    <span>Pay & Activate ({(selectedPlan.price || 0).toLocaleString()} VND)</span>
+                    <span>Pay in Sandbox & Activate ({(selectedPlan.price || 0).toLocaleString()} VND)</span>
                   </button>
                 </div>
               </form>

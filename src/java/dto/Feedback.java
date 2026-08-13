@@ -2,6 +2,7 @@ package dto;
 
 import java.io.Serializable;
 import java.util.Date;
+import java.util.List;
 import javax.persistence.Basic;
 import javax.persistence.Column;
 import javax.persistence.Entity;
@@ -13,6 +14,7 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
+import javax.persistence.Transient;
 import javax.xml.bind.annotation.XmlRootElement;
 
 /**
@@ -146,6 +148,13 @@ public class Feedback implements Serializable {
     @Column(name = "updated_at")
     @Temporal(TemporalType.TIMESTAMP)
     private Date updatedAt;
+
+    /**
+     * Transient list of file attachments associated with this feedback.
+     * Not persisted directly — loaded separately by FeedbackAttachmentJpaController.
+     */
+    @Transient
+    private List<FeedbackAttachment> attachments;
 
     /* ── Constructors ───────────────────────────────── */
 
@@ -348,6 +357,20 @@ public class Feedback implements Serializable {
      * @param updatedAt the updated Date
      */
     public void setUpdatedAt(Date updatedAt) { this.updatedAt = updatedAt; }
+
+    /**
+     * Retrieves the transient list of file attachments associated with this feedback.
+     *
+     * @return the list of FeedbackAttachment entities, or null
+     */
+    public List<FeedbackAttachment> getAttachments() { return attachments; }
+
+    /**
+     * Sets the transient list of file attachments for this feedback.
+     *
+     * @param attachments the list of FeedbackAttachment entities
+     */
+    public void setAttachments(List<FeedbackAttachment> attachments) { this.attachments = attachments; }
 
     /**
      * Retrieves the customer account associated with this feedback.

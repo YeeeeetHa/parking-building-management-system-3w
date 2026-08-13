@@ -39,6 +39,25 @@ public class QRUtils {
         return PREFIX + "TICKET_ID=" + ticketId + ";TOKEN=" + token;
     }
 
+    /** Crockford-style alphabet: no 0/O/1/I/L to keep codes human-friendly. */
+    private static final char[] CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ".toCharArray();
+    private static final int TICKET_CODE_LENGTH = 8;
+
+    /**
+     * Generates a short, human-readable ticket code (8 characters, Crockford
+     * base-32 without ambiguous glyphs). The code identifies a ticket but is
+     * not a credential — access is always gated by the rotating QR token.
+     *
+     * @return an 8-character uppercase ticket code
+     */
+    public static String generateTicketCode() {
+        StringBuilder code = new StringBuilder(TICKET_CODE_LENGTH);
+        for (int i = 0; i < TICKET_CODE_LENGTH; i++) {
+            code.append(CODE_ALPHABET[RANDOM.nextInt(CODE_ALPHABET.length)]);
+        }
+        return code.toString();
+    }
+
     public static String buildWalkInCardText(String cardCode, String token) {
         return WALK_IN_CARD_PREFIX + "CARD_CODE=" + clean(cardCode) + ";TOKEN=" + clean(token);
     }

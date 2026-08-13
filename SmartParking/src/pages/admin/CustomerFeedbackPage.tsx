@@ -4,6 +4,14 @@ import { AdminLayout, Alert, Modal } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
+type FeedbackAttachment = {
+  attachmentId: number
+  fileName: string
+  filePath: string
+  fileType: string
+  fileSize: number
+}
+
 // Data model representing a customer feedback or incident record from the backend API
 type FeedbackRecord = {
   content: string
@@ -20,6 +28,7 @@ type FeedbackRecord = {
   severity?: string
   staffNote: string
   status: string
+  attachments?: FeedbackAttachment[]
 }
 
 /* ── Component Definition ───────────────────────────────────────────────── */
@@ -274,7 +283,7 @@ export default function CustomerFeedbackPage() {
   // Renders the user interface and passes down props
   return (
     <AdminLayout>
-      <header className="d-flex justify-content-between align-items-center mb-4">
+      <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Customer Feedback & Report</h1>
           <p className="small text-muted m-0">
@@ -339,14 +348,10 @@ export default function CustomerFeedbackPage() {
               title={filterType || "All Types"}
             >
               <option value="">All Types</option>
-              <option value="Lost Card">Lost Card</option>
-              <option value="Wrong Fee">Wrong Fee</option>
-              <option value="Difficulty Finding Car">Difficulty Finding Car</option>
-              <option value="Occupied Slot">Occupied Slot</option>
-              <option value="Wrong License Plate">Wrong License Plate</option>
-              <option value="Wrong Parking Area">Wrong Parking Area</option>
-              <option value="Expired Parking Time">Expired Parking Time</option>
-              <option value="Other">Other</option>
+              <option value="Suggestion">Suggestion for Improvement</option>
+              <option value="Staff Conduct">Staff Behavior</option>
+              <option value="Facility Condition">Facility Condition</option>
+              <option value="Other">Other Feedback</option>
             </select>
           </div>
           <div className="col-6 col-md-3 col-lg-2">
@@ -615,6 +620,100 @@ export default function CustomerFeedbackPage() {
                 {selectedFeedback.content || <em className="text-muted">No content provided.</em>}
               </div>
             </div>
+
+            {/* Attachments */}
+            {selectedFeedback.attachments && selectedFeedback.attachments.length > 0 && (
+              <div className="mb-4">
+                <div
+                  className="text-muted fw-bold text-uppercase mb-2"
+                  style={{ fontSize: '10px', letterSpacing: '.06em' }}
+                >
+                  📎 Attachments ({selectedFeedback.attachments.length})
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                  {selectedFeedback.attachments.map((att) => (
+                    <div
+                      key={att.attachmentId}
+                      style={{
+                        border: '1px solid #e5e7eb',
+                        borderRadius: '8px',
+                        overflow: 'hidden',
+                        background: '#f9fafb',
+                        maxWidth: '200px',
+                      }}
+                    >
+                      {att.fileType.startsWith('image/') ? (
+                        <a href={att.filePath} target="_blank" rel="noopener noreferrer">
+                          <img
+                            src={att.filePath}
+                            alt={att.fileName}
+                            style={{
+                              width: '100%',
+                              height: '140px',
+                              objectFit: 'cover',
+                              display: 'block',
+                            }}
+                          />
+                        </a>
+                      ) : att.fileType.startsWith('video/') ? (
+                        <a
+                          href={att.filePath}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            height: '140px',
+                            background: '#1f2937',
+                            color: '#fff',
+                            fontSize: '2rem',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          🎬
+                        </a>
+                      ) : (
+                        <a
+                          href={att.filePath}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            height: '140px',
+                            background: '#f3f4f6',
+                            color: '#6b7280',
+                            fontSize: '2rem',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          📄
+                        </a>
+                      )}
+                      <div style={{ padding: '6px 8px' }}>
+                        <div
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title={att.fileName}
+                        >
+                          {att.fileName}
+                        </div>
+                        <div style={{ fontSize: '10px', color: '#9ca3af' }}>
+                          {att.fileType} • {(att.fileSize / 1024).toFixed(1)} KB
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1.25rem' }}>
               <div className="fw-semibold mb-3" style={{ fontSize: '13px' }}>

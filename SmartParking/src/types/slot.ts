@@ -38,3 +38,5 @@ export interface VehicleTypeWithRules {
   ruleCount: number
   rules: PricingRule[]
 }
+
+

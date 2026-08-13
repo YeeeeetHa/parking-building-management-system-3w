@@ -34,9 +34,88 @@
   max-width: 1080px;
 }
 
+.navBrand {
+  flex: 0 0 auto;
+}
+
+.navActions,
+.navAccountCluster {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.navActions {
+  flex: 1;
+  gap: 0.5rem;
+}
+
+.navAccountCluster {
+  gap: 0.75rem;
+}
+
+.navActionLabel {
+  white-space: nowrap;
+}
+
 @media (max-width: 640px) {
   .navShell {
     width: calc(100% - 2rem);
+    gap: 0.55rem;
+  }
+
+  .navAccountCluster {
+    gap: 0.45rem;
+  }
+
+  .navActionLabel {
+    display: none;
+  }
+
+  .homeBtn,
+  .dashBtnSolid,
+  .dashBtnStaff,
+  .guestBadgeBtn {
+    display: inline-grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .homeBtn i,
+  .dashBtnSolid i,
+  .dashBtnStaff i,
+  .guestBadgeBtn i {
+    margin: 0 !important;
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .navShell {
+    width: calc(100% - 1rem);
+  }
+
+  .navAccountCluster {
+    gap: 0.35rem;
+  }
+
+  .navBrand > a > div:last-child {
+    display: none;
+  }
+
+  .homeBtn,
+  .dashBtnSolid,
+  .dashBtnStaff,
+  .guestBadgeBtn,
+  .notificationBellBtn,
+  .profileAvatarBtn,
+  .staffAvatarBtn {
+    width: 36px;
+    height: 36px;
   }
 }
 
@@ -604,6 +683,63 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* Keep role actions and account controls separated on narrow screens. */
+@media (max-width: 640px) {
+  .navShell {
+    width: calc(100% - 2rem);
+    gap: 0.55rem;
+  }
+
+  .navAccountCluster {
+    gap: 0.45rem;
+  }
+
+  .navActionLabel {
+    display: none;
+  }
+
+  .homeBtn,
+  .dashBtnSolid,
+  .dashBtnStaff,
+  .guestBadgeBtn {
+    display: inline-grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .homeBtn i,
+  .dashBtnSolid i,
+  .dashBtnStaff i,
+  .guestBadgeBtn i {
+    margin: 0 !important;
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .navShell {
+    width: calc(100% - 1rem);
+  }
+
+  .navAccountCluster {
+    gap: 0.35rem;
+  }
+
+  .homeBtn,
+  .dashBtnSolid,
+  .dashBtnStaff,
+  .guestBadgeBtn,
+  .notificationBellBtn,
+  .profileAvatarBtn,
+  .staffAvatarBtn {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 .popoverMeta strong {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import NavBar from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
@@ -25,7 +25,7 @@ const actions = [
     icon: 'bi-upc-scan',
     iconClass: styles.iconGreen,
     title: 'Monthly Passes',
-    description: 'Purchase a 30-day unlimited parking pass using Cash or MockVNPay for fast entry.',
+    description: 'Purchase a 30-day unlimited parking pass through VNPay Sandbox for fast entry.',
     action: 'Explore passes',
   },
   {
@@ -74,8 +74,6 @@ export default function CustomerEntryPage() {
 
   // Fetches available vehicle categories and hourly rates.
   const { data: vehicleTypes, loading: pricingLoading } = useVehicleTypes()
-
-  /* ── Handlers ──────────────────────────────────────────────────── */
 
   /* ── Render ────────────────────────────────────────────────────── */
 

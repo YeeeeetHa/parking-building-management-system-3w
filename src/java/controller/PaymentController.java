@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +18,7 @@ import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.persistence.EntityManager;
 
 import dao.BookingJpaController;
 import dao.BlacklistJpaController;
@@ -149,6 +151,8 @@ public class PaymentController extends HttpServlet {
             prepareJson(response);
 
             if ("/slots".equals(pathInfo)) handleGetSlots(request, response);
+            else if ("/slots/auto-pick".equals(pathInfo)) handleAutoPick(request, response);
+            else if ("/validate-slot".equals(pathInfo)) handleValidateSlot(request, response);
             else if ("/quote".equals(pathInfo)) handleQuote(request, response);
             else if ("/monthly-pass-eligibility".equals(pathInfo)) handleMonthlyPassEligibility(request, response);
             else if ("/vehicle-conflict".equals(pathInfo)) handleVehicleConflict(request, response);
@@ -212,7 +216,7 @@ public class PaymentController extends HttpServlet {
             }
         }
 
-        if (blank(customerName) || blank(customerPhone) || blank(customerEmail) || blank(licensePlate)
+        if (blank(customerName) || blank(customerEmail) || blank(licensePlate)
                 || vehicleType == null || slotId == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing fields.");
             return;
@@ -221,7 +225,7 @@ public class PaymentController extends HttpServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Full Name must contain only letters and spaces.");
             return;
         }
-        if (!customerPhone.matches("^[0-9]{10}$")
+        if ((!blank(customerPhone) && !customerPhone.matches("^[0-9]{10}$"))
                 || !customerEmail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Phone number must be exactly 10 digits and email must be valid.");
             return;
@@ -232,6 +236,11 @@ public class PaymentController extends HttpServlet {
                     : "59A-12345";
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                     "License plate does not match the selected vehicle type. Use Vietnamese format, e.g. " + example + ".");
+            return;
+        }
+
+        if (!service.VehicleService.getInstance().isPlateApproved(licensePlate)) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "This temporary license plate is awaiting Manager approval.");
             return;
         }
 
@@ -256,9 +265,12 @@ public class PaymentController extends HttpServlet {
             return;
         }
 
+        // Resolve the authenticated customer (if any) up front so the booking can
+        // be linked to the account even when the email/phone heuristic fails.
+        Integer authenticatedCustomerId = resolveCustomerId(request);
+
         MonthlyPass coveringPass = null;
         if (monthlyPassRequested) {
-            Integer authenticatedCustomerId = resolveCustomerId(request);
             if (authenticatedCustomerId == null) {
                 writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
                         "Please log in again to use your monthly pass.");
@@ -301,12 +313,21 @@ public class PaymentController extends HttpServlet {
             holdDao.expireSlotHolds();
             Booking booking = new Booking();
             booking.setCustomerName(customerName);
-            booking.setCustomerPhone(customerPhone);
+            booking.setCustomerPhone(blank(customerPhone) ? "" : customerPhone);
             booking.setCustomerEmail(customerEmail);
             Customer account = coveringPass != null
                     ? coveringPass.getCustomer()
                     : customerDao.findByEmail(customerEmail);
-            if (account != null && samePhone(account.getPhone(), customerPhone)) {
+            // A valid customer token is authoritative: link to that account even
+            // when the email/phone heuristic would otherwise fail.
+            if (authenticatedCustomerId != null) {
+                Customer authAccount = customerDao.findCustomer(authenticatedCustomerId);
+                if (authAccount != null) {
+                    account = authAccount;
+                }
+            }
+            if (account != null && (authenticatedCustomerId != null
+                    || samePhone(account.getPhone(), customerPhone))) {
                 booking.setCustomer(account);
             }
             // source_type records where the booking was created, not the customer's
@@ -318,7 +339,9 @@ public class PaymentController extends HttpServlet {
             booking.setSlotId(new Parkingslot(slotId));
             booking.setTargetTime(targetTime);
             booking.setDepartureTime(departureTime);
-            booking.setPaymentMethod(coveringPass != null ? "Monthly Pass" : paymentMethod);
+            // Store the canonical gateway name while allowing the request to force the real sandbox.
+            booking.setPaymentMethod(coveringPass != null ? "Monthly Pass"
+                    : isVNPay(paymentMethod) ? "VNPay" : paymentMethod);
             booking.setVnpayTxnRef(coveringPass == null && isVNPay(paymentMethod)
                     ? "TEMP-" + System.currentTimeMillis() : null);
             booking.setStatus("active");
@@ -377,7 +400,8 @@ public class PaymentController extends HttpServlet {
             if (isVNPay(paymentMethod)) {
                 String txnRef = VNPayService.generateTxnRef(bookingId);
                 bookingDao.updateTxnRef(bookingId, txnRef);
-                boolean useMock = !isRealVnpayEnabled();
+                boolean useMock = !"VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
+                        && !isRealVnpayEnabled();
                 String paymentUrl = useMock
                         ? buildMockPaymentUrl(amount, txnRef, customerName)
                         : VNPayService.buildPaymentUrl(amount, txnRef, "SmartParking booking " + bookingId,
@@ -598,6 +622,14 @@ public class PaymentController extends HttpServlet {
                     parseDate(request.getParameter("departureTime")));
             response.getWriter().write("{\"success\":true,\"amount\":" + quote.finalAmount.longValue()
                     + ",\"baseAmount\":" + quote.baseAmount.longValue()
+                    + ",\"baseFee\":" + quote.baseFee.longValue()
+                    + ",\"extraHoursFee\":" + quote.extraHoursFee.longValue()
+                    + ",\"peakSurcharge\":" + quote.peakSurcharge.longValue()
+                    + ",\"overdueFee\":" + quote.overdueFee.longValue()
+                    + ",\"discount\":" + quote.discount.longValue()
+                    + ",\"pricingRuleId\":" + (quote.pricingRuleId != null ? quote.pricingRuleId : "null")
+                    + ",\"rateRevision\":" + quote.rateRevision
+                    + ",\"roundingMinutes\":" + quote.snapshotRoundingMinutes
                     + ",\"billedHours\":" + quote.billedHours
                     + ",\"billedDays\":" + quote.billedDays
                     + ",\"billedNights\":" + quote.billedNights
@@ -725,9 +757,154 @@ public class PaymentController extends HttpServlet {
                         .append("\",\"slotType\":\"").append(escapeJson(s[2]))
                         .append("\",\"status\":\"").append(escapeJson(s[3]))
                         .append("\",\"areaCode\":\"").append(escapeJson(s[4]))
-                        .append("\",\"mapLayout\":\"").append(escapeJson(s.length > 5 && s[5] != null ? s[5] : "STANDARD_CAR")).append("\"}");
+                        .append("\",\"mapLayout\":\"").append(escapeJson(s.length > 5 && s[5] != null ? s[5] : "STANDARD_CAR"))
+                        .append("\",\"floorId\":\"").append(escapeJson(s.length > 6 ? s[6] : ""))
+                        .append("\",\"floorName\":\"").append(escapeJson(s.length > 7 ? s[7] : ""))
+                        .append("\",\"buildingName\":\"").append(escapeJson(s.length > 8 ? s[8] : "")).append("\"}");
             }
             response.getWriter().write(json.append(']').toString());
+        } catch (Exception exception) {
+            throw new ServletException(exception);
+        }
+    }
+
+    /**
+     * Auto-picks a batch of candidate slots for the selected vehicle type and
+     * time window. The frontend walks through the batch and re-queries with
+     * {@code exclude} when the batch is exhausted.
+     */
+    private void handleAutoPick(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        Integer vehicleTypeId = parseInteger(request.getParameter("vehicleTypeId"));
+        if (vehicleTypeId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid vehicle type.");
+            return;
+        }
+        try {
+            Date arrival = parseDate(request.getParameter("arrivalTime"));
+            Date departure = parseDate(request.getParameter("departureTime"));
+            if (arrival == null || departure == null || !departure.after(arrival)) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Valid arrival and departure time are required.");
+                return;
+            }
+            int limit = readAutoPickSlotCount();
+            List<Integer> exclude = new ArrayList<Integer>();
+            String excludeParam = trim(request.getParameter("exclude"));
+            if (!blank(excludeParam)) {
+                for (String token : excludeParam.split(",")) {
+                    Integer id = parseInteger(token);
+                    if (id != null) exclude.add(id);
+                }
+            }
+            List<Object[]> candidates = slotDao.findAutoPickSlots(
+                    vehicleTypeId, arrival, departure, exclude, limit);
+            StringBuilder json = new StringBuilder("{\"success\":true,\"candidates\":[");
+            for (int i = 0; i < candidates.size(); i++) {
+                if (i > 0) json.append(',');
+                Object[] row = candidates.get(i);
+                json.append("{\"slotId\":").append(row[0])
+                    .append(",\"slotCode\":\"").append(escapeJson(row[1] == null ? "" : row[1].toString()))
+                    .append("\",\"areaCode\":\"").append(escapeJson(row[2] == null ? "" : row[2].toString()))
+                    .append("\",\"floorId\":").append(row[3] == null ? "null" : row[3].toString())
+                    .append(",\"floorName\":\"").append(escapeJson(row[4] == null ? "" : row[4].toString()))
+                    .append("\",\"buildingName\":\"").append(escapeJson(row[5] == null ? "" : row[5].toString()))
+                    .append("\",\"slotType\":\"").append(escapeJson(row[6] == null ? "" : row[6].toString()))
+                    .append("\"}");
+            }
+            json.append("],\"exhausted\":").append(candidates.size() < limit).append('}');
+            response.getWriter().write(json.toString());
+        } catch (Exception exception) {
+            throw new ServletException(exception);
+        }
+    }
+
+    private int readAutoPickSlotCount() {
+        try {
+            String value = JpaFactory.getSystemConfigController().getValue("AUTO_PICK_SLOT_COUNT");
+            if (value != null && !value.trim().isEmpty()) {
+                return Math.max(1, Integer.parseInt(value.trim()));
+            }
+        } catch (Exception ignored) { /* fallback below */ }
+        return 5;
+    }
+
+    /**
+     * Validates whether a specific slot is still available considering the buffer.
+     * Called when the user clicks "Continue" from the slot selection step.
+     * Returns a user-readable reason when unavailable.
+     */
+    private void handleValidateSlot(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
+        try {
+            Integer slotId = parseInteger(request.getParameter("slotId"));
+            String slotCode = trim(request.getParameter("slotCode"));
+            Date arrival = parseDate(request.getParameter("arrivalTime"));
+            Date departure = parseDate(request.getParameter("departureTime"));
+            if (slotId == null || arrival == null || departure == null) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "slotId, arrivalTime, and departureTime are required.");
+                return;
+            }
+            if (!departure.after(arrival)) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Departure time must be after arrival time.");
+                return;
+            }
+
+            Parkingslot slot = slotDao.findParkingslot(slotId);
+            if (slot == null) {
+                response.getWriter().write(
+                        "{\"available\":false,\"reason\":\"This parking space no longer exists.\"}");
+                return;
+            }
+            if ("maintenance".equalsIgnoreCase(slot.getStatus())
+                    || "out of service".equalsIgnoreCase(slot.getStatus())) {
+                response.getWriter().write(
+                        "{\"available\":false,\"reason\":\"This parking space is currently out of service.\"}");
+                return;
+            }
+
+            int bufferMin = 5;
+            try {
+                String bufStr = JpaFactory.getSystemConfigController()
+                        .getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
+                if (bufStr != null && !bufStr.trim().isEmpty()) {
+                    bufferMin = Math.max(0, Integer.parseInt(bufStr.trim()));
+                }
+            } catch (Exception e) { /* fallback */ }
+
+            EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
+            try {
+                Number conflicts = (Number) em.createNativeQuery(
+                        "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE slot_id = ? "
+                        + "AND LOWER(LTRIM(RTRIM(status))) IN ('active','occupied','pending-approval','needs-review') "
+                        + "AND target_time < DATEADD(minute, ?, ?) "
+                        + "AND DATEADD(minute, -?, ?) < COALESCE(departure_time, DATEADD(hour, 2, target_time))")
+                        .setParameter(1, slotId)
+                        .setParameter(2, bufferMin)
+                        .setParameter(3, departure)
+                        .setParameter(4, bufferMin)
+                        .setParameter(5, arrival)
+                        .getSingleResult();
+                if (conflicts != null && conflicts.longValue() > 0L) {
+                    String displayCode = (slotCode != null && !slotCode.isEmpty())
+                            ? slotCode : "Slot #" + slotId;
+                    response.getWriter().write(
+                            "{\"available\":false,\"reason\":\""
+                            + escapeJson(displayCode + " has just been booked by another customer "
+                            + "for a time that overlaps with yours. "
+                            + "Please choose a different space or adjust your times "
+                            + "so there is at least " + bufferMin + " minutes between bookings.")
+                            + "\"}");
+                    return;
+                }
+            } finally {
+                em.close();
+            }
+
+            response.getWriter().write(
+                    "{\"available\":true,\"message\":\"This parking space is available for your selected time.\"}");
         } catch (Exception exception) {
             throw new ServletException(exception);
         }
@@ -930,7 +1107,10 @@ public class PaymentController extends HttpServlet {
         response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(message) + "\"}");
     }
 
-    private boolean isVNPay(String paymentMethod) { return "VNPay".equalsIgnoreCase(paymentMethod); }
+    private boolean isVNPay(String paymentMethod) {
+        return "VNPay".equalsIgnoreCase(paymentMethod)
+                || "VNPay_Sandbox".equalsIgnoreCase(paymentMethod);
+    }
     private void sendConfirmationEmailAsync(final int bookingId, final TicketView ticket, final long amount) {
         new Thread(new Runnable() {
             @Override

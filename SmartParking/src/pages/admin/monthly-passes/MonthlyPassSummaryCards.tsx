@@ -12,9 +12,9 @@ export default function MonthlyPassSummaryCards({
   totalRecords: number
 }) {
   return (
-    <div className="row g-3 mb-4">
-      <div className="col-md-4">
-        <div className="card shadow-sm border-0 rounded-4 p-3 bg-primary bg-opacity-10">
+    <div className="sp-monthly-kpis mb-4">
+      <div>
+        <div className="card shadow-sm border-0 rounded-4 p-3 bg-primary bg-opacity-10 sp-monthly-kpi">
           <div className="d-flex align-items-center justify-content-between">
             <div>
               <h6 className="text-uppercase text-primary fw-bold small mb-1">Active Subscriptions</h6>
@@ -25,8 +25,8 @@ export default function MonthlyPassSummaryCards({
         </div>
       </div>
 
-      <div className="col-md-4">
-        <div className="card shadow-sm border-0 rounded-4 p-3 bg-success bg-opacity-10">
+      <div>
+        <div className="card shadow-sm border-0 rounded-4 p-3 bg-success bg-opacity-10 sp-monthly-kpi">
           <div className="d-flex align-items-center justify-content-between">
             <div>
               <h6 className="text-uppercase text-success fw-bold small mb-1">Total Subscription Revenue</h6>
@@ -37,8 +37,8 @@ export default function MonthlyPassSummaryCards({
         </div>
       </div>
 
-      <div className="col-md-4">
-        <div className="card shadow-sm border-0 rounded-4 p-3 bg-info bg-opacity-10">
+      <div>
+        <div className="card shadow-sm border-0 rounded-4 p-3 bg-info bg-opacity-10 sp-monthly-kpi">
           <div className="d-flex align-items-center justify-content-between">
             <div>
               <h6 className="text-uppercase text-info fw-bold small mb-1">Total Pass Records</h6>

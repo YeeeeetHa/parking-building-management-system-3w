@@ -1,11 +1,9 @@
-import { useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import ParkingAssistantChat from "../../components/ParkingAssistantChat";
 import NavBar from "../../components/NavBar";
 import { useCustomerAuth } from "../../hooks/useCustomerAuth";
 import { useAuth } from "../../hooks/useAuth";
 import { useBookingFlow } from "../../hooks/useBookingFlow";
-import type { BookingSlot } from "../../types/booking";
 import BookingStepProgress from "../../components/booking/BookingStepProgress";
 import SlotSelectionStep from "../../components/booking/SlotSelectionStep";
 import CustomerDetailsStep from "../../components/booking/CustomerDetailsStep";
@@ -42,14 +40,6 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
     customer,
     navigate,
   });
-
-  /** Adapter: BookingSlot → {@code flow.selectSlot} params. */
-  const handleSelectSlot = useCallback(
-    (s: BookingSlot) => {
-      flow.selectSlot(s.slotId, s.slotCode, s.areaCode, s.slotType, s.status);
-    },
-    [flow.selectSlot],
-  );
 
   // ── Maintenance gate ─────────────────────────────────────
   if (!flow.loadingMaintenance && flow.maintenanceMode) {
@@ -103,23 +93,18 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
             bookingUiLeadMinutes={flow.bookingUiLeadMinutes}
             bookingUiBufferText={flow.bookingUiBufferText}
             bookingLeadMinutes={flow.bookingLeadMinutes}
-            zones={flow.zones}
-            setCurrentZone={flow.setCurrentZone}
-            currentZone={flow.currentZone}
             allSlots={flow.allSlots}
-            loadingSlots={flow.loadingSlots}
-            mapScale={flow.mapScale}
-            setMapScale={flow.setMapScale}
-            mapOuterRef={flow.mapOuterRef}
-            mapInnerRef={flow.mapInnerRef}
+            vehicleType={flow.vehicleType}
+            changeVehicleType={flow.changeVehicleType}
+            autoPickSlot={flow.autoPickSlot}
+            pickAnotherSlot={flow.pickAnotherSlot}
+            autoPicking={flow.autoPicking}
             selectedSlotId={flow.selectedSlotId}
             selectedSlotCode={flow.selectedSlotCode}
             selectedSlotType={flow.selectedSlotType}
-            selectedAreaCode={flow.selectedAreaCode}
+            selectedSlotLocation={flow.selectedSlotLocation}
             slotSelectionErrRef={flow.slotSelectionErrRef}
-            onSelectSlot={handleSelectSlot}
             onContinue={() => flow.goToStep(2)}
-            vehicleType={flow.vehicleType}
           />
         )}
 
@@ -127,11 +112,9 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
         {flow.currentStep === 2 && (
           <CustomerDetailsStep
             customerName={flow.customerName}
-            customerPhone={flow.customerPhone}
             customerEmail={flow.customerEmail}
             licensePlate={flow.licensePlate}
             setCustomerName={flow.setCustomerName}
-            setCustomerPhone={flow.setCustomerPhone}
             setCustomerEmail={flow.setCustomerEmail}
             setLicensePlate={flow.setLicensePlate}
             fieldErrors={flow.fieldErrors}
@@ -140,8 +123,9 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
             checkVehicleScheduleConflict={flow.checkVehicleScheduleConflict}
             setFieldError={flow.setFieldError}
             vehicleType={flow.vehicleType}
-            setVehicleType={flow.setVehicleType}
-            vehicleTypeLocked={flow.vehicleTypeLocked}
+            selectedSlotLocation={flow.selectedSlotLocation}
+            isCustomerAuthenticated={flow.isCustomerAuthenticated}
+            customerVehicles={flow.customerVehicles}
             onBack={flow.goBackOneStep}
             onContinue={() => flow.goToStep(3)}
           />

@@ -89,7 +89,8 @@ public class CustomerManagementController extends HttpServlet {
             throws ServletException, IOException {
         prepareJsonResponse(response);
 
-        String token = AuthUtils.requireRole(request, response, staffSessionStore, "manager", "staff");
+        // Customer status changes and direct blacklist enforcement are reviewer-level actions.
+        String token = AuthUtils.requireRole(request, response, staffSessionStore, "admin", "manager");
         if (token == null) {
             return;
         }

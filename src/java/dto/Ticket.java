@@ -63,6 +63,13 @@ public class Ticket implements Serializable {
     private String qrCode;
     @Column(name = "qr_token")
     private String qrToken;
+    @Column(name = "ticket_code")
+    private String ticketCode;
+    @Column(name = "qr_token_expires_at")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date qrTokenExpiresAt;
+    @Column(name = "guest_claim_token")
+    private String guestClaimToken;
     @Basic(optional = false)
     @Column(name = "status")
     private String status;
@@ -71,6 +78,9 @@ public class Ticket implements Serializable {
     private Date checkOutTime;
     @Column(name = "note")
     private String note;
+    @Column(name = "expected_check_out_at")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date expectedCheckOutAt;
     @JoinColumn(name = "check_in_by", referencedColumnName = "staff_id")
     @ManyToOne
     private Staff checkInBy;
@@ -158,6 +168,30 @@ public class Ticket implements Serializable {
         this.qrToken = qrToken;
     }
 
+    public String getTicketCode() {
+        return ticketCode;
+    }
+
+    public void setTicketCode(String ticketCode) {
+        this.ticketCode = ticketCode;
+    }
+
+    public Date getQrTokenExpiresAt() {
+        return qrTokenExpiresAt;
+    }
+
+    public void setQrTokenExpiresAt(Date qrTokenExpiresAt) {
+        this.qrTokenExpiresAt = qrTokenExpiresAt;
+    }
+
+    public String getGuestClaimToken() {
+        return guestClaimToken;
+    }
+
+    public void setGuestClaimToken(String guestClaimToken) {
+        this.guestClaimToken = guestClaimToken;
+    }
+
     public String getStatus() {
         return status;
     }
@@ -180,6 +214,14 @@ public class Ticket implements Serializable {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public Date getExpectedCheckOutAt() {
+        return expectedCheckOutAt;
+    }
+
+    public void setExpectedCheckOutAt(Date expectedCheckOutAt) {
+        this.expectedCheckOutAt = expectedCheckOutAt;
     }
 
     public Staff getCheckInBy() {

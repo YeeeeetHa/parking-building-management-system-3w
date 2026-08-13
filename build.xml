@@ -9,7 +9,15 @@
 <!-- in the project's Project Properties dialog box.-->
 <project name="Parking_Slot" default="default" basedir=".">
     <description>Builds, tests, and runs the project Parking_Slot.</description>
-    <!-- Keep platform and server properties owned by NetBeans project settings. -->
+    <!-- Cross-IDE & CLI Portability Fallbacks (IntelliJ, Eclipse, VSCode, Antigravity, NetBeans) -->
+    <property name="j2ee.server.home" location="."/>
+    <property name="platforms.default_platform.home" location="${java.home}"/>
+    <property name="platforms.default_platform.javac" value="javac"/>
+    <property name="platforms.default_platform.java" value="java"/>
+    <property name="platform.home" location="C:/Program Files/Java/jdk1.8.0_202"/>
+    <property name="platform.javac" value="C:/Program Files/Java/jdk1.8.0_202/bin/javac"/>
+    <property name="platform.java" value="C:/Program Files/Java/jdk1.8.0_202/bin/java"/>
+    <property name="platform.bootcp" value=""/>
     <property name="libs.eclipselink.classpath" value="lib/javax.persistence-api-2.2.jar${path.separator}lib/eclipselink-2.7.7.jar"/>
 
     <import file="nbproject/build-impl.xml"/>
@@ -34,6 +42,14 @@
         <copy todir="${build.web.dir}/WEB-INF/lib" flatten="true" preservelastmodified="true" failonerror="false">
             <fileset dir="lib" includes="*.jar" excludes="javax.servlet-api-*.jar,javax.websocket-api-*.jar"/>
         </copy>
+    </target>
+
+    <target name="-pre-compile">
+        <!-- Purge stale obsolete class files whose source files were deleted or renamed -->
+        <delete verbose="false" failonerror="false">
+            <fileset dir="${build.classes.dir}" includes="**/GeminiSlotAdvisor.class,**/AiSlotController*.class,**/TokenRefreshController.class"/>
+            <fileset dir="web/WEB-INF/classes" includes="**/GeminiSlotAdvisor.class,**/AiSlotController*.class,**/TokenRefreshController.class"/>
+        </delete>
     </target>
 
     <target name="-post-compile">

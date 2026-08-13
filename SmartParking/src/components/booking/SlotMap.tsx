@@ -11,6 +11,7 @@ interface SlotMapProps {
   isVipEv: boolean;
   selectedSlotId: number | null;
   onSelectSlot: (s: BookingSlot) => void;
+  readonly?: boolean;
 }
 
 export default function SlotMap({
@@ -21,6 +22,7 @@ export default function SlotMap({
   isVipEv,
   selectedSlotId,
   onSelectSlot,
+  readonly = false,
 }: SlotMapProps) {
   if (zoneSlots.length === 0) {
     return <div className="text-center py-4 text-muted">No slots in this zone.</div>;
@@ -32,16 +34,18 @@ export default function SlotMap({
   const renderSlotBtn = (s: BookingSlot) => {
     const normalizedStatus = String(s.status ?? "").trim();
     const statusLower = normalizedStatus.toLowerCase();
-    const icon = SLOT_ICONS[s.slotType] || "bi-p-circle";
-    const disabled = statusLower !== "empty";
-    const sizeStyle = isMotorbike
+    const isSlotMotorbike = /motor|bike/i.test(s.slotType || "");
+    const isSlotSuv = /suv|truck|van/i.test(s.slotType || "");
+    const icon = SLOT_ICONS[s.slotType] || (isSlotMotorbike ? "bi-bicycle" : isSlotSuv ? "bi-truck" : "bi-car-front");
+    const disabled = readonly || statusLower !== "empty";
+    const sizeStyle = (isMotorbike || isSlotMotorbike)
       ? { width: 56, height: 50, fontSize: "0.62rem" }
-      : isSuvTruck
+      : (isSuvTruck || isSlotSuv)
         ? { width: 96, height: 105, fontSize: "0.85rem" }
         : isVipEv
           ? { width: 90, height: 95, fontSize: "0.82rem" }
           : { width: 80, height: 88, fontSize: "0.78rem" };
-    const iconSize = isMotorbike ? "16px" : isSuvTruck ? "32px" : "28px";
+    const iconSize = (isMotorbike || isSlotMotorbike) ? "16px" : (isSuvTruck || isSlotSuv) ? "32px" : "28px";
 
     const statusClassMap: Record<string, string> = {
       empty: styles.slotBtnEmpty,
@@ -62,7 +66,7 @@ export default function SlotMap({
         id={`slot-${s.slotId}`}
         className={`${styles.slotBtn} ${statusClass}`}
         disabled={disabled}
-        onClick={() => onSelectSlot(s)}
+        onClick={() => { if (!readonly) onSelectSlot(s); }}
         style={{ ...sizeStyle, flexShrink: 0 }}
         title={s.slotCode}
       >

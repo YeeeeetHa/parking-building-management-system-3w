@@ -69,6 +69,8 @@ public class SystemConfigController extends BaseHttpServlet {
         "BOOKING_LEAD_MINUTES",
         "BOOKING_UI_BUFFER_MINUTES",
         "CURRENCY_SYMBOL",
+        "FEEDBACK_ATTACHMENT_MAX_SIZE_MB",
+        "FEEDBACK_ATTACHMENT_MAX_COUNT",
     };
 
     /* ── HTTP Method Handlers ───────────────── */
@@ -207,7 +209,8 @@ public class SystemConfigController extends BaseHttpServlet {
             }
             if ("EARLY_CHECK_IN_MINUTES".equals(key) || "GRACE_PERIOD_MINUTES".equals(key)
                     || "FREE_CANCELLATION_MINUTES".equals(key) || "BOOKING_LEAD_MINUTES".equals(key)
-                    || "BOOKING_UI_BUFFER_MINUTES".equals(key)) {
+                    || "BOOKING_UI_BUFFER_MINUTES".equals(key)
+                    || "BOOKING_TURNAROUND_BUFFER_MINUTES".equals(key)) {
                 int number = Integer.parseInt(trimmed);
                 return number >= 0 && number <= 1440 ? null : "Time window must be between 0 and 1440 minutes.";
             }
@@ -232,6 +235,16 @@ public class SystemConfigController extends BaseHttpServlet {
             if ("MAINTENANCE_MODE".equals(key)) {
                 return "TRUE".equalsIgnoreCase(trimmed) || "FALSE".equalsIgnoreCase(trimmed)
                         ? null : "Maintenance mode must be TRUE or FALSE.";
+            }
+            if ("FEEDBACK_ATTACHMENT_MAX_SIZE_MB".equals(key)) {
+                int number = Integer.parseInt(trimmed);
+                return number >= 1 && number <= 100 ? null
+                        : "Attachment max size must be between 1 and 100 MB.";
+            }
+            if ("FEEDBACK_ATTACHMENT_MAX_COUNT".equals(key)) {
+                int number = Integer.parseInt(trimmed);
+                return number >= 1 && number <= 20 ? null
+                        : "Attachment max count must be between 1 and 20.";
             }
         } catch (NumberFormatException exception) {
             return "Enter a valid number.";

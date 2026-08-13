@@ -90,10 +90,25 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 -- =====================================================================
+-- 0. Building Table
+-- =====================================================================
+CREATE TABLE [dbo].[Building](
+	[building_id] [int] IDENTITY(1,1) NOT NULL,
+	[code] [varchar](50) NOT NULL,
+	[name] [nvarchar](255) NOT NULL,
+	[address] [nvarchar](500) NULL,
+	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Building_status] DEFAULT ('ACTIVE'),
+ CONSTRAINT [PK_Building] PRIMARY KEY CLUSTERED ([building_id] ASC),
+ CONSTRAINT [UQ_Building_Code] UNIQUE NONCLUSTERED ([code] ASC)
+) ON [PRIMARY]
+GO
+
+-- =====================================================================
 -- 1. Floor Table
 -- =====================================================================
 CREATE TABLE [dbo].[Floor](
 	[floor_id] [int] IDENTITY(1,1) NOT NULL,
+	[building_id] [int] NULL,
 	[floor_code] [nvarchar](100) NOT NULL,
 	[name] [nvarchar](255) NULL,
 	[description] [nvarchar](1000) NULL,
@@ -129,6 +144,8 @@ GO
 CREATE TABLE [dbo].[Parking_slot](
 	[slot_id] [int] IDENTITY(1,1) NOT NULL,
 	[area_id] [int] NOT NULL,
+	[vehicle_type_id] [int] NULL,
+	[rate_plan_id] [int] NULL,
 	[slot_code] [varchar](50) NOT NULL,
 	[slot_type] [varchar](20) NOT NULL,
 	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Parking_slot_status] DEFAULT ('Empty'),
@@ -197,6 +214,26 @@ CREATE TABLE [dbo].[Vehicle](
 GO
 
 -- =====================================================================
+-- 6b. Vehicle_ownership_history Table
+-- =====================================================================
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Vehicle_ownership_history]') AND type in (N'U'))
+BEGIN
+CREATE TABLE [dbo].[Vehicle_ownership_history](
+	[history_id] [int] IDENTITY(1,1) NOT NULL,
+	[vehicle_id] [int] NOT NULL,
+	[old_customer_id] [int] NULL,
+	[new_customer_id] [int] NULL,
+	[changed_at] [datetime] NOT NULL CONSTRAINT [DF_Vehicle_ownership_history_changed_at] DEFAULT (getdate()),
+	[notes] [nvarchar](500) NULL,
+ CONSTRAINT [PK_Vehicle_ownership_history] PRIMARY KEY CLUSTERED ([history_id] ASC),
+ CONSTRAINT [FK_Vehicle_ownership_history_Vehicle] FOREIGN KEY ([vehicle_id]) REFERENCES [dbo].[Vehicle] ([vehicle_id]),
+ CONSTRAINT [FK_Vehicle_ownership_history_OldCustomer] FOREIGN KEY ([old_customer_id]) REFERENCES [dbo].[Customer] ([customer_id]),
+ CONSTRAINT [FK_Vehicle_ownership_history_NewCustomer] FOREIGN KEY ([new_customer_id]) REFERENCES [dbo].[Customer] ([customer_id])
+) ON [PRIMARY];
+END
+GO
+
+-- =====================================================================
 -- 7. Staff Table
 -- =====================================================================
 CREATE TABLE [dbo].[Staff](
@@ -223,7 +260,7 @@ GO
 CREATE TABLE [dbo].[Booking](
 	[booking_id] [int] IDENTITY(1,1) NOT NULL,
 	[customer_name] [nvarchar](100) NOT NULL,
-	[customer_phone] [varchar](15) NOT NULL,
+	[customer_phone] [varchar](15) NULL,
 	[customer_email] [varchar](100) NULL,
 	[license_plate] [varchar](20) NOT NULL,
 	[vehicle_type_id] [int] NOT NULL,
@@ -242,6 +279,7 @@ CREATE TABLE [dbo].[Booking](
 	[created_by_staff_id] [int] NULL,
 	[idempotency_key] [varchar](100) NULL,
 	[customer_id] [int] NULL,
+	[rescheduled_from_id] [int] NULL,
  CONSTRAINT [PK_Booking] PRIMARY KEY CLUSTERED ([booking_id] ASC)
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
 GO
@@ -259,15 +297,23 @@ CREATE TABLE [dbo].[Ticket](
 	[license_plate_snapshot] [varchar](20) NULL,
 	[qr_code] [varchar](255) NULL,
 	[qr_token] [varchar](255) NULL,
+	[ticket_code] [varchar](20) NULL,
+	[qr_token_expires_at] [datetime] NULL,
+	[guest_claim_token] [varchar](255) NULL,
 	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Ticket_status] DEFAULT ('ACTIVE'),
 	[ticket_type] [varchar](20) NOT NULL CONSTRAINT [DF_Ticket_ticket_type] DEFAULT ('BOOKING'),
 	[monthly_pass_id] [int] NULL,
+	[expected_check_out_at] [datetime] NULL,
 	[check_out_time] [datetime] NULL,
 	[check_out_by] [int] NULL,
 	[note] [nvarchar](max) NULL,
  CONSTRAINT [PK_Ticket] PRIMARY KEY CLUSTERED ([ticket_id] ASC),
  CONSTRAINT [UQ_Ticket_QR] UNIQUE NONCLUSTERED ([qr_code] ASC)
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_Ticket_Code] ON [dbo].[Ticket]([ticket_code])
+    WHERE [ticket_code] IS NOT NULL;
 GO
 
 -- =====================================================================
@@ -354,6 +400,19 @@ CREATE TABLE [dbo].[Payment](
 	[verified_by_staff_id] [int] NULL,
 	[verification_time] [datetime] NULL,
 	[collected_amount] [decimal](10, 2) NULL,
+	[revenue_source] [varchar](30) NOT NULL CONSTRAINT [DF_Payment_revenue_source] DEFAULT ('STANDARD_BOOKING'),
+	[pricing_rule_id] [int] NULL,
+	[rate_revision] [int] NULL,
+	[snapshot_first_hour_price] [decimal](10, 2) NULL,
+	[snapshot_next_hour_price] [decimal](10, 2) NULL,
+	[snapshot_max_daily_price] [decimal](10, 2) NULL,
+	[snapshot_rounding_minutes] [int] NULL,
+	[price_snapshot_at] [datetime] NULL,
+	[base_fee] [decimal](10, 2) NOT NULL CONSTRAINT [DF_Payment_base_fee] DEFAULT ((0.00)),
+	[extra_hours_fee] [decimal](10, 2) NOT NULL CONSTRAINT [DF_Payment_extra_hours_fee] DEFAULT ((0.00)),
+	[peak_surcharge] [decimal](10, 2) NOT NULL CONSTRAINT [DF_Payment_peak_surcharge] DEFAULT ((0.00)),
+	[overdue_fee] [decimal](10, 2) NOT NULL CONSTRAINT [DF_Payment_overdue_fee] DEFAULT ((0.00)),
+	[billed_hours] [int] NULL,
  CONSTRAINT [PK_Payment] PRIMARY KEY CLUSTERED ([payment_id] ASC)
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
 GO
@@ -373,8 +432,16 @@ CREATE TABLE [dbo].[Pricing_rules](
 	[is_active] [bit] NOT NULL CONSTRAINT [DF_Pricing_rules_is_active] DEFAULT ((1)),
 	[effective_from] [date] NOT NULL,
 	[effective_to] [date] NOT NULL,
+	[revision_no] [int] NOT NULL CONSTRAINT [DF_Pricing_rules_revision_no] DEFAULT ((1)),
+	[replaces_rule_id] [int] NULL,
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Pricing_rules_created_at] DEFAULT (GETDATE()),
  CONSTRAINT [PK_Pricing_Rules] PRIMARY KEY CLUSTERED ([rule_id] ASC)
 ) ON [PRIMARY]
+GO
+ALTER TABLE [dbo].[Pricing_rules] WITH CHECK ADD CONSTRAINT [FK_PricingRules_Replaces]
+    FOREIGN KEY ([replaces_rule_id]) REFERENCES [dbo].[Pricing_rules] ([rule_id]);
+ALTER TABLE [dbo].[Pricing_rules] WITH CHECK ADD CONSTRAINT [CK_PricingRules_revision]
+    CHECK ([revision_no] > 0 AND [effective_to] >= [effective_from]);
 GO
 
 -- =====================================================================
@@ -382,10 +449,10 @@ GO
 -- =====================================================================
 CREATE TABLE [dbo].[Feedback](
 	[feedback_id] [int] IDENTITY(1,1) NOT NULL,
-	[customer_name] [nvarchar](100) NOT NULL,
-	[phone] [varchar](15) NOT NULL,
+	[customer_name] [nvarchar](100) NULL,
+	[phone] [varchar](15) NULL,
 	[email] [varchar](100) NULL,
-	[license_plate] [varchar](20) NOT NULL,
+	[license_plate] [varchar](20) NULL,
 	[feedback_type] [varchar](50) NOT NULL,
 	[content] [nvarchar](max) NOT NULL,
 	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Feedback_created_at] DEFAULT (getdate()),
@@ -398,6 +465,25 @@ CREATE TABLE [dbo].[Feedback](
 	[updated_at] [datetime2] NULL,
  CONSTRAINT [PK_Feedback] PRIMARY KEY CLUSTERED ([feedback_id] ASC)
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
+GO
+
+-- =====================================================================
+-- 13b. FeedbackAttachment Table
+-- =====================================================================
+CREATE TABLE [dbo].[FeedbackAttachment](
+	[attachment_id] [int] IDENTITY(1,1) NOT NULL,
+	[feedback_id] [int] NOT NULL,
+	[file_name] [nvarchar](255) NOT NULL,
+	[file_path] [nvarchar](500) NOT NULL,
+	[file_type] [varchar](50) NOT NULL,
+	[file_size] [bigint] NOT NULL,
+	[uploaded_at] [datetime] NOT NULL CONSTRAINT [DF_FeedbackAttachment_uploaded_at] DEFAULT (GETDATE()),
+ CONSTRAINT [PK_FeedbackAttachment] PRIMARY KEY CLUSTERED ([attachment_id] ASC)
+) ON [PRIMARY]
+GO
+
+ALTER TABLE [dbo].[FeedbackAttachment] WITH CHECK ADD CONSTRAINT [FK_FeedbackAttachment_Feedback]
+    FOREIGN KEY ([feedback_id]) REFERENCES [dbo].[Feedback] ([feedback_id]) ON DELETE CASCADE
 GO
 
 -- =====================================================================
@@ -431,7 +517,7 @@ GO
 -- =====================================================================
 CREATE TABLE [dbo].[Refund_exception](
 	[refund_exception_id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
-	[booking_id] [int] NOT NULL,
+	[booking_id] [int] NULL,
 	[ticket_id] [int] NULL,
 	[payment_id] [int] NULL,
 	[customer_name] [nvarchar](100) NULL,
@@ -618,6 +704,11 @@ CREATE TABLE [dbo].[Monthly_pass](
 	[payment_method_id] [int] NULL,
 	[vnpay_txn_ref] [varchar](100) NULL,
 	[created_at] [datetime] NOT NULL CONSTRAINT [DF_MonthlyPass_created_at] DEFAULT GETDATE(),
+	[last_renewal_price] [decimal](10, 2) NULL,
+	[total_paid] [decimal](12, 2) NOT NULL CONSTRAINT [DF_MonthlyPass_total_paid] DEFAULT ((0.00)),
+	[renewal_count] [int] NOT NULL CONSTRAINT [DF_MonthlyPass_renewal_count] DEFAULT ((0)),
+	[last_renewed_at] [datetime] NULL,
+	[live_license_plate] AS (CASE WHEN [status] IN ('ACTIVE','SUSPENDED','PENDING_PAYMENT') THEN [license_plate] END) PERSISTED,
  CONSTRAINT [PK_Monthly_pass] PRIMARY KEY CLUSTERED ([pass_id] ASC),
  CONSTRAINT [UQ_Monthly_pass_code] UNIQUE NONCLUSTERED ([pass_code] ASC)
 ) ON [PRIMARY]
@@ -629,9 +720,31 @@ ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [FK_MonthlyPass_Staff
 ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [FK_MonthlyPass_PaymentMethod] FOREIGN KEY([payment_method_id]) REFERENCES [dbo].[Payment_method] ([payment_method_id]);
 ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [CK_MonthlyPass_Status] CHECK ([status] IN ('ACTIVE', 'EXPIRED', 'PENDING_PAYMENT', 'CANCELLED', 'SUSPENDED'));
 CREATE INDEX [IX_MonthlyPass_license_plate] ON [dbo].[Monthly_pass]([license_plate]);
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_MonthlyPass_Active_LicensePlate] ON [dbo].[Monthly_pass]([license_plate]) WHERE [status] IN ('ACTIVE', 'SUSPENDED');
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_MonthlyPass_Active_LicensePlate]
+    ON [dbo].[Monthly_pass]([license_plate]) WHERE [status] IN ('ACTIVE','SUSPENDED','PENDING_PAYMENT');
 CREATE INDEX [IX_MonthlyPass_customer_id] ON [dbo].[Monthly_pass]([customer_id]);
 CREATE INDEX [IX_MonthlyPass_status_end_date] ON [dbo].[Monthly_pass]([status], [end_date]);
+CREATE UNIQUE INDEX [UQ_MonthlyPass_vnpay_txn_ref] ON [dbo].[Monthly_pass]([vnpay_txn_ref]) WHERE [vnpay_txn_ref] IS NOT NULL;
+GO
+
+-- Immutable monthly-pass renewal price snapshots.
+CREATE TABLE [dbo].[Monthly_pass_renewal](
+	[renewal_id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+	[pass_id] [int] NOT NULL,
+	[previous_end_date] [datetime] NOT NULL,
+	[new_end_date] [datetime] NOT NULL,
+	[price_snapshot] [decimal](10, 2) NOT NULL,
+	[payment_method_id] [int] NULL,
+	[revenue_source] [varchar](30) NOT NULL CONSTRAINT [DF_MonthlyPassRenewal_source] DEFAULT ('MONTHLY_PASS'),
+	[status] [varchar](20) NOT NULL CONSTRAINT [DF_MonthlyPassRenewal_status] DEFAULT ('VERIFIED'),
+	[vnpay_txn_ref] [varchar](100) NULL,
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_MonthlyPassRenewal_created_at] DEFAULT GETDATE(),
+	CONSTRAINT [FK_MonthlyPassRenewal_Pass] FOREIGN KEY ([pass_id]) REFERENCES [dbo].[Monthly_pass] ([pass_id]),
+	CONSTRAINT [FK_MonthlyPassRenewal_Method] FOREIGN KEY ([payment_method_id]) REFERENCES [dbo].[Payment_method] ([payment_method_id]),
+	CONSTRAINT [CK_MonthlyPassRenewal_source] CHECK ([revenue_source] = 'MONTHLY_PASS')
+);
+CREATE INDEX [IX_MonthlyPassRenewal_pass_id] ON [dbo].[Monthly_pass_renewal]([pass_id], [created_at]);
+CREATE UNIQUE INDEX [UQ_MonthlyPassRenewal_vnpay_txn_ref] ON [dbo].[Monthly_pass_renewal]([vnpay_txn_ref]) WHERE [vnpay_txn_ref] IS NOT NULL;
 GO
 
 -- =====================================================================
@@ -662,6 +775,42 @@ CREATE INDEX [IX_Blacklist_updated_at] ON [dbo].[Blacklist]([updated_at] DESC);
 GO
 
 -- =====================================================================
+-- 17i. Blacklist Report Review Workflow
+-- =====================================================================
+CREATE TABLE [dbo].[Blacklist_report](
+	[report_id] [int] IDENTITY(1,1) NOT NULL,
+	[customer_name] [nvarchar](100) NOT NULL,
+	[email] [varchar](255) NULL,
+	[license_plate] [varchar](20) NULL,
+	[reason] [nvarchar](1000) NOT NULL,
+	[evidence_url] [nvarchar](2000) NULL,
+	[booking_id] [int] NULL,
+	[email_normalized] AS (LOWER(NULLIF(LTRIM(RTRIM([email])), ''))) PERSISTED,
+	[license_plate_normalized] AS (CAST(UPPER(REPLACE(REPLACE(REPLACE(NULLIF(LTRIM(RTRIM([license_plate])), ''), '-', ''), ' ', ''), '.', '')) AS varchar(20))) PERSISTED,
+	[status] [varchar](20) NOT NULL CONSTRAINT [DF_BlacklistReport_status] DEFAULT ('PENDING'),
+	[reported_by_staff_id] [int] NOT NULL,
+	[created_at] [datetime2](7) NOT NULL CONSTRAINT [DF_BlacklistReport_created_at] DEFAULT (SYSDATETIME()),
+	[reviewed_by_staff_id] [int] NULL,
+	[reviewed_at] [datetime2](7) NULL,
+	[review_note] [nvarchar](1000) NULL,
+	[blacklist_id] [int] NULL,
+	CONSTRAINT [PK_Blacklist_report] PRIMARY KEY CLUSTERED ([report_id] ASC),
+	CONSTRAINT [CK_BlacklistReport_identifier] CHECK (NULLIF(LTRIM(RTRIM([email])), '') IS NOT NULL OR NULLIF(LTRIM(RTRIM([license_plate])), '') IS NOT NULL),
+	CONSTRAINT [CK_BlacklistReport_status] CHECK ([status] IN ('PENDING', 'APPROVED', 'REJECTED'))
+) ON [PRIMARY]
+GO
+ALTER TABLE [dbo].[Blacklist_report] WITH CHECK ADD CONSTRAINT [FK_BlacklistReport_Booking] FOREIGN KEY([booking_id]) REFERENCES [dbo].[Booking] ([booking_id]);
+ALTER TABLE [dbo].[Blacklist_report] WITH CHECK ADD CONSTRAINT [FK_BlacklistReport_Reporter] FOREIGN KEY([reported_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
+ALTER TABLE [dbo].[Blacklist_report] WITH CHECK ADD CONSTRAINT [FK_BlacklistReport_Reviewer] FOREIGN KEY([reviewed_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
+ALTER TABLE [dbo].[Blacklist_report] WITH CHECK ADD CONSTRAINT [FK_BlacklistReport_Blacklist] FOREIGN KEY([blacklist_id]) REFERENCES [dbo].[Blacklist] ([blacklist_id]) ON DELETE SET NULL;
+GO
+CREATE UNIQUE INDEX [UQ_BlacklistReport_PendingEmail] ON [dbo].[Blacklist_report]([email_normalized], [status]) WHERE [email] IS NOT NULL AND [status] = 'PENDING';
+CREATE UNIQUE INDEX [UQ_BlacklistReport_PendingPlate] ON [dbo].[Blacklist_report]([license_plate_normalized], [status]) WHERE [license_plate] IS NOT NULL AND [status] = 'PENDING';
+CREATE INDEX [IX_BlacklistReport_status_created] ON [dbo].[Blacklist_report]([status], [created_at] DESC);
+CREATE INDEX [IX_BlacklistReport_reporter] ON [dbo].[Blacklist_report]([reported_by_staff_id], [created_at] DESC);
+GO
+
+-- =====================================================================
 -- 18. Unique Indexes
 -- =====================================================================
 CREATE UNIQUE INDEX [UQ_Floor_floor_code] ON [dbo].[Floor]([floor_code]);
@@ -683,6 +832,7 @@ CREATE INDEX [IX_Feedback_handled_by] ON [dbo].[Feedback]([handled_by_staff_id])
 CREATE INDEX [IX_RefundException_booking_status] ON [dbo].[Refund_exception]([booking_id], [status]);
 CREATE INDEX [IX_RefundException_payment_status] ON [dbo].[Refund_exception]([payment_id], [status]);
 CREATE INDEX [IX_RefundException_category_status_priority] ON [dbo].[Refund_exception]([exception_category], [status], [priority], [created_at] DESC);
+CREATE INDEX [IX_Booking_Slot_Status_Target] ON [dbo].[Booking]([slot_id], [status], [target_time]) INCLUDE ([departure_time]);
 GO
 
 -- =====================================================================
@@ -703,8 +853,11 @@ GO
 -- =====================================================================
 -- 20. Foreign Key Constraints
 -- =====================================================================
+ALTER TABLE [dbo].[Floor] WITH CHECK ADD CONSTRAINT [FK_Floor_Building] FOREIGN KEY([building_id]) REFERENCES [dbo].[Building] ([building_id]);
 ALTER TABLE [dbo].[Parking_area] WITH CHECK ADD CONSTRAINT [FK_ParkingArea_Floor] FOREIGN KEY([floor_id]) REFERENCES [dbo].[Floor] ([floor_id]);
 ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_Area] FOREIGN KEY([area_id]) REFERENCES [dbo].[Parking_area] ([area_id]);
+ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_VehicleType] FOREIGN KEY([vehicle_type_id]) REFERENCES [dbo].[Vehicle_type] ([vehicle_type_id]);
+ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_RatePlan] FOREIGN KEY([rate_plan_id]) REFERENCES [dbo].[Pricing_rules] ([rule_id]);
 ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_Slot] FOREIGN KEY([slot_id]) REFERENCES [dbo].[Parking_slot] ([slot_id]);
 ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_VehicleType] FOREIGN KEY([vehicle_type_id]) REFERENCES [dbo].[Vehicle_type] ([vehicle_type_id]);
 ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_Staff_created_by] FOREIGN KEY([created_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
@@ -723,10 +876,16 @@ ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [FK_LicenseP
 ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [FK_LicensePlateOcr_Booking] FOREIGN KEY([booking_id]) REFERENCES [dbo].[Booking] ([booking_id]);
 ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [FK_LicensePlateOcr_Staff] FOREIGN KEY([staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_Customer] FOREIGN KEY([customer_id]) REFERENCES [dbo].[Customer] ([customer_id]);
+ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_RescheduledFrom] FOREIGN KEY([rescheduled_from_id]) REFERENCES [dbo].[Booking] ([booking_id]);
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_Method] FOREIGN KEY([payment_method_id]) REFERENCES [dbo].[Payment_method] ([payment_method_id]);
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_Ticket] FOREIGN KEY([ticket_id]) REFERENCES [dbo].[Ticket] ([ticket_id]);
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_CollectedBy] FOREIGN KEY([collected_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_VerifiedBy] FOREIGN KEY([verified_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
+ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_PricingRule] FOREIGN KEY([pricing_rule_id]) REFERENCES [dbo].[Pricing_rules] ([rule_id]);
+ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [CK_Payment_RevenueSource]
+    CHECK ([revenue_source] IN ('WALK_IN', 'STANDARD_BOOKING', 'MONTHLY_PASS', 'OVERDUE_FEE', 'REFUND', 'ADJUSTMENT'));
+ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [CK_Payment_FeeBreakdown]
+    CHECK ([base_fee] >= 0 AND [extra_hours_fee] >= 0 AND [peak_surcharge] >= 0 AND [overdue_fee] >= 0 AND [discount] >= 0 AND [final_amount] >= 0);
 ALTER TABLE [dbo].[Pricing_rules] WITH CHECK ADD CONSTRAINT [FK_Pricing_Rules_VehicleType] FOREIGN KEY([vehicle_type_id]) REFERENCES [dbo].[Vehicle_type] ([vehicle_type_id]);
 ALTER TABLE [dbo].[Parking_log] WITH CHECK ADD CONSTRAINT [FK_Parking_Log_Staff] FOREIGN KEY([staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[Parking_log] WITH CHECK ADD CONSTRAINT [FK_Parking_Log_Ticket] FOREIGN KEY([ticket_id]) REFERENCES [dbo].[Ticket] ([ticket_id]);
@@ -734,6 +893,55 @@ ALTER TABLE [dbo].[Feedback] WITH CHECK ADD CONSTRAINT [FK_Feedback_HandledBy_St
 ALTER TABLE [dbo].[Feedback] WITH CHECK ADD CONSTRAINT [FK_Feedback_Customer] FOREIGN KEY([customer_id]) REFERENCES [dbo].[Customer] ([customer_id]);
 CREATE INDEX [IX_Customer_phone] ON [dbo].[Customer]([phone]);
 CREATE INDEX [IX_Customer_email] ON [dbo].[Customer]([email]);
+GO
+
+-- =====================================================================
+-- 20b. Customer Issue (Report Issue track)
+-- =====================================================================
+CREATE TABLE [dbo].[Customer_issue](
+    [customer_issue_id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    [customer_id]       [int] NOT NULL,
+    [booking_id]        [int] NULL,
+    [pass_id]           [int] NULL,
+    [ticket_id]         [int] NULL,
+    [issue_type]        [varchar](50) NOT NULL,
+    [description]       [nvarchar](1000) NULL,
+    [status]            [varchar](30) NOT NULL
+                        CONSTRAINT [DF_CustomerIssue_status] DEFAULT ('open'),
+    [priority]          [varchar](20) NOT NULL
+                        CONSTRAINT [DF_CustomerIssue_priority] DEFAULT ('medium'),
+    [staff_response]    [nvarchar](1000) NULL,
+    [staff_note]        [nvarchar](1000) NULL,
+    [handled_by_staff_id] [int] NULL,
+    [created_at]        [datetime2] NOT NULL
+                        CONSTRAINT [DF_CustomerIssue_created_at] DEFAULT SYSDATETIME(),
+    [updated_at]        [datetime2] NOT NULL
+                        CONSTRAINT [DF_CustomerIssue_updated_at] DEFAULT SYSDATETIME(),
+    [resolved_at]       [datetime2] NULL,
+    CONSTRAINT [FK_CustomerIssue_Customer] FOREIGN KEY([customer_id])
+        REFERENCES [dbo].[Customer]([customer_id]),
+    CONSTRAINT [FK_CustomerIssue_Booking] FOREIGN KEY([booking_id])
+        REFERENCES [dbo].[Booking]([booking_id]),
+    CONSTRAINT [FK_CustomerIssue_Pass] FOREIGN KEY([pass_id])
+        REFERENCES [dbo].[Monthly_pass]([pass_id]),
+    CONSTRAINT [FK_CustomerIssue_Ticket] FOREIGN KEY([ticket_id])
+        REFERENCES [dbo].[Ticket]([ticket_id]),
+    CONSTRAINT [FK_CustomerIssue_Staff] FOREIGN KEY([handled_by_staff_id])
+        REFERENCES [dbo].[Staff]([staff_id])
+) ON [PRIMARY];
+
+CREATE INDEX [IX_CustomerIssue_status_created] ON [dbo].[Customer_issue]([status], [created_at] DESC);
+CREATE INDEX [IX_CustomerIssue_customer]     ON [dbo].[Customer_issue]([customer_id]);
+CREATE INDEX [IX_CustomerIssue_booking]      ON [dbo].[Customer_issue]([booking_id]) WHERE [booking_id] IS NOT NULL;
+
+ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_status]
+    CHECK ([status] IN ('open','in_progress','resolved','closed','escalated'));
+
+ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_priority]
+    CHECK ([priority] IN ('low','medium','high','critical'));
+
+ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_anchor]
+    CHECK ([booking_id] IS NOT NULL OR [pass_id] IS NOT NULL);
 GO
 
 -- =====================================================================

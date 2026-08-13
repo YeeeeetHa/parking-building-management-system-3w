@@ -210,6 +210,13 @@ public class Booking implements Serializable {
     @ManyToOne(optional = true)
     private Customer customer;
 
+    /**
+     * Links to the previous booking when this booking was created via reschedule.
+     * Maps to the "rescheduled_from_id" self-referencing foreign key column.
+     */
+    @Column(name = "rescheduled_from_id")
+    private Integer rescheduledFromId;
+
     /* ── Constructors ───────────────────────────────── */
 
     public Booking() {
@@ -523,4 +530,18 @@ public class Booking implements Serializable {
      * @param customer the Customer entity to link
      */
     public void setCustomer(Customer customer) { this.customer = customer; }
+
+    /**
+     * Retrieves the source booking ID when this booking is a reschedule.
+     *
+     * @return the rescheduled-from booking ID, or null
+     */
+    public Integer getRescheduledFromId() { return rescheduledFromId; }
+
+    /**
+     * Sets the source booking ID for a reschedule.
+     *
+     * @param rescheduledFromId the original booking's ID
+     */
+    public void setRescheduledFromId(Integer rescheduledFromId) { this.rescheduledFromId = rescheduledFromId; }
 }

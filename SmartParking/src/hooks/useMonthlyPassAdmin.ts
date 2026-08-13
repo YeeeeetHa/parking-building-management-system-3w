@@ -72,6 +72,7 @@ export default function useMonthlyPassAdmin() {
         const data = await requestJson<{ success?: boolean; passes?: MonthlyPassRecord[]; message?: string }>('/api/v1/monthly-pass/all')
         if (data.success) {
           setPasses(data.passes || [])
+          setAlertMsg(current => current.type === 'danger' ? { message: '', type: 'success' } : current)
         } else {
           throw new Error(data.message || 'Could not load monthly pass repository.')
         }
@@ -79,12 +80,16 @@ export default function useMonthlyPassAdmin() {
         const data = await requestJson<{ success?: boolean; plans?: PassPlanRecord[]; message?: string }>('/api/v1/monthly-pass/all-plans')
         if (data.success) {
           setPlans(data.plans || [])
+          setAlertMsg(current => current.type === 'danger' ? { message: '', type: 'success' } : current)
         } else {
           throw new Error(data.message || 'Could not load subscription plans.')
         }
       }
     } catch (err: any) {
-      showAlert(err.message || 'Server communication failed.', 'danger')
+      const message = err?.message === 'Failed to fetch'
+        ? 'Cannot reach the monthly-pass service. Check that the backend is running, then select Refresh.'
+        : err?.message || 'Server communication failed.'
+      showAlert(message, 'danger')
     } finally {
       setLoading(false)
     }
@@ -302,7 +307,7 @@ export default function useMonthlyPassAdmin() {
   })
 
   const activeCount = passes.filter(p => p.status.toUpperCase() === 'ACTIVE').length
-  const totalRevenue = passes.reduce((acc, p) => acc + (p.amountPaid || 0), 0)
+  const totalRevenue = passes.reduce((acc, p) => acc + (p.totalPaid ?? p.amountPaid ?? 0), 0)
 
   // ── Return ─────────────────────────────────────────────────────────────
   return {

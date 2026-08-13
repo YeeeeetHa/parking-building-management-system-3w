@@ -24,6 +24,7 @@ import java.util.List;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import constants.SQLCommands;
+import utils.JpaFactory;
 
 /**
  *
@@ -318,32 +319,138 @@ public class ParkingslotJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             boolean hasWindow = arrivalTime != null && departureTime != null;
+            // Read buffer from SystemConfig (default 5 minutes)
+            int bufferMin = 5;
+            try {
+                String bufStr = JpaFactory.getSystemConfigController()
+                        .getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
+                if (bufStr != null && !bufStr.trim().isEmpty()) {
+                    bufferMin = Math.max(0, Integer.parseInt(bufStr.trim()));
+                }
+            } catch (Exception e) { /* fallback to 5 */ }
+            // Slot location columns: floor id, floor name, building name.
+            String locationCols = ", a.floor_id, COALESCE(f.name, f.floor_code, ''), COALESCE(b.name, '') ";
+            String locationJoins = " LEFT JOIN dbo.Floor f ON a.floor_id = f.floor_id "
+                    + "LEFT JOIN dbo.Building b ON f.building_id = b.building_id ";
             String sql = hasWindow
                     ? "SELECT s.slot_id, s.slot_code, s.slot_type, "
                     + "CASE WHEN LOWER(LTRIM(RTRIM(s.status))) IN ('maintenance','out of service') THEN s.status "
                     + "WHEN EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.slot_id = s.slot_id "
                     + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
-                    + "AND b.target_time < ? AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > ?) "
-                    + "THEN 'Reserved' ELSE 'Empty' END, a.area_code, COALESCE(a.map_layout, 'STANDARD_CAR') "
-                    + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id "
+                    + "AND b.target_time < DATEADD(minute, ?, ?) "
+                    + "AND DATEADD(minute, -?, ?) < COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time))) "
+                    + "THEN 'Reserved' ELSE 'Empty' END, a.area_code, COALESCE(a.map_layout, 'STANDARD_CAR')"
+                    + locationCols
+                    + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id"
+                    + locationJoins
                     + "ORDER BY a.area_code, s.slot_code"
-                    : "SELECT s.slot_id, s.slot_code, s.slot_type, s.status, a.area_code, COALESCE(a.map_layout, 'STANDARD_CAR') "
-                    + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id "
+                    : "SELECT s.slot_id, s.slot_code, s.slot_type, s.status, a.area_code, COALESCE(a.map_layout, 'STANDARD_CAR')"
+                    + locationCols
+                    + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id"
+                    + locationJoins
                     + "ORDER BY a.area_code, s.slot_code";
             Query query = em.createNativeQuery(sql);
             if (hasWindow) {
-                query.setParameter(1, departureTime);
-                query.setParameter(2, arrivalTime);
+                query.setParameter(1, bufferMin);
+                query.setParameter(2, departureTime);
+                query.setParameter(3, bufferMin);
+                query.setParameter(4, arrivalTime);
             }
             List rows = query.getResultList();
             List<String[]> result = new ArrayList<String[]>();
             for (Object rowObj : rows) {
                 Object[] row = (Object[]) rowObj;
+                // [slotId, slotCode, slotType, status, areaCode, mapLayout, floorId, floorName, buildingName]
                 result.add(new String[] {
                     string(row[0]), string(row[1]), string(row[2]),
                     string(row[3]).isEmpty() ? "Empty" : string(row[3]), string(row[4]),
-                    row.length > 5 && row[5] != null ? row[5].toString() : "STANDARD_CAR"
+                    row.length > 5 && row[5] != null ? row[5].toString() : "STANDARD_CAR",
+                    string(row[6]), string(row[7]), string(row[8])
                 });
+            }
+            return result;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Returns a batch of auto-pick candidate slots for a customer booking.
+     *
+     * <p>Reference algorithm: {@link #findRelocatableSlots}. A slot qualifies
+     * when it is physically empty/available, active, vehicle-type compatible,
+     * has no live booking overlapping the padded window, and is not in the
+     * excluded list. Rows are
+     * {@code [slotId, slotCode, areaCode, floorId, floorName, buildingName, slotType]}
+     * ordered by area code then slot code, limited to {@code limit}.</p>
+     *
+     * @param vehicleTypeId the customer's vehicle type
+     * @param arrivalTime booking window start
+     * @param departureTime booking window end
+     * @param excludeSlotIds slot ids the customer already rejected (may be null/empty)
+     * @param limit maximum number of candidates to return
+     * @return candidate rows
+     */
+    public List<Object[]> findAutoPickSlots(Integer vehicleTypeId, Date arrivalTime,
+            Date departureTime, List<Integer> excludeSlotIds, int limit) {
+        EntityManager em = getEntityManager();
+        try {
+            int bufferMin = 5;
+            try {
+                String bufStr = JpaFactory.getSystemConfigController()
+                        .getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
+                if (bufStr != null && !bufStr.trim().isEmpty()) {
+                    bufferMin = Math.max(0, Integer.parseInt(bufStr.trim()));
+                }
+            } catch (Exception e) { /* fallback to 5 */ }
+            Date paddedStart = new Date(arrivalTime.getTime() - bufferMin * 60_000L);
+            Date paddedEnd = new Date(departureTime.getTime() + bufferMin * 60_000L);
+
+            StringBuilder sql = new StringBuilder();
+            sql.append("SELECT s.slot_id, s.slot_code, a.area_code, a.floor_id, ")
+               .append("COALESCE(f.name, f.floor_code, ''), COALESCE(b.name, ''), s.slot_type ")
+               .append("FROM dbo.Parking_slot s ")
+               .append("JOIN dbo.Parking_area a ON s.area_id = a.area_id ")
+               .append("LEFT JOIN dbo.Floor f ON a.floor_id = f.floor_id ")
+               .append("LEFT JOIN dbo.Building b ON f.building_id = b.building_id ")
+               .append("WHERE LOWER(LTRIM(RTRIM(s.status))) IN ('empty','available') ")
+               .append("AND COALESCE(s.is_active, 1) = 1 ")
+               .append("AND COALESCE(a.is_active, 1) = 1 ")
+               .append("AND (s.vehicle_type_id = ?1 ")
+               .append("     OR (s.vehicle_type_id IS NULL AND LOWER(LTRIM(RTRIM(s.slot_type))) = ")
+               .append("         LOWER((SELECT vt.type_name FROM dbo.Vehicle_type vt WHERE vt.vehicle_type_id = ?2)))) ")
+               .append("AND NOT EXISTS (")
+               .append("    SELECT 1 FROM dbo.Booking bk ")
+               .append("    WHERE bk.slot_id = s.slot_id ")
+               .append("    AND LOWER(LTRIM(RTRIM(bk.status))) IN ('active','occupied','pending-approval','needs-review') ")
+               .append("    AND bk.target_time < ?3 ")
+               .append("    AND COALESCE(bk.departure_time, DATEADD(hour, 2, bk.target_time)) > ?4")
+               .append(") ");
+            if (excludeSlotIds != null && !excludeSlotIds.isEmpty()) {
+                sql.append("AND s.slot_id NOT IN (");
+                for (int i = 0; i < excludeSlotIds.size(); i++) {
+                    if (i > 0) sql.append(',');
+                    sql.append('?').append(5 + i);
+                }
+                sql.append(") ");
+            }
+            sql.append("ORDER BY a.area_code, s.slot_code");
+
+            Query query = em.createNativeQuery(sql.toString());
+            query.setParameter(1, vehicleTypeId);
+            query.setParameter(2, vehicleTypeId);
+            query.setParameter(3, paddedEnd);
+            query.setParameter(4, paddedStart);
+            if (excludeSlotIds != null && !excludeSlotIds.isEmpty()) {
+                for (int i = 0; i < excludeSlotIds.size(); i++) {
+                    query.setParameter(5 + i, excludeSlotIds.get(i));
+                }
+            }
+            query.setMaxResults(limit);
+            List rows = query.getResultList();
+            List<Object[]> result = new ArrayList<Object[]>();
+            for (Object rowObj : rows) {
+                result.add((Object[]) rowObj);
             }
             return result;
         } finally {
@@ -359,6 +466,69 @@ public class ParkingslotJpaController implements Serializable {
      */
     private String string(Object value) {
         return value == null ? "" : value.toString();
+    }
+
+    // ---------- Relocate auto-suggest (used by BookingOpsController) ----------
+
+    /**
+     * Returns empty, non-conflicting slots that match a vehicle type and can be
+     * used as a relocation destination.
+     *
+     * <p>Each row is {@code [slotId (Integer), slotCode (String), areaCode (String),
+     * floorId (Integer)]}. A slot qualifies only when it is physically empty, not
+     * the vehicle's own current slot, active, of the matching vehicle type, and
+     * has no live booking overlapping the supplied session window. When
+     * {@code sameFloor} is {@code true}, only slots on the supplied floor are
+     * returned.</p>
+     *
+     * @param vehicleTypeId the booking's vehicle type
+     * @param currentSlotId the vehicle's current slot (excluded)
+     * @param floorId the current floor, or {@code null}
+     * @param windowStart the padded session window start
+     * @param windowEnd the padded session window end
+     * @param sameFloor whether to restrict results to {@code floorId}
+     * @return matching slots ordered by area code then slot code
+     */
+    public List<Object[]> findRelocatableSlots(Integer vehicleTypeId, Integer currentSlotId,
+            Integer floorId, Date windowStart, Date windowEnd, boolean sameFloor) {
+        EntityManager em = getEntityManager();
+        try {
+            String sql = "SELECT s.slot_id, s.slot_code, a.area_code, a.floor_id "
+                    + "FROM dbo.Parking_slot s "
+                    + "JOIN dbo.Parking_area a ON s.area_id = a.area_id "
+                    + "WHERE LOWER(LTRIM(RTRIM(s.status))) IN ('empty','available') "
+                    + "AND s.slot_id <> ?1 "
+                    + "AND COALESCE(s.is_active, 1) = 1 "
+                    + "AND COALESCE(a.is_active, 1) = 1 "
+                    + "AND (?2 = 0 OR a.floor_id = ?3) "
+                    + "AND (s.vehicle_type_id = ?4 "
+                    + "     OR (s.vehicle_type_id IS NULL AND LOWER(LTRIM(RTRIM(s.slot_type))) = "
+                    + "         LOWER((SELECT vt.type_name FROM dbo.Vehicle_type vt WHERE vt.vehicle_type_id = ?5)))) "
+                    + "AND NOT EXISTS ("
+                    + "    SELECT 1 FROM dbo.Booking b "
+                    + "    WHERE b.slot_id = s.slot_id "
+                    + "    AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
+                    + "    AND b.target_time < ?6 "
+                    + "    AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > ?7"
+                    + ") "
+                    + "ORDER BY a.area_code, s.slot_code";
+            Query query = em.createNativeQuery(sql);
+            query.setParameter(1, currentSlotId);
+            query.setParameter(2, sameFloor ? 1 : 0);
+            query.setParameter(3, floorId);
+            query.setParameter(4, vehicleTypeId);
+            query.setParameter(5, vehicleTypeId);
+            query.setParameter(6, windowEnd);
+            query.setParameter(7, windowStart);
+            List rows = query.getResultList();
+            List<Object[]> result = new ArrayList<Object[]>();
+            for (Object rowObj : rows) {
+                result.add((Object[]) rowObj);
+            }
+            return result;
+        } finally {
+            em.close();
+        }
     }
 
     // ---------- Slot operational state queries (used by SlotOperationalStateController) ----------

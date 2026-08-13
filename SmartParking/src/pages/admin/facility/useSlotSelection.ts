@@ -9,6 +9,8 @@ export interface SlotSelection {
   bulkModalOpen: boolean
   bulkActionType: 'reassign-area' | 'change-type' | null
   bulkTargetValue: string
+  codeRenumberMode: 'target' | 'keep' | 'custom'
+  customRenumberPrefix: string
 
   toggleSlotSelection: (slotId: number) => void
   toggleSelectAllInZone: (zoneSlots: Slot[]) => void
@@ -16,6 +18,8 @@ export interface SlotSelection {
   setBulkModalOpen: (open: boolean) => void
   setBulkActionType: (type: 'reassign-area' | 'change-type' | null) => void
   setBulkTargetValue: (value: string) => void
+  setCodeRenumberMode: (mode: 'target' | 'keep' | 'custom') => void
+  setCustomRenumberPrefix: (prefix: string) => void
   clearSelection: () => void
   executeBatchAction: (
     action: 'disable' | 'enable' | 'delete' | 'reassign-area' | 'change-type',
@@ -84,6 +88,10 @@ export function useSlotSelection(
       params.append('action', action)
       params.append('slotIds', Array.from(selectedSlotIds).join(','))
       if (targetValue) params.append('targetValue', targetValue)
+      if (action === 'reassign-area') {
+        params.append('codeRenumberMode', codeRenumberMode)
+        if (customRenumberPrefix) params.append('customPrefix', customRenumberPrefix)
+      }
 
       const res = await requestJson<{ success: boolean; updatedCount: number; skippedCount: number }>(
         `${BASE}/slots/batch`,
@@ -103,6 +111,9 @@ export function useSlotSelection(
       return { updatedCount: 0, skippedCount: 0 }
     }
   }
+
+  const [codeRenumberMode, setCodeRenumberMode] = useState<'target' | 'keep' | 'custom'>('target')
+  const [customRenumberPrefix, setCustomRenumberPrefix] = useState('')
 
   const slotsByArea = useMemo(() => {
     const map = new Map<string, { area: Area | null; slots: Slot[] }>()
@@ -127,12 +138,16 @@ export function useSlotSelection(
     bulkModalOpen,
     bulkActionType,
     bulkTargetValue,
+    codeRenumberMode,
+    customRenumberPrefix,
     toggleSlotSelection,
     toggleSelectAllInZone,
     setSelectedZoneFilter,
     setBulkModalOpen,
     setBulkActionType,
     setBulkTargetValue,
+    setCodeRenumberMode,
+    setCustomRenumberPrefix,
     clearSelection,
     executeBatchAction,
     slotsByArea,

@@ -4,9 +4,10 @@ import { Modal, ModalHeader, ModalFooter } from '../adminShared'
 import DataTable from '../../../components/DataTable'
 import { BASE, MAP_LAYOUT_OPTIONS } from './types'
 import { resolveEffectiveLayout } from './facilityHelpers'
-import type { Floor, Area, VehicleType } from './types'
+import type { Building, Floor, Area, VehicleType } from './types'
 
 interface Props {
+  buildings?: Building[]
   floors: Floor[]
   areas: Area[]
   vehicleTypes: VehicleType[]
@@ -49,6 +50,24 @@ function useFloorCrud(onRefresh: () => Promise<void>, showAlert: Props['showAler
     }
   }
 
+  async function toggleActive(f: Floor) {
+    const nextState = !(f.isActive ?? true)
+    try {
+      await requestJson(`${BASE}/floors`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          floorId: String(f.floorId),
+          isActive: String(nextState),
+        }),
+      })
+      showAlert(`Floor '${f.floorCode}' ${nextState ? 'enabled' : 'disabled'} successfully`)
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to change floor status', 'danger')
+    }
+  }
+
   async function remove(id?: number) {
     if (!id) return
     if (!confirm('Delete this floor?')) return
@@ -61,7 +80,7 @@ function useFloorCrud(onRefresh: () => Promise<void>, showAlert: Props['showAler
     }
   }
 
-  return { modalOpen, editing, openCreate: () => { setEditing(null); setModalOpen(true) }, openEdit: (f: Floor) => { setEditing(f); setModalOpen(true) }, close: () => setModalOpen(false), submit, remove }
+  return { modalOpen, editing, openCreate: () => { setEditing(null); setModalOpen(true) }, openEdit: (f: Floor) => { setEditing(f); setModalOpen(true) }, close: () => setModalOpen(false), submit, toggleActive, remove }
 }
 
 /* ── Area (Zone) CRUD ────────────────────────────────────────────── */
@@ -98,6 +117,24 @@ function useAreaCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert
     }
   }
 
+  async function toggleActive(a: Area) {
+    const nextState = !(a.isActive ?? true)
+    try {
+      await requestJson(`${BASE}/areas`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          areaId: String(a.areaId),
+          isActive: String(nextState),
+        }),
+      })
+      showAlert(`Zone '${a.areaCode}' ${nextState ? 'enabled' : 'disabled'} successfully`)
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to change zone status', 'danger')
+    }
+  }
+
   async function remove(id?: number) {
     if (!id) return
     if (!confirm('Delete this area?')) return
@@ -110,15 +147,21 @@ function useAreaCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert
     }
   }
 
-  return { modalOpen, editing, openCreate: () => { setEditing(null); setModalOpen(true) }, openEdit: (a: Area) => { setEditing(a); setModalOpen(true) }, close: () => setModalOpen(false), submit, remove }
+  return { modalOpen, editing, openCreate: () => { setEditing(null); setModalOpen(true) }, openEdit: (a: Area) => { setEditing(a); setModalOpen(true) }, close: () => setModalOpen(false), submit, toggleActive, remove }
 }
 
 /* ── Column Definitions ──────────────────────────────────────────── */
 
-function floorColumns(openEdit: (f: Floor) => void, remove: (id?: number) => void) {
+function floorColumns(
+  openEdit: (f: Floor) => void,
+  toggleActive: (f: Floor) => void,
+  remove: (id?: number) => void,
+  buildings?: Building[],
+) {
   return [
     { header: 'ID', render: (r: Floor) => r.floorId },
     { header: 'Code', render: (r: Floor) => <span className="badge bg-secondary">{r.floorCode}</span> },
+    { header: 'Building', render: (r: Floor) => r.buildingName || buildings?.find(b => b.buildingId === r.buildingId)?.name || '-' },
     { header: 'Name', render: (r: Floor) => r.name || '-' },
     { header: 'Description', render: (r: Floor) => r.description || '-' },
     {
@@ -133,6 +176,14 @@ function floorColumns(openEdit: (f: Floor) => void, remove: (id?: number) => voi
       header: 'Actions',
       render: (r: Floor) => (
         <div>
+          <button
+            className={`btn btn-sm ${r.isActive ?? true ? 'btn-outline-warning' : 'btn-outline-success'} me-2`}
+            onClick={() => void toggleActive(r)}
+            title={r.isActive ?? true ? 'Inactivate floor' : 'Activate floor'}
+          >
+            <i className={`bi ${r.isActive ?? true ? 'bi-pause-circle' : 'bi-play-circle'} me-1`}></i>
+            {r.isActive ?? true ? 'Disable' : 'Enable'}
+          </button>
           <button className="btn btn-sm btn-outline-secondary me-2" onClick={() => openEdit(r)}>
             <i className="bi bi-pencil me-1"></i>Edit
           </button>
@@ -149,6 +200,7 @@ function areaColumns(
   floors: Floor[],
   vehicleTypes: VehicleType[],
   openEdit: (a: Area) => void,
+  toggleActive: (a: Area) => void,
   remove: (id?: number) => void,
 ) {
   return [
@@ -158,8 +210,11 @@ function areaColumns(
     {
       header: 'Vehicle Type',
       render: (r: Area) => {
+        if (r.vehicleTypeId == null) {
+          return <span className="badge bg-secondary"><i className="bi bi-shuffle me-1"></i>Hybrid / Multi-Vehicle</span>
+        }
         const vt = vehicleTypes.find(v => v.vehicleTypeId === r.vehicleTypeId)
-        return vt ? <span className="fw-semibold text-primary">{vt.typeName}</span> : <span className="text-muted">None</span>
+        return vt ? <span className="fw-semibold text-primary">{vt.typeName}</span> : <span className="badge bg-secondary">Hybrid / Multi-Vehicle</span>
       },
     },
     {
@@ -183,6 +238,14 @@ function areaColumns(
       header: 'Actions',
       render: (r: Area) => (
         <div>
+          <button
+            className={`btn btn-sm ${r.isActive ?? true ? 'btn-outline-warning' : 'btn-outline-success'} me-2`}
+            onClick={() => void toggleActive(r)}
+            title={r.isActive ?? true ? 'Inactivate zone' : 'Activate zone'}
+          >
+            <i className={`bi ${r.isActive ?? true ? 'bi-pause-circle' : 'bi-play-circle'} me-1`}></i>
+            {r.isActive ?? true ? 'Disable' : 'Enable'}
+          </button>
           <button className="btn btn-sm btn-outline-secondary me-2" onClick={() => openEdit(r)}>
             <i className="bi bi-pencil me-1"></i>Edit
           </button>
@@ -197,7 +260,7 @@ function areaColumns(
 
 /* ── Main Tab Component ──────────────────────────────────────────── */
 
-export default function FloorAndZoneTab({ floors, areas, vehicleTypes, loading, onRefresh, showAlert }: Props) {
+export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes, loading, onRefresh, showAlert }: Props) {
   const floorCrud = useFloorCrud(onRefresh, showAlert)
   const areaCrud = useAreaCrud(onRefresh, showAlert)
 
@@ -214,11 +277,12 @@ export default function FloorAndZoneTab({ floors, areas, vehicleTypes, loading, 
           </div>
           <div className="card-body p-0" style={{ maxHeight: '450px', overflowY: 'auto' }}>
             <DataTable
-              columns={floorColumns(floorCrud.openEdit, floorCrud.remove)}
+              columns={floorColumns(floorCrud.openEdit, floorCrud.toggleActive, floorCrud.remove, buildings)}
               data={floors}
               loading={loading}
               keyExtractor={r => r.floorId ?? Math.random()}
               emptyMessage="No floors configured"
+              className="shadow-none border-0 p-0"
             />
           </div>
         </div>
@@ -235,11 +299,12 @@ export default function FloorAndZoneTab({ floors, areas, vehicleTypes, loading, 
           </div>
           <div className="card-body p-0" style={{ maxHeight: '450px', overflowY: 'auto' }}>
             <DataTable
-              columns={areaColumns(floors, vehicleTypes, areaCrud.openEdit, areaCrud.remove)}
+              columns={areaColumns(floors, vehicleTypes, areaCrud.openEdit, areaCrud.toggleActive, areaCrud.remove)}
               data={areas}
               loading={loading}
               keyExtractor={r => r.areaId ?? Math.random()}
               emptyMessage="No areas configured"
+              className="shadow-none border-0 p-0"
             />
           </div>
         </div>
@@ -252,6 +317,15 @@ export default function FloorAndZoneTab({ floors, areas, vehicleTypes, loading, 
             <ModalHeader close={floorCrud.close} title={floorCrud.editing ? 'Edit Floor' : 'Create Floor'} />
             <div className="p-3">
               <div className="mb-3">
+                <label className="form-label fw-bold">Parent Building</label>
+                <select name="buildingId" defaultValue={floorCrud.editing?.buildingId ?? ''} className="form-select">
+                  <option value="">-- select building --</option>
+                  {buildings?.map(b => (
+                    <option key={b.buildingId} value={b.buildingId}>{b.code} ({b.name})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="mb-3">
                 <label className="form-label">Floor Code</label>
                 <input name="floorCode" defaultValue={floorCrud.editing?.floorCode ?? ''} required className="form-control" />
               </div>
@@ -259,6 +333,15 @@ export default function FloorAndZoneTab({ floors, areas, vehicleTypes, loading, 
                 <label className="form-label">Floor Name</label>
                 <input name="name" defaultValue={floorCrud.editing?.name ?? ''} className="form-control" />
               </div>
+              {floorCrud.editing && (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Status</label>
+                  <select name="isActive" defaultValue={String(floorCrud.editing.isActive ?? true)} className="form-select">
+                    <option value="true">Active</option>
+                    <option value="false">Disabled / Inactive</option>
+                  </select>
+                </div>
+              )}
               <div className="mb-3">
                 <label className="form-label">Description</label>
                 <textarea name="description" defaultValue={floorCrud.editing?.description ?? ''} className="form-control" />
@@ -291,23 +374,36 @@ export default function FloorAndZoneTab({ floors, areas, vehicleTypes, loading, 
 
               <div className="mb-3">
                 <label className="form-label fw-bold">Designated Vehicle Type</label>
-                <select name="vehicleTypeId" defaultValue={areaCrud.editing?.vehicleTypeId ?? ''} className="form-select" required>
-                  <option value="">-- select vehicle type --</option>
+                <select name="vehicleTypeId" defaultValue={areaCrud.editing?.vehicleTypeId ?? ''} className="form-select">
+                  <option value="">Hybrid / Multi-Vehicle</option>
                   {vehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
                 </select>
+                <div className="form-text text-muted small mt-1">
+                  Select a specific vehicle type for a dedicated zone, or choose 'Hybrid / Multi-Vehicle' to allow slots of multiple vehicle classifications inside the same zone.
+                </div>
               </div>
 
               <div className="mb-3">
                 <label className="form-label fw-bold">Map Grid Layout</label>
                 <select name="mapLayout" defaultValue={areaCrud.editing?.mapLayout ?? 'STANDARD_CAR'} className="form-select">
                   {MAP_LAYOUT_OPTIONS.map(opt => (
-                    <option key={opt.value} value={opt.value}>{opt.label} — {opt.description}</option>
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
                 </select>
                 <div className="form-text">Controls the visual spacing and grid dimensions when rendering this zone map.</div>
               </div>
+
+              {areaCrud.editing && (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Status</label>
+                  <select name="isActive" defaultValue={String(areaCrud.editing.isActive ?? true)} className="form-select">
+                    <option value="true">Active</option>
+                    <option value="false">Disabled / Inactive</option>
+                  </select>
+                </div>
+              )}
 
               <div className="mb-3">
                 <label className="form-label">Description</label>

@@ -1,4 +1,4 @@
-﻿type Session = {
+type Session = {
   email?: string
   fullName?: string
   name?: string
@@ -73,6 +73,14 @@ export async function refreshAuthToken(): Promise<string | null> {
 let isRefreshing = false
 
 export function apiUrl(path: string) {
+  if (path.startsWith('http://') || path.startsWith('https://')) return path
+
+  const envBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim().replace(/\/$/, '')
+  if (envBase) {
+    const cleanPath = path.startsWith('/') ? path : `/${path}`
+    return `${envBase}${cleanPath}`
+  }
+
   if (path === '/Parking_Slot' || path.startsWith('/Parking_Slot/')) return path
   const context = window.location.pathname === '/Parking_Slot'
     || window.location.pathname.startsWith('/Parking_Slot/')

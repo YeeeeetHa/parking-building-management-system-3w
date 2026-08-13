@@ -196,11 +196,12 @@
 
 ## 17. ReportController
 
-**Base URL:** `/ReportController`
+**Base URL:** `/api/v1/admin/reports` (legacy alias: `/ReportController`)
 
 | Method | Endpoint | Consuming Pages |
 |--------|----------|----------------|
-| `GET` | `/ReportController?startDate=&endDate=` | `admin/report.html` |
+| `GET` | `/api/v1/admin/reports?startDate=&endDate=&buildingId=&floorId=&areaId=&vehicleTypeId=&revenueSource=` | `SmartParking/src/pages/admin/ReportPage.tsx` |
+| `GET` | `/api/v1/admin/analytics/filters` | `SmartParking/src/pages/admin/DashboardPage.tsx`, `SmartParking/src/pages/admin/ReportPage.tsx` |
 
 ---
 
@@ -251,7 +252,7 @@
 
 | Method | Endpoint | Consuming Pages |
 |--------|----------|----------------|
-| `GET` | `/api/v1/staff/dashboard` | `admin/dashboard.html`, `admin/booking.html`, `staff/dashboard.html`, `js/auth-guard.js`, `web/swagger.html` |
+| `GET` | `/api/v1/staff/dashboard?startDate=&endDate=&buildingId=&floorId=&areaId=&vehicleTypeId=&revenueSource=` | `SmartParking/src/pages/admin/DashboardPage.tsx`, `SmartParking/src/pages/staff/DashboardPage.tsx` |
 
 ---
 

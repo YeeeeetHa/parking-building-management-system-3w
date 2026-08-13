@@ -21,7 +21,7 @@ export default function PageHeader({
 }: PageHeaderProps) {
   return (
     <header
-      className={`d-flex justify-content-between align-items-center mb-4 ${className}`}
+      className={`d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header ${className}`}
     >
       <div>
         <h1 className="h3 fw-bold text-dark m-0">{title}</h1>
