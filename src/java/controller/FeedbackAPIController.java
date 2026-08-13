@@ -456,6 +456,9 @@ public class FeedbackAPIController extends HttpServlet {
         long maxSizeBytes = getMaxAttachmentSize();
 
         String uploadRoot = request.getServletContext().getRealPath(UPLOAD_DIR_RELATIVE);
+        if (uploadRoot == null || uploadRoot.trim().isEmpty()) {
+            uploadRoot = new File("web", UPLOAD_DIR_RELATIVE).getAbsolutePath();
+        }
         File feedbackDir = new File(uploadRoot, String.valueOf(feedbackId));
         if (!feedbackDir.exists()) {
             feedbackDir.mkdirs();

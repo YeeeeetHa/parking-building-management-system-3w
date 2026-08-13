@@ -177,7 +177,7 @@ public class VehicleService {
             ex.setPriority("medium");
             ex.setCreatedAt(new Date());
             ex.setUpdatedAt(new Date());
-            ex.setBookingId(em.getReference(Booking.class, 1));
+            ex.setBookingId(null);
             ex.setTitle("Vehicle Plate Ownership Dispute: " + licensePlate);
             ex.setDescription("Customer " + owner.getName() + " (ID: " + owner.getCustomerId() 
                 + ") claimed ownership of plate " + licensePlate + ", which is registered to " 
@@ -198,9 +198,7 @@ public class VehicleService {
     }
 
     private void createPlateApprovalRequest(EntityManager em, String licensePlate, Customer owner, String tempDocId) {
-        if (owner == null) return;
-        String upperPlate = licensePlate.trim().toUpperCase();
-        if (!upperPlate.startsWith("T") && !upperPlate.startsWith("TEMP")) return;
+        if (owner == null || !isTemporaryPlateFormat(licensePlate)) return;
 
         // Check if there is already a pending or resolved approval request to avoid duplicates
         List<Refundexception> existing = em.createQuery(
@@ -227,13 +225,33 @@ public class VehicleService {
         ex.setPriority("medium");
         ex.setCreatedAt(new Date());
         ex.setUpdatedAt(new Date());
-        ex.setBookingId(em.getReference(Booking.class, 1)); // dummy booking reference
+        ex.setBookingId(null);
         ex.setTitle("Special Temporary Plate Approval: " + licensePlate);
         ex.setDescription("Customer " + owner.getName() + " (ID: " + owner.getCustomerId() 
             + ") registered a special temporary plate " + licensePlate 
             + (tempDocId != null && !tempDocId.trim().isEmpty() ? " with Document/Contract ID: " + tempDocId.trim() : "")
             + ". Requires Manager review and approval.");
         em.persist(ex);
+    }
+
+    /**
+     * Identifies whether a license plate matches a special temporary registration format
+     * (e.g., plates starting with 'TEMP-' or temporary transit series like 'T51-123.45').
+     * Standard Vietnamese civilian license plates (e.g., 51T-1234, 29A-5678) return false.
+     *
+     * @param licensePlate License plate string to evaluate.
+     * @return True if the plate matches a temporary registration pattern, false otherwise.
+     */
+    public static boolean isTemporaryPlateFormat(String licensePlate) {
+        if (licensePlate == null || licensePlate.trim().isEmpty()) {
+            return false;
+        }
+        String upper = licensePlate.trim().toUpperCase();
+        if (upper.startsWith("TEMP-") || upper.startsWith("TEMP_")) {
+            return true;
+        }
+        // Temporary transit format: 'T' followed by digits, a dash, and numbers/decimals (e.g., T51-123.45)
+        return upper.matches("^T\\d{2}-\\d{3}\\.\\d{2}$") || upper.matches("^T\\d{2}-\\d{4,5}$");
     }
 
     /**
@@ -269,18 +287,17 @@ public class VehicleService {
     /**
      * Checks if a license plate is approved for use.
      * Standard plates are approved automatically.
-     * Temporary plates (starting with T or TEMP) must have an approved/resolved PLATE_APPROVAL request.
+     * Temporary plates must have an approved/resolved PLATE_APPROVAL request.
      */
     public boolean isPlateApproved(String licensePlate) {
         if (licensePlate == null || licensePlate.trim().isEmpty()) {
             return false;
         }
-        String upper = licensePlate.trim().toUpperCase();
-        if (!upper.startsWith("T") && !upper.startsWith("TEMP")) {
+        if (!isTemporaryPlateFormat(licensePlate)) {
             return true; // Standard plates don't require approval
         }
 
-        String normalizedTarget = upper.replaceAll("[^A-Z0-9]", "");
+        String normalizedTarget = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
         EntityManager em = JpaFactory.getVehicleController().getEntityManager();
         try {
             List<Refundexception> list = em.createQuery(
