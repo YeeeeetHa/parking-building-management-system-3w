@@ -44,6 +44,14 @@
         </copy>
     </target>
 
+    <target name="-pre-compile">
+        <!-- Purge stale obsolete class files whose source files were deleted or renamed -->
+        <delete verbose="false" failonerror="false">
+            <fileset dir="${build.classes.dir}" includes="**/GeminiSlotAdvisor.class,**/AiSlotController*.class,**/TokenRefreshController.class"/>
+            <fileset dir="web/WEB-INF/classes" includes="**/GeminiSlotAdvisor.class,**/AiSlotController*.class,**/TokenRefreshController.class"/>
+        </delete>
+    </target>
+
     <target name="-post-compile">
         <move file="${build.classes.dir}/dto/RefundException.class"
               tofile="${build.classes.dir}/dto/Refundexception.class.tmp"
