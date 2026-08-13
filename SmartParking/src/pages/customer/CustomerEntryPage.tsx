@@ -25,7 +25,7 @@ const actions = [
     icon: 'bi-upc-scan',
     iconClass: styles.iconGreen,
     title: 'Monthly Passes',
-    description: 'Purchase a 30-day unlimited parking pass using Cash or MockVNPay for fast entry.',
+    description: 'Purchase a 30-day unlimited parking pass through VNPay Sandbox for fast entry.',
     action: 'Explore passes',
   },
   {

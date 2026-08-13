@@ -100,9 +100,7 @@ export default function HomePage() {
   const { role: staffRole, isAuthenticated: isStaffAuthenticated } = useAuth()
   const dashboardPath = staffRole === 'staff' || staffRole === 'attendant'
     ? '/staff/dashboard'
-    : staffRole === 'admin'
-      ? '/admin/staff-management'
-      : '/admin/dashboard'
+    : '/admin/dashboard'
   const { data: slotData, error: slotError, loading: slotLoading, lastUpdated } = useSlotSummary()
   const { data: pricingData, error: pricingError, loading: pricingLoading } = usePricingRules()
 

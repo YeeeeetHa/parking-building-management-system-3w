@@ -984,7 +984,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       holdToken: holdTokenRef.current,
       targetTime: arrivalTime,
       departureTime,
-      paymentMethod,
+      paymentMethod: paymentMethod === "VNPay" ? "VNPay_Sandbox" : paymentMethod,
       monthlyPassRequested: String(
         monthlyPassEnabled && monthlyPassEligibility?.eligible === true,
       ),

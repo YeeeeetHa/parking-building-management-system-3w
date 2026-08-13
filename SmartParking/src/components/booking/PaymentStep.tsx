@@ -41,8 +41,8 @@ export default function PaymentStep({
   loadingQuote,
   quoteAmount,
   monthlyPassEligibility,
-  paymentMethod: _paymentMethod,
-  setPaymentMethod: _setPaymentMethod,
+  paymentMethod,
+  setPaymentMethod,
   captchaEnabled,
   captchaQuestion,
   captchaAnswer,
@@ -141,21 +141,38 @@ export default function PaymentStep({
             {/* Payment method */}
             <div className={styles.sectionLabel}>Pay With</div>
             <div className={styles.paymentMethods}>
-              <label className={`${styles.payTab} ${styles.payTabActive}`}>
+              <label className={`${styles.payTab} ${paymentMethod === "VNPay" ? styles.payTabActive : ""}`}>
                 <input
                   type="radio"
                   name="payMethod"
                   value="VNPay"
-                  checked={true}
-                  readOnly
+                  checked={paymentMethod === "VNPay"}
+                  onChange={() => setPaymentMethod("VNPay")}
                   className={styles.payRadio}
                 />
                 <div className={styles.payContent}>
                   <span className={styles.payTitle}>
                     <i className="bi bi-credit-card" style={{ color: "#d97706" }} />
-                    VNPay
+                    VNPay Sandbox
                   </span>
-                  <span className={styles.payDescription}>Pay securely online now</span>
+                  <span className={styles.payDescription}>Pay online using the configured VNPay test gateway</span>
+                </div>
+              </label>
+              <label className={`${styles.payTab} ${paymentMethod === "Cash" ? styles.payTabActive : ""}`}>
+                <input
+                  type="radio"
+                  name="payMethod"
+                  value="Cash"
+                  checked={paymentMethod === "Cash"}
+                  onChange={() => setPaymentMethod("Cash")}
+                  className={styles.payRadio}
+                />
+                <div className={styles.payContent}>
+                  <span className={styles.payTitle}>
+                    <i className="bi bi-shop" style={{ color: "#0f766e" }} />
+                    Pay at Counter
+                  </span>
+                  <span className={styles.payDescription}>Reserve now and pay parking staff at the counter</span>
                 </div>
               </label>
             </div>
@@ -186,8 +203,12 @@ export default function PaymentStep({
           >
             {submitting && <span className={styles.spinnerSm} />}
             <span style={{ display: submitting ? "none" : "inline" }}>
-              <i className="bi bi-check-circle me-1" />
-              Confirm Booking
+              <i className={`bi ${paymentMethod === "Cash" ? "bi-shop" : "bi-credit-card"} me-1`} />
+              {isMonthlyPass
+                ? "Confirm Booking"
+                : paymentMethod === "Cash"
+                  ? "Reserve & Pay at Counter"
+                  : "Continue to VNPay Sandbox"}
             </span>
           </button>
         </div>
