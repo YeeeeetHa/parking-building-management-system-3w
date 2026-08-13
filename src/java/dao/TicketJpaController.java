@@ -492,6 +492,12 @@ public class TicketJpaController implements Serializable {
         private String licensePlate;
         private String targetTime;
         private String departureTime;
+        private String ticketCode;
+        private String areaCode;
+        private String floorName;
+        private String buildingName;
+        private java.util.Date qrTokenExpiresAt;
+        private long expiresInSeconds;
 
         public int getTicketId() { return ticketId; }
         public int getBookingId() { return bookingId; }
@@ -502,41 +508,160 @@ public class TicketJpaController implements Serializable {
         public String getLicensePlate() { return licensePlate; }
         public String getTargetTime() { return targetTime; }
         public String getDepartureTime() { return departureTime; }
+        public String getTicketCode() { return ticketCode; }
+        public String getAreaCode() { return areaCode; }
+        public String getFloorName() { return floorName; }
+        public String getBuildingName() { return buildingName; }
+        public java.util.Date getQrTokenExpiresAt() { return qrTokenExpiresAt; }
+        public long getExpiresInSeconds() { return expiresInSeconds; }
     }
 
     /**
-     * Retrieves QR details for a given ticket ID.
-     * Evaluates {@link utils.SQLCommands#TICKET_QR_DETAILS}.
-     * 
+     * Retrieves QR details for a ticket, rotating the QR token when it is
+     * missing or expired so the returned credential is always fresh.
+     *
      * @param ticketId the ID of the ticket
      * @return TicketQrDetails if found, null otherwise
      */
     public TicketQrDetails getQrDetails(int ticketId) {
         EntityManager em = getEntityManager();
         try {
-            javax.persistence.Query query = em.createNativeQuery(constants.SQLCommands.TICKET_QR_DETAILS);
-            query.setParameter(1, "BOOKING_ID=");
-            query.setParameter(2, ticketId);
-            
-            Object[] rs = (Object[]) query.getSingleResult();
-            
+            em.getTransaction().begin();
+            List<Object[]> rows = em.createNativeQuery(
+                    "SELECT t.ticket_id, b.booking_id, t.status, b.customer_name, b.license_plate, "
+                    + "b.target_time, b.departure_time, s.slot_code, t.ticket_code, "
+                    + "a.area_code, COALESCE(f.name, f.floor_code, ''), COALESCE(bld.name, '') "
+                    + "FROM dbo.Ticket t "
+                    + "JOIN dbo.Booking b ON t.booking_id = b.booking_id OR t.note = ? + CAST(b.booking_id AS varchar(20)) "
+                    + "JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id "
+                    + "JOIN dbo.Parking_area a ON s.area_id = a.area_id "
+                    + "LEFT JOIN dbo.Floor f ON a.floor_id = f.floor_id "
+                    + "LEFT JOIN dbo.Building bld ON f.building_id = bld.building_id "
+                    + "WHERE t.ticket_id = ?")
+                    .setParameter(1, "BOOKING_ID=")
+                    .setParameter(2, ticketId)
+                    .getResultList();
+            if (rows.isEmpty()) {
+                em.getTransaction().rollback();
+                return null;
+            }
+            Object[] rs = rows.get(0);
+            Object[] fresh = ensureFreshQrToken(em, ticketId);
+            if (fresh == null) {
+                em.getTransaction().rollback();
+                return null;
+            }
             TicketQrDetails details = new TicketQrDetails();
-            details.ticketId = (Integer) rs[0];
-            details.bookingId = (Integer) rs[1];
-            details.qrText = (String) rs[2];
-            details.status = (String) rs[3];
-            details.customerName = (String) rs[4];
-            details.licensePlate = (String) rs[5];
-            details.targetTime = rs[6] != null ? rs[6].toString() : null;
-            details.departureTime = rs[7] != null ? rs[7].toString() : null;
-            details.slot = (String) rs[8];
-            
+            details.ticketId = toInt(rs[0]);
+            details.bookingId = toInt(rs[1]);
+            details.qrText = (String) fresh[0];
+            details.status = string(rs[2]);
+            details.customerName = string(rs[3]);
+            details.licensePlate = string(rs[4]);
+            details.targetTime = rs[5] != null ? rs[5].toString() : null;
+            details.departureTime = rs[6] != null ? rs[6].toString() : null;
+            details.slot = string(rs[7]);
+            details.ticketCode = string(rs[8]);
+            details.areaCode = string(rs[9]);
+            details.floorName = string(rs[10]);
+            details.buildingName = string(rs[11]);
+            java.util.Date expiresAt = (java.util.Date) fresh[1];
+            details.qrTokenExpiresAt = expiresAt;
+            details.expiresInSeconds = Math.max(0L,
+                    (expiresAt.getTime() - System.currentTimeMillis()) / 1000L);
+            em.getTransaction().commit();
             return details;
-        } catch (javax.persistence.NoResultException e) {
-            return null;
+        } catch (RuntimeException e) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            throw e;
         } finally {
             em.close();
         }
+    }
+
+    /**
+     * Returns the ticket id that matches a short code and guest claim token,
+     * or {@code null} when the pair is invalid.
+     */
+    public Integer findTicketIdByCodeAndClaim(String ticketCode, String claimToken) {
+        if (ticketCode == null || claimToken == null) return null;
+        EntityManager em = getEntityManager();
+        try {
+            List rows = em.createNativeQuery(
+                    "SELECT t.ticket_id FROM dbo.Ticket t "
+                    + "WHERE t.ticket_code = ? AND t.guest_claim_token = ?")
+                    .setParameter(1, ticketCode.trim().toUpperCase())
+                    .setParameter(2, claimToken.trim())
+                    .setMaxResults(1)
+                    .getResultList();
+            return rows.isEmpty() ? null : toInt(rows.get(0));
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Returns QR details for the latest ticket of an account-owned booking.
+     */
+    public TicketQrDetails getAccountTicketQr(int bookingId) {
+        EntityManager em = getEntityManager();
+        try {
+            List rows = em.createNativeQuery(
+                    "SELECT TOP 1 t.ticket_id FROM dbo.Ticket t WHERE t.booking_id = ? ORDER BY t.ticket_id DESC")
+                    .setParameter(1, bookingId)
+                    .getResultList();
+            if (rows.isEmpty()) return null;
+            return getQrDetails(toInt(rows.get(0)));
+        } finally {
+            em.close();
+        }
+    }
+
+    private int readQrTokenTtlSeconds() {
+        try {
+            String value = JpaFactory.getSystemConfigController().getValue("QR_TOKEN_TTL_SECONDS");
+            if (value != null && !value.trim().isEmpty()) {
+                return Math.max(5, Integer.parseInt(value.trim()));
+            }
+        } catch (Exception ignored) { /* fallback below */ }
+        return 60;
+    }
+
+    /**
+     * Ensures the ticket has a non-expired QR token, rotating it in-place when
+     * missing or expired. Returns {@code [qrText, expiresAt]}.
+     */
+    private Object[] ensureFreshQrToken(EntityManager em, int ticketId) {
+        List<Object[]> rows = em.createNativeQuery(
+                "SELECT qr_code, qr_token, qr_token_expires_at FROM dbo.Ticket WITH (UPDLOCK, ROWLOCK) WHERE ticket_id = ?")
+                .setParameter(1, ticketId)
+                .getResultList();
+        if (rows.isEmpty()) return null;
+        Object[] row = rows.get(0);
+        String qrText = string(row[0]);
+        String token = string(row[1]);
+        java.sql.Timestamp expiresAt = row[2] == null ? null : (java.sql.Timestamp) row[2];
+        java.util.Date now = new java.util.Date();
+        long remainingMs = expiresAt == null ? -1L : expiresAt.getTime() - now.getTime();
+        // Rotate when the token is missing or nearly expired. The margin prevents
+        // the client from receiving a 0-second TTL at the countdown boundary,
+        // which would otherwise stop it from ever refreshing the QR again.
+        if (qrText.isEmpty() || token.isEmpty() || expiresAt == null
+                || remainingMs <= 3000L) {
+            token = QRUtils.generateToken();
+            int ttlSeconds = readQrTokenTtlSeconds();
+            java.util.Date expires = new java.util.Date(now.getTime() + ttlSeconds * 1000L);
+            qrText = QRUtils.buildQrText(ticketId, token);
+            em.createNativeQuery(
+                    "UPDATE dbo.Ticket SET qr_code = ?, qr_token = ?, qr_token_expires_at = ? WHERE ticket_id = ?")
+                    .setParameter(1, qrText)
+                    .setParameter(2, token)
+                    .setParameter(3, new java.sql.Timestamp(expires.getTime()))
+                    .setParameter(4, ticketId)
+                    .executeUpdate();
+            return new Object[]{ qrText, expires };
+        }
+        return new Object[]{ qrText, expiresAt };
     }
 
     /**
@@ -572,7 +697,8 @@ public class TicketJpaController implements Serializable {
                     + "THEN 1 ELSE 0 END AS is_paid, "
                     + "COALESCE((SELECT TOP 1 p.final_amount FROM dbo.Payment p WHERE p.ticket_id=t.ticket_id "
                     + "AND LOWER(LTRIM(RTRIM(p.status))) IN ('paid','success','completed','verified') "
-                    + "ORDER BY p.payment_time DESC, p.payment_id DESC), 0) AS settled_amount "
+                    + "ORDER BY p.payment_time DESC, p.payment_id DESC), 0) AS settled_amount, "
+                    + "t.qr_token_expires_at "
                     + "FROM dbo.Ticket t WITH (UPDLOCK, ROWLOCK) "
                     + "JOIN dbo.Booking b ON t.booking_id = b.booking_id OR t.note = ? + CAST(b.booking_id AS varchar(20)) "
                     + "JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id "
@@ -619,6 +745,14 @@ public class TicketJpaController implements Serializable {
             if (storedToken == null || !storedToken.equals(token)) {
                 em.getTransaction().rollback();
                 return ScanResult.error(403, "TOKEN_MISMATCH", "Invalid QR token", ticketId);
+            }
+            // Rotating-token enforcement: a captured/old QR stops working once expired.
+            java.sql.Timestamp qrExpiresAt = row.length > 23 && row[23] != null
+                    ? (java.sql.Timestamp) row[23] : null;
+            if (qrExpiresAt != null && qrExpiresAt.getTime() < System.currentTimeMillis()) {
+                em.getTransaction().rollback();
+                return ScanResult.error(403, "QR_EXPIRED",
+                        "QR code expired — ask the customer to refresh", ticketId);
             }
             String normalizedDecision = scanDecision != null ? scanDecision.trim().toLowerCase() : "";
             boolean decisionPaid = "paid".equals(normalizedDecision);
@@ -1071,6 +1205,21 @@ public class TicketJpaController implements Serializable {
                 } else {
                     ensurePayment(em, existing.ticketId, paymentMethod, amount, paid);
                 }
+                // Backfill the short code + claim token for confirmation emails.
+                String code = existing.getTicketCode();
+                String claim = existing.getClaimToken();
+                if (string(code).isEmpty() || string(claim).isEmpty()) {
+                    code = QRUtils.generateTicketCode();
+                    claim = QRUtils.generateToken();
+                    em.createNativeQuery(
+                            "UPDATE dbo.Ticket SET ticket_code = ?, guest_claim_token = ? WHERE ticket_id = ?")
+                            .setParameter(1, code)
+                            .setParameter(2, claim)
+                            .setParameter(3, existing.ticketId)
+                            .executeUpdate();
+                    existing.setTicketCode(code);
+                    existing.setClaimToken(claim);
+                }
                 em.getTransaction().commit();
                 existing.newlyCreated = false;
                 return existing;
@@ -1101,15 +1250,27 @@ public class TicketJpaController implements Serializable {
             }
             Object idValue = insertTicket.getSingleResult();
             int ticketId = toInt(idValue);
-            
+
+            // Short human code + guest claim token + rotating-token credentials.
+            String ticketCode = QRUtils.generateTicketCode();
+            String claimToken = QRUtils.generateToken();
+            int ttlSeconds = readQrTokenTtlSeconds();
+            java.util.Date qrExpiresAt = new java.util.Date(
+                    System.currentTimeMillis() + ttlSeconds * 1000L);
+
             // Build visual representation code and synchronize storage
             String qrText = QRUtils.buildQrText(ticketId, token);
-            em.createNativeQuery(SQLCommands.PAYMENT_UPDATE_TICKET_QR_NATIVE)
+            em.createNativeQuery(
+                    "UPDATE dbo.Ticket SET qr_code = ?, qr_token = ?, ticket_code = ?, "
+                    + "qr_token_expires_at = ?, guest_claim_token = ? WHERE ticket_id = ?")
                     .setParameter(1, qrText)
                     .setParameter(2, token)
-                    .setParameter(3, ticketId)
+                    .setParameter(3, ticketCode)
+                    .setParameter(4, new java.sql.Timestamp(qrExpiresAt.getTime()))
+                    .setParameter(5, claimToken)
+                    .setParameter(6, ticketId)
                     .executeUpdate();
-            
+
             // Monthly passes are the financial authorization themselves. Other
             // bookings keep the existing per-ticket payment workflow.
             if (monthlyPassId == null) {
@@ -1118,6 +1279,8 @@ public class TicketJpaController implements Serializable {
             em.getTransaction().commit();
 
             TicketView view = new TicketView(ticketId, bookingId, qrText, "ACTIVE", string(bookingRow[1]));
+            view.setTicketCode(ticketCode);
+            view.setClaimToken(claimToken);
             view.newlyCreated = true;
             return view;
         } catch (RuntimeException exception) {
@@ -1366,6 +1529,8 @@ public class TicketJpaController implements Serializable {
         private final String status;
         private final String slotCode;
         private boolean newlyCreated;
+        private String ticketCode;
+        private String claimToken;
 
         /**
          * Creates a ticket view carrying visualization properties.
@@ -1390,5 +1555,9 @@ public class TicketJpaController implements Serializable {
         public String getStatus() { return status; }
         public String getSlotCode() { return slotCode; }
         public boolean isNewlyCreated() { return newlyCreated; }
+        public String getTicketCode() { return ticketCode; }
+        public String getClaimToken() { return claimToken; }
+        public void setTicketCode(String ticketCode) { this.ticketCode = ticketCode; }
+        public void setClaimToken(String claimToken) { this.claimToken = claimToken; }
     }
 }

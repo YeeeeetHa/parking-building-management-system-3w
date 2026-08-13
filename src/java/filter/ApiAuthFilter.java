@@ -81,6 +81,9 @@ public class ApiAuthFilter implements Filter {
                 || path.endsWith("/api/v1/vehicle-types")
                 || path.endsWith("/api/v1/pricing-rules/public")
                 || path.contains("/api/v1/auth/")
+                // Customer "Report Issue" endpoints are customer-token auth'd
+                // inside the controller (like the customer auth endpoints).
+                || path.contains("/api/v1/customer/issues")
                 || path.contains("/api/v1/customer/auth/")
                 || path.contains("/api/v1/customer/auth")
                 // This controller mixes public, customer-auth, and staff-auth actions

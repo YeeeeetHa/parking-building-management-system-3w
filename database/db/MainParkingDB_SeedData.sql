@@ -147,6 +147,10 @@
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_UI_BUFFER_MINUTES', '5');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_TURNAROUND_BUFFER_MINUTES', '5');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_EARLY_ARRIVAL_MINUTES', '15');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('AUTO_PICK_SLOT_COUNT', '5');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('QR_TOKEN_TTL_SECONDS', '60');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('GUEST_USE_LINK_TTL_MINUTES', '1440');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('PUBLIC_SITE_BASE_URL', 'http://localhost:5173');
     GO
 
     -- =====================================================================

@@ -6,6 +6,7 @@
     <class>dto.Booking</class>
     <class>dto.Building</class>
     <class>dto.Customer</class>
+    <class>dto.Customerissue</class>
     <class>dto.Damageincident</class>
     <class>dto.Feedback</class>
     <class>dto.FeedbackAttachment</class>

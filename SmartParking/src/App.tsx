@@ -34,6 +34,7 @@ import AdminRevenueAdjustmentLogPage from './pages/admin/RevenueAdjustmentLogPag
 // Customer Pages
 import CustomerBookPage from './pages/customer/BookPage'
 import CustomerBookingQrPage from './pages/customer/BookingQrPage'
+import UseBookingPage from './pages/customer/UseBookingPage'
 import CustomerTrackPage from './pages/customer/TrackPage'
 import CustomerFeedbackPage from './pages/customer/FeedbackPage'
 import CustomerCancelBookingPage from './pages/customer/CancelBookingPage'
@@ -188,6 +189,7 @@ function App() {
         <Route path="/customer/book" element={<CustomerBookPage />} />
         <Route path="/customer/member-book" element={<CustomerBookPage monthlyPassEnabled />} />
         <Route path="/customer/booking-qr" element={<CustomerBookingQrPage />} />
+        <Route path="/customer/use" element={<UseBookingPage />} />
         <Route path="/customer/track" element={<CustomerTrackPage />} />
         <Route path="/customer/feedback" element={<CustomerFeedbackPage />} />
         <Route path="/customer/cancel-booking" element={<CustomerCancelBookingPage />} />

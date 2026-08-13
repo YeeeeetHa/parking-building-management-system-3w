@@ -17,6 +17,8 @@ import type {
   VehicleConflictResult,
   TicketResult,
   FieldErrorKey,
+  AutoPickCandidate,
+  AutoPickResult,
 } from "../types/booking";
 import {
   FALLBACK_BOOKING_LEAD_MINUTES,
@@ -61,6 +63,12 @@ export interface UseBookingFlowReturn {
   selectedAreaCode: string | null;
   selectedSlotType: string | null;
   selectSlot: (slotId: number, slotCode: string, areaCode: string, slotType: string, status: string) => Promise<void>;
+  autoPickSlot: () => Promise<void>;
+  pickAnotherSlot: () => Promise<void>;
+  autoPicking: boolean;
+  autoPickCandidate: AutoPickCandidate | null;
+  selectedSlotLocation: { slotCode: string; areaCode: string; floorName: string; buildingName: string } | null;
+  changeVehicleType: (v: string) => Promise<void>;
 
   // Customer details
   customerName: string;
@@ -571,6 +579,150 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     [arrivalTime, departureTime, selectedSlotId, holdId, acquireSlotHold, refreshSlotsAfterConflict, startHoldRenewal],
   );
 
+  // ── Auto-pick ───────────────────────────────────────────
+  const [autoPicking, setAutoPicking] = useState(false);
+  const [autoPickCandidate, setAutoPickCandidate] = useState<AutoPickCandidate | null>(null);
+  const [selectedSlotLocation, setSelectedSlotLocation] = useState<{
+    slotCode: string;
+    areaCode: string;
+    floorName: string;
+    buildingName: string;
+  } | null>(null);
+  const autoPickCandidatesRef = useRef<AutoPickCandidate[]>([]);
+  const autoPickCursorRef = useRef(0);
+  const rejectedSlotIdsRef = useRef<number[]>([]);
+
+  const applyAutoPickCandidate = useCallback(
+    async (candidate: AutoPickCandidate): Promise<boolean> => {
+      const hold = await acquireSlotHold(candidate.slotId);
+      if (!hold.ok) {
+        await refreshSlotsAfterConflict(hold.data.message || "That slot is no longer available.");
+        return false;
+      }
+      setSelectedSlotId(candidate.slotId);
+      setSelectedSlotCode(candidate.slotCode);
+      setSelectedAreaCode(candidate.areaCode);
+      setSelectedSlotType(candidate.slotType);
+      setSelectedSlotLocation({
+        slotCode: candidate.slotCode,
+        areaCode: candidate.areaCode,
+        floorName: candidate.floorName,
+        buildingName: candidate.buildingName,
+      });
+      setHoldId(hold.data.holdId ?? null);
+      slotSelectionErrRef.current = "";
+      setAlertMsg("");
+      const vtMap: Record<string, string> = { Motorbike: "1", Sedan: "2", Truck: "3", SUV: "3" };
+      if (vtMap[candidate.slotType]) {
+        setVehicleType(vtMap[candidate.slotType]);
+        setVehicleTypeLocked(true);
+      }
+      startHoldRenewal(hold.data.holdId ?? 0);
+      setAutoPickCandidate(candidate);
+      return true;
+    },
+    [acquireSlotHold, refreshSlotsAfterConflict, startHoldRenewal],
+  );
+
+  const fetchAutoPickBatch = useCallback(async (): Promise<AutoPickCandidate[]> => {
+    const query = new URLSearchParams({ vehicleTypeId: vehicleType, arrivalTime, departureTime });
+    if (rejectedSlotIdsRef.current.length > 0) {
+      query.set("exclude", rejectedSlotIdsRef.current.join(","));
+    }
+    const res = await fetch(apiUrl("/api/v1/payment/slots/auto-pick?" + query.toString()));
+    const data = (await res.json()) as AutoPickResult;
+    if (!res.ok || !data.success) {
+      throw new Error((data as { message?: string }).message || "Unable to auto-pick a slot.");
+    }
+    return data.candidates || [];
+  }, [vehicleType, arrivalTime, departureTime]);
+
+  const autoPickSlot = useCallback(async () => {
+    if (!vehicleType) {
+      slotSelectionErrRef.current = "Please choose a vehicle type first.";
+      return;
+    }
+    if (!arrivalTime || !departureTime || new Date(departureTime) <= new Date(arrivalTime)) {
+      slotSelectionErrRef.current = "Choose a valid arrival and departure time first.";
+      return;
+    }
+    setAutoPicking(true);
+    slotSelectionErrRef.current = "";
+    try {
+      const batch = await fetchAutoPickBatch();
+      if (batch.length === 0) {
+        slotSelectionErrRef.current = "No available slots for this vehicle type in the selected window.";
+        return;
+      }
+      autoPickCandidatesRef.current = batch;
+      autoPickCursorRef.current = 0;
+      rejectedSlotIdsRef.current = [];
+      await applyAutoPickCandidate(batch[0]);
+    } catch (err) {
+      slotSelectionErrRef.current = err instanceof Error ? err.message : "Unable to auto-pick a slot.";
+    } finally {
+      setAutoPicking(false);
+    }
+  }, [vehicleType, arrivalTime, departureTime, fetchAutoPickBatch, applyAutoPickCandidate]);
+
+  const pickAnotherSlot = useCallback(async () => {
+    setAutoPicking(true);
+    slotSelectionErrRef.current = "";
+    try {
+      const candidates = autoPickCandidatesRef.current;
+      const cursor = autoPickCursorRef.current;
+      if (cursor >= 0 && cursor < candidates.length) {
+        const rejected = candidates[cursor];
+        if (rejected && !rejectedSlotIdsRef.current.includes(rejected.slotId)) {
+          rejectedSlotIdsRef.current.push(rejected.slotId);
+        }
+      }
+      if (cursor + 1 < candidates.length) {
+        autoPickCursorRef.current = cursor + 1;
+        await applyAutoPickCandidate(candidates[cursor + 1]);
+        return;
+      }
+      const batch = await fetchAutoPickBatch();
+      if (batch.length === 0) {
+        slotSelectionErrRef.current = "No more available slots for this vehicle type in the selected window.";
+        return;
+      }
+      autoPickCandidatesRef.current = batch;
+      autoPickCursorRef.current = 0;
+      await applyAutoPickCandidate(batch[0]);
+    } catch (err) {
+      slotSelectionErrRef.current = err instanceof Error ? err.message : "Unable to pick another slot.";
+    } finally {
+      setAutoPicking(false);
+    }
+  }, [fetchAutoPickBatch, applyAutoPickCandidate]);
+
+  const changeVehicleType = useCallback(async (v: string) => {
+    if (holdId) {
+      await releaseHold(holdId, "vehicle type changed");
+      setHoldId(null);
+    }
+    setSelectedSlotId(null);
+    setSelectedSlotCode(null);
+    setSelectedAreaCode(null);
+    setSelectedSlotType(null);
+    setSelectedSlotLocation(null);
+    setVehicleTypeLocked(false);
+    autoPickCandidatesRef.current = [];
+    autoPickCursorRef.current = 0;
+    rejectedSlotIdsRef.current = [];
+    setAutoPickCandidate(null);
+    setVehicleType(v);
+  }, [holdId, releaseHold]);
+
+  // Reset the auto-pick batch when the window or vehicle type changes.
+  useEffect(() => {
+    autoPickCandidatesRef.current = [];
+    autoPickCursorRef.current = 0;
+    rejectedSlotIdsRef.current = [];
+    setAutoPickCandidate(null);
+  }, [vehicleType, arrivalTime, departureTime]);
+
   // ── AI Prefill ──────────────────────────────────────────
   const aiPrefillApplied = useRef(false);
   useEffect(() => {
@@ -682,7 +834,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   );
 
   const validateCustomerDetails = useCallback((): boolean => {
-    const fields: FieldErrorKey[] = ["customerName", "customerPhone", "customerEmail", "licensePlate"];
+    const fields: FieldErrorKey[] = ["customerName", "customerEmail", "licensePlate"];
     return fields.map((f) => validateDetailField(f)).every(Boolean);
   }, [validateDetailField]);
 
@@ -1071,11 +1223,30 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
 
       if (data.success && data.ticketId && data.qrText) {
         if (holdId) await releaseHold(holdId, "booking created");
+        const ticketId = data.ticketId;
         localStorage.setItem(
           "lastBookingQr",
-          JSON.stringify({ bookingId: data.bookingId, ticketId: data.ticketId, qrText: data.qrText }),
+          JSON.stringify({ bookingId: data.bookingId, ticketId, qrText: data.qrText }),
         );
-        window.location.href = "/customer/booking-qr?ticketId=" + encodeURIComponent(data.ticketId);
+        if (isCustomerAuthenticated) {
+          setResultOverlay({
+            type: "success",
+            title: "Booking created successfully",
+            msg: "Your booking is confirmed. Find it in My Bookings and press \"Use\" to show your QR code.",
+          });
+          window.setTimeout(() => {
+            navigate("/customer/dashboard?tab=bookings", { replace: true });
+          }, 1600);
+        } else {
+          setResultOverlay({
+            type: "success",
+            title: "Booking created successfully",
+            msg: "Opening your ticket…",
+          });
+          window.setTimeout(() => {
+            window.location.href = "/customer/booking-qr?ticketId=" + encodeURIComponent(ticketId);
+          }, 1600);
+        }
         return;
       }
 
@@ -1083,8 +1254,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         if (holdId) await releaseHold(holdId, "booking created");
         setResultOverlay({
           type: "success",
-          title: "Booking Confirmed!",
-          msg: "Your booking is confirmed. Use your phone number or license plate to track it later.",
+          title: "Booking created successfully",
+          msg: "Your booking is confirmed.",
         });
       } else {
         setAlertMsg(data.message || "Something went wrong. Please try again.");
@@ -1102,7 +1273,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     paymentMethod, monthlyPassEnabled, monthlyPassEligibility, customerToken,
     validateCustomerDetails, validateBookingWindow, checkVehicleScheduleConflict,
     checkCustomerBlacklist, setFieldError, refreshSlotsAfterConflict, releaseHold,
-    captchaToken, captchaAnswer, loadCaptcha,
+    captchaToken, captchaAnswer, loadCaptcha, isCustomerAuthenticated, navigate,
   ]);
 
   // ── VNPay Return Check ──────────────────────────────────
@@ -1182,6 +1353,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     validateBookingWindow, defaultArrival,
     allSlots, zones, currentZone, setCurrentZone, loadingSlots,
     selectedSlotId, selectedSlotCode, selectedAreaCode, selectedSlotType, selectSlot,
+    autoPickSlot, pickAnotherSlot, autoPicking, autoPickCandidate, selectedSlotLocation,
+    changeVehicleType,
     customerName, customerPhone, customerEmail, licensePlate,
     setCustomerName, setCustomerPhone, setCustomerEmail, setLicensePlate,
     validateDetailField, validateCustomerDetails,

@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
+import QRCode from 'qrcode'
 import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
@@ -146,6 +147,77 @@ export default function CustomerDashboardPage() {
   const [submittingVehicle, setSubmittingVehicle] = useState(false)
   const [deletingVehicleId, setDeletingVehicleId] = useState<number | null>(null)
   const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+
+  // "Use booking" QR modal state
+  const [useBookingId, setUseBookingId] = useState<number | null>(null)
+  const [useQr, setUseQr] = useState<{ qrText: string; ticketCode?: string; expiresInSeconds?: number } | null>(null)
+  const [useQrLoading, setUseQrLoading] = useState(false)
+  const [useQrError, setUseQrError] = useState('')
+  const [useQrSecondsLeft, setUseQrSecondsLeft] = useState(0)
+  const useQrCanvasRef = useRef<HTMLCanvasElement>(null)
+
+  const loadUseQr = useCallback(async (bookingId: number) => {
+    setUseQrLoading(true)
+    setUseQrError('')
+    try {
+      const res = await fetch(apiUrl(`/api/v1/customer/auth/ticket-qr?bookingId=${bookingId}`), {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const json = await res.json()
+      if (res.ok && json.success && json.qrText) {
+        setUseQr(json)
+      } else {
+        setUseQrError(json?.message || 'Unable to load the QR code.')
+      }
+    } catch {
+      setUseQrError('Unable to load the QR code. Please try again.')
+    } finally {
+      setUseQrLoading(false)
+    }
+  }, [token])
+
+  const openUseBooking = useCallback((bookingId: number) => {
+    setUseBookingId(bookingId)
+    setUseQr(null)
+    setUseQrError('')
+    void loadUseQr(bookingId)
+  }, [loadUseQr])
+
+  const closeUseBooking = useCallback(() => {
+    setUseBookingId(null)
+    setUseQr(null)
+    setUseQrError('')
+  }, [])
+
+  useEffect(() => {
+    const canvas = useQrCanvasRef.current
+    if (!canvas || !useQr?.qrText) return
+    QRCode.toCanvas(canvas, useQr.qrText, {
+      width: 280,
+      margin: 2,
+      color: { dark: '#0f172a', light: '#ffffff' },
+      errorCorrectionLevel: 'M',
+    }).catch(() => {})
+  }, [useQr])
+
+  useEffect(() => {
+    if (!useBookingId || !useQr?.qrText) {
+      setUseQrSecondsLeft(0)
+      return
+    }
+    const ttlSeconds = useQr.expiresInSeconds && useQr.expiresInSeconds > 0 ? useQr.expiresInSeconds : 2
+    const expiresAt = Date.now() + ttlSeconds * 1000
+    setUseQrSecondsLeft(ttlSeconds)
+    const id = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
+      setUseQrSecondsLeft(remaining)
+      if (remaining <= 0) {
+        window.clearInterval(id)
+        void loadUseQr(useBookingId)
+      }
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [useQr, useBookingId, loadUseQr])
 
   useEffect(() => {
     if (location.state && typeof location.state === 'object' && 'message' in location.state) {
@@ -906,6 +978,7 @@ export default function CustomerDashboardPage() {
                         <th>Booking Time</th>
                         <th>Payment</th>
                         <th>Status</th>
+                        <th className="text-end">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -917,6 +990,18 @@ export default function CustomerDashboardPage() {
                           <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
                           <td>{b.paymentMethod}</td>
                           <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
+                          <td className="text-end">
+                            {String(b.status || '').trim().toLowerCase() === 'active' && (
+                              <button
+                                type="button"
+                                className="btn btn-outline-primary btn-sm rounded-pill px-3"
+                                onClick={() => openUseBooking(b.bookingId)}
+                              >
+                                <i className="bi bi-qr-code me-1" />
+                                Use
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -1455,6 +1540,59 @@ export default function CustomerDashboardPage() {
           </div>
         </section>
       </main>
+
+      {/* "Use booking" QR modal */}
+      {useBookingId != null && (
+        <div
+          className="modal fade show d-block"
+          tabIndex={-1}
+          role="dialog"
+          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1055 }}
+          onClick={closeUseBooking}
+        >
+          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-content text-dark">
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold">
+                  <i className="bi bi-qr-code me-2" />
+                  Use Booking #{useBookingId}
+                </h5>
+                <button type="button" className="btn-close" onClick={closeUseBooking} aria-label="Close" />
+              </div>
+              <div className="modal-body text-center">
+                {useQrLoading && (
+                  <div className="py-4 text-muted">
+                    <div className="spinner-border spinner-border-sm me-2" role="status" />
+                    Loading QR code…
+                  </div>
+                )}
+                {!useQrLoading && useQrError && (
+                  <div className="alert alert-danger">{useQrError}</div>
+                )}
+                {!useQrLoading && useQr && (
+                  <>
+                    <canvas ref={useQrCanvasRef} style={{ maxWidth: '100%', height: 'auto' }} />
+                    {useQr.ticketCode && (
+                      <div className="mt-3">
+                        <span className="text-muted small">Ticket code: </span>
+                        <code className="fw-bold">{useQr.ticketCode}</code>
+                      </div>
+                    )}
+                    <div className="text-muted small mt-2">
+                      {useQrSecondsLeft > 0 ? (
+                        <>QR refreshes in {useQrSecondsLeft}s.</>
+                      ) : (
+                        <>This QR refreshes automatically before it expires.</>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <ParkingAssistantChat />
     </div>
   )

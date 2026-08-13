@@ -11,6 +11,7 @@ interface SlotMapProps {
   isVipEv: boolean;
   selectedSlotId: number | null;
   onSelectSlot: (s: BookingSlot) => void;
+  readonly?: boolean;
 }
 
 export default function SlotMap({
@@ -21,6 +22,7 @@ export default function SlotMap({
   isVipEv,
   selectedSlotId,
   onSelectSlot,
+  readonly = false,
 }: SlotMapProps) {
   if (zoneSlots.length === 0) {
     return <div className="text-center py-4 text-muted">No slots in this zone.</div>;
@@ -35,7 +37,7 @@ export default function SlotMap({
     const isSlotMotorbike = /motor|bike/i.test(s.slotType || "");
     const isSlotSuv = /suv|truck|van/i.test(s.slotType || "");
     const icon = SLOT_ICONS[s.slotType] || (isSlotMotorbike ? "bi-bicycle" : isSlotSuv ? "bi-truck" : "bi-car-front");
-    const disabled = statusLower !== "empty";
+    const disabled = readonly || statusLower !== "empty";
     const sizeStyle = (isMotorbike || isSlotMotorbike)
       ? { width: 56, height: 50, fontSize: "0.62rem" }
       : (isSuvTruck || isSlotSuv)
@@ -64,7 +66,7 @@ export default function SlotMap({
         id={`slot-${s.slotId}`}
         className={`${styles.slotBtn} ${statusClass}`}
         disabled={disabled}
-        onClick={() => onSelectSlot(s)}
+        onClick={() => { if (!readonly) onSelectSlot(s); }}
         style={{ ...sizeStyle, flexShrink: 0 }}
         title={s.slotCode}
       >
