@@ -33,6 +33,8 @@ IF OBJECT_ID('dbo.Payment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Payment; DBCC
 GO
 IF OBJECT_ID('dbo.Damage_incident', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Damage_incident; DBCC CHECKIDENT ('dbo.Damage_incident', RESEED, 0); END
 GO
+IF OBJECT_ID('dbo.Monthly_pass_renewal', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Monthly_pass_renewal; DBCC CHECKIDENT ('dbo.Monthly_pass_renewal', RESEED, 0); END
+GO
 IF OBJECT_ID('dbo.Monthly_pass', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Monthly_pass; DBCC CHECKIDENT ('dbo.Monthly_pass', RESEED, 0); END
 GO
 IF OBJECT_ID('dbo.Monthly_pass_plan', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Monthly_pass_plan; DBCC CHECKIDENT ('dbo.Monthly_pass_plan', RESEED, 0); END
@@ -123,6 +125,7 @@ GO
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('CAPACITY_THRESHOLD', '80');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('CURRENCY_SYMBOL', 'VND');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('GRACE_PERIOD_MINUTES', '30');
+INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BILLING_ROUNDING_MINUTES', '60');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('FREE_CANCELLATION_MINUTES', '60');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MAX_OVERDUE_DAYS', '7');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MAX_OVERNIGHT_CHARGE', '100000');
@@ -1074,10 +1077,10 @@ INSERT INTO dbo.Monthly_pass_plan (plan_id, plan_name, vehicle_type_id, area_id,
 SET IDENTITY_INSERT dbo.Monthly_pass_plan OFF;
 
 SET IDENTITY_INSERT dbo.Monthly_pass ON;
-INSERT INTO dbo.Monthly_pass (pass_id, pass_code, customer_id, plan_id, license_plate, vehicle_type_id, start_date, end_date, price_paid, status, payment_method_id) VALUES
-(1, 'MP-202608-0001', 2, 2, '30G-456.78', 2, DATEADD(day, -10, SYSDATETIME()), DATEADD(day, 20, SYSDATETIME()), 1200000.00, 'ACTIVE', 2),
-(2, 'MP-202607-0002', 13, 3, '47C-230.76', 3, DATEADD(day, -35, SYSDATETIME()), DATEADD(day, -5, SYSDATETIME()), 1800000.00, 'EXPIRED', 2),
-(3, 'MP-202608-0003', 9, 1, '47T-234.56', 1, DATEADD(day, -2, SYSDATETIME()), DATEADD(day, 28, SYSDATETIME()), 150000.00, 'ACTIVE', 1);
+INSERT INTO dbo.Monthly_pass (pass_id, pass_code, customer_id, plan_id, license_plate, vehicle_type_id, start_date, end_date, price_paid, total_paid, status, payment_method_id) VALUES
+(1, 'MP-202608-0001', 2, 2, '30G-456.78', 2, DATEADD(day, -10, SYSDATETIME()), DATEADD(day, 20, SYSDATETIME()), 1200000.00, 1200000.00, 'ACTIVE', 2),
+(2, 'MP-202607-0002', 13, 3, '47C-230.76', 3, DATEADD(day, -35, SYSDATETIME()), DATEADD(day, -5, SYSDATETIME()), 1800000.00, 1800000.00, 'EXPIRED', 2),
+(3, 'MP-202608-0003', 9, 1, '47T-234.56', 1, DATEADD(day, -2, SYSDATETIME()), DATEADD(day, 28, SYSDATETIME()), 150000.00, 150000.00, 'ACTIVE', 1);
 SET IDENTITY_INSERT dbo.Monthly_pass OFF;
 GO
 

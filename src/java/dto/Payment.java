@@ -136,6 +136,54 @@ public class Payment implements Serializable {
     @Column(name = "collected_amount")
     private BigDecimal collectedAmount;
 
+    /** Stable finance category used by dashboards and handoff reports. */
+    @Basic(optional = false)
+    @Column(name = "revenue_source")
+    private String revenueSource;
+
+    /** Immutable rate-plan identity and values captured at booking confirmation. */
+    @Column(name = "pricing_rule_id")
+    private Integer pricingRuleId;
+
+    @Column(name = "rate_revision")
+    private Integer rateRevision;
+
+    @Column(name = "snapshot_first_hour_price")
+    private BigDecimal snapshotFirstHourPrice;
+
+    @Column(name = "snapshot_next_hour_price")
+    private BigDecimal snapshotNextHourPrice;
+
+    @Column(name = "snapshot_max_daily_price")
+    private BigDecimal snapshotMaxDailyPrice;
+
+    @Column(name = "snapshot_rounding_minutes")
+    private Integer snapshotRoundingMinutes;
+
+    @Column(name = "price_snapshot_at")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date priceSnapshotAt;
+
+    /** Stored fee breakdown; final_amount is the authoritative settled total. */
+    @Basic(optional = false)
+    @Column(name = "base_fee")
+    private BigDecimal baseFee;
+
+    @Basic(optional = false)
+    @Column(name = "extra_hours_fee")
+    private BigDecimal extraHoursFee;
+
+    @Basic(optional = false)
+    @Column(name = "peak_surcharge")
+    private BigDecimal peakSurcharge;
+
+    @Basic(optional = false)
+    @Column(name = "overdue_fee")
+    private BigDecimal overdueFee;
+
+    @Column(name = "billed_hours")
+    private Integer billedHours;
+
     /**
      * Immutable audit trail of all status transitions for this payment.
      */
@@ -406,6 +454,33 @@ public class Payment implements Serializable {
     public void setCollectedAmount(BigDecimal collectedAmount) {
         this.collectedAmount = collectedAmount;
     }
+
+    public String getRevenueSource() { return revenueSource; }
+    public void setRevenueSource(String revenueSource) { this.revenueSource = revenueSource; }
+    public Integer getPricingRuleId() { return pricingRuleId; }
+    public void setPricingRuleId(Integer pricingRuleId) { this.pricingRuleId = pricingRuleId; }
+    public Integer getRateRevision() { return rateRevision; }
+    public void setRateRevision(Integer rateRevision) { this.rateRevision = rateRevision; }
+    public BigDecimal getSnapshotFirstHourPrice() { return snapshotFirstHourPrice; }
+    public void setSnapshotFirstHourPrice(BigDecimal value) { this.snapshotFirstHourPrice = value; }
+    public BigDecimal getSnapshotNextHourPrice() { return snapshotNextHourPrice; }
+    public void setSnapshotNextHourPrice(BigDecimal value) { this.snapshotNextHourPrice = value; }
+    public BigDecimal getSnapshotMaxDailyPrice() { return snapshotMaxDailyPrice; }
+    public void setSnapshotMaxDailyPrice(BigDecimal value) { this.snapshotMaxDailyPrice = value; }
+    public Integer getSnapshotRoundingMinutes() { return snapshotRoundingMinutes; }
+    public void setSnapshotRoundingMinutes(Integer value) { this.snapshotRoundingMinutes = value; }
+    public Date getPriceSnapshotAt() { return priceSnapshotAt; }
+    public void setPriceSnapshotAt(Date value) { this.priceSnapshotAt = value; }
+    public BigDecimal getBaseFee() { return baseFee; }
+    public void setBaseFee(BigDecimal value) { this.baseFee = value; }
+    public BigDecimal getExtraHoursFee() { return extraHoursFee; }
+    public void setExtraHoursFee(BigDecimal value) { this.extraHoursFee = value; }
+    public BigDecimal getPeakSurcharge() { return peakSurcharge; }
+    public void setPeakSurcharge(BigDecimal value) { this.peakSurcharge = value; }
+    public BigDecimal getOverdueFee() { return overdueFee; }
+    public void setOverdueFee(BigDecimal value) { this.overdueFee = value; }
+    public Integer getBilledHours() { return billedHours; }
+    public void setBilledHours(Integer value) { this.billedHours = value; }
 
     /**
      * Retrieves the immutable status history for this payment.

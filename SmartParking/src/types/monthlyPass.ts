@@ -8,6 +8,9 @@ export interface MonthlyPassRecord {
   vehicleType: string;
   status: string;
   amountPaid: number;
+  totalPaid?: number;
+  lastRenewalPrice?: number;
+  renewalCount?: number;
   paymentMethod: string;
   startDate: string;
   endDate: string;

@@ -24,8 +24,10 @@ public class AnalyticsJpaController implements Serializable {
             "LOWER(LTRIM(RTRIM(p.status))) IN ('paid','verified','completed','success')";
     private static final String SOURCE_EXPRESSION =
             "CASE WHEN t.monthly_pass_id IS NOT NULL THEN 'MONTHLY_PASS' "
-            + "WHEN b.source_type IS NULL THEN 'UNKNOWN' "
-            + "ELSE UPPER(LTRIM(RTRIM(b.source_type))) END";
+            + "WHEN UPPER(LTRIM(RTRIM(COALESCE(b.source_type,'')))) = 'WALK_IN' THEN 'WALK_IN' "
+            + "ELSE 'STANDARD_BOOKING' END";
+    private static final String PAYMENT_SOURCE_EXPRESSION =
+            "COALESCE(NULLIF(UPPER(LTRIM(RTRIM(p.revenue_source))),'')," + SOURCE_EXPRESSION + ")";
     private static final String TICKET_RELATIONS =
             " LEFT JOIN dbo.Booking b ON t.booking_id = b.booking_id"
             + " LEFT JOIN dbo.Vehicle v ON t.vehicle_id = v.vehicle_id"
@@ -68,10 +70,12 @@ public class AnalyticsJpaController implements Serializable {
             addOptions(result.vehicleTypes, listRows(em,
                     "SELECT vehicle_type_id, type_name FROM dbo.Vehicle_type "
                     + "WHERE is_active = 1 ORDER BY type_name", new ArrayList<Object>()));
-            result.revenueSources.add("CUSTOMER");
-            result.revenueSources.add("STAFF");
             result.revenueSources.add("WALK_IN");
+            result.revenueSources.add("STANDARD_BOOKING");
             result.revenueSources.add("MONTHLY_PASS");
+            result.revenueSources.add("OVERDUE_FEE");
+            result.revenueSources.add("REFUND");
+            result.revenueSources.add("ADJUSTMENT");
             return result;
         } finally {
             em.close();
@@ -175,18 +179,25 @@ public class AnalyticsJpaController implements Serializable {
     }
 
     private void loadRevenueMetrics(EntityManager em, AnalyticsFilter filter, RevenueMetrics revenue) {
-        List<Object> params = dateParams(filter);
-        String filters = ticketFilters(filter, params);
-        Object[] paid = singleRow(em,
-                "SELECT COUNT(*), COALESCE(SUM(p.final_amount), 0) FROM dbo.Payment p "
-                + "JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id" + TICKET_RELATIONS
-                + " WHERE p.payment_time >= ? AND p.payment_time < ? AND "
-                + SETTLED_PAYMENT_PREDICATE + filters, params);
-        revenue.settledTransactions = intValue(paid[0]);
-        revenue.settledAmount = decimal(paid[1]);
+        String source = filter.getRevenueSource();
+        if (source == null || "WALK_IN".equals(source) || "STANDARD_BOOKING".equals(source)) {
+            Object[] paid = settledPaymentRevenue(em, filter, false);
+            revenue.settledTransactions = intValue(paid[0]);
+            revenue.settledAmount = decimal(paid[1]);
+        } else if ("OVERDUE_FEE".equals(source)) {
+            Object[] overdue = settledPaymentRevenue(em, filter, true);
+            revenue.settledTransactions = intValue(overdue[0]);
+            revenue.settledAmount = decimal(overdue[1]);
+        }
 
-        params = dateParams(filter);
-        filters = ticketFilters(filter, params);
+        if (source == null || "MONTHLY_PASS".equals(source)) {
+            Object[] monthlyPass = monthlyPassRevenue(em, filter);
+            revenue.settledTransactions += intValue(monthlyPass[0]);
+            revenue.settledAmount = revenue.settledAmount.add(decimal(monthlyPass[1]));
+        }
+
+        List<Object> params = dateParams(filter);
+        String filters = adjustmentFilters(filter, params);
         Object[] adjustments = singleRow(em,
                 "SELECT "
                 + "COALESCE(SUM(CASE WHEN LOWER(ra.adjustment_type) = 'refund' THEN ABS(ra.amount) ELSE 0 END), 0), "
@@ -210,6 +221,57 @@ public class AnalyticsJpaController implements Serializable {
         revenue.adjustmentAmount = decimal(adjustments[1]);
         revenue.refundCount = intValue(adjustments[2]);
         revenue.adjustmentCount = intValue(adjustments[3]);
+    }
+
+    private Object[] settledPaymentRevenue(EntityManager em, AnalyticsFilter filter, boolean overdueOnly) {
+        List<Object> params = dateParams(filter);
+        String filters;
+        if (overdueOnly) {
+            StringBuilder sqlFilters = new StringBuilder();
+            appendFacilityFilters(sqlFilters, params, filter,
+                    "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+            filters = sqlFilters.toString();
+        } else {
+            filters = paymentFilters(filter, params);
+        }
+        String amount = overdueOnly ? "COALESCE(p.overdue_fee, 0)" : "p.final_amount";
+        String extra = overdueOnly ? " AND COALESCE(p.overdue_fee, 0) > 0" : "";
+        return singleRow(em,
+                "SELECT COUNT(*), COALESCE(SUM(" + amount + "), 0) FROM dbo.Payment p "
+                + "JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id" + TICKET_RELATIONS
+                + " WHERE p.payment_time >= ? AND p.payment_time < ? AND "
+                + SETTLED_PAYMENT_PREDICATE + extra + filters, params);
+    }
+
+    /** Returns settled purchases plus immutable, verified renewal snapshots. */
+    private Object[] monthlyPassRevenue(EntityManager em, AnalyticsFilter filter) {
+        List<Object> purchaseParams = dateParams(filter);
+        StringBuilder purchaseSql = new StringBuilder(
+                "SELECT COUNT(*), COALESCE(SUM(mp.price_paid), 0) "
+                + "FROM dbo.Monthly_pass mp JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                + "WHERE mp.created_at>=? AND mp.created_at<? AND COALESCE(mp.total_paid,0)>0");
+        appendFacilityFilters(purchaseSql, purchaseParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        Object[] purchases = singleRow(em, purchaseSql.toString(), purchaseParams);
+
+        List<Object> renewalParams = dateParams(filter);
+        StringBuilder renewalSql = new StringBuilder(
+                "SELECT COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM dbo.Monthly_pass_renewal mpr "
+                + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id "
+                + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                + "WHERE mpr.created_at>=? AND mpr.created_at<? AND UPPER(mpr.status)='VERIFIED'");
+        appendFacilityFilters(renewalSql, renewalParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        Object[] renewals = singleRow(em, renewalSql.toString(), renewalParams);
+        return new Object[] {
+            Integer.valueOf(intValue(purchases[0]) + intValue(renewals[0])),
+            decimal(purchases[1]).add(decimal(renewals[1]))
+        };
     }
 
     private void loadMonthlyPassMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
@@ -275,7 +337,7 @@ public class AnalyticsJpaController implements Serializable {
     private List<TimeMetricRow> paymentRows(EntityManager em, AnalyticsFilter filter,
             String labelExpression, String groupExpression) {
         List<Object> params = dateParams(filter);
-        String filters = ticketFilters(filter, params);
+        String filters = paymentFilters(filter, params);
         List<Object[]> rows = listRows(em,
                 "SELECT " + labelExpression + ", COUNT(*), COALESCE(SUM(p.final_amount), 0) "
                 + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id" + TICKET_RELATIONS
@@ -289,7 +351,27 @@ public class AnalyticsJpaController implements Serializable {
     }
 
     private void loadNamedBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
-        report.bySource.addAll(namedPaymentRows(em, filter, SOURCE_EXPRESSION, SOURCE_EXPRESSION));
+        report.bySource.addAll(namedPaymentRows(em, filter, PAYMENT_SOURCE_EXPRESSION, PAYMENT_SOURCE_EXPRESSION));
+        String source = filter.getRevenueSource();
+        if (source == null || "MONTHLY_PASS".equals(source)) {
+            Object[] monthlyPass = monthlyPassRevenue(em, filter);
+            if (intValue(monthlyPass[0]) > 0) {
+                report.bySource.add(new NamedMetricRow(
+                        "MONTHLY_PASS", intValue(monthlyPass[0]), decimal(monthlyPass[1])));
+            }
+        }
+        if ("OVERDUE_FEE".equals(source) && report.revenue.settledTransactions > 0) {
+            report.bySource.add(new NamedMetricRow("OVERDUE_FEE",
+                    report.revenue.settledTransactions, report.revenue.settledAmount));
+        }
+        if ((source == null || "REFUND".equals(source)) && report.revenue.refundCount > 0) {
+            report.bySource.add(new NamedMetricRow(
+                    "REFUND", report.revenue.refundCount, report.revenue.refundAmount.negate()));
+        }
+        if ((source == null || "ADJUSTMENT".equals(source)) && report.revenue.adjustmentCount > 0) {
+            report.bySource.add(new NamedMetricRow(
+                    "ADJUSTMENT", report.revenue.adjustmentCount, report.revenue.adjustmentAmount));
+        }
         report.byVehicleType.addAll(namedPaymentRows(em, filter,
                 "COALESCE(vt.type_name, 'Unknown')", "COALESCE(vt.type_name, 'Unknown')"));
         report.byFloor.addAll(namedPaymentRows(em, filter,
@@ -300,7 +382,7 @@ public class AnalyticsJpaController implements Serializable {
     private List<NamedMetricRow> namedPaymentRows(EntityManager em, AnalyticsFilter filter,
             String labelExpression, String groupExpression) {
         List<Object> params = dateParams(filter);
-        String filters = ticketFilters(filter, params);
+        String filters = paymentFilters(filter, params);
         List<Object[]> rows = listRows(em,
                 "SELECT " + labelExpression + ", COUNT(*), COALESCE(SUM(p.final_amount), 0) "
                 + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id" + TICKET_RELATIONS
@@ -315,7 +397,7 @@ public class AnalyticsJpaController implements Serializable {
 
     private void loadPaymentStatuses(EntityManager em, AnalyticsFilter filter, List<NamedMetricRow> target) {
         List<Object> params = dateParams(filter);
-        String filters = ticketFilters(filter, params);
+        String filters = paymentFilters(filter, params);
         List<Object[]> rows = listRows(em,
                 "SELECT COALESCE(NULLIF(UPPER(LTRIM(RTRIM(p.status))), ''), 'UNKNOWN'), COUNT(*), 0 "
                 + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id" + TICKET_RELATIONS
@@ -377,6 +459,31 @@ public class AnalyticsJpaController implements Serializable {
         if (filter.getRevenueSource() != null) {
             sql.append(" AND ").append(SOURCE_EXPRESSION).append(" = ?");
             params.add(filter.getRevenueSource());
+        }
+        return sql.toString();
+    }
+
+    private String paymentFilters(AnalyticsFilter filter, List<Object> params) {
+        StringBuilder sql = new StringBuilder();
+        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        if (filter.getRevenueSource() != null) {
+            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" = ?");
+            params.add(filter.getRevenueSource());
+        }
+        return sql.toString();
+    }
+
+    private String adjustmentFilters(AnalyticsFilter filter, List<Object> params) {
+        StringBuilder sql = new StringBuilder();
+        appendFacilityFilters(sql, params, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        String source = filter.getRevenueSource();
+        if ("REFUND".equals(source)) {
+            sql.append(" AND LOWER(ra.adjustment_type)='refund'");
+        } else if ("ADJUSTMENT".equals(source)) {
+            sql.append(" AND LOWER(ra.adjustment_type)<>'refund'");
+        } else if (source != null) {
+            sql.append(" AND 1=0");
         }
         return sql.toString();
     }

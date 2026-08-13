@@ -130,6 +130,20 @@ public class Pricingrules implements Serializable {
     @Temporal(TemporalType.DATE)
     private Date effectiveTo;
 
+    /** Monotonic revision within a logical tariff history. */
+    @Basic(optional = false)
+    @Column(name = "revision_no")
+    private int revisionNo = 1;
+
+    /** Previous immutable tariff row, if this row was created as a revision. */
+    @Column(name = "replaces_rule_id")
+    private Integer replacesRuleId;
+
+    @Basic(optional = false)
+    @Column(name = "created_at")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date createdAt;
+
     /**
      * Vehicle type to which this pricing rule applies.
      * Maps to the "vehicle_type_id" foreign key column.
@@ -362,6 +376,30 @@ public class Pricingrules implements Serializable {
      */
     public void setEffectiveTo(Date effectiveTo) {
         this.effectiveTo = effectiveTo;
+    }
+
+    public int getRevisionNo() {
+        return revisionNo;
+    }
+
+    public void setRevisionNo(int revisionNo) {
+        this.revisionNo = revisionNo;
+    }
+
+    public Integer getReplacesRuleId() {
+        return replacesRuleId;
+    }
+
+    public void setReplacesRuleId(Integer replacesRuleId) {
+        this.replacesRuleId = replacesRuleId;
+    }
+
+    public Date getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Date createdAt) {
+        this.createdAt = createdAt;
     }
 
     /**

@@ -24,7 +24,9 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -71,6 +73,11 @@ public class MonthlyPassAPIController extends HttpServlet {
 
         // Auto-expire any elapsed active passes before querying
         passDao.updateStatusForExpiredPasses();
+
+        if (pathInfo.equals("/return")) {
+            handleVnpayReturn(request, response);
+            return;
+        }
 
         if (pathInfo.equals("/plans") || pathInfo.isEmpty()) {
             List<MonthlyPassPlan> plans = planDao.findActivePlans();
@@ -225,34 +232,42 @@ public class MonthlyPassAPIController extends HttpServlet {
             pass.setVehicleType(plan.getVehicleType());
             pass.setStartDate(startDate);
             pass.setEndDate(endDate);
-            pass.setStatus("ACTIVE"); // Passes become active immediately upon payment per system specification
+            boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
+                    || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
+            pass.setStatus(isRealVnpay ? "PENDING_PAYMENT" : "ACTIVE");
             pass.setPricePaid(plan.getMonthlyPrice());
+            pass.setTotalPaid(isRealVnpay ? BigDecimal.ZERO : plan.getMonthlyPrice());
+            pass.setRenewalCount(0);
             
             int paymentMethodId = (paymentMethod != null && paymentMethod.equalsIgnoreCase("CASH")) ? 1 : 2;
             pass.setPaymentMethod(new Paymentmethod(paymentMethodId));
             pass.setCreatedAt(new Date());
 
+            String txnRef = isRealVnpay ? "MP" + nowMs + "-" + Math.abs((cleanPlate + customerId).hashCode()) : null;
+            pass.setVnpayTxnRef(txnRef);
             if (!passDao.createIfNotActive(pass)) {
                 writeError(response, HttpServletResponse.SC_CONFLICT, "Vehicle (" + cleanPlate + ") already has an active monthly pass registered concurrently.");
                 return;
             }
 
-            boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod) || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
             if (isRealVnpay) {
                 try {
-                    String txnRef = "MP" + pass.getPassId() + (nowMs % 100000L);
                     String paymentUrl = utils.VNPayService.buildPaymentUrl(
                         plan.getMonthlyPrice().longValue(),
                         txnRef,
                         "SmartParking Pass " + plan.getPlanName(),
-                        request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/customer/my-passes",
+                        request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort()
+                                + request.getContextPath() + "/api/v1/monthly-pass/return",
                         getClientIp(request)
                     );
                     response.setStatus(HttpServletResponse.SC_CREATED);
                     response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"paymentUrl\":\"" + escape(paymentUrl) + "\",\"pass\":" + passToJson(pass) + "}");
                     return;
                 } catch (Exception vnpEx) {
-                    // Fall back to instant active provision if URL generation encounters exception
+                    passDao.failPendingVnpay(txnRef);
+                    writeError(response, HttpServletResponse.SC_BAD_GATEWAY,
+                            "Unable to start VNPay. The pass was not activated.");
+                    return;
                 }
             }
 
@@ -286,6 +301,32 @@ public class MonthlyPassAPIController extends HttpServlet {
             ip = ip.split(",")[0].trim();
         }
         return (ip == null || ip.isEmpty()) ? "127.0.0.1" : ip;
+    }
+
+    private void handleVnpayReturn(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String redirectBase = request.getContextPath() + "/customer/my-passes";
+        String txnRef = request.getParameter("vnp_TxnRef");
+        try {
+            Map<String, String> params = new HashMap<String, String>();
+            for (Map.Entry<String, String[]> entry : request.getParameterMap().entrySet()) {
+                if (entry.getValue() != null && entry.getValue().length > 0) {
+                    params.put(entry.getKey(), entry.getValue()[0]);
+                }
+            }
+            boolean valid = utils.VNPayService.verifyReturnHash(params);
+            boolean paid = "00".equals(params.get("vnp_ResponseCode"))
+                    && "00".equals(params.get("vnp_TransactionStatus"));
+            long minorAmount = Long.parseLong(params.get("vnp_Amount"));
+            BigDecimal amount = BigDecimal.valueOf(minorAmount).divide(BigDecimal.valueOf(100L));
+            if (valid && paid && txnRef != null && passDao.settleVnpay(txnRef, amount)) {
+                response.sendRedirect(redirectBase + "?result=success");
+                return;
+            }
+        } catch (Exception exception) {
+            // The pending pass is cancelled below; no unverified callback activates access.
+        }
+        if (txnRef != null) passDao.failPendingVnpay(txnRef);
+        response.sendRedirect(redirectBase + "?result=failed");
     }
 
     private void handleDeactivate(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
@@ -453,14 +494,12 @@ public class MonthlyPassAPIController extends HttpServlet {
             return;
         }
         try {
-            long baseMs = pass.getEndDate() != null && pass.getEndDate().after(new Date()) ? pass.getEndDate().getTime() : System.currentTimeMillis();
-            long extensionMs = 30L * 86400_000L;
-            pass.setEndDate(new Date(baseMs + extensionMs));
-            pass.setStatus("ACTIVE");
-            if (pass.getPricePaid() == null && pass.getPlan() != null) {
-                pass.setPricePaid(pass.getPlan().getMonthlyPrice());
+            Integer methodId = pass.getPaymentMethod() != null ? pass.getPaymentMethod().getPaymentMethodId() : null;
+            if (!passDao.renew(pass.getPassId(), methodId)) {
+                writeError(response, HttpServletResponse.SC_CONFLICT, "This pass cannot be renewed.");
+                return;
             }
-            passDao.edit(pass);
+            pass = passDao.findMonthlyPass(pass.getPassId());
             response.getWriter().write("{\"success\":true,\"message\":\"Pass renewed successfully for 30 additional days.\",\"pass\":" + passToJson(pass) + "}");
         } catch (Exception e) {
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Renewal failed: " + e.getMessage());
@@ -589,6 +628,8 @@ public class MonthlyPassAPIController extends HttpServlet {
             pass.setEndDate(endDate);
             pass.setStatus("ACTIVE");
             pass.setPricePaid(plan.getMonthlyPrice());
+            pass.setTotalPaid(plan.getMonthlyPrice());
+            pass.setRenewalCount(0);
             int paymentMethodId = (paymentMethod != null && paymentMethod.equalsIgnoreCase("CASH")) ? 1 : 2;
             pass.setPaymentMethod(new Paymentmethod(paymentMethodId));
             pass.setCreatedAt(new Date());
@@ -747,6 +788,9 @@ public class MonthlyPassAPIController extends HttpServlet {
           .append(",\"vehicleType\":\"").append(escape(vehicleTypeName)).append("\"")
           .append(",\"status\":\"").append(escape(m.getStatus())).append("\"")
           .append(",\"amountPaid\":").append(m.getPricePaid() != null ? m.getPricePaid() : 0)
+          .append(",\"totalPaid\":").append(m.getTotalPaid() != null ? m.getTotalPaid() : 0)
+          .append(",\"lastRenewalPrice\":").append(m.getLastRenewalPrice() != null ? m.getLastRenewalPrice() : 0)
+          .append(",\"renewalCount\":").append(m.getRenewalCount())
           .append(",\"paymentMethod\":\"").append(escape(methodName)).append("\"")
           .append(",\"startDate\":\"").append(formatDate(m.getStartDate())).append("\"")
           .append(",\"endDate\":\"").append(formatDate(m.getEndDate())).append("\"");

@@ -26,6 +26,9 @@ interface MonthlyPassRecord {
   vehicleType: string;
   status: string;
   amountPaid: number;
+  totalPaid?: number;
+  lastRenewalPrice?: number;
+  renewalCount?: number;
   paymentMethod: string;
   startDate: string;
   endDate: string;
@@ -233,6 +236,19 @@ export default function MyPassesPage() {
   const [overlayTitle, setOverlayTitle] = useState('Pass Activated Successfully!')
   const [overlaySubtitle, setOverlaySubtitle] = useState('Your vehicle is now eligible for 0 VND check-out waivers.')
 
+  useEffect(() => {
+    const result = new URLSearchParams(location.search).get('result')
+    if (result === 'success') {
+      setOverlayTitle('Payment Confirmed!')
+      setOverlaySubtitle('Your monthly pass is active and the purchase price snapshot has been recorded.')
+      setOverlayShow(true)
+      window.setTimeout(() => setOverlayShow(false), 1800)
+    } else if (result === 'failed') {
+      setErrorMsg('VNPay did not confirm the transaction. The pending pass was not activated.')
+    }
+    if (result) navigate(location.pathname, { replace: true })
+  }, [location.pathname, location.search, navigate])
+
   // Redirect if guest
   useEffect(() => {
     if (!isAuthenticated) {
@@ -414,7 +430,8 @@ export default function MyPassesPage() {
       const data = await res.json()
       if (data.success) {
         setOverlayTitle('Subscription Renewed!')
-        setOverlaySubtitle(`Pass ${pass.passCode} validity has been extended by 30 additional calendar days.`)
+        const renewalPrice = Number(data.pass?.lastRenewalPrice || 0)
+        setOverlaySubtitle(`Pass ${pass.passCode} was extended by 30 days${renewalPrice > 0 ? ` at the snapshotted price of ${renewalPrice.toLocaleString()} VND` : ''}.`)
         setOverlayShow(true)
         setTimeout(() => {
           setOverlayShow(false)

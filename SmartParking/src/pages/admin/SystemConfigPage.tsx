@@ -17,6 +17,8 @@ type PricingRule = {
   vehicleTypeName: string
   startTime?: string
   endTime?: string
+  revision?: number
+  replacesRuleId?: number | null
 }
 
 type AlertState = {
@@ -37,6 +39,7 @@ const PARAMETERS = [
   { key: 'CAPACITY_THRESHOLD', label: 'Capacity Warning Threshold (%)', description: 'Percentage at which a zone triggers near-full alerts for staff.', type: 'number' },
   { key: 'CURRENCY_SYMBOL', label: 'Global Currency Format Token', description: 'Currency symbol shown on all prices, invoices, and receipts.', type: 'text' },
   { key: 'GRACE_PERIOD_MINUTES', label: 'Arrival / Checkout Grace Window (Minutes)', description: 'Free minutes after expected departure before overstay penalties start accruing.', type: 'number' },
+  { key: 'BILLING_ROUNDING_MINUTES', label: 'Billing Rounding Unit (Minutes)', description: 'Parking duration is rounded up to this billing unit before the first/subsequent-hour tariff is applied.', type: 'number', min: 1, max: 60 },
   { key: 'MAX_OVERDUE_DAYS', label: 'Maximum Overdue Days', description: 'Days a vehicle can stay past departure before being flagged as abandoned.', type: 'number' },
   { key: 'MAX_OVERNIGHT_CHARGE', label: 'Maximum Capped Overnight Flat Fee', description: 'Ceiling on overnight charges — customers are never billed more than this for a single overnight stay.', type: 'money' },
   { key: 'MIN_PARKING_FEE', label: 'Minimum Parking Fee', description: 'Floor price — if the calculated fee is lower, this minimum is charged instead.', type: 'money' },
@@ -56,7 +59,7 @@ function formatMoneyDisplay(raw: string): string {
 
 /** Strips commas and non-numeric chars (except dot/minus) from a money input. */
 function parseMoneyInput(value: string): string {
-  return value.replace(/[^0-9.\-]/g, '')
+  return value.replace(/[^0-9.-]/g, '')
 }
 
 /* ── Component Definition ───────────────────────────────────────────────── */
@@ -190,7 +193,7 @@ export default function AdminSystemConfigPage() {
     if (!rule) return
     setSavingRule(index)
     try {
-      await requestJson(PRICING_API, {
+      const result = await requestJson<{ revised?: boolean; revision?: number }>(PRICING_API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
@@ -204,7 +207,13 @@ export default function AdminSystemConfigPage() {
           isActive: String(rule.isActive),
         }),
       })
-      setAlert({ message: 'Pricing rule updated successfully.', type: 'success' })
+      setAlert({
+        message: result.revised
+          ? `Pricing revision ${result.revision || ''} created. Existing tickets keep their original price snapshot.`
+          : 'Pricing rule status updated successfully.',
+        type: 'success',
+      })
+      await fetchPricing()
     } catch (error) {
       showError(error)
     } finally {

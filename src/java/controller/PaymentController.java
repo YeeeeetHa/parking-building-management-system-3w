@@ -610,6 +610,14 @@ public class PaymentController extends HttpServlet {
                     parseDate(request.getParameter("departureTime")));
             response.getWriter().write("{\"success\":true,\"amount\":" + quote.finalAmount.longValue()
                     + ",\"baseAmount\":" + quote.baseAmount.longValue()
+                    + ",\"baseFee\":" + quote.baseFee.longValue()
+                    + ",\"extraHoursFee\":" + quote.extraHoursFee.longValue()
+                    + ",\"peakSurcharge\":" + quote.peakSurcharge.longValue()
+                    + ",\"overdueFee\":" + quote.overdueFee.longValue()
+                    + ",\"discount\":" + quote.discount.longValue()
+                    + ",\"pricingRuleId\":" + (quote.pricingRuleId != null ? quote.pricingRuleId : "null")
+                    + ",\"rateRevision\":" + quote.rateRevision
+                    + ",\"roundingMinutes\":" + quote.snapshotRoundingMinutes
                     + ",\"billedHours\":" + quote.billedHours
                     + ",\"billedDays\":" + quote.billedDays
                     + ",\"billedNights\":" + quote.billedNights

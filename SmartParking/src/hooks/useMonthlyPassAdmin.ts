@@ -302,7 +302,7 @@ export default function useMonthlyPassAdmin() {
   })
 
   const activeCount = passes.filter(p => p.status.toUpperCase() === 'ACTIVE').length
-  const totalRevenue = passes.reduce((acc, p) => acc + (p.amountPaid || 0), 0)
+  const totalRevenue = passes.reduce((acc, p) => acc + (p.totalPaid ?? p.amountPaid ?? 0), 0)
 
   // ── Return ─────────────────────────────────────────────────────────────
   return {
