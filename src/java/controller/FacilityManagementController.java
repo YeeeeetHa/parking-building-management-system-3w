@@ -764,20 +764,21 @@ public class FacilityManagementController extends HttpServlet {
         out.write(sb.toString());
     }
 
-    /** Creates a new parking slot with default AVAILABLE status. */
+    /** Creates a new parking slot with default AVAILABLE status. Supports explicit slot code or auto-sequence generation. */
     private void createSlot(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
         String code = param(request, body, "slotCode");
         String type = param(request, body, "slotType");
         String areaId = param(request, body, "areaId");
         String vehicleTypeIdStr = param(request, body, "vehicleTypeId");
         String ratePlanIdStr = param(request, body, "ratePlanId");
+        String customPrefix = param(request, body, "prefix");
 
-        if (code == null || code.trim().isEmpty() || areaId == null || areaId.trim().isEmpty()) {
+        if (areaId == null || areaId.trim().isEmpty()) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"success\":false,\"message\":\"slotCode and areaId are required\"}");
+            response.getWriter().write("{\"success\":false,\"message\":\"areaId (Target Zone) is required\"}");
             return;
         }
-        Integer targetAreaId = Integer.valueOf(areaId);
+        Integer targetAreaId = Integer.valueOf(areaId.trim());
         Parkingarea targetArea = areaDao.findParkingarea(targetAreaId);
         if (targetArea == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
@@ -795,24 +796,46 @@ public class FacilityManagementController extends HttpServlet {
 
         List<Parkingslot> allSlots = slotDao.findParkingslotEntities();
         int existingInArea = 0;
+        int maxIndex = 0;
+
+        String prefix = (customPrefix != null && !customPrefix.trim().isEmpty())
+                ? customPrefix.trim()
+                : (targetArea.getAreaCode() + "-");
+
         for (Parkingslot slotInZone : allSlots) {
-            if (code.trim().equalsIgnoreCase(slotInZone.getSlotCode())) {
+            if (slotInZone.getAreaId() != null && targetAreaId.equals(slotInZone.getAreaId().getAreaId())) {
+                existingInArea++;
+            }
+            if (code != null && !code.trim().isEmpty() && code.trim().equalsIgnoreCase(slotInZone.getSlotCode())) {
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 response.getWriter().write("{\"success\":false,\"message\":\"Slot code '" + escapeJson(code.trim()) + "' already exists.\"}");
                 return;
             }
-            if (slotInZone.getAreaId() != null && targetAreaId.equals(slotInZone.getAreaId().getAreaId())) {
-                existingInArea++;
+            if (slotInZone.getSlotCode() != null && slotInZone.getSlotCode().startsWith(prefix)) {
+                String suffix = slotInZone.getSlotCode().substring(prefix.length());
+                try {
+                    int num = Integer.parseInt(suffix);
+                    if (num > maxIndex) maxIndex = num;
+                } catch (NumberFormatException ignored) {}
             }
         }
+
         if (existingInArea >= 999) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             response.getWriter().write("{\"success\":false,\"message\":\"Zone capacity limit reached (999 slots max per zone).\"}");
             return;
         }
 
+        String finalSlotCode;
+        if (code != null && !code.trim().isEmpty()) {
+            finalSlotCode = code.trim();
+        } else {
+            int nextNum = maxIndex + 1;
+            finalSlotCode = prefix + String.format("%03d", nextNum);
+        }
+
         Parkingslot s = new Parkingslot();
-        s.setSlotCode(code.trim());
+        s.setSlotCode(finalSlotCode);
         s.setStatus("AVAILABLE");
         s.setIsActive(true);
         s.setAreaId(targetArea);
@@ -840,7 +863,7 @@ public class FacilityManagementController extends HttpServlet {
 
         slotDao.create(s);
         response.setStatus(HttpServletResponse.SC_CREATED);
-        response.getWriter().write("{\"success\":true}");
+        response.getWriter().write("{\"success\":true,\"slotCode\":\"" + escapeJson(finalSlotCode) + "\"}");
     }
 
     /** Bulk Addition: creates multiple slots sequentially in a zone. */
@@ -1095,6 +1118,7 @@ public class FacilityManagementController extends HttpServlet {
                         }
                         break;
                     case "reassign-area":
+                        if (isOccupied) { skippedCount++; break; }
                         if (targetValue != null && !targetValue.isEmpty()) {
                             Parkingarea newArea = areaDao.findParkingarea(Integer.valueOf(targetValue));
                             if (newArea != null) {
@@ -1112,6 +1136,7 @@ public class FacilityManagementController extends HttpServlet {
                         }
                         break;
                     case "change-type":
+                        if (isOccupied) { skippedCount++; break; }
                         if (targetValue != null && !targetValue.isEmpty()) {
                             String newTypeName = targetValue.trim();
                             List<Vehicletype> vts = vehicleTypeDao.findVehicletypeEntities();
