@@ -93,7 +93,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/customer-entry': 'Customer Portal',
   '/Customer_Portal': 'Customer Portal',
   '/customer/index': 'Customer Portal',
-  '/admin/dashboard': 'Admin Dashboard',
+  '/admin/dashboard': 'System Overview',
   '/admin/bookings': 'Booking Management',
   '/admin/parking-management': 'Parking Management',
   '/admin/monthly-passes': 'Monthly Pass Management',

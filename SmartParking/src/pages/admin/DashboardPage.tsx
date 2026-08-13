@@ -90,7 +90,7 @@ export default function DashboardPage() {
     <AdminLayout>
       <header className="sp-page-header">
         <div>
-          <h1>Dashboard</h1>
+          <h1>System Overview</h1>
           <p>Operational and financial metrics from live sessions and verified payments.</p>
         </div>
       </header>

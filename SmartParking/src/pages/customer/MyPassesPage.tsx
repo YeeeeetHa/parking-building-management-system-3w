@@ -180,17 +180,12 @@ export default function MyPassesPage() {
         const data = await res.json()
         if (data.success && data.vehicles) {
           setVehicles(data.vehicles)
-          if (data.vehicles.length === 0) {
-            navigate('/customer/dashboard?tab=vehicles', {
-              state: { message: "Please register a vehicle before purchasing a monthly pass." }
-            })
-          }
         }
       } catch (err) {
         console.error("Failed to fetch vehicles", err)
       }
     }
-  }, [isAuthenticated, token, navigate])
+  }, [isAuthenticated, token])
 
   useEffect(() => {
     void fetchVehicles()
@@ -666,11 +661,23 @@ export default function MyPassesPage() {
         )}
 
         {/* Subscription Plan Selection */}
-        <section>
+        <section id="plans">
           <h2 className={styles.sectionTitle}>
             <i aria-hidden="true" className="bi bi-ticket-detailed-fill text-primary"></i>
             Available Subscription Pricing Tiers
           </h2>
+
+          {!loading && vehicles.length === 0 && (
+            <div className="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-3 rounded-4 border-0 shadow-sm" role="status">
+              <span>
+                <i className="bi bi-info-circle-fill me-2" aria-hidden="true"></i>
+                You can review all plans now. Register a vehicle before selecting <strong>Subscribe Now</strong>.
+              </span>
+              <Link to="/customer/dashboard?tab=vehicles" className="btn btn-sm btn-outline-primary rounded-pill px-3">
+                Register Vehicle
+              </Link>
+            </div>
+          )}
 
           {loading ? (
             <div className="text-center py-5">

@@ -7,6 +7,7 @@ import {
   useMemo,
 } from "react";
 import { useSearchParams } from "react-router-dom";
+import { apiUrl } from "../pages/admin/adminApi";
 import type {
   BookingSlot,
   HoldResult,
@@ -162,7 +163,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   const [loadingMaintenance, setLoadingMaintenance] = useState(true);
 
   useEffect(() => {
-    fetch("/api/v1/public/maintenance-status")
+    fetch(apiUrl("/api/v1/public/maintenance-status"))
       .then((res) => res.json())
       .then((data) => {
         setMaintenanceMode(!!data.maintenanceMode);
@@ -178,7 +179,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   const [bookingUiBufferMinutes, setBookingUiBufferMinutes] = useState(FALLBACK_BOOKING_UI_BUFFER_MINUTES);
 
   useEffect(() => {
-    fetch("/api/v1/config/public")
+    fetch(apiUrl("/api/v1/config/public"))
       .then((res) => {
         if (!res.ok) throw new Error("config/public not available");
         return res.json();
@@ -280,7 +281,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
 
   useEffect(() => {
     if (isCustomerAuthenticated && customerToken) {
-      fetch("/api/v1/customer/auth/vehicles", {
+      fetch(apiUrl("/api/v1/customer/auth/vehicles"), {
         headers: {
           Authorization: `Bearer ${customerToken}`,
         },
@@ -292,11 +293,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         .then((data) => {
           if (data.success && data.vehicles) {
             setCustomerVehicles(data.vehicles);
-            if (data.vehicles.length === 0) {
-              navigate("/customer/dashboard?tab=vehicles", {
-                state: { message: "Please register a vehicle before booking a parking slot." }
-              });
-            } else if (data.vehicles.length > 0 && !licensePlate) {
+            if (data.vehicles.length > 0 && !licensePlate) {
               setLicensePlate(data.vehicles[0].licensePlate);
               setVehicleType(String(data.vehicles[0].vehicleTypeId));
             }
@@ -377,7 +374,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       const query = arrivalTime && departureTime
         ? "?" + new URLSearchParams({ arrivalTime, departureTime }).toString()
         : "";
-      const res = await fetch("/api/v1/payment/slots" + query);
+      const res = await fetch(apiUrl("/api/v1/payment/slots" + query));
       if (!res.ok) throw new Error("Failed to load slots");
       const slots: BookingSlot[] = await res.json();
       if (reqId !== slotRequestIdRef.current) return;
@@ -414,7 +411,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       setAlertMsg(msg);
       if (holdId) {
         try {
-          await fetch("/api/v1/payment/hold/release", {
+          await fetch(apiUrl("/api/v1/payment/hold/release"), {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
             body: new URLSearchParams({
@@ -454,7 +451,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         departureTime,
         holdToken: holdTokenRef.current,
       });
-      const res = await fetch("/api/v1/payment/hold", {
+      const res = await fetch(apiUrl("/api/v1/payment/hold"), {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
         body,
@@ -475,7 +472,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     async (hId: number, reason: string) => {
       stopHoldRenewal();
       try {
-        await fetch("/api/v1/payment/hold/release", {
+        await fetch(apiUrl("/api/v1/payment/hold/release"), {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
           body: new URLSearchParams({
@@ -501,7 +498,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
             holdId: String(hId),
             holdToken: holdTokenRef.current,
           });
-          const res = await fetch("/api/v1/payment/hold/renew", {
+          const res = await fetch(apiUrl("/api/v1/payment/hold/renew"), {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
             body,
@@ -524,7 +521,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       const hId = holdId;
       if (hId) {
         navigator.sendBeacon(
-          "/api/v1/payment/hold/release",
+          apiUrl("/api/v1/payment/hold/release"),
           new URLSearchParams({
             holdId: String(hId),
             holdToken: holdTokenRef.current,
@@ -697,7 +694,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     if ((!isTemp && !rule.pattern.test(normalizedPlate)) || !arrivalTime || !departureTime) return false;
     try {
       const query = new URLSearchParams({ licensePlate: normalizedPlate, vehicleType, arrivalTime, departureTime });
-      const response = await fetch(`/api/v1/payment/vehicle-conflict?${query}`);
+      const response = await fetch(apiUrl(`/api/v1/payment/vehicle-conflict?${query}`));
       const data = (await response.json()) as VehicleConflictResult;
       if (!response.ok || !data.success) {
         setFieldError("licensePlate", data.message || "Unable to verify this vehicle's booking schedule.");
@@ -744,7 +741,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     setQuoteAmount(null);
     try {
       const query = new URLSearchParams({ vehicleType, arrivalTime, departureTime });
-      const res = await fetch("/api/v1/payment/quote?" + query);
+      const res = await fetch(apiUrl("/api/v1/payment/quote?" + query));
       const data: QuoteResult = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || "Unable to calculate the parking fee.");
       setQuoteAmount(data.amount);
@@ -771,7 +768,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         arrivalTime,
         departureTime,
       });
-      const res = await fetch("/api/v1/payment/monthly-pass-eligibility?" + query, {
+      const res = await fetch(apiUrl("/api/v1/payment/monthly-pass-eligibility?" + query), {
         headers: customerToken ? { Authorization: `Bearer ${customerToken}` } : undefined,
       });
       const data: MonthlyPassEligibility = await res.json();
@@ -801,7 +798,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   // ── CAPTCHA ─────────────────────────────────────────────
   const loadCaptcha = useCallback(async () => {
     try {
-      const res = await fetch("/api/v1/payment/captcha");
+      const res = await fetch(apiUrl("/api/v1/payment/captcha"));
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
@@ -827,7 +824,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         arrivalTime,
         departureTime,
       });
-      const res = await fetch("/api/v1/payment/validate-slot?" + params.toString());
+      const res = await fetch(apiUrl("/api/v1/payment/validate-slot?" + params.toString()));
       if (!res.ok) return true; // backend error → let the user proceed, final check will catch it
       const data = await res.json();
       if (data.available) return true;
@@ -958,7 +955,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         holdId: String(holdId ?? ""),
         holdToken: holdTokenRef.current,
       });
-      const res = await fetch("/api/v1/payment/slots?" + query);
+      const res = await fetch(apiUrl("/api/v1/payment/slots?" + query));
       if (res.ok) {
         const slots: BookingSlot[] = await res.json();
         setAllSlots(slots);
@@ -996,7 +993,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     });
 
     try {
-      const res = await fetch("/api/v1/payment/create", {
+      const res = await fetch(apiUrl("/api/v1/payment/create"), {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
@@ -1119,7 +1116,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       });
       const ref = searchParams.get("ref");
       if (ref) {
-        fetch(`/api/v1/payment/ticket?ref=${encodeURIComponent(ref)}`)
+        fetch(apiUrl(`/api/v1/payment/ticket?ref=${encodeURIComponent(ref)}`))
           .then((r) => r.json())
           .then((d: TicketResult) => {
             if (d.success)

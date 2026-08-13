@@ -119,19 +119,23 @@ export function useCustomerAuth(): CustomerAuthState {
  * @param profile - Verified customer profile attributes
  * @param rememberMe - Whether to persist beyond immediate browser session closure
  */
-export function setCustomerAuth(token: string, profile: CustomerProfile, _rememberMe = true): void {
-  // Always persist to localStorage so newly opened browser tabs in the same browser session inherit the logged-in state
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-  localStorage.setItem(TIMESTAMP_KEY, Date.now().toString());
+export function setCustomerAuth(token: string, profile: CustomerProfile, rememberMe = false): void {
+  const timestamp = Date.now().toString();
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(PROFILE_KEY);
+  localStorage.removeItem(TIMESTAMP_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(PROFILE_KEY);
+  sessionStorage.removeItem(TIMESTAMP_KEY);
 
-  // Also write to sessionStorage for session-level redundancy
-  sessionStorage.setItem(TOKEN_KEY, token);
-  sessionStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-  sessionStorage.setItem(TIMESTAMP_KEY, Date.now().toString());
+  const storage = rememberMe ? localStorage : sessionStorage;
+  storage.setItem(TOKEN_KEY, token);
+  storage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  storage.setItem(TIMESTAMP_KEY, timestamp);
 
-  // Set browser session cookie for synchronous header attachment
-  document.cookie = `SP_CUST_AUTH=${encodeURIComponent(token)}; path=/; max-age=${86400 * 30}; SameSite=Lax`;
+  // No max-age means a browser-session cookie when Remember me is off.
+  const persistence = rememberMe ? `; max-age=${86400 * 30}` : '';
+  document.cookie = `SP_CUST_AUTH=${encodeURIComponent(token)}; path=/${persistence}; SameSite=Lax`;
   notifyCustomerAuthChanged();
 }
 

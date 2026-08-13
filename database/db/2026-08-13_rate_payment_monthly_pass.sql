@@ -1,4 +1,4 @@
-/* Khanh handoff migration: immutable tariffs, payment snapshots/breakdown, pass renewals. */
+USE [MainParkingDB];
 SET XACT_ABORT ON;
 GO
 
