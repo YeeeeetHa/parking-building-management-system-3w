@@ -17,6 +17,7 @@ import utils.CustomerSessionManager;
 import utils.JpaFactory;
 import constants.ParkingConstants;
 import utils.SessionManager;
+import utils.VNPayService;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -84,7 +85,10 @@ public class MonthlyPassAPIController extends HttpServlet {
         // Auto-expire any elapsed active passes before querying
         passDao.updateStatusForExpiredPasses();
 
-     
+        if (pathInfo.equals("/vnpay-return")) {
+            handleVnpayReturn(request, response);
+            return;
+        }
 
         if (pathInfo.equals("/plans") || pathInfo.isEmpty()) {
             List<MonthlyPassPlan> plans = planDao.findActivePlans();
@@ -143,6 +147,56 @@ public class MonthlyPassAPIController extends HttpServlet {
         }
 
         writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown monthly pass query endpoint.");
+    }
+
+    private void handleVnpayReturn(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        try {
+            Map<String, String> params = new HashMap<>();
+            for (Map.Entry<String, String[]> entry : request.getParameterMap().entrySet()) {
+                if (entry.getValue().length > 0) {
+                    params.put(entry.getKey(), entry.getValue()[0]);
+                }
+            }
+            boolean hashValid = VNPayService.verifyReturnHash(params);
+            String responseCode = params.get("vnp_ResponseCode");
+            String txnRef = params.get("vnp_TxnRef");
+            String amountStr = params.get("vnp_Amount");
+            
+            if (hashValid && txnRef != null) {
+                MonthlyPass pass = passDao.findByVnpayTxnRef(txnRef);
+                if (pass != null) {
+                    if ("00".equals(responseCode) && "00".equals(params.get("vnp_TransactionStatus"))) {
+                        long returnedAmount = amountStr != null ? Long.parseLong(amountStr) : -1L;
+                        BigDecimal bdAmount = new BigDecimal(returnedAmount / 100);
+                        if ("PENDING_PAYMENT".equals(pass.getStatus())) {
+                            boolean settled = passDao.settleVnpay(txnRef, bdAmount);
+                            System.out.println("VNPAY Return - settleVnpay for " + txnRef + " returned: " + settled);
+                            System.out.println("VNPAY Return - Expected: " + pass.getPricePaid() + ", Received: " + bdAmount);
+                            if (settled) {
+                                response.sendRedirect(getFrontendUrl() + "/customer/my-passes?result=success");
+                            } else {
+                                response.sendRedirect(getFrontendUrl() + "/customer/my-passes?result=failed");
+                            }
+                        } else {
+                            boolean settled = passDao.settleVnpayRenewal(txnRef, bdAmount);
+                            System.out.println("VNPAY Return - settleVnpayRenewal for " + txnRef + " returned: " + settled);
+                            if (settled) {
+                                response.sendRedirect(getFrontendUrl() + "/customer/my-passes?result=renew-success");
+                            } else {
+                                response.sendRedirect(getFrontendUrl() + "/customer/my-passes?result=failed");
+                            }
+                        }
+                        return;
+                    } else {
+                        passDao.failPendingVnpay(txnRef);
+                        passDao.failPendingVnpayRenewal(txnRef);
+                    }
+                }
+            }
+            response.sendRedirect(getFrontendUrl() + "/customer/my-passes?result=failed");
+        } catch (Exception e) {
+            response.sendRedirect(getFrontendUrl() + "/customer/my-passes?result=failed");
+        }
     }
 
     @Override
@@ -249,6 +303,8 @@ public class MonthlyPassAPIController extends HttpServlet {
                     || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
             pass.setStatus(isRealVnpay ? "PENDING_PAYMENT" : "ACTIVE");
             pass.setPricePaid(plan.getMonthlyPrice());
+            pass.setTotalPaid(plan.getMonthlyPrice());
+            pass.setRenewalCount(0);
 
             int paymentMethodId = (paymentMethod != null && paymentMethod.equalsIgnoreCase("CASH")) ? 1 : 2;
             pass.setPaymentMethod(new Paymentmethod(paymentMethodId));
@@ -262,7 +318,14 @@ public class MonthlyPassAPIController extends HttpServlet {
                 return;
             }
 
-          
+            if (isRealVnpay) {
+                String returnUrl = getFrontendUrl() + "/api/v1/monthly-pass/vnpay-return";
+                long amountToPay = plan.getMonthlyPrice().longValue();
+                String paymentUrl = VNPayService.buildPaymentUrl(amountToPay, txnRef, "Thanh toan ve thang " + cleanPlate, returnUrl, getClientIp(request));
+                response.setStatus(HttpServletResponse.SC_CREATED);
+                response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"message\":\"Redirecting to VNPay Sandbox\",\"paymentUrl\":\"" + paymentUrl + "\",\"pass\":" + passToJson(pass) + "}");
+                return;
+            }
 
             response.setStatus(HttpServletResponse.SC_CREATED);
             response.getWriter()
@@ -504,13 +567,34 @@ public class MonthlyPassAPIController extends HttpServlet {
             return;
         }
         try {
+            boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
+                    || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
+
             long baseMs = pass.getEndDate() != null && pass.getEndDate().after(new Date()) ? pass.getEndDate().getTime()
                     : System.currentTimeMillis();
             long extensionMs = 30L * 86400_000L;
-            pass.setEndDate(new Date(baseMs + extensionMs));
+            Date previousEnd = pass.getEndDate() != null ? pass.getEndDate() : new Date(baseMs);
+            Date newEnd = new Date(baseMs + extensionMs);
+            BigDecimal price = pass.getPlan().getMonthlyPrice();
+
+            if (isRealVnpay) {
+                String txnRef = "RN" + System.currentTimeMillis() + "-" + pass.getPassId();
+                long amountToPay = price.longValue();
+                
+                // Create pending renewal
+                passDao.createPendingVnpayRenewal(pass.getPassId(), 2, previousEnd, newEnd, price, txnRef);
+                
+                String returnUrl = getFrontendUrl() + "/api/v1/monthly-pass/vnpay-return";
+                String paymentUrl = VNPayService.buildPaymentUrl(amountToPay, txnRef, "Gia han ve thang " + pass.getLicensePlate(), returnUrl, getClientIp(request));
+                
+                response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"message\":\"Redirecting to VNPay Sandbox\",\"paymentUrl\":\"" + paymentUrl + "\",\"pass\":" + passToJson(pass) + "}");
+                return;
+            }
+
+            pass.setEndDate(newEnd);
             pass.setStatus("ACTIVE");
             if (pass.getPricePaid() == null && pass.getPlan() != null) {
-                pass.setPricePaid(pass.getPlan().getMonthlyPrice());
+                pass.setPricePaid(price);
             }
             passDao.edit(pass);
             response.getWriter().write(
