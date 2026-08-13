@@ -5,7 +5,6 @@ import { useAuth, type StaffRole } from '../hooks/useAuth';
 function getDashboardPath(role: StaffRole): string {
   switch (role) {
     case 'admin':
-      return '/admin/staff-management';
     case 'manager':
       return '/admin/dashboard';
     case 'staff':

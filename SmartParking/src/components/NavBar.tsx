@@ -153,9 +153,7 @@ export default function NavBar({ rightContent, layout = "standard", notification
 
   const staffDashboardPath = staffRole === "staff" || staffRole === "attendant"
     ? "/staff/dashboard"
-    : staffRole === "admin"
-      ? "/admin/staff-management"
-      : "/admin/dashboard";
+    : "/admin/dashboard";
 
   /* ── Render ─────────────────────────────────────────────────────────── */
   return (
