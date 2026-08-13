@@ -245,6 +245,7 @@ export default function CustomerDashboardPage() {
     }
   }, [location])
 
+  const [modalError, setModalError] = useState<string | null>(null)
   const [tempDocFile, setTempDocFile] = useState<File | null>(null)
   const [addVehicleForm, setAddVehicleForm] = useState({
     licensePlate: '',
