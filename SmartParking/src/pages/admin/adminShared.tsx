@@ -13,7 +13,8 @@ const navItems = [
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['admin', 'manager']],
   ['/admin/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['manager']],
   ['/admin/reports', 'bi-file-earmark-bar-graph-fill', 'Reports', ['admin', 'manager']],
-  ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager']],
+  ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
+  ['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager']],
   ['/admin/refund-exceptions', 'bi-exclamation-diamond-fill', 'Exception Center', ['manager']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
   ['/admin/staff-management', 'bi-people-fill', 'Staff Management', ['admin']],
@@ -29,6 +30,8 @@ const staffNavItems = [
   ['/staff/book', 'bi-calendar-plus-fill', 'Create Booking', ['manager', 'staff']],
   ['/staff/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['manager', 'staff', 'attendant']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager', 'staff', 'attendant']],
+  ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
+  ['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager', 'staff', 'attendant']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
   ['/staff/blacklist', 'bi-person-fill-slash', 'Customer Blacklist', ['manager']],
 ] as const

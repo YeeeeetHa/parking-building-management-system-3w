@@ -43,6 +43,7 @@ import CustomerLoginPage from './pages/customer/CustomerLoginPage'
 import CustomerRegisterPage from './pages/customer/CustomerRegisterPage'
 import CustomerDashboardPage from './pages/customer/CustomerDashboardPage'
 import MyPassesPage from './pages/customer/MyPassesPage'
+import CustomerReportIssuePage from './pages/customer/ReportIssuePage'
 
 // Staff Pages
 import StaffDashboardPage from './pages/staff/DashboardPage'
@@ -50,6 +51,7 @@ import StaffQrScannerPage from './pages/staff/QrScannerPage'
 import StaffWalkInPage from './pages/staff/WalkInPage'
 import StaffBookingPage from './pages/staff/StaffBookingPage'
 import StaffBlacklistPage from './pages/staff/BlacklistPage'
+import CustomerIssuesPage from './pages/staff/CustomerIssuesPage'
 
 // Admin QR Scanner
 import AdminQrScannerPage from './pages/admin/QrScannerPage'
@@ -90,6 +92,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/customer/register': 'Customer Sign Up',
   '/customer/dashboard': 'Customer Dashboard',
   '/customer/my-passes': 'My Monthly Passes',
+  '/customer/issues': 'Report an Issue',
+  '/staff/issues': 'Customer Issues',
   '/customer-entry': 'Customer Portal',
   '/Customer_Portal': 'Customer Portal',
   '/customer/index': 'Customer Portal',
@@ -194,6 +198,7 @@ function App() {
         <Route path="/customer/register" element={<CustomerRegisterPage />} />
         <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
         <Route path="/customer/my-passes" element={<MyPassesPage />} />
+        <Route path="/customer/issues" element={<CustomerReportIssuePage />} />
         <Route path="/customer-entry" element={<CustomerEntryPage />} />
         <Route path="/Customer_Portal" element={<CustomerEntryPage />} />
         <Route path="/customer/index" element={<CustomerEntryPage />} />
@@ -275,11 +280,11 @@ function App() {
           }
         />
 
-        {/* ── Protected Customer Feedback (Admin, Manager) ───────────────────────── */}
+        {/* ── Protected Customer Feedback (Manager, Staff) ───────────────────────── */}
         <Route
           path="/admin/customer-feedback"
           element={
-            <ProtectedRoute allowedRoles={['manager']}>
+            <ProtectedRoute allowedRoles={['manager', 'staff']}>
               <AdminCustomerFeedbackPage />
             </ProtectedRoute>
           }
@@ -393,6 +398,14 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={['manager', 'staff']}>
               <StaffBookingPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/staff/issues"
+          element={
+            <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
+              <CustomerIssuesPage />
             </ProtectedRoute>
           }
         />
