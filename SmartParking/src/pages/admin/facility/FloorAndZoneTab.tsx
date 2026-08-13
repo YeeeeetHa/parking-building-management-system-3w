@@ -282,6 +282,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
               loading={loading}
               keyExtractor={r => r.floorId ?? Math.random()}
               emptyMessage="No floors configured"
+              className="shadow-none border-0 p-0"
             />
           </div>
         </div>
@@ -303,6 +304,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
               loading={loading}
               keyExtractor={r => r.areaId ?? Math.random()}
               emptyMessage="No areas configured"
+              className="shadow-none border-0 p-0"
             />
           </div>
         </div>
