@@ -3,6 +3,7 @@ package controller;
 import dao.BlacklistJpaController;
 import dao.BlacklistJpaController.BlacklistException;
 import dao.BlacklistJpaController.BlacklistRecord;
+import dao.BlacklistJpaController.BlacklistReportRecord;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.List;
@@ -17,7 +18,10 @@ import utils.InputValidator;
 import utils.JpaFactory;
 import utils.SessionManager;
 
-/** Staff-facing CRUD API for the parking blacklist. */
+/**
+ * Parking blacklist API. Gate staff submit reports; managers and admins review
+ * them and own all mutations of the effective blacklist.
+ */
 @WebServlet(name = "BlacklistController", urlPatterns = { "/api/v1/blacklist", "/api/v1/blacklist/*" })
 public class BlacklistController extends HttpServlet {
 
@@ -37,10 +41,22 @@ public class BlacklistController extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         prepareJson(response);
-        if (authenticate(request, response) == null) {
+        AuthContext auth = authenticate(request, response);
+        if (auth == null) {
             return;
         }
         try {
+            if ("/reports".equals(request.getPathInfo())) {
+                Integer reporterFilter = auth.canReview() ? null : Integer.valueOf(auth.staffId);
+                List<BlacklistReportRecord> reports = blacklist.findReports(reporterFilter);
+                StringBuilder reportJson = new StringBuilder("{\"success\":true,\"reports\":[");
+                for (int index = 0; index < reports.size(); index++) {
+                    if (index > 0) reportJson.append(',');
+                    appendReport(reportJson, reports.get(index));
+                }
+                response.getWriter().write(reportJson.append("]}").toString());
+                return;
+            }
             List<BlacklistRecord> records = blacklist.findAll();
             StringBuilder json = new StringBuilder("{\"success\":true,\"entries\":[");
             for (int index = 0; index < records.size(); index++) {
@@ -60,20 +76,103 @@ public class BlacklistController extends HttpServlet {
             throws ServletException, IOException {
         prepareJson(response);
         request.setCharacterEncoding("UTF-8");
-        Integer staffId = authenticate(request, response);
-        if (staffId == null) {
+        AuthContext auth = authenticate(request, response);
+        if (auth == null) {
             return;
         }
 
         String action = request.getPathInfo();
         if (action == null || action.isEmpty() || "/".equals(action)) {
-            handleCreate(request, response, staffId.intValue());
+            if (!requireReviewer(auth, response)) return;
+            handleCreate(request, response, auth.staffId);
         } else if ("/update".equals(action)) {
-            handleUpdate(request, response, staffId.intValue());
+            if (!requireReviewer(auth, response)) return;
+            handleUpdate(request, response, auth.staffId);
         } else if ("/delete".equals(action)) {
-            handleDelete(request, response, staffId.intValue());
+            if (!requireReviewer(auth, response)) return;
+            handleDelete(request, response, auth.staffId);
+        } else if ("/reports".equals(action)) {
+            handleCreateReport(request, response, auth.staffId);
+        } else if ("/reports/review".equals(action)) {
+            if (!requireReviewer(auth, response)) return;
+            handleReviewReport(request, response, auth.staffId);
         } else {
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND", "Endpoint not found.");
+        }
+    }
+
+    private void handleCreateReport(HttpServletRequest request, HttpServletResponse response, int staffId)
+            throws IOException {
+        if (!validateReport(request, response)) {
+            return;
+        }
+        Integer bookingId = trim(request.getParameter("bookingId")) == null
+                ? null : parsePositiveId(request.getParameter("bookingId"));
+        if (trim(request.getParameter("bookingId")) != null && bookingId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_BOOKING_ID",
+                    "Booking ID must be a positive number.");
+            return;
+        }
+        try {
+            BlacklistReportRecord report = blacklist.createReport(
+                    request.getParameter("customerName"), request.getParameter("email"),
+                    request.getParameter("licensePlate"), request.getParameter("reason"),
+                    request.getParameter("evidenceUrl"), bookingId, staffId);
+            response.setStatus(HttpServletResponse.SC_CREATED);
+            StringBuilder json = new StringBuilder(
+                    "{\"success\":true,\"message\":\"Violation report submitted for review.\",\"report\":");
+            appendReport(json, report);
+            response.getWriter().write(json.append('}').toString());
+        } catch (BlacklistException exception) {
+            writeBlacklistError(response, exception);
+        } catch (RuntimeException exception) {
+            log("Unable to create blacklist report", exception);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "SYSTEM_UNAVAILABLE", "Unable to submit this blacklist report.");
+        }
+    }
+
+    private void handleReviewReport(HttpServletRequest request, HttpServletResponse response, int staffId)
+            throws IOException {
+        Integer reportId = parsePositiveId(request.getParameter("reportId"));
+        String decision = trim(request.getParameter("decision"));
+        String reviewNote = trim(request.getParameter("reviewNote"));
+        if (reportId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_REPORT_ID",
+                    "Invalid blacklist report ID.");
+            return;
+        }
+        if (!"APPROVE".equalsIgnoreCase(decision) && !"REJECT".equalsIgnoreCase(decision)) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_DECISION",
+                    "Decision must be APPROVE or REJECT.");
+            return;
+        }
+        if ("REJECT".equalsIgnoreCase(decision) && reviewNote == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "REVIEW_NOTE_REQUIRED",
+                    "A rejection reason is required.");
+            return;
+        }
+        if (reviewNote != null && reviewNote.length() > 1000) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_REVIEW_NOTE",
+                    "Review note must be 1,000 characters or fewer.");
+            return;
+        }
+        try {
+            boolean approve = "APPROVE".equalsIgnoreCase(decision);
+            BlacklistReportRecord report = blacklist.reviewReport(
+                    reportId.intValue(), approve, reviewNote, staffId);
+            StringBuilder json = new StringBuilder("{\"success\":true,\"message\":\"")
+                    .append(approve ? "Report approved and blacklist enforced."
+                            : "Report rejected without changing the blacklist.")
+                    .append("\",\"report\":");
+            appendReport(json, report);
+            response.getWriter().write(json.append('}').toString());
+        } catch (BlacklistException exception) {
+            writeBlacklistError(response, exception);
+        } catch (RuntimeException exception) {
+            log("Unable to review blacklist report", exception);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "SYSTEM_UNAVAILABLE", "Unable to review this blacklist report.");
         }
     }
 
@@ -179,17 +278,49 @@ public class BlacklistController extends HttpServlet {
         return true;
     }
 
-    private Integer authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String token = AuthUtils.requireRole(request, response, sessions, "manager", "staff");
+    private boolean validateReport(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (!validate(request, response)) {
+            return false;
+        }
+        String reason = trim(request.getParameter("reason"));
+        String evidenceUrl = trim(request.getParameter("evidenceUrl"));
+        if (reason == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "REASON_REQUIRED",
+                    "A violation reason is required.");
+            return false;
+        }
+        if (evidenceUrl != null && (evidenceUrl.length() > 2000
+                || !evidenceUrl.matches("(?i)^https?://[^\\s]+$"))) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_EVIDENCE_URL",
+                    "Evidence must be a valid HTTP or HTTPS URL no longer than 2,000 characters.");
+            return false;
+        }
+        return true;
+    }
+
+    private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = AuthUtils.requireRole(request, response, sessions,
+                "admin", "manager", "staff", "attendant");
         if (token == null) {
             return null;
         }
         try {
-            return Integer.valueOf(sessions.getStaffIdByToken(token));
+            int staffId = Integer.parseInt(sessions.getStaffIdByToken(token));
+            String role = sessions.getRoleByToken(token);
+            return new AuthContext(staffId, role == null ? "" : role.trim().toLowerCase(Locale.ROOT));
         } catch (RuntimeException exception) {
             writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED", "Invalid staff session.");
             return null;
         }
+    }
+
+    private boolean requireReviewer(AuthContext auth, HttpServletResponse response) throws IOException {
+        if (auth.canReview()) {
+            return true;
+        }
+        writeError(response, HttpServletResponse.SC_FORBIDDEN, "REVIEWER_REQUIRED",
+                "Only managers or administrators may change the effective blacklist.");
+        return false;
     }
 
     private void appendRecord(StringBuilder json, BlacklistRecord record) {
@@ -204,6 +335,26 @@ public class BlacklistController extends HttpServlet {
         json.append("\"updatedByStaffId\":").append(nullableNumber(record.getUpdatedByStaffId())).append(',');
         appendString(json, "updatedByName", record.getUpdatedByName()).append(',');
         appendString(json, "updatedAt", formatDate(record.getUpdatedAt()));
+        json.append('}');
+    }
+
+    private void appendReport(StringBuilder json, BlacklistReportRecord report) {
+        json.append('{').append("\"reportId\":").append(report.getReportId()).append(',');
+        appendString(json, "customerName", report.getCustomerName()).append(',');
+        appendString(json, "email", report.getEmail()).append(',');
+        appendString(json, "licensePlate", report.getLicensePlate()).append(',');
+        appendString(json, "reason", report.getReason()).append(',');
+        appendString(json, "evidenceUrl", report.getEvidenceUrl()).append(',');
+        json.append("\"bookingId\":").append(nullableNumber(report.getBookingId())).append(',');
+        appendString(json, "status", report.getStatus()).append(',');
+        json.append("\"reportedByStaffId\":").append(nullableNumber(report.getReportedByStaffId())).append(',');
+        appendString(json, "reportedByName", report.getReportedByName()).append(',');
+        appendString(json, "createdAt", formatDate(report.getCreatedAt())).append(',');
+        json.append("\"reviewedByStaffId\":").append(nullableNumber(report.getReviewedByStaffId())).append(',');
+        appendString(json, "reviewedByName", report.getReviewedByName()).append(',');
+        appendString(json, "reviewedAt", formatDate(report.getReviewedAt())).append(',');
+        appendString(json, "reviewNote", report.getReviewNote()).append(',');
+        json.append("\"blacklistId\":").append(nullableNumber(report.getBlacklistId()));
         json.append('}');
     }
 
@@ -226,6 +377,8 @@ public class BlacklistController extends HttpServlet {
     private void writeBlacklistError(HttpServletResponse response, BlacklistException exception)
             throws IOException {
         int status = "NOT_FOUND".equals(exception.getCode())
+                || "REPORT_NOT_FOUND".equals(exception.getCode())
+                || "BOOKING_NOT_FOUND".equals(exception.getCode())
                 ? HttpServletResponse.SC_NOT_FOUND : HttpServletResponse.SC_CONFLICT;
         writeError(response, status, exception.getCode(), exception.getMessage());
     }
@@ -258,5 +411,19 @@ public class BlacklistController extends HttpServlet {
     private String escapeJson(String value) {
         return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
                 .replace("\r", "\\r").replace("\n", "\\n");
+    }
+
+    private static final class AuthContext {
+        private final int staffId;
+        private final String role;
+
+        private AuthContext(int staffId, String role) {
+            this.staffId = staffId;
+            this.role = role;
+        }
+
+        private boolean canReview() {
+            return "admin".equals(role) || "manager".equals(role);
+        }
     }
 }

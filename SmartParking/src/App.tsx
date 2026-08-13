@@ -399,7 +399,7 @@ function App() {
         <Route
           path="/staff/blacklist"
           element={
-            <ProtectedRoute allowedRoles={['manager']}>
+            <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
               <StaffBlacklistPage />
             </ProtectedRoute>
           }
