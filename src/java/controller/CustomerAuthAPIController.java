@@ -31,6 +31,8 @@ import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.Part;
+import java.util.Locale;
 
 import utils.GmailNotifier;
 import utils.OtpStore;
@@ -53,6 +55,11 @@ import utils.OtpStore;
  * @author SmartParking Team
  */
 @WebServlet(name = "CustomerAuthAPIController", urlPatterns = { "/api/v1/customer/auth/*" })
+@javax.servlet.annotation.MultipartConfig(
+    fileSizeThreshold = 1024 * 1024 * 2,  // 2MB
+    maxFileSize = 1024 * 1024 * 10,       // 10MB
+    maxRequestSize = 1024 * 1024 * 50     // 50MB
+)
 public class CustomerAuthAPIController extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -181,10 +188,15 @@ public class CustomerAuthAPIController extends HttpServlet {
         String pathInfo = request.getPathInfo();
         if (pathInfo == null) pathInfo = "";
 
-        // Read body once for JSON fallback
+        String contentType = request.getContentType();
+        boolean isMultipart = contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/");
+
+        // Read body once for JSON fallback (only if not multipart)
         String body = "";
-        try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
-            body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
+        if (!isMultipart) {
+            try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
+                body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
+            }
         }
 
         if (pathInfo.equals("/login")) {
@@ -797,15 +809,55 @@ public class CustomerAuthAPIController extends HttpServlet {
         String vehicleTypeIdStr = extractParam(request, body, "vehicleTypeId");
         String model = extractParam(request, body, "model");
         String color = extractParam(request, body, "color");
+        String tempDocId = extractParam(request, body, "tempDocId");
 
         if (licensePlate == null || licensePlate.trim().isEmpty() || vehicleTypeIdStr == null || vehicleTypeIdStr.trim().isEmpty()) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing required plate or vehicle type parameter.");
             return;
         }
 
+        String upperPlate = licensePlate.trim().toUpperCase();
+        boolean isTempPlate = upperPlate.startsWith("T") || upperPlate.startsWith("TEMP");
+        if (isTempPlate && (tempDocId == null || tempDocId.trim().isEmpty())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Temporary Registration Document ID / Sales Contract ID is required.");
+            return;
+        }
+
+        // Handle file upload for temporary plate
+        String fileRelativePath = null;
+        String contentType = request.getContentType();
+        boolean isMultipart = contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("multipart/");
+        if (isTempPlate) {
+            Part filePart = null;
+            if (isMultipart) {
+                try {
+                    filePart = request.getPart("tempDocFile");
+                } catch (Exception ignored) {}
+            }
+            if (filePart == null || filePart.getSize() == 0) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "An attachment of your temporary registration document is required.");
+                return;
+            }
+            try {
+                fileRelativePath = savePlateApprovalFile(request, filePart, customerId);
+            } catch (Exception e) {
+                writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to upload document image: " + e.getMessage());
+                return;
+            }
+            if (fileRelativePath == null) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid file format. Only images and videos are allowed.");
+                return;
+            }
+        }
+
+        String docInfo = tempDocId;
+        if (fileRelativePath != null) {
+            docInfo += " [File: " + fileRelativePath + "]";
+        }
+
         try {
             int vehicleTypeId = Integer.parseInt(vehicleTypeIdStr.trim());
-            dto.Vehicle vehicle = service.VehicleService.getInstance().resolveVehicle(licensePlate, vehicleTypeId, owner);
+            dto.Vehicle vehicle = service.VehicleService.getInstance().resolveVehicle(licensePlate, vehicleTypeId, owner, docInfo);
 
             // Update optional details
             javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
@@ -960,5 +1012,50 @@ public class CustomerAuthAPIController extends HttpServlet {
             log("Unable to load customer notifications", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to load notifications.");
         }
+    }
+
+    private String savePlateApprovalFile(HttpServletRequest request, Part part, int customerId) throws IOException {
+        String disposition = part.getHeader("content-disposition");
+        String submittedFileName = null;
+        if (disposition != null) {
+            for (String token : disposition.split(";")) {
+                token = token.trim();
+                if (token.startsWith("filename")) {
+                    String name = token.substring(token.indexOf('=') + 1).trim();
+                    submittedFileName = name.replaceAll("^\"|\"$", "");
+                    break;
+                }
+            }
+        }
+        if (submittedFileName == null || submittedFileName.isEmpty()) {
+            return null;
+        }
+
+        // Validate MIME type
+        String mimeType = part.getContentType();
+        if (mimeType == null || (!mimeType.startsWith("image/") && !mimeType.startsWith("video/"))) {
+            return null;
+        }
+
+        // Ensure directories exist
+        String relativeDir = "/uploads/plate_approval/" + customerId;
+        String uploadRoot = request.getServletContext().getRealPath(relativeDir);
+        java.io.File dir = new java.io.File(uploadRoot);
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+
+        // Generate unique filename
+        String ext = "";
+        int dotIdx = submittedFileName.lastIndexOf('.');
+        if (dotIdx >= 0) ext = submittedFileName.substring(dotIdx);
+        String uniqueName = java.util.UUID.randomUUID().toString() + ext;
+
+        // Copy file
+        java.io.File destFile = new java.io.File(dir, uniqueName);
+        java.nio.file.Path destPath = destFile.toPath();
+        java.nio.file.Files.copy(part.getInputStream(), destPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+
+        return relativeDir + "/" + uniqueName;
     }
 }

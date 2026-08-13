@@ -57,6 +57,10 @@ public class VehicleService {
      * Enforces normalization, validation, ownership checks, and updates ownership history.
      */
     public Vehicle resolveVehicle(EntityManager em, String licensePlate, Integer vehicleTypeId, Customer owner) throws VehicleException {
+        return resolveVehicle(em, licensePlate, vehicleTypeId, owner, null);
+    }
+
+    public Vehicle resolveVehicle(EntityManager em, String licensePlate, Integer vehicleTypeId, Customer owner, String tempDocId) throws VehicleException {
         // 1. Normalize plate
         String normalizedPlate = InputValidator.normalizePlate(licensePlate);
         if (normalizedPlate.isEmpty()) {
@@ -94,7 +98,7 @@ public class VehicleService {
                 history.setChangedAt(new Date());
                 history.setNotes("First registered ownership during booking/pass purchase");
                 em.persist(history);
-                createPlateApprovalRequest(em, licensePlate, owner);
+                createPlateApprovalRequest(em, licensePlate, owner, tempDocId);
             }
             return vehicle;
         }
@@ -121,7 +125,7 @@ public class VehicleService {
                 history.setChangedAt(new Date());
                 history.setNotes("Claimed ownership of unowned vehicle");
                 em.persist(history);
-                createPlateApprovalRequest(em, licensePlate, owner);
+                createPlateApprovalRequest(em, licensePlate, owner, tempDocId);
             }
             return vehicle;
         }
@@ -129,7 +133,7 @@ public class VehicleService {
         // Vehicle has an owner
         if (owner != null && currentOwner.getCustomerId().equals(owner.getCustomerId())) {
             // Same owner, reuse vehicle
-            createPlateApprovalRequest(em, licensePlate, owner);
+            createPlateApprovalRequest(em, licensePlate, owner, tempDocId);
             return vehicle;
         }
 
@@ -190,6 +194,10 @@ public class VehicleService {
     }
 
     private void createPlateApprovalRequest(EntityManager em, String licensePlate, Customer owner) {
+        createPlateApprovalRequest(em, licensePlate, owner, null);
+    }
+
+    private void createPlateApprovalRequest(EntityManager em, String licensePlate, Customer owner, String tempDocId) {
         if (owner == null) return;
         String upperPlate = licensePlate.trim().toUpperCase();
         if (!upperPlate.startsWith("T") && !upperPlate.startsWith("TEMP")) return;
@@ -222,7 +230,9 @@ public class VehicleService {
         ex.setBookingId(em.getReference(Booking.class, 1)); // dummy booking reference
         ex.setTitle("Special Temporary Plate Approval: " + licensePlate);
         ex.setDescription("Customer " + owner.getName() + " (ID: " + owner.getCustomerId() 
-            + ") registered a special temporary plate " + licensePlate + ". Requires Manager review and approval.");
+            + ") registered a special temporary plate " + licensePlate 
+            + (tempDocId != null && !tempDocId.trim().isEmpty() ? " with Document/Contract ID: " + tempDocId.trim() : "")
+            + ". Requires Manager review and approval.");
         em.persist(ex);
     }
 
@@ -231,11 +241,15 @@ public class VehicleService {
      * Enforces normalization, validation, ownership checks, and updates ownership history.
      */
     public Vehicle resolveVehicle(String licensePlate, Integer vehicleTypeId, Customer owner) throws VehicleException {
+        return resolveVehicle(licensePlate, vehicleTypeId, owner, null);
+    }
+
+    public Vehicle resolveVehicle(String licensePlate, Integer vehicleTypeId, Customer owner, String tempDocId) throws VehicleException {
         EntityManager em = JpaFactory.getVehicleController().getEntityManager();
         EntityTransaction tx = em.getTransaction();
         try {
             tx.begin();
-            Vehicle vehicle = resolveVehicle(em, licensePlate, vehicleTypeId, owner);
+            Vehicle vehicle = resolveVehicle(em, licensePlate, vehicleTypeId, owner, tempDocId);
             tx.commit();
             return vehicle;
         } catch (VehicleException ve) {

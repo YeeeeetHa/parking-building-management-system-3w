@@ -585,6 +585,37 @@ export default function CustomerManagementPage() {
                         <td className="py-3">
                           <div className="fw-semibold text-dark">{item.customer_name}</div>
                           <div className="small text-muted">{item.customer_email} &bull; {item.customer_phone}</div>
+                          {(() => {
+                            const desc = item.description || '';
+                            const fileMatch = desc.match(/\[File:\s*([^\]]+)\]/);
+                            const fileUrl = fileMatch ? fileMatch[1] : null;
+                            const cleanDesc = desc.replace(/\[File:\s*[^\]]+\]/, '').trim();
+                            
+                            return (
+                              <div className="mt-2 small text-secondary">
+                                <div>{cleanDesc}</div>
+                                {fileUrl && (
+                                  <div className="mt-2">
+                                    <span className="d-block text-muted mb-1 small fw-semibold">Verification Document:</span>
+                                    <a 
+                                      href={fileUrl} 
+                                      target="_blank" 
+                                      rel="noreferrer" 
+                                      className="d-inline-block border rounded p-1 hover-shadow"
+                                      style={{ transition: 'all 0.2s' }}
+                                    >
+                                      <img 
+                                        src={fileUrl} 
+                                        alt="Verification Doc" 
+                                        className="img-fluid rounded" 
+                                        style={{ maxHeight: '80px', objectFit: 'contain' }} 
+                                      />
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="py-3">
                           {(() => {

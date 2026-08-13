@@ -245,12 +245,13 @@ export default function CustomerDashboardPage() {
     }
   }, [location])
 
-  const [modalError, setModalError] = useState<string | null>(null)
+  const [tempDocFile, setTempDocFile] = useState<File | null>(null)
   const [addVehicleForm, setAddVehicleForm] = useState({
     licensePlate: '',
     vehicleTypeId: '1',
     model: '',
     color: '',
+    tempDocId: '',
   })
 
   const resetAddVehicleForm = () => {
@@ -259,7 +260,9 @@ export default function CustomerDashboardPage() {
       vehicleTypeId: '1',
       model: '',
       color: '',
+      tempDocId: '',
     })
+    setTempDocFile(null)
     setModalError(null)
     setShowAddVehicleModal(false)
   }
@@ -267,7 +270,7 @@ export default function CustomerDashboardPage() {
   const handleAddVehicleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setModalError(null)
-    const { licensePlate, vehicleTypeId, model, color } = addVehicleForm
+    const { licensePlate, vehicleTypeId, model, color, tempDocId } = addVehicleForm
 
     if (!licensePlate.trim()) {
       setModalError("License plate is required.")
@@ -283,20 +286,32 @@ export default function CustomerDashboardPage() {
       return
     }
 
+    if (isTempPlate && !tempDocId.trim()) {
+      setModalError("Temporary Registration Document ID / Sales Contract ID is required.")
+      return
+    }
+
+    if (isTempPlate && !tempDocFile) {
+      setModalError("An attachment of your temporary registration document is required.")
+      return
+    }
+
+    const formData = new FormData()
+    formData.append('licensePlate', licensePlate)
+    formData.append('vehicleTypeId', vehicleTypeId)
+    formData.append('model', model)
+    formData.append('color', color)
+    if (tempDocId) formData.append('tempDocId', tempDocId)
+    if (tempDocFile) formData.append('tempDocFile', tempDocFile)
+
     setSubmittingVehicle(true)
     try {
       const res = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
           'Authorization': `Bearer ${token || ''}`,
         },
-        body: JSON.stringify({
-          licensePlate,
-          vehicleTypeId,
-          model,
-          color,
-        }),
+        body: formData,
       })
       if (res.status === 401) {
         clearCustomerAuth()
@@ -1179,6 +1194,65 @@ export default function CustomerDashboardPage() {
                                   <option value="3">SUV / Truck</option>
                                 </select>
                               </div>
+                              {/^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/.test(addVehicleForm.licensePlate.trim()) && (
+                                <>
+                                  <div className="mb-3">
+                                    <label className="form-label fw-semibold">Temporary Registration ID / Sales Contract ID <span className="text-danger">*</span></label>
+                                    <input
+                                      type="text"
+                                      className="form-control"
+                                      placeholder="e.g. HD-9988/2026"
+                                      value={addVehicleForm.tempDocId}
+                                      onChange={(e) => setAddVehicleForm({ ...addVehicleForm, tempDocId: e.target.value })}
+                                      required
+                                    />
+                                    <div className="form-text text-muted small mt-1">Provide the ID of the temporary paper or sales contract for manager offline verification.</div>
+                                  </div>
+                                  <div className="mb-3">
+                                    <label className="form-label fw-semibold">Temporary Registration Document / Sales Contract Image <span className="text-danger">*</span></label>
+                                    <div 
+                                      className="border border-dashed rounded-3 p-4 text-center cursor-pointer position-relative hover-bg-light"
+                                      style={{ borderColor: '#dee2e6', borderStyle: 'dashed', borderWidth: '2px', cursor: 'pointer' }}
+                                      onClick={() => document.getElementById('temp-doc-file-input')?.click()}
+                                    >
+                                      <input 
+                                        type="file" 
+                                        id="temp-doc-file-input" 
+                                        className="d-none" 
+                                        accept="image/*,video/*"
+                                        onChange={(e) => {
+                                          if (e.target.files && e.target.files.length > 0) {
+                                            setTempDocFile(e.target.files[0]);
+                                          }
+                                        }}
+                                      />
+                                      {tempDocFile ? (
+                                        <div>
+                                          <i className="bi bi-file-earmark-image fs-1 text-primary d-block mb-2"></i>
+                                          <span className="fw-semibold text-dark d-block text-truncate px-3">{tempDocFile.name}</span>
+                                          <span className="text-muted small">{(tempDocFile.size / (1024 * 1024)).toFixed(2)} MB</span>
+                                          <button 
+                                            type="button" 
+                                            className="btn btn-sm btn-link text-danger d-block mx-auto mt-2"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setTempDocFile(null);
+                                            }}
+                                          >
+                                            Remove File
+                                          </button>
+                                        </div>
+                                      ) : (
+                                        <div>
+                                          <i className="bi bi-folder-fill fs-1 text-warning d-block mb-2"></i>
+                                          <span className="fw-semibold text-dark d-block">Click to select document file</span>
+                                          <span className="text-muted small">Images and videos only, max 10MB</span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </>
+                              )}
                               <div className="mb-3">
                                 <label className="form-label fw-semibold">Model (Optional)</label>
                                 <input
