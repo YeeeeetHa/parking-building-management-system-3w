@@ -84,10 +84,7 @@ public class MonthlyPassAPIController extends HttpServlet {
         // Auto-expire any elapsed active passes before querying
         passDao.updateStatusForExpiredPasses();
 
-        if (pathInfo.equals("/return")) {
-            handleVnpayReturn(request, response);
-            return;
-        }
+     
 
         if (pathInfo.equals("/plans") || pathInfo.isEmpty()) {
             List<MonthlyPassPlan> plans = planDao.findActivePlans();
@@ -265,27 +262,7 @@ public class MonthlyPassAPIController extends HttpServlet {
                 return;
             }
 
-            boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
-                    || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
-            if (isRealVnpay) {
-                try {
-                    String paymentUrl = utils.VNPayService.buildPaymentUrl(
-                            plan.getMonthlyPrice().longValue(),
-                            txnRef,
-                            "SmartParking Pass " + plan.getPlanName(),
-                            getFrontendUrl() + "/customer/my-passes",
-                            getClientIp(request));
-                    response.setStatus(HttpServletResponse.SC_CREATED);
-                    response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"paymentUrl\":\""
-                            + escape(paymentUrl) + "\",\"pass\":" + passToJson(pass) + "}");
-                    return;
-                } catch (Exception vnpEx) {
-                    passDao.failPendingVnpay(txnRef);
-                    writeError(response, HttpServletResponse.SC_BAD_GATEWAY,
-                            "Unable to start VNPay. The pass was not activated.");
-                    return;
-                }
-            }
+          
 
             response.setStatus(HttpServletResponse.SC_CREATED);
             response.getWriter()
