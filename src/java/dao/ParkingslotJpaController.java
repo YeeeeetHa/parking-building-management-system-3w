@@ -323,7 +323,7 @@ public class ParkingslotJpaController implements Serializable {
             int bufferMin = 5;
             try {
                 String bufStr = JpaFactory.getSystemConfigController()
-                        .getValue("BOOKING_UI_BUFFER_MINUTES");
+                        .getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
                 if (bufStr != null && !bufStr.trim().isEmpty()) {
                     bufferMin = Math.max(0, Integer.parseInt(bufStr.trim()));
                 }

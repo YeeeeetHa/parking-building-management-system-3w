@@ -142,6 +142,7 @@ INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('FEEDBACK_ATTACH
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('FEEDBACK_ATTACHMENT_MAX_COUNT', '5');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_LEAD_MINUTES', '15');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_UI_BUFFER_MINUTES', '5');
+INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_TURNAROUND_BUFFER_MINUTES', '5');
 INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_EARLY_ARRIVAL_MINUTES', '15');
 GO
 
@@ -1048,6 +1049,12 @@ IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'BOOKING_UI_BUF
 BEGIN
     INSERT INTO dbo.SystemConfig (config_key, config_value)
     VALUES ('BOOKING_UI_BUFFER_MINUTES', '5');
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'BOOKING_TURNAROUND_BUFFER_MINUTES')
+BEGIN
+    INSERT INTO dbo.SystemConfig (config_key, config_value)
+    VALUES ('BOOKING_TURNAROUND_BUFFER_MINUTES', '5');
 END;
 
 -- The exception type itself is stored as varchar and requires no schema change.
