@@ -393,6 +393,19 @@ CREATE TABLE [dbo].[Payment](
 	[verified_by_staff_id] [int] NULL,
 	[verification_time] [datetime] NULL,
 	[collected_amount] [decimal](10, 2) NULL,
+	[revenue_source] [varchar](30) NOT NULL CONSTRAINT [DF_Payment_revenue_source] DEFAULT ('STANDARD_BOOKING'),
+	[pricing_rule_id] [int] NULL,
+	[rate_revision] [int] NULL,
+	[snapshot_first_hour_price] [decimal](10, 2) NULL,
+	[snapshot_next_hour_price] [decimal](10, 2) NULL,
+	[snapshot_max_daily_price] [decimal](10, 2) NULL,
+	[snapshot_rounding_minutes] [int] NULL,
+	[price_snapshot_at] [datetime] NULL,
+	[base_fee] [decimal](10, 2) NOT NULL CONSTRAINT [DF_Payment_base_fee] DEFAULT ((0.00)),
+	[extra_hours_fee] [decimal](10, 2) NOT NULL CONSTRAINT [DF_Payment_extra_hours_fee] DEFAULT ((0.00)),
+	[peak_surcharge] [decimal](10, 2) NOT NULL CONSTRAINT [DF_Payment_peak_surcharge] DEFAULT ((0.00)),
+	[overdue_fee] [decimal](10, 2) NOT NULL CONSTRAINT [DF_Payment_overdue_fee] DEFAULT ((0.00)),
+	[billed_hours] [int] NULL,
  CONSTRAINT [PK_Payment] PRIMARY KEY CLUSTERED ([payment_id] ASC)
 ) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
 GO
@@ -412,8 +425,16 @@ CREATE TABLE [dbo].[Pricing_rules](
 	[is_active] [bit] NOT NULL CONSTRAINT [DF_Pricing_rules_is_active] DEFAULT ((1)),
 	[effective_from] [date] NOT NULL,
 	[effective_to] [date] NOT NULL,
+	[revision_no] [int] NOT NULL CONSTRAINT [DF_Pricing_rules_revision_no] DEFAULT ((1)),
+	[replaces_rule_id] [int] NULL,
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Pricing_rules_created_at] DEFAULT (GETDATE()),
  CONSTRAINT [PK_Pricing_Rules] PRIMARY KEY CLUSTERED ([rule_id] ASC)
 ) ON [PRIMARY]
+GO
+ALTER TABLE [dbo].[Pricing_rules] WITH CHECK ADD CONSTRAINT [FK_PricingRules_Replaces]
+    FOREIGN KEY ([replaces_rule_id]) REFERENCES [dbo].[Pricing_rules] ([rule_id]);
+ALTER TABLE [dbo].[Pricing_rules] WITH CHECK ADD CONSTRAINT [CK_PricingRules_revision]
+    CHECK ([revision_no] > 0 AND [effective_to] >= [effective_from]);
 GO
 
 -- =====================================================================
@@ -676,6 +697,11 @@ CREATE TABLE [dbo].[Monthly_pass](
 	[payment_method_id] [int] NULL,
 	[vnpay_txn_ref] [varchar](100) NULL,
 	[created_at] [datetime] NOT NULL CONSTRAINT [DF_MonthlyPass_created_at] DEFAULT GETDATE(),
+	[last_renewal_price] [decimal](10, 2) NULL,
+	[total_paid] [decimal](12, 2) NOT NULL CONSTRAINT [DF_MonthlyPass_total_paid] DEFAULT ((0.00)),
+	[renewal_count] [int] NOT NULL CONSTRAINT [DF_MonthlyPass_renewal_count] DEFAULT ((0)),
+	[last_renewed_at] [datetime] NULL,
+	[live_license_plate] AS (CASE WHEN [status] IN ('ACTIVE','SUSPENDED','PENDING_PAYMENT') THEN [license_plate] END) PERSISTED,
  CONSTRAINT [PK_Monthly_pass] PRIMARY KEY CLUSTERED ([pass_id] ASC),
  CONSTRAINT [UQ_Monthly_pass_code] UNIQUE NONCLUSTERED ([pass_code] ASC)
 ) ON [PRIMARY]
@@ -687,9 +713,29 @@ ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [FK_MonthlyPass_Staff
 ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [FK_MonthlyPass_PaymentMethod] FOREIGN KEY([payment_method_id]) REFERENCES [dbo].[Payment_method] ([payment_method_id]);
 ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [CK_MonthlyPass_Status] CHECK ([status] IN ('ACTIVE', 'EXPIRED', 'PENDING_PAYMENT', 'CANCELLED', 'SUSPENDED'));
 CREATE INDEX [IX_MonthlyPass_license_plate] ON [dbo].[Monthly_pass]([license_plate]);
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_MonthlyPass_Active_LicensePlate] ON [dbo].[Monthly_pass]([license_plate]) WHERE [status] IN ('ACTIVE', 'SUSPENDED');
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_MonthlyPass_Active_LicensePlate]
+    ON [dbo].[Monthly_pass]([live_license_plate]) WHERE [live_license_plate] IS NOT NULL;
 CREATE INDEX [IX_MonthlyPass_customer_id] ON [dbo].[Monthly_pass]([customer_id]);
 CREATE INDEX [IX_MonthlyPass_status_end_date] ON [dbo].[Monthly_pass]([status], [end_date]);
+CREATE UNIQUE INDEX [UQ_MonthlyPass_vnpay_txn_ref] ON [dbo].[Monthly_pass]([vnpay_txn_ref]) WHERE [vnpay_txn_ref] IS NOT NULL;
+GO
+
+-- Immutable monthly-pass renewal price snapshots.
+CREATE TABLE [dbo].[Monthly_pass_renewal](
+	[renewal_id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
+	[pass_id] [int] NOT NULL,
+	[previous_end_date] [datetime] NOT NULL,
+	[new_end_date] [datetime] NOT NULL,
+	[price_snapshot] [decimal](10, 2) NOT NULL,
+	[payment_method_id] [int] NULL,
+	[revenue_source] [varchar](30) NOT NULL CONSTRAINT [DF_MonthlyPassRenewal_source] DEFAULT ('MONTHLY_PASS'),
+	[status] [varchar](20) NOT NULL CONSTRAINT [DF_MonthlyPassRenewal_status] DEFAULT ('VERIFIED'),
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_MonthlyPassRenewal_created_at] DEFAULT GETDATE(),
+	CONSTRAINT [FK_MonthlyPassRenewal_Pass] FOREIGN KEY ([pass_id]) REFERENCES [dbo].[Monthly_pass] ([pass_id]),
+	CONSTRAINT [FK_MonthlyPassRenewal_Method] FOREIGN KEY ([payment_method_id]) REFERENCES [dbo].[Payment_method] ([payment_method_id]),
+	CONSTRAINT [CK_MonthlyPassRenewal_source] CHECK ([revenue_source] = 'MONTHLY_PASS')
+);
+CREATE INDEX [IX_MonthlyPassRenewal_pass_id] ON [dbo].[Monthly_pass_renewal]([pass_id], [created_at]);
 GO
 
 -- =====================================================================
@@ -790,6 +836,11 @@ ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_Method] FOREIG
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_Ticket] FOREIGN KEY([ticket_id]) REFERENCES [dbo].[Ticket] ([ticket_id]);
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_CollectedBy] FOREIGN KEY([collected_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_VerifiedBy] FOREIGN KEY([verified_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
+ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_PricingRule] FOREIGN KEY([pricing_rule_id]) REFERENCES [dbo].[Pricing_rules] ([rule_id]);
+ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [CK_Payment_RevenueSource]
+    CHECK ([revenue_source] IN ('WALK_IN', 'STANDARD_BOOKING', 'MONTHLY_PASS', 'OVERDUE_FEE', 'REFUND', 'ADJUSTMENT'));
+ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [CK_Payment_FeeBreakdown]
+    CHECK ([base_fee] >= 0 AND [extra_hours_fee] >= 0 AND [peak_surcharge] >= 0 AND [overdue_fee] >= 0 AND [discount] >= 0 AND [final_amount] >= 0);
 ALTER TABLE [dbo].[Pricing_rules] WITH CHECK ADD CONSTRAINT [FK_Pricing_Rules_VehicleType] FOREIGN KEY([vehicle_type_id]) REFERENCES [dbo].[Vehicle_type] ([vehicle_type_id]);
 ALTER TABLE [dbo].[Parking_log] WITH CHECK ADD CONSTRAINT [FK_Parking_Log_Staff] FOREIGN KEY([staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[Parking_log] WITH CHECK ADD CONSTRAINT [FK_Parking_Log_Ticket] FOREIGN KEY([ticket_id]) REFERENCES [dbo].[Ticket] ([ticket_id]);

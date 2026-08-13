@@ -105,6 +105,21 @@ public class MonthlyPass implements Serializable {
     @Temporal(TemporalType.TIMESTAMP)
     private Date createdAt;
 
+    @Column(name = "last_renewal_price")
+    private BigDecimal lastRenewalPrice;
+
+    @Basic(optional = false)
+    @Column(name = "total_paid")
+    private BigDecimal totalPaid;
+
+    @Basic(optional = false)
+    @Column(name = "renewal_count")
+    private int renewalCount;
+
+    @Column(name = "last_renewed_at")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date lastRenewedAt;
+
     @OneToMany(mappedBy = "monthlyPass")
     private List<Ticket> ticketList;
 
@@ -234,6 +249,15 @@ public class MonthlyPass implements Serializable {
     public void setCreatedAt(Date createdAt) {
         this.createdAt = createdAt;
     }
+
+    public BigDecimal getLastRenewalPrice() { return lastRenewalPrice; }
+    public void setLastRenewalPrice(BigDecimal value) { this.lastRenewalPrice = value; }
+    public BigDecimal getTotalPaid() { return totalPaid; }
+    public void setTotalPaid(BigDecimal value) { this.totalPaid = value; }
+    public int getRenewalCount() { return renewalCount; }
+    public void setRenewalCount(int value) { this.renewalCount = value; }
+    public Date getLastRenewedAt() { return lastRenewedAt; }
+    public void setLastRenewedAt(Date value) { this.lastRenewedAt = value; }
 
     @XmlTransient
     public List<Ticket> getTicketList() {

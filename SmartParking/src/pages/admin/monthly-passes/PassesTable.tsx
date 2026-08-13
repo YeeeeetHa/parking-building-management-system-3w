@@ -28,10 +28,10 @@ export default function PassesTable({
   onDeactivate,
 }: PassesTableProps) {
   return (
-    <div className="card shadow-sm border-0 rounded-4 mb-4">
+    <div className="card shadow-sm border-0 rounded-4 mb-4 sp-monthly-table-card">
       {/* ── Toolbar ──────────────────────────────────────────────────── */}
-      <div className="card-body p-3 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-3">
-        <div className="input-group" style={{ maxWidth: '340px' }}>
+      <div className="card-body p-3 border-bottom sp-monthly-toolbar">
+        <div className="input-group sp-monthly-search">
           <span className="input-group-text bg-white border-end-0">
             <i className="bi bi-search text-muted"></i>
           </span>
@@ -44,8 +44,8 @@ export default function PassesTable({
           />
         </div>
 
-        <div className="d-flex align-items-center gap-3">
-          <div className="d-flex gap-2">
+        <div className="sp-monthly-filter-actions">
+          <div className="sp-monthly-status-filters">
             <button
               className={`btn btn-sm ${statusFilter === 'ALL' ? 'btn-dark' : 'btn-outline-secondary'} rounded-pill px-3`}
               onClick={() => onFilterChange('ALL')}
@@ -84,7 +84,7 @@ export default function PassesTable({
           </div>
         ) : passes.length > 0 ? (
           <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0">
+            <table className="table table-hover align-middle mb-0 sp-monthly-table">
               <thead className="table-light text-uppercase small text-secondary">
                 <tr>
                   <th className="ps-4 py-3">Pass Code</th>

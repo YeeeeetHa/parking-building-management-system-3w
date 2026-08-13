@@ -71,21 +71,23 @@ export default function AdminMonthlyPassesPage() {
 
   return (
     <AdminLayout>
-      <div className="container-fluid px-0 pb-4">
+      <div className="container-fluid px-0 pb-4 sp-monthly-page">
         {/* ── Page header + tab switcher ───────────────────────────────── */}
-        <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3 sp-account-safe-header sp-monthly-page-header">
-          <div>
+        <div className="sp-account-safe-header sp-monthly-page-header">
+          <div className="sp-monthly-heading">
             <h1 className="h3 mb-1 fw-bold text-dark">Monthly Subscriptions & Plan Tier Management</h1>
             <p className="text-muted small mb-0">
               Oversee customer recurring billing, plate associations, direct issuances, and tariff tier definitions.
             </p>
           </div>
-          <div className="d-flex align-items-center flex-wrap justify-content-end gap-2">
-            <div className="btn-group shadow-sm rounded-pill p-1 bg-light border" role="group">
+          <div className="sp-monthly-controls">
+            <div className="sp-monthly-tabs" role="tablist" aria-label="Monthly pass management views">
               <button
                 type="button"
                 className={`btn btn-sm px-4 rounded-pill fw-semibold ${activeTab === 'passes' ? 'btn-dark' : 'btn-light text-secondary'}`}
                 onClick={() => setActiveTab('passes')}
+                role="tab"
+                aria-selected={activeTab === 'passes'}
               >
                 <i className="bi bi-card-checklist me-2"></i>Issued Subscriptions
               </button>
@@ -93,11 +95,13 @@ export default function AdminMonthlyPassesPage() {
                 type="button"
                 className={`btn btn-sm px-4 rounded-pill fw-semibold ${activeTab === 'plans' ? 'btn-dark' : 'btn-light text-secondary'}`}
                 onClick={() => setActiveTab('plans')}
+                role="tab"
+                aria-selected={activeTab === 'plans'}
               >
                 <i className="bi bi-tags-fill me-2"></i>Pricing & Plan Tiers
               </button>
             </div>
-            {pageActions}
+            <div className="sp-monthly-actions">{pageActions}</div>
           </div>
         </div>
 

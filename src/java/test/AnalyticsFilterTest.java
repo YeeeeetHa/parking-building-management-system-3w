@@ -36,6 +36,10 @@ public class AnalyticsFilterTest {
                 LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
                 null, null, null, " monthly_pass ");
         expect("MONTHLY_PASS", filter.getRevenueSource());
+        AnalyticsFilter overdue = new AnalyticsFilter(
+                LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
+                null, null, null, " overdue_fee ");
+        expect("OVERDUE_FEE", overdue.getRevenueSource());
     }
 
     private static void rejectsInvalidRanges() {
@@ -66,7 +70,7 @@ public class AnalyticsFilterTest {
         expectFailure(new Runnable() {
             @Override public void run() {
                 new AnalyticsFilter(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
-                        null, null, null, "OVERDUE_FEE");
+                        null, null, null, "UNKNOWN_SOURCE");
             }
         });
     }
