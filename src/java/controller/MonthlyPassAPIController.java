@@ -258,8 +258,7 @@ public class MonthlyPassAPIController extends HttpServlet {
                             plan.getMonthlyPrice().longValue(),
                             txnRef,
                             "SmartParking Pass " + plan.getPlanName(),
-                            request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort()
-                                    + request.getContextPath() + "/customer/my-passes",
+                            getFrontendUrl() + "/customer/my-passes",
                             getClientIp(request));
                     response.setStatus(HttpServletResponse.SC_CREATED);
                     response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"paymentUrl\":\""
@@ -299,6 +298,18 @@ public class MonthlyPassAPIController extends HttpServlet {
             ip = ip.split(",")[0].trim();
         }
         return (ip == null || ip.isEmpty()) ? "127.0.0.1" : ip;
+    }
+
+    private String getFrontendUrl() {
+        try {
+            String url = JpaFactory.getSystemConfigController().getValue("FRONTEND_URL");
+            if (url != null && !url.trim().isEmpty()) {
+                return url.trim();
+            }
+        } catch (Exception e) {
+            // fallback to default
+        }
+        return "http://localhost:5173";
     }
 
     private void handleDeactivate(HttpServletRequest request, HttpServletResponse response, String body)

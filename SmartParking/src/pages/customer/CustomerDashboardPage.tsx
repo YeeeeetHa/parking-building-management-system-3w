@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { useCustomerAuth, updateCustomerProfile } from '../../hooks/useCustomerAuth'
+import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { apiUrl } from '../admin/adminApi'
@@ -281,6 +281,11 @@ export default function CustomerDashboardPage() {
             'Authorization': `Bearer ${token || ''}`,
           },
         })
+        if (resBook.status === 401) {
+          clearCustomerAuth()
+          if (isMounted) navigate('/customer/login', { replace: true, state: { from: location.pathname + location.search } })
+          return
+        }
         if (resBook.ok) {
           const data = await resBook.json()
           if (data.success && data.bookings) {
@@ -302,7 +307,7 @@ export default function CustomerDashboardPage() {
         }
 
         // Fetch customer feedback history
-        const resFeedback = await fetch('/api/feedback', {
+        const resFeedback = await fetch(apiUrl('/api/feedback'), {
           headers: {
             'Authorization': `Bearer ${token || ''}`,
           },
@@ -622,333 +627,333 @@ export default function CustomerDashboardPage() {
                 aria-labelledby={`dashboard-tab-${activeTab}`}
                 tabIndex={0}
               >
-              {loading ? (
-                <div className="text-center py-5">
-                  <div className="spinner-border text-teal" style={{ color: '#0f766e' }} role="status"></div>
-                  <p className="text-muted mt-2 mb-0">Loading account data…</p>
-                </div>
-              ) : (
-                <>
-              {activeTab === 'bookings' && (
-                bookings.length > 0 ? (
-                  <table className={styles.dataTable}>
-                    <thead>
-                      <tr>
-                        <th>Ticket ID</th>
-                        <th>Slot Details</th>
-                        <th>License Plate</th>
-                        <th>Booking Time</th>
-                        <th>Payment</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {bookings.map((b) => (
-                        <tr key={b.bookingId}>
-                          <td className="fw-bold text-dark">#{b.ticketId || b.bookingId}</td>
-                          <td>{b.slotCode} ({b.vehicleTypeName})</td>
-                          <td className="font-monospace text-warning">{b.licensePlate}</td>
-                          <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
-                          <td>{b.paymentMethod}</td>
-                          <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <div className={styles.emptyState}>
-                    <i className="bi bi-folder2-open"></i>
-                    <p>No parking bookings linked to your account yet.</p>
-                    <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>
+                {loading ? (
+                  <div className="text-center py-5">
+                    <div className="spinner-border text-teal" style={{ color: '#0f766e' }} role="status"></div>
+                    <p className="text-muted mt-2 mb-0">Loading account data…</p>
                   </div>
-                )
-              )}
-
-              {activeTab === 'passes' && (
-                passes.length > 0 ? (
-                  <table className={styles.dataTable}>
-                    <thead>
-                      <tr>
-                        <th>Pass Code</th>
-                        <th>Plan Name</th>
-                        <th>License Plate</th>
-                        <th>Validity Period</th>
-                        <th>Paid Amount</th>
-                        <th>Payment</th>
-                        <th>Status</th>
-                        <th className="text-end">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {passes.map((p) => (
-                        <tr key={p.passId}>
-                          <td className="fw-bold text-dark font-monospace">{p.passCode}</td>
-                          <td>{formatPlanName(p.planName, p.vehicleType)}</td>
-                          <td className="font-monospace text-warning">{p.licensePlate}</td>
-                          <td>{p.startDate.split(' ')[0]} ➔ {p.endDate.split(' ')[0]}</td>
-                          <td className="fw-bold text-success">{p.amountPaid.toLocaleString()} VND</td>
-                          <td>{p.paymentMethod}</td>
-                          <td><span className={getStatusBadge(p.status)}>{p.status}</span></td>
-                          <td className="text-end">
-                            {/* Link through to the full self-service portal for this pass */}
-                            <Link
-                              to="/customer/my-passes"
-                              className="btn btn-outline-primary btn-sm rounded-pill px-3"
-                              title="Pause, renew, change plate, or cancel this subscription"
-                            >
-                              <i aria-hidden="true" className="bi bi-sliders me-1" />
-                              Manage
-                            </Link>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
                 ) : (
-                  <div className={styles.emptyState}>
-                    <i className="bi bi-card-heading"></i>
-                    <p>No monthly parking subscriptions active on your account.</p>
-                    <Link to="/customer/my-passes" className="btn btn-outline-primary mt-2">Explore Monthly Plans</Link>
-                  </div>
-                )
-              )}
+                  <>
+                    {activeTab === 'bookings' && (
+                      bookings.length > 0 ? (
+                        <table className={styles.dataTable}>
+                          <thead>
+                            <tr>
+                              <th>Ticket ID</th>
+                              <th>Slot Details</th>
+                              <th>License Plate</th>
+                              <th>Booking Time</th>
+                              <th>Payment</th>
+                              <th>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {bookings.map((b) => (
+                              <tr key={b.bookingId}>
+                                <td className="fw-bold text-dark">#{b.ticketId || b.bookingId}</td>
+                                <td>{b.slotCode} ({b.vehicleTypeName})</td>
+                                <td className="font-monospace text-warning">{b.licensePlate}</td>
+                                <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
+                                <td>{b.paymentMethod}</td>
+                                <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      ) : (
+                        <div className={styles.emptyState}>
+                          <i className="bi bi-folder2-open"></i>
+                          <p>No parking bookings linked to your account yet.</p>
+                          <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>
+                        </div>
+                      )
+                    )}
 
-              {activeTab === 'feedback' && (
-                <>
-                  {feedbacks.length > 0 ? (
-                    <div className="table-responsive">
-                      <table className="table table-hover align-middle mb-0">
-                        <thead className="table-light text-uppercase small text-secondary">
-                          <tr>
-                            <th className="ps-3 py-3">#</th>
-                            <th className="py-3">Type</th>
-                            <th className="py-3">Content</th>
-                            <th className="py-3">Status</th>
-                            <th className="py-3">Submitted</th>
-                            <th className="pe-3 py-3">Response</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {feedbacks.map((fb) => {
-                            const statusLower = (fb.status || '').toLowerCase()
-                            const statusClass =
-                              statusLower === 'pending' || statusLower === 'new'
-                                ? 'badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill px-3 py-1'
-                                : statusLower === 'in_progress' || statusLower === 'processing'
-                                ? 'badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill px-3 py-1'
-                                : statusLower === 'resolved' || statusLower === 'closed' || statusLower === 'completed'
-                                ? 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1'
-                                : 'badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-3 py-1'
-                            return (
-                              <tr key={fb.feedbackId}>
-                                <td className="ps-3 fw-bold text-dark">{fb.feedbackId}</td>
-                                <td className="text-nowrap">
-                                  <span className="badge bg-dark bg-opacity-10 text-dark border px-2 py-1">
-                                    {fb.feedbackType}
-                                  </span>
-                                </td>
-                                <td className="text-secondary" style={{ maxWidth: '280px' }}>
-                                  <span className="d-inline-block text-truncate" style={{ maxWidth: '260px' }}>
-                                    {fb.content}
-                                  </span>
-                                </td>
-                                <td><span className={statusClass}>{fb.status}</span></td>
-                                <td className="small text-muted text-nowrap">
-                                  {fb.createdAt ? fb.createdAt.split(' ')[0] : '-'}
-                                </td>
-                                <td className="pe-3 small text-muted" style={{ maxWidth: '180px' }}>
-                                  {fb.staffNote ? (
-                                    <span className="d-inline-block text-truncate" style={{ maxWidth: '160px' }}>
-                                      {fb.staffNote}
-                                    </span>
-                                  ) : (
-                                    <span className="text-muted">-</span>
-                                  )}
+                    {activeTab === 'passes' && (
+                      passes.length > 0 ? (
+                        <table className={styles.dataTable}>
+                          <thead>
+                            <tr>
+                              <th>Pass Code</th>
+                              <th>Plan Name</th>
+                              <th>License Plate</th>
+                              <th>Validity Period</th>
+                              <th>Paid Amount</th>
+                              <th>Payment</th>
+                              <th>Status</th>
+                              <th className="text-end">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {passes.map((p) => (
+                              <tr key={p.passId}>
+                                <td className="fw-bold text-dark font-monospace">{p.passCode}</td>
+                                <td>{formatPlanName(p.planName, p.vehicleType)}</td>
+                                <td className="font-monospace text-warning">{p.licensePlate}</td>
+                                <td>{p.startDate.split(' ')[0]} ➔ {p.endDate.split(' ')[0]}</td>
+                                <td className="fw-bold text-success">{p.amountPaid.toLocaleString()} VND</td>
+                                <td>{p.paymentMethod}</td>
+                                <td><span className={getStatusBadge(p.status)}>{p.status}</span></td>
+                                <td className="text-end">
+                                  {/* Link through to the full self-service portal for this pass */}
+                                  <Link
+                                    to="/customer/my-passes"
+                                    className="btn btn-outline-primary btn-sm rounded-pill px-3"
+                                    title="Pause, renew, change plate, or cancel this subscription"
+                                  >
+                                    <i aria-hidden="true" className="bi bi-sliders me-1" />
+                                    Manage
+                                  </Link>
                                 </td>
                               </tr>
-                            )
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className={styles.emptyState}>
-                      <i className="bi bi-chat-left-text"></i>
-                      <p>No feedback submitted yet.</p>
-                      <Link to="/customer/feedback" className="btn btn-primary mt-2">Submit Feedback</Link>
-                    </div>
-                  )}
-                </>
-              )}
+                            ))}
+                          </tbody>
+                        </table>
+                      ) : (
+                        <div className={styles.emptyState}>
+                          <i className="bi bi-card-heading"></i>
+                          <p>No monthly parking subscriptions active on your account.</p>
+                          <Link to="/customer/my-passes" className="btn btn-outline-primary mt-2">Explore Monthly Plans</Link>
+                        </div>
+                      )
+                    )}
 
-              {activeTab === 'settings' && customer && (
-                <div className={styles.settingsForm}>
-                  <h3 className={styles.sectionTitleSm}>
-                    <i className="bi bi-person-lines-fill" style={{ color: '#14b8a6' }} />
-                    Personal & Contact Details
-                  </h3>
-                  <p className={styles.sectionDescSm}>
-                    Update your display name, contact email, phone number, and vehicle billing address.
-                  </p>
-                  {profileAlert && (
-                    <div className={`alert alert-${profileAlert.type} mb-4`} role="alert">
-                      <i className={`bi bi-${profileAlert.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
-                      {profileAlert.message}
-                    </div>
-                  )}
-                  <form onSubmit={handleSaveProfile}>
-                    <div className="row g-3">
-                      <div className="col-md-6">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="profName">Full Name *</label>
-                          <input
-                            id="profName"
-                            type="text"
-                            className={`${styles.inputDark} ${profileErrors.name ? styles.inputInvalid : ''}`}
-                            placeholder="Your Name"
-                            value={profileForm.name}
-                            onChange={(e) => { setProfileForm({ ...profileForm, name: e.target.value }); if (profileErrors.name) setProfileErrors(p => ({...p, name: ''})) }}
-                          />
-                          {profileErrors.name && <div className={styles.fieldError}>{profileErrors.name}</div>}
-                        </div>
-                      </div>
-                      <div className="col-md-6">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="profEmail">Email Address *</label>
-                          <input
-                            id="profEmail"
-                            type="email"
-                            className={`${styles.inputDark} ${profileErrors.email ? styles.inputInvalid : ''}`}
-                            placeholder="you@example.com"
-                            value={profileForm.email}
-                            onChange={(e) => { setProfileForm({ ...profileForm, email: e.target.value }); if (profileErrors.email) setProfileErrors(p => ({...p, email: ''})) }}
-                          />
-                          {profileErrors.email && <div className={styles.fieldError}>{profileErrors.email}</div>}
-                        </div>
-                      </div>
-                      <div className="col-md-6">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="profPhone">Phone Number</label>
-                          <input
-                            id="profPhone"
-                            type="text"
-                            className={`${styles.inputDark} ${profileErrors.phone ? styles.inputInvalid : ''}`}
-                            placeholder="Optional contact number"
-                            value={profileForm.phone}
-                            onChange={(e) => { setProfileForm({ ...profileForm, phone: e.target.value }); if (profileErrors.phone) setProfileErrors(p => ({...p, phone: ''})) }}
-                          />
-                          {profileErrors.phone && <div className={styles.fieldError}>{profileErrors.phone}</div>}
-                        </div>
-                      </div>
-                      <div className="col-md-6">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="profIdentity">Citizen ID / Passport</label>
-                          <input
-                            id="profIdentity"
-                            type="text"
-                            className={`${styles.inputDark} ${profileErrors.identityCard ? styles.inputInvalid : ''}`}
-                            placeholder="Optional identification number"
-                            value={profileForm.identityCard}
-                            onChange={(e) => { setProfileForm({ ...profileForm, identityCard: e.target.value }); if (profileErrors.identityCard) setProfileErrors(p => ({...p, identityCard: ''})) }}
-                          />
-                          {profileErrors.identityCard && <div className={styles.fieldError}>{profileErrors.identityCard}</div>}
-                        </div>
-                      </div>
-                      <div className="col-12">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="profAddress">Billing & Contact Address</label>
-                          <input
-                            id="profAddress"
-                            type="text"
-                            className={`${styles.inputDark} ${profileErrors.address ? styles.inputInvalid : ''}`}
-                            placeholder="Street address, city, district"
-                            value={profileForm.address}
-                            onChange={(e) => { setProfileForm({ ...profileForm, address: e.target.value }); if (profileErrors.address) setProfileErrors(p => ({...p, address: ''})) }}
-                          />
-                          {profileErrors.address && <div className={styles.fieldError}>{profileErrors.address}</div>}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2">
-                      <button type="submit" className={styles.btnSave} disabled={savingProfile}>
-                        <i className="bi bi-floppy-fill me-1" />
-                        {savingProfile ? 'Saving Changes...' : 'Save Profile Details'}
-                      </button>
-                    </div>
-                  </form>
+                    {activeTab === 'feedback' && (
+                      <>
+                        {feedbacks.length > 0 ? (
+                          <div className="table-responsive">
+                            <table className="table table-hover align-middle mb-0">
+                              <thead className="table-light text-uppercase small text-secondary">
+                                <tr>
+                                  <th className="ps-3 py-3">#</th>
+                                  <th className="py-3">Type</th>
+                                  <th className="py-3">Content</th>
+                                  <th className="py-3">Status</th>
+                                  <th className="py-3">Submitted</th>
+                                  <th className="pe-3 py-3">Response</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {feedbacks.map((fb) => {
+                                  const statusLower = (fb.status || '').toLowerCase()
+                                  const statusClass =
+                                    statusLower === 'pending' || statusLower === 'new'
+                                      ? 'badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill px-3 py-1'
+                                      : statusLower === 'in_progress' || statusLower === 'processing'
+                                        ? 'badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill px-3 py-1'
+                                        : statusLower === 'resolved' || statusLower === 'closed' || statusLower === 'completed'
+                                          ? 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1'
+                                          : 'badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-3 py-1'
+                                  return (
+                                    <tr key={fb.feedbackId}>
+                                      <td className="ps-3 fw-bold text-dark">{fb.feedbackId}</td>
+                                      <td className="text-nowrap">
+                                        <span className="badge bg-dark bg-opacity-10 text-dark border px-2 py-1">
+                                          {fb.feedbackType}
+                                        </span>
+                                      </td>
+                                      <td className="text-secondary" style={{ maxWidth: '280px' }}>
+                                        <span className="d-inline-block text-truncate" style={{ maxWidth: '260px' }}>
+                                          {fb.content}
+                                        </span>
+                                      </td>
+                                      <td><span className={statusClass}>{fb.status}</span></td>
+                                      <td className="small text-muted text-nowrap">
+                                        {fb.createdAt ? fb.createdAt.split(' ')[0] : '-'}
+                                      </td>
+                                      <td className="pe-3 small text-muted" style={{ maxWidth: '180px' }}>
+                                        {fb.staffNote ? (
+                                          <span className="d-inline-block text-truncate" style={{ maxWidth: '160px' }}>
+                                            {fb.staffNote}
+                                          </span>
+                                        ) : (
+                                          <span className="text-muted">-</span>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  )
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <div className={styles.emptyState}>
+                            <i className="bi bi-chat-left-text"></i>
+                            <p>No feedback submitted yet.</p>
+                            <Link to="/customer/feedback" className="btn btn-primary mt-2">Submit Feedback</Link>
+                          </div>
+                        )}
+                      </>
+                    )}
 
-                  <div className={styles.divider} />
+                    {activeTab === 'settings' && customer && (
+                      <div className={styles.settingsForm}>
+                        <h3 className={styles.sectionTitleSm}>
+                          <i className="bi bi-person-lines-fill" style={{ color: '#14b8a6' }} />
+                          Personal & Contact Details
+                        </h3>
+                        <p className={styles.sectionDescSm}>
+                          Update your display name, contact email, phone number, and vehicle billing address.
+                        </p>
+                        {profileAlert && (
+                          <div className={`alert alert-${profileAlert.type} mb-4`} role="alert">
+                            <i className={`bi bi-${profileAlert.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
+                            {profileAlert.message}
+                          </div>
+                        )}
+                        <form onSubmit={handleSaveProfile}>
+                          <div className="row g-3">
+                            <div className="col-md-6">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="profName">Full Name *</label>
+                                <input
+                                  id="profName"
+                                  type="text"
+                                  className={`${styles.inputDark} ${profileErrors.name ? styles.inputInvalid : ''}`}
+                                  placeholder="Your Name"
+                                  value={profileForm.name}
+                                  onChange={(e) => { setProfileForm({ ...profileForm, name: e.target.value }); if (profileErrors.name) setProfileErrors(p => ({ ...p, name: '' })) }}
+                                />
+                                {profileErrors.name && <div className={styles.fieldError}>{profileErrors.name}</div>}
+                              </div>
+                            </div>
+                            <div className="col-md-6">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="profEmail">Email Address *</label>
+                                <input
+                                  id="profEmail"
+                                  type="email"
+                                  className={`${styles.inputDark} ${profileErrors.email ? styles.inputInvalid : ''}`}
+                                  placeholder="you@example.com"
+                                  value={profileForm.email}
+                                  onChange={(e) => { setProfileForm({ ...profileForm, email: e.target.value }); if (profileErrors.email) setProfileErrors(p => ({ ...p, email: '' })) }}
+                                />
+                                {profileErrors.email && <div className={styles.fieldError}>{profileErrors.email}</div>}
+                              </div>
+                            </div>
+                            <div className="col-md-6">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="profPhone">Phone Number</label>
+                                <input
+                                  id="profPhone"
+                                  type="text"
+                                  className={`${styles.inputDark} ${profileErrors.phone ? styles.inputInvalid : ''}`}
+                                  placeholder="Optional contact number"
+                                  value={profileForm.phone}
+                                  onChange={(e) => { setProfileForm({ ...profileForm, phone: e.target.value }); if (profileErrors.phone) setProfileErrors(p => ({ ...p, phone: '' })) }}
+                                />
+                                {profileErrors.phone && <div className={styles.fieldError}>{profileErrors.phone}</div>}
+                              </div>
+                            </div>
+                            <div className="col-md-6">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="profIdentity">Citizen ID / Passport</label>
+                                <input
+                                  id="profIdentity"
+                                  type="text"
+                                  className={`${styles.inputDark} ${profileErrors.identityCard ? styles.inputInvalid : ''}`}
+                                  placeholder="Optional identification number"
+                                  value={profileForm.identityCard}
+                                  onChange={(e) => { setProfileForm({ ...profileForm, identityCard: e.target.value }); if (profileErrors.identityCard) setProfileErrors(p => ({ ...p, identityCard: '' })) }}
+                                />
+                                {profileErrors.identityCard && <div className={styles.fieldError}>{profileErrors.identityCard}</div>}
+                              </div>
+                            </div>
+                            <div className="col-12">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="profAddress">Billing & Contact Address</label>
+                                <input
+                                  id="profAddress"
+                                  type="text"
+                                  className={`${styles.inputDark} ${profileErrors.address ? styles.inputInvalid : ''}`}
+                                  placeholder="Street address, city, district"
+                                  value={profileForm.address}
+                                  onChange={(e) => { setProfileForm({ ...profileForm, address: e.target.value }); if (profileErrors.address) setProfileErrors(p => ({ ...p, address: '' })) }}
+                                />
+                                {profileErrors.address && <div className={styles.fieldError}>{profileErrors.address}</div>}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="mt-2">
+                            <button type="submit" className={styles.btnSave} disabled={savingProfile}>
+                              <i className="bi bi-floppy-fill me-1" />
+                              {savingProfile ? 'Saving Changes...' : 'Save Profile Details'}
+                            </button>
+                          </div>
+                        </form>
 
-                  {/* Section 3: Password change */}
-                  <h3 className={styles.sectionTitleSm}>
-                    <i className="bi bi-key-fill text-warning" />
-                    Change Account Password
-                  </h3>
-                  <p className={styles.sectionDescSm}>
-                    To update your login credentials, provide your current password followed by your new password.
-                  </p>
-                  {passwordAlert && (
-                    <div className={`alert alert-${passwordAlert.type} mb-4`} role="alert">
-                      <i className={`bi bi-${passwordAlert.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
-                      {passwordAlert.message}
-                    </div>
-                  )}
-                  <form onSubmit={handleChangePassword}>
-                    <div className="row g-3">
-                      <div className="col-md-4">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="oldPass">Current Password</label>
-                          <input
-                            id="oldPass"
-                            type="password"
-                            autoComplete="current-password"
-                            className={styles.inputDark}
-                            placeholder="Current password"
-                            value={passwordForm.oldPassword}
-                            onChange={(e) => setPasswordForm({ ...passwordForm, oldPassword: e.target.value })}
-                          />
-                        </div>
+                        <div className={styles.divider} />
+
+                        {/* Section 3: Password change */}
+                        <h3 className={styles.sectionTitleSm}>
+                          <i className="bi bi-key-fill text-warning" />
+                          Change Account Password
+                        </h3>
+                        <p className={styles.sectionDescSm}>
+                          To update your login credentials, provide your current password followed by your new password.
+                        </p>
+                        {passwordAlert && (
+                          <div className={`alert alert-${passwordAlert.type} mb-4`} role="alert">
+                            <i className={`bi bi-${passwordAlert.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
+                            {passwordAlert.message}
+                          </div>
+                        )}
+                        <form onSubmit={handleChangePassword}>
+                          <div className="row g-3">
+                            <div className="col-md-4">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="oldPass">Current Password</label>
+                                <input
+                                  id="oldPass"
+                                  type="password"
+                                  autoComplete="current-password"
+                                  className={styles.inputDark}
+                                  placeholder="Current password"
+                                  value={passwordForm.oldPassword}
+                                  onChange={(e) => setPasswordForm({ ...passwordForm, oldPassword: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                            <div className="col-md-4">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="newPass">New Password</label>
+                                <input
+                                  id="newPass"
+                                  type="password"
+                                  autoComplete="new-password"
+                                  className={styles.inputDark}
+                                  placeholder="At least 6 characters"
+                                  value={passwordForm.newPassword}
+                                  onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                            <div className="col-md-4">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="confirmPass">Confirm New Password</label>
+                                <input
+                                  id="confirmPass"
+                                  type="password"
+                                  autoComplete="new-password"
+                                  className={styles.inputDark}
+                                  placeholder="Repeat new password"
+                                  value={passwordForm.confirmPassword}
+                                  onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                          <div className="mt-2">
+                            <button type="submit" className={styles.btnPassword} disabled={savingPassword}>
+                              <i className="bi bi-check2-circle me-1" />
+                              {savingPassword ? 'Updating Password...' : 'Change Password'}
+                            </button>
+                          </div>
+                        </form>
                       </div>
-                      <div className="col-md-4">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="newPass">New Password</label>
-                          <input
-                            id="newPass"
-                            type="password"
-                            autoComplete="new-password"
-                            className={styles.inputDark}
-                            placeholder="At least 6 characters"
-                            value={passwordForm.newPassword}
-                            onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
-                          />
-                        </div>
-                      </div>
-                      <div className="col-md-4">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="confirmPass">Confirm New Password</label>
-                          <input
-                            id="confirmPass"
-                            type="password"
-                            autoComplete="new-password"
-                            className={styles.inputDark}
-                            placeholder="Repeat new password"
-                            value={passwordForm.confirmPassword}
-                            onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2">
-                      <button type="submit" className={styles.btnPassword} disabled={savingPassword}>
-                        <i className="bi bi-check2-circle me-1" />
-                        {savingPassword ? 'Updating Password...' : 'Change Password'}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              )}
-              </>
-              )}
+                    )}
+                  </>
+                )}
               </div>
             </div>
           </div>
