@@ -8,6 +8,7 @@ import dao.CustomerJpaController;
 import dao.BookingJpaController;
 import dto.Booking;
 import dto.Customer;
+import dto.Refundexception;
 import utils.CustomerSessionManager;
 import utils.GoogleIdTokenVerifier;
 import utils.InputValidator;
@@ -89,6 +90,16 @@ public class CustomerAuthAPIController extends HttpServlet {
 
         if (pathInfo.equals("/bookings")) {
             handleCustomerBookings(request, response);
+            return;
+        }
+
+        if (pathInfo.equals("/vehicles")) {
+            handleCustomerVehicles(request, response);
+            return;
+        }
+
+        if (pathInfo.equals("/notifications")) {
+            handleCustomerNotifications(request, response);
             return;
         }
 
@@ -885,5 +896,69 @@ public class CustomerAuthAPIController extends HttpServlet {
         } catch (Exception ex) {
             log("Unable to delete/unlink vehicle", ex);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to remove vehicle.");
+        }
+    }
+
+    private void handleCustomerNotifications(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = sessionStore.getCustomerIdByToken(token);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        sessionStore.touchToken(token);
+        Customer customer = customerDao.findCustomer(customerId);
+        if (customer == null || !"ACTIVE".equalsIgnoreCase(customer.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        try {
+            javax.persistence.EntityManager em = JpaFactory.getCustomerController().getEntityManager();
+            List<Refundexception> list = em.createQuery(
+                "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.exceptionType = 'PLATE_APPROVAL' ORDER BY r.createdAt DESC", 
+                Refundexception.class)
+                .setParameter("email", customer.getEmail())
+                .getResultList();
+
+            StringBuilder json = new StringBuilder("{\"success\":true,\"notifications\":[");
+            for (int index = 0; index < list.size(); index++) {
+                Refundexception ex = list.get(index);
+                if (index > 0) json.append(',');
+                json.append('{');
+                json.append("\"id\":\"plate-approval-").append(ex.getRefundExceptionId()).append("\",");
+                
+                String type = "warning";
+                String title = "Special Plate Pending";
+                String message = "Your special temporary license plate " + ex.getLicensePlate() + " is waiting for Manager approval.";
+                
+                String status = ex.getStatus() != null ? ex.getStatus().trim().toLowerCase() : "";
+                if ("resolved".equals(status) || "approved".equals(status)) {
+                    type = "success";
+                    title = "Special Plate Approved";
+                    message = "Your special temporary license plate " + ex.getLicensePlate() + " has been approved by the Manager.";
+                } else if ("rejected".equals(status)) {
+                    type = "danger";
+                    title = "Special Plate Rejected";
+                    message = "Your special temporary license plate " + ex.getLicensePlate() + " was rejected by the Manager.";
+                    if (ex.getStaffNote() != null && !ex.getStaffNote().trim().isEmpty()) {
+                        message += " Reason: " + ex.getStaffNote().trim();
+                    }
+                }
+                
+                json.append("\"type\":\"").append(type).append("\",");
+                json.append("\"title\":\"").append(escape(title)).append("\",");
+                json.append("\"message\":\"").append(escape(message)).append("\",");
+                json.append("\"licensePlate\":\"").append(escape(ex.getLicensePlate())).append("\",");
+                json.append("\"status\":\"").append(escape(status)).append("\"");
+                json.append('}');
+            }
+            json.append("]}");
+            em.close();
+            response.getWriter().write(json.toString());
+        } catch (Exception exception) {
+            log("Unable to load customer notifications", exception);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to load notifications.");
+        }
     }
 }

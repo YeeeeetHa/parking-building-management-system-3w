@@ -94,6 +94,7 @@ public class VehicleService {
                 history.setChangedAt(new Date());
                 history.setNotes("First registered ownership during booking/pass purchase");
                 em.persist(history);
+                createPlateApprovalRequest(em, licensePlate, owner);
             }
             return vehicle;
         }
@@ -120,6 +121,7 @@ public class VehicleService {
                 history.setChangedAt(new Date());
                 history.setNotes("Claimed ownership of unowned vehicle");
                 em.persist(history);
+                createPlateApprovalRequest(em, licensePlate, owner);
             }
             return vehicle;
         }
@@ -127,6 +129,7 @@ public class VehicleService {
         // Vehicle has an owner
         if (owner != null && currentOwner.getCustomerId().equals(owner.getCustomerId())) {
             // Same owner, reuse vehicle
+            createPlateApprovalRequest(em, licensePlate, owner);
             return vehicle;
         }
 
@@ -186,6 +189,43 @@ public class VehicleService {
         }
     }
 
+    private void createPlateApprovalRequest(EntityManager em, String licensePlate, Customer owner) {
+        if (owner == null) return;
+        String upperPlate = licensePlate.trim().toUpperCase();
+        if (!upperPlate.startsWith("T") && !upperPlate.startsWith("TEMP")) return;
+
+        // Check if there is already a pending or resolved approval request to avoid duplicates
+        List<Refundexception> existing = em.createQuery(
+            "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.licensePlate = :plate AND r.exceptionType = 'PLATE_APPROVAL'", 
+            Refundexception.class)
+            .setParameter("email", owner.getEmail())
+            .setParameter("plate", licensePlate)
+            .getResultList();
+
+        if (!existing.isEmpty()) {
+            return; // Already exists
+        }
+
+        Refundexception ex = new Refundexception();
+        ex.setCustomerName(owner.getName());
+        ex.setCustomerPhone(owner.getPhone());
+        ex.setCustomerEmail(owner.getEmail());
+        ex.setLicensePlate(licensePlate);
+        ex.setOriginalAmount(BigDecimal.ZERO);
+        ex.setRefundAmount(BigDecimal.ZERO);
+        ex.setExceptionType("PLATE_APPROVAL");
+        ex.setExceptionCategory("vehicle");
+        ex.setStatus("pending_review");
+        ex.setPriority("medium");
+        ex.setCreatedAt(new Date());
+        ex.setUpdatedAt(new Date());
+        ex.setBookingId(em.getReference(Booking.class, 1)); // dummy booking reference
+        ex.setTitle("Special Temporary Plate Approval: " + licensePlate);
+        ex.setDescription("Customer " + owner.getName() + " (ID: " + owner.getCustomerId() 
+            + ") registered a special temporary plate " + licensePlate + ". Requires Manager review and approval.");
+        em.persist(ex);
+    }
+
     /**
      * Resolves a vehicle by opening a new transaction context.
      * Enforces normalization, validation, ownership checks, and updates ownership history.
@@ -207,6 +247,48 @@ public class VehicleService {
         } catch (Exception e) {
             if (tx.isActive()) tx.rollback();
             throw new RuntimeException("Error resolving vehicle", e);
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Checks if a license plate is approved for use.
+     * Standard plates are approved automatically.
+     * Temporary plates (starting with T or TEMP) must have an approved/resolved PLATE_APPROVAL request.
+     */
+    public boolean isPlateApproved(String licensePlate) {
+        if (licensePlate == null || licensePlate.trim().isEmpty()) {
+            return false;
+        }
+        String upper = licensePlate.trim().toUpperCase();
+        if (!upper.startsWith("T") && !upper.startsWith("TEMP")) {
+            return true; // Standard plates don't require approval
+        }
+
+        String normalizedTarget = upper.replaceAll("[^A-Z0-9]", "");
+        EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+        try {
+            List<Refundexception> list = em.createQuery(
+                "SELECT r FROM Refundexception r WHERE r.exceptionType = 'PLATE_APPROVAL'", 
+                Refundexception.class)
+                .getResultList();
+
+            for (Refundexception ex : list) {
+                if (ex.getLicensePlate() != null) {
+                    String normPlate = ex.getLicensePlate().trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
+                    if (normPlate.equals(normalizedTarget)) {
+                        String status = ex.getStatus() != null ? ex.getStatus().trim().toLowerCase() : "";
+                        if ("resolved".equals(status) || "approved".equals(status)) {
+                            return true; // Found an approved request
+                        }
+                    }
+                }
+            }
+            return false; // Found request(s) but none are approved, or no request exists
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
         } finally {
             em.close();
         }

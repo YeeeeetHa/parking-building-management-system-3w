@@ -1,5 +1,5 @@
 /* Reliability & Accessibility Improvements: Enforced proper semantic ARIA roles across icons and interactive elements. Linked form inputs with descriptive hint/error blocks via aria-describedby for screen reader compatibility. */
-import { useState, useEffect, useCallback, type FormEvent } from 'react'
+import { useState, useEffect, useCallback, useMemo, type FormEvent } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar from '../../components/NavBar'
@@ -62,9 +62,46 @@ function getPlateRule(vehicleTypeId: number) {
 function formatLicensePlateInput(rawValue: string, vehicleTypeId: number): string {
   const upper = String(rawValue ?? '').toUpperCase();
 
-  // If it starts with T/TEMP, preserve as a temporary/special case plate
-  if (/^T[0-9]/i.test(upper) || /^TEMP/i.test(upper)) {
-    return upper.replace(/[^0-9A-Z.-]/g, '').slice(0, 16);
+  // Check if it's a temporary plate (starts with T or TEMP) and format accordingly
+  if (/^T/i.test(upper)) {
+    const clean = upper.replace(/[^0-9A-Z]/g, "");
+    
+    // 1. Starts with TEMP
+    if (clean.startsWith("TEMP")) {
+      const rest = clean.slice(4).slice(0, 12);
+      return rest ? `TEMP-${rest}` : "TEMP";
+    }
+    
+    // 2. Starts with T followed by 2 digits (e.g. T51)
+    const matchT2 = clean.match(/^T([0-9]{0,2})/);
+    if (matchT2 && matchT2[1].length === 2) {
+      const prefix = "T" + matchT2[1];
+      const rest = clean.slice(3);
+      if (rest) {
+        if (/^[0-9]+$/.test(rest)) {
+          if (rest.length <= 3) {
+            return `${prefix}-${rest}`;
+          } else {
+            const firstThree = rest.slice(0, 3);
+            const lastTwo = rest.slice(3, 5);
+            return `${prefix}-${firstThree}.${lastTwo}`;
+          }
+        } else {
+          return `${prefix}-${rest.slice(0, 12)}`;
+        }
+      }
+      return prefix;
+    }
+    
+    // 3. Starts with T followed by non-digits, or just T
+    const matchT1 = clean.match(/^T[0-9]?$/);
+    if (matchT1) {
+      return clean;
+    }
+    
+    // Otherwise it is T + letters, format as T-rest
+    const rest = clean.slice(1).slice(0, 12);
+    return rest ? `T-${rest}` : "T";
   }
 
   if (vehicleTypeId === 1) {
@@ -247,7 +284,7 @@ export default function MyPassesPage() {
   const handlePurchase = async (e: FormEvent) => {
     e.preventDefault()
     if (!selectedPlan) return
-    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
+    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
     const isTempPlate = tempPattern.test(licensePlate.trim())
     const rule = getPlateRule(selectedPlan.vehicleTypeId);
     if (!licensePlate.trim() || (!isTempPlate && !rule.pattern.test(licensePlate.trim()))) {
@@ -725,6 +762,25 @@ export default function MyPassesPage() {
                     <div className="alert alert-danger border-0 rounded-3 py-2 px-3 small mb-3 d-flex align-items-center gap-2">
                       <i aria-hidden="true" className="bi bi-exclamation-triangle-fill flex-shrink-0"></i>
                       <div>{errorMsg}</div>
+                    </div>
+                  )}
+
+                  {eligibleVehicles.length > 0 && (
+                    <div className="mb-3">
+                      <label htmlFor="vehicleSelect" className="form-label text-dark fw-bold small text-uppercase">Select Registered Vehicle</label>
+                      <select
+                        id="vehicleSelect"
+                        className="form-select border-secondary-subtle"
+                        value={selectedVehicleId}
+                        onChange={(e) => handleVehicleSelect(e.target.value)}
+                      >
+                        {eligibleVehicles.map((v) => (
+                          <option key={v.vehicleId} value={String(v.vehicleId)}>
+                            {v.licensePlate} {v.model ? `(${v.model})` : ''}
+                          </option>
+                        ))}
+                        <option value="new">-- Enter a different license plate --</option>
+                      </select>
                     </div>
                   )}
 

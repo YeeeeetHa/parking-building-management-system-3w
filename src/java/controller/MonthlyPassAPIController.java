@@ -200,6 +200,11 @@ public class MonthlyPassAPIController extends HttpServlet {
             return;
         }
 
+        if (!service.VehicleService.getInstance().isPlateApproved(licensePlate)) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "This temporary license plate is awaiting Manager approval.");
+            return;
+        }
+
         Customer cust = customerDao.findCustomer(customerId);
         if (cust == null) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Customer account not found.");

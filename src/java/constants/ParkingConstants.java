@@ -110,13 +110,13 @@ public final class ParkingConstants {
     //  InputValidator.java
     // ============================================================
     /** Regex pattern for Vietnamese motorbike license plates. */
-    public static final String MOTORBIKE_PLATE_PATTERN = "^[0-9]{2}-?[A-Z][A-Z0-9][ -]?[0-9]{4,5}$";
+    public static final String MOTORBIKE_PLATE_PATTERN = "^[0-9]{2}-?[A-Za-z][A-Za-z0-9][ -]?(?:[0-9]{4,5}|[0-9]{3}\\.[0-9]{2})$";
 
     /** Regex pattern for Vietnamese car license plates. */
-    public static final String CAR_PLATE_PATTERN = "^[0-9]{2}-?[A-Z]{1,2}[ -]?[0-9]{4,5}$";
+    public static final String CAR_PLATE_PATTERN = "^[0-9]{2}-?[A-Z]{1,2}[ -]?(?:[0-9]{4,5}|[0-9]{3}\\.[0-9]{2})$";
 
     /** Regex pattern for Vietnamese temporary and special case license plates (e.g., T51-123.45, TEMP-MATBIEN). */
-    public static final String TEMP_PLATE_PATTERN = "^(?:T[0-9]{2}|TEMP)[- ]?(?:[A-Z0-9.-]{4,12})$";
+    public static final String TEMP_PLATE_PATTERN = "^(?:T[0-9]{2}|TEMP|T)[- ]?(?:[A-Za-z0-9.-]{4,12})$";
 
     /** Regex pattern for Vietnamese personal names. */
     public static final String VIETNAMESE_NAME_PATTERN = "^[\\p{L}]+(?:[\\s'.-]+[\\p{L}]+)*$";

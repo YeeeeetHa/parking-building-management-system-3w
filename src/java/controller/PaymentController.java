@@ -242,6 +242,11 @@ public class PaymentController extends HttpServlet {
             return;
         }
 
+        if (!service.VehicleService.getInstance().isPlateApproved(licensePlate)) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "This temporary license plate is awaiting Manager approval.");
+            return;
+        }
+
         Date targetTime;
         Date departureTime;
         try {

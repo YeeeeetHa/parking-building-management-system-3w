@@ -133,6 +133,7 @@ export interface UseBookingFlowReturn {
 
   // Navigate helpers
   navigateToCustomerLogin: () => void;
+  customerVehicles: any[];
 }
 
 interface UseBookingFlowOptions {
@@ -670,7 +671,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) msg = "Enter a valid email address.";
       } else if (field === "licensePlate") {
         const v = licensePlate.trim();
-        const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp])[- ]?(?:[A-Za-z0-9.-]{4,12})$/;
+        const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/;
         const isTemp = tempPattern.test(v);
         const rule = getPlateRule(vehicleType);
         if (!v) msg = "License plate is required.";
@@ -690,8 +691,10 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
 
   const checkVehicleScheduleConflict = useCallback(async (): Promise<boolean> => {
     const normalizedPlate = formatLicensePlateInput(licensePlate, vehicleType);
+    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/;
+    const isTemp = tempPattern.test(normalizedPlate);
     const rule = getPlateRule(vehicleType);
-    if (!rule.pattern.test(normalizedPlate) || !arrivalTime || !departureTime) return false;
+    if ((!isTemp && !rule.pattern.test(normalizedPlate)) || !arrivalTime || !departureTime) return false;
     try {
       const query = new URLSearchParams({ licensePlate: normalizedPlate, vehicleType, arrivalTime, departureTime });
       const response = await fetch(`/api/v1/payment/vehicle-conflict?${query}`);
@@ -718,9 +721,11 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   ): Promise<boolean> => {
     const emailValue = customerEmail.trim();
     const plateValue = formatLicensePlateInput(licensePlate, vehicleType);
+    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/;
+    const isTemp = tempPattern.test(plateValue);
     const checkedEmail = checkEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue) ? emailValue : undefined;
     const checkedPlate =
-      checkLicensePlate && getPlateRule(vehicleType).pattern.test(plateValue) ? plateValue : undefined;
+      checkLicensePlate && (isTemp || getPlateRule(vehicleType).pattern.test(plateValue)) ? plateValue : undefined;
     if (!checkedEmail && !checkedPlate) return false;
     try {
       const status = await checkBlacklistIdentifiers({ email: checkedEmail, licensePlate: checkedPlate });
@@ -1197,5 +1202,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     bookingUiLeadMinutes, bookingUiBufferText, bookingLeadMinutes,
     customerToken, isCustomerAuthenticated,
     navigateToCustomerLogin,
+    customerVehicles,
   };
 }

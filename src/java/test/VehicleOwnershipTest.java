@@ -53,9 +53,14 @@ public class VehicleOwnershipTest {
         // Temporary/Universal plate validation tests
         assert InputValidator.isValidLicensePlate("T51-123.45", 1);
         assert InputValidator.isValidLicensePlate("T51-123.45", 2);
+        assert InputValidator.isValidLicensePlate("T51-123.45", 3);
         assert InputValidator.isValidLicensePlate("TEMP-MATBIEN", 1);
+        assert InputValidator.isValidLicensePlate("TEMP-MATBIEN", 2);
+        assert InputValidator.isValidLicensePlate("TEMP-MATBIEN", 3);
         assert InputValidator.isValidLicensePlate("TEMP-0988776655", 2);
+        assert InputValidator.isValidLicensePlate("TEMP-0988776655", 3);
         assert !InputValidator.isValidLicensePlate("X51-12345", 2);
+        assert !InputValidator.isValidLicensePlate("X51-12345", 3);
         System.out.println("testPlateValidation PASS");
     }
 

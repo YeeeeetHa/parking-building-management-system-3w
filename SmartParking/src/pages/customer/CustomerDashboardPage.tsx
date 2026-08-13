@@ -88,9 +88,46 @@ function getPlateRule(vehicleTypeId: number) {
 function formatLicensePlateInput(rawValue: string, vehicleTypeId: number): string {
   const upper = String(rawValue ?? '').toUpperCase();
 
-  // If it starts with T/TEMP, preserve as a temporary/special case plate
-  if (/^T[0-9]/i.test(upper) || /^TEMP/i.test(upper)) {
-    return upper.replace(/[^0-9A-Z.-]/g, '').slice(0, 16);
+  // Check if it's a temporary plate (starts with T or TEMP) and format accordingly
+  if (/^T/i.test(upper)) {
+    const clean = upper.replace(/[^0-9A-Z]/g, "");
+    
+    // 1. Starts with TEMP
+    if (clean.startsWith("TEMP")) {
+      const rest = clean.slice(4).slice(0, 12);
+      return rest ? `TEMP-${rest}` : "TEMP";
+    }
+    
+    // 2. Starts with T followed by 2 digits (e.g. T51)
+    const matchT2 = clean.match(/^T([0-9]{0,2})/);
+    if (matchT2 && matchT2[1].length === 2) {
+      const prefix = "T" + matchT2[1];
+      const rest = clean.slice(3);
+      if (rest) {
+        if (/^[0-9]+$/.test(rest)) {
+          if (rest.length <= 3) {
+            return `${prefix}-${rest}`;
+          } else {
+            const firstThree = rest.slice(0, 3);
+            const lastTwo = rest.slice(3, 5);
+            return `${prefix}-${firstThree}.${lastTwo}`;
+          }
+        } else {
+          return `${prefix}-${rest.slice(0, 12)}`;
+        }
+      }
+      return prefix;
+    }
+    
+    // 3. Starts with T followed by non-digits, or just T
+    const matchT1 = clean.match(/^T[0-9]?$/);
+    if (matchT1) {
+      return clean;
+    }
+    
+    // Otherwise it is T + letters, format as T-rest
+    const rest = clean.slice(1).slice(0, 12);
+    return rest ? `T-${rest}` : "T";
   }
 
   if (vehicleTypeId === 1) {
@@ -159,6 +196,7 @@ export default function CustomerDashboardPage() {
   const [passes, setPasses] = useState<MonthlyPassRecord[]>([])
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
+  const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
   const [loading, setLoading] = useState(true)
   const [now, setNow] = useState(Date.now())
   const [blacklistStatus, setBlacklistStatus] = useState<{
@@ -236,7 +274,7 @@ export default function CustomerDashboardPage() {
       return
     }
 
-    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
+    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
     const isTempPlate = tempPattern.test(licensePlate.trim())
 
     const rule = getPlateRule(Number(vehicleTypeId))
@@ -576,6 +614,18 @@ export default function CustomerDashboardPage() {
             if (isMounted) setVehicles(vData.vehicles)
           }
         }
+
+        const resNotifications = await fetch(apiUrl('/api/v1/customer/auth/notifications'), {
+          headers: {
+            'Authorization': `Bearer ${token || ''}`,
+          },
+        })
+        if (resNotifications.ok) {
+          const nData = await resNotifications.json()
+          if (nData.success && nData.notifications) {
+            if (isMounted) setDbNotifications(nData.notifications)
+          }
+        }
       } catch {
         // Silently preserve fallback arrays on network glitch
       } finally {
@@ -701,6 +751,8 @@ export default function CustomerDashboardPage() {
       })
     }
   })
+
+  notifications.push(...dbNotifications)
 
   const getStatusBadge = (status: string) => {
     const s = status.toUpperCase()
@@ -1021,7 +1073,28 @@ export default function CustomerDashboardPage() {
                       <tbody>
                         {vehicles.map((v) => (
                           <tr key={v.vehicleId}>
-                            <td className="fw-bold text-dark font-monospace">{v.licensePlate}</td>
+                            <td className="fw-bold text-dark font-monospace">
+                              {v.licensePlate}
+                              {(() => {
+                                const notif = dbNotifications.find(n => n.licensePlate === v.licensePlate);
+                                if (!notif) return null;
+                                const badgeClass = notif.status === 'resolved' || notif.status === 'approved'
+                                  ? 'bg-success text-white'
+                                  : notif.status === 'rejected'
+                                    ? 'bg-danger text-white'
+                                    : 'bg-warning text-dark';
+                                const label = notif.status === 'resolved' || notif.status === 'approved'
+                                  ? 'Approved'
+                                  : notif.status === 'rejected'
+                                    ? 'Rejected'
+                                    : 'Pending Approval';
+                                return (
+                                  <span className={`badge ms-2 rounded-pill px-2.5 py-1 ${badgeClass}`} style={{ fontSize: '11px', textTransform: 'capitalize' }}>
+                                    {label}
+                                  </span>
+                                );
+                              })()}
+                            </td>
                             <td>{v.vehicleTypeName}</td>
                             <td>{v.model || '—'}</td>
                             <td>{v.color || '—'}</td>

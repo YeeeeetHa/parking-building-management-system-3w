@@ -52,6 +52,7 @@ type AlertState = {
 }
 
 const CUSTOMERS_API = '/api/v1/admin/customers'
+const EXCEPTIONS_API = '/api/v1/admin/refund-exceptions'
 
 /* ── Component Definition ───────────────────────────────────────────────── */
 
@@ -73,6 +74,12 @@ export default function CustomerManagementPage() {
   const [detailModalOpen, setDetailModalOpen] = useState(false)
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [activeSubTab, setActiveSubTab] = useState<'accounts' | 'approvals'>('accounts')
+  const [plateApprovals, setPlateApprovals] = useState<any[]>([])
+  const [approvalsLoading, setApprovalsLoading] = useState(false)
+  const [rejectionModalOpen, setRejectionModalOpen] = useState(false)
+  const [targetApprovalId, setTargetApprovalId] = useState<number | null>(null)
+  const [rejectionReason, setRejectionReason] = useState('')
   const [actionLoading, setActionLoading] = useState(false)
 
   // Blacklist modal state
@@ -110,6 +117,85 @@ export default function CustomerManagementPage() {
   useEffect(() => {
     void loadCustomers()
   }, [loadCustomers])
+
+  const loadPlateApprovals = useCallback(async (silent = false) => {
+    if (!silent) setApprovalsLoading(true)
+    try {
+      const res = await requestJson<{ success: boolean; items: any[]; message?: string }>(
+        `${EXCEPTIONS_API}?type=PLATE_APPROVAL`
+      )
+      if (res.success && Array.isArray(res.items)) {
+        setPlateApprovals(res.items)
+      } else {
+        throw new Error(res.message || 'Unable to fetch plate approval records.')
+      }
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Error loading plate approvals.', 'danger')
+    } finally {
+      setApprovalsLoading(false)
+    }
+  }, [showAlert])
+
+  useEffect(() => {
+    if (activeSubTab === 'approvals') {
+      void loadPlateApprovals()
+    }
+  }, [activeSubTab, loadPlateApprovals])
+
+  const handleApprovePlate = async (exceptionId: number) => {
+    setActionLoading(true)
+    try {
+      const res = await requestJson<{ success: boolean; message?: string }>(
+        `${EXCEPTIONS_API}/${exceptionId}/resolve`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ note: 'Approved special temporary plate.' }),
+        }
+      )
+      if (res.success) {
+        showAlert('Special temporary plate approved successfully.', 'success')
+        void loadPlateApprovals(true)
+      } else {
+        throw new Error(res.message || 'Failed to approve plate.')
+      }
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Error approving plate.', 'danger')
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const handleOpenRejectModal = (exceptionId: number) => {
+    setTargetApprovalId(exceptionId)
+    setRejectionReason('')
+    setRejectionModalOpen(true)
+  }
+
+  const handleRejectPlateSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!targetApprovalId || !rejectionReason.trim()) return
+    setActionLoading(true)
+    try {
+      const res = await requestJson<{ success: boolean; message?: string }>(
+        `${EXCEPTIONS_API}/${targetApprovalId}/reject`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ note: rejectionReason.trim() }),
+        }
+      )
+      if (res.success) {
+        showAlert('Special temporary plate rejected.', 'success')
+        setRejectionModalOpen(false)
+        void loadPlateApprovals(true)
+      } else {
+        throw new Error(res.message || 'Failed to reject plate.')
+      }
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Error rejecting plate.', 'danger')
+    } finally {
+      setActionLoading(false)
+    }
+  }
 
   const openDetailModal = async (customerId: number) => {
     setDetailLoading(true)
@@ -242,184 +328,317 @@ export default function CustomerManagementPage() {
         </div>
       </div>
 
+      {/* Sub tabs for Customer Accounts and Special Plate Approvals */}
+      <ul className="nav nav-tabs mb-4 border-bottom-0">
+        <li className="nav-item">
+          <button
+            type="button"
+            className={`nav-link fw-semibold px-4 py-2 border-0 rounded-0 ${activeSubTab === 'accounts' ? 'active border-bottom border-primary border-3 text-primary bg-transparent' : 'text-secondary bg-transparent'}`}
+            onClick={() => setActiveSubTab('accounts')}
+            style={{ borderBottom: activeSubTab === 'accounts' ? '3px solid var(--bs-primary)' : 'none' }}
+          >
+            <i className="bi bi-people-fill me-2"></i>Customer Accounts
+          </button>
+        </li>
+        <li className="nav-item">
+          <button
+            type="button"
+            className={`nav-link fw-semibold px-4 py-2 border-0 rounded-0 ${activeSubTab === 'approvals' ? 'active border-bottom border-primary border-3 text-primary bg-transparent' : 'text-secondary bg-transparent'}`}
+            onClick={() => setActiveSubTab('approvals')}
+            style={{ borderBottom: activeSubTab === 'approvals' ? '3px solid var(--bs-primary)' : 'none' }}
+          >
+            <i className="bi bi-shield-check me-2"></i>Special Plate Approvals
+          </button>
+        </li>
+      </ul>
+
       {alert.message && (
         <div className="mb-4">
           <Alert message={alert.message} type={alert.type} />
         </div>
       )}
 
-      <div className="card shadow-sm border-0 rounded-3 mb-4">
-        <div className="card-header bg-transparent border-bottom p-3">
-          <div className="row g-3 align-items-center">
-            <div className="col-12 col-md-6 col-lg-5">
-              <div className="input-group">
-                <span className="input-group-text bg-transparent border-end-0 text-secondary">
-                  <i className="bi bi-search"></i>
-                </span>
-                <input
-                  type="text"
-                  className="form-control border-start-0 ps-0"
-                  placeholder="Search by customer name, email address, or phone..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+      {activeSubTab === 'accounts' ? (
+        <div className="card shadow-sm border-0 rounded-3 mb-4">
+          <div className="card-header bg-transparent border-bottom p-3">
+            <div className="row g-3 align-items-center">
+              <div className="col-12 col-md-6 col-lg-5">
+                <div className="input-group">
+                  <span className="input-group-text bg-transparent border-end-0 text-secondary">
+                    <i className="bi bi-search"></i>
+                  </span>
+                  <input
+                    type="text"
+                    className="form-control border-start-0 ps-0"
+                    placeholder="Search by customer name, email address, or phone..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
               </div>
-            </div>
-            <div className="col-12 col-md-6 col-lg-4">
-              <div className="d-flex align-items-center gap-2">
-                <label htmlFor="statusFilter" className="small fw-semibold text-nowrap text-secondary">
-                  Filter Status:
-                </label>
-                <select
-                  id="statusFilter"
-                  className="form-select form-select-sm border-secondary border-opacity-25"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+              <div className="col-12 col-md-6 col-lg-4">
+                <div className="d-flex align-items-center gap-2">
+                  <label htmlFor="statusFilter" className="small fw-semibold text-nowrap text-secondary">
+                    Filter Status:
+                  </label>
+                  <select
+                    id="statusFilter"
+                    className="form-select form-select-sm border-secondary border-opacity-25"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                  >
+                    <option value="all">All Statuses ({customers.length})</option>
+                    <option value="active">Active Accounts</option>
+                    <option value="suspended">Suspended Accounts</option>
+                    <option value="blacklisted">Blacklisted Accounts</option>
+                  </select>
+                </div>
+              </div>
+              <div className="col-12 col-lg-3 text-end">
+                <button
+                  type="button"
+                  onClick={() => void loadCustomers(true)}
+                  disabled={loading}
+                  className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
                 >
-                  <option value="all">All Statuses ({customers.length})</option>
-                  <option value="active">Active Accounts</option>
-                  <option value="suspended">Suspended Accounts</option>
-                  <option value="blacklisted">Blacklisted Accounts</option>
-                </select>
+                  <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
+                  <span>Refresh Grid</span>
+                </button>
               </div>
             </div>
-            <div className="col-12 col-lg-3 text-end">
+          </div>
+
+          <div className="card-body p-0">
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0">
+                <thead className="bg-light text-secondary small text-uppercase">
+                  <tr>
+                    <th className="py-3 ps-4">Customer Details</th>
+                    <th className="py-3">Contact Information</th>
+                    <th className="py-3 text-center">Activity Metrics</th>
+                    <th className="py-3 text-center">Account Status</th>
+                    <th className="py-3 text-end pe-4">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={5} className="text-center py-5">
+                        <div className="spinner-border text-primary me-2" role="status"></div>
+                        <span className="text-secondary">Loading customer accounts repository...</span>
+                      </td>
+                    </tr>
+                  ) : filteredCustomers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="text-center py-5 text-secondary">
+                        <i className="bi bi-person-x fs-1 d-block mb-2 text-muted"></i>
+                        <span>No customer records matching your filter selection were found.</span>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredCustomers.map((c) => (
+                      <tr key={c.customerId} style={{ cursor: 'pointer' }} onClick={() => openDetailModal(c.customerId)}>
+                        <td className="ps-4 py-3">
+                          <div className="d-flex align-items-center gap-3">
+                            <div
+                              className="d-flex align-items-center justify-content-center bg-primary bg-opacity-10 text-primary fw-bold rounded-circle flex-shrink-0"
+                              style={{ width: '42px', height: '42px' }}
+                            >
+                              {c.name ? c.name.charAt(0).toUpperCase() : 'C'}
+                            </div>
+                            <div>
+                              <div className="fw-semibold text-dark">{c.name || 'Unnamed Account'}</div>
+                              <div className="small text-muted">ID: #{c.customerId} &bull; Joined {formatDate(c.createdAt)}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3">
+                          <div>
+                            <a href={`mailto:${c.email}`} onClick={(e) => e.stopPropagation()} className="text-decoration-none d-flex align-items-center gap-2 mb-1">
+                              <i className="bi bi-envelope text-secondary"></i>
+                              <span className="text-dark small">{c.email}</span>
+                            </a>
+                          </div>
+                          {c.phone && (
+                            <div>
+                              <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()} className="text-decoration-none d-flex align-items-center gap-2 text-muted small">
+                                <i className="bi bi-telephone text-secondary"></i>
+                                <span>{c.phone}</span>
+                              </a>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 text-center">
+                          <div className="d-inline-flex align-items-center gap-3 bg-light px-3 py-2 rounded-3 border">
+                            <div title="Total Bookings">
+                              <i className="bi bi-calendar-check-fill text-primary me-1"></i>
+                              <span className="fw-bold">{c.totalBookings || 0}</span>
+                            </div>
+                            <div className="border-end" style={{ height: '16px' }}></div>
+                            <div title="Monthly Passes">
+                              <i className="bi bi-card-checklist text-success me-1"></i>
+                              <span className="fw-bold">{c.totalPasses || 0}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 text-center">
+                          {getStatusBadge(c.status)}
+                        </td>
+                        <td className="py-3 pe-4 text-end" onClick={(e) => e.stopPropagation()}>
+                          <div className="btn-group shadow-sm" role="group" aria-label="Customer Actions">
+                            <button
+                              type="button"
+                              onClick={() => openDetailModal(c.customerId)}
+                              className="btn btn-outline-primary btn-sm px-3"
+                              title="Inspect Profile & History"
+                            >
+                              <i className="bi bi-eye"></i> Details
+                            </button>
+                            {isManager && (
+                              c.status.toLowerCase() === 'active' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStatusChange(c.customerId, 'suspended')}
+                                  disabled={actionLoading}
+                                  className="btn btn-outline-warning btn-sm px-3"
+                                  title="Suspend Account Access"
+                                >
+                                  <i className="bi bi-pause-circle"></i> Suspend
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleStatusChange(c.customerId, 'active')}
+                                  disabled={actionLoading}
+                                  className="btn btn-outline-success btn-sm px-3"
+                                  title="Reactivate Account"
+                                >
+                                  <i className="bi bi-check-circle"></i> Reactivate
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div className="card-footer bg-transparent py-3 text-muted small d-flex justify-content-between align-items-center">
+            <span>Showing {filteredCustomers.length} of {customers.length} total registered accounts</span>
+            <span>Click any table row to inspect exhaustive reservation & pass logs</span>
+          </div>
+        </div>
+      ) : (
+        <div className="card shadow-sm border-0 rounded-3 mb-4">
+          <div className="card-header bg-transparent border-bottom p-3">
+            <div className="d-flex align-items-center justify-content-between">
+              <h5 className="mb-0 fw-bold text-dark">Special Plate Approval Queue</h5>
               <button
                 type="button"
-                onClick={() => void loadCustomers(true)}
-                disabled={loading}
+                onClick={() => void loadPlateApprovals()}
+                disabled={approvalsLoading}
                 className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
               >
-                <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
-                <span>Refresh Grid</span>
+                <i className={`bi bi-arrow-clockwise ${approvalsLoading ? 'spin' : ''}`}></i>
+                <span>Refresh Queue</span>
               </button>
             </div>
           </div>
-        </div>
-
-        <div className="card-body p-0">
-          <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0">
-              <thead className="bg-light text-secondary small text-uppercase">
-                <tr>
-                  <th className="py-3 ps-4">Customer Details</th>
-                  <th className="py-3">Contact Information</th>
-                  <th className="py-3 text-center">Activity Metrics</th>
-                  <th className="py-3 text-center">Account Status</th>
-                  <th className="py-3 text-end pe-4">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
+          <div className="card-body p-0">
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0">
+                <thead className="bg-light text-secondary small text-uppercase">
                   <tr>
-                    <td colSpan={5} className="text-center py-5">
-                      <div className="spinner-border text-primary me-2" role="status"></div>
-                      <span className="text-secondary">Loading customer accounts repository...</span>
-                    </td>
+                    <th className="py-3 ps-4">License Plate</th>
+                    <th className="py-3">Customer Details</th>
+                    <th className="py-3">Status</th>
+                    <th className="py-3">Submission Date</th>
+                    <th className="py-3 text-end pe-4">Actions</th>
                   </tr>
-                ) : filteredCustomers.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="text-center py-5 text-secondary">
-                      <i className="bi bi-person-x fs-1 d-block mb-2 text-muted"></i>
-                      <span>No customer records matching your filter selection were found.</span>
-                    </td>
-                  </tr>
-                ) : (
-                  filteredCustomers.map((c) => (
-                    <tr key={c.customerId} style={{ cursor: 'pointer' }} onClick={() => openDetailModal(c.customerId)}>
-                      <td className="ps-4 py-3">
-                        <div className="d-flex align-items-center gap-3">
-                          <div
-                            className="d-flex align-items-center justify-content-center bg-primary bg-opacity-10 text-primary fw-bold rounded-circle flex-shrink-0"
-                            style={{ width: '42px', height: '42px' }}
-                          >
-                            {c.name ? c.name.charAt(0).toUpperCase() : 'C'}
-                          </div>
-                          <div>
-                            <div className="fw-semibold text-dark">{c.name || 'Unnamed Account'}</div>
-                            <div className="small text-muted">ID: #{c.customerId} &bull; Joined {formatDate(c.createdAt)}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3">
-                        <div>
-                          <a href={`mailto:${c.email}`} onClick={(e) => e.stopPropagation()} className="text-decoration-none d-flex align-items-center gap-2 mb-1">
-                            <i className="bi bi-envelope text-secondary"></i>
-                            <span className="text-dark small">{c.email}</span>
-                          </a>
-                        </div>
-                        {c.phone && (
-                          <div>
-                            <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()} className="text-decoration-none d-flex align-items-center gap-2 text-muted small">
-                              <i className="bi bi-telephone text-secondary"></i>
-                              <span>{c.phone}</span>
-                            </a>
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 text-center">
-                        <div className="d-inline-flex align-items-center gap-3 bg-light px-3 py-2 rounded-3 border">
-                          <div title="Total Bookings">
-                            <i className="bi bi-calendar-check-fill text-primary me-1"></i>
-                            <span className="fw-bold">{c.totalBookings || 0}</span>
-                          </div>
-                          <div className="border-end" style={{ height: '16px' }}></div>
-                          <div title="Monthly Passes">
-                            <i className="bi bi-card-checklist text-success me-1"></i>
-                            <span className="fw-bold">{c.totalPasses || 0}</span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3 text-center">
-                        {getStatusBadge(c.status)}
-                      </td>
-                      <td className="py-3 pe-4 text-end" onClick={(e) => e.stopPropagation()}>
-                        <div className="btn-group shadow-sm" role="group" aria-label="Customer Actions">
-                          <button
-                            type="button"
-                            onClick={() => openDetailModal(c.customerId)}
-                            className="btn btn-outline-primary btn-sm px-3"
-                            title="Inspect Profile & History"
-                          >
-                            <i className="bi bi-eye"></i> Details
-                          </button>
-                          {isManager && (
-                            c.status.toLowerCase() === 'active' ? (
-                              <button
-                                type="button"
-                                onClick={() => handleStatusChange(c.customerId, 'suspended')}
-                                disabled={actionLoading}
-                                className="btn btn-outline-warning btn-sm px-3"
-                                title="Suspend Account Access"
-                              >
-                                <i className="bi bi-pause-circle"></i> Suspend
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleStatusChange(c.customerId, 'active')}
-                                disabled={actionLoading}
-                                className="btn btn-outline-success btn-sm px-3"
-                                title="Reactivate Account"
-                              >
-                                <i className="bi bi-check-circle"></i> Reactivate
-                              </button>
-                            )
-                          )}
-                        </div>
+                </thead>
+                <tbody>
+                  {approvalsLoading ? (
+                    <tr>
+                      <td colSpan={5} className="text-center py-5">
+                        <div className="spinner-border text-primary me-2" role="status"></div>
+                        <span className="text-secondary">Loading plate approvals...</span>
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : plateApprovals.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="text-center py-5 text-secondary">
+                        <i className="bi bi-shield-check fs-1 d-block mb-2 text-muted"></i>
+                        <span>No plate approval requests found.</span>
+                      </td>
+                    </tr>
+                  ) : (
+                    plateApprovals.map((item) => (
+                      <tr key={item.refund_exception_id}>
+                        <td className="ps-4 py-3">
+                          <span className="fw-bold font-monospace text-dark fs-6 bg-light px-2.5 py-1.5 rounded border border-secondary border-opacity-20">
+                            {item.license_plate}
+                          </span>
+                        </td>
+                        <td className="py-3">
+                          <div className="fw-semibold text-dark">{item.customer_name}</div>
+                          <div className="small text-muted">{item.customer_email} &bull; {item.customer_phone}</div>
+                        </td>
+                        <td className="py-3">
+                          {(() => {
+                            const status = item.status?.trim().toLowerCase();
+                            if (status === 'resolved' || status === 'approved') {
+                              return <span className="badge bg-success bg-opacity-10 text-success px-3 py-2 border border-success border-opacity-25 rounded-pill">Approved</span>;
+                            }
+                            if (status === 'rejected') {
+                              return <span className="badge bg-danger bg-opacity-10 text-danger px-3 py-2 border border-danger border-opacity-25 rounded-pill">Rejected</span>;
+                            }
+                            return <span className="badge bg-warning bg-opacity-10 text-warning px-3 py-2 border border-warning border-opacity-25 rounded-pill">Pending Review</span>;
+                          })()}
+                        </td>
+                        <td className="py-3 text-secondary small">
+                          {formatDate(item.created_at)}
+                        </td>
+                        <td className="py-3 pe-4 text-end">
+                          {item.status?.trim().toLowerCase() === 'pending_review' ? (
+                            <div className="d-flex justify-content-end gap-2">
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-success px-3 rounded-pill"
+                                onClick={() => handleApprovePlate(item.refund_exception_id)}
+                                disabled={actionLoading}
+                              >
+                                <i className="bi bi-check-circle-fill me-1"></i> Approve
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-danger px-3 rounded-pill"
+                                onClick={() => handleOpenRejectModal(item.refund_exception_id)}
+                                disabled={actionLoading}
+                              >
+                                <i className="bi bi-x-circle-fill me-1"></i> Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-muted small">
+                              {item.staff_note ? `Note: ${item.staff_note}` : 'Processed'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div className="card-footer bg-transparent py-3 text-muted small d-flex justify-content-between align-items-center">
+            <span>Showing {plateApprovals.length} total verification requests</span>
           </div>
         </div>
-        <div className="card-footer bg-transparent py-3 text-muted small d-flex justify-content-between align-items-center">
-          <span>Showing {filteredCustomers.length} of {customers.length} total registered accounts</span>
-          <span>Click any table row to inspect exhaustive reservation & pass logs</span>
-        </div>
-      </div>
+      )}
 
       {/* Customer Detail & Audit Modal */}
       {detailModalOpen && (
@@ -663,6 +882,43 @@ export default function CustomerManagementPage() {
               <button type="submit" disabled={actionLoading} className="btn btn-danger px-4 d-flex align-items-center gap-2">
                 {actionLoading ? <span className="spinner-border spinner-border-sm" role="status" /> : <i className="bi bi-shield-slash-fill" />}
                 <span>Confirm Restriction</span>
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Rejection Note Dialog Modal */}
+      {rejectionModalOpen && (
+        <Modal onClose={() => setRejectionModalOpen(false)}>
+          <ModalHeader
+            title="Reject Special Plate Request"
+            close={() => setRejectionModalOpen(false)}
+          />
+          <form onSubmit={handleRejectPlateSubmit}>
+            <div className="modal-body p-4">
+              <div className="mb-3">
+                <label htmlFor="rejectReason" className="form-label fw-semibold small text-dark">
+                  Rejection Reason / Note to Customer <span className="text-danger">*</span>
+                </label>
+                <textarea
+                  id="rejectReason"
+                  className="form-control"
+                  rows={3}
+                  placeholder="Provide detailed feedback on why this special plate is rejected (e.g. invalid document proof, formatting error)..."
+                  value={rejectionReason}
+                  onChange={(e) => setRejectionReason(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="sp-modal-footer d-flex justify-content-end gap-2">
+              <button type="button" onClick={() => setRejectionModalOpen(false)} className="btn btn-outline-secondary px-4">
+                Cancel
+              </button>
+              <button type="submit" disabled={actionLoading} className="btn btn-danger px-4 d-flex align-items-center gap-2">
+                {actionLoading ? <span className="spinner-border spinner-border-sm" role="status" /> : <i className="bi bi-x-circle-fill" />}
+                <span>Confirm Rejection</span>
               </button>
             </div>
           </form>

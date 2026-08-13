@@ -69,9 +69,46 @@ export function formatLicensePlateInput(
 ): string {
   const upper = String(rawValue ?? "").toUpperCase();
 
-  // If it starts with T/TEMP, preserve as a temporary/special case plate
-  if (/^T[0-9]/i.test(upper) || /^TEMP/i.test(upper)) {
-    return upper.replace(/[^0-9A-Z.-]/g, "").slice(0, 16);
+  // Check if it's a temporary plate (starts with T or TEMP) and format accordingly
+  if (/^T/i.test(upper)) {
+    const clean = upper.replace(/[^0-9A-Z]/g, "");
+    
+    // 1. Starts with TEMP
+    if (clean.startsWith("TEMP")) {
+      const rest = clean.slice(4).slice(0, 12);
+      return rest ? `TEMP-${rest}` : "TEMP";
+    }
+    
+    // 2. Starts with T followed by 2 digits (e.g. T51)
+    const matchT2 = clean.match(/^T([0-9]{0,2})/);
+    if (matchT2 && matchT2[1].length === 2) {
+      const prefix = "T" + matchT2[1];
+      const rest = clean.slice(3);
+      if (rest) {
+        if (/^[0-9]+$/.test(rest)) {
+          if (rest.length <= 3) {
+            return `${prefix}-${rest}`;
+          } else {
+            const firstThree = rest.slice(0, 3);
+            const lastTwo = rest.slice(3, 5);
+            return `${prefix}-${firstThree}.${lastTwo}`;
+          }
+        } else {
+          return `${prefix}-${rest.slice(0, 12)}`;
+        }
+      }
+      return prefix;
+    }
+    
+    // 3. Starts with T followed by non-digits, or just T
+    const matchT1 = clean.match(/^T[0-9]?$/);
+    if (matchT1) {
+      return clean;
+    }
+    
+    // Otherwise it is T + letters, format as T-rest
+    const rest = clean.slice(1).slice(0, 12);
+    return rest ? `T-${rest}` : "T";
   }
 
   if (vehicleType === "1") {

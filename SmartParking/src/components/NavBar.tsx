@@ -29,6 +29,8 @@ export interface CustomerNotification {
     reason: string;
     supportPhone: string;
   };
+  licensePlate?: string;
+  status?: string;
 }
 
 /* ── Component ──────────────────────────────────────────────────────────── */
