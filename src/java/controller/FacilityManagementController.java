@@ -629,11 +629,16 @@ public class FacilityManagementController extends HttpServlet {
         if (a == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
         if (a.getParkingslotList() != null && !a.getParkingslotList().isEmpty()) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
-            response.getWriter().write("{\"success\":false,\"message\":\"Area has existing slots\"}");
+            response.getWriter().write("{\"success\":false,\"message\":\"Area has existing slots. Please delete or reassign slots first.\"}");
             return;
         }
-        areaDao.destroy(id);
-        response.getWriter().write("{\"success\":true}");
+        try {
+            areaDao.destroy(id);
+            response.getWriter().write("{\"success\":true}");
+        } catch (Exception e) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete area with referencing records. Please deactivate instead.\"}");
+        }
     }
 
     /**
@@ -1016,7 +1021,7 @@ public class FacilityManagementController extends HttpServlet {
         response.getWriter().write("{\"success\":true}");
     }
 
-    /** Deletes a parking slot if not currently occupied. */
+    /** Deletes a parking slot if not currently occupied or referenced in booking history. */
     private void deleteSlot(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
         String idStr = param(request, body, "slotId");
         if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
@@ -1024,11 +1029,16 @@ public class FacilityManagementController extends HttpServlet {
         Parkingslot s = slotDao.findParkingslot(id);
         if (s != null && ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null)) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
-            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete an occupied slot\"}");
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete an occupied or reserved slot\"}");
             return;
         }
-        slotDao.destroy(id);
-        response.getWriter().write("{\"success\":true}");
+        try {
+            slotDao.destroy(id);
+            response.getWriter().write("{\"success\":true}");
+        } catch (Exception e) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete slot with historical booking or ticket records. Please deactivate instead.\"}");
+        }
     }
 
     /** Handles batch multi-slot operations (disable, enable, delete, reassign-area, change-type). */
@@ -1077,8 +1087,12 @@ public class FacilityManagementController extends HttpServlet {
                         break;
                     case "delete":
                         if (isOccupied) { skippedCount++; continue; }
-                        slotDao.destroy(id);
-                        updatedCount++;
+                        try {
+                            slotDao.destroy(id);
+                            updatedCount++;
+                        } catch (Exception ex) {
+                            skippedCount++;
+                        }
                         break;
                     case "reassign-area":
                         if (targetValue != null && !targetValue.isEmpty()) {
