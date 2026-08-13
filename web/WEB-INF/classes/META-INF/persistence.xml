@@ -8,6 +8,7 @@
     <class>dto.Customer</class>
     <class>dto.Damageincident</class>
     <class>dto.Feedback</class>
+    <class>dto.FeedbackAttachment</class>
     <class>dto.Floor</class>
     <class>dto.Licenseplateocrlog</class>
     <class>dto.MonthlyPass</class>
@@ -29,6 +30,7 @@
     <class>dto.SystemConfig</class>
     <class>dto.Ticket</class>
     <class>dto.Vehicle</class>
+    <class>dto.VehicleOwnershipHistory</class>
     <class>dto.Vehicletype</class>
     <exclude-unlisted-classes>false</exclude-unlisted-classes>
     <properties>
