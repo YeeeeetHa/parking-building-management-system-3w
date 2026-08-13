@@ -45,7 +45,7 @@ Where the user's permission matrix differed from the backend's actual role check
 | 18 | Refund exceptions | Yes | Yes | No | No | Only admin/manager approve/reject/retry/resolve |
 | 19 | Audit log | Yes | Yes | No | No | Admin full view, manager operational view |
 | 20 | System/security setting | Yes | No | No | No | Sensitive configs — admin only |
-| 21 | Customer blacklist | Yes | Yes | Yes | No | View, add, edit, delete blacklist records |
+| 21 | Customer blacklist | Yes | Yes | Report only | Report only | Admin/Manager review and manage official records; Staff/Attendant submit and track reports |
 | 22 | Monthly passes management | Yes | Yes | Yes | No | View & manage subscriptions; Attendant reads status at gate |
 
 > ★ **Feature #5 note:** The user's permission matrix grants attendants manual check-in/check-out. However, the backend `BookingAPIController.requireManualOps()` only allows `admin, manager, staff`. The backend is the authoritative source — attendants cannot perform manual check-in/check-out. This document follows the backend.
@@ -79,7 +79,7 @@ Some routes contain multiple features. The route guard uses the **least restrict
 | `/staff/walk-in` | Feature #5 | `admin`, `manager`, `staff`, `attendant` |
 | `/staff/book` | Feature #4 | `admin`, `manager`, `staff` |
 | `/staff/qr-scanner` | Feature #3 | `admin`, `manager`, `staff`, `attendant` |
-| `/staff/blacklist` | Feature #21 | `admin`, `manager`, `staff` |
+| `/staff/blacklist` | Feature #21 | `admin`, `manager`, `staff`, `attendant` |
 
 > **`/admin/bookings`** — All four roles can access. Page must conditionally render:
 > - Booking list → all roles

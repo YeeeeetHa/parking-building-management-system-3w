@@ -245,6 +245,224 @@ public class BlacklistJpaController implements Serializable {
         }
     }
 
+    /**
+     * Returns blacklist reports visible to the caller. Reviewers pass null to
+     * see the full queue; gate staff pass their staff id and only see reports
+     * they submitted.
+     */
+    public List<BlacklistReportRecord> findReports(Integer reporterStaffId) {
+        EntityManager em = emf.createEntityManager();
+        try {
+            String sql = "SELECT r.report_id, r.customer_name, r.email, r.license_plate, r.reason, "
+                    + "r.evidence_url, r.booking_id, r.status, r.reported_by_staff_id, reporter.name, "
+                    + "r.created_at, r.reviewed_by_staff_id, reviewer.name, r.reviewed_at, "
+                    + "r.review_note, r.blacklist_id "
+                    + "FROM dbo.Blacklist_report r "
+                    + "LEFT JOIN dbo.Staff reporter ON reporter.staff_id = r.reported_by_staff_id "
+                    + "LEFT JOIN dbo.Staff reviewer ON reviewer.staff_id = r.reviewed_by_staff_id ";
+            if (reporterStaffId != null) {
+                sql += "WHERE r.reported_by_staff_id = ? ";
+            }
+            sql += "ORDER BY CASE WHEN r.status = 'PENDING' THEN 0 ELSE 1 END, r.created_at DESC, r.report_id DESC";
+            javax.persistence.Query query = em.createNativeQuery(sql);
+            if (reporterStaffId != null) {
+                query.setParameter(1, reporterStaffId);
+            }
+            List rows = query.getResultList();
+            List<BlacklistReportRecord> reports = new ArrayList<BlacklistReportRecord>();
+            for (Object value : rows) {
+                reports.add(toReportRecord((Object[]) value));
+            }
+            return reports;
+        } finally {
+            em.close();
+        }
+    }
+
+    /** Creates a pending report without immediately blocking the identifiers. */
+    public BlacklistReportRecord createReport(String customerName, String email, String licensePlate,
+            String reason, String evidenceUrl, Integer bookingId, int reporterStaffId) {
+        String name = requiredName(customerName);
+        String normalizedEmail = normalizeEmail(email);
+        String normalizedPlate = normalizePlate(licensePlate);
+        String normalizedReason = normalizeOptional(reason);
+        String normalizedEvidence = normalizeOptional(evidenceUrl);
+        requireIdentifier(normalizedEmail, normalizedPlate);
+        if (normalizedReason == null) {
+            throw new BlacklistException("REASON_REQUIRED", "A violation reason is required.");
+        }
+
+        EntityManager em = emf.createEntityManager();
+        EntityTransaction transaction = em.getTransaction();
+        try {
+            transaction.begin();
+            if (bookingId != null) {
+                Number bookingExists = (Number) em.createNativeQuery(
+                        "SELECT COUNT(1) FROM dbo.Booking WHERE booking_id = ?")
+                        .setParameter(1, bookingId)
+                        .getSingleResult();
+                if (bookingExists == null || bookingExists.intValue() == 0) {
+                    throw new BlacklistException("BOOKING_NOT_FOUND", "The referenced booking was not found.");
+                }
+            }
+            Number duplicate = (Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Blacklist_report WITH (UPDLOCK, HOLDLOCK) "
+                    + "WHERE status = 'PENDING' AND ((? IS NOT NULL AND email_normalized = ?) "
+                    + "OR (? IS NOT NULL AND license_plate_normalized = ?))")
+                    .setParameter(1, normalizedEmail)
+                    .setParameter(2, normalizedEmail)
+                    .setParameter(3, normalizedPlate == null ? null : plateKey(normalizedPlate))
+                    .setParameter(4, normalizedPlate == null ? null : plateKey(normalizedPlate))
+                    .getSingleResult();
+            if (duplicate != null && duplicate.longValue() > 0L) {
+                throw new BlacklistException("DUPLICATE_PENDING_REPORT",
+                        "A pending report already exists for that email or license plate.");
+            }
+            Object value = em.createNativeQuery(
+                    "INSERT INTO dbo.Blacklist_report (customer_name, email, license_plate, reason, "
+                    + "evidence_url, booking_id, reported_by_staff_id) "
+                    + "OUTPUT INSERTED.report_id VALUES (?, ?, ?, ?, ?, ?, ?)")
+                    .setParameter(1, name)
+                    .setParameter(2, normalizedEmail)
+                    .setParameter(3, normalizedPlate)
+                    .setParameter(4, normalizedReason)
+                    .setParameter(5, normalizedEvidence)
+                    .setParameter(6, bookingId)
+                    .setParameter(7, reporterStaffId)
+                    .getSingleResult();
+            int reportId = toInt(value);
+            recordReportAudit(em, reporterStaffId, "BLACKLIST_REPORT_CREATED", reportId,
+                    "email=" + safe(normalizedEmail) + "; license_plate=" + safe(normalizedPlate)
+                    + "; booking_id=" + (bookingId == null ? "" : bookingId));
+            transaction.commit();
+            return findReportById(reportId);
+        } catch (BlacklistException exception) {
+            rollback(transaction);
+            throw exception;
+        } catch (RuntimeException exception) {
+            rollback(transaction);
+            if (isPendingReportUniqueViolation(exception)) {
+                throw new BlacklistException("DUPLICATE_PENDING_REPORT",
+                        "A pending report already exists for that email or license plate.");
+            }
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Reviews a pending report atomically. Approval creates (or links to) the
+     * official blacklist entry before the report is marked approved.
+     */
+    public BlacklistReportRecord reviewReport(int reportId, boolean approve,
+            String reviewNote, int reviewerStaffId) {
+        String normalizedNote = normalizeOptional(reviewNote);
+        if (!approve && normalizedNote == null) {
+            throw new BlacklistException("REVIEW_NOTE_REQUIRED", "A rejection reason is required.");
+        }
+        EntityManager em = emf.createEntityManager();
+        EntityTransaction transaction = em.getTransaction();
+        try {
+            transaction.begin();
+            List rows = em.createNativeQuery(
+                    "SELECT customer_name, email, license_plate, reason, status "
+                    + "FROM dbo.Blacklist_report WITH (UPDLOCK, HOLDLOCK) WHERE report_id = ?")
+                    .setParameter(1, reportId)
+                    .getResultList();
+            if (rows.isEmpty()) {
+                throw new BlacklistException("REPORT_NOT_FOUND", "Blacklist report was not found.");
+            }
+            Object[] report = (Object[]) rows.get(0);
+            String status = string(report[4]);
+            if (!"PENDING".equalsIgnoreCase(status)) {
+                throw new BlacklistException("REPORT_ALREADY_REVIEWED",
+                        "This report has already been reviewed.");
+            }
+
+            Integer blacklistId = null;
+            if (approve) {
+                String email = normalizeEmail(string(report[1]));
+                String plate = normalizePlate(string(report[2]));
+                List existing = em.createNativeQuery(
+                        "SELECT TOP 1 blacklist_id FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) "
+                        + "WHERE (? IS NOT NULL AND email_normalized = ?) "
+                        + "OR (? IS NOT NULL AND license_plate_normalized = ?) ORDER BY blacklist_id")
+                        .setParameter(1, email)
+                        .setParameter(2, email)
+                        .setParameter(3, plate == null ? null : plateKey(plate))
+                        .setParameter(4, plate == null ? null : plateKey(plate))
+                        .getResultList();
+                if (!existing.isEmpty()) {
+                    blacklistId = Integer.valueOf(toInt(existing.get(0)));
+                } else {
+                    Object inserted = em.createNativeQuery(
+                            "INSERT INTO dbo.Blacklist (customer_name, email, license_plate, reason, "
+                            + "created_by_staff_id, updated_by_staff_id) "
+                            + "OUTPUT INSERTED.blacklist_id VALUES (?, ?, ?, ?, ?, ?)")
+                            .setParameter(1, string(report[0]))
+                            .setParameter(2, email)
+                            .setParameter(3, plate)
+                            .setParameter(4, string(report[3]))
+                            .setParameter(5, reviewerStaffId)
+                            .setParameter(6, reviewerStaffId)
+                            .getSingleResult();
+                    blacklistId = Integer.valueOf(toInt(inserted));
+                    recordAudit(em, reviewerStaffId, "BLACKLIST_CREATED_FROM_REPORT", blacklistId.intValue(),
+                            "report_id=" + reportId + "; email=" + safe(email)
+                            + "; license_plate=" + safe(plate));
+                }
+            }
+
+            em.createNativeQuery(
+                    "UPDATE dbo.Blacklist_report SET status = ?, reviewed_by_staff_id = ?, "
+                    + "reviewed_at = SYSDATETIME(), review_note = ?, blacklist_id = ? WHERE report_id = ?")
+                    .setParameter(1, approve ? "APPROVED" : "REJECTED")
+                    .setParameter(2, reviewerStaffId)
+                    .setParameter(3, normalizedNote)
+                    .setParameter(4, blacklistId)
+                    .setParameter(5, reportId)
+                    .executeUpdate();
+            recordReportAudit(em, reviewerStaffId,
+                    approve ? "BLACKLIST_REPORT_APPROVED" : "BLACKLIST_REPORT_REJECTED",
+                    reportId, "blacklist_id=" + (blacklistId == null ? "" : blacklistId)
+                    + "; review_note=" + safe(normalizedNote));
+            transaction.commit();
+            return findReportById(reportId);
+        } catch (BlacklistException exception) {
+            rollback(transaction);
+            throw exception;
+        } catch (RuntimeException exception) {
+            rollback(transaction);
+            if (isUniqueViolation(exception)) {
+                throw new BlacklistException("DUPLICATE_IDENTIFIER",
+                        "That email or license plate is already on the blacklist.");
+            }
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    public BlacklistReportRecord findReportById(int reportId) {
+        EntityManager em = emf.createEntityManager();
+        try {
+            List rows = em.createNativeQuery(
+                    "SELECT r.report_id, r.customer_name, r.email, r.license_plate, r.reason, "
+                    + "r.evidence_url, r.booking_id, r.status, r.reported_by_staff_id, reporter.name, "
+                    + "r.created_at, r.reviewed_by_staff_id, reviewer.name, r.reviewed_at, "
+                    + "r.review_note, r.blacklist_id FROM dbo.Blacklist_report r "
+                    + "LEFT JOIN dbo.Staff reporter ON reporter.staff_id = r.reported_by_staff_id "
+                    + "LEFT JOIN dbo.Staff reviewer ON reviewer.staff_id = r.reviewed_by_staff_id "
+                    + "WHERE r.report_id = ?")
+                    .setParameter(1, reportId)
+                    .getResultList();
+            return rows.isEmpty() ? null : toReportRecord((Object[]) rows.get(0));
+        } finally {
+            em.close();
+        }
+    }
+
     private void ensureIdentifiersAvailable(EntityManager em, String email, String plate, Integer excludedId) {
         String sql = "SELECT COUNT(1) FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) WHERE "
                 + "((? IS NOT NULL AND email_normalized = ?) OR "
@@ -278,10 +496,28 @@ public class BlacklistJpaController implements Serializable {
                 .executeUpdate();
     }
 
+    private void recordReportAudit(EntityManager em, int staffId, String action, int reportId, String detail) {
+        em.createNativeQuery(
+                "INSERT INTO dbo.Audit_log (staff_id, action, target_type, target_id, detail, created_at) "
+                + "VALUES (?, ?, 'BlacklistReport', ?, ?, SYSDATETIME())")
+                .setParameter(1, staffId)
+                .setParameter(2, action)
+                .setParameter(3, String.valueOf(reportId))
+                .setParameter(4, detail)
+                .executeUpdate();
+    }
+
     private BlacklistRecord toRecord(Object[] row) {
         return new BlacklistRecord(toInt(row[0]), string(row[1]), string(row[2]), string(row[3]),
                 string(row[4]), nullableInt(row[5]), string(row[6]), date(row[7]),
                 nullableInt(row[8]), string(row[9]), date(row[10]));
+    }
+
+    private BlacklistReportRecord toReportRecord(Object[] row) {
+        return new BlacklistReportRecord(toInt(row[0]), string(row[1]), string(row[2]), string(row[3]),
+                string(row[4]), string(row[5]), nullableInt(row[6]), string(row[7]),
+                nullableInt(row[8]), string(row[9]), date(row[10]), nullableInt(row[11]),
+                string(row[12]), date(row[13]), string(row[14]), nullableInt(row[15]));
     }
 
     private String requiredName(String value) {
@@ -328,6 +564,19 @@ public class BlacklistJpaController implements Serializable {
             if (message != null && (message.contains("UQ_Blacklist_Email")
                     || message.contains("UQ_Blacklist_LicensePlate") || message.contains("2601")
                     || message.contains("2627"))) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    private boolean isPendingReportUniqueViolation(RuntimeException exception) {
+        Throwable current = exception;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && (message.contains("UQ_BlacklistReport_PendingEmail")
+                    || message.contains("UQ_BlacklistReport_PendingPlate"))) {
                 return true;
             }
             current = current.getCause();
@@ -401,6 +650,65 @@ public class BlacklistJpaController implements Serializable {
         public Integer getUpdatedByStaffId() { return updatedByStaffId; }
         public String getUpdatedByName() { return updatedByName; }
         public Date getUpdatedAt() { return updatedAt; }
+    }
+
+    public static final class BlacklistReportRecord {
+        private final int reportId;
+        private final String customerName;
+        private final String email;
+        private final String licensePlate;
+        private final String reason;
+        private final String evidenceUrl;
+        private final Integer bookingId;
+        private final String status;
+        private final Integer reportedByStaffId;
+        private final String reportedByName;
+        private final Date createdAt;
+        private final Integer reviewedByStaffId;
+        private final String reviewedByName;
+        private final Date reviewedAt;
+        private final String reviewNote;
+        private final Integer blacklistId;
+
+        public BlacklistReportRecord(int reportId, String customerName, String email,
+                String licensePlate, String reason, String evidenceUrl, Integer bookingId,
+                String status, Integer reportedByStaffId, String reportedByName, Date createdAt,
+                Integer reviewedByStaffId, String reviewedByName, Date reviewedAt,
+                String reviewNote, Integer blacklistId) {
+            this.reportId = reportId;
+            this.customerName = customerName;
+            this.email = email;
+            this.licensePlate = licensePlate;
+            this.reason = reason;
+            this.evidenceUrl = evidenceUrl;
+            this.bookingId = bookingId;
+            this.status = status;
+            this.reportedByStaffId = reportedByStaffId;
+            this.reportedByName = reportedByName;
+            this.createdAt = createdAt;
+            this.reviewedByStaffId = reviewedByStaffId;
+            this.reviewedByName = reviewedByName;
+            this.reviewedAt = reviewedAt;
+            this.reviewNote = reviewNote;
+            this.blacklistId = blacklistId;
+        }
+
+        public int getReportId() { return reportId; }
+        public String getCustomerName() { return customerName; }
+        public String getEmail() { return email; }
+        public String getLicensePlate() { return licensePlate; }
+        public String getReason() { return reason; }
+        public String getEvidenceUrl() { return evidenceUrl; }
+        public Integer getBookingId() { return bookingId; }
+        public String getStatus() { return status; }
+        public Integer getReportedByStaffId() { return reportedByStaffId; }
+        public String getReportedByName() { return reportedByName; }
+        public Date getCreatedAt() { return createdAt; }
+        public Integer getReviewedByStaffId() { return reviewedByStaffId; }
+        public String getReviewedByName() { return reviewedByName; }
+        public Date getReviewedAt() { return reviewedAt; }
+        public String getReviewNote() { return reviewNote; }
+        public Integer getBlacklistId() { return blacklistId; }
     }
 
     public static final class BlacklistException extends RuntimeException {

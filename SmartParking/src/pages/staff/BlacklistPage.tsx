@@ -11,23 +11,35 @@ type BlacklistEntry = {
   email?: string | null
   licensePlate?: string | null
   reason?: string | null
-  createdByStaffId?: number | null
   createdByName?: string | null
   createdAt?: string | null
-  updatedByStaffId?: number | null
   updatedByName?: string | null
   updatedAt?: string | null
 }
 
-type BlacklistResponse = {
-  success: boolean
-  entries: BlacklistEntry[]
+type ReportStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+type BlacklistReport = {
+  reportId: number
+  customerName: string
+  email?: string | null
+  licensePlate?: string | null
+  reason: string
+  evidenceUrl?: string | null
+  bookingId?: number | null
+  status: ReportStatus
+  reportedByName?: string | null
+  createdAt?: string | null
+  reviewedByName?: string | null
+  reviewedAt?: string | null
+  reviewNote?: string | null
+  blacklistId?: number | null
 }
 
-type AlertState = {
-  message: string
-  type: 'danger' | 'success'
-}
+type BlacklistResponse = { success: boolean; entries: BlacklistEntry[] }
+type ReportsResponse = { success: boolean; reports: BlacklistReport[] }
+type AlertState = { message: string; type: 'danger' | 'success' }
+type ReviewTarget = { report: BlacklistReport; decision: 'APPROVE' | 'REJECT' }
 
 const BLACKLIST_API = '/api/v1/blacklist'
 
@@ -43,46 +55,44 @@ function formatBlacklistLicensePlate(rawValue: string) {
   const area = compact.slice(0, 2).replace(/\D/g, '')
   const tail = compact.slice(2)
   const completeMotorbikePlate = /^[A-Z][A-Z0-9]\d{5}$/.test(tail)
-  const series = completeMotorbikePlate
-    ? tail.slice(0, 2)
-    : (tail.match(/^[A-Z]{0,2}/)?.[0] ?? '')
+  const series = completeMotorbikePlate ? tail.slice(0, 2) : (tail.match(/^[A-Z]{0,2}/)?.[0] ?? '')
   const numbers = tail.slice(series.length).replace(/\D/g, '').slice(0, 5)
-
-  return area
-    + (series ? `-${series}` : '')
-    + (numbers ? ` ${numbers}` : '')
+  return area + (series ? `-${series}` : '') + (numbers ? ` ${numbers}` : '')
 }
 
 export default function BlacklistPage() {
   const { role } = useAuth()
-  const isManager = role === 'manager'
+  const canReview = role === 'admin' || role === 'manager'
   const [entries, setEntries] = useState<BlacklistEntry[]>([])
+  const [reports, setReports] = useState<BlacklistReport[]>([])
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [editing, setEditing] = useState<BlacklistEntry | null>(null)
+  const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null)
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
 
-  const showAlert = useCallback((message: string, type: AlertState['type']) => {
-    setAlert({ message, type })
-  }, [])
+  const showAlert = useCallback((message: string, type: AlertState['type']) => setAlert({ message, type }), [])
 
-  const loadEntries = useCallback(async (silent = false) => {
+  const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      const response = await requestJson<BlacklistResponse>(BLACKLIST_API)
-      setEntries(Array.isArray(response.entries) ? response.entries : [])
+      const [blacklistResponse, reportsResponse] = await Promise.all([
+        requestJson<BlacklistResponse>(BLACKLIST_API),
+        requestJson<ReportsResponse>(`${BLACKLIST_API}/reports`),
+      ])
+      setEntries(Array.isArray(blacklistResponse.entries) ? blacklistResponse.entries : [])
+      setReports(Array.isArray(reportsResponse.reports) ? reportsResponse.reports : [])
     } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Unable to load the blacklist.', 'danger')
+      showAlert(error instanceof Error ? error.message : 'Unable to load blacklist data.', 'danger')
     } finally {
       setLoading(false)
     }
   }, [showAlert])
 
-  useEffect(() => {
-    void loadEntries()
-  }, [loadEntries])
+  useEffect(() => { void loadData() }, [loadData])
 
   useEffect(() => {
     if (!alert.message) return
@@ -90,7 +100,7 @@ export default function BlacklistPage() {
     return () => window.clearTimeout(timer)
   }, [alert.message])
 
-  const filtered = useMemo(() => {
+  const filteredEntries = useMemo(() => {
     const query = search.trim().toLowerCase()
     if (!query) return entries
     return entries.filter((entry) =>
@@ -99,15 +109,75 @@ export default function BlacklistPage() {
     )
   }, [entries, search])
 
+  const filteredReports = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    if (!query) return reports
+    return reports.filter((report) =>
+      [report.customerName, report.email, report.licensePlate, report.reason, report.status, report.reportedByName]
+        .some((value) => String(value || '').toLowerCase().includes(query)),
+    )
+  }, [reports, search])
+
+  async function submitReport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = Object.fromEntries(new FormData(form).entries()) as Record<string, string>
+    const body = new URLSearchParams({
+      customerName: values.customerName.trim(),
+      email: values.email.trim().toLowerCase(),
+      licensePlate: values.licensePlate.trim().toUpperCase(),
+      reason: values.reason.trim(),
+      evidenceUrl: values.evidenceUrl.trim(),
+      bookingId: values.bookingId.trim(),
+    })
+
+    setSubmitting(true)
+    try {
+      await requestJson(`${BLACKLIST_API}/reports`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body,
+      })
+      setReportOpen(false)
+      await loadData(true)
+      showAlert('Violation report submitted for review.', 'success')
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Unable to submit the report.', 'danger')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function reviewReport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!reviewTarget) return
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries()) as Record<string, string>
+    setSubmitting(true)
+    try {
+      await requestJson(`${BLACKLIST_API}/reports/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: new URLSearchParams({
+          reportId: String(reviewTarget.report.reportId),
+          decision: reviewTarget.decision,
+          reviewNote: values.reviewNote.trim(),
+        }),
+      })
+      const approved = reviewTarget.decision === 'APPROVE'
+      setReviewTarget(null)
+      await loadData(true)
+      showAlert(approved ? 'Report approved and blacklist updated.' : 'Report rejected.', 'success')
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Unable to review the report.', 'danger')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   async function submitEntry(event: FormEvent<HTMLFormElement>, entry?: BlacklistEntry) {
     event.preventDefault()
     const form = event.currentTarget
     const values = Object.fromEntries(new FormData(form).entries()) as Record<string, string>
-    if (!values.email?.trim() && !values.licensePlate?.trim()) {
-      showAlert('Enter at least an email address or a license plate.', 'danger')
-      return
-    }
-
     const body = new URLSearchParams({
       customerName: values.customerName.trim(),
       email: values.email.trim().toLowerCase(),
@@ -123,11 +193,10 @@ export default function BlacklistPage() {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body,
       })
-      form.reset()
       setAddOpen(false)
       setEditing(null)
-      await loadEntries(true)
-      showAlert(entry ? 'Blacklist entry updated.' : 'Customer added to the blacklist.', 'success')
+      await loadData(true)
+      showAlert(entry ? 'Blacklist entry updated.' : 'Customer added directly to the blacklist.', 'success')
     } catch (error) {
       showAlert(error instanceof Error ? error.message : 'Unable to save the blacklist entry.', 'danger')
     } finally {
@@ -136,246 +205,262 @@ export default function BlacklistPage() {
   }
 
   async function removeEntry(entry: BlacklistEntry) {
-    if (!window.confirm(`Remove ${entry.customerName} from the blacklist? They will be allowed to book and check in again.`)) {
-      return
-    }
+    if (!window.confirm(`Remove ${entry.customerName} from the blacklist? They will be allowed to book and check in again.`)) return
     try {
       await requestJson(`${BLACKLIST_API}/delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
         body: new URLSearchParams({ blacklistId: String(entry.blacklistId) }),
       })
-      await loadEntries(true)
+      await loadData(true)
       showAlert('Customer removed from the blacklist.', 'success')
     } catch (error) {
       showAlert(error instanceof Error ? error.message : 'Unable to remove this entry.', 'danger')
     }
   }
 
-  const withoutReason = entries.filter((entry) => !entry.reason?.trim()).length
+  const pendingCount = reports.filter((report) => report.status === 'PENDING').length
 
   return (
     <AdminLayout>
-        <PageHeader
-          title="Customer Blacklist"
-          description="Block dishonest or non-compliant customers from online booking and walk-in check-in."
-          action={
-            isManager ? (
-              <button type="button" className="btn sp-btn-teal" onClick={() => setAddOpen(true)}>
-                <i className="bi bi-person-fill-slash me-2" />
-                Add to Blacklist
+      <PageHeader
+        title="Customer Blacklist"
+        description="Report suspected violations, review evidence, and block confirmed offenders from booking or check-in."
+        action={
+          <div className="d-flex gap-2">
+            <button type="button" className="btn sp-btn-teal" onClick={() => setReportOpen(true)}>
+              <i className="bi bi-flag-fill me-2" />Report violation
+            </button>
+            {canReview && (
+              <button type="button" className="btn btn-outline-danger" onClick={() => setAddOpen(true)}>
+                <i className="bi bi-person-fill-slash me-2" />Add directly
               </button>
-            ) : undefined
-          }
-        />
-
-        <Alert message={alert.message} type={alert.type} />
-
-        <section className="row g-3 my-1 mb-4">
-          <Summary label="Blocked Customers" value={entries.length} icon="bi-shield-fill-x" />
-          <Summary label="Blocked Emails" value={entries.filter((entry) => entry.email).length} icon="bi-envelope-x-fill" />
-          <Summary label="Blocked Plates" value={entries.filter((entry) => entry.licensePlate).length} icon="bi-car-front-fill" />
-          <Summary label="Reason Pending" value={withoutReason} icon="bi-pencil-square" />
-        </section>
-
-        <section className="sp-card p-4">
-          <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-            <div>
-              <h2 className="h5 m-0 fw-bold text-dark">Blocked customer list</h2>
-              <small className="text-muted">An email or plate match is enough to reject a request.</small>
-            </div>
-            <div className="d-flex gap-2">
-              <input
-                className="form-control form-control-sm"
-                type="search"
-                aria-label="Search blacklist"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search name, email, plate, reason"
-                style={{ minWidth: '260px' }}
-              />
-              <button type="button" className="btn btn-light border btn-sm" onClick={() => void loadEntries()}>
-                <i className="bi bi-arrow-clockwise me-1" /> Refresh
-              </button>
-            </div>
+            )}
           </div>
+        }
+      />
 
-          <div className="sp-table-wrap">
-            <table className="table table-hover align-middle">
-              <thead className="table-light">
-                <tr>
-                  <th>Customer</th>
-                  <th>Blocked identifiers</th>
-                  <th>Reason</th>
-                  <th>Last updated</th>
-                  <th>Staff</th>
-                  {isManager && <th className="text-end">Actions</th>}
+      <Alert message={alert.message} type={alert.type} />
+
+      <section className="row g-3 my-1 mb-4">
+        <Summary label="Blocked Customers" value={entries.length} icon="bi-shield-fill-x" />
+        <Summary label="Blocked Emails" value={entries.filter((entry) => entry.email).length} icon="bi-envelope-x-fill" />
+        <Summary label="Blocked Plates" value={entries.filter((entry) => entry.licensePlate).length} icon="bi-car-front-fill" />
+        <Summary label="Pending Reports" value={pendingCount} icon="bi-hourglass-split" />
+      </section>
+
+      <section className="sp-card p-4 mb-4">
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+          <div>
+            <h2 className="h5 m-0 fw-bold text-dark">Violation reports</h2>
+            <small className="text-muted">
+              {canReview ? 'Review evidence before an offender is officially blocked.' : 'You can follow the status of reports submitted by you.'}
+            </small>
+          </div>
+          <div className="d-flex gap-2">
+            <input
+              className="form-control form-control-sm"
+              type="search"
+              aria-label="Search blacklist and reports"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search name, email, plate, reason"
+              style={{ minWidth: '260px' }}
+            />
+            <button type="button" className="btn btn-light border btn-sm" onClick={() => void loadData()}>
+              <i className="bi bi-arrow-clockwise me-1" />Refresh
+            </button>
+          </div>
+        </div>
+
+        <div className="sp-table-wrap">
+          <table className="table table-hover align-middle">
+            <thead className="table-light"><tr>
+              <th>Customer</th><th>Identifiers</th><th>Violation / evidence</th><th>Reporter</th><th>Status</th>
+              {canReview && <th className="text-end">Review</th>}
+            </tr></thead>
+            <tbody>
+              {loading && <tr><td colSpan={canReview ? 6 : 5} className="text-center text-muted py-4">Loading reports...</td></tr>}
+              {!loading && filteredReports.length === 0 && <tr><td colSpan={canReview ? 6 : 5} className="text-center text-muted py-4">No violation reports found.</td></tr>}
+              {!loading && filteredReports.map((report) => (
+                <tr key={report.reportId}>
+                  <td><strong>{report.customerName}</strong><div className="small text-muted">Report #{report.reportId}{report.bookingId ? ` · Booking #${report.bookingId}` : ''}</div></td>
+                  <td>
+                    {report.email && <div><i className="bi bi-envelope me-2" />{report.email}</div>}
+                    {report.licensePlate && <div className="mt-1"><i className="bi bi-car-front me-2" /><code>{report.licensePlate}</code></div>}
+                  </td>
+                  <td style={{ maxWidth: '340px' }}>
+                    <div>{report.reason}</div>
+                    {report.evidenceUrl && <a href={report.evidenceUrl} target="_blank" rel="noreferrer" className="small">Open evidence <i className="bi bi-box-arrow-up-right" /></a>}
+                    {report.reviewNote && <div className="small text-muted mt-1">Review note: {report.reviewNote}</div>}
+                  </td>
+                  <td>{report.reportedByName || '-'}<div className="small text-muted">{formatDate(report.createdAt)}</div></td>
+                  <td><StatusBadge status={report.status} /></td>
+                  {canReview && <td className="text-end text-nowrap">
+                    {report.status === 'PENDING' ? <>
+                      <button type="button" className="btn btn-sm btn-success me-1" onClick={() => setReviewTarget({ report, decision: 'APPROVE' })}>Approve</button>
+                      <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setReviewTarget({ report, decision: 'REJECT' })}>Reject</button>
+                    </> : <span className="small text-muted">{report.reviewedByName || '-'}</span>}
+                  </td>}
                 </tr>
-              </thead>
-              <tbody>
-                {loading && <tr><td colSpan={isManager ? 6 : 5} className="text-center text-muted py-4">Loading blacklist...</td></tr>}
-                {!loading && filtered.length === 0 && (
-                  <tr><td colSpan={isManager ? 6 : 5} className="text-center text-muted py-4">No blacklist entries found.</td></tr>
-                )}
-                {!loading && filtered.map((entry) => (
-                  <tr key={entry.blacklistId}>
-                    <td><strong>{entry.customerName}</strong><div className="small text-muted">#{entry.blacklistId}</div></td>
-                    <td>
-                      {entry.email && <div><i className="bi bi-envelope me-2 text-danger" />{entry.email}</div>}
-                      {entry.licensePlate && <div className="mt-1"><i className="bi bi-car-front me-2 text-danger" /><code>{entry.licensePlate}</code></div>}
-                    </td>
-                    <td style={{ maxWidth: '320px' }}>
-                      {entry.reason || <span className="badge text-bg-warning">Pending</span>}
-                    </td>
-                    <td>{formatDate(entry.updatedAt || entry.createdAt)}</td>
-                    <td>{entry.updatedByName || entry.createdByName || '-'}</td>
-                    {isManager && (
-                      <td className="text-end text-nowrap">
-                        <button type="button" className="btn btn-sm btn-light border me-1" onClick={() => setEditing(entry)}>
-                          <i className="bi bi-pencil-square me-1" /> Edit
-                        </button>
-                        <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => void removeEntry(entry)}>
-                          <i className="bi bi-trash3 me-1" /> Remove
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-        {addOpen && (
-          <EntryModal title="Add customer to blacklist" busy={submitting} close={() => setAddOpen(false)} submit={submitEntry} />
-        )}
-        {editing && (
-          <EntryModal
-            title="Edit blacklist entry"
-            busy={submitting}
-            close={() => setEditing(null)}
-            submit={(event) => submitEntry(event, editing)}
-            entry={editing}
-          />
-        )}
+      <section className="sp-card p-4">
+        <div className="mb-3">
+          <h2 className="h5 m-0 fw-bold text-dark">Official blocked customer list</h2>
+          <small className="text-muted">An email or plate match is enough to reject a booking or check-in.</small>
+        </div>
+        <div className="sp-table-wrap">
+          <table className="table table-hover align-middle">
+            <thead className="table-light"><tr>
+              <th>Customer</th><th>Blocked identifiers</th><th>Reason</th><th>Last updated</th><th>Staff</th>
+              {canReview && <th className="text-end">Actions</th>}
+            </tr></thead>
+            <tbody>
+              {loading && <tr><td colSpan={canReview ? 6 : 5} className="text-center text-muted py-4">Loading blacklist...</td></tr>}
+              {!loading && filteredEntries.length === 0 && <tr><td colSpan={canReview ? 6 : 5} className="text-center text-muted py-4">No blacklist entries found.</td></tr>}
+              {!loading && filteredEntries.map((entry) => (
+                <tr key={entry.blacklistId}>
+                  <td><strong>{entry.customerName}</strong><div className="small text-muted">#{entry.blacklistId}</div></td>
+                  <td>
+                    {entry.email && <div><i className="bi bi-envelope me-2 text-danger" />{entry.email}</div>}
+                    {entry.licensePlate && <div className="mt-1"><i className="bi bi-car-front me-2 text-danger" /><code>{entry.licensePlate}</code></div>}
+                  </td>
+                  <td style={{ maxWidth: '320px' }}>{entry.reason || '-'}</td>
+                  <td>{formatDate(entry.updatedAt || entry.createdAt)}</td>
+                  <td>{entry.updatedByName || entry.createdByName || '-'}</td>
+                  {canReview && <td className="text-end text-nowrap">
+                    <button type="button" className="btn btn-sm btn-light border me-1" onClick={() => setEditing(entry)}><i className="bi bi-pencil-square me-1" />Edit</button>
+                    <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => void removeEntry(entry)}><i className="bi bi-trash3 me-1" />Remove</button>
+                  </td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {reportOpen && <ReportModal busy={submitting} close={() => setReportOpen(false)} submit={submitReport} />}
+      {reviewTarget && <ReviewModal target={reviewTarget} busy={submitting} close={() => setReviewTarget(null)} submit={reviewReport} />}
+      {addOpen && <EntryModal title="Add customer directly to blacklist" busy={submitting} close={() => setAddOpen(false)} submit={submitEntry} />}
+      {editing && <EntryModal title="Edit blacklist entry" busy={submitting} close={() => setEditing(null)} submit={(event) => submitEntry(event, editing)} entry={editing} />}
     </AdminLayout>
   )
 }
 
 function Summary({ label, value, icon }: { label: string; value: number; icon: string }) {
-  return (
-    <div className="col-6 col-xl-3">
-      <div className="sp-card p-4 h-100 d-flex align-items-center justify-content-between">
-        <div><div className="small text-muted fw-bold text-uppercase">{label}</div><div className="fs-3 fw-bold">{value}</div></div>
-        <i className={`bi ${icon} fs-3 text-danger`} />
-      </div>
-    </div>
-  )
+  return <div className="col-6 col-xl-3"><div className="sp-card p-4 h-100 d-flex align-items-center justify-content-between">
+    <div><div className="small text-muted fw-bold text-uppercase">{label}</div><div className="fs-3 fw-bold">{value}</div></div>
+    <i className={`bi ${icon} fs-3 text-danger`} />
+  </div></div>
 }
 
-function EntryModal({ title, busy, close, submit, entry }: {
-  title: string
-  busy: boolean
-  close: () => void
-  submit: (event: FormEvent<HTMLFormElement>) => void
-  entry?: BlacklistEntry
-}) {
+function StatusBadge({ status }: { status: ReportStatus }) {
+  const badge = status === 'APPROVED' ? 'text-bg-success' : status === 'REJECTED' ? 'text-bg-secondary' : 'text-bg-warning'
+  return <span className={`badge ${badge}`}>{status}</span>
+}
+
+function validateIdentity(values: Record<string, string>) {
+  const errors: Record<string, string> = {}
+  if (!(values.customerName || '').trim()) errors.customerName = 'Customer name is required.'
+  const email = (values.email || '').trim()
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Please enter a valid email address.'
+  if (!email && !(values.licensePlate || '').trim()) errors.licensePlate = 'At least one identifier—email or license plate—is required.'
+  return errors
+}
+
+function IdentityFields({ errors, entry }: { errors: Record<string, string>; entry?: BlacklistEntry }) {
+  return <>
+    <div className="col-12">
+      <label className="form-label fw-semibold" htmlFor="blacklist-name">Customer name</label>
+      <input id="blacklist-name" name="customerName" className={`form-control${errors.customerName ? ' is-invalid' : ''}`} maxLength={100} required defaultValue={entry?.customerName || ''} />
+      {errors.customerName && <div className="invalid-feedback d-block">{errors.customerName}</div>}
+    </div>
+    <div className="col-md-6">
+      <label className="form-label fw-semibold" htmlFor="blacklist-email">Email</label>
+      <input id="blacklist-email" name="email" className={`form-control${errors.email ? ' is-invalid' : ''}`} type="email" maxLength={255} defaultValue={entry?.email || ''} placeholder="customer@email.com" />
+      {errors.email && <div className="invalid-feedback d-block">{errors.email}</div>}
+    </div>
+    <div className="col-md-6">
+      <label className="form-label fw-semibold" htmlFor="blacklist-plate">License plate</label>
+      <input id="blacklist-plate" name="licensePlate" className={`form-control text-uppercase${errors.licensePlate ? ' is-invalid' : ''}`} maxLength={12} defaultValue={formatBlacklistLicensePlate(entry?.licensePlate || '')} onChange={(event) => { event.currentTarget.value = formatBlacklistLicensePlate(event.currentTarget.value) }} placeholder="51-AA 12345" />
+      {errors.licensePlate && <div className="invalid-feedback d-block">{errors.licensePlate}</div>}
+    </div>
+    <div className="col-12"><div className="form-text">At least one identifier—email or license plate—is required.</div></div>
+  </>
+}
+
+function ReportModal({ busy, close, submit }: { busy: boolean; close: () => void; submit: (event: FormEvent<HTMLFormElement>) => void }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
-
-  function validate(form: HTMLFormElement): boolean {
-    const values = Object.fromEntries(new FormData(form).entries()) as Record<string, string>
-    const next: Record<string, string> = {}
-
-    // Customer name: required, letters and spaces only
-    const name = (values.customerName || '').trim()
-    if (!name) {
-      next.customerName = 'Customer name is required.'
-    } else if (!/^[A-Za-zÀ-ỹ\s]+$/.test(name)) {
-      next.customerName = 'Name may only contain letters and spaces.'
-    }
-
-    // Email: valid format if provided
-    const email = (values.email || '').trim()
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      next.email = 'Please enter a valid email address.'
-    }
-
-    // At least one identifier required
-    if (!email && !(values.licensePlate || '').trim()) {
-      next.licensePlate = 'At least one identifier—email or license plate—is required.'
-    }
-
-    setErrors(next)
-    return Object.keys(next).length === 0
-  }
-
-  function handleClose() {
-    setErrors({})
-    close()
-  }
-
-  return (
-    <Modal onClose={handleClose} size="lg" className={styles.entryModal}>
-      <form onSubmit={(event) => {
-        event.preventDefault()
-        if (validate(event.currentTarget)) submit(event)
-      }}>
-        <ModalHeader close={handleClose} title={title} />
-        <div className="sp-modal-body">
-          <div className="alert alert-warning rounded-3 small">
-            Any online booking or walk-in matching the email or license plate will be rejected immediately.
+  function handleClose() { setErrors({}); close() }
+  return <Modal onClose={handleClose} size="lg" className={styles.entryModal}>
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      const values = Object.fromEntries(new FormData(event.currentTarget).entries()) as Record<string, string>
+      const next = validateIdentity(values)
+      if (!values.reason.trim()) next.reason = 'Violation reason is required.'
+      setErrors(next)
+      if (Object.keys(next).length === 0) submit(event)
+    }}>
+      <ModalHeader close={handleClose} title="Report a suspected violation" />
+      <div className="sp-modal-body"><div className="alert alert-info rounded-3 small">This report will not block the customer until a Manager or Admin approves it.</div>
+        <div className="row g-3">
+          <IdentityFields errors={errors} />
+          <div className="col-12">
+            <label className="form-label fw-semibold" htmlFor="report-reason">Violation reason</label>
+            <textarea id="report-reason" name="reason" className={`form-control${errors.reason ? ' is-invalid' : ''}`} rows={4} maxLength={1000} required placeholder="Describe what happened, when it happened, and the applicable parking rule." />
+            {errors.reason && <div className="invalid-feedback d-block">{errors.reason}</div>}
           </div>
-          <div className="row g-3">
-            <div className="col-12">
-              <label className="form-label fw-semibold" htmlFor="blacklist-name">Customer name</label>
-              <input
-                id="blacklist-name"
-                name="customerName"
-                className={`form-control${errors.customerName ? ' is-invalid' : ''}`}
-                maxLength={100}
-                required
-                defaultValue={entry?.customerName || ''}
-              />
-              {errors.customerName && <div className="invalid-feedback d-block">{errors.customerName}</div>}
-            </div>
-            <div className="col-md-6">
-              <label className="form-label fw-semibold" htmlFor="blacklist-email">Email</label>
-              <input
-                id="blacklist-email"
-                name="email"
-                className={`form-control${errors.email ? ' is-invalid' : ''}`}
-                type="email"
-                maxLength={255}
-                defaultValue={entry?.email || ''}
-                placeholder="customer@email.com"
-              />
-              {errors.email && <div className="invalid-feedback d-block">{errors.email}</div>}
-            </div>
-            <div className="col-md-6">
-              <label className="form-label fw-semibold" htmlFor="blacklist-plate">License plate</label>
-              <input
-                id="blacklist-plate"
-                name="licensePlate"
-                className={`form-control text-uppercase${errors.licensePlate ? ' is-invalid' : ''}`}
-                maxLength={12}
-                defaultValue={formatBlacklistLicensePlate(entry?.licensePlate || '')}
-                onChange={(event) => {
-                  event.currentTarget.value = formatBlacklistLicensePlate(event.currentTarget.value)
-                }}
-                placeholder="51-AA 12345"
-              />
-              {errors.licensePlate && <div className="invalid-feedback d-block">{errors.licensePlate}</div>}
-            </div>
-            <div className="col-12"><div className="form-text">At least one identifier—email or license plate—is required.</div></div>
-            <div className="col-12">
-              <label className="form-label fw-semibold" htmlFor="blacklist-reason">Reason <span className="text-muted fw-normal">(optional)</span></label>
-              <textarea id="blacklist-reason" name="reason" className="form-control" rows={4} maxLength={1000} defaultValue={entry?.reason || ''} placeholder="Unpaid parking fee, repeated rule violation, fraud, ..." />
-              <div className="form-text">You can leave this blank and update it later.</div>
-            </div>
-          </div>
+          <div className="col-md-8"><label className="form-label fw-semibold" htmlFor="report-evidence">Evidence URL <span className="text-muted fw-normal">(optional)</span></label><input id="report-evidence" name="evidenceUrl" className="form-control" type="url" maxLength={2000} placeholder="https://..." /></div>
+          <div className="col-md-4"><label className="form-label fw-semibold" htmlFor="report-booking">Booking ID <span className="text-muted fw-normal">(optional)</span></label><input id="report-booking" name="bookingId" className="form-control" type="number" min={1} step={1} /></div>
         </div>
-        <ModalFooter busy={busy} close={handleClose} label={entry ? 'Save Changes' : 'Add to Blacklist'} />
-      </form>
-    </Modal>
-  )
+      </div>
+      <ModalFooter busy={busy} close={handleClose} label="Submit Report" />
+    </form>
+  </Modal>
+}
+
+function ReviewModal({ target, busy, close, submit }: { target: ReviewTarget; busy: boolean; close: () => void; submit: (event: FormEvent<HTMLFormElement>) => void }) {
+  const approving = target.decision === 'APPROVE'
+  return <Modal onClose={close}>
+    <form onSubmit={submit}>
+      <ModalHeader close={close} title={`${approving ? 'Approve' : 'Reject'} report #${target.report.reportId}`} />
+      <div className="sp-modal-body">
+        <p className="mb-2"><strong>{target.report.customerName}</strong></p>
+        <p className="text-muted">{target.report.reason}</p>
+        <label className="form-label fw-semibold" htmlFor="review-note">Review note <span className="text-muted fw-normal">{approving ? '(optional)' : '(required)'}</span></label>
+        <textarea id="review-note" name="reviewNote" className="form-control" rows={3} maxLength={1000} required={!approving} placeholder="Record the basis for this decision." />
+        {approving && <div className="alert alert-warning small mt-3 mb-0">Approval immediately creates or links an official blacklist entry.</div>}
+      </div>
+      <ModalFooter busy={busy} close={close} label={approving ? 'Approve & Block' : 'Reject Report'} />
+    </form>
+  </Modal>
+}
+
+function EntryModal({ title, busy, close, submit, entry }: { title: string; busy: boolean; close: () => void; submit: (event: FormEvent<HTMLFormElement>) => void; entry?: BlacklistEntry }) {
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  function handleClose() { setErrors({}); close() }
+  return <Modal onClose={handleClose} size="lg" className={styles.entryModal}>
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      const values = Object.fromEntries(new FormData(event.currentTarget).entries()) as Record<string, string>
+      const next = validateIdentity(values)
+      setErrors(next)
+      if (Object.keys(next).length === 0) submit(event)
+    }}>
+      <ModalHeader close={handleClose} title={title} />
+      <div className="sp-modal-body">
+        <div className="alert alert-warning rounded-3 small">Use direct blocking only for urgent or already-confirmed cases. The customer will be rejected immediately.</div>
+        <div className="row g-3">
+          <IdentityFields errors={errors} entry={entry} />
+          <div className="col-12"><label className="form-label fw-semibold" htmlFor="blacklist-reason">Reason</label><textarea id="blacklist-reason" name="reason" className="form-control" rows={4} maxLength={1000} defaultValue={entry?.reason || ''} placeholder="Unpaid parking fee, repeated rule violation, fraud, ..." /></div>
+        </div>
+      </div>
+      <ModalFooter busy={busy} close={handleClose} label={entry ? 'Save Changes' : 'Block Customer'} />
+    </form>
+  </Modal>
 }

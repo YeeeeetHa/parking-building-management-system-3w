@@ -20,7 +20,7 @@ const navItems = [
   ['/admin/system-config', 'bi-gear-fill', 'System Config', ['admin', 'manager']],
   ['/admin/audit-logs', 'bi-journal-text', 'System Audit Logs', ['admin']],
   ['/admin/revenue-adjustments', 'bi-cash-coin', 'Revenue Adjustments', ['admin']],
-  ['/staff/blacklist', 'bi-person-fill-slash', 'Customer Blacklist', ['manager']],
+  ['/staff/blacklist', 'bi-person-fill-slash', 'Blacklist & Reports', ['admin', 'manager']],
 ] as const
 
 const staffNavItems = [
@@ -30,7 +30,7 @@ const staffNavItems = [
   ['/staff/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['manager', 'staff', 'attendant']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager', 'staff', 'attendant']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
-  ['/staff/blacklist', 'bi-person-fill-slash', 'Customer Blacklist', ['manager']],
+  ['/staff/blacklist', 'bi-person-fill-slash', 'Blacklist & Reports', ['manager', 'staff', 'attendant']],
 ] as const
 
 /* ── Component Definition ───────────────────────────────────── */
