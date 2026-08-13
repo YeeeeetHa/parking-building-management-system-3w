@@ -330,7 +330,9 @@ public class PaymentController extends HttpServlet {
             booking.setSlotId(new Parkingslot(slotId));
             booking.setTargetTime(targetTime);
             booking.setDepartureTime(departureTime);
-            booking.setPaymentMethod(coveringPass != null ? "Monthly Pass" : paymentMethod);
+            // Store the canonical gateway name while allowing the request to force the real sandbox.
+            booking.setPaymentMethod(coveringPass != null ? "Monthly Pass"
+                    : isVNPay(paymentMethod) ? "VNPay" : paymentMethod);
             booking.setVnpayTxnRef(coveringPass == null && isVNPay(paymentMethod)
                     ? "TEMP-" + System.currentTimeMillis() : null);
             booking.setStatus("active");
@@ -389,7 +391,8 @@ public class PaymentController extends HttpServlet {
             if (isVNPay(paymentMethod)) {
                 String txnRef = VNPayService.generateTxnRef(bookingId);
                 bookingDao.updateTxnRef(bookingId, txnRef);
-                boolean useMock = !isRealVnpayEnabled();
+                boolean useMock = !"VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
+                        && !isRealVnpayEnabled();
                 String paymentUrl = useMock
                         ? buildMockPaymentUrl(amount, txnRef, customerName)
                         : VNPayService.buildPaymentUrl(amount, txnRef, "SmartParking booking " + bookingId,
@@ -1031,7 +1034,10 @@ public class PaymentController extends HttpServlet {
         response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(message) + "\"}");
     }
 
-    private boolean isVNPay(String paymentMethod) { return "VNPay".equalsIgnoreCase(paymentMethod); }
+    private boolean isVNPay(String paymentMethod) {
+        return "VNPay".equalsIgnoreCase(paymentMethod)
+                || "VNPay_Sandbox".equalsIgnoreCase(paymentMethod);
+    }
     private void sendConfirmationEmailAsync(final int bookingId, final TicketView ticket, final long amount) {
         new Thread(new Runnable() {
             @Override

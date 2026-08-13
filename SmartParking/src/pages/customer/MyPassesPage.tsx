@@ -160,13 +160,9 @@ export default function MyPassesPage() {
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState<number | null>(null)
 
-  // System configuration flag for VNPay payment gateway (false = Mock Sandbox, true = Real VNPay Sandbox)
-  const USE_REAL_VNPAY = false
-
   // Modal purchasing states
   const [selectedPlan, setSelectedPlan] = useState<MonthlyPlan | null>(null)
   const [licensePlate, setLicensePlate] = useState('')
-  const [paymentMethod] = useState<'VNPay' | 'CASH'>('VNPay')
   const [purchaseLoading, setPurchaseLoading] = useState(false)
   const [vehicles, setVehicles] = useState<any[]>([])
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('new')
@@ -238,6 +234,13 @@ export default function MyPassesPage() {
       setOverlaySubtitle('Your monthly pass is active and the purchase price snapshot has been recorded.')
       setOverlayShow(true)
       window.setTimeout(() => setOverlayShow(false), 1800)
+    } else if (result === 'renew-success') {
+      setOverlayTitle('Renewal Payment Confirmed!')
+      setOverlaySubtitle('Your monthly pass was extended by 30 days using the snapshotted renewal price.')
+      setOverlayShow(true)
+      window.setTimeout(() => setOverlayShow(false), 1800)
+    } else if (result === 'renew-failed') {
+      setErrorMsg('VNPay did not confirm the renewal payment. The monthly pass was not extended.')
     } else if (result === 'failed') {
       setErrorMsg('VNPay did not confirm the transaction. The pending pass was not activated.')
     }
@@ -291,7 +294,7 @@ export default function MyPassesPage() {
     if (isAuthenticated) void loadRecords()
   }, [isAuthenticated, loadRecords])
 
-  // Purchase confirmation handler with instant activation
+  // Purchase checkout handler; activation happens only after a verified VNPay callback.
   const handlePurchase = async (e: FormEvent) => {
     e.preventDefault()
     if (!selectedPlan) return
@@ -307,11 +310,10 @@ export default function MyPassesPage() {
     setErrorMsg('')
 
     try {
-      const actualMethod = paymentMethod === 'VNPay' ? (USE_REAL_VNPAY ? 'VNPay_Sandbox' : 'VNPay') : 'CASH'
       const payload = JSON.stringify({
         planId: selectedPlan.planId,
         licensePlate: licensePlate.trim().toUpperCase(),
-        paymentMethod: actualMethod,
+        paymentMethod: 'VNPay_Sandbox',
       })
 
       const res = await fetch(apiUrl('/api/v1/monthly-pass/purchase'), {
@@ -413,6 +415,7 @@ export default function MyPassesPage() {
     try {
       const payload = new URLSearchParams()
       payload.append('passId', String(pass.passId))
+      payload.append('paymentMethod', 'VNPay_Sandbox')
 
       const res = await fetch(apiUrl('/api/v1/monthly-pass/renew'), {
         method: 'POST',
@@ -424,6 +427,10 @@ export default function MyPassesPage() {
       })
       const data = await res.json()
       if (data.success) {
+        if (data.requiresRedirect && data.paymentUrl) {
+          window.location.href = data.paymentUrl
+          return
+        }
         setOverlayTitle('Subscription Renewed!')
         const renewalPrice = Number(data.pass?.lastRenewalPrice || 0)
         setOverlaySubtitle(`Pass ${pass.passCode} was extended by 30 days${renewalPrice > 0 ? ` at the snapshotted price of ${renewalPrice.toLocaleString()} VND` : ''}.`)
@@ -497,8 +504,8 @@ export default function MyPassesPage() {
             icon: 'bi-arrow-repeat',
             eyebrow: 'Renew subscription',
             title: 'Add 30 more days?',
-            message: `The validity of ${actionConfirmation.pass.passCode} will be extended by 30 calendar days.`,
-            confirmLabel: 'Renew +30 days',
+            message: `Pay the snapshotted renewal price through VNPay Sandbox. The validity of ${actionConfirmation.pass.passCode} is extended only after a verified callback.`,
+            confirmLabel: 'Pay & renew',
             tone: styles.confirmPrimary,
           }
         : {
@@ -745,6 +752,15 @@ export default function MyPassesPage() {
             <div className={styles.confirmEyebrow}>{confirmationContent.eyebrow}</div>
             <h2 id="pass-action-title" className={styles.confirmTitle}>{confirmationContent.title}</h2>
             <p id="pass-action-message" className={styles.confirmMessage}>{confirmationContent.message}</p>
+            {actionConfirmation.action === 'renew' && (
+              <div className="alert alert-primary text-start d-flex align-items-center gap-3 mb-3" role="status">
+                <input type="radio" checked readOnly className="form-check-input mt-0" aria-label="VNPay Sandbox" />
+                <div>
+                  <strong className="d-block">VNPay Sandbox</strong>
+                  <span className="small">Test payment; renewal activates only after VNPay confirms it.</span>
+                </div>
+              </div>
+            )}
             <div className={styles.confirmActions}>
               <button
                 type="button"
@@ -833,7 +849,7 @@ export default function MyPassesPage() {
                   <div className="mb-4">
                     <label className="form-label text-dark fw-bold small text-uppercase mb-2">Payment Method & Gateway</label>
                     <div className="d-flex flex-column gap-3">
-                      {/* Singular VNPay choice */}
+                      {/* Explicit sandbox choice */}
                       <label className="p-3 rounded-3 border d-flex align-items-center gap-3 bg-primary bg-opacity-10 border-primary shadow-sm">
                         <input
                           type="radio"
@@ -845,9 +861,9 @@ export default function MyPassesPage() {
                         <div>
                           <div className="fw-bold text-dark d-flex align-items-center gap-2">
                             <i aria-hidden="true" className="bi bi-credit-card-2-front text-warning fs-5"></i>
-                            VNPay Digital Gateway
+                            VNPay Sandbox
                           </div>
-                          <div className="text-secondary small">Pay securely online with VNPay wallet or domestic ATM card</div>
+                          <div className="text-secondary small">Test payment through the VNPay sandbox; activation waits for a verified callback</div>
                         </div>
                       </label>
                     </div>
@@ -865,7 +881,7 @@ export default function MyPassesPage() {
                   </button>
                   <button type="submit" className="btn btn-primary rounded-pill px-4 fw-bold d-flex align-items-center gap-2" disabled={purchaseLoading}>
                     {purchaseLoading ? <span className="spinner-border spinner-border-sm" role="status" /> : <i className="bi bi-wallet2" />}
-                    <span>Pay & Activate ({(selectedPlan.price || 0).toLocaleString()} VND)</span>
+                    <span>Pay in Sandbox & Activate ({(selectedPlan.price || 0).toLocaleString()} VND)</span>
                   </button>
                 </div>
               </form>

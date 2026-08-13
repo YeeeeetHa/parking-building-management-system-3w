@@ -37,7 +37,7 @@ import javax.servlet.http.HttpServletResponse;
 
 /**
  * REST controller managing monthly pass pricing tiers and subscriptions.
- * Supports plan listing, customer pass purchasing (Cash & MockVNPay with immediate activation),
+ * Supports plan listing, customer pass purchasing and renewal through VNPay Sandbox,
  * automated license plate lookup for check-in/checkout, and staff monitoring/deactivation.
  *
  * <p>Endpoints:
@@ -318,15 +318,28 @@ public class MonthlyPassAPIController extends HttpServlet {
                     && "00".equals(params.get("vnp_TransactionStatus"));
             long minorAmount = Long.parseLong(params.get("vnp_Amount"));
             BigDecimal amount = BigDecimal.valueOf(minorAmount).divide(BigDecimal.valueOf(100L));
-            if (valid && paid && txnRef != null && passDao.settleVnpay(txnRef, amount)) {
-                response.sendRedirect(redirectBase + "?result=success");
-                return;
+            if (valid && paid && txnRef != null) {
+                if (txnRef.startsWith("MPR")) {
+                    if (passDao.settleVnpayRenewal(txnRef, amount)) {
+                        response.sendRedirect(redirectBase + "?result=renew-success");
+                        return;
+                    }
+                } else {
+                    if (passDao.settleVnpay(txnRef, amount)) {
+                        response.sendRedirect(redirectBase + "?result=success");
+                        return;
+                    }
+                }
             }
         } catch (Exception exception) {
-            // The pending pass is cancelled below; no unverified callback activates access.
+            // Pending records are failed below; no unverified callback activates access.
         }
-        if (txnRef != null) passDao.failPendingVnpay(txnRef);
-        response.sendRedirect(redirectBase + "?result=failed");
+        if (txnRef != null) {
+            if (txnRef.startsWith("MPR")) passDao.failPendingVnpayRenewal(txnRef);
+            else passDao.failPendingVnpay(txnRef);
+        }
+        response.sendRedirect(redirectBase + (txnRef != null && txnRef.startsWith("MPR")
+                ? "?result=renew-failed" : "?result=failed"));
     }
 
     private void handleDeactivate(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
@@ -477,11 +490,19 @@ public class MonthlyPassAPIController extends HttpServlet {
      */
     private void handleRenew(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String passIdStr = extractParam(request, body, "passId");
+        String paymentMethod = extractParam(request, body, "paymentMethod");
         if (passIdStr == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing pass ID to renew.");
             return;
         }
-        MonthlyPass pass = passDao.findMonthlyPass(Integer.parseInt(passIdStr));
+        Integer passId;
+        try {
+            passId = Integer.parseInt(passIdStr);
+        } catch (NumberFormatException exception) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid pass ID format.");
+            return;
+        }
+        MonthlyPass pass = passDao.findMonthlyPass(passId);
         if (pass == null) {
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "Subscription record not found.");
             return;
@@ -494,6 +515,44 @@ public class MonthlyPassAPIController extends HttpServlet {
             return;
         }
         try {
+            if (!isStaff && !"VNPay_Sandbox".equalsIgnoreCase(paymentMethod)) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Customer renewals must be paid through VNPay Sandbox.");
+                return;
+            }
+
+            if ("VNPay_Sandbox".equalsIgnoreCase(paymentMethod)) {
+                if (pass.getPlan() == null || pass.getPlan().getMonthlyPrice() == null) {
+                    writeError(response, HttpServletResponse.SC_CONFLICT,
+                            "The current plan does not have a renewal price.");
+                    return;
+                }
+                BigDecimal renewalPrice = pass.getPlan().getMonthlyPrice();
+                String txnRef = "MPR" + System.currentTimeMillis() + "-" + pass.getPassId();
+                if (!passDao.createPendingVnpayRenewal(pass.getPassId(), txnRef, renewalPrice, 2)) {
+                    writeError(response, HttpServletResponse.SC_CONFLICT,
+                            "This pass already has a pending renewal or cannot be renewed.");
+                    return;
+                }
+                try {
+                    String paymentUrl = utils.VNPayService.buildPaymentUrl(
+                            renewalPrice.longValue(),
+                            txnRef,
+                            "SmartParking renewal " + pass.getPassCode(),
+                            request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort()
+                                    + request.getContextPath() + "/api/v1/monthly-pass/return",
+                            getClientIp(request));
+                    response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"paymentUrl\":\""
+                            + escape(paymentUrl) + "\"}");
+                    return;
+                } catch (Exception vnpEx) {
+                    passDao.failPendingVnpayRenewal(txnRef);
+                    writeError(response, HttpServletResponse.SC_BAD_GATEWAY,
+                            "Unable to start VNPay. The pass was not renewed.");
+                    return;
+                }
+            }
+
             Integer methodId = pass.getPaymentMethod() != null ? pass.getPaymentMethod().getPaymentMethodId() : null;
             if (!passDao.renew(pass.getPassId(), methodId)) {
                 writeError(response, HttpServletResponse.SC_CONFLICT, "This pass cannot be renewed.");
