@@ -1746,44 +1746,61 @@ public class FacilityManagementController extends HttpServlet {
         }
     }
 
-    /** Deletes a vehicle type and its pricing rules, with minimum active count check and area reassignment. */
+    /** Purges an inactive vehicle type and its pricing rules, with safety checks and FK constraint handling. */
     private void deleteVehicleType(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
         String idStr = param(request, body, "vehicleTypeId");
         if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
-        Integer id = Integer.valueOf(idStr);
-
-        List<Vehicletype> allTypes = vehicleTypeDao.findVehicletypeEntities();
-        long activeCount = allTypes.stream().filter(v -> Boolean.TRUE.equals(v.getIsActive())).count();
-        Vehicletype target = allTypes.stream().filter(v -> id.equals(v.getVehicleTypeId())).findFirst().orElse(null);
-        if (target != null && Boolean.TRUE.equals(target.getIsActive()) && activeCount <= 1) {
+        Integer id;
+        try {
+            id = Integer.valueOf(idStr.trim());
+        } catch (NumberFormatException e) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete. At least one active vehicle type must remain in the system.\"}");
+            return;
+        }
+
+        Vehicletype vt = vehicleTypeDao.findVehicletype(id);
+        if (vt == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+
+        // Require deactivation first before permanent removal (matching Building/Floor/Area lifecycle)
+        if (Boolean.TRUE.equals(vt.getIsActive())) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot remove an active vehicle type. Please deactivate it first.\"}");
             return;
         }
 
         String fallbackIdStr = param(request, body, "fallbackVehicleTypeId");
-        if (fallbackIdStr != null && !fallbackIdStr.isEmpty()) {
-            Integer fallbackId = Integer.valueOf(fallbackIdStr);
-            List<Parkingarea> areas = areaDao.findParkingareaEntities();
-            for (Parkingarea a : areas) {
-                if (id.equals(a.getVehicleTypeId())) {
-                    a.setVehicleTypeId(fallbackId);
-                    areaDao.edit(a);
+        if (fallbackIdStr != null && !fallbackIdStr.trim().isEmpty()) {
+            try {
+                Integer fallbackId = Integer.valueOf(fallbackIdStr.trim());
+                List<Parkingarea> areas = areaDao.findParkingareaEntities();
+                for (Parkingarea a : areas) {
+                    if (id.equals(a.getVehicleTypeId())) {
+                        a.setVehicleTypeId(fallbackId);
+                        areaDao.edit(a);
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        try {
+            // 1. Delete pricing rules associated with this vehicle type
+            List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
+            for (Pricingrules r : rules) {
+                if (r.getVehicleTypeId() != null && id.equals(r.getVehicleTypeId().getVehicleTypeId())) {
+                    pricingRuleDao.destroy(r.getRuleId());
                 }
             }
-        }
 
-        // 1. Delete all pricing rules associated with this vehicle type
-        List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
-        for (Pricingrules r : rules) {
-            if (r.getVehicleTypeId() != null && id.equals(r.getVehicleTypeId().getVehicleTypeId())) {
-                pricingRuleDao.destroy(r.getRuleId());
-            }
+            // 2. Attempt to delete vehicle type entity
+            vehicleTypeDao.destroy(id);
+            response.getWriter().write("{\"success\":true,\"message\":\"Vehicle type purged successfully.\"}");
+        } catch (Exception e) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot remove vehicle type because it is referenced in vehicle, parking slot, or pass history. Keep it inactive instead.\"}");
         }
-
-        // 2. Hard-delete the vehicle type
-        vehicleTypeDao.destroy(id);
-        response.getWriter().write("{\"success\":true}");
     }
 
     // ---------- Utility Methods ----------

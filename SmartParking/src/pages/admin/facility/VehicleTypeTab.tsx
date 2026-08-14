@@ -56,23 +56,25 @@ function vtColumns(
               <i className="bi bi-slash-circle me-1"></i>Deactivate
             </button>
           ) : (
-            <button
-              className="btn btn-outline-success btn-xs py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
-              onClick={() => onToggleStatus(r, true)}
-              title="Reactivate vehicle type"
-            >
-              <i className="bi bi-check-circle me-1"></i>Activate
-            </button>
+            <>
+              <button
+                className="btn btn-outline-success btn-xs py-1 px-2"
+                style={{ fontSize: '0.75rem' }}
+                onClick={() => onToggleStatus(r, true)}
+                title="Reactivate vehicle type"
+              >
+                <i className="bi bi-check-circle me-1"></i>Activate
+              </button>
+              <button
+                className="btn btn-outline-danger btn-xs py-1 px-2"
+                style={{ fontSize: '0.75rem' }}
+                onClick={() => onRemove(r)}
+                title="Purge inactive vehicle type from database"
+              >
+                <i className="bi bi-trash me-1"></i>Remove
+              </button>
+            </>
           )}
-          <button
-            className="btn btn-outline-danger btn-xs py-1 px-2"
-            style={{ fontSize: '0.75rem' }}
-            onClick={() => onRemove(r)}
-            title="Remove vehicle type"
-          >
-            <i className="bi bi-trash me-1"></i>Remove
-          </button>
         </div>
       ),
     },
