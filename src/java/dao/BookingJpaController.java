@@ -710,16 +710,25 @@ public class BookingJpaController implements Serializable {
     public List<Booking> findBookingsForCustomerAccount(Integer customerId, String email, String phone) {
         EntityManager em = getEntityManager();
         try {
+            List<Integer> ids = em.createNativeQuery(
+                    "SELECT DISTINCT b.booking_id FROM Booking b "
+                    + "WHERE b.customer_id = ?1 "
+                    + "OR (b.customer_id IS NULL AND (LOWER(b.customer_email) = LOWER(?2) OR b.customer_phone = ?3)) "
+                    + "OR (b.customer_id IS NULL AND EXISTS (SELECT 1 FROM Vehicle v WHERE v.customer_id = ?1 AND UPPER(REPLACE(REPLACE(REPLACE(v.license_plate, '-', ''), ' ', ''), '.', '')) = UPPER(REPLACE(REPLACE(REPLACE(b.license_plate, '-', ''), ' ', ''), '.', ''))))")
+                    .setParameter(1, customerId)
+                    .setParameter(2, email == null ? "" : email.trim())
+                    .setParameter(3, phone == null ? "" : phone.trim())
+                    .getResultList();
+            if (ids == null || ids.isEmpty()) {
+                return new java.util.ArrayList<Booking>();
+            }
             return em.createQuery(
                     "SELECT DISTINCT b FROM Booking b "
                     + "JOIN FETCH b.slotId s JOIN FETCH s.areaId JOIN FETCH b.vehicleTypeId "
-                    + "WHERE b.customer.customerId = :customerId "
-                    + "OR (b.customer IS NULL AND (LOWER(b.customerEmail) = LOWER(:email) "
-                    + "OR b.customerPhone = :phone)) ORDER BY b.targetTime DESC",
+                    + "WHERE b.bookingId IN :ids "
+                    + "ORDER BY b.targetTime DESC",
                     Booking.class)
-                    .setParameter("customerId", customerId)
-                    .setParameter("email", email == null ? "" : email.trim())
-                    .setParameter("phone", phone == null ? "" : phone.trim())
+                    .setParameter("ids", ids)
                     .getResultList();
         } finally {
             em.close();

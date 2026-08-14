@@ -174,7 +174,9 @@ public class FeedbackJpaController implements Serializable {
         try {
             // Build the criteria query for selecting Feedback entities
             CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(Feedback.class));
+            Root<Feedback> rt = cq.from(Feedback.class);
+            cq.select(rt);
+            cq.orderBy(em.getCriteriaBuilder().desc(rt.get("createdAt")));
             Query q = em.createQuery(cq);
             if (!all) {
                 q.setMaxResults(maxResults);
@@ -233,7 +235,7 @@ public class FeedbackJpaController implements Serializable {
             CriteriaQuery<Feedback> cq = em.getCriteriaBuilder().createQuery(Feedback.class);
             Root<Feedback> root = cq.from(Feedback.class);
             cq.select(root)
-              .where(em.getCriteriaBuilder().equal(root.get("customer"), customerId))
+              .where(em.getCriteriaBuilder().equal(root.get("customer").get("customerId"), customerId))
               .orderBy(em.getCriteriaBuilder().desc(root.get("createdAt")),
                        em.getCriteriaBuilder().desc(root.get("feedbackId")));
             return em.createQuery(cq).getResultList();

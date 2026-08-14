@@ -35,6 +35,10 @@ export default function BookingSearchBar({
           <option value="name">Name</option>
           <option value="slot">Slot</option>
           <option value="status">Status</option>
+          <option value="id">ID</option>
+          <option value="vehicleType">Vehicle Type</option>
+          <option value="paymentMethod">Payment Method</option>
+          <option value="date">Date</option>
         </select>
         {searchType === 'status' ? (
           <select
@@ -49,6 +53,38 @@ export default function BookingSearchBar({
               </option>
             ))}
           </select>
+        ) : searchType === 'vehicleType' ? (
+          <select
+            className="form-select border-secondary-subtle"
+            value={searchText}
+            onChange={e => onSearchTextChange(e.target.value)}
+            aria-label="Filter by vehicle type"
+          >
+            <option value="">All Types</option>
+            <option value="motorbike">Motorbike</option>
+            <option value="sedan">Sedan</option>
+            <option value="suv">SUV</option>
+            <option value="truck">Truck</option>
+          </select>
+        ) : searchType === 'paymentMethod' ? (
+          <select
+            className="form-select border-secondary-subtle"
+            value={searchText}
+            onChange={e => onSearchTextChange(e.target.value)}
+            aria-label="Filter by payment method"
+          >
+            <option value="">All Methods</option>
+            <option value="cash">Cash</option>
+            <option value="vnpay">VNPay</option>
+            <option value="vnpay_sandbox">VNPay Sandbox</option>
+          </select>
+        ) : searchType === 'date' ? (
+          <input
+            type="date"
+            className="form-control border-secondary-subtle"
+            value={searchText}
+            onChange={e => onSearchTextChange(e.target.value)}
+          />
         ) : (
           <input
             type="text"

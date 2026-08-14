@@ -37,6 +37,8 @@ type CustomerPass = {
   startDate: string
   endDate: string
   status: string
+  model?: string
+  color?: string
 }
 
 type CustomerDetail = CustomerSummary & {
@@ -67,6 +69,11 @@ export default function CustomerManagementPage() {
   const [customers, setCustomers] = useState<CustomerSummary[]>([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [startDateFilter, setStartDateFilter] = useState('')
+  const [endDateFilter, setEndDateFilter] = useState('')
+  const [minBookingsFilter, setMinBookingsFilter] = useState('')
+  const [minPassesFilter, setMinPassesFilter] = useState('')
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const [loading, setLoading] = useState(true)
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
 
@@ -122,10 +129,13 @@ export default function CustomerManagementPage() {
     if (!silent) setApprovalsLoading(true)
     try {
       const res = await requestJson<{ success: boolean; items: any[]; message?: string }>(
-        `${EXCEPTIONS_API}?type=PLATE_APPROVAL`
+        `${EXCEPTIONS_API}`
       )
       if (res.success && Array.isArray(res.items)) {
-        setPlateApprovals(res.items)
+        const filtered = res.items.filter(
+          (item) => item.exception_type === 'PLATE_APPROVAL' || item.exception_type === 'OWNERSHIP_CONFLICT'
+        )
+        setPlateApprovals(filtered)
       } else {
         throw new Error(res.message || 'Unable to fetch plate approval records.')
       }
@@ -142,24 +152,27 @@ export default function CustomerManagementPage() {
     }
   }, [activeSubTab, loadPlateApprovals])
 
-  const handleApprovePlate = async (exceptionId: number) => {
+  const handleApprovePlate = async (exceptionId: number, type: string) => {
     setActionLoading(true)
+    const normalizedType = String(type || '').trim().toUpperCase()
+    const isDispute = normalizedType === 'OWNERSHIP_CONFLICT'
+    const note = isDispute ? 'Resolved vehicle ownership conflict.' : 'Approved special temporary plate.'
     try {
       const res = await requestJson<{ success: boolean; message?: string }>(
         `${EXCEPTIONS_API}/${exceptionId}/resolve`,
         {
           method: 'PUT',
-          body: JSON.stringify({ note: 'Approved special temporary plate.' }),
+          body: JSON.stringify({ note }),
         }
       )
       if (res.success) {
-        showAlert('Special temporary plate approved successfully.', 'success')
+        showAlert(isDispute ? 'Vehicle ownership dispute resolved successfully.' : 'Special temporary plate approved successfully.', 'success')
         void loadPlateApprovals(true)
       } else {
-        throw new Error(res.message || 'Failed to approve plate.')
+        throw new Error(res.message || 'Failed to resolve request.')
       }
     } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Error approving plate.', 'danger')
+      showAlert(error instanceof Error ? error.message : 'Error resolving request.', 'danger')
     } finally {
       setActionLoading(false)
     }
@@ -286,9 +299,34 @@ export default function CustomerManagementPage() {
       const matchesSearch = !query || c.name.toLowerCase().includes(query) ||
         c.email.toLowerCase().includes(query) || (c.phone && c.phone.toLowerCase().includes(query))
       const matchesStatus = statusFilter === 'all' || c.status.toLowerCase() === statusFilter.toLowerCase()
-      return matchesSearch && matchesStatus
+
+      let matchesDate = true
+      if (startDateFilter) {
+        const filterStart = new Date(startDateFilter).getTime()
+        const cDate = c.createdAt ? new Date(c.createdAt).getTime() : 0
+        if (cDate < filterStart) matchesDate = false
+      }
+      if (endDateFilter) {
+        const filterEnd = new Date(endDateFilter).getTime() + 86400000
+        const cDate = c.createdAt ? new Date(c.createdAt).getTime() : 0
+        if (cDate > filterEnd) matchesDate = false
+      }
+
+      let matchesBookings = true
+      if (minBookingsFilter) {
+        const min = Number(minBookingsFilter)
+        if (Number.isFinite(min) && (c.totalBookings || 0) < min) matchesBookings = false
+      }
+
+      let matchesPasses = true
+      if (minPassesFilter) {
+        const min = Number(minPassesFilter)
+        if (Number.isFinite(min) && (c.totalPasses || 0) < min) matchesPasses = false
+      }
+
+      return matchesSearch && matchesStatus && matchesDate && matchesBookings && matchesPasses
     })
-  }, [customers, search, statusFilter])
+  }, [customers, search, statusFilter, startDateFilter, endDateFilter, minBookingsFilter, minPassesFilter])
 
   const getStatusBadge = (status: string) => {
     const s = status.toLowerCase()
@@ -347,7 +385,7 @@ export default function CustomerManagementPage() {
             onClick={() => setActiveSubTab('approvals')}
             style={{ borderBottom: activeSubTab === 'approvals' ? '3px solid var(--bs-primary)' : 'none' }}
           >
-            <i className="bi bi-shield-check me-2"></i>Special Plate Approvals
+            <i className="bi bi-shield-check me-2"></i>Special Plate Approvals & Disputes
           </button>
         </li>
       </ul>
@@ -374,6 +412,13 @@ export default function CustomerManagementPage() {
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
+                  <button
+                    className={`btn ${showAdvanced ? 'btn-secondary text-white' : 'btn-outline-secondary'}`}
+                    type="button"
+                    onClick={() => setShowAdvanced(!showAdvanced)}
+                  >
+                    <i className="bi bi-funnel-fill"></i> Filters
+                  </button>
                 </div>
               </div>
               <div className="col-12 col-md-6 col-lg-4">
@@ -406,6 +451,62 @@ export default function CustomerManagementPage() {
                 </button>
               </div>
             </div>
+            {showAdvanced && (
+              <div className="row g-3 p-3 bg-light border-top animate__animated animate__fadeIn">
+                <div className="col-12 col-md-3">
+                  <label className="form-label small fw-semibold text-secondary mb-1">Joined Start Date</label>
+                  <input
+                    type="date"
+                    className="form-control form-control-sm"
+                    value={startDateFilter}
+                    onChange={e => setStartDateFilter(e.target.value)}
+                  />
+                </div>
+                <div className="col-12 col-md-3">
+                  <label className="form-label small fw-semibold text-secondary mb-1">Joined End Date</label>
+                  <input
+                    type="date"
+                    className="form-control form-control-sm"
+                    value={endDateFilter}
+                    onChange={e => setEndDateFilter(e.target.value)}
+                  />
+                </div>
+                <div className="col-12 col-md-3">
+                  <label className="form-label small fw-semibold text-secondary mb-1">Min Bookings</label>
+                  <input
+                    type="number"
+                    className="form-control form-control-sm"
+                    placeholder="Min bookings count"
+                    value={minBookingsFilter}
+                    onChange={e => setMinBookingsFilter(e.target.value)}
+                  />
+                </div>
+                <div className="col-12 col-md-3">
+                  <label className="form-label small fw-semibold text-secondary mb-1">Min Monthly Passes</label>
+                  <input
+                    type="number"
+                    className="form-control form-control-sm"
+                    placeholder="Min passes count"
+                    value={minPassesFilter}
+                    onChange={e => setMinPassesFilter(e.target.value)}
+                  />
+                </div>
+                <div className="col-12 text-end">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-link text-decoration-none text-secondary"
+                    onClick={() => {
+                      setStartDateFilter('')
+                      setEndDateFilter('')
+                      setMinBookingsFilter('')
+                      setMinPassesFilter('')
+                    }}
+                  >
+                    Reset Filters
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="card-body p-0">
@@ -535,7 +636,7 @@ export default function CustomerManagementPage() {
         <div className="card shadow-sm border-0 rounded-3 mb-4">
           <div className="card-header bg-transparent border-bottom p-3">
             <div className="d-flex align-items-center justify-content-between">
-              <h5 className="mb-0 fw-bold text-dark">Special Plate Approval Queue</h5>
+              <h5 className="mb-0 fw-bold text-dark">Special Plate Approvals & Disputes Queue</h5>
               <button
                 type="button"
                 onClick={() => void loadPlateApprovals()}
@@ -578,8 +679,11 @@ export default function CustomerManagementPage() {
                     plateApprovals.map((item) => (
                       <tr key={item.refund_exception_id}>
                         <td className="ps-4 py-3">
-                          <span className="fw-bold font-monospace text-dark fs-6 bg-light px-2.5 py-1.5 rounded border border-secondary border-opacity-20">
+                          <span className="fw-bold font-monospace text-dark fs-6 bg-light px-2.5 py-1.5 rounded border border-secondary border-opacity-20 d-inline-block mb-1">
                             {item.license_plate}
+                          </span>
+                          <span className={`badge d-block text-start ${item.exception_type === 'OWNERSHIP_CONFLICT' ? 'bg-danger text-white' : 'bg-info text-dark'}`} style={{ width: 'fit-content', fontSize: '0.7rem' }}>
+                            {item.exception_type === 'OWNERSHIP_CONFLICT' ? 'Dispute / Conflict' : 'Special Plate'}
                           </span>
                         </td>
                         <td className="py-3">
@@ -638,7 +742,7 @@ export default function CustomerManagementPage() {
                               <button
                                 type="button"
                                 className="btn btn-sm btn-success px-3 rounded-pill"
-                                onClick={() => handleApprovePlate(item.refund_exception_id)}
+                                onClick={() => handleApprovePlate(item.refund_exception_id, item.exception_type || '')}
                                 disabled={actionLoading}
                               >
                                 <i className="bi bi-check-circle-fill me-1"></i> Approve
@@ -780,7 +884,14 @@ export default function CustomerManagementPage() {
                         {selectedCustomer.monthlyPasses.map((mp) => (
                           <tr key={mp.passId}>
                             <td className="ps-3 fw-semibold text-dark">{mp.planName || `Plan #${mp.passId}`}</td>
-                            <td className="font-monospace fw-bold text-primary">{mp.licensePlate}</td>
+                             <td className="font-monospace fw-bold text-primary">
+                              {mp.licensePlate}
+                              {(mp.model || mp.color) && (
+                                <span className="d-block text-muted fw-normal" style={{ fontSize: '10px' }}>
+                                  {mp.model || ''}{mp.model && mp.color ? ' • ' : ''}{mp.color || ''}
+                                </span>
+                              )}
+                            </td>
                             <td><span className="badge bg-secondary bg-opacity-10 text-secondary border">{mp.slotCode}</span></td>
                             <td>{formatDate(mp.startDate)}</td>
                             <td>{formatDate(mp.endDate)}</td>

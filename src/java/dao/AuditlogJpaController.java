@@ -137,7 +137,9 @@ public class AuditlogJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(Auditlog.class));
+            Root<Auditlog> rt = cq.from(Auditlog.class);
+            cq.select(rt);
+            cq.orderBy(em.getCriteriaBuilder().desc(rt.get("createdAt")));
             Query q = em.createQuery(cq);
             if (!all) {
                 q.setMaxResults(maxResults);

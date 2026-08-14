@@ -212,10 +212,33 @@ public class CustomerManagementController extends HttpServlet {
                 if (!firstPass) json.append(",");
                 firstPass = false;
                 String planName = mp.getPlan() != null ? mp.getPlan().getPlanName() : "Standard Subscription";
+                
+                String model = "";
+                String color = "";
+                if (mp.getLicensePlate() != null) {
+                    javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+                    try {
+                        List<dto.Vehicle> vList = em.createNamedQuery("Vehicle.findByLicensePlate", dto.Vehicle.class)
+                            .setParameter("licensePlate", mp.getLicensePlate())
+                            .getResultList();
+                        if (!vList.isEmpty()) {
+                            dto.Vehicle v = vList.get(0);
+                            if (v.getModel() != null) model = v.getModel();
+                            if (v.getColor() != null) color = v.getColor();
+                        }
+                    } catch (Exception ex) {
+                        // ignore
+                    } finally {
+                        em.close();
+                    }
+                }
+
                 json.append("{\"passId\":").append(mp.getPassId()).append(",")
                     .append("\"passCode\":\"").append(escapeJson(mp.getPassCode())).append("\",")
                     .append("\"planName\":\"").append(escapeJson(planName)).append("\",")
                     .append("\"licensePlate\":\"").append(escapeJson(mp.getLicensePlate())).append("\",")
+                    .append("\"model\":\"").append(escapeJson(model)).append("\",")
+                    .append("\"color\":\"").append(escapeJson(color)).append("\",")
                     .append("\"status\":\"").append(escapeJson(mp.getStatus())).append("\",")
                     .append("\"startDate\":\"").append(formatTimestamp(mp.getStartDate())).append("\",")
                     .append("\"endDate\":\"").append(formatTimestamp(mp.getEndDate())).append("\"}");

@@ -4,6 +4,9 @@ export interface MonthlyPassRecord {
   passId: number;
   passCode: string;
   customerId?: number;
+  customerName?: string;
+  customerEmail?: string;
+  customerPhone?: string;
   licensePlate: string;
   vehicleType: string;
   status: string;
@@ -14,6 +17,9 @@ export interface MonthlyPassRecord {
   paymentMethod: string;
   startDate: string;
   endDate: string;
+  createdAt?: string;
+  model?: string;
+  color?: string;
 }
 
 export interface PassPlanRecord {

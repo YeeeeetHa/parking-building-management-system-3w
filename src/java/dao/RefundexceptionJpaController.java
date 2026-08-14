@@ -467,6 +467,66 @@ public class RefundexceptionJpaController implements Serializable {
             current.setHandledBy(handledBy != null ? em.find(Staff.class, handledBy) : null);
             current.setUpdatedAt(new Date());
             current.setResolvedAt("resolved".equals(nextStatus) ? new Date() : null);
+
+            // Handle Vehicle Ownership dispute resolution
+            if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType()) && ("resolved".equals(nextStatus) || "approved".equals(nextStatus))) {
+                dto.Customer newOwner = null;
+                if (current.getCustomerEmail() != null && !current.getCustomerEmail().trim().isEmpty()) {
+                    java.util.List<dto.Customer> custs = em.createQuery("SELECT c FROM Customer c WHERE LOWER(c.email) = LOWER(:email)", dto.Customer.class)
+                                              .setParameter("email", current.getCustomerEmail().trim())
+                                              .getResultList();
+                    if (!custs.isEmpty()) {
+                        newOwner = custs.get(0);
+                    }
+                }
+                if (newOwner == null && current.getCustomerPhone() != null && !current.getCustomerPhone().trim().isEmpty()) {
+                    java.util.List<dto.Customer> custs = em.createQuery("SELECT c FROM Customer c WHERE c.phone = :phone", dto.Customer.class)
+                                              .setParameter("phone", current.getCustomerPhone().trim())
+                                              .getResultList();
+                    if (!custs.isEmpty()) {
+                        newOwner = custs.get(0);
+                    }
+                }
+                if (newOwner != null && current.getLicensePlate() != null) {
+                    String normalizedPlate = utils.InputValidator.normalizePlate(current.getLicensePlate());
+                    java.util.List<dto.Vehicle> vehs = em.createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
+                                              .setParameter(1, normalizedPlate)
+                                              .getResultList();
+                    if (!vehs.isEmpty()) {
+                        dto.Vehicle v = vehs.get(0);
+                        dto.Customer oldOwner = v.getCustomerId();
+                        v.setCustomerId(newOwner);
+                        em.merge(v);
+                        
+                        dto.VehicleOwnershipHistory hist = new dto.VehicleOwnershipHistory();
+                        hist.setVehicle(v);
+                        hist.setOldCustomer(oldOwner);
+                        hist.setNewCustomer(newOwner);
+                        hist.setChangedAt(new Date());
+                        hist.setNotes("Claim resolved by manager approval of Refundexception ID " + id);
+                        em.persist(hist);
+                    }
+                }
+            }
+
+            // Handle Monthly Pass activation on plate approval
+            if ("PLATE_APPROVAL".equals(current.getExceptionType()) && ("resolved".equals(nextStatus) || "approved".equals(nextStatus))) {
+                if (current.getLicensePlate() != null) {
+                    String cleanPlate = utils.InputValidator.normalizePlate(current.getLicensePlate());
+                    java.util.List<dto.Vehicle> vehs = em.createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
+                                              .setParameter(1, cleanPlate)
+                                              .getResultList();
+                    boolean detailsComplete = !vehs.isEmpty() && 
+                                              vehs.get(0).getModel() != null && !vehs.get(0).getModel().trim().isEmpty() &&
+                                              vehs.get(0).getColor() != null && !vehs.get(0).getColor().trim().isEmpty();
+                    if (detailsComplete) {
+                        em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
+                          .setParameter(1, cleanPlate)
+                          .executeUpdate();
+                    }
+                }
+            }
+
             if (current.getPaymentId() != null && paymentStatus != null) {
                 Payment payment = em.find(Payment.class, current.getPaymentId().getPaymentId());
                 if (payment == null) {

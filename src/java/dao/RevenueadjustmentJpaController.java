@@ -171,7 +171,9 @@ public class RevenueadjustmentJpaController implements Serializable {
         try {
             // Construct query utilizing Criteria API
             CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(Revenueadjustment.class));
+            Root<Revenueadjustment> rt = cq.from(Revenueadjustment.class);
+            cq.select(rt);
+            cq.orderBy(em.getCriteriaBuilder().desc(rt.get("createdAt")));
             Query q = em.createQuery(cq);
             if (!all) {
                 // Apply bounds

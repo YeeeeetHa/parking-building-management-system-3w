@@ -226,7 +226,9 @@ public class CustomerJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(Customer.class));
+            Root<Customer> rt = cq.from(Customer.class);
+            cq.select(rt);
+            cq.orderBy(em.getCriteriaBuilder().desc(rt.get("createdAt")));
             Query q = em.createQuery(cq);
             if (!all) {
                 q.setMaxResults(maxResults);

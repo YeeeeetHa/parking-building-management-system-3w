@@ -25,7 +25,7 @@ public class AnalyticsReadModelIntegrationTest {
             require(dashboard.slots.total >= 0, "slot total");
             require(dashboard.revenue.settledAmount.signum() >= 0, "verified revenue");
             require(report.slotUtilizationRate.signum() >= 0, "slot utilization");
-            require(options.revenueSources.size() == 4, "revenue source options");
+            require(options.revenueSources.size() == 6, "revenue source options");
             require(!options.buildings.isEmpty(), "building options");
 
             for (String source : options.revenueSources) {

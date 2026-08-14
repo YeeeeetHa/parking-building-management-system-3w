@@ -147,6 +147,13 @@ export default function CustomerDashboardPage() {
   const [submittingVehicle, setSubmittingVehicle] = useState(false)
   const [deletingVehicleId, setDeletingVehicleId] = useState<number | null>(null)
   const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+  const [showEditVehicleModal, setShowEditVehicleModal] = useState(false)
+  const [editingVehicle, setEditingVehicle] = useState<VehicleRecord | null>(null)
+  const [editVehicleForm, setEditVehicleForm] = useState({
+    vehicleId: 0,
+    model: '',
+    color: '',
+  })
 
   // "Use booking" QR modal state
   const [useBookingId, setUseBookingId] = useState<number | null>(null)
@@ -365,6 +372,63 @@ export default function CustomerDashboardPage() {
       })
     } finally {
       setDeletingVehicleId(null)
+    }
+  }
+
+  const handleEditVehicleClick = (v: VehicleRecord) => {
+    setEditingVehicle(v)
+    setEditVehicleForm({
+      vehicleId: v.vehicleId,
+      model: v.model || '',
+      color: v.color || '',
+    })
+    setModalError(null)
+    setShowEditVehicleModal(true)
+  }
+
+  const handleEditVehicleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setModalError(null)
+    setSubmittingVehicle(true)
+
+    try {
+      const payload = {
+        vehicleId: editVehicleForm.vehicleId,
+        model: editVehicleForm.model,
+        color: editVehicleForm.color,
+      }
+
+      const res = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token || ''}`,
+        },
+        body: JSON.stringify(payload),
+      })
+      if (res.status === 401) {
+        clearCustomerAuth()
+        return
+      }
+      let data;
+      const text = await res.text();
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new Error(`Server error (${res.status}).`);
+      }
+
+      if (res.ok && data.success) {
+        setVehiclesAlert({ type: 'success', message: 'Vehicle updated successfully!' })
+        setShowEditVehicleModal(false)
+        await fetchVehicles()
+      } else {
+        throw new Error(data.message || 'Failed to update vehicle.')
+      }
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Error updating vehicle.')
+    } finally {
+      setSubmittingVehicle(false)
     }
   }
 
@@ -1132,6 +1196,13 @@ export default function CustomerDashboardPage() {
                             <td>{v.color || '—'}</td>
                             <td className="text-end">
                               <button
+                                className="btn btn-outline-primary btn-sm rounded-pill px-3 me-2"
+                                onClick={() => handleEditVehicleClick(v)}
+                                disabled={deletingVehicleId === v.vehicleId}
+                              >
+                                <i className="bi bi-pencil me-1"></i>Edit
+                              </button>
+                              <button
                                 className="btn btn-outline-danger btn-sm rounded-pill px-3"
                                 onClick={() => handleDeleteVehicleClick(v.vehicleId)}
                                 disabled={deletingVehicleId === v.vehicleId}
@@ -1297,6 +1368,71 @@ export default function CustomerDashboardPage() {
                               <button type="button" className="btn btn-secondary rounded-pill px-4" onClick={resetAddVehicleForm}>Cancel</button>
                               <button type="submit" className="btn btn-primary rounded-pill px-4" disabled={submittingVehicle}>
                                 {submittingVehicle ? 'Registering...' : 'Register'}
+                              </button>
+                            </div>
+                          </form>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {showEditVehicleModal && editingVehicle && (
+                    <div className="modal fade show d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}>
+                      <div className="modal-dialog modal-dialog-centered">
+                        <div className="modal-content text-dark">
+                          <div className="modal-header">
+                            <h5 className="modal-title fw-bold">Edit Vehicle Details</h5>
+                            <button type="button" className="btn-close" onClick={() => setShowEditVehicleModal(false)}></button>
+                          </div>
+                          <form onSubmit={handleEditVehicleSubmit}>
+                            <div className="modal-body text-start">
+                              {modalError && (
+                                <div className="alert alert-danger" role="alert">
+                                  {modalError}
+                                </div>
+                              )}
+                              <div className="mb-3">
+                                <label className="form-label fw-semibold text-muted">License Plate</label>
+                                <input
+                                  type="text"
+                                  className="form-control bg-light font-monospace text-uppercase"
+                                  value={editingVehicle.licensePlate}
+                                  disabled
+                                />
+                              </div>
+                              <div className="mb-3">
+                                <label className="form-label fw-semibold text-muted">Vehicle Type</label>
+                                <input
+                                  type="text"
+                                  className="form-control bg-light"
+                                  value={editingVehicle.vehicleTypeName}
+                                  disabled
+                                />
+                              </div>
+                              <div className="mb-3">
+                                <label className="form-label fw-semibold">Model</label>
+                                <input
+                                  type="text"
+                                  className="form-control"
+                                  placeholder="e.g. Honda Civic"
+                                  value={editVehicleForm.model}
+                                  onChange={(e) => setEditVehicleForm({ ...editVehicleForm, model: e.target.value })}
+                                />
+                              </div>
+                              <div className="mb-3">
+                                <label className="form-label fw-semibold">Color</label>
+                                <input
+                                  type="text"
+                                  className="form-control"
+                                  placeholder="e.g. White"
+                                  value={editVehicleForm.color}
+                                  onChange={(e) => setEditVehicleForm({ ...editVehicleForm, color: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                            <div className="modal-footer">
+                              <button type="button" className="btn btn-secondary rounded-pill px-4" onClick={() => setShowEditVehicleModal(false)}>Cancel</button>
+                              <button type="submit" className="btn btn-primary rounded-pill px-4" disabled={submittingVehicle}>
+                                {submittingVehicle ? 'Saving...' : 'Save Changes'}
                               </button>
                             </div>
                           </form>

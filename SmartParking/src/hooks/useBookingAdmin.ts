@@ -65,7 +65,7 @@ export default function useBookingAdmin() {
       rawList.sort((a, b) => {
         const timeA = a?.targetTime ? new Date(a.targetTime).getTime() : 0
         const timeB = b?.targetTime ? new Date(b.targetTime).getTime() : 0
-        return (isNaN(timeA) ? 0 : timeA) - (isNaN(timeB) ? 0 : timeB)
+        return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA)
       })
 
       const activeIds = new Set(rawList.map(b => b.bookingId))
@@ -92,14 +92,25 @@ export default function useBookingAdmin() {
       if (!b) return false
       if (!query) return true
       if (searchType === 'plate') return (b.licensePlate || '').toLowerCase().includes(query)
-      if (searchType === 'name') return (b.customerName || '').toLowerCase().includes(query)
+      if (searchType === 'name') {
+        return (b.customerName || '').toLowerCase().includes(query) ||
+               (b.customerEmail || '').toLowerCase().includes(query) ||
+               (b.customerPhone || '').toLowerCase().includes(query)
+      }
       if (searchType === 'slot') return (b.slotCode || '').toLowerCase().includes(query)
       if (searchType === 'status') {
         return getBookingStatusText(b).toLowerCase().includes(query)
       }
+      if (searchType === 'id') return String(b.bookingId).includes(query)
+      if (searchType === 'vehicleType') return (b.vehicleTypeName || '').toLowerCase().includes(query)
+      if (searchType === 'paymentMethod') return (b.paymentMethod || '').toLowerCase().includes(query)
+      if (searchType === 'date') {
+        const target = b.targetTime ? b.targetTime.slice(0, 10) : ''
+        return target === query
+      }
       return false
     })
-  }, [bookings, searchText, searchType])
+  }, [searchType, searchText, bookings])
 
   useEffect(() => {
     setCurrentPage(1)

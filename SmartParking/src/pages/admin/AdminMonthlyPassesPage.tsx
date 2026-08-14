@@ -22,6 +22,12 @@ export default function AdminMonthlyPassesPage() {
     passes, plans, loading, alertMsg, loadData,
     searchTerm, setSearchTerm,
     statusFilter, setStatusFilter,
+    vehicleTypeFilter, setVehicleTypeFilter,
+    paymentMethodFilter, setPaymentMethodFilter,
+    startDateFilter, setStartDateFilter,
+    endDateFilter, setEndDateFilter,
+    minPriceFilter, setMinPriceFilter,
+    maxPriceFilter, setMaxPriceFilter,
     processingId,
     handleDeactivate,
     issueModalOpen, setIssueModalOpen, issuePlans,
@@ -125,9 +131,21 @@ export default function AdminMonthlyPassesPage() {
               loading={loading}
               searchTerm={searchTerm}
               statusFilter={statusFilter}
+              vehicleTypeFilter={vehicleTypeFilter}
+              paymentMethodFilter={paymentMethodFilter}
+              startDateFilter={startDateFilter}
+              endDateFilter={endDateFilter}
+              minPriceFilter={minPriceFilter}
+              maxPriceFilter={maxPriceFilter}
               processingId={processingId}
               onSearchChange={setSearchTerm}
               onFilterChange={setStatusFilter}
+              onVehicleTypeFilterChange={setVehicleTypeFilter}
+              onPaymentMethodFilterChange={setPaymentMethodFilter}
+              onStartDateFilterChange={setStartDateFilter}
+              onEndDateFilterChange={setEndDateFilter}
+              onMinPriceFilterChange={setMinPriceFilter}
+              onMaxPriceFilterChange={setMaxPriceFilter}
               onRefresh={() => loadData(true)}
               onDeactivate={handleDeactivate}
             />

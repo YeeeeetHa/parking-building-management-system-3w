@@ -149,6 +149,8 @@ public class MonthlyPassAPIController extends HttpServlet {
 
         if (pathInfo.equals("/purchase")) {
             handlePurchase(request, response, body);
+        } else if (pathInfo.equals("/pay-pending")) {
+            handlePayPending(request, response, body);
         } else if (pathInfo.equals("/deactivate")) {
             handleDeactivate(request, response, body);
         } else if (pathInfo.equals("/suspend")) {
@@ -207,11 +209,6 @@ public class MonthlyPassAPIController extends HttpServlet {
             return;
         }
 
-        if (!service.VehicleService.getInstance().isPlateApproved(licensePlate)) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "This temporary license plate is awaiting Manager approval.");
-            return;
-        }
-
         Customer cust = customerDao.findCustomer(customerId);
         if (cust == null) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Customer account not found.");
@@ -232,9 +229,23 @@ public class MonthlyPassAPIController extends HttpServlet {
             pass.setVehicleType(plan.getVehicleType());
             pass.setStartDate(startDate);
             pass.setEndDate(endDate);
+
+            boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
+            boolean detailsComplete = false;
+            java.util.List<dto.Vehicle> vehs = JpaFactory.getVehicleController().getEntityManager()
+                    .createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
+                    .setParameter(1, cleanPlate)
+                    .getResultList();
+            if (!vehs.isEmpty()) {
+                dto.Vehicle v = vehs.get(0);
+                detailsComplete = v.getModel() != null && !v.getModel().trim().isEmpty() &&
+                                  v.getColor() != null && !v.getColor().trim().isEmpty();
+            }
+            String targetStatus = (detailsComplete && approved) ? "ACTIVE" : "PENDING_APPROVAL";
+
             boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
                     || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
-            pass.setStatus(isRealVnpay ? "PENDING_PAYMENT" : "ACTIVE");
+            pass.setStatus(isRealVnpay ? "PENDING_PAYMENT" : targetStatus);
             pass.setPricePaid(plan.getMonthlyPrice());
             pass.setTotalPaid(isRealVnpay ? BigDecimal.ZERO : plan.getMonthlyPrice());
             pass.setRenewalCount(0);
@@ -303,8 +314,16 @@ public class MonthlyPassAPIController extends HttpServlet {
         return (ip == null || ip.isEmpty()) ? "127.0.0.1" : ip;
     }
 
+    private String getRedirectPrefix(HttpServletRequest request) {
+        String host = request.getHeader("Host");
+        if (host != null && (host.contains("localhost:8080") || host.contains("127.0.0.1:8080"))) {
+            return "http://localhost:5173";
+        }
+        return request.getContextPath();
+    }
+
     private void handleVnpayReturn(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String redirectBase = request.getContextPath() + "/customer/my-passes";
+        String redirectBase = getRedirectPrefix(request) + "/customer/my-passes";
         String txnRef = request.getParameter("vnp_TxnRef");
         try {
             Map<String, String> params = new HashMap<String, String>();
@@ -483,11 +502,69 @@ public class MonthlyPassAPIController extends HttpServlet {
         } catch (Exception e) {
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update license plate: " + e.getMessage());
         }
-    }
+     }
 
-    /**
-     * Processes pass renewal by adding 30 days to the expiration date without sacrificing existing remaining duration.
-     */
+     private void handlePayPending(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        Integer customerId = resolveCustomerId(request);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Please log in to make a payment.");
+            return;
+        }
+
+        String passIdStr = extractParam(request, body, "passId");
+        if (passIdStr == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing pass ID.");
+            return;
+        }
+
+        Integer passId;
+        try {
+            passId = Integer.parseInt(passIdStr);
+        } catch (NumberFormatException e) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid pass ID format.");
+            return;
+        }
+
+        MonthlyPass pass = passDao.findMonthlyPass(passId);
+        if (pass == null) {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Monthly pass not found.");
+            return;
+        }
+
+        boolean isOwner = pass.getCustomer() != null && pass.getCustomer().getCustomerId().equals(customerId);
+        if (!isOwner) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Access denied for modifying this pass.");
+            return;
+        }
+
+        if (!"PENDING_PAYMENT".equalsIgnoreCase(pass.getStatus())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "This pass is not pending payment.");
+            return;
+        }
+
+        try {
+            long nowMs = System.currentTimeMillis();
+            String txnRef = "MP" + nowMs + "-" + Math.abs((pass.getLicensePlate() + customerId).hashCode());
+            pass.setVnpayTxnRef(txnRef);
+            passDao.edit(pass);
+
+            String paymentUrl = utils.VNPayService.buildPaymentUrl(
+                pass.getPlan().getMonthlyPrice().longValue(),
+                txnRef,
+                "SmartParking Pass " + pass.getPlan().getPlanName(),
+                getRedirectPrefix(request) + "/api/v1/monthly-pass/return",
+                getClientIp(request)
+            );
+
+            response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"paymentUrl\":\"" + escape(paymentUrl) + "\"}");
+        } catch (Exception e) {
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to initiate payment: " + e.getMessage());
+        }
+     }
+
+     /**
+      * Processes pass renewal by adding 30 days to the expiration date without sacrificing existing remaining duration.
+      */
     private void handleRenew(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String passIdStr = extractParam(request, body, "passId");
         String paymentMethod = extractParam(request, body, "paymentMethod");
@@ -685,7 +762,21 @@ public class MonthlyPassAPIController extends HttpServlet {
             pass.setVehicleType(plan.getVehicleType());
             pass.setStartDate(startDate);
             pass.setEndDate(endDate);
-            pass.setStatus("ACTIVE");
+
+            boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
+            boolean detailsComplete = false;
+            java.util.List<dto.Vehicle> vehs = JpaFactory.getVehicleController().getEntityManager()
+                    .createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
+                    .setParameter(1, cleanPlate)
+                    .getResultList();
+            if (!vehs.isEmpty()) {
+                dto.Vehicle v = vehs.get(0);
+                detailsComplete = v.getModel() != null && !v.getModel().trim().isEmpty() &&
+                                  v.getColor() != null && !v.getColor().trim().isEmpty();
+            }
+            String targetStatus = (detailsComplete && approved) ? "ACTIVE" : "PENDING_APPROVAL";
+
+            pass.setStatus(targetStatus);
             pass.setPricePaid(plan.getMonthlyPrice());
             pass.setTotalPaid(plan.getMonthlyPrice());
             pass.setRenewalCount(0);
@@ -841,9 +932,32 @@ public class MonthlyPassAPIController extends HttpServlet {
         StringBuilder sb = new StringBuilder("{");
         String vehicleTypeName = m.getVehicleType() != null ? m.getVehicleType().getTypeName() : "";
         String methodName = m.getPaymentMethod() != null && m.getPaymentMethod().getMethodName() != null ? m.getPaymentMethod().getMethodName() : "VNPay";
+        
+        String model = "";
+        String color = "";
+        if (m.getLicensePlate() != null) {
+            javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+            try {
+                List<dto.Vehicle> vList = em.createNamedQuery("Vehicle.findByLicensePlate", dto.Vehicle.class)
+                    .setParameter("licensePlate", m.getLicensePlate())
+                    .getResultList();
+                if (!vList.isEmpty()) {
+                    dto.Vehicle v = vList.get(0);
+                    if (v.getModel() != null) model = v.getModel();
+                    if (v.getColor() != null) color = v.getColor();
+                }
+            } catch (Exception ex) {
+                // ignore
+            } finally {
+                em.close();
+            }
+        }
+
         sb.append("\"passId\":").append(m.getPassId())
           .append(",\"passCode\":\"").append(escape(m.getPassCode())).append("\"")
           .append(",\"licensePlate\":\"").append(escape(m.getLicensePlate())).append("\"")
+          .append(",\"model\":\"").append(escape(model)).append("\"")
+          .append(",\"color\":\"").append(escape(color)).append("\"")
           .append(",\"vehicleType\":\"").append(escape(vehicleTypeName)).append("\"")
           .append(",\"status\":\"").append(escape(m.getStatus())).append("\"")
           .append(",\"amountPaid\":").append(m.getPricePaid() != null ? m.getPricePaid() : 0)
@@ -852,10 +966,13 @@ public class MonthlyPassAPIController extends HttpServlet {
           .append(",\"renewalCount\":").append(m.getRenewalCount())
           .append(",\"paymentMethod\":\"").append(escape(methodName)).append("\"")
           .append(",\"startDate\":\"").append(formatDate(m.getStartDate())).append("\"")
-          .append(",\"endDate\":\"").append(formatDate(m.getEndDate())).append("\"");
+          .append(",\"endDate\":\"").append(formatDate(m.getEndDate())).append("\"")
+          .append(",\"createdAt\":\"").append(formatDate(m.getCreatedAt())).append("\"");
         if (m.getCustomer() != null) {
             sb.append(",\"customerId\":").append(m.getCustomer().getCustomerId());
             sb.append(",\"customerName\":\"").append(escape(m.getCustomer().getName())).append("\"");
+            sb.append(",\"customerEmail\":\"").append(escape(m.getCustomer().getEmail())).append("\"");
+            sb.append(",\"customerPhone\":\"").append(escape(m.getCustomer().getPhone())).append("\"");
         }
         if (m.getPlan() != null) {
             sb.append(",\"planName\":\"").append(escape(m.getPlan().getPlanName())).append("\"");

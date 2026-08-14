@@ -457,6 +457,17 @@ public class PaymentController extends HttpServlet {
     /**
      * Handles VNPay return callback.
      *
+    private String getRedirectPrefix(HttpServletRequest request) {
+        String host = request.getHeader("Host");
+        if (host != null && (host.contains("localhost:8080") || host.contains("127.0.0.1:8080"))) {
+            return "http://localhost:5173";
+        }
+        return request.getContextPath();
+    }
+
+    /**
+     * Handles VNPAY return/callback.
+     *
      * @param request HTTP request
      * @param response HTTP response
      * @throws IOException on I/O error
@@ -479,13 +490,13 @@ public class PaymentController extends HttpServlet {
                     long amount = calculateAmount(booking);
                     long returnedAmount = parseLong(params.get("vnp_Amount"), -1L);
                     if (returnedAmount != Math.multiplyExact(amount, 100L)) {
-                        response.sendRedirect(request.getContextPath() + "/customer/book?result=failed");
+                        response.sendRedirect(getRedirectPrefix(request) + "/customer/book?result=failed");
                         return;
                     }
                     TicketView ticket = ticketDao.createTicketForBooking(
                             booking.getBookingId(), booking.getPaymentMethod(), amount, true);
                     sendConfirmationEmailAsync(booking.getBookingId(), ticket, amount);
-                    response.sendRedirect(request.getContextPath() + "/customer/booking-qr?ticketId="
+                    response.sendRedirect(getRedirectPrefix(request) + "/customer/booking-qr?ticketId="
                             + urlEncode(String.valueOf(ticket.getTicketId())));
                     return;
                 }
@@ -498,7 +509,7 @@ public class PaymentController extends HttpServlet {
                             "VNPay return failed: responseCode=" + (responseCode != null ? responseCode : "null"));
                 }
             }
-            response.sendRedirect(request.getContextPath() + "/customer/book?result=failed");
+            response.sendRedirect(getRedirectPrefix(request) + "/customer/book?result=failed");
         } catch (Exception exception) {
             throw new ServletException(exception);
         }

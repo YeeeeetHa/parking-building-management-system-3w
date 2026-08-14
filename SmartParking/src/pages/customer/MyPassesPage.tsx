@@ -409,6 +409,37 @@ export default function MyPassesPage() {
     }
   }
 
+  const handlePayPending = async (pass: MonthlyPassRecord) => {
+    setActionLoading(pass.passId)
+    try {
+      const activeToken = token || localStorage.getItem('sp_cust_token') || ''
+      const payload = new URLSearchParams()
+      payload.append('passId', String(pass.passId))
+
+      const res = await fetch(apiUrl('/api/v1/monthly-pass/pay-pending'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': `Bearer ${activeToken}`,
+        },
+        body: payload.toString(),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.success) {
+        if (data.requiresRedirect && data.paymentUrl) {
+          window.location.href = data.paymentUrl
+          return
+        }
+      } else {
+        showToast(data.message || 'Failed to initiate payment.', true)
+      }
+    } catch {
+      showToast('Network error while initiating payment.', true)
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
   // Handle duration renewal (+30 days)
   const handleRenew = async (pass: MonthlyPassRecord) => {
     setActionLoading(pass.passId)
@@ -600,6 +631,19 @@ export default function MyPassesPage() {
                           </td>
                           <td className="text-end pe-3">
                             <div className={styles.passActionGroup}>
+                              {statusUp === 'PENDING_PAYMENT' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handlePayPending(p)}
+                                  className={`${styles.compactActionButton} ${styles.actionPrimary}`}
+                                  disabled={isProcessing}
+                                  aria-label="Pay outstanding balance"
+                                  title="Pay outstanding balance"
+                                >
+                                  <i aria-hidden="true" className="bi bi-credit-card"></i>
+                                  <span className={styles.actionButtonLabel}>Pay Now</span>
+                                </button>
+                              )}
                               {(statusUp === 'ACTIVE' || statusUp === 'SUSPENDED' || statusUp === 'PAUSED') && (
                                 <>
                                   {statusUp === 'ACTIVE' ? (

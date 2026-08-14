@@ -181,6 +181,34 @@ export default function MyBookingsPassesPage() {
     setAlert(null)
   }
 
+  const handlePayPending = async (passId: number) => {
+    try {
+      const activeToken = token || localStorage.getItem('sp_cust_token') || ''
+      const payload = new URLSearchParams()
+      payload.append('passId', String(passId))
+
+      const res = await fetch(apiUrl('/api/v1/monthly-pass/pay-pending'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Authorization': `Bearer ${activeToken}`,
+        },
+        body: payload.toString(),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.success) {
+        if (data.requiresRedirect && data.paymentUrl) {
+          window.location.href = data.paymentUrl
+          return
+        }
+      } else {
+        setError(data.message || 'Failed to initiate payment.')
+      }
+    } catch {
+      setError('Network error while initiating payment.')
+    }
+  }
+
   async function submitIssue(e: FormEvent) {
     e.preventDefault()
     if (!target) return
@@ -351,6 +379,7 @@ export default function MyBookingsPassesPage() {
                   pass={p}
                   showManage
                   onReport={() => openReport('pass', p.passId, `Pass ${p.passCode || p.passId}`)}
+                  onPay={() => void handlePayPending(p.passId)}
                 />
               ))}
               {activeBookings.length === 0 && activePasses.length === 0 && (
@@ -535,10 +564,12 @@ function PassCard({
   pass: p,
   showManage,
   onReport,
+  onPay,
 }: {
   pass: PassRecord
   showManage: boolean
   onReport: () => void
+  onPay?: () => void
 }) {
   const meta = passMeta(p.status)
 
@@ -561,6 +592,11 @@ function PassCard({
         <InfoRow label="Amount Paid" value={`${Number(p.amountPaid || 0).toLocaleString('vi-VN')} VND`} />
 
         <div className={styles.actionRow}>
+          {p.status.toLowerCase() === 'pending_payment' && onPay && (
+            <button type="button" className="btn btn-primary btn-sm rounded-pill px-3" onClick={onPay}>
+              <i className="bi bi-credit-card me-1" />Pay Now
+            </button>
+          )}
           {showManage && (
             <Link to="/customer/my-passes" className="btn btn-outline-primary btn-sm rounded-pill px-3">
               <i className="bi bi-sliders me-1" />Manage

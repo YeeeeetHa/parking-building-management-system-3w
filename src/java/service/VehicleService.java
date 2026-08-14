@@ -98,6 +98,13 @@ public class VehicleService {
                 history.setChangedAt(new Date());
                 history.setNotes("First registered ownership during booking/pass purchase");
                 em.persist(history);
+                
+                // Link any unowned bookings for this license plate to this customer
+                em.createNativeQuery("UPDATE Booking SET customer_id = ?1 WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?2 AND customer_id IS NULL")
+                  .setParameter(1, owner.getCustomerId())
+                  .setParameter(2, normalizedPlate)
+                  .executeUpdate();
+
                 createPlateApprovalRequest(em, licensePlate, owner, tempDocId);
             }
             return vehicle;
@@ -125,6 +132,13 @@ public class VehicleService {
                 history.setChangedAt(new Date());
                 history.setNotes("Claimed ownership of unowned vehicle");
                 em.persist(history);
+
+                // Link any unowned bookings for this license plate to this customer
+                em.createNativeQuery("UPDATE Booking SET customer_id = ?1 WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?2 AND customer_id IS NULL")
+                  .setParameter(1, owner.getCustomerId())
+                  .setParameter(2, normalizedPlate)
+                  .executeUpdate();
+
                 createPlateApprovalRequest(em, licensePlate, owner, tempDocId);
             }
             return vehicle;
@@ -139,6 +153,24 @@ public class VehicleService {
 
         // Same plate, but belongs to a DIFFERENT owner!
         if (owner != null) {
+            boolean alreadyPending = false;
+            try {
+                List<Refundexception> existing = em.createQuery(
+                    "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.licensePlate = :plate AND r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
+                    Refundexception.class)
+                    .setParameter("email", owner.getEmail())
+                    .setParameter("plate", licensePlate)
+                    .getResultList();
+                if (!existing.isEmpty()) {
+                    alreadyPending = true;
+                }
+            } catch (Exception ex) {
+                // ignore
+            }
+            if (alreadyPending) {
+                throw new VehicleException("trung_xe_khac_chu_pending", "A dispute review request for plate " + licensePlate 
+                    + " is already pending manager approval.");
+            }
             throw new VehicleException("trung_xe_khac_chu", "The vehicle with plate " + licensePlate 
                 + " is registered to another customer. A review request has been sent to the manager.");
         }
@@ -163,6 +195,18 @@ public class VehicleService {
             String currentOwnerInfo = currentOwner != null 
                 ? "customer ID: " + currentOwner.getCustomerId() + " (" + currentOwner.getName() + ")" 
                 : "unknown owner";
+
+            List<Refundexception> existingDisputes = em.createQuery(
+                "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.licensePlate = :plate AND r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
+                Refundexception.class)
+                .setParameter("email", owner.getEmail())
+                .setParameter("plate", licensePlate)
+                .getResultList();
+
+            if (!existingDisputes.isEmpty()) {
+                tx.commit();
+                return;
+            }
 
             Refundexception ex = new Refundexception();
             ex.setCustomerName(owner.getName());

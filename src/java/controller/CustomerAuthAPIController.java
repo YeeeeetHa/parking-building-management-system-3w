@@ -242,6 +242,8 @@ public class CustomerAuthAPIController extends HttpServlet {
             } else {
                 handleUpdateProfile(request, response, body);
             }
+        } else if (pathInfo.equals("/vehicles")) {
+            handleUpdateVehicle(request, response, body);
         }
     }
 
@@ -868,6 +870,18 @@ public class CustomerAuthAPIController extends HttpServlet {
                 if (model != null) mergedVehicle.setModel(model.trim());
                 if (color != null) mergedVehicle.setColor(color.trim());
                 em.merge(mergedVehicle);
+                
+                // If model & color are filled, and plate is approved, activate any pending monthly passes
+                boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
+                boolean detailsComplete = mergedVehicle.getModel() != null && !mergedVehicle.getModel().trim().isEmpty() &&
+                                          mergedVehicle.getColor() != null && !mergedVehicle.getColor().trim().isEmpty();
+                if (detailsComplete && approved) {
+                    String cleanPlate = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
+                    em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
+                      .setParameter(1, cleanPlate)
+                      .executeUpdate();
+                }
+                
                 tx.commit();
             } catch (Exception e) {
                 if (tx.isActive()) tx.rollback();
@@ -948,6 +962,76 @@ public class CustomerAuthAPIController extends HttpServlet {
         } catch (Exception ex) {
             log("Unable to delete/unlink vehicle", ex);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to remove vehicle.");
+        }
+    }
+
+    private void handleUpdateVehicle(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String token = extractToken(request);
+        Integer customerId = sessionStore.getCustomerIdByToken(token);
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        sessionStore.touchToken(token);
+        Customer owner = customerDao.findCustomer(customerId);
+        if (owner == null || !"ACTIVE".equalsIgnoreCase(owner.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        String vehicleIdStr = extractParam(request, body, "vehicleId");
+        String model = extractParam(request, body, "model");
+        String color = extractParam(request, body, "color");
+
+        if (vehicleIdStr == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing vehicleId parameter.");
+            return;
+        }
+
+        try {
+            int vehicleId = Integer.parseInt(vehicleIdStr.trim());
+            dto.Vehicle vehicle = JpaFactory.getVehicleController().findVehicle(vehicleId);
+            if (vehicle == null) {
+                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Vehicle not found.");
+                return;
+            }
+
+            if (vehicle.getCustomerId() == null || !vehicle.getCustomerId().getCustomerId().equals(customerId)) {
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, "You do not own this vehicle.");
+                return;
+            }
+
+            javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+            javax.persistence.EntityTransaction tx = em.getTransaction();
+            try {
+                tx.begin();
+                dto.Vehicle mergedVehicle = em.find(dto.Vehicle.class, vehicleId);
+                if (model != null) mergedVehicle.setModel(model.trim());
+                if (color != null) mergedVehicle.setColor(color.trim());
+                em.merge(mergedVehicle);
+
+                // If model & color are filled, and plate is approved, activate any pending monthly passes
+                boolean approved = service.VehicleService.getInstance().isPlateApproved(mergedVehicle.getLicensePlate());
+                boolean detailsComplete = mergedVehicle.getModel() != null && !mergedVehicle.getModel().trim().isEmpty() &&
+                                          mergedVehicle.getColor() != null && !mergedVehicle.getColor().trim().isEmpty();
+                if (detailsComplete && approved) {
+                    String cleanPlate = mergedVehicle.getLicensePlate().trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
+                    em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
+                      .setParameter(1, cleanPlate)
+                      .executeUpdate();
+                }
+
+                tx.commit();
+                response.getWriter().write("{\"success\":true,\"message\":\"Vehicle details updated successfully.\"}");
+            } catch (Exception ex) {
+                if (tx.isActive()) tx.rollback();
+                throw ex;
+            } finally {
+                em.close();
+            }
+        } catch (Exception ex) {
+            log("Unable to update vehicle details", ex);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update vehicle details.");
         }
     }
 

@@ -28,6 +28,12 @@ export default function useMonthlyPassAdmin() {
   // ── Passes filter state ────────────────────────────────────────────────
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [vehicleTypeFilter, setVehicleTypeFilter] = useState('ALL')
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState('ALL')
+  const [startDateFilter, setStartDateFilter] = useState('')
+  const [endDateFilter, setEndDateFilter] = useState('')
+  const [minPriceFilter, setMinPriceFilter] = useState('')
+  const [maxPriceFilter, setMaxPriceFilter] = useState('')
   const [processingId, setProcessingId] = useState<number | null>(null)
 
   // ── Issue modal state ──────────────────────────────────────────────────
@@ -300,10 +306,48 @@ export default function useMonthlyPassAdmin() {
 
   // ── Derived values ─────────────────────────────────────────────────────
   const filteredPasses = passes.filter(p => {
-    const matchesSearch = p.passCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          p.licensePlate.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesStatus = statusFilter === 'ALL' || p.status.toUpperCase() === statusFilter
-    return matchesSearch && matchesStatus
+    const q = searchTerm.toLowerCase().trim()
+    const matchesSearch = !q ||
+                          p.passCode.toLowerCase().includes(q) ||
+                          p.licensePlate.toLowerCase().includes(q) ||
+                          (p.customerName || '').toLowerCase().includes(q) ||
+                          (p.customerEmail || '').toLowerCase().includes(q) ||
+                          (p.customerPhone || '').toLowerCase().includes(q)
+
+    const matchesStatus = statusFilter === 'ALL' || p.status.toUpperCase() === statusFilter.toUpperCase()
+    const matchesVehicleType = vehicleTypeFilter === 'ALL' || String(p.vehicleType).toUpperCase() === vehicleTypeFilter.toUpperCase()
+    const matchesPaymentMethod = paymentMethodFilter === 'ALL' || String(p.paymentMethod).toUpperCase() === paymentMethodFilter.toUpperCase()
+
+    let matchesDate = true
+    if (startDateFilter) {
+      const filterStart = new Date(startDateFilter).getTime()
+      const passStart = p.startDate ? new Date(p.startDate).getTime() : 0
+      if (passStart < filterStart) matchesDate = false
+    }
+    if (endDateFilter) {
+      const filterEnd = new Date(endDateFilter).getTime() + 86400000
+      const passEnd = p.endDate ? new Date(p.endDate).getTime() : 0
+      if (passEnd > filterEnd) matchesDate = false
+    }
+
+    let matchesPrice = true
+    const price = p.amountPaid ?? 0
+    if (minPriceFilter) {
+      const min = Number(minPriceFilter)
+      if (Number.isFinite(min) && price < min) matchesPrice = false
+    }
+    if (maxPriceFilter) {
+      const max = Number(maxPriceFilter)
+      if (Number.isFinite(max) && price > max) matchesPrice = false
+    }
+
+    return matchesSearch && matchesStatus && matchesVehicleType && matchesPaymentMethod && matchesDate && matchesPrice
+  })
+
+  filteredPasses.sort((a, b) => {
+    const timeA = a.createdAt ? new Date(a.createdAt).getTime() : (a.startDate ? new Date(a.startDate).getTime() : 0)
+    const timeB = b.createdAt ? new Date(b.createdAt).getTime() : (b.startDate ? new Date(b.startDate).getTime() : 0)
+    return timeB - timeA
   })
 
   const activeCount = passes.filter(p => p.status.toUpperCase() === 'ACTIVE').length
@@ -316,7 +360,15 @@ export default function useMonthlyPassAdmin() {
     // Repository
     passes, plans, loading, alertMsg, loadData,
     // Passes filter
-    searchTerm, setSearchTerm, statusFilter, setStatusFilter, processingId,
+    searchTerm, setSearchTerm,
+    statusFilter, setStatusFilter,
+    vehicleTypeFilter, setVehicleTypeFilter,
+    paymentMethodFilter, setPaymentMethodFilter,
+    startDateFilter, setStartDateFilter,
+    endDateFilter, setEndDateFilter,
+    minPriceFilter, setMinPriceFilter,
+    maxPriceFilter, setMaxPriceFilter,
+    processingId,
     handleDeactivate,
     // Issue modal
     issueModalOpen, setIssueModalOpen, issuePlans,
