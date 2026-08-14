@@ -5,7 +5,6 @@ interface EditBookingModalProps {
   open: boolean
   booking: Booking | null
   customerName: string
-  customerPhone: string
   customerEmail: string
   targetTime: string
   departureTime: string
@@ -16,7 +15,6 @@ interface EditBookingModalProps {
   submitting: boolean
   onClose: () => void
   onCustomerNameChange: (value: string) => void
-  onCustomerPhoneChange: (value: string) => void
   onCustomerEmailChange: (value: string) => void
   onTargetTimeChange: (value: string) => void
   onDepartureTimeChange: (value: string) => void
@@ -33,7 +31,6 @@ export default function EditBookingModal({
   open,
   booking,
   customerName,
-  customerPhone,
   customerEmail,
   targetTime,
   departureTime,
@@ -44,7 +41,6 @@ export default function EditBookingModal({
   submitting,
   onClose,
   onCustomerNameChange,
-  onCustomerPhoneChange,
   onCustomerEmailChange,
   onTargetTimeChange,
   onDepartureTimeChange,
@@ -54,6 +50,8 @@ export default function EditBookingModal({
 }: EditBookingModalProps) {
   if (!open || !booking) return null
 
+  const currentSlot = availableSlots.find(s => s.status === 'Current')
+
   return (
     <Modal onClose={() => !submitting && onClose()}>
       <div className="p-4">
@@ -61,10 +59,17 @@ export default function EditBookingModal({
         {error && <div className="alert alert-warning py-2 small">{error}</div>}
 
         {/* Current slot info */}
-        <div className="mb-3 p-3 bg-light rounded-3 border">
-          <div className="small text-muted mb-1">Current Slot</div>
-          <div className="fw-semibold">
-            {booking.slotCode} ({booking.areaCode})
+        <div
+          className="border rounded-3 p-3 mb-3"
+          style={{ background: '#f0fdfa', borderColor: '#99f6e4' }}
+        >
+          <div className="text-muted small mb-1">Current Slot</div>
+          <div className="fs-4 fw-bold text-success">{booking.slotCode}</div>
+          <div className="small text-muted mt-1">
+            <i className="bi bi-geo-alt me-1" />
+            Zone {booking.areaCode || '-'}
+            {currentSlot?.floorName ? ` · ${currentSlot.floorName}` : ''}
+            {currentSlot?.buildingName ? ` · ${currentSlot.buildingName}` : ''}
           </div>
         </div>
 
@@ -76,19 +81,6 @@ export default function EditBookingModal({
               className="form-control"
               value={customerName}
               onChange={e => onCustomerNameChange(e.target.value)}
-              disabled={submitting}
-            />
-          </div>
-          <div className="col-12 col-md-6">
-            <label className="form-label fw-semibold small">Phone Number</label>
-            <input
-              type="tel"
-              className="form-control"
-              maxLength={10}
-              value={customerPhone}
-              onChange={e =>
-                onCustomerPhoneChange(e.target.value.replace(/\D/g, '').slice(0, 10))
-              }
               disabled={submitting}
             />
           </div>

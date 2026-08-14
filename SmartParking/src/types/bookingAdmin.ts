@@ -28,6 +28,11 @@ export interface Slot {
   slotCode: string
   areaCode: string
   status: string
+  slotType?: string
+  floorName?: string
+  buildingName?: string
 }
 
 export type AlertState = { message: string; type: 'danger' | 'success' | 'warning' }
+
+export type CheckoutResult = { tone: 'success' | 'warning' | 'danger'; message: string }

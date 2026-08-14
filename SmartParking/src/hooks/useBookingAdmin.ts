@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { requestJson } from '../pages/admin/adminApi'
-import { getBookingStatusText, toDateTimeLocalValue, toBookingApiDateTime } from '../utils/bookingAdminUtils'
-import type { Booking, Slot, AlertState } from '../types/bookingAdmin'
+import {
+  getBookingStatusText,
+  toDateTimeLocalValue,
+  toBookingApiDateTime,
+  DEFAULT_BOOKING_FILTERS,
+  type BookingFilters,
+} from '../utils/bookingAdminUtils'
+import type { Booking, Slot, AlertState, CheckoutResult } from '../types/bookingAdmin'
 
 const ROWS_PER_PAGE = 10
 
@@ -17,6 +23,8 @@ export default function useBookingAdmin() {
   // ── Search & Filter ─────────────────────────────────────────────────
   const [searchType, setSearchType] = useState('plate')
   const [searchText, setSearchText] = useState('')
+  const [filters, setFilters] = useState<BookingFilters>(DEFAULT_BOOKING_FILTERS)
+  const resetFilters = useCallback(() => setFilters(DEFAULT_BOOKING_FILTERS), [])
 
   // ── Pagination & Selection ───────────────────────────────────────────
   const [currentPage, setCurrentPage] = useState(1)
@@ -34,13 +42,16 @@ export default function useBookingAdmin() {
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null)
   const [editSlotId, setEditSlotId] = useState('')
   const [editCustomerName, setEditCustomerName] = useState('')
-  const [editCustomerPhone, setEditCustomerPhone] = useState('')
   const [editCustomerEmail, setEditCustomerEmail] = useState('')
   const [editTargetTime, setEditTargetTime] = useState('')
   const [editDepartureTime, setEditDepartureTime] = useState('')
   const [editReason, setEditReason] = useState('')
   const [editError, setEditError] = useState('')
   const [availableSlots, setAvailableSlots] = useState<Slot[]>([])
+
+  // ── Checkout payment modal ───────────────────────────────────────────
+  const [checkoutPaymentBooking, setCheckoutPaymentBooking] = useState<Booking | null>(null)
+  const [checkoutResult, setCheckoutResult] = useState<CheckoutResult | null>(null)
 
   // ── Global submitting lock ───────────────────────────────────────────
   const [submitting, setSubmitting] = useState(false)
@@ -90,6 +101,22 @@ export default function useBookingAdmin() {
     const query = searchText.trim().toLowerCase()
     return bookings.filter(b => {
       if (!b) return false
+
+      // ── Filter box (vehicle type, payment, status, date range) ──
+      if (filters.vehicleType && (b.vehicleTypeName || '').toLowerCase() !== filters.vehicleType.toLowerCase()) {
+        return false
+      }
+      if (filters.paymentMethod && (b.paymentMethod || '').toLowerCase() !== filters.paymentMethod.toLowerCase()) {
+        return false
+      }
+      if (filters.status && getBookingStatusText(b).toLowerCase() !== filters.status.toLowerCase()) {
+        return false
+      }
+      const targetDate = b.targetTime ? b.targetTime.slice(0, 10) : ''
+      if (filters.dateFrom && targetDate < filters.dateFrom) return false
+      if (filters.dateTo && targetDate > filters.dateTo) return false
+
+      // ── Search box ──
       if (!query) return true
       if (searchType === 'plate') return (b.licensePlate || '').toLowerCase().includes(query)
       if (searchType === 'name') {
@@ -110,13 +137,14 @@ export default function useBookingAdmin() {
       }
       return false
     })
-  }, [searchType, searchText, bookings])
+  }, [searchType, searchText, bookings, filters])
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchType, searchText])
+  }, [searchType, searchText, filters])
 
   // ── Pagination ───────────────────────────────────────────────────────
+  const filteredCount = filteredBookings.length
   const totalPages = Math.ceil(filteredBookings.length / ROWS_PER_PAGE)
   const paginatedBookings = filteredBookings.slice(
     (currentPage - 1) * ROWS_PER_PAGE,
@@ -153,6 +181,13 @@ export default function useBookingAdmin() {
 
   // ── Single action ────────────────────────────────────────────────────
   const executeAction = async (id: number, action: string, suppliedReason = '') => {
+    if (action === 'checkout') {
+      const booking = bookings.find(b => b.bookingId === id)
+      if (booking && (booking.paymentMethod || '').trim().toLowerCase() === 'cash') {
+        setCheckoutPaymentBooking(booking)
+        return
+      }
+    }
     setSubmitting(true)
     try {
       const method = ['checkin', 'checkout', 'approve'].includes(action) ? 'POST' : 'DELETE'
@@ -298,7 +333,6 @@ export default function useBookingAdmin() {
     setEditingBooking(booking)
     setEditSlotId(booking.slotId ? String(booking.slotId) : '')
     setEditCustomerName(booking.customerName || '')
-    setEditCustomerPhone(booking.customerPhone || '')
     setEditCustomerEmail(booking.customerEmail || '')
     setEditTargetTime(toDateTimeLocalValue(booking.targetTime))
     setEditDepartureTime(toDateTimeLocalValue(booking.departureTime))
@@ -309,8 +343,16 @@ export default function useBookingAdmin() {
     try {
       const slots = await requestJson<Slot[]>('/api/v1/payment/slots')
       const available = slots.filter(s => s.areaCode === booking.areaCode && s.status === 'Empty')
+      const currentFromPool = booking.slotId ? slots.find(s => s.slotId === booking.slotId) : undefined
       const currentSlot = booking.slotId
-        ? [{ slotId: Number(booking.slotId), slotCode: booking.slotCode, areaCode: booking.areaCode || '', status: 'Current' }]
+        ? [{
+            slotId: Number(booking.slotId),
+            slotCode: booking.slotCode,
+            areaCode: booking.areaCode || '',
+            status: 'Current',
+            floorName: currentFromPool?.floorName || '',
+            buildingName: currentFromPool?.buildingName || '',
+          }]
         : []
       setAvailableSlots([...currentSlot, ...available.filter(s => s.slotId !== booking.slotId)])
     } catch {
@@ -328,7 +370,6 @@ export default function useBookingAdmin() {
     if (!editingBooking) return
     if (!editSlotId) return setEditError('Please select a new slot.')
     if (!editCustomerName.trim()) return setEditError('Customer name is required.')
-    if (!/^\d{10}$/.test(editCustomerPhone.trim())) return setEditError('Customer phone must be exactly 10 digits.')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editCustomerEmail.trim())) return setEditError('Customer email is invalid.')
     if (!editTargetTime || !editDepartureTime) return setEditError('Arrival and departure date/time are required.')
     if (new Date(editDepartureTime) <= new Date(editTargetTime)) {
@@ -344,7 +385,6 @@ export default function useBookingAdmin() {
       const body = new URLSearchParams()
       body.append('bookingId', String(editingBooking.bookingId))
       body.append('customerName', editCustomerName.trim())
-      body.append('customerPhone', editCustomerPhone.trim())
       body.append('customerEmail', editCustomerEmail.trim())
       body.append('licensePlate', editingBooking.licensePlate)
       body.append('vehicleType', editingBooking.vehicleTypeId || '1')
@@ -376,15 +416,58 @@ export default function useBookingAdmin() {
     setCancelModalOpen(true)
   }
 
+  // ── Cash checkout payment confirmation ───────────────────────────────
+  const closeCheckoutPaymentModal = () => {
+    if (submitting) return
+    setCheckoutPaymentBooking(null)
+  }
+
+  const closeCheckoutResult = () => setCheckoutResult(null)
+
+  const confirmCashCheckout = async () => {
+    const booking = checkoutPaymentBooking
+    if (!booking) return
+    setSubmitting(true)
+    try {
+      const body = new URLSearchParams()
+      body.append('bookingId', String(booking.bookingId))
+      body.append('markPaid', 'true')
+
+      const res = await requestJson<any>('/api/v1/bookings/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      })
+
+      if (Number(res.penaltyAmount || 0) > 0) {
+        setCheckoutResult({
+          tone: 'warning',
+          message: `Overstay detected. Penalty: ${Number(res.penaltyAmount).toLocaleString('vi-VN')} VND (${res.overstayMinutes} minutes late).`,
+        })
+      } else {
+        setCheckoutResult({ tone: 'success', message: 'Vehicle successfully checked out!' })
+      }
+      setCheckoutPaymentBooking(null)
+      fetchBookings()
+    } catch (err: any) {
+      setCheckoutResult({ tone: 'danger', message: err.message || 'Request failed' })
+      setCheckoutPaymentBooking(null)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   // ── Return ───────────────────────────────────────────────────────────
   return {
     // Data
     bookings, alert,
     // Search
     searchType, setSearchType, searchText, setSearchText,
+    // Filters
+    filters, setFilters, resetFilters,
     // Pagination
     currentPage, setCurrentPage, totalPages,
-    paginatedBookings, allSelectedInView,
+    paginatedBookings, allSelectedInView, filteredCount,
     // Selection
     selectedIds, expandedRowId,
     toggleSelectAll, toggleRowSelection, toggleRowExpand,
@@ -397,7 +480,6 @@ export default function useBookingAdmin() {
     editModalOpen, setEditModalOpen, editingBooking,
     editSlotId, setEditSlotId,
     editCustomerName, setEditCustomerName,
-    editCustomerPhone, setEditCustomerPhone,
     editCustomerEmail, setEditCustomerEmail,
     editTargetTime, setEditTargetTime,
     editDepartureTime, setEditDepartureTime,
@@ -405,6 +487,9 @@ export default function useBookingAdmin() {
     editError,
     availableSlots,
     initiateEdit, submitEdit,
+    // Checkout payment modal
+    checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCashCheckout,
+    checkoutResult, closeCheckoutResult,
     // Global
     submitting,
   }

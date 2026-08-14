@@ -25,7 +25,6 @@ interface UploadLimits {
 /* ── Constants ─────────────────────────────────────────────────────────── */
 
 const NAME_PATTERN = /^[\p{L}]+(?:[\s'.-]+[\p{L}]+)*$/u
-const PHONE_PATTERN = /^0\d{8,10}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const FEEDBACK_TYPES = [
@@ -42,16 +41,13 @@ export default function CustomerFeedbackPage() {
 
   /* ── State ───────────────────────────────────────────────────────────── */
   const [customerName, setCustomerName] = useState('')
-  const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
-  const [licensePlate, setLicensePlate] = useState('')
   const [feedbackType, setFeedbackType] = useState('')
   const [content, setContent] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [alert, setAlert] = useState<AlertState | null>(null)
   const [nameError, setNameError] = useState(false)
-  const [phoneError, setPhoneError] = useState(false)
   const [emailError, setEmailError] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [uploadLimits, setUploadLimits] = useState<UploadLimits>({ maxSizeMb: 10, maxCount: 5 })
@@ -77,7 +73,6 @@ export default function CustomerFeedbackPage() {
   useEffect(() => {
     if (isAuthenticated && customer) {
       setCustomerName(customer.name || '')
-      setPhone(customer.phone || '')
       setEmail(customer.email || '')
     }
   }, [isAuthenticated, customer])
@@ -130,18 +125,13 @@ export default function CustomerFeedbackPage() {
 
       // Guest validation
       if (!isAuthenticated) {
-        if (!customerName.trim() || !licensePlate.trim() || !feedbackType || !content.trim()) {
+        if (!customerName.trim() || !feedbackType || !content.trim()) {
           setAlert({ type: 'warning', message: 'Please fill in all required fields before submitting.' })
           return
         }
         if (!NAME_PATTERN.test(customerName.trim())) {
           setNameError(true)
           setAlert({ type: 'warning', message: 'Full Name must contain only letters, spaces, apostrophes, dots, or hyphens.' })
-          return
-        }
-        if (phone.trim() && !PHONE_PATTERN.test(phone.trim())) {
-          setPhoneError(true)
-          setAlert({ type: 'warning', message: 'Phone number must start with 0 and contain 9–11 digits.' })
           return
         }
         if (!email.trim()) {
@@ -181,9 +171,7 @@ export default function CustomerFeedbackPage() {
           formData.append('content', content.trim())
         } else {
           formData.append('customerName', customerName.trim())
-          formData.append('phone', phone.trim())
           formData.append('email', email.trim())
-          formData.append('licensePlate', licensePlate.trim())
           formData.append('feedbackType', feedbackType)
           formData.append('content', content.trim())
         }
@@ -209,9 +197,7 @@ export default function CustomerFeedbackPage() {
           setFiles([])
           if (!isAuthenticated) {
             setCustomerName('')
-            setPhone('')
             setEmail('')
-            setLicensePlate('')
           }
           setAlert({
             type: 'success',
@@ -232,7 +218,7 @@ export default function CustomerFeedbackPage() {
         setSubmitting(false)
       }
     },
-    [customerName, phone, email, licensePlate, feedbackType, content, files, isAuthenticated, token, uploadLimits],
+    [customerName, email, feedbackType, content, files, isAuthenticated, token, uploadLimits],
   )
 
   /* ── Render ──────────────────────────────────────────────────────────── */
@@ -280,7 +266,7 @@ export default function CustomerFeedbackPage() {
             {!isAuthenticated && (
               <>
                 <div className="row g-3 mb-3">
-                  <div className="col-md-6">
+                  <div className="col-md-12">
                     <label className="form-label fw-semibold" htmlFor="customerName" style={{ fontSize: '0.8rem' }}>
                       Full Name <span className="text-danger">*</span>
                     </label>
@@ -299,27 +285,9 @@ export default function CustomerFeedbackPage() {
                     />
                     {nameError && <div className="invalid-feedback">Name must contain only letters, spaces, apostrophes, dots, or hyphens.</div>}
                   </div>
-                  <div className="col-md-6">
-                    <label className="form-label fw-semibold" htmlFor="phone" style={{ fontSize: '0.8rem' }}>
-                      Phone <span className="text-muted fw-normal">(optional)</span>
-                    </label>
-                    <input
-                      id="phone"
-                      type="tel"
-                      className={`form-control${phoneError ? ' is-invalid' : ''}`}
-                      placeholder="e.g. 0901000001"
-                      value={phone}
-                      onChange={(e) => { setPhone(e.target.value); if (phoneError) setPhoneError(false) }}
-                      onBlur={() => {
-                        const v = phone.trim()
-                        if (v.length > 0 && !PHONE_PATTERN.test(v)) setPhoneError(true)
-                      }}
-                    />
-                    {phoneError && <div className="invalid-feedback">Phone must start with 0 and contain 9–11 digits.</div>}
-                  </div>
                 </div>
                 <div className="row g-3 mb-3">
-                  <div className="col-md-6">
+                  <div className="col-md-12">
                     <label className="form-label fw-semibold" htmlFor="email" style={{ fontSize: '0.8rem' }}>
                       Email <span className="text-danger">*</span>
                     </label>
@@ -337,20 +305,6 @@ export default function CustomerFeedbackPage() {
                       required
                     />
                     {emailError && <div className="invalid-feedback">Please enter a valid email (e.g. your@email.com).</div>}
-                  </div>
-                  <div className="col-md-6">
-                    <label className="form-label fw-semibold" htmlFor="licensePlate" style={{ fontSize: '0.8rem' }}>
-                      License Plate <span className="text-danger">*</span>
-                    </label>
-                    <input
-                      id="licensePlate"
-                      type="text"
-                      className="form-control"
-                      placeholder="e.g. 51A-123.45"
-                      value={licensePlate}
-                      onChange={(e) => setLicensePlate(e.target.value)}
-                      required
-                    />
                   </div>
                 </div>
               </>

@@ -143,6 +143,13 @@ Added `<class>dto.Customerissue</class>`.
 
 Added `/api/v1/customer/issues` to `isPublicPath(...)` so the customer-side controller performs its own customer-token auth (same pattern as `/api/v1/customer/auth`). Staff `/api/v1/staff/issues/*` remains token-validated by the filter, with role enforcement inside the controller.
 
+### 3.8 Feedback update + response email tightening
+
+- `FeedbackAPIController.doPut` now **requires a non-empty `staffNote`** for every feedback update (400 otherwise).
+- Guest feedback no longer collects **phone** or **license plate**; the guest POST and PUT paths no longer require a license plate.
+- `GmailNotifier.sendFeedbackConfirmation` no longer includes the license-plate or severity lines.
+- `GmailNotifier.sendFeedbackResponse` was revised into a cleaner response email that restates the issue type and the customer's message, then includes the staff note under "here is our response". The severity/refund fields are no longer part of the feedback update flow.
+
 ---
 
 ## 4. Backend — package moves & BookingAPIController split
@@ -201,6 +208,7 @@ The existing `BookingJpaController.relocate()` remains the final guard (destinat
 - `FEEDBACK_TYPES` narrowed to feedback-only: `Suggestion`, `Staff Conduct`, `Facility Condition`, `Other`.
 - Header copy now says the page is for suggestions/feedback, and points operational problems to Report an Issue.
 - Labels changed from "Issue Type / Describe Your Issue" to "Feedback Type / Describe Your Feedback".
+- Guest form no longer asks for **phone** or **license plate** — only full name, email, feedback type, and message (plus optional attachments).
 
 ### 5.2 `SmartParking/src/pages/customer/ReportIssuePage.tsx` (new — `/customer/issues`)
 
@@ -219,7 +227,7 @@ Added a **Report an Issue** quick-action card linking to `/customer/issues`.
 
 ### 5.4 Footer "Feedback" links (modified)
 
-- `pages/public/HomePage.tsx` — `.footerLegal` now `Privacy Policy • Terms of Service • Feedback`.
+- `pages/public/HomePage.tsx` — `.footerLegal` now `Privacy Policy • Terms of Service • Feedback`; homepage hero CTA button renamed from `Report an Issue` to `Submit Feedback` (still links to `/customer/feedback`).
 - `pages/public/PrivacyPolicyPage.tsx` and `pages/public/TermsOfServicePage.tsx` — `.legal-footer-links` now include `Feedback` → `/customer/feedback`.
 
 ### 5.5 `SmartParking/src/pages/staff/CustomerIssuesPage.tsx` (new — `/staff/issues`)
@@ -245,7 +253,7 @@ Modeled on `CustomerFeedbackPage`:
 - `adminShared.tsx`:
   - `navItems` (admin/manager view): added `['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager']]`; feedback nav now `['manager','staff']`.
   - `staffNavItems` (staff/attendant view): added Customer Issues `['manager','staff','attendant']` and Customer Feedback `['manager','staff']`.
-- `CustomerFeedbackPage.tsx` admin type filter narrowed to the 4 feedback-only types.
+- `CustomerFeedbackPage.tsx` admin type filter narrowed to the 4 feedback-only types; phone/plate filters removed; status filter moved to a horizontal tab bar (`All status / Pending / Processing / Resolved / Rejected`); table now lists `# / Customer / Email / Type / Submitted / Status` (severity column and phone-under-name display removed, customer email column added).
 
 ---
 
@@ -261,7 +269,7 @@ Modeled on `CustomerFeedbackPage`:
 
 1. **Feedback (split narrowed):**
    - Open `/customer/feedback`. The type dropdown should now show only `Suggestion for Improvement`, `Staff Behavior`, `Cleanliness / Lighting / Maintenance`, `Other Feedback`.
-   - Submit as guest (name/email/plate + type + content) and as a signed-in customer (type + content only) → success message with a feedback ID.
+   - Submit as guest (name/email + type + content) and as a signed-in customer (type + content only) → success message with a feedback ID.
 
 2. **Report an Issue:**
    - Sign in (customer account), open `/customer/issues`.
@@ -289,7 +297,7 @@ Modeled on `CustomerFeedbackPage`:
 
 1. Same as attendant, **plus** the **Escalate to damage incident** button is visible.
 2. Escalate a booking-anchored issue → a `Damage_incident` is created (visible in the existing damage-incident workflow) and the issue status becomes `escalated`.
-3. Staff can also now open `/admin/customer-feedback` and manage feedback (status/note/severity).
+3. Staff can also now open `/admin/customer-feedback` and manage feedback. The detail pop-up is larger and clearer, requires a **staff note**, and the **Update Feedback** button emails the staff response to the customer.
 
 ### 6.5 Test as **manager**
 
@@ -322,7 +330,7 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 | `src/java/dto/Customerissue.java` | **Create** |
 | `src/java/dao/CustomerIssueJpaController.java` | **Create** |
 | `src/java/controller/issue/CustomerIssueAPIController.java` | **Create** |
-| `src/java/controller/feedback/FeedbackAPIController.java` | **Move** from `controller` + `requireFeedbackStaff` → `manager, staff` |
+| `src/java/controller/feedback/FeedbackAPIController.java` | **Move** from `controller` + `requireFeedbackStaff` → `manager, staff` + **Modify** — staff note required on update |
 | `src/java/controller/issue/DamageIncidentController.java` | **Move** from `controller` |
 | `src/java/controller/booking/BookingBaseServlet.java` | **Create** |
 | `src/java/controller/booking/BookingTrackController.java` | **Create** |
@@ -333,7 +341,7 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 | `src/java/controller/BookingAPIController.java` | **Delete** |
 | `src/java/dao/ParkingslotJpaController.java` | **Modify** — `findRelocatableSlots(...)` |
 | `src/java/utils/JpaFactory.java` | **Modify** — `CustomerIssueJpaController` singleton + closeAll |
-| `src/java/utils/GmailNotifier.java` | **Modify** — `sendIssueConfirmation`, `sendIssueResponse` |
+| `src/java/utils/GmailNotifier.java` | **Modify** — `sendIssueConfirmation`, `sendIssueResponse`; feedback confirmation/response emails revised |
 | `src/java/filter/ApiAuthFilter.java` | **Modify** — public path for `/api/v1/customer/issues` |
 | `src/conf/persistence.xml` | **Modify** — register entity |
 | `web/WEB-INF/classes/META-INF/persistence.xml` | **Modify** — register entity |
@@ -343,14 +351,14 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 |---|---|
 | `SmartParking/src/pages/staff/CustomerIssuesPage.tsx` | **Create** |
 | `SmartParking/src/pages/customer/ReportIssuePage.tsx` | **Create** |
-| `SmartParking/src/pages/customer/FeedbackPage.tsx` | **Modify** — feedback-only types + copy |
+| `SmartParking/src/pages/customer/FeedbackPage.tsx` | **Modify** — feedback-only types + copy; guest phone/plate removed |
 | `SmartParking/src/pages/customer/CustomerDashboardPage.tsx` | **Modify** — "Report an Issue" quick action |
-| `SmartParking/src/pages/public/HomePage.tsx` | **Modify** — footer Feedback link |
+| `SmartParking/src/pages/public/HomePage.tsx` | **Modify** — footer Feedback link; hero CTA renamed to Submit Feedback |
 | `SmartParking/src/pages/public/PrivacyPolicyPage.tsx` | **Modify** — footer Feedback link |
 | `SmartParking/src/pages/public/TermsOfServicePage.tsx` | **Modify** — footer Feedback link |
 | `SmartParking/src/App.tsx` | **Modify** — routes + page titles + feedback route roles |
 | `SmartParking/src/pages/admin/adminShared.tsx` | **Modify** — nav items |
-| `SmartParking/src/pages/admin/CustomerFeedbackPage.tsx` | **Modify** — feedback-only type filter |
+| `SmartParking/src/pages/admin/CustomerFeedbackPage.tsx` | **Modify** — feedback-only type filter; phone/plate filters removed; status tabs (`All status / Pending / Processing / Resolved / Rejected`); table now shows email and drops severity/phone; detail modal remade (no severity/refund/phone/plate, staff note required, "Update Feedback") |
 
 ---
 
@@ -367,3 +375,4 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 - Attachments on issues were intentionally left out of v1 (escalation to `Damage_incident` already captures `photo_urls`).
 - "Send slot location" uses in-app `staff_response` + best-effort email; no session mutation occurs.
 - Pass-anchored issues currently support view/reply/resolve/close; check-out/relocate apply to booking-anchored (occupied) sessions only.
+- Feedback is treated as non-operational: it does not collect phone/license plate on the guest form and does not drive severity or refund workflows; staff replies are sent by email from the admin feedback modal.

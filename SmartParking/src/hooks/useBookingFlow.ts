@@ -62,7 +62,7 @@ export interface UseBookingFlowReturn {
   selectedSlotCode: string | null;
   selectedAreaCode: string | null;
   selectedSlotType: string | null;
-  selectSlot: (slotId: number, slotCode: string, areaCode: string, slotType: string, status: string) => Promise<void>;
+  selectSlot: (slot: BookingSlot) => Promise<void>;
   autoPickSlot: () => Promise<void>;
   pickAnotherSlot: () => Promise<void>;
   autoPicking: boolean;
@@ -544,7 +544,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
 
   // ── Slot Selection ──────────────────────────────────────
   const selectSlot = useCallback(
-    async (slotId: number, slotCode: string, areaCode: string, slotType: string, status: string) => {
+    async (slot: BookingSlot) => {
+      const { slotId, slotCode, areaCode, slotType, status } = slot;
       if (String(status ?? "").trim().toLowerCase() !== "empty") return;
       if (!arrivalTime || !departureTime || new Date(departureTime) <= new Date(arrivalTime)) return;
       if (selectedSlotId === slotId && holdId) return;
@@ -559,6 +560,12 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       setSelectedSlotCode(slotCode);
       setSelectedAreaCode(areaCode);
       setSelectedSlotType(slotType);
+      setSelectedSlotLocation({
+        slotCode,
+        areaCode,
+        floorName: slot.floorName || "",
+        buildingName: slot.buildingName || "",
+      });
       setHoldId(hold.data.holdId ?? null);
       slotSelectionErrRef.current = "";
       setAlertMsg("");
@@ -609,6 +616,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         floorName: candidate.floorName,
         buildingName: candidate.buildingName,
       });
+      setCurrentZone(candidate.areaCode);
       setHoldId(hold.data.holdId ?? null);
       slotSelectionErrRef.current = "";
       setAlertMsg("");
@@ -621,7 +629,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       setAutoPickCandidate(candidate);
       return true;
     },
-    [acquireSlotHold, refreshSlotsAfterConflict, startHoldRenewal],
+    [acquireSlotHold, refreshSlotsAfterConflict, startHoldRenewal, setCurrentZone],
   );
 
   const fetchAutoPickBatch = useCallback(async (): Promise<AutoPickCandidate[]> => {
@@ -741,7 +749,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     }
     setCurrentZone(slot.areaCode);
     aiPrefillApplied.current = true;
-    selectSlot(slot.slotId, slot.slotCode, slot.areaCode, slot.slotType, slot.status);
+    selectSlot(slot);
   }, [aiPrefill, allSlots, selectSlot]);
 
   // ── Vehicle Type Prefill ────────────────────────────────

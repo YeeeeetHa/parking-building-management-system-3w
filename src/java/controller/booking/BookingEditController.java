@@ -1,8 +1,11 @@
 package controller.booking;
 
 import java.io.IOException;
+import java.net.URLDecoder;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -154,16 +157,17 @@ public class BookingEditController extends BookingBaseServlet {
     }
 
     private void handleEdit(HttpServletRequest request, HttpServletResponse response, String token) throws IOException {
-        Integer bookingId = parsePositiveId(request.getParameter("bookingId"));
-        Integer vehicleTypeId = parsePositiveId(request.getParameter("vehicleType"));
-        Integer slotId = parsePositiveId(request.getParameter("slotId"));
-        String customerName = trim(request.getParameter("customerName"));
-        String customerPhone = trim(request.getParameter("customerPhone"));
-        String customerEmail = normalizeEmail(request.getParameter("customerEmail"));
-        String licensePlate = trim(request.getParameter("licensePlate")).toUpperCase(Locale.ROOT);
-        String reason = trim(request.getParameter("reason"));
-        Date targetTime = parseDate(request.getParameter("targetTime"));
-        Date departureTime = parseDate(request.getParameter("departureTime"));
+        Map<String, String> form = readFormBody(request);
+        Integer bookingId = parsePositiveId(formParam(form, "bookingId"));
+        Integer vehicleTypeId = parsePositiveId(formParam(form, "vehicleType"));
+        Integer slotId = parsePositiveId(formParam(form, "slotId"));
+        String customerName = trim(formParam(form, "customerName"));
+        String customerEmail = normalizeEmail(formParam(form, "customerEmail"));
+        String licensePlate = trim(formParam(form, "licensePlate")).toUpperCase(Locale.ROOT);
+        String reason = trim(formParam(form, "reason"));
+        Date targetTime = parseDate(formParam(form, "targetTime"));
+        Date departureTime = parseDate(formParam(form, "departureTime"));
+
         Booking current = bookingId == null ? null : bookingDao.findBookingDetails(bookingId);
         if (current == null) {
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "Booking was not found.");
@@ -171,9 +175,6 @@ public class BookingEditController extends BookingBaseServlet {
         }
         if (customerName.isEmpty()) {
             customerName = trim(current.getCustomerName());
-        }
-        if (customerPhone.isEmpty()) {
-            customerPhone = trim(current.getCustomerPhone());
         }
         if (customerEmail.isEmpty()) {
             customerEmail = normalizeEmail(current.getCustomerEmail());
@@ -188,16 +189,12 @@ public class BookingEditController extends BookingBaseServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Customer name contains invalid characters.");
             return;
         }
-        if (!customerPhone.matches("^[0-9]{10}$")) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Customer phone must be exactly 10 digits.");
-            return;
-        }
         if (!isValidEmail(customerEmail)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Customer email is invalid.");
             return;
         }
         try {
-            BookingOperationResult result = bookingDao.updateBooking(bookingId, customerName, customerPhone,
+            BookingOperationResult result = bookingDao.updateBooking(bookingId, customerName,
                     customerEmail, licensePlate, vehicleTypeId, slotId, targetTime, departureTime, reason);
             if (!result.isSuccess()) {
                 writeOperationError(response, result);
@@ -212,5 +209,37 @@ public class BookingEditController extends BookingBaseServlet {
         } catch (Exception exception) {
             handleServerError(response, "Unable to update booking.", exception);
         }
+    }
+
+    /**
+     * Reads a form-urlencoded PUT body into a parameter map. Tomcat only
+     * populates {@code getParameter()} from the body for POST by default, so
+     * PUT payloads (such as the booking edit form) must be parsed manually.
+     */
+    private Map<String, String> readFormBody(HttpServletRequest request) throws IOException {
+        Map<String, String> values = new HashMap<>();
+        String contentType = request.getContentType();
+        if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("application/x-www-form-urlencoded")) {
+            return values;
+        }
+        StringBuilder body = new StringBuilder();
+        char[] buffer = new char[1024];
+        int read;
+        while ((read = request.getReader().read(buffer)) != -1) {
+            body.append(buffer, 0, read);
+        }
+        for (String pair : body.toString().split("&")) {
+            if (pair.isEmpty()) continue;
+            String[] parts = pair.split("=", 2);
+            String key = URLDecoder.decode(parts[0], "UTF-8");
+            String val = parts.length > 1 ? URLDecoder.decode(parts[1], "UTF-8") : "";
+            values.put(key, val);
+        }
+        return values;
+    }
+
+    private String formParam(Map<String, String> form, String name) {
+        String value = form.get(name);
+        return value == null ? "" : value;
     }
 }

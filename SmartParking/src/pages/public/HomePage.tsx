@@ -453,7 +453,7 @@ export default function HomePage() {
                     <i className="bi bi-eye-fill" /> Track Your Booking
                   </Link>
                   <Link to="/customer/feedback" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                    <i className="bi bi-chat-dots-fill" /> Report an Issue
+                    <i className="bi bi-chat-dots-fill" /> Submit Feedback
                   </Link>
                 </>
               )}

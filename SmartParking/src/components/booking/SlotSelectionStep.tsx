@@ -31,6 +31,15 @@ interface SlotSelectionStepProps {
     floorName: string;
     buildingName: string;
   } | null;
+  zones: string[];
+  currentZone: string | null;
+  setCurrentZone: (z: string) => void;
+  loadingSlots: boolean;
+  mapScale: number;
+  setMapScale: (v: number | ((prev: number) => number)) => void;
+  mapOuterRef: React.RefObject<HTMLDivElement | null>;
+  mapInnerRef: React.RefObject<HTMLDivElement | null>;
+  selectSlot: (slot: BookingSlot) => Promise<void>;
   slotSelectionErrRef: React.MutableRefObject<string>;
   onContinue: () => void;
 }
@@ -55,19 +64,26 @@ export default function SlotSelectionStep({
   selectedSlotCode,
   selectedSlotType,
   selectedSlotLocation,
+  zones,
+  currentZone,
+  setCurrentZone,
+  loadingSlots,
+  mapScale,
+  setMapScale,
+  mapOuterRef,
+  mapInnerRef,
+  selectSlot,
   slotSelectionErrRef,
   onContinue,
 }: SlotSelectionStepProps) {
-  const selectedZoneSlots = useMemo(
-    () =>
-      selectedSlotLocation
-        ? allSlots.filter((s) => s.areaCode === selectedSlotLocation.areaCode)
-        : [],
-    [allSlots, selectedSlotLocation],
+  const currentZoneSlots = useMemo(
+    () => (currentZone ? allSlots.filter((s) => s.areaCode === currentZone) : []),
+    [allSlots, currentZone],
   );
-  const isMotorbike = /motor|bike/i.test(selectedSlotType || "");
-  const isSuvTruck = /suv|truck|van/i.test(selectedSlotType || "");
-  const isVipEv = /ev|vip/i.test(selectedSlotType || "");
+  const zoneSlotType = currentZoneSlots[0]?.slotType || selectedSlotType || "";
+  const isMotorbike = /motor|bike/i.test(zoneSlotType);
+  const isSuvTruck = /suv|truck|van/i.test(zoneSlotType);
+  const isVipEv = /ev|vip/i.test(zoneSlotType);
   const baySize = isMotorbike ? MOTORBIKE_BAY_SIZE : isSuvTruck ? 6 : CAR_BAY_SIZE;
 
   const DURATIONS = [
@@ -264,13 +280,87 @@ export default function SlotSelectionStep({
           )}
         </div>
 
-        {/* Slot preview */}
+        {/* Parking map */}
+        <div className="mb-3">
+          <div className="d-flex justify-content-between align-items-center mb-2">
+            <span className="fw-semibold" style={{ fontSize: "0.85rem" }}>
+              <i className="bi bi-map me-1" />
+              Parking Map
+            </span>
+            <div className="d-flex align-items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary"
+                onClick={() => setMapScale((prev) => Math.max(0.5, prev - 0.1))}
+                aria-label="Zoom out"
+              >
+                <i className="bi bi-dash" />
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary"
+                onClick={() => setMapScale((prev) => Math.min(2, prev + 0.1))}
+                aria-label="Zoom in"
+              >
+                <i className="bi bi-plus" />
+              </button>
+            </div>
+          </div>
+
+          <div className={styles.floorNav}>
+            {zones.map((zone) => (
+              <button
+                key={zone}
+                type="button"
+                className={`${styles.floorPill} ${currentZone === zone ? styles.floorPillActive : ""}`}
+                onClick={() => setCurrentZone(zone)}
+              >
+                Zone {zone}
+              </button>
+            ))}
+          </div>
+
+          {loadingSlots ? (
+            <div className="text-center py-5 text-muted">
+              <span className="spinner-border spinner-border-sm me-2" role="status" />
+              Loading parking map…
+            </div>
+          ) : (
+            <div className={styles.mapOuter} ref={mapOuterRef}>
+              <div
+                className={styles.mapInner}
+                ref={mapInnerRef}
+                style={{ transform: `scale(${mapScale})` }}
+              >
+                <SlotMap
+                  zoneSlots={currentZoneSlots}
+                  baySize={baySize}
+                  isMotorbike={isMotorbike}
+                  isSuvTruck={isSuvTruck}
+                  isVipEv={isVipEv}
+                  selectedSlotId={selectedSlotId}
+                  onSelectSlot={(s) => { void selectSlot(s) }}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="d-flex flex-wrap gap-3 mt-2 small text-muted" style={{ fontSize: "0.72rem" }}>
+            <span><span className={styles.legendDot} style={{ background: "#dcfce7", border: "1px solid #86efac" }} /> Available</span>
+            <span><span className={styles.legendDot} style={{ background: "#0f766e" }} /> Selected</span>
+            <span><span className={styles.legendDot} style={{ background: "#fee2e2", border: "1px solid #fca5a5" }} /> Occupied</span>
+            <span><span className={styles.legendDot} style={{ background: "#fef3c7", border: "1px solid #fcd34d" }} /> Reserved</span>
+            <span><span className={styles.legendDot} style={{ background: "#f1f5f9", border: "1px solid #cbd5e1" }} /> Unavailable</span>
+          </div>
+        </div>
+
+        {/* Selected slot summary */}
         {selectedSlotId != null && (
           <div
             className="border rounded-3 p-3 mb-3"
             style={{ background: "#f0fdfa", borderColor: "#99f6e4" }}
           >
-            <div className="text-muted small mb-1">Your assigned slot</div>
+            <div className="text-muted small mb-1">Your selected slot</div>
             <div className="fs-4 fw-bold text-success">
               {selectedSlotCode}
               {selectedSlotType && (
@@ -285,23 +375,6 @@ export default function SlotSelectionStep({
                 Zone {selectedSlotLocation.areaCode}
                 {selectedSlotLocation.floorName ? ` · ${selectedSlotLocation.floorName}` : ""}
                 {selectedSlotLocation.buildingName ? ` · ${selectedSlotLocation.buildingName}` : ""}
-              </div>
-            )}
-            {selectedZoneSlots.length > 0 && (
-              <div
-                className="mt-3 border rounded-3 overflow-auto"
-                style={{ maxHeight: 260, background: "#ffffff" }}
-              >
-                <SlotMap
-                  zoneSlots={selectedZoneSlots}
-                  baySize={baySize}
-                  isMotorbike={isMotorbike}
-                  isSuvTruck={isSuvTruck}
-                  isVipEv={isVipEv}
-                  selectedSlotId={selectedSlotId}
-                  onSelectSlot={() => {}}
-                  readonly
-                />
               </div>
             )}
           </div>

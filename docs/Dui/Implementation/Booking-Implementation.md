@@ -45,8 +45,8 @@ Added JPA-mapped fields: `ticketCode`, `qrTokenExpiresAt`, `guestClaimToken` (wi
 |---|---|
 | `types/booking.ts` | `AutoPickCandidate`, `AutoPickResult`, `TicketUseResult`; `BookingSlot` gained `floorId/floorName/buildingName` |
 | `hooks/useBookingFlow.ts` | Auto-pick state (`candidates`, cursor, rejected list), `autoPickSlot` / `pickAnotherSlot` / `changeVehicleType`, `selectedSlotLocation`, phone removed from required validation, short-delay success popup for both audiences, always sends the auth header when logged in |
-| `components/booking/SlotSelectionStep.tsx` | Vehicle-type selector, **Auto-pick Slot** / **Pick another slot** buttons, small read-only slot map preview with the picked slot highlighted (interactive map removed) |
-| `components/booking/SlotMap.tsx` | Added `readonly` mode so the map renders non-interactive in the step-1 preview |
+| `components/booking/SlotSelectionStep.tsx` | Vehicle-type selector, **Auto-pick Slot** / **Pick another slot** buttons, and an always-visible interactive parking map with zone tabs, zoom controls, and direct slot selection |
+| `components/booking/SlotMap.tsx` | Supports interactive and `readonly` rendering; used interactively for direct slot selection on the book page |
 | `components/booking/CustomerDetailsStep.tsx` | Phone field removed; "Your selected slot" panel (code/floor/zone/building); registered-vehicle auto-select for accounts |
 | `pages/customer/BookPage.tsx` | Wired the new step-1 and step-2 props |
 | `pages/customer/BookingQrPage.tsx` | Shows the short ticket code, a live QR countdown timer, and auto-refreshes the QR |
@@ -78,7 +78,7 @@ Each displayed candidate is immediately reserved with the existing `Slot_hold` f
 
 ### 2.2 Book page remake (guest vs account)
 
-- **Step 1 — SLOT:** pick arrival/departure + vehicle type, then **Auto-pick Slot** (or **Pick another slot**). The picked slot renders as a compact read-only preview — a small slot map with the assigned slot highlighted plus its code, zone, floor, and building.
+- **Step 1 — SLOT:** pick arrival/departure + vehicle type. The full parking map is always shown with zone tabs and zoom controls; customers can click any available slot to select it directly. **Auto-pick Slot** / **Pick another slot** remain as a shortcut. The selected slot is highlighted on the map and summarized with its code, zone, floor, and building.
 - **Step 2 — DETAILS:** phone field removed; a read-only "Your selected slot" panel shows the chosen slot. For account customers, the license plate is auto-selected from their registered vehicles (locked when there is exactly one, dropdown when several); guests type their plate.
 - **Step 3 — SUMMARY/PAYMENT:** unchanged (quote, payment method, CAPTCHA, confirm).
 - **After confirm:** both audiences get a short-delay "Booking created successfully" popup. Account customers are then taken to the dashboard "My Bookings" tab; guests continue to the full ticket view.

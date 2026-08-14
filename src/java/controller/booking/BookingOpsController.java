@@ -106,7 +106,22 @@ public class BookingOpsController extends BookingBaseServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
             return;
         }
+        boolean markPaid = "true".equalsIgnoreCase(trim(request.getParameter("markPaid")));
         try {
+            if (markPaid) {
+                Integer staffId = null;
+                String staffIdStr = sessionDao.getStaffIdByToken(token);
+                if (staffIdStr != null && !staffIdStr.trim().isEmpty()) {
+                    try {
+                        staffId = Integer.valueOf(staffIdStr.trim());
+                    } catch (NumberFormatException ignored) { }
+                }
+                BookingOperationResult markResult = bookingDao.markCashPaymentReceived(bookingId, staffId);
+                if (!markResult.isSuccess()) {
+                    writeOperationError(response, markResult);
+                    return;
+                }
+            }
             BookingOperationResult result = bookingDao.checkOut(bookingId);
             if (!result.isSuccess()) {
                 writeOperationError(response, result);

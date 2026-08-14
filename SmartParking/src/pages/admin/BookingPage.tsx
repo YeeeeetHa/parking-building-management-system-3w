@@ -1,10 +1,14 @@
 import { AdminLayout, Alert } from './adminShared'
 import useBookingAdmin from '../../hooks/useBookingAdmin'
 import BookingSearchBar from './bookings/BookingSearchBar'
+import BookingFilterBar from './bookings/BookingFilterBar'
+import BookingStatusTabs from './bookings/BookingStatusTabs'
 import BookingsTable from './bookings/BookingsTable'
 import MassActionBar from './bookings/MassActionBar'
 import CancelBookingModal from './bookings/CancelBookingModal'
 import EditBookingModal from './bookings/EditBookingModal'
+import CheckoutPaymentModal from './bookings/CheckoutPaymentModal'
+import CheckoutResultModal from './bookings/CheckoutResultModal'
 
 /**
  * AdminBookingPage — Administrative booking dashboard.
@@ -15,8 +19,9 @@ export default function AdminBookingPage() {
   const {
     alert,
     searchType, setSearchType, searchText, setSearchText,
+    filters, setFilters, resetFilters,
     currentPage, setCurrentPage, totalPages,
-    paginatedBookings, allSelectedInView,
+    paginatedBookings, allSelectedInView, filteredCount,
     selectedIds, expandedRowId,
     toggleSelectAll, toggleRowSelection, toggleRowExpand,
     executeAction, handleMassAction, fetchBookings,
@@ -25,13 +30,14 @@ export default function AdminBookingPage() {
     editModalOpen, setEditModalOpen, editingBooking,
     editSlotId, setEditSlotId,
     editCustomerName, setEditCustomerName,
-    editCustomerPhone, setEditCustomerPhone,
     editCustomerEmail, setEditCustomerEmail,
     editTargetTime, setEditTargetTime,
     editDepartureTime, setEditDepartureTime,
     editReason, setEditReason,
     editError,
     availableSlots,
+    checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCashCheckout,
+    checkoutResult, closeCheckoutResult,
     initiateEdit, submitEdit,
     submitting,
   } = useBookingAdmin()
@@ -71,6 +77,20 @@ export default function AdminBookingPage() {
 
         {/* ── Alert ──────────────────────────────────────────────────── */}
         <Alert message={alert.message} type={alert.type} />
+
+        {/* ── Filter panel ───────────────────────────────────────────── */}
+        <BookingFilterBar
+          filters={filters}
+          onChange={setFilters}
+          onReset={resetFilters}
+        />
+
+        {/* ── Status tabs ────────────────────────────────────────────── */}
+        <BookingStatusTabs
+          active={filters.status}
+          count={filteredCount}
+          onChange={status => setFilters({ ...filters, status })}
+        />
 
         {/* ── Table ──────────────────────────────────────────────────── */}
         <BookingsTable
@@ -118,7 +138,6 @@ export default function AdminBookingPage() {
         open={editModalOpen}
         booking={editingBooking}
         customerName={editCustomerName}
-        customerPhone={editCustomerPhone}
         customerEmail={editCustomerEmail}
         targetTime={editTargetTime}
         departureTime={editDepartureTime}
@@ -129,13 +148,27 @@ export default function AdminBookingPage() {
         submitting={submitting}
         onClose={() => setEditModalOpen(false)}
         onCustomerNameChange={setEditCustomerName}
-        onCustomerPhoneChange={setEditCustomerPhone}
         onCustomerEmailChange={setEditCustomerEmail}
         onTargetTimeChange={setEditTargetTime}
         onDepartureTimeChange={setEditDepartureTime}
         onSlotChange={setEditSlotId}
         onReasonChange={setEditReason}
         onSubmit={submitEdit}
+      />
+
+      {/* ── Checkout payment modal ──────────────────────────────────── */}
+      <CheckoutPaymentModal
+        open={!!checkoutPaymentBooking}
+        booking={checkoutPaymentBooking}
+        submitting={submitting}
+        onClose={closeCheckoutPaymentModal}
+        onConfirm={confirmCashCheckout}
+      />
+
+      {/* ── Checkout result modal ────────────────────────────────────── */}
+      <CheckoutResultModal
+        result={checkoutResult}
+        onClose={closeCheckoutResult}
       />
     </AdminLayout>
   )
