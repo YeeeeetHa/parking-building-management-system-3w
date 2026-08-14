@@ -162,6 +162,7 @@ export default function CustomerDashboardPage() {
   const [editingVehicle, setEditingVehicle] = useState<VehicleRecord | null>(null)
   const [editVehicleForm, setEditVehicleForm] = useState({
     vehicleId: 0,
+    licensePlate: '',
     model: '',
     color: '',
   })
@@ -397,6 +398,7 @@ export default function CustomerDashboardPage() {
     setEditingVehicle(v)
     setEditVehicleForm({
       vehicleId: v.vehicleId,
+      licensePlate: v.licensePlate || '',
       model: v.model || '',
       color: v.color || '',
     })
@@ -1635,21 +1637,22 @@ export default function CustomerDashboardPage() {
                     </div>
                   )}
                   <div className="mb-3">
-                    <label className="form-label fw-semibold text-muted">License Plate</label>
-                    <input
-                      type="text"
-                      className="form-control bg-light font-monospace text-uppercase"
-                      value={editingVehicle.licensePlate}
-                      disabled
-                    />
-                  </div>
-                  <div className="mb-3">
                     <label className="form-label fw-semibold text-muted">Vehicle Type</label>
                     <input
                       type="text"
                       className="form-control bg-light"
                       value={editingVehicle.vehicleTypeName}
                       disabled
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold">License Plate</label>
+                    <input
+                      type="text"
+                      className="form-control font-monospace text-uppercase"
+                      placeholder="e.g. 59A-123.45"
+                      value={editVehicleForm.licensePlate}
+                      onChange={(e) => setEditVehicleForm({ ...editVehicleForm, licensePlate: e.target.value })}
                     />
                   </div>
                   <div className="mb-3">

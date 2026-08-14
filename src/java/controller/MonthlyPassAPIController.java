@@ -115,7 +115,24 @@ public class MonthlyPassAPIController extends HttpServlet {
                 return;
             }
             List<MonthlyPass> list = passDao.findByCustomerId(customerId);
-            response.getWriter().write("{\"success\":true,\"passes\":" + passesToJson(list) + "}");
+            
+            // Filter to only include passes whose license plates are currently owned by the customer
+            List<dto.Vehicle> customerVehicles = JpaFactory.getVehicleController().findByCustomerId(customerId);
+            java.util.Set<String> ownedPlates = new java.util.HashSet<>();
+            if (customerVehicles != null) {
+                for (dto.Vehicle v : customerVehicles) {
+                    ownedPlates.add(utils.InputValidator.normalizePlate(v.getLicensePlate()));
+                }
+            }
+            List<MonthlyPass> filteredList = new java.util.ArrayList<>();
+            for (MonthlyPass pass : list) {
+                String normPassPlate = utils.InputValidator.normalizePlate(pass.getLicensePlate());
+                if (ownedPlates.contains(normPassPlate)) {
+                    filteredList.add(pass);
+                }
+            }
+            
+            response.getWriter().write("{\"success\":true,\"passes\":" + passesToJson(filteredList) + "}");
             return;
         }
 
@@ -304,23 +321,13 @@ public class MonthlyPassAPIController extends HttpServlet {
             pass.setEndDate(endDate);
 
             approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
-            boolean detailsComplete = false;
-            java.util.List<dto.Vehicle> vehs = JpaFactory.getVehicleController().getEntityManager()
-                    .createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
-                    .setParameter(1, cleanPlate)
-                    .getResultList();
-            if (!vehs.isEmpty()) {
-                dto.Vehicle v = vehs.get(0);
-                detailsComplete = v.getModel() != null && !v.getModel().trim().isEmpty() &&
-                                  v.getColor() != null && !v.getColor().trim().isEmpty();
-            }
-            String targetStatus = (detailsComplete && approved) ? "ACTIVE" : "PENDING_APPROVAL";
+            String targetStatus = approved ? "ACTIVE" : "PENDING_APPROVAL";
 
             boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
                     || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay") && isRealVnpayEnabled());
             pass.setStatus(isRealVnpay ? "PENDING_PAYMENT" : targetStatus);
             pass.setPricePaid(plan.getMonthlyPrice());
-            pass.setTotalPaid(plan.getMonthlyPrice());
+            pass.setTotalPaid(isRealVnpay ? java.math.BigDecimal.ZERO : plan.getMonthlyPrice());
             pass.setRenewalCount(0);
 
             int paymentMethodId = (paymentMethod != null && paymentMethod.equalsIgnoreCase("CASH")) ? 1 : 2;
@@ -826,17 +833,7 @@ public class MonthlyPassAPIController extends HttpServlet {
             pass.setEndDate(endDate);
 
             boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
-            boolean detailsComplete = false;
-            java.util.List<dto.Vehicle> vehs = JpaFactory.getVehicleController().getEntityManager()
-                    .createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
-                    .setParameter(1, cleanPlate)
-                    .getResultList();
-            if (!vehs.isEmpty()) {
-                dto.Vehicle v = vehs.get(0);
-                detailsComplete = v.getModel() != null && !v.getModel().trim().isEmpty() &&
-                                  v.getColor() != null && !v.getColor().trim().isEmpty();
-            }
-            String targetStatus = (detailsComplete && approved) ? "ACTIVE" : "PENDING_APPROVAL";
+            String targetStatus = approved ? "ACTIVE" : "PENDING_APPROVAL";
 
             pass.setStatus(targetStatus);
             pass.setPricePaid(plan.getMonthlyPrice());
