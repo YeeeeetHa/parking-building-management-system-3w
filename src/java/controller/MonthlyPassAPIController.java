@@ -276,6 +276,12 @@ public class MonthlyPassAPIController extends HttpServlet {
             return;
         }
 
+        boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
+        if (!approved) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "This temporary license plate is pending approval. You must wait for admin approval before you can register a monthly pass.");
+            return;
+        }
+
         Customer cust = customerDao.findCustomer(customerId);
         if (cust == null) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Customer account not found.");
@@ -581,6 +587,12 @@ public class MonthlyPassAPIController extends HttpServlet {
 
         if (!"PENDING_PAYMENT".equalsIgnoreCase(pass.getStatus())) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "This pass is not pending payment.");
+            return;
+        }
+
+        boolean approved = service.VehicleService.getInstance().isPlateApproved(pass.getLicensePlate());
+        if (!approved) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "This temporary license plate is pending approval. You must wait for admin approval before you can pay for this pass.");
             return;
         }
 

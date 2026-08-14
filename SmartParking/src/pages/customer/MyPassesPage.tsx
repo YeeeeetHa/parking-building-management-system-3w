@@ -309,6 +309,18 @@ export default function MyPassesPage() {
       return
     }
 
+    if (isTempPlate) {
+      const cleanInput = licensePlate.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const foundApproved = vehicles.some(v => {
+        const cleanVPlate = (v.licensePlate || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        return cleanVPlate === cleanInput && v.approved;
+      });
+      if (!foundApproved) {
+        setErrorMsg("This temporary license plate is pending approval. You must wait for admin approval of your vehicle registration before you can register a monthly pass.");
+        return
+      }
+    }
+
     setPurchaseLoading(true)
     setErrorMsg('')
 
@@ -413,6 +425,20 @@ export default function MyPassesPage() {
   }
 
   const handlePayPending = async (pass: MonthlyPassRecord) => {
+    const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
+    const isTempPlate = tempPattern.test((pass.licensePlate || '').trim())
+    if (isTempPlate) {
+      const cleanInput = (pass.licensePlate || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const foundApproved = vehicles.some(v => {
+        const cleanVPlate = (v.licensePlate || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        return cleanVPlate === cleanInput && v.approved;
+      });
+      if (!foundApproved) {
+        showToast("This temporary license plate is pending approval. You must wait for admin approval before you can pay for this monthly pass.", true)
+        return
+      }
+    }
+
     setActionLoading(pass.passId)
     try {
       const activeToken = token || localStorage.getItem('sp_cust_token') || ''

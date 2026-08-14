@@ -776,14 +776,16 @@ public class CustomerAuthAPIController extends HttpServlet {
             StringBuilder json = new StringBuilder("{\"success\":true,\"vehicles\":[");
             for (int index = 0; index < vehicles.size(); index++) {
                 if (index > 0) json.append(',');
-                dto.Vehicle v = vehicles.get(index);
-                json.append("{\"vehicleId\":").append(v.getVehicleId())
-                    .append(",\"licensePlate\":\"").append(escape(v.getLicensePlate()))
-                    .append("\",\"vehicleTypeId\":").append(v.getVehicleTypeId().getVehicleTypeId())
-                    .append(",\"vehicleTypeName\":\"").append(escape(v.getVehicleTypeId().getTypeName()))
-                    .append("\",\"model\":\"").append(escape(v.getModel()))
-                    .append("\",\"color\":\"").append(escape(v.getColor()))
-                    .append("\"}");
+                 dto.Vehicle v = vehicles.get(index);
+                 boolean approved = service.VehicleService.getInstance().isPlateApproved(v.getLicensePlate());
+                 json.append("{\"vehicleId\":").append(v.getVehicleId())
+                     .append(",\"licensePlate\":\"").append(escape(v.getLicensePlate()))
+                     .append("\",\"vehicleTypeId\":").append(v.getVehicleTypeId().getVehicleTypeId())
+                     .append(",\"vehicleTypeName\":\"").append(escape(v.getVehicleTypeId().getTypeName()))
+                     .append("\",\"model\":\"").append(escape(v.getModel()))
+                     .append("\",\"color\":\"").append(escape(v.getColor()))
+                     .append("\",\"approved\":").append(approved)
+                     .append("}");
             }
             json.append("]}");
             response.getWriter().write(json.toString());
