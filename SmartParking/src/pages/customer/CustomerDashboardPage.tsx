@@ -1497,13 +1497,40 @@ export default function CustomerDashboardPage() {
                     <input
                       type="text"
                       className="form-control"
-                      placeholder="e.g. 29A-123.45"
+                      placeholder={
+                        addVehicleForm.vehicleTypeId === '1'
+                          ? "e.g. 59-C1 12345"
+                          : addVehicleForm.vehicleTypeId === '2'
+                            ? "e.g. 29A-123.45"
+                            : addVehicleForm.vehicleTypeId === '3'
+                              ? "e.g. 29A-123.45"
+                              : "e.g. 29A-123.45"
+                      }
                       value={addVehicleForm.licensePlate}
-                      onChange={(e) => setAddVehicleForm({ ...addVehicleForm, licensePlate: e.target.value })}
+                      onChange={(e) => {
+                        const formatted = formatLicensePlateInput(e.target.value, addVehicleForm.vehicleTypeId);
+                        setAddVehicleForm({ ...addVehicleForm, licensePlate: formatted });
+                      }}
                       required
                     />
                     <div className="form-text text-muted small mt-1">
-                      Must match a valid Vietnamese license plate (e.g. 29A-123.45, 30H-12345) or a temporary plate starting with T or TEMP (e.g. T51-123.45, TEMP-MATBIEN).
+                      {addVehicleForm.vehicleTypeId === '1' ? (
+                        <>Must match a valid Vietnamese motorbike license plate (e.g., 59-C1 123.45 or 59-AA 123.45) or a temporary plate (e.g. T51-123.45, TEMP-MATBIEN).</>
+                      ) : addVehicleForm.vehicleTypeId === '2' ? (
+                        <>Must match a valid Vietnamese Sedan license plate (e.g., 29A-123.45 or 30H-12345) or a temporary plate (e.g. T51-123.45, TEMP-MATBIEN).</>
+                      ) : addVehicleForm.vehicleTypeId === '3' ? (
+                        <>Must match a valid Vietnamese SUV license plate (e.g., 29A-123.45 or 30H-12345) or a temporary plate (e.g. T51-123.45, TEMP-MATBIEN).</>
+                      ) : (
+                        <>
+                          Must match a valid Vietnamese license plate:
+                          <ul className="ps-3 mb-0 mt-1">
+                            <li><strong>Motorbike:</strong> e.g., 59-C1 123.45 or 59-AA 123.45</li>
+                            <li><strong>Sedan:</strong> e.g., 29A-123.45 or 30H-12345</li>
+                            <li><strong>SUV:</strong> e.g., 29A-123.45 or 30H-12345</li>
+                            <li><strong>Temporary Plate:</strong> e.g. T51-123.45, TEMP-MATBIEN</li>
+                          </ul>
+                        </>
+                      )}
                     </div>
                   </div>
                   <div className="row mb-3">
