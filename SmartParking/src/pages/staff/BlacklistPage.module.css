@@ -22,6 +22,85 @@
   overflow-y: auto;
 }
 
+.filterHeader,
+.filterControls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.reportFilters {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.reportFilters > input {
+  width: min(280px, 42vw);
+  min-width: 220px;
+}
+
+.reportFilters > select {
+  width: 145px;
+  min-height: 38px;
+}
+
+.reportFilters > button {
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+.filterHeader {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.filterControls {
+  width: min(100%, 640px);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.searchField {
+  position: relative;
+  flex: 1 1 280px;
+  min-width: 240px;
+}
+
+.searchField > i {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 0.75rem;
+  color: #94a3b8;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.searchField > input {
+  min-height: 38px;
+  padding-left: 2.15rem;
+}
+
+.identifierSelect {
+  width: auto;
+  min-width: 145px;
+  min-height: 38px;
+}
+
+.resultCount {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  padding: 0.35rem 0.65rem;
+  color: #0f766e;
+  font-size: 0.75rem;
+  font-weight: 800;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: #ccfbf1;
+}
+
 @media (max-width: 576px) {
   .entryModal {
     width: calc(100vw - 1rem);
@@ -31,5 +110,37 @@
 
   .entryModal :global(.sp-modal-body) {
     padding: 1rem;
+  }
+
+  .filterHeader,
+  .filterControls,
+  .searchField,
+  .identifierSelect {
+    width: 100%;
+  }
+
+  .searchField {
+    min-width: 0;
+  }
+
+  .filterControls {
+    align-items: stretch;
+  }
+
+  .filterControls > button {
+    flex: 1;
+  }
+
+  .reportFilters {
+    width: 100%;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .reportFilters > input,
+  .reportFilters > select,
+  .reportFilters > button {
+    width: 100%;
+    min-width: 0;
   }
 }

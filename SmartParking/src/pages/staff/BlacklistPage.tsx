@@ -40,6 +40,7 @@ type BlacklistResponse = { success: boolean; entries: BlacklistEntry[] }
 type ReportsResponse = { success: boolean; reports: BlacklistReport[] }
 type AlertState = { message: string; type: 'danger' | 'success' }
 type ReviewTarget = { report: BlacklistReport; decision: 'APPROVE' | 'REJECT' }
+type IdentifierFilter = 'all' | 'email' | 'plate' | 'both'
 
 const BLACKLIST_API = '/api/v1/blacklist'
 
@@ -65,7 +66,10 @@ export default function BlacklistPage() {
   const canReview = role === 'admin' || role === 'manager'
   const [entries, setEntries] = useState<BlacklistEntry[]>([])
   const [reports, setReports] = useState<BlacklistReport[]>([])
-  const [search, setSearch] = useState('')
+  const [reportSearch, setReportSearch] = useState('')
+  const [reportStatusFilter, setReportStatusFilter] = useState<'all' | ReportStatus>('all')
+  const [blacklistSearch, setBlacklistSearch] = useState('')
+  const [identifierFilter, setIdentifierFilter] = useState<IdentifierFilter>('all')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
@@ -101,22 +105,41 @@ export default function BlacklistPage() {
   }, [alert.message])
 
   const filteredEntries = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    if (!query) return entries
-    return entries.filter((entry) =>
-      [entry.customerName, entry.email, entry.licensePlate, entry.reason, entry.createdByName]
-        .some((value) => String(value || '').toLowerCase().includes(query)),
-    )
-  }, [entries, search])
+    const query = blacklistSearch.trim().toLowerCase()
+    return entries.filter((entry) => {
+      const hasEmail = Boolean(entry.email)
+      const hasPlate = Boolean(entry.licensePlate)
+      const matchesIdentifier = identifierFilter === 'all'
+        || (identifierFilter === 'email' && hasEmail)
+        || (identifierFilter === 'plate' && hasPlate)
+        || (identifierFilter === 'both' && hasEmail && hasPlate)
+      const matchesQuery = !query || [
+        entry.customerName,
+        entry.email,
+        entry.licensePlate,
+        entry.reason,
+        entry.createdByName,
+        entry.updatedByName,
+      ].some((value) => String(value || '').toLowerCase().includes(query))
+      return matchesIdentifier && matchesQuery
+    })
+  }, [blacklistSearch, entries, identifierFilter])
 
   const filteredReports = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    if (!query) return reports
-    return reports.filter((report) =>
-      [report.customerName, report.email, report.licensePlate, report.reason, report.status, report.reportedByName]
-        .some((value) => String(value || '').toLowerCase().includes(query)),
-    )
-  }, [reports, search])
+    const query = reportSearch.trim().toLowerCase()
+    return reports.filter((report) => {
+      const matchesStatus = reportStatusFilter === 'all' || report.status === reportStatusFilter
+      const matchesQuery = !query || [
+        report.customerName,
+        report.email,
+        report.licensePlate,
+        report.reason,
+        report.status,
+        report.reportedByName,
+      ].some((value) => String(value || '').toLowerCase().includes(query))
+      return matchesStatus && matchesQuery
+    })
+  }, [reportSearch, reportStatusFilter, reports])
 
   async function submitReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -257,16 +280,26 @@ export default function BlacklistPage() {
               {canReview ? 'Review evidence before an offender is officially blocked.' : 'You can follow the status of reports submitted by you.'}
             </small>
           </div>
-          <div className="d-flex gap-2">
+          <div className={styles.reportFilters}>
             <input
               className="form-control form-control-sm"
               type="search"
-              aria-label="Search blacklist and reports"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              aria-label="Search violation reports"
+              value={reportSearch}
+              onChange={(event) => setReportSearch(event.target.value)}
               placeholder="Search name, email, plate, reason"
-              style={{ minWidth: '260px' }}
             />
+            <select
+              className="form-select form-select-sm"
+              aria-label="Filter violation reports by status"
+              value={reportStatusFilter}
+              onChange={(event) => setReportStatusFilter(event.target.value as 'all' | ReportStatus)}
+            >
+              <option value="all">All statuses</option>
+              <option value="PENDING">Pending</option>
+              <option value="APPROVED">Approved</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
             <button type="button" className="btn btn-light border btn-sm" onClick={() => void loadData()}>
               <i className="bi bi-arrow-clockwise me-1" />Refresh
             </button>
@@ -310,9 +343,48 @@ export default function BlacklistPage() {
       </section>
 
       <section className="sp-card p-4">
-        <div className="mb-3">
-          <h2 className="h5 m-0 fw-bold text-dark">Official blocked customer list</h2>
-          <small className="text-muted">An email or plate match is enough to reject a booking or check-in.</small>
+        <div className={`${styles.filterHeader} mb-3`}>
+          <div>
+            <h2 className="h5 m-0 fw-bold text-dark">Official blocked customer list</h2>
+            <small className="text-muted">An email or plate match is enough to reject a booking or check-in.</small>
+          </div>
+          <div className={styles.filterControls}>
+            <div className={styles.searchField}>
+              <i className="bi bi-search" aria-hidden="true" />
+              <input
+                className="form-control form-control-sm"
+                type="search"
+                aria-label="Search official blacklist"
+                value={blacklistSearch}
+                onChange={(event) => setBlacklistSearch(event.target.value)}
+                placeholder="Search customer, email, plate, reason, staff"
+              />
+            </div>
+            <select
+              className={`form-select form-select-sm ${styles.identifierSelect}`}
+              aria-label="Filter blacklist by blocked identifier"
+              value={identifierFilter}
+              onChange={(event) => setIdentifierFilter(event.target.value as IdentifierFilter)}
+            >
+              <option value="all">All identifiers</option>
+              <option value="email">Has email</option>
+              <option value="plate">Has plate</option>
+              <option value="both">Has email &amp; plate</option>
+            </select>
+            {(blacklistSearch || identifierFilter !== 'all') && (
+              <button
+                type="button"
+                className="btn btn-light border btn-sm"
+                onClick={() => {
+                  setBlacklistSearch('')
+                  setIdentifierFilter('all')
+                }}
+              >
+                <i className="bi bi-x-lg me-1" />Clear
+              </button>
+            )}
+            <span className={styles.resultCount}>{filteredEntries.length} / {entries.length}</span>
+          </div>
         </div>
         <div className="sp-table-wrap">
           <table className="table table-hover align-middle">
