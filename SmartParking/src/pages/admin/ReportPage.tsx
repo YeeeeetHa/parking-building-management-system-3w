@@ -33,6 +33,10 @@ type ReportData = {
   averageDurationMinutes: number
   slotUtilizationRate: number
   revenue: {
+    bookingTransactions: number
+    bookingAmount: number
+    monthlyPassTransactions: number
+    monthlyPassAmount: number
     settledTransactions: number
     settledAmount: number
     refundCount: number
@@ -104,7 +108,12 @@ export default function AdminReportPage() {
       ['Completed sessions', report.completedSessions],
       ['Average duration (minutes)', report.averageDurationMinutes],
       ['Slot utilization (%)', report.slotUtilizationRate],
-      ['Verified revenue (VND)', report.revenue.settledAmount],
+      ['Total verified revenue (VND)', report.revenue.settledAmount],
+      ['Total verified payments', report.revenue.settledTransactions],
+      ['Booking revenue (VND)', report.revenue.bookingAmount],
+      ['Booking payments', report.revenue.bookingTransactions],
+      ['Monthly-pass revenue (VND)', report.revenue.monthlyPassAmount],
+      ['Monthly-pass purchases / renewals', report.revenue.monthlyPassTransactions],
       ['Refunds - separate (VND)', report.revenue.refundAmount],
       ['Other adjustments - separate (VND)', report.revenue.adjustmentAmount],
       [],
@@ -171,9 +180,26 @@ export default function AdminReportPage() {
               tone="teal"
               progress={report.totalSessions ? (report.completedSessions / report.totalSessions) * 100 : 0}
             />
-            <VisualStat icon="bi-cash-stack" label="Verified revenue" value={formatVnd(report.revenue.settledAmount)} sub={`${report.revenue.settledTransactions} settled payments`} tone="blue" />
+            <VisualStat icon="bi-cash-stack" label="Total revenue" value={formatVnd(report.revenue.settledAmount)} sub={`${report.revenue.settledTransactions} verified payments`} tone="blue" />
             <VisualStat icon="bi-receipt-cutoff" label="Average settlement" value={formatVnd(averageSettlement)} sub="Per settled payment" tone="violet" />
             <VisualStat icon="bi-pie-chart-fill" label="Slot utilization" value={`${numberValue(report.slotUtilizationRate).toFixed(2)}%`} sub="Occupied minutes / capacity" tone="amber" progress={report.slotUtilizationRate} />
+          </section>
+
+          <section className="sp-report-revenue-split">
+            <VisualStat
+              icon="bi-ticket-perforated-fill"
+              label="Booking revenue"
+              value={formatVnd(report.revenue.bookingAmount)}
+              sub={`${report.revenue.bookingTransactions} verified payments`}
+              tone="teal"
+            />
+            <VisualStat
+              icon="bi-calendar2-check-fill"
+              label="Monthly-pass revenue"
+              value={formatVnd(report.revenue.monthlyPassAmount)}
+              sub={`${report.revenue.monthlyPassTransactions} purchases / renewals`}
+              tone="violet"
+            />
           </section>
 
           <AnalyticsCard

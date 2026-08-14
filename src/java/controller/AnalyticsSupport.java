@@ -160,6 +160,10 @@ final class AnalyticsSupport {
     private static StringBuilder appendRevenue(StringBuilder json,
             dao.AnalyticsJpaController.RevenueMetrics revenue) {
         return json.append("\"revenue\":{")
+                .append("\"bookingTransactions\":").append(revenue.bookingTransactions).append(',')
+                .append("\"bookingAmount\":").append(money(revenue.bookingAmount)).append(',')
+                .append("\"monthlyPassTransactions\":").append(revenue.monthlyPassTransactions).append(',')
+                .append("\"monthlyPassAmount\":").append(money(revenue.monthlyPassAmount)).append(',')
                 .append("\"settledTransactions\":").append(revenue.settledTransactions).append(',')
                 .append("\"settledAmount\":").append(money(revenue.settledAmount)).append(',')
                 .append("\"refundCount\":").append(revenue.refundCount).append(',')
