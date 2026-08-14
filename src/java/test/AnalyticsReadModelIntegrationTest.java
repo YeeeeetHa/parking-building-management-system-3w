@@ -2,7 +2,9 @@ package test;
 
 import dao.AnalyticsFilter;
 import dao.AnalyticsJpaController;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import utils.JpaFactory;
 
 /**
@@ -32,6 +34,16 @@ public class AnalyticsReadModelIntegrationTest {
                     + dashboard.revenue.monthlyPassTransactions,
                     "booking plus monthly-pass transaction total");
             require(report.slotUtilizationRate.signum() >= 0, "slot utilization");
+            require(sumRevenue(report.byDay).compareTo(report.revenue.settledAmount) == 0,
+                    "daily trend matches total revenue");
+            require(sumRevenue(report.byWeek).compareTo(report.revenue.settledAmount) == 0,
+                    "weekly trend matches total revenue");
+            require(sumRevenue(report.byMonth).compareTo(report.revenue.settledAmount) == 0,
+                    "monthly trend matches total revenue");
+            require(sumRevenue(report.byVehicleType).compareTo(report.revenue.settledAmount) == 0,
+                    "vehicle breakdown matches total revenue");
+            require(sumRevenue(report.byFloor).compareTo(report.revenue.settledAmount) == 0,
+                    "floor breakdown matches total revenue");
             require(options.revenueSources.size() == 6, "revenue source options");
             require(!options.buildings.isEmpty(), "building options");
 
@@ -74,5 +86,14 @@ public class AnalyticsReadModelIntegrationTest {
 
     private static void require(boolean condition, String label) {
         if (!condition) throw new AssertionError("Invalid analytics result: " + label);
+    }
+
+    private static BigDecimal sumRevenue(
+            List<? extends AnalyticsJpaController.NamedMetricRow> rows) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (AnalyticsJpaController.NamedMetricRow row : rows) {
+            total = total.add(row.revenue);
+        }
+        return total;
     }
 }

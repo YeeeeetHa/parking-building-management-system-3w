@@ -11,8 +11,8 @@ import {
 import {
   analyticsQuery,
   defaultAnalyticsFilters,
+  formatDurationMinutes,
   formatVnd,
-  numberValue,
   type AnalyticsFilterOptions,
   type AnalyticsFilters,
   type MetricRow,
@@ -87,7 +87,7 @@ export default function DashboardPage() {
 
   const occupancyRate = useMemo(() => {
     if (!data?.slots.total) return 0
-    return Math.round((data.slots.occupied / data.slots.total) * 100)
+    return Math.round((data.slots.occupied / data.slots.total) * 1000) / 10
   }, [data])
 
   return (
@@ -113,8 +113,8 @@ export default function DashboardPage() {
       {data && (
         <>
           <section className="sp-visual-stat-grid">
-            <VisualStat icon="bi-people-fill" label="Customers" value={data.customers} sub="Created in this period" tone="blue" />
-            <VisualStat icon="bi-car-front-fill" label="Vehicles" value={data.vehicles} sub="Registered in this period" tone="violet" />
+            <VisualStat icon="bi-people-fill" label="New customers" value={data.customers} sub="Accounts created in this period" tone="blue" />
+            <VisualStat icon="bi-car-front-fill" label="New registered vehicles" value={data.vehicles} sub="Vehicles added in this period" tone="violet" />
             <VisualStat
               icon="bi-signpost-split-fill"
               label="Parking sessions"
@@ -126,7 +126,7 @@ export default function DashboardPage() {
             <VisualStat
               icon="bi-clock-history"
               label="Average duration"
-              value={`${Math.round(numberValue(data.sessions.averageDurationMinutes))} min`}
+              value={formatDurationMinutes(data.sessions.averageDurationMinutes)}
               sub="Across completed sessions"
               tone="amber"
             />
@@ -165,7 +165,7 @@ export default function DashboardPage() {
             <AnalyticsCard className="sp-revenue-spotlight" title="Total revenue" subtitle="Booking and monthly-pass revenue from verified payments.">
               <div className="sp-revenue-main">
                 <span><i className="bi bi-wallet2" /></span>
-                <div><strong>{formatVnd(data.revenue.settledAmount)}</strong><small>{data.revenue.settledTransactions} verified payments</small></div>
+                <div><strong>{formatVnd(data.revenue.settledAmount)}</strong><small>{data.revenue.settledTransactions} verified transactions</small></div>
               </div>
               <div className="sp-revenue-breakdown">
                 <div>
@@ -189,8 +189,9 @@ export default function DashboardPage() {
           <section className="sp-dashboard-charts">
             <AnalyticsCard title="Occupancy by floor & zone" subtitle="Compare live utilization across parking areas.">
               <HorizontalBarChart
+                maxValue={100}
                 data={data.zones.map((zone) => {
-                  const percent = zone.total ? Math.round((zone.occupied / zone.total) * 100) : 0
+                    const percent = zone.total ? Math.round((zone.occupied / zone.total) * 1000) / 10 : 0
                   return {
                     label: `${zone.floorCode} / ${zone.areaCode}`,
                     value: percent,

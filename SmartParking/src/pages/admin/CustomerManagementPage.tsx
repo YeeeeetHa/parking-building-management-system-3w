@@ -679,7 +679,7 @@ export default function CustomerManagementPage() {
                     <option value="type">Request Type</option>
                   </select>
                 </div>
-                
+
                 <button
                   type="button"
                   className="btn btn-light btn-sm rounded-circle p-1 d-inline-flex align-items-center justify-content-center border"

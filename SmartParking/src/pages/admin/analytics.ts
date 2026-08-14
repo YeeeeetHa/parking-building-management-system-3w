@@ -68,6 +68,14 @@ export function formatVnd(value: unknown) {
   )
 }
 
+export function formatDurationMinutes(value: unknown) {
+  const minutes = Math.max(0, Math.round(numberValue(value)))
+  const hours = Math.floor(minutes / 60)
+  const remainingMinutes = minutes % 60
+  if (!hours) return `${remainingMinutes} min`
+  return remainingMinutes ? `${hours}h ${remainingMinutes}m` : `${hours}h`
+}
+
 export function csvCell(value: unknown) {
   let text = String(value ?? '')
   if (/^[=+@-]/.test(text)) text = `'${text}`

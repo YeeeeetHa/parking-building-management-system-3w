@@ -120,16 +120,32 @@ public class WalkInJpaController implements Serializable {
                     + "CASE WHEN EXISTS (SELECT 1 FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) "
                     + "WHERE email_normalized = ?) THEN 1 ELSE 0 END, "
                     + "CASE WHEN EXISTS (SELECT 1 FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) "
-                    + "WHERE license_plate_normalized = ?) THEN 1 ELSE 0 END")
+                    + "WHERE license_plate_normalized = ?) THEN 1 ELSE 0 END, "
+                    + "CASE WHEN EXISTS (SELECT 1 FROM dbo.Customer c WHERE "
+                    + "LOWER(LTRIM(RTRIM(c.email))) = ? AND ("
+                    + "EXISTS (SELECT 1 FROM dbo.Blacklist b WITH (UPDLOCK, HOLDLOCK) "
+                    + "WHERE b.email_normalized = LOWER(NULLIF(LTRIM(RTRIM(c.email)), ''))) "
+                    + "OR EXISTS (SELECT 1 FROM dbo.Vehicle v JOIN dbo.Blacklist b WITH (UPDLOCK, HOLDLOCK) "
+                    + "ON b.license_plate_normalized = UPPER(REPLACE(REPLACE(REPLACE("
+                    + "LTRIM(RTRIM(v.license_plate)), '-', ''), ' ', ''), '.', '')) "
+                    + "WHERE v.customer_id = c.customer_id) "
+                    + "OR EXISTS (SELECT 1 FROM dbo.Monthly_pass mp JOIN dbo.Blacklist b WITH (UPDLOCK, HOLDLOCK) "
+                    + "ON b.license_plate_normalized = UPPER(REPLACE(REPLACE(REPLACE("
+                    + "LTRIM(RTRIM(mp.license_plate)), '-', ''), ' ', ''), '.', '')) "
+                    + "WHERE mp.customer_id = c.customer_id))) THEN 1 ELSE 0 END")
                     .setParameter(1, normalizedEmail)
                     .setParameter(2, WalkInRequestValidator.plateKey(normalizedPlate))
+                    .setParameter(3, normalizedEmail)
                     .getSingleResult();
             boolean emailBlacklisted = toInt(blacklistMatches[0]) > 0;
             boolean licensePlateBlacklisted = toInt(blacklistMatches[1]) > 0;
-            if (emailBlacklisted || licensePlateBlacklisted) {
+            boolean accountBlacklisted = toInt(blacklistMatches[2]) > 0;
+            if (emailBlacklisted || licensePlateBlacklisted || accountBlacklisted) {
                 rollback(transaction);
                 throw new WalkInException(403, "BLACKLISTED_CUSTOMER",
-                        emailBlacklisted && licensePlateBlacklisted
+                        accountBlacklisted && !emailBlacklisted && !licensePlateBlacklisted
+                                ? "This customer account contains a blacklisted email address or license plate"
+                                : emailBlacklisted && licensePlateBlacklisted
                                 ? "Mail and license plate are blacklisted"
                                 : emailBlacklisted ? "Mail is blacklisted" : "License plate is blacklisted");
             }

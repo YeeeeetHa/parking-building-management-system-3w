@@ -227,6 +227,44 @@ public class BlacklistJpaController implements Serializable {
         }
     }
 
+    /**
+     * Returns whether an account is blocked through its email or any vehicle
+     * plate currently associated with it. The email fallback also protects
+     * account bookings when a valid session is unavailable but the submitted
+     * email still identifies an existing customer.
+     */
+    public boolean isCustomerAccountBlacklisted(Integer customerId, String email) {
+        String normalizedEmail = normalizeEmail(email);
+        if (customerId == null && normalizedEmail == null) {
+            return false;
+        }
+        EntityManager em = emf.createEntityManager();
+        try {
+            Number count = (Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Customer c WHERE "
+                    + "((? IS NOT NULL AND c.customer_id = ?) "
+                    + "OR (? IS NOT NULL AND LOWER(LTRIM(RTRIM(c.email))) = ?)) AND ("
+                    + "EXISTS (SELECT 1 FROM dbo.Blacklist b WHERE b.email_normalized = "
+                    + "LOWER(NULLIF(LTRIM(RTRIM(c.email)), ''))) "
+                    + "OR EXISTS (SELECT 1 FROM dbo.Vehicle v JOIN dbo.Blacklist b "
+                    + "ON b.license_plate_normalized = UPPER(REPLACE(REPLACE(REPLACE("
+                    + "LTRIM(RTRIM(v.license_plate)), '-', ''), ' ', ''), '.', '')) "
+                    + "WHERE v.customer_id = c.customer_id) "
+                    + "OR EXISTS (SELECT 1 FROM dbo.Monthly_pass mp JOIN dbo.Blacklist b "
+                    + "ON b.license_plate_normalized = UPPER(REPLACE(REPLACE(REPLACE("
+                    + "LTRIM(RTRIM(mp.license_plate)), '-', ''), ' ', ''), '.', '')) "
+                    + "WHERE mp.customer_id = c.customer_id))")
+                    .setParameter(1, customerId)
+                    .setParameter(2, customerId)
+                    .setParameter(3, normalizedEmail)
+                    .setParameter(4, normalizedEmail)
+                    .getSingleResult();
+            return count != null && count.longValue() > 0L;
+        } finally {
+            em.close();
+        }
+    }
+
     public BlacklistRecord findById(int blacklistId) {
         EntityManager em = emf.createEntityManager();
         try {

@@ -297,8 +297,12 @@ public class PaymentController extends HttpServlet {
 
         boolean emailBlacklisted = blacklistDao.isEmailBlacklisted(customerEmail);
         boolean licensePlateBlacklisted = blacklistDao.isLicensePlateBlacklisted(licensePlate);
-        if (emailBlacklisted || licensePlateBlacklisted) {
-            String message = emailBlacklisted && licensePlateBlacklisted
+        boolean accountBlacklisted = blacklistDao.isCustomerAccountBlacklisted(
+                authenticatedCustomerId, customerEmail);
+        if (emailBlacklisted || licensePlateBlacklisted || accountBlacklisted) {
+            String message = accountBlacklisted && !emailBlacklisted && !licensePlateBlacklisted
+                    ? "This customer account contains a blacklisted email address or license plate"
+                    : emailBlacklisted && licensePlateBlacklisted
                     ? "Mail and license plate are blacklisted"
                     : emailBlacklisted ? "Mail is blacklisted" : "License plate is blacklisted";
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);

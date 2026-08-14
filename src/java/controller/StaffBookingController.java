@@ -137,8 +137,11 @@ public class StaffBookingController extends HttpServlet {
 
         boolean emailBlacklisted = blacklistDao.isEmailBlacklisted(customerEmail);
         boolean licensePlateBlacklisted = blacklistDao.isLicensePlateBlacklisted(licensePlate);
-        if (emailBlacklisted || licensePlateBlacklisted) {
-            String message = emailBlacklisted && licensePlateBlacklisted
+        boolean accountBlacklisted = blacklistDao.isCustomerAccountBlacklisted(null, customerEmail);
+        if (emailBlacklisted || licensePlateBlacklisted || accountBlacklisted) {
+            String message = accountBlacklisted && !emailBlacklisted && !licensePlateBlacklisted
+                    ? "This customer account contains a blacklisted email address or license plate"
+                    : emailBlacklisted && licensePlateBlacklisted
                     ? "Mail and license plate are blacklisted"
                     : emailBlacklisted ? "Mail is blacklisted" : "License plate is blacklisted";
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "BLACKLISTED_CUSTOMER", message);
