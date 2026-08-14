@@ -153,6 +153,14 @@ export default function CustomerDashboardPage() {
   const [showAddVehicleModal, setShowAddVehicleModal] = useState(false)
   const [submittingVehicle, setSubmittingVehicle] = useState(false)
   const [deletingVehicleId, setDeletingVehicleId] = useState<number | null>(null)
+  const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+  const [showEditVehicleModal, setShowEditVehicleModal] = useState(false)
+  const [editingVehicle, setEditingVehicle] = useState<VehicleRecord | null>(null)
+  const [editVehicleForm, setEditVehicleForm] = useState({
+    vehicleId: 0,
+    model: '',
+    color: '',
+  })
 
   // "Use booking" QR modal state
   const [useBookingId, setUseBookingId] = useState<number | null>(null)
@@ -371,6 +379,55 @@ export default function CustomerDashboardPage() {
       })
     } finally {
       setDeletingVehicleId(null)
+    }
+  }
+
+  const handleEditVehicleClick = (v: VehicleRecord) => {
+    setEditingVehicle(v)
+    setEditVehicleForm({
+      vehicleId: v.vehicleId,
+      model: v.model || '',
+      color: v.color || '',
+    })
+    setModalError('')
+    setShowEditVehicleModal(true)
+  }
+
+  const handleEditVehicleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSubmittingVehicle(true)
+    setModalError('')
+    try {
+      const res = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token || ''}`,
+        },
+        body: JSON.stringify(editVehicleForm),
+      })
+      if (res.status === 401) {
+        clearCustomerAuth()
+        return
+      }
+      let data
+      const text = await res.text()
+      try {
+        data = JSON.parse(text)
+      } catch (err) {
+        throw new Error(`Server returned code ${res.status}.`)
+      }
+      if (res.ok && data.success) {
+        setVehiclesAlert({ type: 'success', message: 'Vehicle details updated successfully.' })
+        setShowEditVehicleModal(false)
+        await fetchVehicles()
+      } else {
+        throw new Error(data.message || 'Failed to update vehicle details.')
+      }
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Error updating vehicle.')
+    } finally {
+      setSubmittingVehicle(false)
     }
   }
 
@@ -1079,6 +1136,14 @@ export default function CustomerDashboardPage() {
                             <i className="bi bi-plus-circle me-1" /> Add Vehicle
                           </button>
                         </div>
+
+                        {vehiclesAlert && (
+                          <div className={`alert alert-${vehiclesAlert.type} alert-dismissible fade show`} role="alert">
+                            {vehiclesAlert.message}
+                            <button type="button" className="btn-close" onClick={() => setVehiclesAlert(null)}></button>
+                          </div>
+                        )}
+
                         {vehicles.length > 0 ? (
                           <div className="table-responsive">
                             <table className={styles.dataTable}>
@@ -1094,21 +1159,46 @@ export default function CustomerDashboardPage() {
                               <tbody>
                                 {vehicles.map((v) => (
                                   <tr key={v.vehicleId}>
-                                    <td className="fw-bold text-dark font-monospace">{v.licensePlate}</td>
+                                    <td className="fw-bold text-dark font-monospace">
+                                      {v.licensePlate}
+                                      {(() => {
+                                        const notif = dbNotifications.find(n => n.licensePlate === v.licensePlate);
+                                        if (!notif) return null;
+                                        const badgeClass = notif.status === 'resolved' || notif.status === 'approved'
+                                          ? 'bg-success text-white'
+                                          : notif.status === 'rejected'
+                                            ? 'bg-danger text-white'
+                                            : 'bg-warning text-dark';
+                                        const label = notif.status === 'resolved' || notif.status === 'approved'
+                                          ? 'Approved'
+                                          : notif.status === 'rejected'
+                                            ? 'Rejected'
+                                            : 'Pending Approval';
+                                        return (
+                                          <span className={`badge ms-2 rounded-pill px-2.5 py-1 ${badgeClass}`} style={{ fontSize: '11px', textTransform: 'capitalize' }}>
+                                            {label}
+                                          </span>
+                                        );
+                                      })()}
+                                    </td>
                                     <td>{v.vehicleTypeName}</td>
                                     <td>{v.model || '-'}</td>
                                     <td>{v.color || '-'}</td>
                                     <td className="text-end">
                                       <button
-                                        className="btn btn-outline-danger btn-sm"
+                                        className="btn btn-outline-primary btn-sm rounded-pill px-3 me-2"
+                                        onClick={() => handleEditVehicleClick(v)}
+                                        disabled={deletingVehicleId === v.vehicleId}
+                                      >
+                                        <i className="bi bi-pencil me-1"></i>Edit
+                                      </button>
+                                      <button
+                                        className="btn btn-outline-danger btn-sm rounded-pill px-3"
                                         onClick={() => handleDeleteVehicleClick(v.vehicleId)}
                                         disabled={deletingVehicleId === v.vehicleId}
                                       >
-                                        {deletingVehicleId === v.vehicleId ? (
-                                          <span className="spinner-border spinner-border-sm" />
-                                        ) : (
-                                          <><i className="bi bi-trash" /> Remove</>
-                                        )}
+                                        <i className="bi bi-trash me-1"></i>
+                                        {deletingVehicleId === v.vehicleId ? 'Removing...' : 'Remove'}
                                       </button>
                                     </td>
                                   </tr>
@@ -1478,6 +1568,84 @@ export default function CustomerDashboardPage() {
                     ) : (
                       'Register Vehicle'
                     )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Vehicle Modal */}
+      {showEditVehicleModal && editingVehicle && (
+        <div
+          className="modal fade show d-block"
+          tabIndex={-1}
+          role="dialog"
+          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1055 }}
+          onClick={() => setShowEditVehicleModal(false)}
+        >
+          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-content text-dark">
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold">
+                  <i className="bi bi-pencil-square me-2" />
+                  Edit Vehicle Details
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setShowEditVehicleModal(false)} aria-label="Close" />
+              </div>
+              <form onSubmit={handleEditVehicleSubmit}>
+                <div className="modal-body text-start">
+                  {modalError && (
+                    <div className="alert alert-danger p-2 mb-3 small">
+                      {modalError}
+                    </div>
+                  )}
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold text-muted">License Plate</label>
+                    <input
+                      type="text"
+                      className="form-control bg-light font-monospace text-uppercase"
+                      value={editingVehicle.licensePlate}
+                      disabled
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold text-muted">Vehicle Type</label>
+                    <input
+                      type="text"
+                      className="form-control bg-light"
+                      value={editingVehicle.vehicleTypeName}
+                      disabled
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold">Model</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. Honda Vision"
+                      value={editVehicleForm.model}
+                      onChange={(e) => setEditVehicleForm({ ...editVehicleForm, model: e.target.value })}
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold">Color</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. Black"
+                      value={editVehicleForm.color}
+                      onChange={(e) => setEditVehicleForm({ ...editVehicleForm, color: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn btn-light" onClick={() => setShowEditVehicleModal(false)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={submittingVehicle}>
+                    {submittingVehicle ? 'Saving...' : 'Save Changes'}
                   </button>
                 </div>
               </form>
