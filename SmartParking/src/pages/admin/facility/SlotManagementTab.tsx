@@ -1,12 +1,13 @@
-import { useState, useEffect, useTransition, type FormEvent } from 'react'
+import { useState, useEffect, useMemo, useTransition, type FormEvent } from 'react'
 import { requestJson } from '../adminApi'
 import { Modal, ModalHeader, ModalFooter } from '../adminShared'
 import { BASE, MAP_LAYOUT_OPTIONS } from './types'
 import { resolveEffectiveLayout } from './facilityHelpers'
 import { useSlotSelection } from './useSlotSelection'
-import type { Floor, Area, Slot, VehicleType } from './types'
+import type { Building, Floor, Area, Slot, VehicleType } from './types'
 
 interface Props {
+  buildings?: Building[]
   floors: Floor[]
   areas: Area[]
   slots: Slot[]
@@ -146,12 +147,16 @@ function getStatusBadge(status?: string, isActive?: boolean) {
 
 /* ── Main Tab Component ──────────────────────────────────────────── */
 
-export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, onRefresh, showAlert }: Props) {
+export default function SlotManagementTab({ buildings, floors, areas, slots, vehicleTypes, onRefresh, showAlert }: Props) {
   const concreteVehicleTypes = vehicleTypes.filter(
     v => !v.typeName.toLowerCase().includes('hybrid') && !v.typeName.toLowerCase().includes('multi-vehicle')
   )
   const sel = useSlotSelection(areas, slots, onRefresh, showAlert)
   const slotCrud = useSlotCrud(vehicleTypes, onRefresh, showAlert)
+
+  // Filters
+  const [selectedBuildingFilter, setSelectedBuildingFilter] = useState<number | 'ALL'>('ALL')
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('ALL')
 
   const [bulkAddModalOpen, setBulkAddModalOpen] = useState(false)
   const [selectedBulkAreaId, setSelectedBulkAreaId] = useState<number | ''>('')
@@ -159,6 +164,15 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [, startTransition] = useTransition()
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date())
+
+  // Synchronize available areas for Zone filter based on selected Building
+  const availableFilterAreas = useMemo(() => {
+    if (selectedBuildingFilter === 'ALL') return areas
+    const floorIdsInBuilding = new Set(
+      floors.filter(f => f.buildingId === selectedBuildingFilter).map(f => f.floorId)
+    )
+    return areas.filter(a => a.floorId != null && floorIdsInBuilding.has(a.floorId))
+  }, [areas, floors, selectedBuildingFilter])
 
   // Synchronize initial area selection when single slot modal opens
   useEffect(() => {
@@ -239,6 +253,39 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
     ? vehicleTypes.find(v => v.vehicleTypeId === singleTargetArea.vehicleTypeId)
     : null
 
+  // Computed visible slot groups after Building, Zone, and Status filtering
+  const visibleGroups = useMemo(() => {
+    return sel.slotsByArea
+      .filter(g => {
+        if (!g.area) return selectedBuildingFilter === 'ALL' && sel.selectedZoneFilter === 'ALL'
+        if (selectedBuildingFilter !== 'ALL') {
+          const floor = floors.find(f => f.floorId === g.area?.floorId)
+          const targetBuilding = buildings?.find(b => Number(b.buildingId) === Number(selectedBuildingFilter))
+          const matchesFloorBuilding = floor?.buildingId != null && Number(floor.buildingId) === Number(selectedBuildingFilter)
+          const matchesBuildingName = targetBuilding && g.area?.buildingName && g.area.buildingName.toLowerCase() === targetBuilding.name.toLowerCase()
+          if (!matchesFloorBuilding && !matchesBuildingName) return false
+        }
+        if (sel.selectedZoneFilter !== 'ALL' && g.area.areaId !== sel.selectedZoneFilter) {
+          return false
+        }
+        return true
+      })
+      .map(group => {
+        const filteredSlots = group.slots.filter(s => {
+          if (selectedStatusFilter === 'ALL') return true
+          if (selectedStatusFilter === 'INACTIVE') return s.isActive === false
+          if (s.isActive === false) return false
+          const st = (s.status || 'AVAILABLE').trim().toUpperCase()
+          if (selectedStatusFilter === 'AVAILABLE') {
+            return st !== 'OCCUPIED' && st !== 'RESERVED' && st !== 'MAINTENANCE' && st !== 'REMOVED'
+          }
+          return st === selectedStatusFilter
+        })
+        return { ...group, slots: filteredSlots }
+      })
+      .filter(group => group.slots.length > 0)
+  }, [sel.slotsByArea, selectedBuildingFilter, sel.selectedZoneFilter, selectedStatusFilter, floors, buildings])
+
   return (
     <div className="card shadow-sm border-0">
       {/* ── Header ──────────────────────────────────── */}
@@ -271,28 +318,74 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
       </div>
 
       {/* ── Status Legend & Filters ─────────────────── */}
-      <div className="bg-light px-3 py-2 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div className="bg-light px-3 py-2 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-3">
+        {/* Status indicator legend */}
         <div className="d-flex align-items-center gap-3 small">
-          <span className="fw-semibold text-muted">Status:</span>
+          <span className="fw-semibold text-muted">Legend:</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-success"> </span> Available</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-warning"> </span> Reserved</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-danger"> </span> Occupied</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-purple" style={{ backgroundColor: '#6f42c1' }}> </span> Maintenance</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-secondary"> </span> Inactive</span>
         </div>
-        <div className="d-flex align-items-center gap-2">
-          <label className="small text-muted mb-0 fw-semibold">Filter Zone:</label>
-          <select
-            className="form-select form-select-sm"
-            style={{ width: 'auto' }}
-            value={sel.selectedZoneFilter}
-            onChange={e => sel.setSelectedZoneFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
-          >
-            <option value="ALL">All Zones ({areas.length})</option>
-            {areas.map(a => (
-              <option key={a.areaId} value={a.areaId}>{a.areaCode} ({a.totalSlots ?? 0} slots)</option>
-            ))}
-          </select>
+
+        {/* Dropdown Filters */}
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          {/* Building filter */}
+          {buildings && buildings.length > 0 && (
+            <div className="d-flex align-items-center gap-1">
+              <label className="small text-muted mb-0 fw-semibold">Building:</label>
+              <select
+                className="form-select form-select-sm"
+                style={{ width: 'auto', minWidth: '130px' }}
+                value={selectedBuildingFilter}
+                onChange={e => {
+                  const val = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value)
+                  setSelectedBuildingFilter(val)
+                  sel.setSelectedZoneFilter('ALL')
+                }}
+              >
+                <option value="ALL">All Buildings ({buildings.length})</option>
+                {buildings.map(b => (
+                  <option key={b.buildingId} value={b.buildingId}>{b.code} - {b.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Zone filter */}
+          <div className="d-flex align-items-center gap-1">
+            <label className="small text-muted mb-0 fw-semibold">Zone:</label>
+            <select
+              className="form-select form-select-sm"
+              style={{ width: 'auto', minWidth: '120px' }}
+              value={sel.selectedZoneFilter}
+              onChange={e => sel.setSelectedZoneFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
+            >
+              <option value="ALL">All Zones ({availableFilterAreas.length})</option>
+              {availableFilterAreas.map(a => (
+                <option key={a.areaId} value={a.areaId}>{a.areaCode} ({a.totalSlots ?? 0} slots)</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Status filter */}
+          <div className="d-flex align-items-center gap-1">
+            <label className="small text-muted mb-0 fw-semibold">Status:</label>
+            <select
+              className="form-select form-select-sm"
+              style={{ width: 'auto', minWidth: '125px' }}
+              value={selectedStatusFilter}
+              onChange={e => setSelectedStatusFilter(e.target.value)}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="AVAILABLE">🟢 Available Only</option>
+              <option value="RESERVED">🟠 Reserved Only</option>
+              <option value="OCCUPIED">🔴 Occupied Only</option>
+              <option value="MAINTENANCE">🟣 Maintenance Only</option>
+              <option value="INACTIVE">⚫ Inactive Only</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -351,9 +444,13 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
 
       {/* ── Categorized Slot Grid ───────────────────── */}
       <div className="card-body p-3 overflow-auto" style={{ maxHeight: '640px' }}>
-        {sel.slotsByArea
-          .filter(g => sel.selectedZoneFilter === 'ALL' || (g.area && g.area.areaId === sel.selectedZoneFilter))
-          .map(group => {
+        {visibleGroups.length === 0 ? (
+          <div className="text-center text-muted py-5">
+            <i className="bi bi-search fs-3 d-block mb-2 text-secondary"></i>
+            <span>No parking slots match the current filter selection.</span>
+          </div>
+        ) : (
+          visibleGroups.map(group => {
             const zoneName = group.area ? group.area.areaCode : 'Unassigned Slots'
             const floorCode = group.area ? floors.find(f => f.floorId === group.area?.floorId)?.floorCode : null
             const layoutVal = resolveEffectiveLayout(group.area)
@@ -370,7 +467,7 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                       className="form-check-input mt-0"
                       checked={allZoneSelected}
                       onChange={() => sel.toggleSelectAllInZone(group.slots)}
-                      title="Select all in this zone"
+                      title="Select all visible slots in this zone"
                     />
                     <span className="fw-bold small">Zone: {zoneName}</span>
                     {floorCode && <span className="text-muted small">({floorCode})</span>}
@@ -381,7 +478,7 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
 
                 <div className="card-body p-2">
                   {group.slots.length === 0 ? (
-                    <p className="text-muted small mb-0 p-2">No slots in this zone.</p>
+                    <p className="text-muted small mb-0 p-2">No matching slots in this zone.</p>
                   ) : (
                     <div className="d-flex flex-wrap gap-2" style={{ maxHeight: '350px', overflowY: 'auto' }}>
                       {group.slots.map(s => {
@@ -498,7 +595,8 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                 </div>
               </div>
             )
-          })}
+          })
+        )}
       </div>
 
       {/* ── Bulk Addition Modal ───────────────────── */}

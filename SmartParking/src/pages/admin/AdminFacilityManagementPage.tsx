@@ -79,6 +79,7 @@ export default function AdminFacilityManagementPage() {
 
       {activeTab === 'slots' && (
         <SlotManagementTab
+          buildings={buildings}
           floors={floors}
           areas={areas}
           slots={slots}

@@ -1677,35 +1677,55 @@ public class FacilityManagementController extends HttpServlet {
         String name = param(request, body, "typeName");
         String hourPriceStr = param(request, body, "pricePerHour");
         String dayPriceStr = param(request, body, "pricePerDay");
+        String firstHourStr = param(request, body, "firstHourPrice");
+        String nextHourStr = param(request, body, "nextHourPrice");
+        String maxDailyStr = param(request, body, "maxDailyPrice");
         String desc = param(request, body, "description");
         String isActive = param(request, body, "isActive");
 
         if (name != null && !name.trim().isEmpty()) vt.setTypeName(name.trim());
-        if (hourPriceStr != null && !hourPriceStr.trim().isEmpty()) {
-            BigDecimal hp = parseBigDecimal(hourPriceStr);
-            if (hp != null) vt.setPricePerHour(hp);
-        }
-        if (dayPriceStr != null && !dayPriceStr.trim().isEmpty()) {
-            BigDecimal dp = parseBigDecimal(dayPriceStr);
-            if (dp != null) vt.setPricePerDay(dp);
-        }
+        
+        BigDecimal firstHp = parseBigDecimal(firstHourStr != null && !firstHourStr.trim().isEmpty() ? firstHourStr : hourPriceStr);
+        BigDecimal nextHp = parseBigDecimal(nextHourStr != null && !nextHourStr.trim().isEmpty() ? nextHourStr : hourPriceStr);
+        BigDecimal maxDp = parseBigDecimal(maxDailyStr != null && !maxDailyStr.trim().isEmpty() ? maxDailyStr : dayPriceStr);
+        
+        if (firstHp != null) vt.setPricePerHour(firstHp);
+        if (maxDp != null) vt.setPricePerDay(maxDp);
         if (desc != null) vt.setDescription(desc);
-        if (isActive != null) vt.setIsActive("true".equalsIgnoreCase(isActive.trim()) || "1".equals(isActive.trim()));
+        
+        if (isActive != null && !isActive.trim().isEmpty()) {
+            boolean nextActive = "true".equalsIgnoreCase(isActive.trim()) || "1".equals(isActive.trim());
+            if (!nextActive && Boolean.TRUE.equals(vt.getIsActive())) {
+                List<Vehicletype> allTypes = vehicleTypeDao.findVehicletypeEntities();
+                long activeCount = allTypes.stream().filter(v -> Boolean.TRUE.equals(v.getIsActive())).count();
+                if (activeCount <= 1) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Cannot deactivate. At least one active vehicle type must remain active in the system.\"}");
+                    return;
+                }
+            }
+            vt.setIsActive(nextActive);
+        }
 
         vehicleTypeDao.edit(vt);
 
-        // Keep pricing rules engine in sync with updated vehicle type tariff prices
+        // Keep pricing rules engine in sync with updated vehicle type tariff prices and active state
         try {
             dao.PricingrulesJpaController pricingDao = utils.JpaFactory.getPricingrulesController();
             List<dto.Pricingrules> rules = pricingDao.findPricingrulesEntities();
             for (dto.Pricingrules r : rules) {
                 if (r.getVehicleTypeId() != null && vt.getVehicleTypeId().equals(r.getVehicleTypeId().getVehicleTypeId())) {
-                    if (vt.getPricePerHour() != null) {
-                        r.setFirstHourPrice(vt.getPricePerHour());
-                        r.setNextHourPrice(vt.getPricePerHour());
-                    }
-                    if (vt.getPricePerDay() != null) {
-                        r.setMaxDailyPrice(vt.getPricePerDay());
+                    if (firstHp != null) r.setFirstHourPrice(firstHp);
+                    else if (vt.getPricePerHour() != null) r.setFirstHourPrice(vt.getPricePerHour());
+                    
+                    if (nextHp != null) r.setNextHourPrice(nextHp);
+                    else if (vt.getPricePerHour() != null) r.setNextHourPrice(vt.getPricePerHour());
+                    
+                    if (maxDp != null) r.setMaxDailyPrice(maxDp);
+                    else if (vt.getPricePerDay() != null) r.setMaxDailyPrice(vt.getPricePerDay());
+
+                    if (vt.getIsActive() != null) {
+                        r.setIsActive(vt.getIsActive());
                     }
                     pricingDao.edit(r);
                 }

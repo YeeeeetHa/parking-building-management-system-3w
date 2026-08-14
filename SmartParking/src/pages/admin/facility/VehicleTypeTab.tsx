@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, useMemo, type FormEvent } from 'react'
 import { requestJson } from '../adminApi'
 import { Modal, ModalHeader, ModalFooter } from '../adminShared'
 import DataTable from '../../../components/DataTable'
@@ -14,7 +14,11 @@ interface Props {
 
 /* ── Column Definitions ──────────────────────────────────────────── */
 
-function vtColumns(openEdit: (v: VehicleType) => void, onRemove: (v: VehicleType) => void) {
+function vtColumns(
+  openEdit: (v: VehicleType) => void,
+  onToggleStatus: (v: VehicleType, nextActive: boolean) => void,
+  onRemove: (v: VehicleType) => void,
+) {
   return [
     { header: 'ID', render: (r: VehicleType) => <span className="text-muted small fw-bold">#{r.vehicleTypeId}</span> },
     { header: 'Type Name', render: (r: VehicleType) => <span className="fw-semibold small">{r.typeName}</span> },
@@ -35,16 +39,37 @@ function vtColumns(openEdit: (v: VehicleType) => void, onRemove: (v: VehicleType
       render: (r: VehicleType) => (
         <div className="btn-group btn-group-sm" role="group">
           <button
-            className="btn btn-outline-secondary btn-xs py-1 px-2 me-1"
+            className="btn btn-outline-secondary btn-xs py-1 px-2"
             style={{ fontSize: '0.75rem' }}
             onClick={() => openEdit(r)}
+            title="Edit vehicle type & pricing"
           >
             <i className="bi bi-pencil me-1"></i>Edit
           </button>
+          {r.isActive !== false ? (
+            <button
+              className="btn btn-outline-warning btn-xs py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => onToggleStatus(r, false)}
+              title="Deactivate vehicle type"
+            >
+              <i className="bi bi-slash-circle me-1"></i>Deactivate
+            </button>
+          ) : (
+            <button
+              className="btn btn-outline-success btn-xs py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => onToggleStatus(r, true)}
+              title="Reactivate vehicle type"
+            >
+              <i className="bi bi-check-circle me-1"></i>Activate
+            </button>
+          )}
           <button
             className="btn btn-outline-danger btn-xs py-1 px-2"
             style={{ fontSize: '0.75rem' }}
             onClick={() => onRemove(r)}
+            title="Remove vehicle type"
           >
             <i className="bi bi-trash me-1"></i>Remove
           </button>
@@ -60,10 +85,26 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<VehicleType | null>(null)
 
+  // Filters
+  const [idFilter, setIdFilter] = useState('')
+  const [nameFilter, setNameFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
+
   // Safe delete state
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [deleting, setDeleting] = useState<VehicleType | null>(null)
   const [fallbackVtId, setFallbackVtId] = useState<string>('')
+
+  // Filtered dataset
+  const filteredVehicleTypes = useMemo(() => {
+    return vehicleTypes.filter(v => {
+      if (idFilter && !String(v.vehicleTypeId ?? '').includes(idFilter.trim())) return false
+      if (nameFilter && !v.typeName.toLowerCase().includes(nameFilter.trim().toLowerCase())) return false
+      if (statusFilter === 'ACTIVE' && v.isActive === false) return false
+      if (statusFilter === 'INACTIVE' && v.isActive !== false) return false
+      return true
+    })
+  }, [vehicleTypes, idFilter, nameFilter, statusFilter])
 
   /* ── Create / Edit ─────────────────────────────── */
   async function submit(e: FormEvent) {
@@ -77,20 +118,49 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(values),
         })
-        showAlert('Vehicle type updated successfully')
+        showAlert('Vehicle type updated successfully', 'success')
       } else {
         await requestJson(`${BASE}/vehicle-types`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(values),
         })
-        showAlert('Vehicle type created successfully')
+        showAlert('Vehicle type created successfully', 'success')
       }
       setModalOpen(false)
       setEditing(null)
       await onRefresh()
     } catch (err) {
       showAlert(err instanceof Error ? err.message : 'Failed to save vehicle type', 'danger')
+    }
+  }
+
+  /* ── Toggle Status (Deactivate / Activate) ──────── */
+  async function handleToggleStatus(vt: VehicleType, nextActive: boolean) {
+    if (!vt.vehicleTypeId) return
+    if (!nextActive) {
+      const activeCount = vehicleTypes.filter(v => v.isActive !== false).length
+      if (activeCount <= 1) {
+        showAlert('Cannot deactivate vehicle type. At least one active vehicle type must remain active in the system.', 'danger')
+        return
+      }
+      if (!confirm(`Deactivate vehicle type '${vt.typeName}'? New slots and bookings will not be able to use this type.`)) return
+    }
+
+    try {
+      const params = new URLSearchParams()
+      params.append('vehicleTypeId', String(vt.vehicleTypeId))
+      params.append('isActive', String(nextActive))
+
+      await requestJson(`${BASE}/vehicle-types`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params,
+      })
+      showAlert(`Vehicle type '${vt.typeName}' ${nextActive ? 'activated' : 'deactivated'} successfully`, 'success')
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to update vehicle type status', 'danger')
     }
   }
 
@@ -129,7 +199,7 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: params,
       })
-      showAlert('Vehicle type removed or set to inactive safely')
+      showAlert('Vehicle type removed safely', 'success')
       setDeleteModalOpen(false)
       setDeleting(null)
       await onRefresh()
@@ -148,13 +218,49 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
           <i className="bi bi-plus-lg me-1"></i>Add Vehicle Type
         </button>
       </div>
+
+      {/* ── Filters ───────────────────────────────── */}
+      <div className="bg-light p-3 border-bottom">
+        <div className="row g-2 align-items-center">
+          <div className="col-12 col-md-3">
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              placeholder="Filter Type ID..."
+              value={idFilter}
+              onChange={e => setIdFilter(e.target.value)}
+            />
+          </div>
+          <div className="col-12 col-md-5">
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              placeholder="Filter Type Name..."
+              value={nameFilter}
+              onChange={e => setNameFilter(e.target.value)}
+            />
+          </div>
+          <div className="col-12 col-md-4">
+            <select
+              className="form-select form-select-sm"
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="ACTIVE">Active Only</option>
+              <option value="INACTIVE">Inactive Only</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
       <div className="card-body p-0">
         <DataTable
-          columns={vtColumns(openEdit, handleOpenDelete)}
-          data={vehicleTypes}
+          columns={vtColumns(openEdit, handleToggleStatus, handleOpenDelete)}
+          data={filteredVehicleTypes}
           loading={loading}
           keyExtractor={r => r.vehicleTypeId ?? Math.random()}
-          emptyMessage="No vehicle types configured"
+          emptyMessage="No vehicle types match the current filters."
         />
       </div>
 
@@ -165,29 +271,39 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
             <ModalHeader close={() => setModalOpen(false)} title={editing ? 'Edit Vehicle Type' : 'Create Vehicle Type'} />
             <div className="p-3">
               <div className="mb-3">
-                <label className="form-label">Type Name</label>
-                <input name="typeName" defaultValue={editing?.typeName ?? ''} required className="form-control" placeholder="e.g. Motorbike, Car, SUV" />
+                <label className="form-label fw-bold">Type Name *</label>
+                <input name="typeName" defaultValue={editing?.typeName ?? ''} required className="form-control" placeholder="e.g. Motorbike, Sedan, SUV" />
               </div>
+
+              {editing && (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Status</label>
+                  <select name="isActive" className="form-select" defaultValue={editing.isActive !== false ? 'true' : 'false'}>
+                    <option value="true">Active (Enabled for booking)</option>
+                    <option value="false">Inactive (Disabled)</option>
+                  </select>
+                </div>
+              )}
+
               <hr />
-              <small className="text-muted">
-                Base pricing — applied to all 3 day-type rules (Weekday daytime, Weekday overnight, Weekend). Refine each in
-                System Config → Pricing Rules.
+              <small className="text-muted d-block mb-2">
+                Base pricing — applied across standard tariff rules.
               </small>
               <div className="mb-3">
-                <label className="form-label">First Hour Price (VND)</label>
+                <label className="form-label fw-bold">First Hour Price (VND) *</label>
                 <input type="number" name="firstHourPrice" defaultValue={editing?.firstHourPrice ?? editing?.pricePerHour ?? 5000} required className="form-control" min="0" step="500" />
               </div>
               <div className="mb-3">
-                <label className="form-label">Next Hour Price (VND)</label>
+                <label className="form-label fw-bold">Next Hour Price (VND) *</label>
                 <input type="number" name="nextHourPrice" defaultValue={editing?.nextHourPrice ?? editing?.pricePerHour ?? 3000} required className="form-control" min="0" step="500" />
               </div>
               <div className="mb-3">
-                <label className="form-label">Max Daily Price (VND)</label>
+                <label className="form-label fw-bold">Max Daily Price (VND) *</label>
                 <input type="number" name="maxDailyPrice" defaultValue={editing?.maxDailyPrice ?? editing?.pricePerDay ?? 50000} required className="form-control" min="0" step="1000" />
               </div>
               <div className="mb-3">
-                <label className="form-label">Description</label>
-                <textarea name="description" defaultValue={editing?.description ?? ''} className="form-control" />
+                <label className="form-label fw-bold">Description</label>
+                <textarea name="description" defaultValue={editing?.description ?? ''} className="form-control" rows={2} />
               </div>
             </div>
             <ModalFooter busy={false} close={() => setModalOpen(false)} label={editing ? 'Save Changes' : 'Create Vehicle Type'} />
