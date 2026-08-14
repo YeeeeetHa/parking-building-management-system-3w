@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import QRCode from 'qrcode'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
@@ -138,7 +139,7 @@ export default function CustomerDashboardPage() {
   })
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
-  const [toast, setToast] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+  const [toast, setToast] = useState<{ type: 'success' | 'danger' | 'warning'; message: string } | null>(null)
 
   useEffect(() => {
     if (toast) {
@@ -199,6 +200,7 @@ export default function CustomerDashboardPage() {
     setUseQrError('')
     void loadUseQr(bookingId)
   }, [loadUseQr])
+  if (typeof window !== 'undefined') (window as any).openUseBooking = openUseBooking
 
   const closeUseBooking = useCallback(() => {
     setUseBookingId(null)

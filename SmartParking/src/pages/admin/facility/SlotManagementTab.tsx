@@ -682,7 +682,7 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
               e.preventDefault()
               const fd = new FormData(e.currentTarget)
               const val = String(fd.get('targetValue') || '')
-              void sel.executeBulkAction(sel.bulkActionType!, val)
+              void sel.executeBatchAction(sel.bulkActionType!, val)
             }}
           >
             <ModalHeader

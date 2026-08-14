@@ -160,8 +160,7 @@ export default function MyPassesPage() {
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState<number | null>(null)
 
-  // System configuration flag for VNPay payment gateway (false = Mock Sandbox, true = Real VNPay Sandbox)
-  const USE_REAL_VNPAY = true
+
 
   // Modal purchasing states
   const [selectedPlan, setSelectedPlan] = useState<MonthlyPlan | null>(null)
