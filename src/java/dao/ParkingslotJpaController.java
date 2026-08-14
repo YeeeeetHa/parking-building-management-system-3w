@@ -425,6 +425,14 @@ public class ParkingslotJpaController implements Serializable {
                .append("    AND LOWER(LTRIM(RTRIM(bk.status))) IN ('active','occupied','pending-approval','needs-review') ")
                .append("    AND bk.target_time < ?3 ")
                .append("    AND COALESCE(bk.departure_time, DATEADD(hour, 2, bk.target_time)) > ?4")
+               .append(") ")
+               .append("AND NOT EXISTS (")
+               .append("    SELECT 1 FROM dbo.Slot_hold sh ")
+               .append("    WHERE sh.slot_id = s.slot_id ")
+               .append("    AND LOWER(LTRIM(RTRIM(sh.status))) = 'active' ")
+               .append("    AND sh.hold_until > GETDATE() ")
+               .append("    AND sh.arrival_time < ?3 ")
+               .append("    AND sh.departure_time > ?4")
                .append(") ");
             if (excludeSlotIds != null && !excludeSlotIds.isEmpty()) {
                 sql.append("AND s.slot_id NOT IN (");

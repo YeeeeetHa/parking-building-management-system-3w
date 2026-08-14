@@ -34,15 +34,18 @@ public final class GmailNotifier {
     /** Sends the staff response for a JPA customer feedback submission. */
     public static boolean sendFeedbackResponse(dto.Feedback feedback, String status, String staffNote) {
         if (feedback == null) return false;
-        String subject = "SmartParking - Response to feedback #" + feedback.getFeedbackId();
+        String subject = "SmartParking - Update on your feedback #" + feedback.getFeedbackId();
         String body = "Hello " + safe(feedback.getCustomerName()) + ",\r\n\r\n"
-                + "Our staff has reviewed your feedback #" + feedback.getFeedbackId() + ".\r\n"
+                + "We have looked into your feedback #" + feedback.getFeedbackId()
+                + " and here is an update from our team.\r\n\r\n"
                 + "Issue type: " + safe(feedback.getFeedbackType()) + "\r\n"
-                + "License plate: " + safe(feedback.getLicensePlate()) + "\r\n"
                 + "Your message: " + safe(feedback.getContent()) + "\r\n"
-                + "Status: " + readable(status) + "\r\n"
-                + "Staff response: " + (blank(staffNote) ? "No additional note was provided." : safe(staffNote))
-                + "\r\n\r\nThank you for contacting SmartParking.\r\n\r\nSmartParking";
+                + "Current status: " + readable(status) + "\r\n\r\n"
+                + "Our staff has reviewed your report and here is our response:\r\n"
+                + (blank(staffNote) ? "No additional note was provided." : safe(staffNote))
+                + "\r\n\r\n"
+                + "Thank you for helping us improve SmartParking.\r\n\r\n"
+                + "SmartParking";
         return send(feedback.getEmail(), subject, body);
     }
 
@@ -57,9 +60,7 @@ public final class GmailNotifier {
                 + "We have received your feedback #" + feedback.getFeedbackId()
                 + " and our staff are looking into it.\r\n\r\n"
                 + "Issue type: " + safe(feedback.getFeedbackType()) + "\r\n"
-                + "License plate: " + safe(feedback.getLicensePlate()) + "\r\n"
-                + "Your message: " + safe(feedback.getContent()) + "\r\n"
-                + "Severity: " + safe(feedback.getSeverity()) + "\r\n\r\n"
+                + "Your message: " + safe(feedback.getContent()) + "\r\n\r\n"
                 + "Our staff will review your report and send you the result as soon as possible.\r\n\r\n"
                 + "Thank you for helping us improve SmartParking.\r\n\r\n"
                 + "SmartParking";

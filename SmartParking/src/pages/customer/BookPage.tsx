@@ -103,6 +103,15 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
             selectedSlotCode={flow.selectedSlotCode}
             selectedSlotType={flow.selectedSlotType}
             selectedSlotLocation={flow.selectedSlotLocation}
+            zones={flow.zones}
+            currentZone={flow.currentZone}
+            setCurrentZone={flow.setCurrentZone}
+            loadingSlots={flow.loadingSlots}
+            mapScale={flow.mapScale}
+            setMapScale={flow.setMapScale}
+            mapOuterRef={flow.mapOuterRef}
+            mapInnerRef={flow.mapInnerRef}
+            selectSlot={flow.selectSlot}
             slotSelectionErrRef={flow.slotSelectionErrRef}
             onContinue={() => flow.goToStep(2)}
           />

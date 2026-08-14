@@ -31,6 +31,14 @@ type FeedbackRecord = {
   attachments?: FeedbackAttachment[]
 }
 
+const STATUS_TABS = [
+  { value: '', label: 'All status' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'in_progress', label: 'Processing' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'rejected', label: 'Rejected' },
+] as const
+
 /* ── Component Definition ───────────────────────────────────────────────── */
 
 /* ── Component Definition ───────────────────────── */
@@ -52,10 +60,6 @@ export default function CustomerFeedbackPage() {
   const [filterSeverity, setFilterSeverity] = useState('')
   // Holds the state for filterType and tracks its changes
   const [filterType, setFilterType] = useState('')
-  // Holds the state for filterPhone and tracks its changes
-  const [filterPhone, setFilterPhone] = useState('')
-  // Holds the state for filterPlate and tracks its changes
-  const [filterPlate, setFilterPlate] = useState('')
   // Holds the state for filterDateFrom and tracks its changes
   const [filterDateFrom, setFilterDateFrom] = useState('')
   // Holds the state for filterDateTo and tracks its changes
@@ -73,12 +77,10 @@ export default function CustomerFeedbackPage() {
   const [selectedFeedback, setSelectedFeedback] = useState<FeedbackRecord | null>(null)
   // Holds the state for editStatus and tracks its changes
   const [editStatus, setEditStatus] = useState('')
-  // Holds the state for editSeverity and tracks its changes
-  const [editSeverity, setEditSeverity] = useState('Low')
   // Holds the state for editNote and tracks its changes
   const [editNote, setEditNote] = useState('')
-  // Holds the state for requestRefund and tracks its changes
-  const [requestRefund, setRequestRefund] = useState(false)
+  // Holds the state for noteError and tracks its changes
+  const [noteError, setNoteError] = useState(false)
   // Holds the state for saving and tracks its changes
   const [saving, setSaving] = useState(false)
 
@@ -87,15 +89,14 @@ export default function CustomerFeedbackPage() {
   // Fetches customer feedback items matching active filter criteria
   /* ── Event Handler ───────────────────────── */
   // Manages the loadFeedbacks execution logic
-  const loadFeedbacks = async () => {
+  const loadFeedbacks = async (statusOverride?: string) => {
     setLoading(true)
     try {
       const params = new URLSearchParams()
-      if (filterStatus) params.append('status', filterStatus)
+      const activeStatus = statusOverride !== undefined ? statusOverride : filterStatus
+      if (activeStatus) params.append('status', activeStatus)
       if (filterSeverity) params.append('severity', filterSeverity)
       if (filterType) params.append('type', filterType)
-      if (filterPhone.trim()) params.append('phone', filterPhone.trim())
-      if (filterPlate.trim()) params.append('plate', filterPlate.trim())
       if (filterDateFrom) params.append('dateFrom', filterDateFrom)
       if (filterDateTo) params.append('dateTo', filterDateTo)
 
@@ -127,8 +128,6 @@ export default function CustomerFeedbackPage() {
     setFilterStatus('')
     setFilterSeverity('')
     setFilterType('')
-    setFilterPhone('')
-    setFilterPlate('')
     setFilterDateFrom('')
     setFilterDateTo('')
 
@@ -147,43 +146,31 @@ export default function CustomerFeedbackPage() {
   const openModal = (fb: FeedbackRecord) => {
     setSelectedFeedback(fb)
     setEditStatus(fb.status)
-    setEditSeverity(fb.severity || 'Low')
     setEditNote(fb.staffNote || '')
-    setRequestRefund(false)
+    setNoteError(false)
   }
 
-  /* ── Computed Properties ────────────────────────────────────────────────── */
-
-  // Evaluation criteria determining if a refund request can be initiated
-  const isResolving = editStatus === 'resolved'
-  const hasPaidBooking = Boolean(selectedFeedback?.refundableBookingId)
-  const canRefund = isResolving && hasPaidBooking
-
-  // Effect automatically unchecks refund if status is changed away from resolved
-  /* ── Effect Hook ───────────────────────── */
-  // Triggers on dependency changes to perform component side effects
-  useEffect(() => {
-    if (!canRefund) setRequestRefund(false)
-  }, [canRefund])
 
   // Submits updated feedback status, staff note, and optional refund request to server API
   /* ── Event Handler ───────────────────────── */
   // Manages the saveFeedback execution logic
   const saveFeedback = async () => {
     if (!selectedFeedback) return
+    if (!editNote.trim()) {
+      setNoteError(true)
+      setGlobalAlert({ type: 'warning', message: 'Please enter a staff note before updating the feedback.' })
+      return
+    }
     setSaving(true)
     try {
       const params = new URLSearchParams()
       params.append('feedbackId', String(selectedFeedback.feedbackId))
       params.append('status', editStatus)
-      params.append('severity', editSeverity)
       params.append('staffNote', editNote.trim())
-      params.append('requestRefund', String(requestRefund))
 
       const data = await requestJson<{
         emailAvailable?: boolean
         emailSent?: boolean
-        refundExceptionId?: number
       }>('/api/feedback', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -191,9 +178,6 @@ export default function CustomerFeedbackPage() {
       })
 
       setSelectedFeedback(null)
-      const refundMessage = data.refundExceptionId
-        ? ` Refund request #${data.refundExceptionId} is pending manager review.`
-        : ''
       const emailMessage = data.emailSent
         ? ' A response email was sent to the customer.'
         : data.emailAvailable
@@ -202,7 +186,7 @@ export default function CustomerFeedbackPage() {
 
       setGlobalAlert({
         type: data.emailAvailable && !data.emailSent ? 'warning' : 'success',
-        message: `Feedback #${selectedFeedback.feedbackId} updated successfully.${refundMessage}${emailMessage}`,
+        message: `Feedback #${selectedFeedback.feedbackId} updated successfully.${emailMessage}`,
       })
 
       setTimeout(() => setGlobalAlert(null), 5000)
@@ -262,21 +246,6 @@ export default function CustomerFeedbackPage() {
     }
   }
 
-  // Returns formatted badge component representing feedback severity level
-  const getSeverityBadge = (severity?: string) => {
-    const sev = (severity || 'Low').trim()
-    switch (sev.toLowerCase()) {
-      case 'critical':
-        return <span className="badge" style={{ background: '#dc2626', color: '#ffffff' }}><i className="bi bi-exclamation-octagon-fill me-1" />Critical</span>
-      case 'high':
-        return <span className="badge" style={{ background: '#ffedd5', color: '#c2410c' }}><i className="bi bi-exclamation-triangle-fill me-1" />High</span>
-      case 'medium':
-        return <span className="badge" style={{ background: '#fef3c7', color: '#b45309' }}><i className="bi bi-info-circle-fill me-1" />Medium</span>
-      default:
-        return <span className="badge" style={{ background: '#e0f2fe', color: '#0369a1' }}>Low</span>
-    }
-  }
-
   /* ── Render ─────────────────────────────────────────────────────────────── */
 
   /* ── Render ───────────────────────── */
@@ -296,25 +265,6 @@ export default function CustomerFeedbackPage() {
 
       <div className="bg-card-custom p-4 mb-4 border rounded bg-white shadow-sm">
         <div className="row g-2 align-items-end">
-          <div className="col-6 col-md-3 col-lg-2">
-            <label
-              className="form-label small fw-semibold text-uppercase text-muted mb-1"
-              style={{ fontSize: '10px' }}
-            >
-              STATUS
-            </label>
-            <select
-              className="form-select form-select-sm"
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-            >
-              <option value="">All</option>
-              <option value="pending">Pending</option>
-              <option value="in_progress">Processing</option>
-              <option value="resolved">Resolved</option>
-              <option value="rejected">Rejected</option>
-            </select>
-          </div>
           <div className="col-6 col-md-3 col-lg-1" style={{ minWidth: '95px' }}>
             <label
               className="form-label small fw-semibold text-uppercase text-muted mb-1"
@@ -359,36 +309,6 @@ export default function CustomerFeedbackPage() {
               className="form-label small fw-semibold text-uppercase text-muted mb-1"
               style={{ fontSize: '10px' }}
             >
-              PHONE
-            </label>
-            <input
-              type="text"
-              className="form-control form-control-sm"
-              placeholder="Search phone..."
-              value={filterPhone}
-              onChange={(e) => setFilterPhone(e.target.value)}
-            />
-          </div>
-          <div className="col-6 col-md-3 col-lg-2">
-            <label
-              className="form-label small fw-semibold text-uppercase text-muted mb-1"
-              style={{ fontSize: '10px' }}
-            >
-              PLATE
-            </label>
-            <input
-              type="text"
-              className="form-control form-control-sm"
-              placeholder="Search plate..."
-              value={filterPlate}
-              onChange={(e) => setFilterPlate(e.target.value)}
-            />
-          </div>
-          <div className="col-6 col-md-3 col-lg-2">
-            <label
-              className="form-label small fw-semibold text-uppercase text-muted mb-1"
-              style={{ fontSize: '10px' }}
-            >
               DATE FROM
             </label>
             <input
@@ -417,7 +337,7 @@ export default function CustomerFeedbackPage() {
           <button
             className="btn btn-sm text-white"
             style={{ background: '#0f766e' }}
-            onClick={loadFeedbacks}
+            onClick={() => loadFeedbacks()}
           >
             <i className="bi bi-funnel-fill me-1" /> Apply Filters
           </button>
@@ -431,6 +351,22 @@ export default function CustomerFeedbackPage() {
       </div>
 
       <div className="bg-card-custom p-4 border rounded bg-white shadow-sm">
+        <div className="d-flex flex-wrap gap-2 mb-3">
+          {STATUS_TABS.map((tab) => {
+            const active = filterStatus === tab.value
+            return (
+              <button
+                key={tab.value || 'all'}
+                type="button"
+                className={`btn btn-sm fw-semibold ${active ? 'text-white' : 'btn-outline-secondary'}`}
+                style={active ? { background: '#0f766e', borderColor: '#0f766e' } : undefined}
+                onClick={() => { setFilterStatus(tab.value); loadFeedbacks(tab.value) }}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
         <div className="d-flex justify-content-between align-items-center mb-3">
           <span className="fw-semibold" style={{ fontSize: '13px' }}>
             {feedbacks.length} result{feedbacks.length !== 1 ? 's' : ''} found
@@ -457,19 +393,13 @@ export default function CustomerFeedbackPage() {
                   className="text-muted fw-semibold"
                   style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
                 >
-                  License Plate
+                  Email
                 </th>
                 <th
                   className="text-muted fw-semibold"
                   style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
                 >
                   Type
-                </th>
-                <th
-                  className="text-muted fw-semibold"
-                  style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
-                >
-                  Severity
                 </th>
                 <th
                   className="text-muted fw-semibold"
@@ -488,13 +418,13 @@ export default function CustomerFeedbackPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-4">
+                  <td colSpan={6} className="text-center py-4">
                     Loading feedbacks...
                   </td>
                 </tr>
               ) : feedbacks.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-center text-muted py-4">
+                  <td colSpan={6} className="text-center text-muted py-4">
                     <i className="bi bi-chat-square-dots fs-3 d-block mb-2" />
                     No feedbacks found. Try adjusting your filters.
                   </td>
@@ -505,15 +435,9 @@ export default function CustomerFeedbackPage() {
                     <td className="text-muted">#{fb.feedbackId}</td>
                     <td>
                       <div className="fw-semibold">{fb.customerName || 'N/A'}</div>
-                      <div className="text-muted" style={{ fontSize: '11px' }}>
-                        {fb.phone || 'N/A'}
-                      </div>
                     </td>
-                    <td>
-                      <code>{fb.licensePlate || 'N/A'}</code>
-                    </td>
+                    <td className="text-muted">{fb.email || 'N/A'}</td>
                     <td>{fb.feedbackType || 'N/A'}</td>
-                    <td>{getSeverityBadge(fb.severity)}</td>
                     <td className="text-muted">
                       {fb.createdAt ? fb.createdAt.substring(0, 16) : fb.submittedAt ? fb.submittedAt.substring(0, 16) : '—'}
                     </td>
@@ -527,9 +451,15 @@ export default function CustomerFeedbackPage() {
       </div>
 
       {selectedFeedback && (
-        <Modal size="lg" onClose={() => !saving && setSelectedFeedback(null)}>
+        <Modal
+          size="lg"
+          className="sp-modal-xl"
+          onClose={() => !saving && setSelectedFeedback(null)}
+        >
           <div className="modal-header border-bottom">
-            <h5 className="modal-title fw-bold">Feedback #{selectedFeedback.feedbackId}</h5>
+            <h5 className="modal-title fw-bold" style={{ fontSize: '1.3rem' }}>
+              Feedback #{selectedFeedback.feedbackId}
+            </h5>
             <button
               type="button"
               className="btn-close"
@@ -538,84 +468,66 @@ export default function CustomerFeedbackPage() {
             />
           </div>
           <div className="modal-body p-4">
-            <div className="row g-3 mb-4">
-              <div className="col-md-4">
-                <div
-                  className="text-muted fw-bold text-uppercase mb-1"
-                  style={{ fontSize: '10px', letterSpacing: '.06em' }}
-                >
-                  Customer Name
-                </div>
-                <div className="fw-semibold" style={{ fontSize: '13px' }}>
-                  {selectedFeedback.customerName || '—'}
-                </div>
+            <div className="rounded-4 border p-4 mb-4" style={{ background: '#f8fafc' }}>
+              <div
+                className="text-muted fw-bold text-uppercase mb-3"
+                style={{ fontSize: '11px', letterSpacing: '.07em' }}
+              >
+                Customer Details
               </div>
-              <div className="col-md-4">
-                <div
-                  className="text-muted fw-bold text-uppercase mb-1"
-                  style={{ fontSize: '10px', letterSpacing: '.06em' }}
-                >
-                  Phone
+              <div className="row g-4">
+                <div className="col-sm-6 col-lg-3">
+                  <div className="text-muted mb-1" style={{ fontSize: '12px', fontWeight: 600 }}>
+                    Customer Name
+                  </div>
+                  <div style={{ fontSize: '15px', fontWeight: 600, color: '#0f172a', wordBreak: 'break-word' }}>
+                    {selectedFeedback.customerName || '—'}
+                  </div>
                 </div>
-                <div style={{ fontSize: '13px' }}>{selectedFeedback.phone || '—'}</div>
-              </div>
-              <div className="col-md-4">
-                <div
-                  className="text-muted fw-bold text-uppercase mb-1"
-                  style={{ fontSize: '10px', letterSpacing: '.06em' }}
-                >
-                  Email
+                <div className="col-sm-6 col-lg-3">
+                  <div className="text-muted mb-1" style={{ fontSize: '12px', fontWeight: 600 }}>
+                    Email
+                  </div>
+                  <div style={{ fontSize: '15px', color: '#0f172a', wordBreak: 'break-word' }}>
+                    {selectedFeedback.email || '—'}
+                  </div>
                 </div>
-                <div style={{ fontSize: '13px' }}>{selectedFeedback.email || '—'}</div>
-              </div>
-              <div className="col-md-4">
-                <div
-                  className="text-muted fw-bold text-uppercase mb-1"
-                  style={{ fontSize: '10px', letterSpacing: '.06em' }}
-                >
-                  License Plate
+                <div className="col-sm-6 col-lg-3">
+                  <div className="text-muted mb-1" style={{ fontSize: '12px', fontWeight: 600 }}>
+                    Feedback Type
+                  </div>
+                  <div style={{ fontSize: '15px', color: '#0f172a' }}>
+                    {selectedFeedback.feedbackType || '—'}
+                  </div>
                 </div>
-                <div style={{ fontSize: '13px' }}>{selectedFeedback.licensePlate || '—'}</div>
-              </div>
-              <div className="col-md-4">
-                <div
-                  className="text-muted fw-bold text-uppercase mb-1"
-                  style={{ fontSize: '10px', letterSpacing: '.06em' }}
-                >
-                  Issue Type
+                <div className="col-sm-6 col-lg-3">
+                  <div className="text-muted mb-1" style={{ fontSize: '12px', fontWeight: 600 }}>
+                    Submitted At
+                  </div>
+                  <div style={{ fontSize: '15px', color: '#0f172a' }}>
+                    {selectedFeedback.createdAt || '—'}
+                  </div>
                 </div>
-                <div style={{ fontSize: '13px' }}>{selectedFeedback.feedbackType || '—'}</div>
-              </div>
-              <div className="col-md-4">
-                <div
-                  className="text-muted fw-bold text-uppercase mb-1"
-                  style={{ fontSize: '10px', letterSpacing: '.06em' }}
-                >
-                  Current Severity
-                </div>
-                <div>{getSeverityBadge(selectedFeedback.severity)}</div>
-              </div>
-              <div className="col-md-4">
-                <div
-                  className="text-muted fw-bold text-uppercase mb-1"
-                  style={{ fontSize: '10px', letterSpacing: '.06em' }}
-                >
-                  Submitted At
-                </div>
-                <div style={{ fontSize: '13px' }}>{selectedFeedback.createdAt || '—'}</div>
               </div>
             </div>
 
             <div className="mb-4">
               <div
-                className="text-muted fw-bold text-uppercase mb-1"
-                style={{ fontSize: '10px', letterSpacing: '.06em' }}
+                className="text-muted fw-bold text-uppercase mb-2"
+                style={{ fontSize: '11px', letterSpacing: '.07em' }}
               >
                 Customer Message
               </div>
               <div
-                className="bg-light rounded-3 p-3"
-                style={{ fontSize: '13px', lineHeight: 1.65 }}
+                className="rounded-4 p-4"
+                style={{
+                  fontSize: '15px',
+                  lineHeight: 1.7,
+                  background: '#f1f5f9',
+                  color: '#0f172a',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}
               >
                 {selectedFeedback.content || <em className="text-muted">No content provided.</em>}
               </div>
@@ -715,23 +627,21 @@ export default function CustomerFeedbackPage() {
               </div>
             )}
 
-            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1.25rem' }}>
-              <div className="fw-semibold mb-3" style={{ fontSize: '13px' }}>
+            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1.5rem' }}>
+              <div className="fw-bold mb-3" style={{ fontSize: '15px' }}>
                 Staff Response
               </div>
               <div className="row g-3">
-                <div className="col-md-3">
-                  <label
-                    className="text-muted fw-bold text-uppercase mb-1 d-block"
-                    style={{ fontSize: '10px', letterSpacing: '.06em' }}
-                  >
+                <div className="col-md-4">
+                  <label className="fw-semibold mb-1 d-block" style={{ fontSize: '13px' }}>
                     Update Status
                   </label>
                   <select
-                    className="form-select form-select-sm"
+                    className="form-select"
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value)}
                     disabled={saving}
+                    style={{ fontSize: '14px' }}
                   >
                     <option value="pending">Pending</option>
                     <option value="in_progress">Processing</option>
@@ -739,70 +649,27 @@ export default function CustomerFeedbackPage() {
                     <option value="rejected">Rejected</option>
                   </select>
                 </div>
-                <div className="col-md-3">
-                  <label
-                    className="text-muted fw-bold text-uppercase mb-1 d-block"
-                    style={{ fontSize: '10px', letterSpacing: '.06em' }}
-                  >
-                    Update Severity
-                  </label>
-                  <select
-                    className="form-select form-select-sm"
-                    value={editSeverity}
-                    onChange={(e) => setEditSeverity(e.target.value)}
-                    disabled={saving}
-                  >
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                    <option value="Critical">Critical</option>
-                  </select>
-                </div>
-                <div className="col-md-6">
-                  <label
-                    className="text-muted fw-bold text-uppercase mb-1 d-block"
-                    style={{ fontSize: '10px', letterSpacing: '.06em' }}
-                  >
-                    Staff Note
+                <div className="col-12">
+                  <label className="fw-semibold mb-1 d-block" style={{ fontSize: '13px' }}>
+                    Staff Note <span className="text-danger">*</span>
                   </label>
                   <textarea
-                    className="form-control form-control-sm"
-                    rows={2}
-                    placeholder="Add a note about how this was handled..."
-                    style={{ height: 'auto', resize: 'vertical' }}
+                    className={`form-control${noteError ? ' is-invalid' : ''}`}
+                    rows={5}
+                    placeholder="Write the response that will be emailed to the customer..."
+                    style={{ fontSize: '14px', resize: 'vertical' }}
                     value={editNote}
-                    onChange={(e) => setEditNote(e.target.value)}
+                    onChange={(e) => { setEditNote(e.target.value); if (noteError) setNoteError(false) }}
                     disabled={saving}
                   />
-                </div>
-              </div>
-
-              <div className="mt-3">
-                <div className="form-check">
-                  <input
-                    className="form-check-input"
-                    type="checkbox"
-                    id="requestRefund"
-                    disabled={!canRefund || saving}
-                    checked={requestRefund}
-                    onChange={(e) => setRequestRefund(e.target.checked)}
-                  />
-                  <label className="form-check-label fw-semibold" htmlFor="requestRefund">
-                    Refund customer{' '}
-                    {hasPaidBooking && (
-                      <span className="text-muted">
-                        (booking #{selectedFeedback.refundableBookingId}, $
-                        {Number(selectedFeedback.refundableAmount || 0).toLocaleString()})
-                      </span>
-                    )}
-                  </label>
-                </div>
-                <div className="small text-muted mt-1">
-                  {!isResolving
-                    ? 'Select Resolved to enable the refund option.'
-                    : hasPaidBooking
-                    ? 'Creates a manager-reviewed refund. Revenue is reduced when the payment is marked refunded.'
-                    : "No paid booking matches this customer's phone number and license plate."}
+                  {noteError && (
+                    <div className="invalid-feedback">
+                      A staff note is required before updating the feedback.
+                    </div>
+                  )}
+                  <div className="form-text" style={{ fontSize: '12px' }}>
+                    This note is emailed to the customer as your official response.
+                  </div>
                 </div>
               </div>
             </div>
@@ -810,7 +677,7 @@ export default function CustomerFeedbackPage() {
           <div className="modal-footer border-top">
             <button
               type="button"
-              className="btn btn-sm btn-outline-secondary fw-semibold"
+              className="btn btn-outline-secondary fw-semibold"
               disabled={saving}
               onClick={() => setSelectedFeedback(null)}
             >
@@ -818,12 +685,12 @@ export default function CustomerFeedbackPage() {
             </button>
             <button
               type="button"
-              className="btn btn-sm text-white"
+              className="btn text-white fw-semibold"
               style={{ background: '#0f766e' }}
               disabled={saving}
               onClick={saveFeedback}
             >
-              <i className="bi bi-check-lg me-1" /> {saving ? 'Saving...' : 'Save Changes'}
+              <i className="bi bi-check-lg me-1" /> {saving ? 'Updating...' : 'Update Feedback'}
             </button>
           </div>
         </Modal>

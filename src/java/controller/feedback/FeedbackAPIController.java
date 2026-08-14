@@ -152,10 +152,10 @@ public class FeedbackAPIController extends HttpServlet {
                 feedback.setLicensePlate(licensePlate);
 
                 // Validate required guest fields
-                if (customerName == null || licensePlate == null
+                if (customerName == null
                         || feedbackType == null || content == null) {
                     writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                            "Full name, license plate, issue type, and description are required.");
+                            "Full name, issue type, and description are required.");
                     return;
                 }
 
@@ -335,8 +335,13 @@ public class FeedbackAPIController extends HttpServlet {
             Integer feedbackId = positive(value(request, form, "feedbackId"));
             String status = value(request, form, "status").toLowerCase(Locale.ROOT);
             String severity = value(request, form, "severity");
+            String staffNote = value(request, form, "staffNote");
             if (feedbackId == null || status.isEmpty()) {
                 writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid feedback ID or status.");
+                return;
+            }
+            if (blank(staffNote)) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "A staff note is required.");
                 return;
             }
 
@@ -349,7 +354,7 @@ public class FeedbackAPIController extends HttpServlet {
             }
 
             Feedback updated = feedbackDao.updateFeedbackStatus(
-                    feedbackId, status, blankToNull(value(request, form, "staffNote")),
+                    feedbackId, status, blankToNull(staffNote),
                     blankToNull(severity), handledByStaff);
             if (updated == null) {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "Feedback not found.");

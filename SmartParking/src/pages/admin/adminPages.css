@@ -545,6 +545,10 @@ body:has(.sp-admin-page) #root {
   width: min(820px, 100%);
 }
 
+.sp-modal-xl {
+  width: min(960px, 100%);
+}
+
 .sp-modal-header,
 .sp-modal-footer {
   display: flex;
