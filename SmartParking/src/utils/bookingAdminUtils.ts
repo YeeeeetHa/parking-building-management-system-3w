@@ -1,5 +1,23 @@
 import type { Booking } from '../types/bookingAdmin'
 
+/* ── Booking filter model ────────────────────────────────────────────────── */
+
+export interface BookingFilters {
+  vehicleType: string
+  paymentMethod: string
+  status: string
+  dateFrom: string
+  dateTo: string
+}
+
+export const DEFAULT_BOOKING_FILTERS: BookingFilters = {
+  vehicleType: '',
+  paymentMethod: '',
+  status: '',
+  dateFrom: '',
+  dateTo: '',
+}
+
 /* ── DateTime helpers ────────────────────────────────────────────────────── */
 
 export function toDateTimeLocalValue(value?: string) {
@@ -24,6 +42,38 @@ export const STATUS_FILTER_OPTIONS = [
   { value: 'Checked-out', label: 'Checked-out' },
   { value: 'Canceled', label: 'Canceled' },
   { value: 'Expired', label: 'Expired' },
+]
+
+/* ── Horizontal status tabs (bookings) ──────────────────────────────────── */
+
+export const BOOKING_STATUS_TABS = [
+  { value: '', label: 'All status' },
+  { value: 'Pending', label: 'Pending' },
+  { value: 'Awaiting approval', label: 'Awaiting approval' },
+  { value: 'Needs review', label: 'Needs review' },
+  { value: 'Occupied', label: 'Occupied' },
+  { value: 'Overdue', label: 'Overdue' },
+  { value: 'Completed', label: 'Completed' },
+  { value: 'Checked-out', label: 'Checked-out' },
+  { value: 'Canceled', label: 'Canceled' },
+  { value: 'Expired', label: 'Expired' },
+]
+
+/* ── Filter box options (bookings) ───────────────────────────────────────── */
+
+export const BOOKING_VEHICLE_TYPE_OPTIONS = [
+  { value: '', label: 'All vehicle types' },
+  { value: 'Motorbike', label: 'Motorbike' },
+  { value: 'Sedan', label: 'Sedan' },
+  { value: 'SUV', label: 'SUV' },
+  { value: 'Truck', label: 'Truck' },
+]
+
+export const BOOKING_PAYMENT_METHOD_OPTIONS = [
+  { value: '', label: 'All methods' },
+  { value: 'Cash', label: 'Cash' },
+  { value: 'VNPay', label: 'VNPay' },
+  { value: 'VNPay Sandbox', label: 'VNPay Sandbox' },
 ]
 
 /* ── Status helpers ──────────────────────────────────────────────────────── */

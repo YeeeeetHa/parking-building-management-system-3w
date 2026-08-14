@@ -1,6 +1,8 @@
 import { AdminLayout, Alert } from './adminShared'
 import useBookingAdmin from '../../hooks/useBookingAdmin'
 import BookingSearchBar from './bookings/BookingSearchBar'
+import BookingFilterBar from './bookings/BookingFilterBar'
+import BookingStatusTabs from './bookings/BookingStatusTabs'
 import BookingsTable from './bookings/BookingsTable'
 import MassActionBar from './bookings/MassActionBar'
 import CancelBookingModal from './bookings/CancelBookingModal'
@@ -15,8 +17,9 @@ export default function AdminBookingPage() {
   const {
     alert,
     searchType, setSearchType, searchText, setSearchText,
+    filters, setFilters, resetFilters,
     currentPage, setCurrentPage, totalPages,
-    paginatedBookings, allSelectedInView,
+    paginatedBookings, allSelectedInView, filteredCount,
     selectedIds, expandedRowId,
     toggleSelectAll, toggleRowSelection, toggleRowExpand,
     executeAction, handleMassAction, fetchBookings,
@@ -71,6 +74,20 @@ export default function AdminBookingPage() {
 
         {/* ── Alert ──────────────────────────────────────────────────── */}
         <Alert message={alert.message} type={alert.type} />
+
+        {/* ── Filter panel ───────────────────────────────────────────── */}
+        <BookingFilterBar
+          filters={filters}
+          onChange={setFilters}
+          onReset={resetFilters}
+        />
+
+        {/* ── Status tabs ────────────────────────────────────────────── */}
+        <BookingStatusTabs
+          active={filters.status}
+          count={filteredCount}
+          onChange={status => setFilters({ ...filters, status })}
+        />
 
         {/* ── Table ──────────────────────────────────────────────────── */}
         <BookingsTable

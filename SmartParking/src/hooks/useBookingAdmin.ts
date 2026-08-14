@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { requestJson } from '../pages/admin/adminApi'
-import { getBookingStatusText, toDateTimeLocalValue, toBookingApiDateTime } from '../utils/bookingAdminUtils'
+import {
+  getBookingStatusText,
+  toDateTimeLocalValue,
+  toBookingApiDateTime,
+  DEFAULT_BOOKING_FILTERS,
+  type BookingFilters,
+} from '../utils/bookingAdminUtils'
 import type { Booking, Slot, AlertState } from '../types/bookingAdmin'
 
 const ROWS_PER_PAGE = 10
@@ -17,6 +23,8 @@ export default function useBookingAdmin() {
   // ── Search & Filter ─────────────────────────────────────────────────
   const [searchType, setSearchType] = useState('plate')
   const [searchText, setSearchText] = useState('')
+  const [filters, setFilters] = useState<BookingFilters>(DEFAULT_BOOKING_FILTERS)
+  const resetFilters = useCallback(() => setFilters(DEFAULT_BOOKING_FILTERS), [])
 
   // ── Pagination & Selection ───────────────────────────────────────────
   const [currentPage, setCurrentPage] = useState(1)
@@ -90,6 +98,22 @@ export default function useBookingAdmin() {
     const query = searchText.trim().toLowerCase()
     return bookings.filter(b => {
       if (!b) return false
+
+      // ── Filter box (vehicle type, payment, status, date range) ──
+      if (filters.vehicleType && (b.vehicleTypeName || '').toLowerCase() !== filters.vehicleType.toLowerCase()) {
+        return false
+      }
+      if (filters.paymentMethod && (b.paymentMethod || '').toLowerCase() !== filters.paymentMethod.toLowerCase()) {
+        return false
+      }
+      if (filters.status && getBookingStatusText(b).toLowerCase() !== filters.status.toLowerCase()) {
+        return false
+      }
+      const targetDate = b.targetTime ? b.targetTime.slice(0, 10) : ''
+      if (filters.dateFrom && targetDate < filters.dateFrom) return false
+      if (filters.dateTo && targetDate > filters.dateTo) return false
+
+      // ── Search box ──
       if (!query) return true
       if (searchType === 'plate') return (b.licensePlate || '').toLowerCase().includes(query)
       if (searchType === 'name') {
@@ -110,13 +134,14 @@ export default function useBookingAdmin() {
       }
       return false
     })
-  }, [searchType, searchText, bookings])
+  }, [searchType, searchText, bookings, filters])
 
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchType, searchText])
+  }, [searchType, searchText, filters])
 
   // ── Pagination ───────────────────────────────────────────────────────
+  const filteredCount = filteredBookings.length
   const totalPages = Math.ceil(filteredBookings.length / ROWS_PER_PAGE)
   const paginatedBookings = filteredBookings.slice(
     (currentPage - 1) * ROWS_PER_PAGE,
@@ -382,9 +407,11 @@ export default function useBookingAdmin() {
     bookings, alert,
     // Search
     searchType, setSearchType, searchText, setSearchText,
+    // Filters
+    filters, setFilters, resetFilters,
     // Pagination
     currentPage, setCurrentPage, totalPages,
-    paginatedBookings, allSelectedInView,
+    paginatedBookings, allSelectedInView, filteredCount,
     // Selection
     selectedIds, expandedRowId,
     toggleSelectAll, toggleRowSelection, toggleRowExpand,
