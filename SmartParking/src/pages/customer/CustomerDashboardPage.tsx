@@ -58,6 +58,7 @@ interface VehicleRecord {
   vehicleTypeName: string;
   model: string;
   color: string;
+  approved?: boolean;
 }
 
 export function formatPlanName(planName?: string, vehicleType?: string): string {
@@ -1161,7 +1162,11 @@ export default function CustomerDashboardPage() {
                                   <tr key={v.vehicleId}>
                                     <td className="fw-bold text-dark font-monospace">
                                       {v.licensePlate}
-                                      {(() => {
+                                      {v.approved === false ? (
+                                        <span className="badge ms-2 rounded-pill px-2.5 py-1 bg-warning text-dark" style={{ fontSize: '11px' }}>
+                                          Under Review
+                                        </span>
+                                      ) : (() => {
                                         const notif = dbNotifications.find(n => n.licensePlate === v.licensePlate);
                                         if (!notif) return null;
                                         const badgeClass = notif.status === 'resolved' || notif.status === 'approved'
