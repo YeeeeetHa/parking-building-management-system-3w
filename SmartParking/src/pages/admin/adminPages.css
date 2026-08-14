@@ -1386,6 +1386,7 @@ body:has(.sp-admin-page) #root {
   font-size: 0.72rem;
 }
 
+.sp-revenue-breakdown,
 .sp-revenue-exceptions {
   padding: 0.2rem 0.8rem;
   background: rgba(255,255,255,0.1);
@@ -1393,6 +1394,18 @@ body:has(.sp-admin-page) #root {
   border-radius: 14px;
 }
 
+.sp-report-revenue-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.sp-revenue-breakdown {
+  margin-bottom: 0.65rem;
+}
+
+.sp-revenue-breakdown > div,
 .sp-revenue-exceptions > div {
   display: grid;
   grid-template-columns: 32px 1fr auto;
@@ -1402,10 +1415,12 @@ body:has(.sp-admin-page) #root {
   font-size: 0.75rem;
 }
 
+.sp-revenue-breakdown > div + div,
 .sp-revenue-exceptions > div + div {
   border-top: 1px solid rgba(255,255,255,0.14);
 }
 
+.sp-revenue-breakdown span small,
 .sp-revenue-exceptions span small {
   display: block;
   color: #99f6e4;
@@ -1696,6 +1711,7 @@ body:has(.sp-admin-page) #root {
 @media (max-width: 760px) {
   .sp-visual-stat-grid,
   .sp-exception-strip,
+  .sp-report-revenue-split,
   .sp-dashboard-overview,
   .sp-dashboard-charts,
   .sp-report-breakdowns,

@@ -27,6 +27,10 @@ type DashboardData = {
   slots: { total: number; available: number; occupied: number; reserved: number }
   sessions: { total: number; active: number; completed: number; averageDurationMinutes: number }
   revenue: {
+    bookingTransactions: number
+    bookingAmount: number
+    monthlyPassTransactions: number
+    monthlyPassAmount: number
     settledTransactions: number
     settledAmount: number
     refundCount: number
@@ -158,10 +162,22 @@ export default function DashboardPage() {
               />
             </AnalyticsCard>
 
-            <AnalyticsCard className="sp-revenue-spotlight" title="Verified revenue" subtitle="Settled payments only; exceptions stay separate.">
+            <AnalyticsCard className="sp-revenue-spotlight" title="Total revenue" subtitle="Booking and monthly-pass revenue from verified payments.">
               <div className="sp-revenue-main">
                 <span><i className="bi bi-wallet2" /></span>
-                <div><strong>{formatVnd(data.revenue.settledAmount)}</strong><small>{data.revenue.settledTransactions} settled payments</small></div>
+                <div><strong>{formatVnd(data.revenue.settledAmount)}</strong><small>{data.revenue.settledTransactions} verified payments</small></div>
+              </div>
+              <div className="sp-revenue-breakdown">
+                <div>
+                  <span className="sp-exception-icon"><i className="bi bi-ticket-perforated-fill" /></span>
+                  <span>Booking revenue<small>{data.revenue.bookingTransactions} payments</small></span>
+                  <strong>{formatVnd(data.revenue.bookingAmount)}</strong>
+                </div>
+                <div>
+                  <span className="sp-exception-icon"><i className="bi bi-calendar2-check-fill" /></span>
+                  <span>Monthly-pass revenue<small>{data.revenue.monthlyPassTransactions} purchases / renewals</small></span>
+                  <strong>{formatVnd(data.revenue.monthlyPassAmount)}</strong>
+                </div>
               </div>
               <div className="sp-revenue-exceptions">
                 <div><span className="sp-exception-icon danger"><i className="bi bi-arrow-counterclockwise" /></span><span>Refunds<small>{data.revenue.refundCount} posted</small></span><strong>{formatVnd(data.revenue.refundAmount)}</strong></div>

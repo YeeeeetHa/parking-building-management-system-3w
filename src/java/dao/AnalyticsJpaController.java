@@ -182,19 +182,22 @@ public class AnalyticsJpaController implements Serializable {
         String source = filter.getRevenueSource();
         if (source == null || "WALK_IN".equals(source) || "STANDARD_BOOKING".equals(source)) {
             Object[] paid = settledPaymentRevenue(em, filter, false);
-            revenue.settledTransactions = intValue(paid[0]);
-            revenue.settledAmount = decimal(paid[1]);
+            revenue.bookingTransactions = intValue(paid[0]);
+            revenue.bookingAmount = decimal(paid[1]);
         } else if ("OVERDUE_FEE".equals(source)) {
             Object[] overdue = settledPaymentRevenue(em, filter, true);
-            revenue.settledTransactions = intValue(overdue[0]);
-            revenue.settledAmount = decimal(overdue[1]);
+            revenue.bookingTransactions = intValue(overdue[0]);
+            revenue.bookingAmount = decimal(overdue[1]);
         }
 
         if (source == null || "MONTHLY_PASS".equals(source)) {
             Object[] monthlyPass = monthlyPassRevenue(em, filter);
-            revenue.settledTransactions += intValue(monthlyPass[0]);
-            revenue.settledAmount = revenue.settledAmount.add(decimal(monthlyPass[1]));
+            revenue.monthlyPassTransactions = intValue(monthlyPass[0]);
+            revenue.monthlyPassAmount = decimal(monthlyPass[1]);
         }
+
+        revenue.settledTransactions = revenue.bookingTransactions + revenue.monthlyPassTransactions;
+        revenue.settledAmount = revenue.bookingAmount.add(revenue.monthlyPassAmount);
 
         List<Object> params = dateParams(filter);
         String filters = adjustmentFilters(filter, params);
@@ -613,6 +616,10 @@ public class AnalyticsJpaController implements Serializable {
     }
 
     public static final class RevenueMetrics {
+        public int bookingTransactions;
+        public BigDecimal bookingAmount = BigDecimal.ZERO;
+        public int monthlyPassTransactions;
+        public BigDecimal monthlyPassAmount = BigDecimal.ZERO;
         public int settledTransactions;
         public BigDecimal settledAmount = BigDecimal.ZERO;
         public int refundCount;
