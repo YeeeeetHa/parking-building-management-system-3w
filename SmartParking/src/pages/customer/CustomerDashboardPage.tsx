@@ -1514,23 +1514,13 @@ export default function CustomerDashboardPage() {
                       required
                     />
                     <div className="form-text text-muted small mt-1">
-                      {addVehicleForm.vehicleTypeId === '1' ? (
-                        <>Must match a valid Vietnamese motorbike license plate (e.g., 59-C1 123.45 or 59-AA 123.45) or a temporary plate (e.g. T51-123.45, TEMP-MATBIEN).</>
-                      ) : addVehicleForm.vehicleTypeId === '2' ? (
-                        <>Must match a valid Vietnamese Sedan license plate (e.g., 29A-123.45 or 30H-12345) or a temporary plate (e.g. T51-123.45, TEMP-MATBIEN).</>
-                      ) : addVehicleForm.vehicleTypeId === '3' ? (
-                        <>Must match a valid Vietnamese SUV license plate (e.g., 29A-123.45 or 30H-12345) or a temporary plate (e.g. T51-123.45, TEMP-MATBIEN).</>
-                      ) : (
-                        <>
-                          Must match a valid Vietnamese license plate:
-                          <ul className="ps-3 mb-0 mt-1">
-                            <li><strong>Motorbike:</strong> e.g., 59-C1 123.45 or 59-AA 123.45</li>
-                            <li><strong>Sedan:</strong> e.g., 29A-123.45 or 30H-12345</li>
-                            <li><strong>SUV:</strong> e.g., 29A-123.45 or 30H-12345</li>
-                            <li><strong>Temporary Plate:</strong> e.g. T51-123.45, TEMP-MATBIEN</li>
-                          </ul>
-                        </>
-                      )}
+                      Must match a valid Vietnamese license plate format:
+                      <ul className="ps-3 mb-0 mt-1">
+                        <li><strong>Motorbike:</strong> e.g., 59-C1 123.45 or 59-AA 123.45</li>
+                        <li><strong>Sedan:</strong> e.g., 29A-123.45 or 30H-12345</li>
+                        <li><strong>SUV:</strong> e.g., 29A-123.45 or 30H-12345</li>
+                        <li><strong>Temporary:</strong> e.g., T51-123.45, TEMP-MATBIEN</li>
+                      </ul>
                     </div>
                   </div>
                   <div className="row mb-3">
