@@ -53,6 +53,9 @@ public class PricingrulesJpaController implements Serializable {
             }
             em.persist(pricingrules);
             if (vehicleTypeId != null) {
+                if (vehicleTypeId.getPricingrulesList() == null) {
+                    vehicleTypeId.setPricingrulesList(new java.util.ArrayList<>());
+                }
                 vehicleTypeId.getPricingrulesList().add(pricingrules);
                 vehicleTypeId = em.merge(vehicleTypeId);
             }

@@ -1551,11 +1551,14 @@ public class FacilityManagementController extends HttpServlet {
     /** Lists all vehicle types with their active pricing rule data. */
     private void listVehicleTypes(HttpServletResponse response) throws IOException {
         List<Vehicletype> types = vehicleTypeDao.findVehicletypeEntities();
-        List<Pricingrules> rules = pricingRuleDao.listActive();
+        List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
         Map<Integer, Pricingrules> ruleMap = new HashMap<>();
         for (Pricingrules r : rules) {
             if (r.getVehicleTypeId() != null) {
-                ruleMap.putIfAbsent(r.getVehicleTypeId().getVehicleTypeId(), r);
+                Integer vtId = r.getVehicleTypeId().getVehicleTypeId();
+                if (!ruleMap.containsKey(vtId) || Boolean.TRUE.equals(r.getIsActive())) {
+                    ruleMap.put(vtId, r);
+                }
             }
         }
 
@@ -1568,16 +1571,29 @@ public class FacilityManagementController extends HttpServlet {
             if (isHybridVehicleType(v.getTypeName())) continue;
             if (!first) sb.append(','); first = false;
             Pricingrules pr = ruleMap.get(v.getVehicleTypeId());
+
+            BigDecimal firstHp = (pr != null && pr.getFirstHourPrice() != null)
+                ? pr.getFirstHourPrice()
+                : (v.getPricePerHour() != null ? v.getPricePerHour() : BigDecimal.ZERO);
+
+            BigDecimal nextHp = (pr != null && pr.getNextHourPrice() != null)
+                ? pr.getNextHourPrice()
+                : (v.getPricePerHour() != null ? v.getPricePerHour() : BigDecimal.ZERO);
+
+            BigDecimal maxDp = (pr != null && pr.getMaxDailyPrice() != null)
+                ? pr.getMaxDailyPrice()
+                : (v.getPricePerDay() != null ? v.getPricePerDay() : BigDecimal.ZERO);
+
             sb.append('{')
               .append("\"vehicleTypeId\":").append(v.getVehicleTypeId()).append(',')
               .append("\"typeName\":\"").append(escapeJson(v.getTypeName())).append("\",")
-              .append("\"pricePerHour\":").append(v.getPricePerHour() == null ? 0 : v.getPricePerHour()).append(',')
-              .append("\"pricePerDay\":").append(v.getPricePerDay() == null ? 0 : v.getPricePerDay()).append(',')
-              .append("\"firstHourPrice\":").append(pr != null && pr.getFirstHourPrice() != null ? pr.getFirstHourPrice() : 0).append(',')
-              .append("\"nextHourPrice\":").append(pr != null && pr.getNextHourPrice() != null ? pr.getNextHourPrice() : 0).append(',')
-              .append("\"maxDailyPrice\":").append(pr != null && pr.getMaxDailyPrice() != null ? pr.getMaxDailyPrice() : 0).append(',')
+              .append("\"pricePerHour\":").append(v.getPricePerHour() == null ? firstHp : v.getPricePerHour()).append(',')
+              .append("\"pricePerDay\":").append(v.getPricePerDay() == null ? maxDp : v.getPricePerDay()).append(',')
+              .append("\"firstHourPrice\":").append(firstHp).append(',')
+              .append("\"nextHourPrice\":").append(nextHp).append(',')
+              .append("\"maxDailyPrice\":").append(maxDp).append(',')
               .append("\"description\":\"").append(escapeJson(v.getDescription())).append("\",")
-              .append("\"isActive\":").append(v.getIsActive())
+              .append("\"isActive\":").append(v.getIsActive() == null ? true : v.getIsActive())
               .append('}');
         }
         sb.append(']');
@@ -1587,58 +1603,66 @@ public class FacilityManagementController extends HttpServlet {
     /** Creates a new vehicle type entity and three default pricing rules
      *  (Weekday daytime, Weekday overnight, Weekend) as in the seed data. */
     private void createVehicleType(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
-        String name = param(request, body, "typeName");
-        String firstHourStr = param(request, body, "firstHourPrice");
-        String nextHourStr  = param(request, body, "nextHourPrice");
-        String maxDailyStr  = param(request, body, "maxDailyPrice");
-        // Legacy fields — fall back to them if new fields not provided
-        String hourPriceStr = param(request, body, "pricePerHour");
-        String dayPriceStr  = param(request, body, "pricePerDay");
+        try {
+            String name = param(request, body, "typeName");
+            String firstHourStr = param(request, body, "firstHourPrice");
+            String nextHourStr  = param(request, body, "nextHourPrice");
+            String maxDailyStr  = param(request, body, "maxDailyPrice");
+            // Legacy fields — fall back to them if new fields not provided
+            String hourPriceStr = param(request, body, "pricePerHour");
+            String dayPriceStr  = param(request, body, "pricePerDay");
 
-        if (name == null || name.trim().isEmpty()) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"success\":false,\"message\":\"typeName is required\"}");
-            return;
+            if (name == null || name.trim().isEmpty()) {
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                response.getWriter().write("{\"success\":false,\"message\":\"typeName is required\"}");
+                return;
+            }
+
+            BigDecimal firstHour = parseBigDecimal(firstHourStr != null && !firstHourStr.trim().isEmpty() ? firstHourStr : hourPriceStr);
+            if (firstHour == null) firstHour = BigDecimal.ZERO;
+            BigDecimal nextHour  = parseBigDecimal(nextHourStr != null && !nextHourStr.trim().isEmpty() ? nextHourStr : hourPriceStr);
+            if (nextHour == null) nextHour = BigDecimal.ZERO;
+            BigDecimal maxDaily  = parseBigDecimal(maxDailyStr != null && !maxDailyStr.trim().isEmpty() ? maxDailyStr : dayPriceStr);
+            if (maxDaily == null) maxDaily = BigDecimal.ZERO;
+
+            // 1. Create Vehicle_type row (denormalize for backward compat)
+            Vehicletype vt = new Vehicletype();
+            vt.setTypeName(name.trim());
+            vt.setPricePerHour(firstHour);
+            vt.setPricePerDay(maxDaily);
+            vt.setDescription(param(request, body, "description"));
+            vt.setIsActive(true);
+            vt.setPricingrulesList(new java.util.ArrayList<>());
+            vt.setVehicleList(new java.util.ArrayList<>());
+            vt.setBookingList(new java.util.ArrayList<>());
+            vehicleTypeDao.create(vt);
+
+            // 2. Create 3 default Pricing_rules rows matching seed data pattern:
+            //    - Weekday daytime (06:00–21:59)
+            //    - Weekday overnight (22:00–05:59)
+            //    - Weekend all day  (00:00–23:59)
+            Calendar cal = Calendar.getInstance();
+            java.sql.Date effFrom = new java.sql.Date(cal.getTimeInMillis());
+            cal.add(Calendar.YEAR, 10);
+            java.sql.Date effTo = new java.sql.Date(cal.getTimeInMillis());
+
+            Pricingrules rule1 = buildRule(vt, "Weekday", "06:00:00", "21:59:59",
+                    firstHour, nextHour, maxDaily, effFrom, effTo);
+            Pricingrules rule2 = buildRule(vt, "Weekday", "22:00:00", "05:59:59",
+                    firstHour, nextHour, maxDaily, effFrom, effTo);
+            Pricingrules rule3 = buildRule(vt, "Weekend", "00:00:00", "23:59:59",
+                    firstHour, nextHour, maxDaily, effFrom, effTo);
+
+            pricingRuleDao.create(rule1);
+            pricingRuleDao.create(rule2);
+            pricingRuleDao.create(rule3);
+
+            response.setStatus(HttpServletResponse.SC_CREATED);
+            response.getWriter().write("{\"success\":true}");
+        } catch (Exception e) {
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(e.getMessage() != null ? e.getMessage() : "Failed to create vehicle type") + "\"}");
         }
-
-        BigDecimal firstHour = firstHourStr != null ? new BigDecimal(firstHourStr.trim())
-                : (hourPriceStr != null ? new BigDecimal(hourPriceStr.trim()) : BigDecimal.ZERO);
-        BigDecimal nextHour  = nextHourStr  != null ? new BigDecimal(nextHourStr.trim())
-                : (hourPriceStr != null ? new BigDecimal(hourPriceStr.trim()) : BigDecimal.ZERO);
-        BigDecimal maxDaily  = maxDailyStr  != null ? new BigDecimal(maxDailyStr.trim())
-                : (dayPriceStr  != null ? new BigDecimal(dayPriceStr.trim())  : BigDecimal.ZERO);
-
-        // 1. Create Vehicle_type row (denormalize for backward compat)
-        Vehicletype vt = new Vehicletype();
-        vt.setTypeName(name.trim());
-        vt.setPricePerHour(firstHour);
-        vt.setPricePerDay(maxDaily);
-        vt.setDescription(param(request, body, "description"));
-        vt.setIsActive(true);
-        vehicleTypeDao.create(vt);
-
-        // 2. Create 3 default Pricing_rules rows matching seed data pattern:
-        //    - Weekday daytime (06:00–21:59)
-        //    - Weekday overnight (22:00–05:59)
-        //    - Weekend all day  (00:00–23:59)
-        Calendar cal = Calendar.getInstance();
-        java.sql.Date effFrom = new java.sql.Date(cal.getTimeInMillis());
-        cal.add(Calendar.YEAR, 10);
-        java.sql.Date effTo = new java.sql.Date(cal.getTimeInMillis());
-
-        Pricingrules rule1 = buildRule(vt, "Weekday", "06:00:00", "21:59:59",
-                firstHour, nextHour, maxDaily, effFrom, effTo);
-        Pricingrules rule2 = buildRule(vt, "Weekday", "22:00:00", "05:59:59",
-                firstHour, nextHour, maxDaily, effFrom, effTo);
-        Pricingrules rule3 = buildRule(vt, "Weekend", "00:00:00", "23:59:59",
-                firstHour, nextHour, maxDaily, effFrom, effTo);
-
-        pricingRuleDao.create(rule1);
-        pricingRuleDao.create(rule2);
-        pricingRuleDao.create(rule3);
-
-        response.setStatus(HttpServletResponse.SC_CREATED);
-        response.getWriter().write("{\"success\":true}");
     }
 
     /** Builds a Pricingrules entity with the given parameters. */
@@ -1656,6 +1680,8 @@ public class FacilityManagementController extends HttpServlet {
         r.setIsActive(true);
         r.setEffectiveFrom(effFrom);
         r.setEffectiveTo(effTo);
+        r.setRevisionNo(1);
+        r.setCreatedAt(new java.util.Date());
         return r;
     }
 
