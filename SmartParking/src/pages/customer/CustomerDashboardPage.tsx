@@ -1458,9 +1458,8 @@ export default function CustomerDashboardPage() {
           tabIndex={-1}
           role="dialog"
           style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1055 }}
-          onClick={() => setShowAddVehicleModal(false)}
         >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-dialog modal-dialog-centered">
             <div className="modal-content text-dark">
               <div className="modal-header">
                 <h5 className="modal-title fw-bold">
@@ -1603,9 +1602,8 @@ export default function CustomerDashboardPage() {
           tabIndex={-1}
           role="dialog"
           style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1055 }}
-          onClick={() => setShowEditVehicleModal(false)}
         >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-dialog modal-dialog-centered">
             <div className="modal-content text-dark">
               <div className="modal-header">
                 <h5 className="modal-title fw-bold">
