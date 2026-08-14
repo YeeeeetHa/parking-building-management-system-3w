@@ -826,8 +826,25 @@ public class CustomerAuthAPIController extends HttpServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Temporary Registration Document ID / Sales Contract ID is required.");
             return;
         }
+        // Prevent duplicate registration for the same customer
+        String normalizedPlate = utils.InputValidator.normalizePlate(licensePlate);
+        boolean alreadyExists = false;
+        try {
+            java.util.List<dto.Vehicle> list = JpaFactory.getVehicleController().findByCustomerId(customerId);
+            for (dto.Vehicle v : list) {
+                String norm = utils.InputValidator.normalizePlate(v.getLicensePlate());
+                if (norm.equals(normalizedPlate)) {
+                    alreadyExists = true;
+                    break;
+                }
+            }
+        } catch (Exception ignored) {}
 
-        // Handle file upload for temporary plate
+        if (alreadyExists) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"This vehicle is already registered under your account.\"}");
+            return;
+        }
         String fileRelativePath = null;
         String contentType = request.getContentType();
         boolean isMultipart = contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("multipart/");
