@@ -1,4 +1,4 @@
-import { useState, useEffect, useTransition, type FormEvent, type ReactNode } from 'react'
+import { useState, useEffect, useTransition, type FormEvent } from 'react'
 import { requestJson } from '../adminApi'
 import { Modal, ModalHeader, ModalFooter } from '../adminShared'
 import { BASE, MAP_LAYOUT_OPTIONS } from './types'
@@ -27,13 +27,19 @@ interface SlotCrud {
 
 /* ── Slot CRUD helpers ───────────────────────────────────────────── */
 
-function useSlotCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert']): SlotCrud {
+function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>, showAlert: Props['showAlert']): SlotCrud {
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Slot | null>(null)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     const values = Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement).entries()) as any
+    const chosenVtId = values.vehicleTypeId ? Number(values.vehicleTypeId) : undefined
+    const matchedVt = vehicleTypes.find(v => v.vehicleTypeId === chosenVtId)
+    if (matchedVt) {
+      values.slotType = matchedVt.typeName
+    }
+
     try {
       if (editing?.slotId) {
         values.slotId = editing.slotId
@@ -80,25 +86,6 @@ function useSlotCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert
   }
 }
 
-/* ── Slot Type Dropdown Options ──────────────────────────────────── */
-
-function slotTypeOptions(vehicleTypes: VehicleType[]): ReactNode {
-  if (vehicleTypes.length > 0) {
-    return vehicleTypes.map(v => (
-      <option key={v.vehicleTypeId} value={v.typeName}>{v.typeName}</option>
-    ))
-  }
-  return [
-    <option key="motorbike" value="Motorbike">Motorbike</option>,
-    <option key="sedan" value="Sedan">Sedan</option>,
-    <option key="suv" value="SUV">SUV</option>,
-  ]
-}
-
-function defaultSlotType(vehicleTypes: VehicleType[]): string {
-  return vehicleTypes[0]?.typeName || 'Motorbike'
-}
-
 /* ── Status Dot & Card Styling Helpers ───────────────────────────── */
 
 function getStatusBadge(status?: string, isActive?: boolean) {
@@ -121,16 +108,38 @@ function getStatusBadge(status?: string, isActive?: boolean) {
 /* ── Main Tab Component ──────────────────────────────────────────── */
 
 export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, onRefresh, showAlert }: Props) {
-  const sel = useSlotSelection(areas, slots, onRefresh, showAlert)
-  const slotCrud = useSlotCrud(onRefresh, showAlert)
   const concreteVehicleTypes = vehicleTypes.filter(
     v => !v.typeName.toLowerCase().includes('hybrid') && !v.typeName.toLowerCase().includes('multi-vehicle')
   )
+  const sel = useSlotSelection(areas, slots, onRefresh, showAlert)
+  const slotCrud = useSlotCrud(vehicleTypes, onRefresh, showAlert)
 
   const [bulkAddModalOpen, setBulkAddModalOpen] = useState(false)
+  const [selectedBulkAreaId, setSelectedBulkAreaId] = useState<number | ''>('')
+  const [selectedSingleAreaId, setSelectedSingleAreaId] = useState<number | ''>('')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [, startTransition] = useTransition()
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date())
+
+  // Synchronize initial area selection when single slot modal opens
+  useEffect(() => {
+    if (slotCrud.modalOpen) {
+      if (slotCrud.editing?.areaId) {
+        setSelectedSingleAreaId(slotCrud.editing.areaId)
+      } else {
+        const firstActive = areas.find(a => a.status === 'ACTIVE')
+        setSelectedSingleAreaId(firstActive ? firstActive.areaId! : (areas[0]?.areaId ?? ''))
+      }
+    }
+  }, [slotCrud.modalOpen, slotCrud.editing, areas])
+
+  // Synchronize initial area selection when bulk modal opens
+  useEffect(() => {
+    if (bulkAddModalOpen) {
+      const firstActive = areas.find(a => a.status === 'ACTIVE')
+      setSelectedBulkAreaId(firstActive ? firstActive.areaId! : (areas[0]?.areaId ?? ''))
+    }
+  }, [bulkAddModalOpen, areas])
 
   // Real-time 30s background auto-polling
   useEffect(() => {
@@ -158,6 +167,12 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
   async function submitBulkAddition(e: FormEvent) {
     e.preventDefault()
     const values = Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement).entries()) as any
+    const chosenVtId = values.vehicleTypeId ? Number(values.vehicleTypeId) : undefined
+    const matchedVt = vehicleTypes.find(v => v.vehicleTypeId === chosenVtId)
+    if (matchedVt) {
+      values.slotType = matchedVt.typeName
+    }
+
     try {
       const res = await requestJson<{ success: boolean; createdCount: number; startCode: string; endCode: string }>(
         `${BASE}/slots/bulk-create`,
@@ -174,6 +189,16 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
       showAlert(err instanceof Error ? err.message : 'Failed to bulk-create slots', 'danger')
     }
   }
+
+  const bulkTargetArea = areas.find(a => a.areaId === selectedBulkAreaId)
+  const bulkDedicatedVt = bulkTargetArea?.vehicleTypeId
+    ? vehicleTypes.find(v => v.vehicleTypeId === bulkTargetArea.vehicleTypeId)
+    : null
+
+  const singleTargetArea = areas.find(a => a.areaId === selectedSingleAreaId)
+  const singleDedicatedVt = singleTargetArea?.vehicleTypeId
+    ? vehicleTypes.find(v => v.vehicleTypeId === singleTargetArea.vehicleTypeId)
+    : null
 
   return (
     <div className="card shadow-sm border-0">
@@ -286,6 +311,7 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                       {group.slots.map(s => {
                         const isSelected = s.slotId != null && sel.selectedSlotIds.has(s.slotId)
                         const statusInfo = getStatusBadge(s.status, s.isActive)
+                        const typeDisplay = s.vehicleTypeName || s.slotType || 'Std'
 
                         return (
                           <div
@@ -304,7 +330,7 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                               userSelect: 'none',
                             }}
                             onClick={() => s.slotId && sel.toggleSlotSelection(s.slotId)}
-                            title={`${s.slotCode} • ${s.slotType || 'Motorbike'} • ${statusInfo.label}`}
+                            title={`${s.slotCode} • ${typeDisplay} • ${statusInfo.label}`}
                           >
                             {/* Top row: Checkbox + Status Dot */}
                             <div className="d-flex justify-content-between align-items-center">
@@ -331,8 +357,8 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
 
                             {/* Bottom: Type abbreviation + quick actions */}
                             <div className="d-flex justify-content-between align-items-center text-muted" style={{ fontSize: '0.65rem' }}>
-                              <span className="text-truncate" style={{ maxWidth: '40px' }}>
-                                {s.slotType ? s.slotType.substring(0, 4) : 'Std'}
+                              <span className="text-truncate" style={{ maxWidth: '40px' }} title={typeDisplay}>
+                                {typeDisplay.substring(0, 4)}
                               </span>
                               <div className="d-flex gap-1" onClick={e => e.stopPropagation()}>
                                 <button
@@ -372,50 +398,52 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
             <div className="p-3">
               <div className="mb-3">
                 <label className="form-label fw-bold">Target Zone (Area) *</label>
-                <select name="areaId" required className="form-select">
+                <select
+                  name="areaId"
+                  required
+                  className="form-select"
+                  value={selectedBulkAreaId}
+                  onChange={e => setSelectedBulkAreaId(Number(e.target.value))}
+                >
                   <option value="">-- select target zone --</option>
                   {areas.filter(a => a.status === 'ACTIVE').map(a => (
-                    <option key={a.areaId} value={a.areaId}>{a.areaCode} ({a.description || 'Zone'})</option>
+                    <option key={a.areaId} value={a.areaId}>
+                      {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
+                    </option>
                   ))}
                 </select>
               </div>
 
               <div className="mb-3">
-                <label className="form-label">Slot Type (Vehicle Classification)</label>
-                <select name="slotType" defaultValue={defaultSlotType(vehicleTypes)} className="form-select" required>
-                  {slotTypeOptions(vehicleTypes)}
-                </select>
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label fw-bold">Vehicle Type Assignment</label>
+                <label className="form-label fw-bold">Vehicle Type</label>
                 <select
                   name="vehicleTypeId"
-                  defaultValue=""
                   className="form-select"
-                  onChange={e => {
-                    const selId = e.target.value
-                    const vt = vehicleTypes.find(v => String(v.vehicleTypeId) === selId)
-                    if (vt) {
-                      const selectEl = e.currentTarget.form?.elements.namedItem('slotType') as HTMLSelectElement | null
-                      if (selectEl) selectEl.value = vt.typeName
-                    }
-                  }}
+                  defaultValue=""
+                  key={`bulk-vt-${selectedBulkAreaId}`}
                 >
-                  <option value="">-- use zone default vehicle type --</option>
-                  {concreteVehicleTypes.map(v => (
-                    <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
-                  ))}
+                  {bulkDedicatedVt ? (
+                    <option value="">-- Use zone default ({bulkDedicatedVt.typeName}) --</option>
+                  ) : (
+                    <>
+                      <option value="">-- Select vehicle type --</option>
+                      {concreteVehicleTypes.map(v => (
+                        <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
+                      ))}
+                    </>
+                  )}
                 </select>
                 <div className="form-text text-muted small mt-1">
-                  Dedicated zones accept only their designated vehicle type.
+                  {bulkDedicatedVt
+                    ? `This zone is dedicated to ${bulkDedicatedVt.typeName}. Slots will inherit this type.`
+                    : 'Hybrid zone: Select the vehicle type for these slots.'}
                 </div>
               </div>
 
               <div className="mb-3">
                 <label className="form-label fw-bold">Number of Slots to Create</label>
                 <input type="number" name="count" defaultValue={10} min={1} max={100} required className="form-control" />
-                <div className="form-text">Will automatically find the highest existing slot number in the zone and append next in sequence.</div>
+                <div className="form-text">Automatically finds highest slot number in zone and appends next in sequence.</div>
               </div>
 
               <div className="mb-3">
@@ -436,43 +464,45 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
             <div className="p-3">
               <div className="mb-3">
                 <label className="form-label fw-bold">Target Zone (Area) *</label>
-                <select name="areaId" defaultValue={slotCrud.editing?.areaId ?? ''} required className="form-select">
+                <select
+                  name="areaId"
+                  required
+                  className="form-select"
+                  value={selectedSingleAreaId}
+                  onChange={e => setSelectedSingleAreaId(Number(e.target.value))}
+                >
                   <option value="">-- select target zone --</option>
                   {areas.filter(a => a.status === 'ACTIVE' || a.areaId === slotCrud.editing?.areaId).map(a => (
-                    <option key={a.areaId} value={a.areaId}>{a.areaCode} ({a.description || 'Zone'})</option>
+                    <option key={a.areaId} value={a.areaId}>
+                      {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
+                    </option>
                   ))}
                 </select>
               </div>
 
               <div className="mb-3">
-                <label className="form-label">Slot Type (Vehicle Classification)</label>
-                <select name="slotType" defaultValue={slotCrud.editing?.slotType ?? defaultSlotType(vehicleTypes)} className="form-select" required>
-                  {slotTypeOptions(vehicleTypes)}
-                </select>
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label fw-bold">Vehicle Type Assignment</label>
+                <label className="form-label fw-bold">Vehicle Type</label>
                 <select
                   name="vehicleTypeId"
-                  defaultValue={slotCrud.editing?.vehicleTypeId ?? ''}
                   className="form-select"
-                  onChange={e => {
-                    const selId = e.target.value
-                    const vt = vehicleTypes.find(v => String(v.vehicleTypeId) === selId)
-                    if (vt) {
-                      const selectEl = e.currentTarget.form?.elements.namedItem('slotType') as HTMLSelectElement | null
-                      if (selectEl) selectEl.value = vt.typeName
-                    }
-                  }}
+                  defaultValue={slotCrud.editing?.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : ''}
+                  key={`single-vt-${selectedSingleAreaId}-${slotCrud.editing?.slotId ?? 'new'}`}
                 >
-                  <option value="">-- use zone default vehicle type --</option>
-                  {concreteVehicleTypes.map(v => (
-                    <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
-                  ))}
+                  {singleDedicatedVt ? (
+                    <option value="">-- Use zone default ({singleDedicatedVt.typeName}) --</option>
+                  ) : (
+                    <>
+                      <option value="">-- Select vehicle type --</option>
+                      {concreteVehicleTypes.map(v => (
+                        <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
+                      ))}
+                    </>
+                  )}
                 </select>
                 <div className="form-text text-muted small mt-1">
-                  Dedicated zones accept only their designated vehicle type.
+                  {singleDedicatedVt
+                    ? `This zone is dedicated to ${singleDedicatedVt.typeName}. Slots will inherit this type.`
+                    : 'Hybrid zone: Select the vehicle type for this slot.'}
                 </div>
               </div>
 

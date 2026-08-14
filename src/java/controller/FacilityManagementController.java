@@ -426,7 +426,7 @@ public class FacilityManagementController extends HttpServlet {
                         areaDao.edit(a);
                     }
                     for (Parkingslot s : bSlots) {
-                        if (!"Maintenance".equalsIgnoreCase(s.getStatus())) {
+                        if ("Removed".equalsIgnoreCase(s.getStatus()) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
                             s.setStatus("Available");
                         }
                         s.setIsActive(true);
@@ -621,7 +621,9 @@ public class FacilityManagementController extends HttpServlet {
                         areaDao.edit(a);
                     }
                     for (Parkingslot s : fSlots) {
-                        if (!"Maintenance".equalsIgnoreCase(s.getStatus())) s.setStatus("Available");
+                        if ("Removed".equalsIgnoreCase(s.getStatus()) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
+                            s.setStatus("Available");
+                        }
                         s.setIsActive(true);
                         slotDao.edit(s);
                     }
@@ -860,7 +862,9 @@ public class FacilityManagementController extends HttpServlet {
                         return;
                     }
                     for (Parkingslot s : aSlots) {
-                        if (!"Maintenance".equalsIgnoreCase(s.getStatus())) s.setStatus("Available");
+                        if ("Removed".equalsIgnoreCase(s.getStatus()) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
+                            s.setStatus("Available");
+                        }
                         s.setIsActive(true);
                         slotDao.edit(s);
                     }
@@ -1308,7 +1312,7 @@ public class FacilityManagementController extends HttpServlet {
         if (isActive != null && "true".equalsIgnoreCase(isActive)) {
             if (targetArea != null) {
                 Floor fl = targetArea.getFloorId();
-                if (Boolean.FALSE.equals(targetArea.getIsActive()) || (fl != null && (Boolean.FALSE.equals(fl.getIsActive()) || (fl.getBuildingId() != null && "INACTIVE".equalsIgnoreCase(fl.getBuildingId().getStatus()))))) {
+                if (Boolean.FALSE.equals(targetArea.getIsActive()) || (fl != null && (Boolean.FALSE.equals(fl.getIsActive()) || (fl.getBuildingId() != null && !"ACTIVE".equalsIgnoreCase(fl.getBuildingId().getStatus()))))) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                     response.getWriter().write("{\"success\":false,\"message\":\"Cannot activate slot under an inactive zone, floor, or building.\"}");
                     return;
@@ -1404,7 +1408,7 @@ public class FacilityManagementController extends HttpServlet {
                         Parkingarea parentArea = s.getAreaId();
                         if (parentArea != null) {
                             Floor fl = parentArea.getFloorId();
-                            if (Boolean.FALSE.equals(parentArea.getIsActive()) || (fl != null && (Boolean.FALSE.equals(fl.getIsActive()) || (fl.getBuildingId() != null && "INACTIVE".equalsIgnoreCase(fl.getBuildingId().getStatus()))))) {
+                            if (Boolean.FALSE.equals(parentArea.getIsActive()) || (fl != null && (Boolean.FALSE.equals(fl.getIsActive()) || (fl.getBuildingId() != null && !"ACTIVE".equalsIgnoreCase(fl.getBuildingId().getStatus()))))) {
                                 skippedCount++; break;
                             }
                         }
@@ -1471,23 +1475,31 @@ public class FacilityManagementController extends HttpServlet {
                             String newTypeName = targetValue.trim();
                             List<Vehicletype> vts = vehicleTypeDao.findVehicletypeEntities();
                             Vehicletype matchedVt = null;
-                            for (Vehicletype vtItem : vts) {
-                                if (vtItem.getTypeName().equalsIgnoreCase(newTypeName)) {
-                                    matchedVt = vtItem; break;
+                            try {
+                                Integer vtId = Integer.valueOf(newTypeName);
+                                matchedVt = vehicleTypeDao.findVehicletype(vtId);
+                            } catch (NumberFormatException ignored) {}
+                            if (matchedVt == null) {
+                                for (Vehicletype vtItem : vts) {
+                                    if (vtItem.getTypeName().equalsIgnoreCase(newTypeName)) {
+                                        matchedVt = vtItem; break;
+                                    }
                                 }
                             }
                             Integer reqVtId = matchedVt != null ? matchedVt.getVehicleTypeId() : null;
                             String compatErr = validateZoneSlotVehicleTypeCompatibility(s.getAreaId(), reqVtId);
                             if (compatErr != null) { skippedCount++; break; }
-                            s.setSlotType(newTypeName);
                             if (matchedVt != null) {
                                 s.setVehicleTypeId(matchedVt);
+                                s.setSlotType(matchedVt.getTypeName());
                                 List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
                                 for (Pricingrules r : rules) {
                                     if (r.getVehicleTypeId() != null && r.getVehicleTypeId().getVehicleTypeId().equals(matchedVt.getVehicleTypeId()) && Boolean.TRUE.equals(r.getIsActive())) {
                                         s.setRatePlanId(r); break;
                                     }
                                 }
+                            } else {
+                                s.setSlotType(newTypeName);
                             }
                             slotDao.edit(s);
                             updatedCount++;
