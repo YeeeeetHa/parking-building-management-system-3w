@@ -1340,6 +1340,24 @@ public class FacilityManagementController extends HttpServlet {
             }
         }
 
+        String status = param(request, body, "status");
+        if (status != null && !status.trim().isEmpty()) {
+            String normStatus = status.trim();
+            if ("MAINTENANCE".equalsIgnoreCase(normStatus)) {
+                if ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Cannot set an occupied or reserved slot to maintenance.\"}");
+                    return;
+                }
+                s.setStatus("Maintenance");
+            } else if ("AVAILABLE".equalsIgnoreCase(normStatus)) {
+                if (!"OCCUPIED".equalsIgnoreCase(s.getStatus())) {
+                    s.setStatus("Available");
+                    s.setIsActive(true);
+                }
+            }
+        }
+
         // Block disabling an occupied slot
         if (isActive != null && "false".equalsIgnoreCase(isActive)) {
             if ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null) {
@@ -1398,6 +1416,19 @@ public class FacilityManagementController extends HttpServlet {
                 boolean isOccupied = "OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null;
 
                 switch (action.toLowerCase(Locale.ROOT)) {
+                    case "maintenance":
+                        if (isOccupied) { skippedCount++; continue; }
+                        s.setStatus("Maintenance");
+                        slotDao.edit(s);
+                        updatedCount++;
+                        break;
+                    case "available":
+                        if (isOccupied) { skippedCount++; continue; }
+                        s.setStatus("Available");
+                        s.setIsActive(true);
+                        slotDao.edit(s);
+                        updatedCount++;
+                        break;
                     case "disable":
                         if (isOccupied) { skippedCount++; continue; }
                         s.setIsActive(false);

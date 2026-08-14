@@ -23,6 +23,7 @@ interface SlotCrud {
   close: () => void
   submit: (e: FormEvent) => Promise<void>
   remove: (id?: number) => Promise<void>
+  quickSetStatus: (s: Slot, newStatus: 'Available' | 'Maintenance' | 'Disabled') => Promise<void>
 }
 
 /* ── Slot CRUD helpers ───────────────────────────────────────────── */
@@ -38,6 +39,17 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
     const matchedVt = vehicleTypes.find(v => v.vehicleTypeId === chosenVtId)
     if (matchedVt) {
       values.slotType = matchedVt.typeName
+    }
+
+    if (values.status === 'Disabled') {
+      values.isActive = 'false'
+      values.status = 'Available'
+    } else if (values.status === 'Maintenance') {
+      values.isActive = 'true'
+      values.status = 'Maintenance'
+    } else if (values.status === 'Available') {
+      values.isActive = 'true'
+      values.status = 'Available'
     }
 
     try {
@@ -77,12 +89,39 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
     }
   }
 
+  async function quickSetStatus(s: Slot, newStatus: 'Available' | 'Maintenance' | 'Disabled') {
+    if (!s.slotId) return
+    if (s.status === 'OCCUPIED') {
+      showAlert('Cannot change status of an occupied slot', 'danger')
+      return
+    }
+    try {
+      const params = new URLSearchParams()
+      params.append('slotId', String(s.slotId))
+      if (newStatus === 'Disabled') {
+        params.append('isActive', 'false')
+      } else {
+        params.append('isActive', 'true')
+        params.append('status', newStatus)
+      }
+      await requestJson(`${BASE}/slots`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params,
+      })
+      showAlert(`Slot ${s.slotCode} status changed to ${newStatus}`, 'success')
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to update slot status', 'danger')
+    }
+  }
+
   return {
     modalOpen, editing,
     openCreate: () => { setEditing(null); setModalOpen(true) },
     openEdit: (s: Slot) => { setEditing(s); setModalOpen(true) },
     close: () => setModalOpen(false),
-    submit, remove,
+    submit, remove, quickSetStatus,
   }
 }
 
@@ -264,11 +303,48 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
             <span className="badge bg-primary fs-6">{sel.selectedSlotIds.size}</span>
             <span className="fw-semibold text-primary small">slots selected</span>
           </div>
-          <div className="d-flex gap-2">
+          <div className="d-flex flex-wrap gap-1">
             <button className="btn btn-xs btn-outline-secondary py-1 px-2" style={{ fontSize: '0.75rem' }} onClick={sel.clearSelection}>Clear</button>
-            <button className="btn btn-xs btn-outline-warning py-1 px-2" style={{ fontSize: '0.75rem' }} onClick={() => sel.handleBatchAction('disable')}>Disable</button>
-            <button className="btn btn-xs btn-outline-success py-1 px-2" style={{ fontSize: '0.75rem' }} onClick={() => sel.handleBatchAction('enable')}>Enable</button>
-            <button className="btn btn-xs btn-outline-danger py-1 px-2" style={{ fontSize: '0.75rem' }} onClick={() => sel.handleBatchAction('delete')}>Delete</button>
+            <button
+              className="btn btn-xs btn-outline-info py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => void sel.executeBatchAction('maintenance')}
+              title="Put selected slots under Maintenance"
+            >
+              <i className="bi bi-tools me-1"></i>Maintenance
+            </button>
+            <button
+              className="btn btn-xs btn-outline-success py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => void sel.executeBatchAction('available')}
+              title="Set selected slots to Available"
+            >
+              <i className="bi bi-check-circle me-1"></i>Set Available
+            </button>
+            <button
+              className="btn btn-xs btn-outline-warning py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => void sel.executeBatchAction('disable')}
+              title="Disable selected slots"
+            >
+              <i className="bi bi-slash-circle me-1"></i>Disable
+            </button>
+            <button
+              className="btn btn-xs btn-outline-primary py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => void sel.executeBatchAction('enable')}
+              title="Enable selected slots"
+            >
+              <i className="bi bi-power me-1"></i>Enable
+            </button>
+            <button
+              className="btn btn-xs btn-outline-danger py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => void sel.executeBatchAction('delete')}
+              title="Delete selected slots"
+            >
+              <i className="bi bi-trash me-1"></i>Delete
+            </button>
           </div>
         </div>
       )}
@@ -320,8 +396,8 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                               isSelected ? 'border-primary bg-primary-subtle shadow-sm ring-2 ring-primary' : statusInfo.cardClass
                             }`}
                             style={{
-                              width: '78px',
-                              height: '56px',
+                              width: '84px',
+                              height: '60px',
                               padding: '4px 6px',
                               cursor: 'pointer',
                               display: 'flex',
@@ -357,10 +433,40 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
 
                             {/* Bottom: Type abbreviation + quick actions */}
                             <div className="d-flex justify-content-between align-items-center text-muted" style={{ fontSize: '0.65rem' }}>
-                              <span className="text-truncate" style={{ maxWidth: '40px' }} title={typeDisplay}>
+                              <span className="text-truncate" style={{ maxWidth: '36px' }} title={typeDisplay}>
                                 {typeDisplay.substring(0, 4)}
                               </span>
-                              <div className="d-flex gap-1" onClick={e => e.stopPropagation()}>
+                              <div className="d-flex gap-1 align-items-center" onClick={e => e.stopPropagation()}>
+                                {/* Quick maintenance toggle */}
+                                {s.status === 'MAINTENANCE' ? (
+                                  <button
+                                    className="btn btn-link p-0 text-success"
+                                    style={{ fontSize: '0.7rem', lineHeight: 1 }}
+                                    title="Restore to Available"
+                                    onClick={() => void slotCrud.quickSetStatus(s, 'Available')}
+                                  >
+                                    <i className="bi bi-play-circle-fill"></i>
+                                  </button>
+                                ) : s.isActive === false ? (
+                                  <button
+                                    className="btn btn-link p-0 text-primary"
+                                    style={{ fontSize: '0.7rem', lineHeight: 1 }}
+                                    title="Enable Slot"
+                                    onClick={() => void slotCrud.quickSetStatus(s, 'Available')}
+                                  >
+                                    <i className="bi bi-power"></i>
+                                  </button>
+                                ) : s.status !== 'OCCUPIED' && s.status !== 'RESERVED' ? (
+                                  <button
+                                    className="btn btn-link p-0 text-info"
+                                    style={{ fontSize: '0.7rem', lineHeight: 1 }}
+                                    title="Put under Maintenance"
+                                    onClick={() => void slotCrud.quickSetStatus(s, 'Maintenance')}
+                                  >
+                                    <i className="bi bi-tools"></i>
+                                  </button>
+                                ) : null}
+
                                 <button
                                   className="btn btn-link p-0 text-secondary"
                                   style={{ fontSize: '0.65rem', lineHeight: 1 }}
@@ -505,6 +611,40 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                     : 'Hybrid zone: Select the vehicle type for this slot.'}
                 </div>
               </div>
+
+              {/* Operational Status (for Edit mode) */}
+              {slotCrud.editing && (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Operational Status</label>
+                  {slotCrud.editing.status === 'OCCUPIED' ? (
+                    <div className="alert alert-danger py-2 px-3 small mb-0 d-flex align-items-center gap-2">
+                      <i className="bi bi-slash-circle-fill"></i>
+                      <span><strong>Occupied</strong> — Slot currently has an active customer parking session.</span>
+                    </div>
+                  ) : slotCrud.editing.status === 'RESERVED' ? (
+                    <div className="alert alert-warning py-2 px-3 small mb-0 d-flex align-items-center gap-2">
+                      <i className="bi bi-clock-fill"></i>
+                      <span><strong>Reserved</strong> — Slot is reserved for an upcoming booking.</span>
+                    </div>
+                  ) : (
+                    <select
+                      name="status"
+                      className="form-select"
+                      defaultValue={
+                        slotCrud.editing.isActive === false
+                          ? 'Disabled'
+                          : slotCrud.editing.status === 'MAINTENANCE'
+                          ? 'Maintenance'
+                          : 'Available'
+                      }
+                    >
+                      <option value="Available">🟢 Available (Active for booking)</option>
+                      <option value="Maintenance">🟣 Maintenance (Temporarily offline)</option>
+                      <option value="Disabled">⚫ Disabled (Inactive)</option>
+                    </select>
+                  )}
+                </div>
+              )}
 
               <div className="mb-3">
                 <label className="form-label">Custom Slot Code (Optional)</label>
