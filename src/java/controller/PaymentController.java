@@ -87,12 +87,7 @@ public class PaymentController extends HttpServlet {
      * @return true if VNPAY_REAL_SANDBOX_ENABLED is 'TRUE', false otherwise
      */
     private boolean isRealVnpayEnabled() {
-        try {
-            String val = JpaFactory.getSystemConfigController().getValue("VNPAY_REAL_SANDBOX_ENABLED");
-            return "TRUE".equalsIgnoreCase(val);
-        } catch (Exception exception) {
-            return false;
-        }
+        return true; // Forced to true for VNPay sandbox integration
     }
 
     /**
@@ -455,17 +450,6 @@ public class PaymentController extends HttpServlet {
     }
 
     /**
-     * Handles VNPay return callback.
-     *
-    private String getRedirectPrefix(HttpServletRequest request) {
-        String host = request.getHeader("Host");
-        if (host != null && (host.contains("localhost:8080") || host.contains("127.0.0.1:8080"))) {
-            return "http://localhost:5173";
-        }
-        return request.getContextPath();
-    }
-
-    /**
      * Handles VNPAY return/callback.
      *
      * @param request HTTP request
@@ -490,13 +474,13 @@ public class PaymentController extends HttpServlet {
                     long amount = calculateAmount(booking);
                     long returnedAmount = parseLong(params.get("vnp_Amount"), -1L);
                     if (returnedAmount != Math.multiplyExact(amount, 100L)) {
-                        response.sendRedirect(getRedirectPrefix(request) + "/customer/book?result=failed");
+                        response.sendRedirect(getFrontendUrl() + "/customer/book?result=failed");
                         return;
                     }
                     TicketView ticket = ticketDao.createTicketForBooking(
                             booking.getBookingId(), booking.getPaymentMethod(), amount, true);
                     sendConfirmationEmailAsync(booking.getBookingId(), ticket, amount);
-                    response.sendRedirect(getRedirectPrefix(request) + "/customer/booking-qr?ticketId="
+                    response.sendRedirect(getFrontendUrl() + "/customer/booking-qr?ticketId="
                             + urlEncode(String.valueOf(ticket.getTicketId())));
                     return;
                 }
@@ -509,7 +493,7 @@ public class PaymentController extends HttpServlet {
                             "VNPay return failed: responseCode=" + (responseCode != null ? responseCode : "null"));
                 }
             }
-            response.sendRedirect(getRedirectPrefix(request) + "/customer/book?result=failed");
+            response.sendRedirect(getFrontendUrl() + "/customer/book?result=failed");
         } catch (Exception exception) {
             throw new ServletException(exception);
         }
@@ -1197,6 +1181,18 @@ public class PaymentController extends HttpServlet {
         if (blank(ip) || "0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) return "127.0.0.1";
         int comma = ip.indexOf(',');
         return (comma >= 0 ? ip.substring(0, comma) : ip).trim();
+    }
+
+    private String getFrontendUrl() {
+        try {
+            String url = JpaFactory.getSystemConfigController().getValue("FRONTEND_URL");
+            if (url != null && !url.trim().isEmpty()) {
+                return url.trim();
+            }
+        } catch (Exception e) {
+            // fallback to default
+        }
+        return "http://localhost:5173";
     }
 
 }

@@ -297,6 +297,10 @@ public class MonthlyPassJpaController implements Serializable {
                         .setParameter(2, row[0]).executeUpdate();
             }
             em.getTransaction().commit();
+            
+            // Invalidate L2 cache so subsequent JPQL queries reflect the new status
+            if (emf != null) emf.getCache().evict(MonthlyPass.class, row[0]);
+            
             return true;
         } catch (RuntimeException exception) {
             if (em.getTransaction().isActive()) em.getTransaction().rollback();
@@ -396,10 +400,29 @@ public class MonthlyPassJpaController implements Serializable {
             em.createNativeQuery("UPDATE dbo.Monthly_pass_renewal SET status='VERIFIED' WHERE renewal_id=?")
                     .setParameter(1, row[0]).executeUpdate();
             em.getTransaction().commit();
+            
+            if (emf != null) emf.getCache().evict(MonthlyPass.class, row[1]);
+            
             return true;
         } catch (RuntimeException exception) {
             if (em.getTransaction().isActive()) em.getTransaction().rollback();
             throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    public void createPendingVnpayRenewal(Integer passId, Integer paymentMethodId, java.util.Date previousEnd, java.util.Date newEnd, java.math.BigDecimal price, String txnRef) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            em.createNativeQuery("INSERT INTO dbo.Monthly_pass_renewal "
+                    + "(pass_id,previous_end_date,new_end_date,price_snapshot,payment_method_id,revenue_source,status,vnpay_txn_ref) "
+                    + "VALUES (?,?,?,?,?,'MONTHLY_PASS','PENDING',?)")
+                    .setParameter(1, passId).setParameter(2, previousEnd)
+                    .setParameter(3, newEnd).setParameter(4, price).setParameter(5, paymentMethodId)
+                    .setParameter(6, txnRef).executeUpdate();
+            em.getTransaction().commit();
         } finally {
             em.close();
         }
@@ -453,6 +476,9 @@ public class MonthlyPassJpaController implements Serializable {
                     .setParameter(1, passId).setParameter(2, previousEnd != null ? previousEnd : new Date(base))
                     .setParameter(3, newEnd).setParameter(4, price).setParameter(5, method).executeUpdate();
             em.getTransaction().commit();
+            
+            if (emf != null) emf.getCache().evict(MonthlyPass.class, passId);
+            
             return true;
         } catch (RuntimeException exception) {
             if (em.getTransaction().isActive()) em.getTransaction().rollback();

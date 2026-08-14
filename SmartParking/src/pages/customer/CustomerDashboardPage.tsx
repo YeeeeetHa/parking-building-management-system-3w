@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import QRCode from 'qrcode'
 import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
@@ -8,6 +7,7 @@ import { apiUrl } from '../admin/adminApi'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
+import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import styles from './CustomerDashboard.module.css'
 
 interface BookingRecord {
@@ -106,6 +106,7 @@ export default function CustomerDashboardPage() {
   const [passes, setPasses] = useState<MonthlyPassRecord[]>([])
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
+  const { data: vehicleTypes, loading: vehicleTypesLoading } = useVehicleTypes()
   const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
   const [loading, setLoading] = useState(true)
   const [now, setNow] = useState(Date.now())
@@ -136,8 +137,14 @@ export default function CustomerDashboardPage() {
   })
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
-  const [profileAlert, setProfileAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
-  const [passwordAlert, setPasswordAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+  const [toast, setToast] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+
+  useEffect(() => {
+    if (toast) {
+      const timer = window.setTimeout(() => setToast(null), 3500)
+      return () => window.clearTimeout(timer)
+    }
+  }, [toast])
 
   // Per-field validation errors for the profile form
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
@@ -146,14 +153,6 @@ export default function CustomerDashboardPage() {
   const [showAddVehicleModal, setShowAddVehicleModal] = useState(false)
   const [submittingVehicle, setSubmittingVehicle] = useState(false)
   const [deletingVehicleId, setDeletingVehicleId] = useState<number | null>(null)
-  const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
-  const [showEditVehicleModal, setShowEditVehicleModal] = useState(false)
-  const [editingVehicle, setEditingVehicle] = useState<VehicleRecord | null>(null)
-  const [editVehicleForm, setEditVehicleForm] = useState({
-    vehicleId: 0,
-    model: '',
-    color: '',
-  })
 
   // "Use booking" QR modal state
   const [useBookingId, setUseBookingId] = useState<number | null>(null)
@@ -204,7 +203,7 @@ export default function CustomerDashboardPage() {
       margin: 2,
       color: { dark: '#0f172a', light: '#ffffff' },
       errorCorrectionLevel: 'M',
-    }).catch(() => {})
+    }).catch(() => { })
   }, [useQr])
 
   useEffect(() => {
@@ -228,7 +227,7 @@ export default function CustomerDashboardPage() {
 
   useEffect(() => {
     if (location.state && typeof location.state === 'object' && 'message' in location.state) {
-      setVehiclesAlert({ type: 'danger', message: String((location.state as any).message) })
+      setToast({ type: 'danger', message: String((location.state as any).message) })
       window.history.replaceState({}, document.title)
     }
   }, [location])
@@ -321,7 +320,7 @@ export default function CustomerDashboardPage() {
       }
 
       if (res.ok && data.success) {
-        setVehiclesAlert({ type: 'success', message: 'Vehicle registered successfully!' })
+        setToast({ type: 'success', message: 'Vehicle registered successfully!' })
         resetAddVehicleForm()
         await fetchVehicles()
       } else {
@@ -339,7 +338,7 @@ export default function CustomerDashboardPage() {
       return
     }
     setDeletingVehicleId(vehicleId)
-    setVehiclesAlert(null)
+    setToast(null)
     try {
       const res = await fetch(apiUrl(`/api/v1/customer/auth/vehicles?vehicleId=${vehicleId}`), {
         method: 'DELETE',
@@ -360,75 +359,18 @@ export default function CustomerDashboardPage() {
       }
 
       if (res.ok && data.success) {
-        setVehiclesAlert({ type: 'success', message: 'Vehicle removed successfully.' })
+        setToast({ type: 'success', message: 'Vehicle removed successfully.' })
         await fetchVehicles()
       } else {
         throw new Error(data.message || 'Failed to remove vehicle.')
       }
     } catch (err) {
-      setVehiclesAlert({
+      setToast({
         type: 'danger',
         message: err instanceof Error ? err.message : 'Error removing vehicle.',
       })
     } finally {
       setDeletingVehicleId(null)
-    }
-  }
-
-  const handleEditVehicleClick = (v: VehicleRecord) => {
-    setEditingVehicle(v)
-    setEditVehicleForm({
-      vehicleId: v.vehicleId,
-      model: v.model || '',
-      color: v.color || '',
-    })
-    setModalError(null)
-    setShowEditVehicleModal(true)
-  }
-
-  const handleEditVehicleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setModalError(null)
-    setSubmittingVehicle(true)
-
-    try {
-      const payload = {
-        vehicleId: editVehicleForm.vehicleId,
-        model: editVehicleForm.model,
-        color: editVehicleForm.color,
-      }
-
-      const res = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token || ''}`,
-        },
-        body: JSON.stringify(payload),
-      })
-      if (res.status === 401) {
-        clearCustomerAuth()
-        return
-      }
-      let data;
-      const text = await res.text();
-      try {
-        data = JSON.parse(text);
-      } catch (e) {
-        throw new Error(`Server error (${res.status}).`);
-      }
-
-      if (res.ok && data.success) {
-        setVehiclesAlert({ type: 'success', message: 'Vehicle updated successfully!' })
-        setShowEditVehicleModal(false)
-        await fetchVehicles()
-      } else {
-        throw new Error(data.message || 'Failed to update vehicle.')
-      }
-    } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Error updating vehicle.')
-    } finally {
-      setSubmittingVehicle(false)
     }
   }
 
@@ -500,7 +442,7 @@ export default function CustomerDashboardPage() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
-    setProfileAlert(null)
+    setToast(null)
     setProfileErrors({})
 
     const errors: Record<string, string> = {}
@@ -536,13 +478,13 @@ export default function CustomerDashboardPage() {
       }
       const data = await res.json()
       if (res.ok && data.success && data.customer) {
-        setProfileAlert({ type: 'success', message: 'Profile information updated successfully!' })
+        setToast({ type: 'success', message: 'Profile information updated successfully!' })
         updateCustomerProfile(data.customer)
       } else {
         throw new Error(data.message || 'Failed to update profile information.')
       }
     } catch (err) {
-      setProfileAlert({
+      setToast({
         type: 'danger',
         message: err instanceof Error ? err.message : 'Error updating profile.',
       })
@@ -553,18 +495,18 @@ export default function CustomerDashboardPage() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
-    setPasswordAlert(null)
+    setToast(null)
     const { oldPassword, newPassword, confirmPassword } = passwordForm
     if (!oldPassword || !newPassword || !confirmPassword) {
-      setPasswordAlert({ type: 'danger', message: 'Please fill out all password fields.' })
+      setToast({ type: 'danger', message: 'Please fill out all password fields.' })
       return
     }
     if (newPassword !== confirmPassword) {
-      setPasswordAlert({ type: 'danger', message: 'New password and confirm password do not match.' })
+      setToast({ type: 'danger', message: 'New password and confirm password do not match.' })
       return
     }
     if (newPassword.length < 6) {
-      setPasswordAlert({ type: 'danger', message: 'New password must be at least 6 characters.' })
+      setToast({ type: 'danger', message: 'New password must be at least 6 characters.' })
       return
     }
     setSavingPassword(true)
@@ -583,13 +525,13 @@ export default function CustomerDashboardPage() {
       }
       const data = await res.json()
       if (res.ok && data.success) {
-        setPasswordAlert({ type: 'success', message: 'Your password has been changed successfully!' })
+        setToast({ type: 'success', message: 'Your password has been changed successfully!' })
         setPasswordForm({ oldPassword: '', newPassword: '', confirmPassword: '' })
       } else {
         throw new Error(data.message || 'Failed to change password.')
       }
     } catch (err) {
-      setPasswordAlert({
+      setToast({
         type: 'danger',
         message: err instanceof Error ? err.message : 'Error changing password.',
       })
@@ -622,6 +564,7 @@ export default function CustomerDashboardPage() {
         })
         if (resBook.status === 401) {
           clearCustomerAuth()
+          if (isMounted) navigate('/customer/login', { replace: true, state: { from: location.pathname + location.search } })
           return
         }
         if (resBook.ok) {
@@ -649,7 +592,7 @@ export default function CustomerDashboardPage() {
         }
 
         // Fetch customer feedback history
-        const resFeedback = await fetch('/api/feedback', {
+        const resFeedback = await fetch(apiUrl('/api/feedback'), {
           headers: {
             'Authorization': `Bearer ${token || ''}`,
           },
@@ -1032,658 +975,516 @@ export default function CustomerDashboardPage() {
                 aria-labelledby={`dashboard-tab-${activeTab}`}
                 tabIndex={0}
               >
-              {loading ? (
-                <div className="text-center py-5">
-                  <div className="spinner-border text-teal" style={{ color: '#0f766e' }} role="status"></div>
-                  <p className="text-muted mt-2 mb-0">Loading account data…</p>
-                </div>
-              ) : (
-                <>
-              {activeTab === 'bookings' && (
-                bookings.length > 0 ? (
-                  <table className={styles.dataTable}>
-                    <thead>
-                      <tr>
-                        <th>Ticket ID</th>
-                        <th>Slot Details</th>
-                        <th>License Plate</th>
-                        <th>Booking Time</th>
-                        <th>Payment</th>
-                        <th>Status</th>
-                        <th className="text-end">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {bookings.map((b) => (
-                        <tr key={b.bookingId}>
-                          <td className="fw-bold text-dark">#{b.ticketId || b.bookingId}</td>
-                          <td>{b.slotCode} ({b.vehicleTypeName})</td>
-                          <td className="font-monospace text-warning">{b.licensePlate}</td>
-                          <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
-                          <td>{b.paymentMethod}</td>
-                          <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
-                          <td className="text-end">
-                            {String(b.status || '').trim().toLowerCase() === 'active' && (
-                              <button
-                                type="button"
-                                className="btn btn-outline-primary btn-sm rounded-pill px-3"
-                                onClick={() => openUseBooking(b.bookingId)}
-                              >
-                                <i className="bi bi-qr-code me-1" />
-                                Use
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                {loading ? (
+                  <div className="text-center py-5">
+                    <div className="spinner-border text-teal" style={{ color: '#0f766e' }} role="status"></div>
+                    <p className="text-muted mt-2 mb-0">Loading account data…</p>
+                  </div>
                 ) : (
-                  <div className={styles.emptyState}>
-                    <i className="bi bi-folder2-open"></i>
-                    <p>No parking bookings linked to your account yet.</p>
-                    <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>
-                  </div>
-                )
-              )}
-
-              {activeTab === 'passes' && (
-                passes.length > 0 ? (
-                  <table className={styles.dataTable}>
-                    <thead>
-                      <tr>
-                        <th>Pass Code</th>
-                        <th>Plan Name</th>
-                        <th>License Plate</th>
-                        <th>Validity Period</th>
-                        <th>Paid Amount</th>
-                        <th>Payment</th>
-                        <th>Status</th>
-                        <th className="text-end">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {passes.map((p) => (
-                        <tr key={p.passId}>
-                          <td className="fw-bold text-dark font-monospace">{p.passCode}</td>
-                          <td>{formatPlanName(p.planName, p.vehicleType)}</td>
-                          <td className="font-monospace text-warning">{p.licensePlate}</td>
-                          <td>{p.startDate.split(' ')[0]} ➔ {p.endDate.split(' ')[0]}</td>
-                          <td className="fw-bold text-success">{p.amountPaid.toLocaleString()} VND</td>
-                          <td>{p.paymentMethod}</td>
-                          <td><span className={getStatusBadge(p.status)}>{p.status}</span></td>
-                          <td className="text-end">
-                            {/* Link through to the full self-service portal for this pass */}
-                            <Link
-                              to="/customer/my-passes"
-                              className="btn btn-outline-primary btn-sm rounded-pill px-3"
-                              title="Pause, renew, change plate, or cancel this subscription"
-                            >
-                              <i aria-hidden="true" className="bi bi-sliders me-1" />
-                              Manage
-                            </Link>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <div className={styles.emptyState}>
-                    <i className="bi bi-card-heading"></i>
-                    <p>No monthly parking subscriptions active on your account.</p>
-                    <Link to="/customer/my-passes" className="btn btn-outline-primary mt-2">Explore Monthly Plans</Link>
-                  </div>
-                )
-              )}
-
-              {activeTab === 'vehicles' && (
-                <div>
-                  <div className="d-flex justify-content-between align-items-center mb-4">
-                    <h5 className="mb-0 fw-bold">My Registered Vehicles</h5>
-                    <button
-                      className="btn btn-primary rounded-pill px-4"
-                      onClick={() => setShowAddVehicleModal(true)}
-                    >
-                      <i className="bi bi-plus-circle me-2"></i>Register Vehicle
-                    </button>
-                  </div>
-
-                  {vehiclesAlert && (
-                    <div className={`alert alert-${vehiclesAlert.type} alert-dismissible fade show`} role="alert">
-                      {vehiclesAlert.message}
-                      <button type="button" className="btn-close" onClick={() => setVehiclesAlert(null)}></button>
-                    </div>
-                  )}
-
-                  {vehicles.length > 0 ? (
-                    <table className={styles.dataTable}>
-                      <thead>
-                        <tr>
-                          <th>License Plate</th>
-                          <th>Type</th>
-                          <th>Model</th>
-                          <th>Color</th>
-                          <th className="text-end">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {vehicles.map((v) => (
-                          <tr key={v.vehicleId}>
-                            <td className="fw-bold text-dark font-monospace">
-                              {v.licensePlate}
-                              {(() => {
-                                const notif = dbNotifications.find(n => n.licensePlate === v.licensePlate);
-                                if (!notif) return null;
-                                const badgeClass = notif.status === 'resolved' || notif.status === 'approved'
-                                  ? 'bg-success text-white'
-                                  : notif.status === 'rejected'
-                                    ? 'bg-danger text-white'
-                                    : 'bg-warning text-dark';
-                                const label = notif.status === 'resolved' || notif.status === 'approved'
-                                  ? 'Approved'
-                                  : notif.status === 'rejected'
-                                    ? 'Rejected'
-                                    : 'Pending Approval';
-                                return (
-                                  <span className={`badge ms-2 rounded-pill px-2.5 py-1 ${badgeClass}`} style={{ fontSize: '11px', textTransform: 'capitalize' }}>
-                                    {label}
-                                  </span>
-                                );
-                              })()}
-                            </td>
-                            <td>{v.vehicleTypeName}</td>
-                            <td>{v.model || '—'}</td>
-                            <td>{v.color || '—'}</td>
-                            <td className="text-end">
-                              <button
-                                className="btn btn-outline-primary btn-sm rounded-pill px-3 me-2"
-                                onClick={() => handleEditVehicleClick(v)}
-                                disabled={deletingVehicleId === v.vehicleId}
-                              >
-                                <i className="bi bi-pencil me-1"></i>Edit
-                              </button>
-                              <button
-                                className="btn btn-outline-danger btn-sm rounded-pill px-3"
-                                onClick={() => handleDeleteVehicleClick(v.vehicleId)}
-                                disabled={deletingVehicleId === v.vehicleId}
-                              >
-                                <i className="bi bi-trash me-1"></i>
-                                {deletingVehicleId === v.vehicleId ? 'Removing...' : 'Remove'}
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <div className={styles.emptyState}>
-                      <i className="bi bi-car-front" style={{ fontSize: '3rem', color: '#ccc' }}></i>
-                      <p className="mt-3">No vehicles registered under your account yet.</p>
-                      <button
-                        className="btn btn-outline-primary mt-2"
-                        onClick={() => setShowAddVehicleModal(true)}
-                      >
-                        Register New Vehicle
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Add Vehicle Modal */}
-                  {showAddVehicleModal && (
-                    <div className="modal fade show d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}>
-                      <div className="modal-dialog modal-dialog-centered">
-                        <div className="modal-content text-dark">
-                          <div className="modal-header">
-                            <h5 className="modal-title fw-bold">Register a New Vehicle</h5>
-                            <button type="button" className="btn-close" onClick={resetAddVehicleForm}></button>
-                          </div>
-                          <form onSubmit={handleAddVehicleSubmit}>
-                            <div className="modal-body text-start">
-                              {modalError && (
-                                <div className="alert alert-danger" role="alert">
-                                  {modalError}
-                                </div>
-                              )}
-                              <div className="mb-3">
-                                <label className="form-label fw-semibold">Vehicle Type <span className="text-danger">*</span></label>
-                                <select
-                                  className="form-select"
-                                  value={addVehicleForm.vehicleTypeId}
-                                  onChange={(e) => {
-                                    setAddVehicleForm({
-                                      ...addVehicleForm,
-                                      vehicleTypeId: e.target.value,
-                                      licensePlate: ''
-                                    })
-                                    setModalError(null)
-                                  }}
-                                  required
-                                >
-                                  <option value="" disabled>Select vehicle type</option>
-                                  <option value="1">Motorbike</option>
-                                  <option value="2">Car (Sedan)</option>
-                                  <option value="3">SUV / Truck</option>
-                                </select>
-                              </div>
-                              <div className="mb-3">
-                                <label className="form-label fw-semibold">License Plate <span className="text-danger">*</span></label>
-                                <input
-                                  type="text"
-                                  className="form-control text-uppercase font-monospace"
-                                  placeholder={addVehicleForm.vehicleTypeId ? `e.g. ${getPlateRule(addVehicleForm.vehicleTypeId).example}` : 'Select a vehicle type first'}
-                                  value={addVehicleForm.licensePlate}
-                                  disabled={!addVehicleForm.vehicleTypeId}
-                                  onChange={(e) => {
-                                    setAddVehicleForm({
-                                      ...addVehicleForm,
-                                      licensePlate: formatLicensePlateInput(e.target.value, addVehicleForm.vehicleTypeId)
-                                    })
-                                    setModalError(null)
-                                  }}
-                                  required
-                                />
-                                <div className="form-text text-muted small mt-1">Must match a valid Vietnamese {addVehicleForm.vehicleTypeId ? getPlateRule(addVehicleForm.vehicleTypeId).label : 'license plate'} format or a temporary plate starting with T or TEMP (e.g., T51-123.45, TEMP-MATBIEN).</div>
-                              </div>
-                              {isTemporaryPlate(addVehicleForm.licensePlate) && (
-                                <>
-                                  <div className="mb-3">
-                                    <label className="form-label fw-semibold">Temporary Registration ID / Sales Contract ID <span className="text-danger">*</span></label>
-                                    <input
-                                      type="text"
-                                      className="form-control"
-                                      placeholder="e.g. HD-9988/2026"
-                                      value={addVehicleForm.tempDocId}
-                                      onChange={(e) => setAddVehicleForm({ ...addVehicleForm, tempDocId: e.target.value })}
-                                      required
-                                    />
-                                    <div className="form-text text-muted small mt-1">Provide the ID of the temporary paper or sales contract for manager offline verification.</div>
-                                  </div>
-                                  <div className="mb-3">
-                                    <label className="form-label fw-semibold">Temporary Registration Document / Sales Contract Image <span className="text-danger">*</span></label>
-                                    <div 
-                                      className="border border-dashed rounded-3 p-4 text-center cursor-pointer position-relative hover-bg-light"
-                                      style={{ borderColor: '#dee2e6', borderStyle: 'dashed', borderWidth: '2px', cursor: 'pointer' }}
-                                      onClick={() => document.getElementById('temp-doc-file-input')?.click()}
-                                    >
-                                      <input 
-                                        type="file" 
-                                        id="temp-doc-file-input" 
-                                        className="d-none" 
-                                        accept="image/*,video/*"
-                                        onChange={(e) => {
-                                          if (e.target.files && e.target.files.length > 0) {
-                                            setTempDocFile(e.target.files[0]);
-                                          }
-                                        }}
-                                      />
-                                      {tempDocFile ? (
-                                        <div>
-                                          <i className="bi bi-file-earmark-image fs-1 text-primary d-block mb-2"></i>
-                                          <span className="fw-semibold text-dark d-block text-truncate px-3">{tempDocFile.name}</span>
-                                          <span className="text-muted small">{(tempDocFile.size / (1024 * 1024)).toFixed(2)} MB</span>
-                                          <button 
-                                            type="button" 
-                                            className="btn btn-sm btn-link text-danger d-block mx-auto mt-2"
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              setTempDocFile(null);
-                                            }}
-                                          >
-                                            Remove File
-                                          </button>
-                                        </div>
-                                      ) : (
-                                        <div>
-                                          <i className="bi bi-folder-fill fs-1 text-warning d-block mb-2"></i>
-                                          <span className="fw-semibold text-dark d-block">Click to select document file</span>
-                                          <span className="text-muted small">Images and videos only, max 10MB</span>
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                </>
-                              )}
-                              <div className="mb-3">
-                                <label className="form-label fw-semibold">Model (Optional)</label>
-                                <input
-                                  type="text"
-                                  className="form-control"
-                                  placeholder="e.g. Honda Civic"
-                                  value={addVehicleForm.model}
-                                  onChange={(e) => setAddVehicleForm({ ...addVehicleForm, model: e.target.value })}
-                                />
-                              </div>
-                              <div className="mb-3">
-                                <label className="form-label fw-semibold">Color (Optional)</label>
-                                <input
-                                  type="text"
-                                  className="form-control"
-                                  placeholder="e.g. White"
-                                  value={addVehicleForm.color}
-                                  onChange={(e) => setAddVehicleForm({ ...addVehicleForm, color: e.target.value })}
-                                />
-                              </div>
-                            </div>
-                            <div className="modal-footer">
-                              <button type="button" className="btn btn-secondary rounded-pill px-4" onClick={resetAddVehicleForm}>Cancel</button>
-                              <button type="submit" className="btn btn-primary rounded-pill px-4" disabled={submittingVehicle}>
-                                {submittingVehicle ? 'Registering...' : 'Register'}
-                              </button>
-                            </div>
-                          </form>
+                  <>
+                    {activeTab === 'bookings' && (
+                      bookings.length > 0 ? (
+                        <table className={styles.dataTable}>
+                          <thead>
+                            <tr>
+                              <th>Ticket ID</th>
+                              <th>Slot Details</th>
+                              <th>License Plate</th>
+                              <th>Booking Time</th>
+                              <th>Payment</th>
+                              <th>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {bookings.map((b) => (
+                              <tr key={b.bookingId}>
+                                <td className="fw-bold text-dark">#{b.ticketId || b.bookingId}</td>
+                                <td>{b.slotCode} ({b.vehicleTypeName})</td>
+                                <td className="font-monospace text-warning">{b.licensePlate}</td>
+                                <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
+                                <td>{b.paymentMethod}</td>
+                                <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      ) : (
+                        <div className={styles.emptyState}>
+                          <i className="bi bi-folder2-open"></i>
+                          <p>No parking bookings linked to your account yet.</p>
+                          <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>
                         </div>
-                      </div>
-                    </div>
-                  )}
-                  {showEditVehicleModal && editingVehicle && (
-                    <div className="modal fade show d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}>
-                      <div className="modal-dialog modal-dialog-centered">
-                        <div className="modal-content text-dark">
-                          <div className="modal-header">
-                            <h5 className="modal-title fw-bold">Edit Vehicle Details</h5>
-                            <button type="button" className="btn-close" onClick={() => setShowEditVehicleModal(false)}></button>
-                          </div>
-                          <form onSubmit={handleEditVehicleSubmit}>
-                            <div className="modal-body text-start">
-                              {modalError && (
-                                <div className="alert alert-danger" role="alert">
-                                  {modalError}
-                                </div>
-                              )}
-                              <div className="mb-3">
-                                <label className="form-label fw-semibold text-muted">License Plate</label>
-                                <input
-                                  type="text"
-                                  className="form-control bg-light font-monospace text-uppercase"
-                                  value={editingVehicle.licensePlate}
-                                  disabled
-                                />
-                              </div>
-                              <div className="mb-3">
-                                <label className="form-label fw-semibold text-muted">Vehicle Type</label>
-                                <input
-                                  type="text"
-                                  className="form-control bg-light"
-                                  value={editingVehicle.vehicleTypeName}
-                                  disabled
-                                />
-                              </div>
-                              <div className="mb-3">
-                                <label className="form-label fw-semibold">Model</label>
-                                <input
-                                  type="text"
-                                  className="form-control"
-                                  placeholder="e.g. Honda Civic"
-                                  value={editVehicleForm.model}
-                                  onChange={(e) => setEditVehicleForm({ ...editVehicleForm, model: e.target.value })}
-                                />
-                              </div>
-                              <div className="mb-3">
-                                <label className="form-label fw-semibold">Color</label>
-                                <input
-                                  type="text"
-                                  className="form-control"
-                                  placeholder="e.g. White"
-                                  value={editVehicleForm.color}
-                                  onChange={(e) => setEditVehicleForm({ ...editVehicleForm, color: e.target.value })}
-                                />
-                              </div>
-                            </div>
-                            <div className="modal-footer">
-                              <button type="button" className="btn btn-secondary rounded-pill px-4" onClick={() => setShowEditVehicleModal(false)}>Cancel</button>
-                              <button type="submit" className="btn btn-primary rounded-pill px-4" disabled={submittingVehicle}>
-                                {submittingVehicle ? 'Saving...' : 'Save Changes'}
-                              </button>
-                            </div>
-                          </form>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+                      )
+                    )}
 
-              {activeTab === 'feedback' && (
-                <>
-                  {feedbacks.length > 0 ? (
-                    <div className="table-responsive">
-                      <table className="table table-hover align-middle mb-0">
-                        <thead className="table-light text-uppercase small text-secondary">
-                          <tr>
-                            <th className="ps-3 py-3">#</th>
-                            <th className="py-3">Type</th>
-                            <th className="py-3">Content</th>
-                            <th className="py-3">Status</th>
-                            <th className="py-3">Submitted</th>
-                            <th className="pe-3 py-3">Response</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {feedbacks.map((fb) => {
-                            const statusLower = (fb.status || '').toLowerCase()
-                            const statusClass =
-                              statusLower === 'pending' || statusLower === 'new'
-                                ? 'badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill px-3 py-1'
-                                : statusLower === 'in_progress' || statusLower === 'processing'
-                                ? 'badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill px-3 py-1'
-                                : statusLower === 'resolved' || statusLower === 'closed' || statusLower === 'completed'
-                                ? 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1'
-                                : 'badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-3 py-1'
-                            return (
-                              <tr key={fb.feedbackId}>
-                                <td className="ps-3 fw-bold text-dark">{fb.feedbackId}</td>
-                                <td className="text-nowrap">
-                                  <span className="badge bg-dark bg-opacity-10 text-dark border px-2 py-1">
-                                    {fb.feedbackType}
-                                  </span>
-                                </td>
-                                <td className="text-secondary" style={{ maxWidth: '280px' }}>
-                                  <span className="d-inline-block text-truncate" style={{ maxWidth: '260px' }}>
-                                    {fb.content}
-                                  </span>
-                                </td>
-                                <td><span className={statusClass}>{fb.status}</span></td>
-                                <td className="small text-muted text-nowrap">
-                                  {fb.createdAt ? fb.createdAt.split(' ')[0] : '-'}
-                                </td>
-                                <td className="pe-3 small text-muted" style={{ maxWidth: '180px' }}>
-                                  {fb.staffNote ? (
-                                    <span className="d-inline-block text-truncate" style={{ maxWidth: '160px' }}>
-                                      {fb.staffNote}
-                                    </span>
-                                  ) : (
-                                    <span className="text-muted">-</span>
-                                  )}
+                    {activeTab === 'passes' && (
+                      passes.length > 0 ? (
+                        <table className={styles.dataTable}>
+                          <thead>
+                            <tr>
+                              <th>Pass Code</th>
+                              <th>Plan Name</th>
+                              <th>License Plate</th>
+                              <th>Validity Period</th>
+                              <th>Paid Amount</th>
+                              <th>Payment</th>
+                              <th>Status</th>
+                              <th className="text-end">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {passes.map((p) => (
+                              <tr key={p.passId}>
+                                <td className="fw-bold text-dark font-monospace">{p.passCode}</td>
+                                <td>{formatPlanName(p.planName, p.vehicleType)}</td>
+                                <td className="font-monospace text-warning">{p.licensePlate}</td>
+                                <td>{p.startDate.split(' ')[0]} ➔ {p.endDate.split(' ')[0]}</td>
+                                <td className="fw-bold text-success">{p.amountPaid.toLocaleString()} VND</td>
+                                <td>{p.paymentMethod}</td>
+                                <td><span className={getStatusBadge(p.status)}>{p.status}</span></td>
+                                <td className="text-end">
+                                  {/* Link through to the full self-service portal for this pass */}
+                                  <Link
+                                    to="/customer/my-passes"
+                                    className="btn btn-outline-primary btn-sm rounded-pill px-3"
+                                    title="Pause, renew, change plate, or cancel this subscription"
+                                  >
+                                    <i aria-hidden="true" className="bi bi-sliders me-1" />
+                                    Manage
+                                  </Link>
                                 </td>
                               </tr>
-                            )
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className={styles.emptyState}>
-                      <i className="bi bi-chat-left-text"></i>
-                      <p>No feedback submitted yet.</p>
-                      <Link to="/customer/feedback" className="btn btn-primary mt-2">Submit Feedback</Link>
-                    </div>
-                  )}
-                </>
-              )}
+                            ))}
+                          </tbody>
+                        </table>
+                      ) : (
+                        <div className={styles.emptyState}>
+                          <i className="bi bi-card-heading"></i>
+                          <p>No monthly parking subscriptions active on your account.</p>
+                          <Link to="/customer/my-passes" className="btn btn-outline-primary mt-2">Explore Monthly Plans</Link>
+                        </div>
+                      )
+                    )}
 
-              {activeTab === 'settings' && customer && (
-                <div className={styles.settingsForm}>
-                  <h3 className={styles.sectionTitleSm}>
-                    <i className="bi bi-person-lines-fill" style={{ color: '#14b8a6' }} />
-                    Personal & Contact Details
-                  </h3>
-                  <p className={styles.sectionDescSm}>
-                    Update your display name, contact email, phone number, and vehicle billing address.
-                  </p>
-                  {profileAlert && (
-                    <div className={`alert alert-${profileAlert.type} mb-4`} role="alert">
-                      <i className={`bi bi-${profileAlert.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
-                      {profileAlert.message}
-                    </div>
-                  )}
-                  <form onSubmit={handleSaveProfile}>
-                    <div className="row g-3">
-                      <div className="col-md-6">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="profName">Full Name *</label>
-                          <input
-                            id="profName"
-                            type="text"
-                            className={`${styles.inputDark} ${profileErrors.name ? styles.inputInvalid : ''}`}
-                            placeholder="Your Name"
-                            value={profileForm.name}
-                            onChange={(e) => { setProfileForm({ ...profileForm, name: e.target.value }); if (profileErrors.name) setProfileErrors(p => ({...p, name: ''})) }}
-                          />
-                          {profileErrors.name && <div className={styles.fieldError}>{profileErrors.name}</div>}
+                    {activeTab === 'vehicles' && (
+                      <div className="vehicles-section">
+                        <div className="d-flex justify-content-between align-items-center mb-3">
+                          <h3 className={styles.sectionTitleSm}>
+                            <i className="bi bi-car-front text-primary" /> My Registered Vehicles
+                          </h3>
+                          <button
+                            className="btn btn-primary"
+                            onClick={() => setShowAddVehicleModal(true)}
+                          >
+                            <i className="bi bi-plus-circle me-1" /> Add Vehicle
+                          </button>
                         </div>
+                        {vehicles.length > 0 ? (
+                          <div className="table-responsive">
+                            <table className={styles.dataTable}>
+                              <thead>
+                                <tr>
+                                  <th>License Plate</th>
+                                  <th>Vehicle Type</th>
+                                  <th>Model</th>
+                                  <th>Color</th>
+                                  <th className="text-end">Actions</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {vehicles.map((v) => (
+                                  <tr key={v.vehicleId}>
+                                    <td className="fw-bold text-dark font-monospace">{v.licensePlate}</td>
+                                    <td>{v.vehicleTypeName}</td>
+                                    <td>{v.model || '-'}</td>
+                                    <td>{v.color || '-'}</td>
+                                    <td className="text-end">
+                                      <button
+                                        className="btn btn-outline-danger btn-sm"
+                                        onClick={() => handleDeleteVehicleClick(v.vehicleId)}
+                                        disabled={deletingVehicleId === v.vehicleId}
+                                      >
+                                        {deletingVehicleId === v.vehicleId ? (
+                                          <span className="spinner-border spinner-border-sm" />
+                                        ) : (
+                                          <><i className="bi bi-trash" /> Remove</>
+                                        )}
+                                      </button>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <div className={styles.emptyState}>
+                            <i className="bi bi-car-front"></i>
+                            <p>No vehicles registered to your account yet.</p>
+                            <button
+                              className="btn btn-primary mt-2"
+                              onClick={() => setShowAddVehicleModal(true)}
+                            >
+                              Register a Vehicle
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      <div className="col-md-6">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="profEmail">Email Address *</label>
-                          <input
-                            id="profEmail"
-                            type="email"
-                            className={`${styles.inputDark} ${profileErrors.email ? styles.inputInvalid : ''}`}
-                            placeholder="you@example.com"
-                            value={profileForm.email}
-                            onChange={(e) => { setProfileForm({ ...profileForm, email: e.target.value }); if (profileErrors.email) setProfileErrors(p => ({...p, email: ''})) }}
-                          />
-                          {profileErrors.email && <div className={styles.fieldError}>{profileErrors.email}</div>}
-                        </div>
-                      </div>
-                      <div className="col-md-6">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="profPhone">Phone Number</label>
-                          <input
-                            id="profPhone"
-                            type="text"
-                            className={`${styles.inputDark} ${profileErrors.phone ? styles.inputInvalid : ''}`}
-                            placeholder="Optional contact number"
-                            value={profileForm.phone}
-                            onChange={(e) => { setProfileForm({ ...profileForm, phone: e.target.value }); if (profileErrors.phone) setProfileErrors(p => ({...p, phone: ''})) }}
-                          />
-                          {profileErrors.phone && <div className={styles.fieldError}>{profileErrors.phone}</div>}
-                        </div>
-                      </div>
-                      <div className="col-md-6">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="profIdentity">Citizen ID / Passport</label>
-                          <input
-                            id="profIdentity"
-                            type="text"
-                            className={`${styles.inputDark} ${profileErrors.identityCard ? styles.inputInvalid : ''}`}
-                            placeholder="Optional identification number"
-                            value={profileForm.identityCard}
-                            onChange={(e) => { setProfileForm({ ...profileForm, identityCard: e.target.value }); if (profileErrors.identityCard) setProfileErrors(p => ({...p, identityCard: ''})) }}
-                          />
-                          {profileErrors.identityCard && <div className={styles.fieldError}>{profileErrors.identityCard}</div>}
-                        </div>
-                      </div>
-                      <div className="col-12">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="profAddress">Billing & Contact Address</label>
-                          <input
-                            id="profAddress"
-                            type="text"
-                            className={`${styles.inputDark} ${profileErrors.address ? styles.inputInvalid : ''}`}
-                            placeholder="Street address, city, district"
-                            value={profileForm.address}
-                            onChange={(e) => { setProfileForm({ ...profileForm, address: e.target.value }); if (profileErrors.address) setProfileErrors(p => ({...p, address: ''})) }}
-                          />
-                          {profileErrors.address && <div className={styles.fieldError}>{profileErrors.address}</div>}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2">
-                      <button type="submit" className={styles.btnSave} disabled={savingProfile}>
-                        <i className="bi bi-floppy-fill me-1" />
-                        {savingProfile ? 'Saving Changes...' : 'Save Profile Details'}
-                      </button>
-                    </div>
-                  </form>
+                    )}
 
-                  <div className={styles.divider} />
+                    {activeTab === 'feedback' && (
+                      <>
+                        {feedbacks.length > 0 ? (
+                          <div className="table-responsive">
+                            <table className="table table-hover align-middle mb-0">
+                              <thead className="table-light text-uppercase small text-secondary">
+                                <tr>
+                                  <th className="ps-3 py-3">#</th>
+                                  <th className="py-3">Type</th>
+                                  <th className="py-3">Content</th>
+                                  <th className="py-3">Status</th>
+                                  <th className="py-3">Submitted</th>
+                                  <th className="pe-3 py-3">Response</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {feedbacks.map((fb) => {
+                                  const statusLower = (fb.status || '').toLowerCase()
+                                  const statusClass =
+                                    statusLower === 'pending' || statusLower === 'new'
+                                      ? 'badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill px-3 py-1'
+                                      : statusLower === 'in_progress' || statusLower === 'processing'
+                                        ? 'badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill px-3 py-1'
+                                        : statusLower === 'resolved' || statusLower === 'closed' || statusLower === 'completed'
+                                          ? 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1'
+                                          : 'badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-3 py-1'
+                                  return (
+                                    <tr key={fb.feedbackId}>
+                                      <td className="ps-3 fw-bold text-dark">{fb.feedbackId}</td>
+                                      <td className="text-nowrap">
+                                        <span className="badge bg-dark bg-opacity-10 text-dark border px-2 py-1">
+                                          {fb.feedbackType}
+                                        </span>
+                                      </td>
+                                      <td className="text-secondary" style={{ maxWidth: '280px' }}>
+                                        <span className="d-inline-block text-truncate" style={{ maxWidth: '260px' }}>
+                                          {fb.content}
+                                        </span>
+                                      </td>
+                                      <td><span className={statusClass}>{fb.status}</span></td>
+                                      <td className="small text-muted text-nowrap">
+                                        {fb.createdAt ? fb.createdAt.split(' ')[0] : '-'}
+                                      </td>
+                                      <td className="pe-3 small text-muted" style={{ maxWidth: '180px' }}>
+                                        {fb.staffNote ? (
+                                          <span className="d-inline-block text-truncate" style={{ maxWidth: '160px' }}>
+                                            {fb.staffNote}
+                                          </span>
+                                        ) : (
+                                          <span className="text-muted">-</span>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  )
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <div className={styles.emptyState}>
+                            <i className="bi bi-chat-left-text"></i>
+                            <p>No feedback submitted yet.</p>
+                            <Link to="/customer/feedback" className="btn btn-primary mt-2">Submit Feedback</Link>
+                          </div>
+                        )}
+                      </>
+                    )}
 
-                  {/* Section 3: Password change */}
-                  <h3 className={styles.sectionTitleSm}>
-                    <i className="bi bi-key-fill text-warning" />
-                    Change Account Password
-                  </h3>
-                  <p className={styles.sectionDescSm}>
-                    To update your login credentials, provide your current password followed by your new password.
-                  </p>
-                  {passwordAlert && (
-                    <div className={`alert alert-${passwordAlert.type} mb-4`} role="alert">
-                      <i className={`bi bi-${passwordAlert.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
-                      {passwordAlert.message}
-                    </div>
-                  )}
-                  <form onSubmit={handleChangePassword}>
-                    <div className="row g-3">
-                      <div className="col-md-4">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="oldPass">Current Password</label>
-                          <input
-                            id="oldPass"
-                            type="password"
-                            autoComplete="current-password"
-                            className={styles.inputDark}
-                            placeholder="Current password"
-                            value={passwordForm.oldPassword}
-                            onChange={(e) => setPasswordForm({ ...passwordForm, oldPassword: e.target.value })}
-                          />
-                        </div>
+                    {activeTab === 'settings' && customer && (
+                      <div className={styles.settingsForm}>
+                        <h3 className={styles.sectionTitleSm}>
+                          <i className="bi bi-person-lines-fill" style={{ color: '#14b8a6' }} />
+                          Personal & Contact Details
+                        </h3>
+                        <p className={styles.sectionDescSm}>
+                          Update your display name, contact email, phone number, and vehicle billing address.
+                        </p>
+                        <form onSubmit={handleSaveProfile}>
+                          <div className="row g-3">
+                            <div className="col-md-6">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="profName">Full Name *</label>
+                                <input
+                                  id="profName"
+                                  type="text"
+                                  className={`${styles.inputDark} ${profileErrors.name ? styles.inputInvalid : ''}`}
+                                  placeholder="Your Name"
+                                  value={profileForm.name}
+                                  onChange={(e) => { setProfileForm({ ...profileForm, name: e.target.value }); if (profileErrors.name) setProfileErrors(p => ({ ...p, name: '' })) }}
+                                />
+                                {profileErrors.name && <div className={styles.fieldError}>{profileErrors.name}</div>}
+                              </div>
+                            </div>
+                            <div className="col-md-6">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="profEmail">Email Address *</label>
+                                <input
+                                  id="profEmail"
+                                  type="email"
+                                  className={`${styles.inputDark} ${profileErrors.email ? styles.inputInvalid : ''}`}
+                                  placeholder="you@example.com"
+                                  value={profileForm.email}
+                                  onChange={(e) => { setProfileForm({ ...profileForm, email: e.target.value }); if (profileErrors.email) setProfileErrors(p => ({ ...p, email: '' })) }}
+                                />
+                                {profileErrors.email && <div className={styles.fieldError}>{profileErrors.email}</div>}
+                              </div>
+                            </div>
+                            <div className="col-md-6">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="profPhone">Phone Number</label>
+                                <input
+                                  id="profPhone"
+                                  type="text"
+                                  className={`${styles.inputDark} ${profileErrors.phone ? styles.inputInvalid : ''}`}
+                                  placeholder="Optional contact number"
+                                  value={profileForm.phone}
+                                  onChange={(e) => { setProfileForm({ ...profileForm, phone: e.target.value }); if (profileErrors.phone) setProfileErrors(p => ({ ...p, phone: '' })) }}
+                                />
+                                {profileErrors.phone && <div className={styles.fieldError}>{profileErrors.phone}</div>}
+                              </div>
+                            </div>
+                            <div className="col-md-6">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="profIdentity">Citizen ID / Passport</label>
+                                <input
+                                  id="profIdentity"
+                                  type="text"
+                                  className={`${styles.inputDark} ${profileErrors.identityCard ? styles.inputInvalid : ''}`}
+                                  placeholder="Optional identification number"
+                                  value={profileForm.identityCard}
+                                  onChange={(e) => { setProfileForm({ ...profileForm, identityCard: e.target.value }); if (profileErrors.identityCard) setProfileErrors(p => ({ ...p, identityCard: '' })) }}
+                                />
+                                {profileErrors.identityCard && <div className={styles.fieldError}>{profileErrors.identityCard}</div>}
+                              </div>
+                            </div>
+                            <div className="col-12">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="profAddress">Billing & Contact Address</label>
+                                <input
+                                  id="profAddress"
+                                  type="text"
+                                  className={`${styles.inputDark} ${profileErrors.address ? styles.inputInvalid : ''}`}
+                                  placeholder="Street address, city, district"
+                                  value={profileForm.address}
+                                  onChange={(e) => { setProfileForm({ ...profileForm, address: e.target.value }); if (profileErrors.address) setProfileErrors(p => ({ ...p, address: '' })) }}
+                                />
+                                {profileErrors.address && <div className={styles.fieldError}>{profileErrors.address}</div>}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="mt-2">
+                            <button type="submit" className={styles.btnSave} disabled={savingProfile}>
+                              <i className="bi bi-floppy-fill me-1" />
+                              {savingProfile ? 'Saving Changes...' : 'Save Profile Details'}
+                            </button>
+                          </div>
+                        </form>
+
+                        <div className={styles.divider} />
+
+                        {/* Section 3: Password change */}
+                        <h3 className={styles.sectionTitleSm}>
+                          <i className="bi bi-key-fill text-warning" />
+                          Change Account Password
+                        </h3>
+                        <p className={styles.sectionDescSm}>
+                          To update your login credentials, provide your current password followed by your new password.
+                        </p>
+                        <form onSubmit={handleChangePassword}>
+                          <div className="row g-3">
+                            <div className="col-md-4">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="oldPass">Current Password</label>
+                                <input
+                                  id="oldPass"
+                                  type="password"
+                                  autoComplete="current-password"
+                                  className={styles.inputDark}
+                                  placeholder="Current password"
+                                  value={passwordForm.oldPassword}
+                                  onChange={(e) => setPasswordForm({ ...passwordForm, oldPassword: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                            <div className="col-md-4">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="newPass">New Password</label>
+                                <input
+                                  id="newPass"
+                                  type="password"
+                                  autoComplete="new-password"
+                                  className={styles.inputDark}
+                                  placeholder="At least 6 characters"
+                                  value={passwordForm.newPassword}
+                                  onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                            <div className="col-md-4">
+                              <div className={styles.formGroup}>
+                                <label htmlFor="confirmPass">Confirm New Password</label>
+                                <input
+                                  id="confirmPass"
+                                  type="password"
+                                  autoComplete="new-password"
+                                  className={styles.inputDark}
+                                  placeholder="Repeat new password"
+                                  value={passwordForm.confirmPassword}
+                                  onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                          <div className="mt-2">
+                            <button type="submit" className={styles.btnPassword} disabled={savingPassword}>
+                              <i className="bi bi-check2-circle me-1" />
+                              {savingPassword ? 'Updating Password...' : 'Change Password'}
+                            </button>
+                          </div>
+                        </form>
                       </div>
-                      <div className="col-md-4">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="newPass">New Password</label>
-                          <input
-                            id="newPass"
-                            type="password"
-                            autoComplete="new-password"
-                            className={styles.inputDark}
-                            placeholder="At least 6 characters"
-                            value={passwordForm.newPassword}
-                            onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
-                          />
-                        </div>
-                      </div>
-                      <div className="col-md-4">
-                        <div className={styles.formGroup}>
-                          <label htmlFor="confirmPass">Confirm New Password</label>
-                          <input
-                            id="confirmPass"
-                            type="password"
-                            autoComplete="new-password"
-                            className={styles.inputDark}
-                            placeholder="Repeat new password"
-                            value={passwordForm.confirmPassword}
-                            onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2">
-                      <button type="submit" className={styles.btnPassword} disabled={savingPassword}>
-                        <i className="bi bi-check2-circle me-1" />
-                        {savingPassword ? 'Updating Password...' : 'Change Password'}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              )}
-              </>
-              )}
+                    )}
+                  </>
+                )}
               </div>
             </div>
           </div>
         </section>
       </main>
+
+      {/* Add Vehicle Modal */}
+      {showAddVehicleModal && (
+        <div
+          className="modal fade show d-block"
+          tabIndex={-1}
+          role="dialog"
+          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1055 }}
+          onClick={() => setShowAddVehicleModal(false)}
+        >
+          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-content text-dark">
+              <div className="modal-header">
+                <h5 className="modal-title fw-bold">
+                  <i className="bi bi-car-front me-2" />
+                  Register New Vehicle
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setShowAddVehicleModal(false)} aria-label="Close" />
+              </div>
+              <form onSubmit={handleAddVehicleSubmit}>
+                <div className="modal-body">
+                  {modalError && (
+                    <div className="alert alert-danger p-2 mb-3 small">
+                      {modalError}
+                    </div>
+                  )}
+                  <div className="mb-3">
+                    <label className="form-label">Vehicle Type <span className="text-danger">*</span></label>
+                    <select
+                      className="form-select"
+                      value={addVehicleForm.vehicleTypeId}
+                      onChange={(e) => setAddVehicleForm({ ...addVehicleForm, vehicleTypeId: e.target.value })}
+                      required
+                    >
+                      <option value="">Select a type...</option>
+                      {vehicleTypes?.map(vt => (
+                        <option key={vt.typeId} value={vt.typeId}>
+                          {vt.typeName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label">License Plate <span className="text-danger">*</span></label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="e.g. 29A-123.45"
+                      value={addVehicleForm.licensePlate}
+                      onChange={(e) => setAddVehicleForm({ ...addVehicleForm, licensePlate: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="row mb-3">
+                    <div className="col-6">
+                      <label className="form-label">Model (Optional)</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. Honda Vision"
+                        value={addVehicleForm.model}
+                        onChange={(e) => setAddVehicleForm({ ...addVehicleForm, model: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label">Color (Optional)</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. Black"
+                        value={addVehicleForm.color}
+                        onChange={(e) => setAddVehicleForm({ ...addVehicleForm, color: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  {isTemporaryPlate(addVehicleForm.licensePlate) && (
+                    <div className="alert alert-warning p-3 small mb-0">
+                      <strong>Temporary Plate Detected!</strong>
+                      <div className="mt-2 mb-2">
+                        <label className="form-label mb-1">Registration Document ID <span className="text-danger">*</span></label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="Doc ID / Contract ID"
+                          value={addVehicleForm.tempDocId}
+                          onChange={(e) => setAddVehicleForm({ ...addVehicleForm, tempDocId: e.target.value })}
+                          required
+                        />
+                      </div>
+                      <div className="mb-0">
+                        <label className="form-label mb-1">Attachment (Image) <span className="text-danger">*</span></label>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="form-control form-control-sm"
+                          onChange={(e) => {
+                            if (e.target.files && e.target.files.length > 0) {
+                              setTempDocFile(e.target.files[0])
+                            } else {
+                              setTempDocFile(null)
+                            }
+                          }}
+                          required
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn btn-light" onClick={() => setShowAddVehicleModal(false)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={submittingVehicle || vehicleTypesLoading}>
+                    {submittingVehicle ? (
+                      <><span className="spinner-border spinner-border-sm me-2" />Registering...</>
+                    ) : (
+                      'Register Vehicle'
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* "Use booking" QR modal */}
       {useBookingId != null && (
@@ -1738,6 +1539,14 @@ export default function CustomerDashboardPage() {
       )}
 
       <ParkingAssistantChat />
+      
+      {/* Floating Toast Notification */}
+      {toast && (
+        <div className={`sp-toast sp-toast-${toast.type} show`} role="alert">
+          <i className={`bi bi-${toast.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
+          {toast.message}
+        </div>
+      )}
     </div>
   )
 }
