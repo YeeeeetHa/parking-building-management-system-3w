@@ -397,16 +397,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
       ),
     },
     {
-      header: '# Available',
-      render: (r: Area) => (
-        <span className="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
-          <i className="bi bi-check-circle me-1"></i>
-          {r.availableSlots ?? 0}
-        </span>
-      ),
-    },
-    {
-      header: 'Status Breakdown',
+      header: 'Availability',
       render: (r: Area) => {
         const breakdown = r.slotsByStatus || {
           Available: r.availableSlots ?? 0,
@@ -417,19 +408,24 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
         }
         const isOpen = openStatusDropdownAreaId === r.areaId
         return (
-          <div className="position-relative d-inline-block">
+          <div className="position-relative d-inline-flex align-items-center gap-1">
+            <span className="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
+              <i className="bi bi-check-circle me-1"></i>
+              {r.availableSlots ?? 0} free
+            </span>
             <button
-              className="btn btn-outline-secondary btn-xs py-0 px-2 d-flex align-items-center gap-1"
-              style={{ fontSize: '0.75rem' }}
+              type="button"
+              className="btn btn-outline-secondary btn-xs py-0 px-1 d-flex align-items-center"
+              style={{ fontSize: '0.72rem', height: '22px' }}
               onClick={() => setOpenStatusDropdownAreaId(isOpen ? null : (r.areaId ?? null))}
+              title="View full slot status breakdown"
             >
-              <span>Occupied: <strong>{breakdown.Occupied}</strong></span>
-              <i className={`bi bi-chevron-${isOpen ? 'up' : 'down'}`} style={{ fontSize: '0.7rem' }}></i>
+              <i className={`bi bi-chevron-${isOpen ? 'up' : 'down'}`} style={{ fontSize: '0.65rem' }}></i>
             </button>
             {isOpen && (
               <div
                 className="position-absolute bg-white shadow-lg border rounded p-2 text-start"
-                style={{ zIndex: 1050, top: '100%', right: 0, minWidth: '170px' }}
+                style={{ zIndex: 1050, top: '100%', right: 0, minWidth: '175px' }}
               >
                 <div className="fw-semibold small border-bottom pb-1 mb-1 text-muted">Slot Breakdown</div>
                 <div className="d-flex justify-content-between small py-0.5"><span className="text-success">🟢 Available</span><strong>{breakdown.Available}</strong></div>
@@ -698,7 +694,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
               </div>
               <div className="mb-3">
                 <label className="form-label fw-bold">Floor Code *</label>
-                <input name="floorCode" className="form-control" defaultValue={floorCrud.editing?.floorCode || ''} placeholder="e.g. F1, B1" required />
+                <input name="floorCode" className="form-control" defaultValue={floorCrud.editing?.floorCode || ''} placeholder="e.g. FL-1, FL-2, FL-B1" required />
               </div>
               <div className="mb-3">
                 <label className="form-label fw-bold">Floor Name</label>
@@ -740,7 +736,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                   className="form-select"
                   defaultValue={areaCrud.editing?.vehicleTypeId != null ? String(areaCrud.editing.vehicleTypeId) : ''}
                 >
-                  <option value="">-- Hybrid / Multi-Vehicle (Mixed Vehicles) --</option>
+                  <option value="">Hybrid / Multi-Vehicle</option>
                   {vehicleTypes.map(v => (
                     <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                   ))}
@@ -758,7 +754,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                 >
                   {MAP_LAYOUT_OPTIONS.map(opt => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.label} ({opt.description})
+                      {opt.label}
                     </option>
                   ))}
                 </select>
