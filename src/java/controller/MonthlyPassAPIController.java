@@ -303,7 +303,7 @@ public class MonthlyPassAPIController extends HttpServlet {
             pass.setStartDate(startDate);
             pass.setEndDate(endDate);
 
-            boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
+            approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
             boolean detailsComplete = false;
             java.util.List<dto.Vehicle> vehs = JpaFactory.getVehicleController().getEntityManager()
                     .createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
