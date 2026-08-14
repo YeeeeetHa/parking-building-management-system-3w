@@ -277,7 +277,7 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-success"> </span> Available</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-warning"> </span> Reserved</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-danger"> </span> Occupied</span>
-          <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-info"> </span> Maintenance</span>
+          <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-purple" style={{ backgroundColor: '#6f42c1' }}> </span> Maintenance</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-secondary"> </span> Inactive</span>
         </div>
         <div className="d-flex align-items-center gap-2">
@@ -422,7 +422,12 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                               />
                               <span
                                 className={`rounded-circle ${statusInfo.dotClass}`}
-                                style={{ width: '8px', height: '8px', display: 'inline-block' }}
+                                style={{
+                                  width: '8px',
+                                  height: '8px',
+                                  display: 'inline-block',
+                                  ...(statusInfo.dotClass === 'bg-purple' ? { backgroundColor: '#6f42c1' } : {}),
+                                }}
                               ></span>
                             </div>
 

@@ -16,16 +16,16 @@ interface Props {
 
 function vtColumns(openEdit: (v: VehicleType) => void, onRemove: (v: VehicleType) => void) {
   return [
-    { header: 'ID', render: (r: VehicleType) => r.vehicleTypeId },
-    { header: 'Type Name', render: (r: VehicleType) => <span className="fw-bold">{r.typeName}</span> },
-    { header: '1st Hour (VND)', render: (r: VehicleType) => (r.firstHourPrice ?? r.pricePerHour ?? 0).toLocaleString() },
-    { header: 'Next Hour (VND)', render: (r: VehicleType) => (r.nextHourPrice ?? r.pricePerHour ?? 0).toLocaleString() },
-    { header: 'Max/Day (VND)', render: (r: VehicleType) => (r.maxDailyPrice ?? r.pricePerDay ?? 0).toLocaleString() },
-    { header: 'Description', render: (r: VehicleType) => r.description || '-' },
+    { header: 'ID', render: (r: VehicleType) => <span className="text-muted small fw-bold">#{r.vehicleTypeId}</span> },
+    { header: 'Type Name', render: (r: VehicleType) => <span className="fw-semibold small">{r.typeName}</span> },
+    { header: '1st Hour (VND)', render: (r: VehicleType) => <span className="small">{(r.firstHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}</span> },
+    { header: 'Next Hour (VND)', render: (r: VehicleType) => <span className="small">{(r.nextHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}</span> },
+    { header: 'Max/Day (VND)', render: (r: VehicleType) => <span className="small">{(r.maxDailyPrice ?? r.pricePerDay ?? 0).toLocaleString()}</span> },
+    { header: 'Description', render: (r: VehicleType) => <span className="small text-muted">{r.description || '-'}</span> },
     {
       header: 'Status',
       render: (r: VehicleType) => (
-        <span className={`badge ${r.isActive !== false ? 'bg-success' : 'bg-secondary'}`}>
+        <span className={`badge ${r.isActive !== false ? 'bg-success' : 'bg-secondary'}`} style={{ fontSize: '0.75rem' }}>
           {r.isActive !== false ? 'Active' : 'Inactive'}
         </span>
       ),
@@ -33,11 +33,19 @@ function vtColumns(openEdit: (v: VehicleType) => void, onRemove: (v: VehicleType
     {
       header: 'Actions',
       render: (r: VehicleType) => (
-        <div>
-          <button className="btn btn-sm btn-outline-secondary me-2" onClick={() => openEdit(r)}>
+        <div className="btn-group btn-group-sm" role="group">
+          <button
+            className="btn btn-outline-secondary btn-xs py-1 px-2 me-1"
+            style={{ fontSize: '0.75rem' }}
+            onClick={() => openEdit(r)}
+          >
             <i className="bi bi-pencil me-1"></i>Edit
           </button>
-          <button className="btn btn-sm btn-outline-danger" onClick={() => onRemove(r)}>
+          <button
+            className="btn btn-outline-danger btn-xs py-1 px-2"
+            style={{ fontSize: '0.75rem' }}
+            onClick={() => onRemove(r)}
+          >
             <i className="bi bi-trash me-1"></i>Remove
           </button>
         </div>

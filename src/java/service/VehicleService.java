@@ -317,9 +317,6 @@ public class VehicleService {
             return vehicle;
         } catch (VehicleException ve) {
             if (tx.isActive()) tx.rollback();
-            if ("trung_xe_khac_chu".equals(ve.getCode())) {
-                logOwnershipConflict(licensePlate, owner);
-            }
             throw ve;
         } catch (Exception e) {
             if (tx.isActive()) tx.rollback();

@@ -203,7 +203,7 @@ export default function CustomerDashboardPage() {
   })
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
-  const [toast, setToast] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+  const [toast, setToast] = useState<{ type: 'success' | 'danger' | 'warning'; message: string } | null>(null)
 
   useEffect(() => {
     if (toast) {
@@ -217,6 +217,8 @@ export default function CustomerDashboardPage() {
 
   // Vehicle management states
   const [showAddVehicleModal, setShowAddVehicleModal] = useState(false)
+  const [showTransferReviewModal, setShowTransferReviewModal] = useState(false)
+  const [transferReviewPlate, setTransferReviewPlate] = useState('')
   const [submittingVehicle, setSubmittingVehicle] = useState(false)
   const [deletingVehicleId, setDeletingVehicleId] = useState<number | null>(null)
   const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
@@ -394,7 +396,13 @@ export default function CustomerDashboardPage() {
       }
 
       if (res.ok && data.success) {
-        setToast({ type: 'success', message: 'Vehicle registered successfully!' })
+        if (data.approved === false) {
+          setToast({ type: 'warning', message: 'Vehicle registered! Waiting for admin review.' })
+          setTransferReviewPlate(normalizedPlate)
+          setShowTransferReviewModal(true)
+        } else {
+          setToast({ type: 'success', message: 'Vehicle registered successfully!' })
+        }
         resetAddVehicleForm()
         await fetchVehicles()
       } else {
@@ -1756,6 +1764,45 @@ export default function CustomerDashboardPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Transfer Review Modal */}
+      {showTransferReviewModal && (
+        <div
+          className="modal fade show d-block"
+          tabIndex={-1}
+          role="dialog"
+          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1056 }}
+          onClick={() => setShowTransferReviewModal(false)}
+        >
+          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-content text-dark border-0 shadow-lg">
+              <div className="modal-header border-0 bg-warning bg-opacity-10 text-warning-emphasis">
+                <h5 className="modal-title fw-bold d-flex align-items-center">
+                  <i className="bi bi-exclamation-triangle-fill me-2 text-warning fs-4" />
+                  Vehicle Registration Under Review
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setShowTransferReviewModal(false)} aria-label="Close" />
+              </div>
+              <div className="modal-body p-4 text-start">
+                <p className="mb-3 fw-semibold">
+                  License Plate: <span className="font-monospace text-primary fw-bold text-uppercase">{transferReviewPlate}</span>
+                </p>
+                <p className="text-muted mb-0">
+                  Your vehicle registration is currently <strong>Under Review</strong> (either due to a special temporary plate verification or an ownership transfer request).
+                </p>
+                <p className="text-muted mt-2 mb-0">
+                  Please wait for a system administrator to verify and approve this vehicle before you can purchase monthly passes or make bookings with this plate.
+                </p>
+              </div>
+              <div className="modal-footer border-0">
+                <button type="button" className="btn btn-warning text-white px-4 rounded-pill" onClick={() => setShowTransferReviewModal(false)}>
+                  I Understand
+                </button>
+              </div>
             </div>
           </div>
         </div>

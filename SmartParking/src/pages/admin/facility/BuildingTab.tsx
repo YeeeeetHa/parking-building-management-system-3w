@@ -142,14 +142,15 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
   }, [buildings, idFilter, codeFilter, nameFilter, addressFilter, statusFilter])
 
   const columns = [
-    { header: 'ID', render: (b: Building) => <span className="text-muted fw-bold">#{b.buildingId}</span> },
+    { header: 'ID', render: (b: Building) => <span className="text-muted small fw-bold">#{b.buildingId}</span> },
     {
       header: 'Code',
       render: (b: Building) => (
         <span
-          className={`badge fs-6 ${
+          className={`badge ${
             b.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-dark'
           }`}
+          style={{ fontSize: '0.75rem', padding: '0.22rem 0.45rem' }}
         >
           {b.code}
         </span>
@@ -158,12 +159,12 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
     {
       header: 'Name',
       render: (b: Building) => (
-        <span className={`fw-semibold ${b.status === 'REMOVED' ? 'text-muted text-decoration-line-through' : ''}`}>
+        <span className={`fw-semibold small ${b.status === 'REMOVED' ? 'text-muted text-decoration-line-through' : ''}`}>
           {b.name}
         </span>
       ),
     },
-    { header: 'Address', render: (b: Building) => b.address || '-' },
+    { header: 'Address', render: (b: Building) => <span className="small text-muted">{b.address || '-'}</span> },
     {
       header: '# Floors',
       render: (b: Building) => (

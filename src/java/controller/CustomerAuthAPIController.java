@@ -892,7 +892,8 @@ public class CustomerAuthAPIController extends HttpServlet {
                 em.close();
             }
 
-            response.getWriter().write("{\"success\":true,\"message\":\"Vehicle registered successfully.\"}");
+            boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
+            response.getWriter().write("{\"success\":true,\"message\":\"Vehicle registered successfully.\",\"approved\":" + approved + "}");
         } catch (service.VehicleService.VehicleException ex) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             response.getWriter().write("{\"success\":false,\"errorCode\":\"" + ex.getCode().toUpperCase() + "\",\"message\":\"" + escape(ex.getMessage()) + "\"}");
