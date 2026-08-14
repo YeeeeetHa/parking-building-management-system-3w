@@ -92,34 +92,9 @@ export type VehicleType = {
 export const BASE = '/api/v1/admin/facility'
 
 export const MAP_LAYOUT_OPTIONS = [
-  {
-    value: 'MOTORBIKE_COMPACT',
-    label: 'Motorbike Compact',
-    badgeBg: 'bg-info text-dark',
-    description: 'High capacity, smaller slots for motorcycles',
-  },
-  {
-    value: 'STANDARD_CAR',
-    label: 'Standard Car',
-    badgeBg: 'bg-primary',
-    description: 'Regular bay grid for standard sedans',
-  },
-  {
-    value: 'LARGE_SUV_TRUCK',
-    label: 'Large SUV / Truck',
-    badgeBg: 'bg-warning text-dark',
-    description: 'Spacious bays for SUVs, vans, and trucks',
-  },
-  {
-    value: 'VIP_CHARGING',
-    label: 'VIP & EV Charging',
-    badgeBg: 'bg-success',
-    description: 'Wide premium bays with EV chargers',
-  },
-  {
-    value: 'HYBRID_MIXED',
-    label: 'Hybrid / Mixed Vehicles',
-    badgeBg: 'bg-secondary',
-    description: 'Flexible multi-vehicle zone accommodating mixed vehicle types',
-  },
+  { value: 'MOTORBIKE_COMPACT', label: 'Motorbike Compact', badgeBg: 'bg-info text-dark' },
+  { value: 'STANDARD_CAR', label: 'Standard Car', badgeBg: 'bg-primary' },
+  { value: 'LARGE_SUV_TRUCK', label: 'Large SUV / Truck', badgeBg: 'bg-warning text-dark' },
+  { value: 'VIP_CHARGING', label: 'VIP & EV Charging', badgeBg: 'bg-success' },
+  { value: 'HYBRID_MIXED', label: 'Hybrid / Mixed Vehicles', badgeBg: 'bg-secondary' },
 ] as const
