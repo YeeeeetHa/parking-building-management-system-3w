@@ -5,7 +5,12 @@ export type Building = {
   code: string
   name: string
   address?: string
-  status?: string
+  status?: 'ACTIVE' | 'INACTIVE' | 'REMOVED' | string
+  totalFloors?: number
+  totalZones?: number
+  totalSlots?: number
+  availableSlots?: number
+  occupiedSlots?: number
 }
 
 export type Floor = {
@@ -15,17 +20,36 @@ export type Floor = {
   description?: string
   buildingId?: number | null
   buildingName?: string
+  buildingStatus?: string
+  status?: 'ACTIVE' | 'INACTIVE' | 'REMOVED' | string
   isActive?: boolean
+  totalZones?: number
+  totalSlots?: number
+  availableSlots?: number
+  occupiedSlots?: number
 }
 
 export type Area = {
   areaId?: number
   areaCode: string
   description?: string
-  vehicleTypeId?: number
+  vehicleTypeId?: number | null
   floorId?: number | null
+  floorCode?: string
+  buildingName?: string
+  status?: 'ACTIVE' | 'INACTIVE' | 'REMOVED' | string
   isActive?: boolean
   mapLayout?: string
+  totalSlots?: number
+  availableSlots?: number
+  occupiedSlots?: number
+  slotsByStatus?: {
+    Available: number
+    Reserved: number
+    Occupied: number
+    Maintenance: number
+    Inactive: number
+  }
 }
 
 export type Slot = {
@@ -34,10 +58,23 @@ export type Slot = {
   slotType?: string
   status?: string
   areaId?: number | null
+  areaCode?: string
   vehicleTypeId?: number | null
   vehicleTypeName?: string
   ratePlanId?: number | null
   isActive?: boolean
+}
+
+export type SystemNotification = {
+  notificationId: number
+  eventType: string
+  title: string
+  body: string
+  targetRole: string
+  entityType?: string | null
+  entityId?: number | null
+  createdAt: string
+  isRead: boolean
 }
 
 export type VehicleType = {

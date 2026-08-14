@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, useEffect, useTransition, type FormEvent } from 'react'
 import { requestJson } from '../adminApi'
 import { Modal, ModalHeader, ModalFooter } from '../adminShared'
 import { BASE, MAP_LAYOUT_OPTIONS } from './types'
@@ -23,17 +23,35 @@ interface SlotCrud {
   close: () => void
   submit: (e: FormEvent) => Promise<void>
   remove: (id?: number) => Promise<void>
+  quickSetStatus: (s: Slot, newStatus: 'Available' | 'Maintenance' | 'Disabled') => Promise<void>
 }
 
 /* ── Slot CRUD helpers ───────────────────────────────────────────── */
 
-function useSlotCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert']): SlotCrud {
+function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>, showAlert: Props['showAlert']): SlotCrud {
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Slot | null>(null)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     const values = Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement).entries()) as any
+    const chosenVtId = values.vehicleTypeId ? Number(values.vehicleTypeId) : undefined
+    const matchedVt = vehicleTypes.find(v => v.vehicleTypeId === chosenVtId)
+    if (matchedVt) {
+      values.slotType = matchedVt.typeName
+    }
+
+    if (values.status === 'Disabled') {
+      values.isActive = 'false'
+      values.status = 'Available'
+    } else if (values.status === 'Maintenance') {
+      values.isActive = 'true'
+      values.status = 'Maintenance'
+    } else if (values.status === 'Available') {
+      values.isActive = 'true'
+      values.status = 'Available'
+    }
+
     try {
       if (editing?.slotId) {
         values.slotId = editing.slotId
@@ -42,14 +60,14 @@ function useSlotCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(values),
         })
-        showAlert('Slot updated successfully')
+        showAlert('Slot updated successfully', 'success')
       } else {
         await requestJson(`${BASE}/slots`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(values),
         })
-        showAlert('Slot created successfully')
+        showAlert('Slot created successfully', 'success')
       }
       setModalOpen(false)
       setEditing(null)
@@ -64,10 +82,37 @@ function useSlotCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert
     if (!confirm('Delete this slot?')) return
     try {
       await requestJson(`${BASE}/slots?slotId=${id}`, { method: 'DELETE' })
-      showAlert('Slot deleted successfully')
+      showAlert('Slot deleted successfully', 'success')
       await onRefresh()
     } catch (err) {
       showAlert(err instanceof Error ? err.message : 'Failed to delete slot', 'danger')
+    }
+  }
+
+  async function quickSetStatus(s: Slot, newStatus: 'Available' | 'Maintenance' | 'Disabled') {
+    if (!s.slotId) return
+    if (s.status === 'OCCUPIED') {
+      showAlert('Cannot change status of an occupied slot', 'danger')
+      return
+    }
+    try {
+      const params = new URLSearchParams()
+      params.append('slotId', String(s.slotId))
+      if (newStatus === 'Disabled') {
+        params.append('isActive', 'false')
+      } else {
+        params.append('isActive', 'true')
+        params.append('status', newStatus)
+      }
+      await requestJson(`${BASE}/slots`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params,
+      })
+      showAlert(`Slot ${s.slotCode} status changed to ${newStatus}`, 'success')
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to update slot status', 'danger')
     }
   }
 
@@ -76,44 +121,97 @@ function useSlotCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert
     openCreate: () => { setEditing(null); setModalOpen(true) },
     openEdit: (s: Slot) => { setEditing(s); setModalOpen(true) },
     close: () => setModalOpen(false),
-    submit, remove,
+    submit, remove, quickSetStatus,
   }
 }
 
-/* ── Slot Type Dropdown Options ──────────────────────────────────── */
+/* ── Status Dot & Card Styling Helpers ───────────────────────────── */
 
-function slotTypeOptions(vehicleTypes: VehicleType[]): ReactNode {
-  if (vehicleTypes.length > 0) {
-    return vehicleTypes.map(v => (
-      <option key={v.vehicleTypeId} value={v.typeName}>{v.typeName}</option>
-    ))
+function getStatusBadge(status?: string, isActive?: boolean) {
+  if (isActive === false) {
+    return { label: 'Inactive', dotClass: 'bg-secondary', cardClass: 'border-secondary bg-light opacity-75' }
   }
-  return [
-    <option key="motorbike" value="Motorbike">Motorbike</option>,
-    <option key="sedan" value="Sedan">Sedan</option>,
-    <option key="suv" value="SUV">SUV</option>,
-  ]
-}
-
-function defaultSlotType(vehicleTypes: VehicleType[]): string {
-  return vehicleTypes[0]?.typeName || 'Motorbike'
+  const s = (status || 'AVAILABLE').toUpperCase()
+  if (s === 'OCCUPIED') {
+    return { label: 'Occupied', dotClass: 'bg-danger', cardClass: 'border-danger bg-danger-subtle' }
+  }
+  if (s === 'RESERVED') {
+    return { label: 'Reserved', dotClass: 'bg-warning', cardClass: 'border-warning bg-warning-subtle' }
+  }
+  if (s === 'MAINTENANCE') {
+    return { label: 'Maintenance', dotClass: 'bg-purple', cardClass: 'border-info bg-info-subtle' }
+  }
+  return { label: 'Available', dotClass: 'bg-success', cardClass: 'border-success-subtle bg-white' }
 }
 
 /* ── Main Tab Component ──────────────────────────────────────────── */
 
 export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, onRefresh, showAlert }: Props) {
-  const sel = useSlotSelection(areas, slots, onRefresh, showAlert)
-  const slotCrud = useSlotCrud(onRefresh, showAlert)
   const concreteVehicleTypes = vehicleTypes.filter(
     v => !v.typeName.toLowerCase().includes('hybrid') && !v.typeName.toLowerCase().includes('multi-vehicle')
   )
+  const sel = useSlotSelection(areas, slots, onRefresh, showAlert)
+  const slotCrud = useSlotCrud(vehicleTypes, onRefresh, showAlert)
 
-  // Bulk Addition state (kept here as it's specific to this tab)
   const [bulkAddModalOpen, setBulkAddModalOpen] = useState(false)
+  const [selectedBulkAreaId, setSelectedBulkAreaId] = useState<number | ''>('')
+  const [selectedSingleAreaId, setSelectedSingleAreaId] = useState<number | ''>('')
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [, startTransition] = useTransition()
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date())
+
+  // Synchronize initial area selection when single slot modal opens
+  useEffect(() => {
+    if (slotCrud.modalOpen) {
+      if (slotCrud.editing?.areaId) {
+        setSelectedSingleAreaId(slotCrud.editing.areaId)
+      } else {
+        const firstActive = areas.find(a => a.status === 'ACTIVE')
+        setSelectedSingleAreaId(firstActive ? firstActive.areaId! : (areas[0]?.areaId ?? ''))
+      }
+    }
+  }, [slotCrud.modalOpen, slotCrud.editing, areas])
+
+  // Synchronize initial area selection when bulk modal opens
+  useEffect(() => {
+    if (bulkAddModalOpen) {
+      const firstActive = areas.find(a => a.status === 'ACTIVE')
+      setSelectedBulkAreaId(firstActive ? firstActive.areaId! : (areas[0]?.areaId ?? ''))
+    }
+  }, [bulkAddModalOpen, areas])
+
+  // Real-time 30s background auto-polling
+  useEffect(() => {
+    const timer = setInterval(() => {
+      onRefresh()
+        .then(() => setLastRefreshedAt(new Date()))
+        .catch(() => {})
+    }, 30000)
+    return () => clearInterval(timer)
+  }, [onRefresh])
+
+  const handleManualRefresh = () => {
+    setIsRefreshing(true)
+    startTransition(() => {
+      onRefresh()
+        .then(() => {
+          setLastRefreshedAt(new Date())
+          showAlert('Slot statuses updated', 'success')
+        })
+        .catch(err => showAlert(err instanceof Error ? err.message : 'Refresh failed', 'danger'))
+        .finally(() => setIsRefreshing(false))
+    })
+  }
 
   async function submitBulkAddition(e: FormEvent) {
     e.preventDefault()
     const values = Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement).entries()) as any
+    const chosenVtId = values.vehicleTypeId ? Number(values.vehicleTypeId) : undefined
+    const matchedVt = vehicleTypes.find(v => v.vehicleTypeId === chosenVtId)
+    if (matchedVt) {
+      values.slotType = matchedVt.typeName
+    }
+
     try {
       const res = await requestJson<{ success: boolean; createdCount: number; startCode: string; endCode: string }>(
         `${BASE}/slots/bulk-create`,
@@ -123,77 +221,136 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
           body: new URLSearchParams(values),
         },
       )
-      showAlert(`Bulk Addition complete: ${res.createdCount} slots created (${res.startCode} to ${res.endCode}).`)
+      showAlert(`Created ${res.createdCount} slots (${res.startCode} → ${res.endCode})`, 'success')
       setBulkAddModalOpen(false)
       await onRefresh()
     } catch (err) {
-      showAlert(err instanceof Error ? err.message : 'Bulk Addition failed', 'danger')
+      showAlert(err instanceof Error ? err.message : 'Failed to bulk-create slots', 'danger')
     }
   }
 
-  return (
-    <div>
-      {/* ── Action Header & Filtering ─────────────── */}
-      <div className="card shadow-sm border-0 mb-3">
-        <div className="card-body d-flex flex-wrap align-items-center justify-content-between gap-3 py-2">
-          <div className="d-flex align-items-center gap-3">
-            <label className="fw-semibold text-muted small mb-0">Filter by Zone:</label>
-            <select
-              className="form-select form-select-sm"
-              style={{ width: '200px' }}
-              value={sel.selectedZoneFilter}
-              onChange={e => sel.setSelectedZoneFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
-            >
-              <option value="ALL">All Zones ({slots.length} slots)</option>
-              {areas.map(a => (
-                <option key={a.areaId} value={a.areaId}>{a.areaCode}</option>
-              ))}
-            </select>
-          </div>
+  const bulkTargetArea = areas.find(a => a.areaId === selectedBulkAreaId)
+  const bulkDedicatedVt = bulkTargetArea?.vehicleTypeId
+    ? vehicleTypes.find(v => v.vehicleTypeId === bulkTargetArea.vehicleTypeId)
+    : null
 
-          <div className="d-flex align-items-center gap-2">
-            <button className="btn btn-sm btn-outline-primary fw-semibold" onClick={() => setBulkAddModalOpen(true)}>
-              <i className="bi bi-plus-square-stack me-1"></i>Bulk Addition
-            </button>
-            <button className="btn btn-sm btn-primary" onClick={slotCrud.openCreate}>
-              <i className="bi bi-plus-lg me-1"></i>Add Single Slot
-            </button>
-          </div>
+  const singleTargetArea = areas.find(a => a.areaId === selectedSingleAreaId)
+  const singleDedicatedVt = singleTargetArea?.vehicleTypeId
+    ? vehicleTypes.find(v => v.vehicleTypeId === singleTargetArea.vehicleTypeId)
+    : null
+
+  return (
+    <div className="card shadow-sm border-0">
+      {/* ── Header ──────────────────────────────────── */}
+      <div className="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h6 className="mb-0 fw-bold">
+            <i className="bi bi-grid-fill me-2 text-primary"></i>Parking Slots ({slots.length})
+          </h6>
+          <small className="text-muted" style={{ fontSize: '0.75rem' }}>
+            Auto-refreshing every 30s • Last sync: {lastRefreshedAt.toLocaleTimeString()}
+          </small>
+        </div>
+        <div className="d-flex gap-2 align-items-center">
+          <button
+            className="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1"
+            onClick={handleManualRefresh}
+            disabled={isRefreshing}
+            title="Refresh Slot Live Status"
+          >
+            <i className={`bi bi-arrow-clockwise ${isRefreshing ? 'spinner-border spinner-border-sm' : ''}`}></i>
+            <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
+          </button>
+          <button className="btn btn-sm btn-outline-primary" onClick={() => setBulkAddModalOpen(true)}>
+            <i className="bi bi-layers-fill me-1"></i>Bulk Addition
+          </button>
+          <button className="btn btn-sm btn-primary" onClick={slotCrud.openCreate}>
+            <i className="bi bi-plus-lg me-1"></i>Add Single Slot
+          </button>
         </div>
       </div>
 
-      {/* ── Sticky Multi-Select Toolbar ────────────── */}
+      {/* ── Status Legend & Filters ─────────────────── */}
+      <div className="bg-light px-3 py-2 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div className="d-flex align-items-center gap-3 small">
+          <span className="fw-semibold text-muted">Status:</span>
+          <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-success"> </span> Available</span>
+          <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-warning"> </span> Reserved</span>
+          <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-danger"> </span> Occupied</span>
+          <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-info"> </span> Maintenance</span>
+          <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-secondary"> </span> Inactive</span>
+        </div>
+        <div className="d-flex align-items-center gap-2">
+          <label className="small text-muted mb-0 fw-semibold">Filter Zone:</label>
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 'auto' }}
+            value={sel.selectedZoneFilter}
+            onChange={e => sel.setSelectedZoneFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
+          >
+            <option value="ALL">All Zones ({areas.length})</option>
+            {areas.map(a => (
+              <option key={a.areaId} value={a.areaId}>{a.areaCode} ({a.totalSlots ?? 0} slots)</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* ── Selection Action Toolbar ────────────────── */}
       {sel.selectedSlotIds.size > 0 && (
-        <div className="alert alert-primary d-flex align-items-center justify-content-between shadow-sm py-2 px-3 mb-3">
+        <div className="bg-primary-subtle px-3 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
           <div className="d-flex align-items-center gap-2">
             <span className="badge bg-primary fs-6">{sel.selectedSlotIds.size}</span>
-            <span className="fw-bold">slots selected</span>
+            <span className="fw-semibold text-primary small">slots selected</span>
           </div>
-          <div className="d-flex flex-wrap gap-2">
-            <button className="btn btn-sm btn-success" onClick={() => void sel.executeBatchAction('enable')}>
-              <i className="bi bi-check-circle me-1"></i>Bulk Enable
+          <div className="d-flex flex-wrap gap-1">
+            <button className="btn btn-xs btn-outline-secondary py-1 px-2" style={{ fontSize: '0.75rem' }} onClick={sel.clearSelection}>Clear</button>
+            <button
+              className="btn btn-xs btn-outline-info py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => void sel.executeBatchAction('maintenance')}
+              title="Put selected slots under Maintenance"
+            >
+              <i className="bi bi-tools me-1"></i>Maintenance
             </button>
-            <button className="btn btn-sm btn-warning text-dark" onClick={() => void sel.executeBatchAction('disable')}>
-              <i className="bi bi-slash-circle me-1"></i>Bulk Disable
+            <button
+              className="btn btn-xs btn-outline-success py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => void sel.executeBatchAction('available')}
+              title="Set selected slots to Available"
+            >
+              <i className="bi bi-check-circle me-1"></i>Set Available
             </button>
-            <button className="btn btn-sm btn-outline-secondary" onClick={() => { sel.setBulkActionType('reassign-area'); sel.setBulkModalOpen(true) }}>
-              <i className="bi bi-arrow-right-left me-1"></i>Change Zone
+            <button
+              className="btn btn-xs btn-outline-warning py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => void sel.executeBatchAction('disable')}
+              title="Disable selected slots"
+            >
+              <i className="bi bi-slash-circle me-1"></i>Disable
             </button>
-            <button className="btn btn-sm btn-outline-secondary" onClick={() => { sel.setBulkActionType('change-type'); sel.setBulkModalOpen(true) }}>
-              <i className="bi bi-tag me-1"></i>Change Slot Type
+            <button
+              className="btn btn-xs btn-outline-primary py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => void sel.executeBatchAction('enable')}
+              title="Enable selected slots"
+            >
+              <i className="bi bi-power me-1"></i>Enable
             </button>
-            <button className="btn btn-sm btn-danger" onClick={() => void sel.executeBatchAction('delete')}>
-              <i className="bi bi-trash me-1"></i>Bulk Delete
-            </button>
-            <button className="btn btn-sm btn-link text-decoration-none text-secondary" onClick={sel.clearSelection}>
-              Clear
+            <button
+              className="btn btn-xs btn-outline-danger py-1 px-2"
+              style={{ fontSize: '0.75rem' }}
+              onClick={() => void sel.executeBatchAction('delete')}
+              title="Delete selected slots"
+            >
+              <i className="bi bi-trash me-1"></i>Delete
             </button>
           </div>
         </div>
       )}
 
-      {/* ── Categorized Slot Groups ─────────────── */}
-      <div className="overflow-auto pe-2" style={{ maxHeight: '620px' }}>
+      {/* ── Categorized Slot Grid ───────────────────── */}
+      <div className="card-body p-3 overflow-auto" style={{ maxHeight: '640px' }}>
         {sel.slotsByArea
           .filter(g => sel.selectedZoneFilter === 'ALL' || (g.area && g.area.areaId === sel.selectedZoneFilter))
           .map(group => {
@@ -205,9 +362,9 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
               group.slots.length > 0 && group.slots.every(s => s.slotId != null && sel.selectedSlotIds.has(s.slotId))
 
             return (
-              <div key={group.area?.areaId ?? 'unassigned'} className="card shadow-sm border-0 mb-4">
+              <div key={group.area?.areaId ?? 'unassigned'} className="card shadow-sm border mb-3">
                 <div className="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
-                  <div className="d-flex align-items-center gap-3">
+                  <div className="d-flex align-items-center gap-2">
                     <input
                       type="checkbox"
                       className="form-check-input mt-0"
@@ -215,76 +372,112 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                       onChange={() => sel.toggleSelectAllInZone(group.slots)}
                       title="Select all in this zone"
                     />
-                    <h6 className="mb-0 fw-bold">
-                      <i className="bi bi-bounding-box-circles me-2 text-primary"></i>
-                      Zone: {zoneName}
-                      {floorCode && <span className="ms-2 text-muted fw-normal small">(Floor: {floorCode})</span>}
-                    </h6>
-                    <span className={`badge ${layoutObj.badgeBg}`}>{layoutObj.label}</span>
-                    <span className="badge bg-secondary">{group.slots.length} slots</span>
+                    <span className="fw-bold small">Zone: {zoneName}</span>
+                    {floorCode && <span className="text-muted small">({floorCode})</span>}
+                    <span className={`badge ${layoutObj.badgeBg}`} style={{ fontSize: '0.7rem' }}>{layoutObj.label}</span>
+                    <span className="badge bg-secondary" style={{ fontSize: '0.7rem' }}>{group.slots.length} slots</span>
                   </div>
                 </div>
 
-                <div className="card-body p-3">
+                <div className="card-body p-2">
                   {group.slots.length === 0 ? (
-                    <p className="text-muted small mb-0">No slots created in this zone yet.</p>
+                    <p className="text-muted small mb-0 p-2">No slots in this zone.</p>
                   ) : (
-                    <div className="row g-2" style={{ maxHeight: '350px', overflowY: 'auto' }}>
+                    <div className="d-flex flex-wrap gap-2" style={{ maxHeight: '350px', overflowY: 'auto' }}>
                       {group.slots.map(s => {
                         const isSelected = s.slotId != null && sel.selectedSlotIds.has(s.slotId)
-                        const isOccupied = s.status === 'OCCUPIED'
-                        const isDisabled = s.isActive === false
+                        const statusInfo = getStatusBadge(s.status, s.isActive)
+                        const typeDisplay = s.vehicleTypeName || s.slotType || 'Std'
 
                         return (
-                          <div key={s.slotId ?? Math.random()} className="col-6 col-sm-4 col-md-3 col-lg-2">
-                            <div
-                              className={`card h-100 p-2 border transition-all ${
-                                isSelected
-                                  ? 'border-primary bg-primary-subtle shadow-sm'
-                                  : isDisabled
-                                  ? 'border-secondary bg-light opacity-75'
-                                  : isOccupied
-                                  ? 'border-warning bg-warning-subtle'
-                                  : 'border-light-subtle bg-white'
-                              }`}
-                              style={{ cursor: 'pointer' }}
-                              onClick={() => s.slotId && sel.toggleSlotSelection(s.slotId)}
-                            >
-                              <div className="d-flex justify-content-between align-items-start mb-1">
-                                <input
-                                  type="checkbox"
-                                  className="form-check-input mt-0"
-                                  checked={isSelected}
-                                  onChange={e => {
-                                    e.stopPropagation()
-                                    if (s.slotId) sel.toggleSlotSelection(s.slotId)
-                                  }}
-                                />
-                                <span
-                                  className={`badge ${
-                                    isOccupied ? 'bg-warning text-dark' : isDisabled ? 'bg-secondary' : 'bg-success'
-                                  }`}
-                                >
-                                  {isOccupied ? 'Occupied' : isDisabled ? 'Disabled' : 'Available'}
-                                </span>
-                              </div>
+                          <div
+                            key={s.slotId ?? Math.random()}
+                            className={`rounded border position-relative transition-all ${
+                              isSelected ? 'border-primary bg-primary-subtle shadow-sm ring-2 ring-primary' : statusInfo.cardClass
+                            }`}
+                            style={{
+                              width: '84px',
+                              height: '60px',
+                              padding: '4px 6px',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'space-between',
+                              userSelect: 'none',
+                            }}
+                            onClick={() => s.slotId && sel.toggleSlotSelection(s.slotId)}
+                            title={`${s.slotCode} • ${typeDisplay} • ${statusInfo.label}`}
+                          >
+                            {/* Top row: Checkbox + Status Dot */}
+                            <div className="d-flex justify-content-between align-items-center">
+                              <input
+                                type="checkbox"
+                                className="form-check-input mt-0"
+                                style={{ width: '12px', height: '12px' }}
+                                checked={isSelected}
+                                onChange={e => {
+                                  e.stopPropagation()
+                                  if (s.slotId) sel.toggleSlotSelection(s.slotId)
+                                }}
+                              />
+                              <span
+                                className={`rounded-circle ${statusInfo.dotClass}`}
+                                style={{ width: '8px', height: '8px', display: 'inline-block' }}
+                              ></span>
+                            </div>
 
-                              <div className="fw-bold fs-6 mb-1">{s.slotCode}</div>
-                              <div className="text-muted extra-small">{s.slotType || 'Standard'}</div>
+                            {/* Middle: Slot Code */}
+                            <div className="text-center fw-bold lh-1" style={{ fontSize: '0.75rem' }}>
+                              {s.slotCode}
+                            </div>
 
-                              <div
-                                className="d-flex justify-content-end gap-1 mt-2 border-top pt-1"
-                                onClick={e => e.stopPropagation()}
-                              >
+                            {/* Bottom: Type abbreviation + quick actions */}
+                            <div className="d-flex justify-content-between align-items-center text-muted" style={{ fontSize: '0.65rem' }}>
+                              <span className="text-truncate" style={{ maxWidth: '36px' }} title={typeDisplay}>
+                                {typeDisplay.substring(0, 4)}
+                              </span>
+                              <div className="d-flex gap-1 align-items-center" onClick={e => e.stopPropagation()}>
+                                {/* Quick maintenance toggle */}
+                                {s.status === 'MAINTENANCE' ? (
+                                  <button
+                                    className="btn btn-link p-0 text-success"
+                                    style={{ fontSize: '0.7rem', lineHeight: 1 }}
+                                    title="Restore to Available"
+                                    onClick={() => void slotCrud.quickSetStatus(s, 'Available')}
+                                  >
+                                    <i className="bi bi-play-circle-fill"></i>
+                                  </button>
+                                ) : s.isActive === false ? (
+                                  <button
+                                    className="btn btn-link p-0 text-primary"
+                                    style={{ fontSize: '0.7rem', lineHeight: 1 }}
+                                    title="Enable Slot"
+                                    onClick={() => void slotCrud.quickSetStatus(s, 'Available')}
+                                  >
+                                    <i className="bi bi-power"></i>
+                                  </button>
+                                ) : s.status !== 'OCCUPIED' && s.status !== 'RESERVED' ? (
+                                  <button
+                                    className="btn btn-link p-0 text-info"
+                                    style={{ fontSize: '0.7rem', lineHeight: 1 }}
+                                    title="Put under Maintenance"
+                                    onClick={() => void slotCrud.quickSetStatus(s, 'Maintenance')}
+                                  >
+                                    <i className="bi bi-tools"></i>
+                                  </button>
+                                ) : null}
+
                                 <button
                                   className="btn btn-link p-0 text-secondary"
+                                  style={{ fontSize: '0.65rem', lineHeight: 1 }}
                                   title="Edit slot"
                                   onClick={() => slotCrud.openEdit(s)}
                                 >
-                                  <i className="bi bi-pencil-square"></i>
+                                  <i className="bi bi-pencil"></i>
                                 </button>
                                 <button
                                   className="btn btn-link p-0 text-danger"
+                                  style={{ fontSize: '0.65rem', lineHeight: 1 }}
                                   title="Delete slot"
                                   onClick={() => void slotCrud.remove(s.slotId)}
                                 >
@@ -310,52 +503,53 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
             <ModalHeader close={() => setBulkAddModalOpen(false)} title="Bulk Addition — Create Multiple Slots" />
             <div className="p-3">
               <div className="mb-3">
-                <label className="form-label fw-bold">Target Zone (Area)</label>
-                <select name="areaId" required className="form-select">
+                <label className="form-label fw-bold">Target Zone (Area) *</label>
+                <select
+                  name="areaId"
+                  required
+                  className="form-select"
+                  value={selectedBulkAreaId}
+                  onChange={e => setSelectedBulkAreaId(Number(e.target.value))}
+                >
                   <option value="">-- select target zone --</option>
-                  {areas.map(a => (
-                    <option key={a.areaId} value={a.areaId}>{a.areaCode}</option>
+                  {areas.filter(a => a.status === 'ACTIVE').map(a => (
+                    <option key={a.areaId} value={a.areaId}>
+                      {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
+                    </option>
                   ))}
                 </select>
               </div>
 
               <div className="mb-3">
-                <label className="form-label">Slot Type (Vehicle Classification)</label>
-                <select name="slotType" defaultValue={defaultSlotType(vehicleTypes)} className="form-select" required>
-                  {slotTypeOptions(vehicleTypes)}
-                </select>
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label fw-bold">Vehicle Type Assignment</label>
+                <label className="form-label fw-bold">Vehicle Type</label>
                 <select
                   name="vehicleTypeId"
-                  defaultValue=""
                   className="form-select"
-                  onChange={e => {
-                    const selId = e.target.value
-                    const vt = vehicleTypes.find(v => String(v.vehicleTypeId) === selId)
-                    if (vt) {
-                      const selectEl = e.currentTarget.form?.elements.namedItem('slotType') as HTMLSelectElement | null
-                      if (selectEl) selectEl.value = vt.typeName
-                    }
-                  }}
+                  defaultValue=""
+                  key={`bulk-vt-${selectedBulkAreaId}`}
                 >
-                  <option value="">-- use zone default vehicle type --</option>
-                  {concreteVehicleTypes.map(v => (
-                    <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
-                  ))}
+                  {bulkDedicatedVt ? (
+                    <option value="">-- Use zone default ({bulkDedicatedVt.typeName}) --</option>
+                  ) : (
+                    <>
+                      <option value="">-- Select vehicle type --</option>
+                      {concreteVehicleTypes.map(v => (
+                        <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
+                      ))}
+                    </>
+                  )}
                 </select>
                 <div className="form-text text-muted small mt-1">
-                  <i className="bi bi-info-circle me-1"></i>
-                  Dedicated zones accept only their designated vehicle type. Update zone type to 'Hybrid / Multi-Vehicle' to host mixed vehicle types.
+                  {bulkDedicatedVt
+                    ? `This zone is dedicated to ${bulkDedicatedVt.typeName}. Slots will inherit this type.`
+                    : 'Hybrid zone: Select the vehicle type for these slots.'}
                 </div>
               </div>
 
               <div className="mb-3">
                 <label className="form-label fw-bold">Number of Slots to Create</label>
                 <input type="number" name="count" defaultValue={10} min={1} max={100} required className="form-control" />
-                <div className="form-text">Will automatically find the highest existing slot number in the zone and append next in sequence.</div>
+                <div className="form-text">Automatically finds highest slot number in zone and appends next in sequence.</div>
               </div>
 
               <div className="mb-3">
@@ -375,47 +569,82 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
             <ModalHeader close={slotCrud.close} title={slotCrud.editing ? 'Edit Parking Slot' : 'Create Parking Slot'} />
             <div className="p-3">
               <div className="mb-3">
-                <label className="form-label fw-bold">Target Zone (Area)</label>
-                <select name="areaId" defaultValue={slotCrud.editing?.areaId ?? ''} required className="form-select">
+                <label className="form-label fw-bold">Target Zone (Area) *</label>
+                <select
+                  name="areaId"
+                  required
+                  className="form-select"
+                  value={selectedSingleAreaId}
+                  onChange={e => setSelectedSingleAreaId(Number(e.target.value))}
+                >
                   <option value="">-- select target zone --</option>
-                  {areas.map(a => (
-                    <option key={a.areaId} value={a.areaId}>{a.areaCode}</option>
+                  {areas.filter(a => a.status === 'ACTIVE' || a.areaId === slotCrud.editing?.areaId).map(a => (
+                    <option key={a.areaId} value={a.areaId}>
+                      {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
+                    </option>
                   ))}
                 </select>
               </div>
 
               <div className="mb-3">
-                <label className="form-label">Slot Type (Vehicle Classification)</label>
-                <select name="slotType" defaultValue={slotCrud.editing?.slotType ?? defaultSlotType(vehicleTypes)} className="form-select" required>
-                  {slotTypeOptions(vehicleTypes)}
-                </select>
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label fw-bold">Vehicle Type Assignment</label>
+                <label className="form-label fw-bold">Vehicle Type</label>
                 <select
                   name="vehicleTypeId"
-                  defaultValue={slotCrud.editing?.vehicleTypeId ?? ''}
                   className="form-select"
-                  onChange={e => {
-                    const selId = e.target.value
-                    const vt = vehicleTypes.find(v => String(v.vehicleTypeId) === selId)
-                    if (vt) {
-                      const selectEl = e.currentTarget.form?.elements.namedItem('slotType') as HTMLSelectElement | null
-                      if (selectEl) selectEl.value = vt.typeName
-                    }
-                  }}
+                  defaultValue={slotCrud.editing?.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : ''}
+                  key={`single-vt-${selectedSingleAreaId}-${slotCrud.editing?.slotId ?? 'new'}`}
                 >
-                  <option value="">-- use zone default vehicle type --</option>
-                  {concreteVehicleTypes.map(v => (
-                    <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
-                  ))}
+                  {singleDedicatedVt ? (
+                    <option value="">-- Use zone default ({singleDedicatedVt.typeName}) --</option>
+                  ) : (
+                    <>
+                      <option value="">-- Select vehicle type --</option>
+                      {concreteVehicleTypes.map(v => (
+                        <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
+                      ))}
+                    </>
+                  )}
                 </select>
                 <div className="form-text text-muted small mt-1">
-                  <i className="bi bi-info-circle me-1"></i>
-                  Dedicated zones accept only their designated vehicle type. Update zone type to 'Hybrid / Multi-Vehicle' to host mixed vehicle types.
+                  {singleDedicatedVt
+                    ? `This zone is dedicated to ${singleDedicatedVt.typeName}. Slots will inherit this type.`
+                    : 'Hybrid zone: Select the vehicle type for this slot.'}
                 </div>
               </div>
+
+              {/* Operational Status (for Edit mode) */}
+              {slotCrud.editing && (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Operational Status</label>
+                  {slotCrud.editing.status === 'OCCUPIED' ? (
+                    <div className="alert alert-danger py-2 px-3 small mb-0 d-flex align-items-center gap-2">
+                      <i className="bi bi-slash-circle-fill"></i>
+                      <span><strong>Occupied</strong> — Slot currently has an active customer parking session.</span>
+                    </div>
+                  ) : slotCrud.editing.status === 'RESERVED' ? (
+                    <div className="alert alert-warning py-2 px-3 small mb-0 d-flex align-items-center gap-2">
+                      <i className="bi bi-clock-fill"></i>
+                      <span><strong>Reserved</strong> — Slot is reserved for an upcoming booking.</span>
+                    </div>
+                  ) : (
+                    <select
+                      name="status"
+                      className="form-select"
+                      defaultValue={
+                        slotCrud.editing.isActive === false
+                          ? 'Disabled'
+                          : slotCrud.editing.status === 'MAINTENANCE'
+                          ? 'Maintenance'
+                          : 'Available'
+                      }
+                    >
+                      <option value="Available">🟢 Available (Active for booking)</option>
+                      <option value="Maintenance">🟣 Maintenance (Temporarily offline)</option>
+                      <option value="Disabled">⚫ Disabled (Inactive)</option>
+                    </select>
+                  )}
+                </div>
+              )}
 
               <div className="mb-3">
                 <label className="form-label">Custom Slot Code (Optional)</label>
@@ -426,9 +655,6 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
                   placeholder={slotCrud.editing ? 'e.g. A-101' : 'Leave blank to auto-generate next in sequence (e.g. A-005)'}
                   required={!!slotCrud.editing}
                 />
-                {!slotCrud.editing && (
-                  <div className="form-text">Leave blank to automatically find the highest existing slot number in the zone and append next in sequence.</div>
-                )}
               </div>
 
               {!slotCrud.editing && (
@@ -449,74 +675,45 @@ export default function SlotManagementTab({ floors, areas, slots, vehicleTypes, 
           <form
             onSubmit={e => {
               e.preventDefault()
-              void sel.executeBatchAction(sel.bulkActionType!, sel.bulkTargetValue)
+              const fd = new FormData(e.currentTarget)
+              const val = String(fd.get('targetValue') || '')
+              void sel.executeBulkAction(sel.bulkActionType!, val)
             }}
           >
             <ModalHeader
               close={() => sel.setBulkModalOpen(false)}
-              title={
-                sel.bulkActionType === 'reassign-area'
-                  ? 'Change Zone for Selected Slots'
-                  : 'Change Slot Type for Selected Slots'
-              }
+              title={`Batch Action: ${sel.bulkActionType === 'reassign-area' ? 'Move Slots to Zone' : 'Change Slot Vehicle Type'}`}
             />
             <div className="p-3">
               <p className="text-muted small">
-                Targeting <strong>{sel.selectedSlotIds.size}</strong> selected slots.
+                Apply this change to all <strong>{sel.selectedSlotIds.size} selected slots</strong>.
               </p>
 
-              {sel.bulkActionType === 'reassign-area' ? (
-                <>
-                  <div className="mb-3">
-                    <label className="form-label fw-bold">Select Target Zone</label>
-                    <select className="form-select" value={sel.bulkTargetValue} onChange={e => sel.setBulkTargetValue(e.target.value)}>
-                      <option value="">-- select target area --</option>
-                      {areas.map(a => (
-                        <option key={a.areaId} value={a.areaId}>{a.areaCode}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label fw-bold">Slot Code Prefix Option</label>
-                    <select
-                      className="form-select"
-                      value={sel.codeRenumberMode}
-                      onChange={e => sel.setCodeRenumberMode(e.target.value as 'target' | 'keep' | 'custom')}
-                    >
-                      <option value="target">Use Target Zone Code Prefix (Default)</option>
-                      <option value="keep">Keep Original Slot Codes Unchanged</option>
-                      <option value="custom">Create Brand New Custom Prefix</option>
-                    </select>
-                    <div className="form-text text-muted small mt-1">
-                      {sel.codeRenumberMode === 'target' && 'Moved slots will be re-numbered sequentially using the target zone prefix (e.g. B-001, B-002).'}
-                      {sel.codeRenumberMode === 'keep' && 'Moved slots will retain their exact existing slot codes.'}
-                      {sel.codeRenumberMode === 'custom' && 'Moved slots will be re-numbered sequentially using your custom prefix.'}
-                    </div>
-                  </div>
-                  {sel.codeRenumberMode === 'custom' && (
-                    <div className="mb-3">
-                      <label className="form-label fw-bold">Custom Code Prefix</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="e.g. VIP- or RES-"
-                        value={sel.customRenumberPrefix}
-                        onChange={e => sel.setCustomRenumberPrefix(e.target.value)}
-                      />
-                    </div>
-                  )}
-                </>
-              ) : (
+              {sel.bulkActionType === 'reassign-area' && (
                 <div className="mb-3">
-                  <label className="form-label">Select Target Slot Type</label>
-                  <select className="form-select" value={sel.bulkTargetValue} onChange={e => sel.setBulkTargetValue(e.target.value)} required>
-                    <option value="">-- select target type --</option>
-                    {slotTypeOptions(vehicleTypes)}
+                  <label className="form-label fw-bold">Select Destination Zone</label>
+                  <select name="targetValue" className="form-select" required>
+                    <option value="">-- choose target zone --</option>
+                    {areas.map(a => (
+                      <option key={a.areaId} value={a.areaId}>{a.areaCode} ({a.description || 'Zone'})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {sel.bulkActionType === 'change-type' && (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Select Vehicle Type</label>
+                  <select name="targetValue" className="form-select" required>
+                    <option value="">-- choose vehicle type --</option>
+                    {concreteVehicleTypes.map(v => (
+                      <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
+                    ))}
                   </select>
                 </div>
               )}
             </div>
-            <ModalFooter busy={false} close={() => sel.setBulkModalOpen(false)} label="Apply to Selected Slots" />
+            <ModalFooter busy={false} close={() => sel.setBulkModalOpen(false)} label="Apply Batch Change" />
           </form>
         </Modal>
       )}

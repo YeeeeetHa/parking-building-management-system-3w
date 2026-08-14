@@ -29,6 +29,7 @@
     <class>dto.Slothold</class>
     <class>dto.Staff</class>
     <class>dto.SystemConfig</class>
+    <class>dto.SystemNotification</class>
     <class>dto.Ticket</class>
     <class>dto.Vehicle</class>
     <class>dto.VehicleOwnershipHistory</class>

@@ -22,7 +22,7 @@ export interface SlotSelection {
   setCustomRenumberPrefix: (prefix: string) => void
   clearSelection: () => void
   executeBatchAction: (
-    action: 'disable' | 'enable' | 'delete' | 'reassign-area' | 'change-type',
+    action: 'disable' | 'enable' | 'maintenance' | 'available' | 'delete' | 'reassign-area' | 'change-type',
     targetValue?: string,
   ) => Promise<{ updatedCount: number; skippedCount: number }>
 
@@ -72,7 +72,7 @@ export function useSlotSelection(
   const clearSelection = () => setSelectedSlotIds(new Set())
 
   async function executeBatchAction(
-    action: 'disable' | 'enable' | 'delete' | 'reassign-area' | 'change-type',
+    action: 'disable' | 'enable' | 'maintenance' | 'available' | 'delete' | 'reassign-area' | 'change-type',
     targetValue?: string,
   ) {
     if (selectedSlotIds.size === 0) return { updatedCount: 0, skippedCount: 0 }

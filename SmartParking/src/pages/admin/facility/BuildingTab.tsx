@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { requestJson } from '../adminApi'
 import { Modal, ModalFooter, ModalHeader } from '../adminShared'
 import DataTable from '../../../components/DataTable'
@@ -14,12 +14,20 @@ interface Props {
 
 /**
  * BuildingTab Component — Provides CRUD administration for top-level Building entities.
- * Allows administrators to view, create, update, and deactivate parking building structures.
+ * Includes dynamic aggregate counts (# Floors, # Zones, # Slots), per-column filters,
+ * compact action buttons, and simplified ACTIVE -> INACTIVE -> REMOVED lifecycle handling.
  */
 export default function BuildingTab({ buildings, loading, onRefresh, showAlert }: Props) {
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Building | null>(null)
   const [busy, setBusy] = useState(false)
+
+  // Per-column filter states
+  const [idFilter, setIdFilter] = useState('')
+  const [codeFilter, setCodeFilter] = useState('')
+  const [nameFilter, setNameFilter] = useState('')
+  const [addressFilter, setAddressFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('ALL')
 
   const openCreate = () => {
     setEditing(null)
@@ -27,6 +35,10 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
   }
 
   const openEdit = (b: Building) => {
+    if (b.status === 'INACTIVE' || b.status === 'REMOVED') {
+      showAlert(`Cannot edit attributes of an ${b.status} building. Please re-activate it first.`, 'danger')
+      return
+    }
     setEditing(b)
     setModalOpen(true)
   }
@@ -48,7 +60,7 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
       code: String(formData.get('code') || ''),
       name: String(formData.get('name') || ''),
       address: String(formData.get('address') || ''),
-      status: String(formData.get('status') || 'ACTIVE'),
+      status: String(formData.get('status') || (editing?.status || 'ACTIVE')),
     }
 
     try {
@@ -77,48 +89,193 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
   }
 
   /**
-   * Removes or deactivates a building. Hard deletion is prevented if floors are attached.
+   * Updates the lifecycle status of a building (ACTIVE <-> INACTIVE <-> REMOVED).
    */
-  const handleDelete = async (id?: number) => {
-    if (!id || !window.confirm('Are you sure you want to delete this building? Ensure no floors are assigned to it first.')) return
+  const handleStatusChange = async (b: Building, nextStatus: 'ACTIVE' | 'INACTIVE' | 'REMOVED') => {
+    const actionLabel = nextStatus === 'INACTIVE' ? 'deactivate' : nextStatus === 'REMOVED' ? 'remove' : 'reactivate'
+    if (!window.confirm(`Are you sure you want to ${actionLabel} building '${b.code} - ${b.name}'?`)) return
+
+    try {
+      await requestJson(`${BASE}/buildings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          buildingId: String(b.buildingId),
+          status: nextStatus,
+        }).toString(),
+      })
+      showAlert(`Building status transitioned to ${nextStatus}`, 'success')
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : `Failed to ${actionLabel} building`, 'danger')
+    }
+  }
+
+  /**
+   * Permanently purges a building from database history (only allowed for REMOVED status).
+   */
+  const handlePurgeHistory = async (b: Building) => {
+    if (!window.confirm(`Permanently purge building '${b.code}' from database? This action is irreversible.`)) return
     try {
       await requestJson(`${BASE}/buildings`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ buildingId: String(id) }).toString(),
+        body: new URLSearchParams({ buildingId: String(b.buildingId) }).toString(),
       })
-      showAlert('Building deleted successfully', 'success')
+      showAlert('Building purged from history successfully', 'success')
       await onRefresh()
     } catch (err) {
-      showAlert(err instanceof Error ? err.message : 'Could not delete building', 'danger')
+      showAlert(err instanceof Error ? err.message : 'Could not purge building from history', 'danger')
     }
   }
 
+  // Filtered dataset
+  const filteredBuildings = useMemo(() => {
+    return buildings.filter(b => {
+      if (idFilter && !String(b.buildingId ?? '').includes(idFilter.trim())) return false
+      if (codeFilter && !b.code.toLowerCase().includes(codeFilter.trim().toLowerCase())) return false
+      if (nameFilter && !b.name.toLowerCase().includes(nameFilter.trim().toLowerCase())) return false
+      if (addressFilter && !(b.address || '').toLowerCase().includes(addressFilter.trim().toLowerCase())) return false
+      if (statusFilter !== 'ALL' && (b.status || 'ACTIVE').toUpperCase() !== statusFilter) return false
+      return true
+    })
+  }, [buildings, idFilter, codeFilter, nameFilter, addressFilter, statusFilter])
+
   const columns = [
-    { header: 'ID', render: (b: Building) => b.buildingId },
-    { header: 'Code', render: (b: Building) => <span className="badge bg-dark fs-6">{b.code}</span> },
-    { header: 'Name', render: (b: Building) => <span className="fw-semibold">{b.name}</span> },
-    { header: 'Address', render: (b: Building) => b.address || '-' },
+    { header: 'ID', render: (b: Building) => <span className="text-muted fw-bold">#{b.buildingId}</span> },
     {
-      header: 'Status',
+      header: 'Code',
       render: (b: Building) => (
-        <span className={`badge ${b.status === 'ACTIVE' ? 'bg-success' : 'bg-secondary'}`}>
-          {b.status || 'ACTIVE'}
+        <span
+          className={`badge fs-6 ${
+            b.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-dark'
+          }`}
+        >
+          {b.code}
         </span>
       ),
     },
     {
-      header: 'Actions',
+      header: 'Name',
       render: (b: Building) => (
-        <div className="btn-group btn-group-sm">
-          <button className="btn btn-outline-primary" onClick={() => openEdit(b)} title="Edit Building">
-            <i className="bi bi-pencil me-1"></i>Edit
-          </button>
-          <button className="btn btn-outline-danger" onClick={() => void handleDelete(b.buildingId)} title="Delete Building">
-            <i className="bi bi-trash"></i>
-          </button>
-        </div>
+        <span className={`fw-semibold ${b.status === 'REMOVED' ? 'text-muted text-decoration-line-through' : ''}`}>
+          {b.name}
+        </span>
       ),
+    },
+    { header: 'Address', render: (b: Building) => b.address || '-' },
+    {
+      header: '# Floors',
+      render: (b: Building) => (
+        <span className="badge bg-light text-dark border fw-medium px-2 py-1">
+          <i className="bi bi-layers me-1 text-primary"></i>
+          {b.totalFloors ?? 0}
+        </span>
+      ),
+    },
+    {
+      header: '# Zones',
+      render: (b: Building) => (
+        <span className="badge bg-light text-dark border fw-medium px-2 py-1">
+          <i className="bi bi-grid-3x3-gap me-1 text-info"></i>
+          {b.totalZones ?? 0}
+        </span>
+      ),
+    },
+    {
+      header: '# Slots',
+      render: (b: Building) => (
+        <span className="badge bg-light text-dark border fw-medium px-2 py-1" title={`${b.availableSlots ?? 0} Available / ${b.occupiedSlots ?? 0} Occupied`}>
+          <i className="bi bi-p-square me-1 text-success"></i>
+          {b.totalSlots ?? 0}
+          <span className="text-muted ms-1" style={{ fontSize: '0.75rem' }}>
+            ({b.availableSlots ?? 0} free)
+          </span>
+        </span>
+      ),
+    },
+    {
+      header: 'Status',
+      render: (b: Building) => {
+        const st = (b.status || 'ACTIVE').toUpperCase()
+        const badgeClass =
+          st === 'ACTIVE'
+            ? 'bg-success'
+            : st === 'INACTIVE'
+            ? 'bg-warning text-dark'
+            : 'bg-secondary text-decoration-line-through'
+        return <span className={`badge ${badgeClass}`}>{st}</span>
+      },
+    },
+    {
+      header: 'Actions',
+      render: (b: Building) => {
+        const st = (b.status || 'ACTIVE').toUpperCase()
+        return (
+          <div className="btn-group btn-group-sm" role="group">
+            {st === 'ACTIVE' && (
+              <>
+                <button
+                  className="btn btn-outline-primary btn-xs py-1 px-2"
+                  style={{ fontSize: '0.75rem' }}
+                  onClick={() => openEdit(b)}
+                  title="Edit Building Details"
+                >
+                  <i className="bi bi-pencil me-1"></i>Edit
+                </button>
+                <button
+                  className="btn btn-outline-warning btn-xs py-1 px-2"
+                  style={{ fontSize: '0.75rem' }}
+                  onClick={() => void handleStatusChange(b, 'INACTIVE')}
+                  title="Deactivate Building (allow active sessions to finish, block new bookings)"
+                >
+                  <i className="bi bi-pause-circle me-1"></i>Deactivate
+                </button>
+              </>
+            )}
+            {st === 'INACTIVE' && (
+              <>
+                <button
+                  className="btn btn-outline-success btn-xs py-1 px-2"
+                  style={{ fontSize: '0.75rem' }}
+                  onClick={() => void handleStatusChange(b, 'ACTIVE')}
+                  title="Reactivate Building & Children"
+                >
+                  <i className="bi bi-play-circle me-1"></i>Reactivate
+                </button>
+                <button
+                  className="btn btn-outline-danger btn-xs py-1 px-2"
+                  style={{ fontSize: '0.75rem' }}
+                  onClick={() => void handleStatusChange(b, 'REMOVED')}
+                  title="Remove Building (Requires 0 active sessions)"
+                >
+                  <i className="bi bi-trash me-1"></i>Remove
+                </button>
+              </>
+            )}
+            {st === 'REMOVED' && (
+              <>
+                <button
+                  className="btn btn-outline-success btn-xs py-1 px-2"
+                  style={{ fontSize: '0.75rem' }}
+                  onClick={() => void handleStatusChange(b, 'ACTIVE')}
+                  title="Restore Building"
+                >
+                  <i className="bi bi-arrow-counterclockwise me-1"></i>Restore
+                </button>
+                <button
+                  className="btn btn-outline-secondary btn-xs py-1 px-2"
+                  style={{ fontSize: '0.75rem' }}
+                  onClick={() => void handlePurgeHistory(b)}
+                  title="Clear from History (Permanent DB Purge)"
+                >
+                  <i className="bi bi-trash3 me-1"></i>Purge
+                </button>
+              </>
+            )}
+          </div>
+        )
+      },
     },
   ]
 
@@ -132,6 +289,61 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
           <i className="bi bi-plus-lg me-1"></i>Add Building
         </button>
       </div>
+
+      {/* Per-column filter bar */}
+      <div className="bg-light p-3 border-bottom">
+        <div className="row g-2 align-items-center">
+          <div className="col-12 col-md-2">
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              placeholder="Filter by ID..."
+              value={idFilter}
+              onChange={e => setIdFilter(e.target.value)}
+            />
+          </div>
+          <div className="col-12 col-md-2">
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              placeholder="Filter Code..."
+              value={codeFilter}
+              onChange={e => setCodeFilter(e.target.value)}
+            />
+          </div>
+          <div className="col-12 col-md-3">
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              placeholder="Filter Name..."
+              value={nameFilter}
+              onChange={e => setNameFilter(e.target.value)}
+            />
+          </div>
+          <div className="col-12 col-md-3">
+            <input
+              type="text"
+              className="form-control form-control-sm"
+              placeholder="Filter Address..."
+              value={addressFilter}
+              onChange={e => setAddressFilter(e.target.value)}
+            />
+          </div>
+          <div className="col-12 col-md-2">
+            <select
+              className="form-select form-select-sm"
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value)}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="INACTIVE">INACTIVE</option>
+              <option value="REMOVED">REMOVED</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
       <div className="card-body p-0">
         {loading ? (
           <div className="p-4 text-center text-muted">
@@ -139,14 +351,20 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
             Loading buildings...
           </div>
         ) : (
-          <DataTable columns={columns} data={buildings} loading={loading} keyExtractor={b => b.buildingId ?? Math.random()} emptyMessage="No parking buildings configured yet." />
+          <DataTable
+            columns={columns}
+            data={filteredBuildings}
+            loading={loading}
+            keyExtractor={b => b.buildingId ?? Math.random()}
+            emptyMessage="No parking buildings match the current filters."
+          />
         )}
       </div>
 
       {/* ── Building Create/Edit Modal ─────────────────────────────── */}
       {modalOpen && (
         <Modal onClose={closeModal}>
-          <form onSubmit={(e) => void handleSubmit(e)}>
+          <form onSubmit={e => void handleSubmit(e)}>
             <ModalHeader close={closeModal} title={editing ? 'Edit Building' : 'Create Building'} />
             <div className="p-3">
               <div className="mb-3">
@@ -182,15 +400,6 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
                   placeholder="Street address, city, district"
                 />
               </div>
-              {editing && (
-                <div className="mb-3">
-                  <label className="form-label fw-semibold">Operational Status</label>
-                  <select name="status" className="form-select" defaultValue={editing.status || 'ACTIVE'}>
-                    <option value="ACTIVE">ACTIVE</option>
-                    <option value="INACTIVE">INACTIVE</option>
-                  </select>
-                </div>
-              )}
             </div>
             <ModalFooter busy={busy} close={closeModal} label={editing ? 'Save Changes' : 'Create Building'} />
           </form>

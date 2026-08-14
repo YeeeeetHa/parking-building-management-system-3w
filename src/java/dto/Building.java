@@ -150,11 +150,19 @@ public class Building implements Serializable {
     }
 
     public String getStatus() {
-        return status;
+        return status != null ? status : "ACTIVE";
     }
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public Boolean getIsActive() {
+        return "ACTIVE".equalsIgnoreCase(getStatus());
+    }
+
+    public void setIsActive(Boolean isActive) {
+        this.status = (Boolean.TRUE.equals(isActive) ? "ACTIVE" : "INACTIVE");
     }
 
     /**

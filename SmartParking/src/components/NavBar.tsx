@@ -117,13 +117,40 @@ export default function NavBar({ rightContent, layout = "standard", notification
     }
   }, [notificationStorageKey]);
 
-  const unreadCount = notifications.filter(
+  const [systemNotifs, setSystemNotifs] = useState<CustomerNotification[]>([]);
+
+  useEffect(() => {
+    async function loadSystemNotifications() {
+      try {
+        const res = await fetch("/api/v1/notifications?limit=15");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.success && Array.isArray(data.data)) {
+          const mapped: CustomerNotification[] = data.data.map((item: any) => ({
+            id: `sys-${item.notificationId}`,
+            type: item.eventType === 'CUSTOMER_ISSUE' ? 'warning' : item.eventType === 'FACILITY_STATUS_CHANGE' ? 'info' : 'info',
+            title: item.title || 'System Notification',
+            message: item.body || '',
+            link: undefined,
+          }));
+          setSystemNotifs(mapped);
+        }
+      } catch {}
+    }
+    loadSystemNotifications();
+    const timer = setInterval(loadSystemNotifications, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const allNotifications = [...notifications, ...systemNotifs];
+
+  const unreadCount = allNotifications.filter(
     (notification) => !readNotificationIds.includes(notification.id),
   ).length;
 
   const markNotificationsRead = () => {
     if (!notificationStorageKey) return;
-    const ids = notifications.map((notification) => notification.id);
+    const ids = allNotifications.map((notification) => notification.id);
     setReadNotificationIds(ids);
     localStorage.setItem(notificationStorageKey, JSON.stringify(ids));
   };
@@ -206,12 +233,12 @@ export default function NavBar({ rightContent, layout = "standard", notification
                         <div className={styles.notificationHeader}>
                           <div>
                             <strong>Notifications</strong>
-                            <small>{notifications.length} account update{notifications.length === 1 ? "" : "s"}</small>
+                            <small>{allNotifications.length} update{allNotifications.length === 1 ? "" : "s"}</small>
                           </div>
                           <i className="bi bi-bell text-primary" />
                         </div>
                         <div className={styles.notificationList}>
-                          {notifications.length ? notifications.map((notification) => (
+                          {allNotifications.length ? allNotifications.map((notification) => (
                             <div
                               key={notification.id}
                               className={`${styles.notificationItem} ${styles[`notification_${notification.type}`]}`}

@@ -40,6 +40,9 @@ public class Floor implements Serializable {
     @Column(name = "description")
     private String description;
 
+    @Column(name = "status")
+    private String status = "ACTIVE";
+
     @Column(name = "is_active")
     private Boolean isActive = true;
 
@@ -68,6 +71,21 @@ public class Floor implements Serializable {
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
 
-    public Boolean getIsActive() { return isActive; }
-    public void setIsActive(Boolean isActive) { this.isActive = isActive; }
+    public String getStatus() { 
+        return status != null ? status : (Boolean.FALSE.equals(isActive) ? "INACTIVE" : "ACTIVE"); 
+    }
+
+    public void setStatus(String status) { 
+        this.status = status;
+        this.isActive = "ACTIVE".equalsIgnoreCase(status);
+    }
+
+    public Boolean getIsActive() { 
+        return "ACTIVE".equalsIgnoreCase(getStatus()); 
+    }
+
+    public void setIsActive(Boolean isActive) { 
+        this.isActive = isActive;
+        this.status = (Boolean.TRUE.equals(isActive) ? "ACTIVE" : "INACTIVE");
+    }
 }
