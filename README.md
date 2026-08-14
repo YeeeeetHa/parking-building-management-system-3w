@@ -57,12 +57,13 @@ The repository contains two applications that run together during development:
 ### Manager and administrator operations
 
 - View occupancy, revenue, traffic, and operational reports.
-- Approve, edit, cancel, and remove bookings.
 - Manage parking-slot operational states and pricing rules.
 - Manage facility floors, zones (areas), slots, and vehicle types (administrator only).
-- Configure zone map layouts (`Motorbike Compact`, `Standard Car`, `Large SUV / Truck`, `VIP & EV Charging`).
+- Configure zone map layouts (`Motorbike Compact`, `Standard Car`, `Large SUV / Truck`, `VIP & EV Charging`, `Hybrid / Mixed Vehicles`).
+- Manage dedicated and hybrid multi-vehicle zones with automatic rate plan and vehicle type synchronization.
 - Perform bulk addition of sequential slots (with 3-digit `xxx` code formatting and a 999-slot capacity limit per zone).
-- Execute batch actions (enable, disable, delete, reassign zone, change slot type) on multi-selected slots.
+- Execute batch actions (enable, disable, maintenance, set available, delete, reassign zone, change vehicle type) on multi-selected slots.
+- Real-time slot status polling with operational status controls (available, reserved, occupied, maintenance, inactive).
 - Manage system configuration and exception/refund workflows.
 - Review and update customer feedback with staff notes and extended processing statuses (`pending`, `in_progress`, `resolved`, `rejected`, `open`, `closed`).
 - Create, edit, lock, unlock, and re-role staff accounts (administrator only).
