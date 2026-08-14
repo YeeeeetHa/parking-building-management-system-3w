@@ -112,9 +112,16 @@ CREATE TABLE [dbo].[Floor](
 	[floor_code] [nvarchar](100) NOT NULL,
 	[name] [nvarchar](255) NULL,
 	[description] [nvarchar](1000) NULL,
+	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Floor_status] DEFAULT ('ACTIVE'),
 	[is_active] [bit] NOT NULL CONSTRAINT [DF_Floor_is_active] DEFAULT ((1)),
  CONSTRAINT [PK_Floor] PRIMARY KEY CLUSTERED ([floor_id] ASC)
 ) ON [PRIMARY]
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Floor') AND name = 'status')
+BEGIN
+    ALTER TABLE [dbo].[Floor] ADD [status] [varchar](20) NOT NULL CONSTRAINT [DF_Floor_status] DEFAULT ('ACTIVE');
+END
 GO
 
 -- =====================================================================
@@ -126,10 +133,17 @@ CREATE TABLE [dbo].[Parking_area](
 	[description] [nvarchar](255) NULL,
 	[vehicle_type_id] [int] NULL,
 	[floor_id] [int] NULL,
+	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Parking_area_status] DEFAULT ('ACTIVE'),
 	[is_active] [bit] NOT NULL CONSTRAINT [DF_Parking_area_is_active] DEFAULT ((1)),
 	[map_layout] [nvarchar](50) NULL CONSTRAINT [DF_Parking_area_map_layout] DEFAULT ('STANDARD_CAR'),
  CONSTRAINT [PK_Parking_Area] PRIMARY KEY CLUSTERED ([area_id] ASC)
 ) ON [PRIMARY]
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Parking_area') AND name = 'status')
+BEGIN
+    ALTER TABLE [dbo].[Parking_area] ADD [status] [varchar](20) NOT NULL CONSTRAINT [DF_Parking_area_status] DEFAULT ('ACTIVE');
+END
 GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Parking_area') AND name = 'map_layout')
@@ -942,6 +956,31 @@ ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_p
 
 ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_anchor]
     CHECK ([booking_id] IS NOT NULL OR [pass_id] IS NOT NULL);
+GO
+
+-- =====================================================================
+-- 20b. System_notification Table
+-- =====================================================================
+IF OBJECT_ID(N'dbo.System_notification', N'U') IS NULL
+BEGIN
+    CREATE TABLE [dbo].[System_notification](
+        [notification_id] [int] IDENTITY(1,1) NOT NULL,
+        [event_type]      [varchar](50) NOT NULL,
+        [title]           [nvarchar](200) NOT NULL,
+        [body]            [nvarchar](1000) NULL,
+        [target_role]     [varchar](20) NOT NULL CONSTRAINT [DF_SysNotif_target_role] DEFAULT ('ALL'),
+        [customer_id]     [int] NULL,
+        [entity_type]     [varchar](50) NULL,
+        [entity_id]       [int] NULL,
+        [created_at]      [datetime2](7) NOT NULL CONSTRAINT [DF_SysNotif_created_at] DEFAULT (SYSDATETIME()),
+        [is_read]         [bit] NOT NULL CONSTRAINT [DF_SysNotif_is_read] DEFAULT ((0)),
+     CONSTRAINT [PK_System_notification] PRIMARY KEY CLUSTERED ([notification_id] ASC),
+     CONSTRAINT [FK_SysNotif_Customer] FOREIGN KEY([customer_id]) REFERENCES [dbo].[Customer]([customer_id]) ON DELETE CASCADE
+    ) ON [PRIMARY];
+
+    CREATE INDEX [IX_SysNotif_role_created] ON [dbo].[System_notification]([target_role], [created_at] DESC);
+    CREATE INDEX [IX_SysNotif_customer] ON [dbo].[System_notification]([customer_id], [created_at] DESC);
+END
 GO
 
 -- =====================================================================

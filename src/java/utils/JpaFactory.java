@@ -25,6 +25,7 @@ import dao.RevenueadjustmentJpaController;
 import dao.SlotholdJpaController;
 import dao.StaffJpaController;
 import dao.SystemConfigJpaController;
+import dao.SystemNotificationJpaController;
 import dao.TicketJpaController;
 import dao.VehicleJpaController;
 import dao.VehicleOwnershipHistoryJpaController;
@@ -82,6 +83,7 @@ public class JpaFactory {
     private static volatile SlotholdJpaController slotholdController;
     private static volatile StaffJpaController staffController;
     private static volatile SystemConfigJpaController systemConfigController;
+    private static volatile SystemNotificationJpaController systemNotificationController;
     private static volatile TicketJpaController ticketController;
     private static volatile VehicleJpaController vehicleController;
     private static volatile VehicleOwnershipHistoryJpaController vehicleOwnershipHistoryController;
@@ -499,5 +501,16 @@ public class JpaFactory {
             }
         }
         return licenseplateocrlogController;
+    }
+
+    public static SystemNotificationJpaController getSystemNotificationController() {
+        if (systemNotificationController == null) {
+            synchronized (JpaFactory.class) {
+                if (systemNotificationController == null) {
+                    systemNotificationController = new SystemNotificationJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return systemNotificationController;
     }
 }

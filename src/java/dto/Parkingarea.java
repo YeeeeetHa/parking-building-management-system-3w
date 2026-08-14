@@ -70,6 +70,9 @@ public class Parkingarea implements Serializable {
     @ManyToOne(optional = true)
     private Floor floorId;
 
+    @Column(name = "status")
+    private String status = "ACTIVE";
+
     /**
      * Flag indicating whether this area is active (available for booking).
      * Prefer disable/archive over destructive deletion.
@@ -163,19 +166,31 @@ public class Parkingarea implements Serializable {
      */
     public void setFloorId(Floor floorId) { this.floorId = floorId; }
 
+    public String getStatus() {
+        return status != null ? status : (Boolean.FALSE.equals(isActive) ? "INACTIVE" : "ACTIVE");
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+        this.isActive = "ACTIVE".equalsIgnoreCase(status);
+    }
+
     /**
      * Returns whether the area is active and can be used for bookings.
      *
      * @return true when active; false when disabled
      */
-    public Boolean getIsActive() { return isActive; }
+    public Boolean getIsActive() { return "ACTIVE".equalsIgnoreCase(getStatus()); }
 
     /**
      * Sets the active state of the area. Prefer disabling to deletion.
      *
      * @param isActive true to mark active, false to disable
      */
-    public void setIsActive(Boolean isActive) { this.isActive = isActive; }
+    public void setIsActive(Boolean isActive) { 
+        this.isActive = isActive;
+        this.status = (Boolean.TRUE.equals(isActive) ? "ACTIVE" : "INACTIVE");
+    }
 
     public String getMapLayout() {
         if (mapLayout != null && !"STANDARD_CAR".equalsIgnoreCase(mapLayout)) {
