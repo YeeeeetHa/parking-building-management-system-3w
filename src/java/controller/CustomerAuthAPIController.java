@@ -890,11 +890,9 @@ public class CustomerAuthAPIController extends HttpServlet {
                 if (color != null) mergedVehicle.setColor(color.trim());
                 em.merge(mergedVehicle);
                 
-                // If model & color are filled, and plate is approved, activate any pending monthly passes
+                // If plate is approved, activate any pending monthly passes
                 boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
-                boolean detailsComplete = mergedVehicle.getModel() != null && !mergedVehicle.getModel().trim().isEmpty() &&
-                                          mergedVehicle.getColor() != null && !mergedVehicle.getColor().trim().isEmpty();
-                if (detailsComplete && approved) {
+                if (approved) {
                     String cleanPlate = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
                     em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
                       .setParameter(1, cleanPlate)
@@ -968,6 +966,23 @@ public class CustomerAuthAPIController extends HttpServlet {
                 history.setNotes("Removed vehicle from registered list in customer dashboard");
                 em.persist(history);
 
+                // Deactivate any monthly passes for this vehicle's license plate
+                String normalizedPlate = utils.InputValidator.normalizePlate(mergedVehicle.getLicensePlate());
+                java.util.List<dto.MonthlyPass> customerPasses = em.createQuery(
+                    "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED')", 
+                    dto.MonthlyPass.class)
+                    .setParameter("cId", customerId)
+                    .getResultList();
+                
+                for (dto.MonthlyPass pass : customerPasses) {
+                    String normPassPlate = utils.InputValidator.normalizePlate(pass.getLicensePlate());
+                    if (normPassPlate.equals(normalizedPlate)) {
+                        pass.setStatus("CANCELLED");
+                        pass.setDeactivationReason("Vehicle unlinked/deleted from customer account");
+                        em.merge(pass);
+                    }
+                }
+
                 mergedVehicle.setCustomerId(null);
                 em.merge(mergedVehicle);
 
@@ -1000,6 +1015,7 @@ public class CustomerAuthAPIController extends HttpServlet {
         }
 
         String vehicleIdStr = extractParam(request, body, "vehicleId");
+        String licensePlate = extractParam(request, body, "licensePlate");
         String model = extractParam(request, body, "model");
         String color = extractParam(request, body, "color");
 
@@ -1021,28 +1037,101 @@ public class CustomerAuthAPIController extends HttpServlet {
                 return;
             }
 
+            // Check if plate has changed
+            boolean plateChanged = false;
+            if (licensePlate != null && !licensePlate.trim().isEmpty()) {
+                String normOld = utils.InputValidator.normalizePlate(vehicle.getLicensePlate());
+                String normNew = utils.InputValidator.normalizePlate(licensePlate);
+                if (!normOld.equals(normNew)) {
+                    plateChanged = true;
+                }
+            }
+
             javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
             javax.persistence.EntityTransaction tx = em.getTransaction();
             try {
                 tx.begin();
-                dto.Vehicle mergedVehicle = em.find(dto.Vehicle.class, vehicleId);
-                if (model != null) mergedVehicle.setModel(model.trim());
-                if (color != null) mergedVehicle.setColor(color.trim());
-                em.merge(mergedVehicle);
 
-                // If model & color are filled, and plate is approved, activate any pending monthly passes
-                boolean approved = service.VehicleService.getInstance().isPlateApproved(mergedVehicle.getLicensePlate());
-                boolean detailsComplete = mergedVehicle.getModel() != null && !mergedVehicle.getModel().trim().isEmpty() &&
-                                          mergedVehicle.getColor() != null && !mergedVehicle.getColor().trim().isEmpty();
-                if (detailsComplete && approved) {
-                    String cleanPlate = mergedVehicle.getLicensePlate().trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
-                    em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
-                      .setParameter(1, cleanPlate)
-                      .executeUpdate();
+                dto.Vehicle mergedVehicle = em.find(dto.Vehicle.class, vehicleId);
+                
+                if (plateChanged) {
+                    // Check duplicate for this customer
+                    String normalizedNewPlate = utils.InputValidator.normalizePlate(licensePlate);
+                    java.util.List<dto.Vehicle> list = JpaFactory.getVehicleController().findByCustomerId(customerId);
+                    boolean alreadyExists = false;
+                    for (dto.Vehicle v : list) {
+                        if (!v.getVehicleId().equals(vehicleId) && utils.InputValidator.normalizePlate(v.getLicensePlate()).equals(normalizedNewPlate)) {
+                            alreadyExists = true;
+                            break;
+                        }
+                    }
+                    if (alreadyExists) {
+                        writeError(response, HttpServletResponse.SC_BAD_REQUEST, "This vehicle is already registered under your account.");
+                        tx.rollback();
+                        return;
+                    }
+
+                    // 1. Unlink the old vehicle
+                    // Deactivate any monthly passes for the old vehicle's license plate
+                    String normalizedOldPlate = utils.InputValidator.normalizePlate(mergedVehicle.getLicensePlate());
+                    java.util.List<dto.MonthlyPass> customerPasses = em.createQuery(
+                        "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED')", 
+                        dto.MonthlyPass.class)
+                        .setParameter("cId", customerId)
+                        .getResultList();
+                    
+                    for (dto.MonthlyPass pass : customerPasses) {
+                        String normPassPlate = utils.InputValidator.normalizePlate(pass.getLicensePlate());
+                        if (normPassPlate.equals(normalizedOldPlate)) {
+                            pass.setStatus("CANCELLED");
+                            pass.setDeactivationReason("Vehicle unlinked/deleted from customer account");
+                            em.merge(pass);
+                        }
+                    }
+
+                    // Log history of removing the old vehicle
+                    dto.VehicleOwnershipHistory history = new dto.VehicleOwnershipHistory();
+                    history.setVehicle(mergedVehicle);
+                    history.setOldCustomer(owner);
+                    history.setNewCustomer(null);
+                    history.setChangedAt(new Date());
+                    history.setNotes("Removed vehicle from registered list during plate edit");
+                    em.persist(history);
+
+                    mergedVehicle.setCustomerId(null);
+                    em.merge(mergedVehicle);
+
+                    // 2. Resolve the new vehicle (this handles checking type mismatch, claiming, and ownership conflicts!)
+                    int vehicleTypeId = vehicle.getVehicleTypeId().getVehicleTypeId();
+                    dto.Vehicle resolvedVehicle = service.VehicleService.getInstance().resolveVehicle(em, licensePlate, vehicleTypeId, owner, null);
+                    
+                    // 3. Update the newly resolved vehicle with the model/color/etc.
+                    dto.Vehicle mergedNewVehicle = em.find(dto.Vehicle.class, resolvedVehicle.getVehicleId());
+                    if (model != null) mergedNewVehicle.setModel(model.trim());
+                    if (color != null) mergedNewVehicle.setColor(color.trim());
+                    em.merge(mergedNewVehicle);
+
+                    // If new plate is approved, activate any pending monthly passes
+                    boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
+                    if (approved) {
+                        String cleanPlate = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
+                        em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
+                          .setParameter(1, cleanPlate)
+                          .executeUpdate();
+                    }
+                } else {
+                    // Just update model and color of the existing vehicle
+                    if (model != null) mergedVehicle.setModel(model.trim());
+                    if (color != null) mergedVehicle.setColor(color.trim());
+                    em.merge(mergedVehicle);
                 }
 
                 tx.commit();
                 response.getWriter().write("{\"success\":true,\"message\":\"Vehicle details updated successfully.\"}");
+            } catch (service.VehicleService.VehicleException ex) {
+                if (tx.isActive()) tx.rollback();
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                response.getWriter().write("{\"success\":false,\"errorCode\":\"" + ex.getCode().toUpperCase() + "\",\"message\":\"" + escape(ex.getMessage()) + "\"}");
             } catch (Exception ex) {
                 if (tx.isActive()) tx.rollback();
                 throw ex;

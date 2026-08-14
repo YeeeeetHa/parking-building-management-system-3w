@@ -282,16 +282,7 @@ public class MonthlyPassJpaController implements Serializable {
                 String plate = (String) em.createNativeQuery("SELECT license_plate FROM dbo.Monthly_pass WHERE pass_id=?")
                         .setParameter(1, row[0]).getSingleResult();
                 boolean approved = service.VehicleService.getInstance().isPlateApproved(plate);
-                boolean detailsComplete = false;
-                List<dto.Vehicle> vehs = em.createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
-                        .setParameter(1, plate.trim().toUpperCase().replaceAll("[^A-Z0-9]", ""))
-                        .getResultList();
-                if (!vehs.isEmpty()) {
-                    dto.Vehicle v = vehs.get(0);
-                    detailsComplete = v.getModel() != null && !v.getModel().trim().isEmpty() &&
-                                      v.getColor() != null && !v.getColor().trim().isEmpty();
-                }
-                String targetStatus = (detailsComplete && approved) ? "ACTIVE" : "PENDING_APPROVAL";
+                String targetStatus = approved ? "ACTIVE" : "PENDING_APPROVAL";
                 em.createNativeQuery("UPDATE dbo.Monthly_pass SET status=?,total_paid=price_paid WHERE pass_id=?")
                         .setParameter(1, targetStatus)
                         .setParameter(2, row[0]).executeUpdate();

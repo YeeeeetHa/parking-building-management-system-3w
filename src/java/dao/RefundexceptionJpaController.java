@@ -565,17 +565,9 @@ public class RefundexceptionJpaController implements Serializable {
             if ("PLATE_APPROVAL".equals(current.getExceptionType()) && ("resolved".equals(nextStatus) || "approved".equals(nextStatus))) {
                 if (current.getLicensePlate() != null) {
                     String cleanPlate = utils.InputValidator.normalizePlate(current.getLicensePlate());
-                    java.util.List<dto.Vehicle> vehs = em.createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
-                                              .setParameter(1, cleanPlate)
-                                              .getResultList();
-                    boolean detailsComplete = !vehs.isEmpty() && 
-                                              vehs.get(0).getModel() != null && !vehs.get(0).getModel().trim().isEmpty() &&
-                                              vehs.get(0).getColor() != null && !vehs.get(0).getColor().trim().isEmpty();
-                    if (detailsComplete) {
-                        em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
-                          .setParameter(1, cleanPlate)
-                          .executeUpdate();
-                    }
+                    em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
+                      .setParameter(1, cleanPlate)
+                      .executeUpdate();
                 }
             }
 
