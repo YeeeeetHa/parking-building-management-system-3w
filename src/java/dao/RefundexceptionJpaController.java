@@ -509,6 +509,39 @@ public class RefundexceptionJpaController implements Serializable {
                 }
             }
 
+            if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType()) && "rejected".equals(nextStatus)) {
+                if (current.getLicensePlate() != null) {
+                    String normalizedPlate = utils.InputValidator.normalizePlate(current.getLicensePlate());
+                    java.util.List<dto.Vehicle> vehs = em.createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
+                                              .setParameter(1, normalizedPlate)
+                                              .getResultList();
+                    if (!vehs.isEmpty()) {
+                        dto.Vehicle v = vehs.get(0);
+                        java.util.List<dto.VehicleOwnershipHistory> histList = em.createQuery(
+                            "SELECT h FROM VehicleOwnershipHistory h WHERE h.vehicle.vehicleId = :vId ORDER BY h.changedAt DESC", 
+                            dto.VehicleOwnershipHistory.class)
+                            .setParameter("vId", v.getVehicleId())
+                            .getResultList();
+                        if (!histList.isEmpty()) {
+                            dto.VehicleOwnershipHistory latest = histList.get(0);
+                            if (latest.getNewCustomer() != null && latest.getOldCustomer() != null) {
+                                dto.Customer oldOwner = latest.getOldCustomer();
+                                v.setCustomerId(oldOwner);
+                                em.merge(v);
+                                
+                                dto.VehicleOwnershipHistory revertHist = new dto.VehicleOwnershipHistory();
+                                revertHist.setVehicle(v);
+                                revertHist.setOldCustomer(latest.getNewCustomer());
+                                revertHist.setNewCustomer(oldOwner);
+                                revertHist.setChangedAt(new Date());
+                                revertHist.setNotes("Ownership reverted due to rejected dispute " + id);
+                                em.persist(revertHist);
+                            }
+                        }
+                    }
+                }
+            }
+
             // Handle Monthly Pass activation on plate approval
             if ("PLATE_APPROVAL".equals(current.getExceptionType()) && ("resolved".equals(nextStatus) || "approved".equals(nextStatus))) {
                 if (current.getLicensePlate() != null) {

@@ -171,70 +171,71 @@ public class VehicleService {
                 throw new VehicleException("trung_xe_khac_chu_pending", "A dispute review request for plate " + licensePlate 
                     + " is already pending manager approval.");
             }
-            throw new VehicleException("trung_xe_khac_chu", "The vehicle with plate " + licensePlate 
-                + " is registered to another customer. A review request has been sent to the manager.");
+
+            // Still register them under the new owner immediately
+            logOwnershipConflict(em, licensePlate, owner);
+
+            vehicle.setCustomerId(owner);
+            em.merge(vehicle);
+
+            VehicleOwnershipHistory history = new VehicleOwnershipHistory();
+            history.setVehicle(vehicle);
+            history.setOldCustomer(currentOwner);
+            history.setNewCustomer(owner);
+            history.setChangedAt(new Date());
+            history.setNotes("Transferred ownership during registration (Disputed/Under Review)");
+            em.persist(history);
+
+            createPlateApprovalRequest(em, licensePlate, owner, tempDocId);
         }
 
         // Walk-in flow or anonymous flow: reuse existing vehicle
         return vehicle;
     }
 
-    private void logOwnershipConflict(String licensePlate, Customer owner) {
+    private void logOwnershipConflict(EntityManager em, String licensePlate, Customer owner) {
         if (owner == null) return;
-        EntityManager em = JpaFactory.getVehicleController().getEntityManager();
-        EntityTransaction tx = em.getTransaction();
-        try {
-            tx.begin();
-            
-            // Query current registered owner
-            List<Vehicle> existingList = em.createNativeQuery(
-                "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", Vehicle.class)
-                .setParameter(1, InputValidator.normalizePlate(licensePlate))
-                .getResultList();
-            Customer currentOwner = existingList.isEmpty() ? null : existingList.get(0).getCustomerId();
-            String currentOwnerInfo = currentOwner != null 
-                ? "customer ID: " + currentOwner.getCustomerId() + " (" + currentOwner.getName() + ")" 
-                : "unknown owner";
+        
+        // Query current registered owner
+        List<Vehicle> existingList = em.createNativeQuery(
+            "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", Vehicle.class)
+            .setParameter(1, InputValidator.normalizePlate(licensePlate))
+            .getResultList();
+        Customer currentOwner = existingList.isEmpty() ? null : existingList.get(0).getCustomerId();
+        String currentOwnerInfo = currentOwner != null 
+            ? "customer ID: " + currentOwner.getCustomerId() + " (" + currentOwner.getName() + ")" 
+            : "unknown owner";
 
-            List<Refundexception> existingDisputes = em.createQuery(
-                "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.licensePlate = :plate AND r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
-                Refundexception.class)
-                .setParameter("email", owner.getEmail())
-                .setParameter("plate", licensePlate)
-                .getResultList();
+        List<Refundexception> existingDisputes = em.createQuery(
+            "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.licensePlate = :plate AND r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
+            Refundexception.class)
+            .setParameter("email", owner.getEmail())
+            .setParameter("plate", licensePlate)
+            .getResultList();
 
-            if (!existingDisputes.isEmpty()) {
-                tx.commit();
-                return;
-            }
-
-            Refundexception ex = new Refundexception();
-            ex.setCustomerName(owner.getName());
-            ex.setCustomerPhone(owner.getPhone());
-            ex.setCustomerEmail(owner.getEmail());
-            ex.setLicensePlate(licensePlate);
-            ex.setOriginalAmount(BigDecimal.ZERO);
-            ex.setRefundAmount(BigDecimal.ZERO);
-            ex.setExceptionType("OWNERSHIP_CONFLICT");
-            ex.setExceptionCategory("vehicle");
-            ex.setStatus("pending_review");
-            ex.setPriority("medium");
-            ex.setCreatedAt(new Date());
-            ex.setUpdatedAt(new Date());
-            ex.setBookingId(null);
-            ex.setTitle("Vehicle Plate Ownership Dispute: " + licensePlate);
-            ex.setDescription("Customer " + owner.getName() + " (ID: " + owner.getCustomerId() 
-                + ") claimed ownership of plate " + licensePlate + ", which is registered to " 
-                + currentOwnerInfo + ".");
-            em.persist(ex);
-            
-            tx.commit();
-        } catch (Exception e) {
-            if (tx.isActive()) tx.rollback();
-            e.printStackTrace();
-        } finally {
-            em.close();
+        if (!existingDisputes.isEmpty()) {
+            return;
         }
+
+        Refundexception ex = new Refundexception();
+        ex.setCustomerName(owner.getName());
+        ex.setCustomerPhone(owner.getPhone());
+        ex.setCustomerEmail(owner.getEmail());
+        ex.setLicensePlate(licensePlate);
+        ex.setOriginalAmount(BigDecimal.ZERO);
+        ex.setRefundAmount(BigDecimal.ZERO);
+        ex.setExceptionType("OWNERSHIP_CONFLICT");
+        ex.setExceptionCategory("vehicle");
+        ex.setStatus("pending_review");
+        ex.setPriority("medium");
+        ex.setCreatedAt(new Date());
+        ex.setUpdatedAt(new Date());
+        ex.setBookingId(null);
+        ex.setTitle("Vehicle Plate Ownership Dispute: " + licensePlate);
+        ex.setDescription("Customer " + owner.getName() + " (ID: " + owner.getCustomerId() 
+            + ") claimed ownership of plate " + licensePlate + ", which is registered to " 
+            + currentOwnerInfo + ".");
+        em.persist(ex);
     }
 
     private void createPlateApprovalRequest(EntityManager em, String licensePlate, Customer owner) {
@@ -337,13 +338,29 @@ public class VehicleService {
         if (licensePlate == null || licensePlate.trim().isEmpty()) {
             return false;
         }
-        if (!isTemporaryPlateFormat(licensePlate)) {
-            return true; // Standard plates don't require approval
-        }
 
         String normalizedTarget = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
         EntityManager em = JpaFactory.getVehicleController().getEntityManager();
         try {
+            // 1. Check for any pending OWNERSHIP_CONFLICT for this plate
+            List<Refundexception> conflicts = em.createQuery(
+                "SELECT r FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
+                Refundexception.class)
+                .getResultList();
+            for (Refundexception conflict : conflicts) {
+                if (conflict.getLicensePlate() != null) {
+                    String normPlate = conflict.getLicensePlate().trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
+                    if (normPlate.equals(normalizedTarget)) {
+                        return false; // Plate is currently in dispute (under review)
+                    }
+                }
+            }
+
+            // 2. Check temporary plate format approvals
+            if (!isTemporaryPlateFormat(licensePlate)) {
+                return true; // Standard plates don't require approval unless in dispute
+            }
+
             List<Refundexception> list = em.createQuery(
                 "SELECT r FROM Refundexception r WHERE r.exceptionType = 'PLATE_APPROVAL'", 
                 Refundexception.class)
