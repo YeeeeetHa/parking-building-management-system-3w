@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import BrandLogo from "./BrandLogo";
+import BlacklistDetailsModal, { type BlacklistDetails } from "./BlacklistDetailsModal";
 import { useCustomerAuth, clearCustomerAuth } from "../hooks/useCustomerAuth";
 import { useAuth, clearAuth } from "../hooks/useAuth";
 import styles from "./NavBar.module.css";
@@ -23,12 +23,7 @@ export interface CustomerNotification {
   title: string;
   message: string;
   link?: string;
-  blacklistDetails?: {
-    identifierLabel: "Email address" | "License plate";
-    identifierValue: string;
-    reason: string;
-    supportPhone: string;
-  };
+  blacklistDetails?: BlacklistDetails;
   licensePlate?: string;
   status?: string;
 }
@@ -90,15 +85,6 @@ export default function NavBar({ rightContent, layout = "standard", notification
       document.removeEventListener("keydown", closeOnEsc);
     };
   }, [open, notificationsOpen, selectedNotification]);
-
-  useEffect(() => {
-    if (!selectedNotification) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [selectedNotification]);
 
   const notificationStorageKey = customer
     ? `smartparking:read-notifications:${customer.customerId}`
@@ -287,87 +273,12 @@ export default function NavBar({ rightContent, layout = "standard", notification
                     )}
                   </div>
 
-                  {selectedNotification?.blacklistDetails && createPortal((
-                    <div
-                      className={styles.notificationModalBackdrop}
-                      role="presentation"
-                      onMouseDown={(event) => {
-                        if (event.target === event.currentTarget) setSelectedNotification(null);
-                      }}
-                    >
-                      <section
-                        className={styles.notificationModal}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="blacklist-details-title"
-                      >
-                        <div className={styles.notificationModalHeader}>
-                          <div className={styles.notificationModalTitle}>
-                            <span><i className="bi bi-shield-exclamation" /></span>
-                            <div>
-                              <small>ACCOUNT RESTRICTION</small>
-                              <h2 id="blacklist-details-title">Blacklist details</h2>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className={styles.notificationModalClose}
-                            aria-label="Close blacklist details"
-                            onClick={() => setSelectedNotification(null)}
-                          >
-                            <i className="bi bi-x-lg" />
-                          </button>
-                        </div>
-
-                        <div className={styles.notificationModalBody}>
-                          <p className={styles.notificationModalLead}>
-                            This identifier is currently restricted from using SmartParking booking services.
-                          </p>
-                          <div className={styles.notificationDetailGrid}>
-                            <div>
-                              <span>Affected identifier</span>
-                              <strong>{selectedNotification.blacklistDetails.identifierLabel}</strong>
-                              <p>{selectedNotification.blacklistDetails.identifierValue}</p>
-                            </div>
-                            <div>
-                              <span>Restriction status</span>
-                              <strong className={styles.restrictionStatus}>
-                                <i className="bi bi-slash-circle" /> Blacklisted
-                              </strong>
-                            </div>
-                          </div>
-                          <div className={styles.notificationReasonBox}>
-                            <span>Reason provided by parking staff</span>
-                            <p>{selectedNotification.blacklistDetails.reason}</p>
-                          </div>
-                          <div className={styles.notificationSupportBox}>
-                            <div className={styles.notificationSupportIcon}>
-                              <i className="bi bi-headset" />
-                            </div>
-                            <div>
-                              <span>Need help or want to appeal?</span>
-                              <strong>Parking Support</strong>
-                              <p>Contact our parking staff and provide the affected identifier above.</p>
-                            </div>
-                            {/\d{8,}/.test(selectedNotification.blacklistDetails.supportPhone.replace(/\D/g, "")) ? (
-                              <a href={`tel:${selectedNotification.blacklistDetails.supportPhone.replace(/\s/g, "")}`}>
-                                <i className="bi bi-telephone-fill" />
-                                {selectedNotification.blacklistDetails.supportPhone}
-                              </a>
-                            ) : (
-                              <span className={styles.notificationSupportUnavailable}>
-                                {selectedNotification.blacklistDetails.supportPhone}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className={styles.notificationModalFooter}>
-                          <button type="button" onClick={() => setSelectedNotification(null)}>Close</button>
-                        </div>
-                      </section>
-                    </div>
-                  ), document.body)}
+                  {selectedNotification?.blacklistDetails && (
+                    <BlacklistDetailsModal
+                      details={selectedNotification.blacklistDetails}
+                      onClose={() => setSelectedNotification(null)}
+                    />
+                  )}
 
                   <div
                     className={styles.indicatorContainer}

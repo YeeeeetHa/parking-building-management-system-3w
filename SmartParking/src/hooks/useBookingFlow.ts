@@ -877,15 +877,30 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       checkLicensePlate && (isTemp || getPlateRule(vehicleType).pattern.test(plateValue)) ? plateValue : undefined;
     if (!checkedEmail && !checkedPlate) return false;
     try {
-      const status = await checkBlacklistIdentifiers({ email: checkedEmail, licensePlate: checkedPlate });
-      if (checkEmail) setFieldError("customerEmail", status.emailBlacklisted ? "Mail is blacklisted" : "");
+      const accountPlates = isCustomerAuthenticated && checkEmail
+        ? customerVehicles
+            .map((vehicle) => String(vehicle.licensePlate || "").trim())
+            .filter((plate, index, plates) => plate && plates.indexOf(plate) === index)
+        : [];
+      const [status, ...accountPlateStatuses] = await Promise.all([
+        checkBlacklistIdentifiers({ email: checkedEmail, licensePlate: checkedPlate }),
+        ...accountPlates.map((plate) => checkBlacklistIdentifiers({ licensePlate: plate })),
+      ]);
+      const accountPlateBlacklisted = accountPlateStatuses.some((result) => result.licensePlateBlacklisted);
+      if (checkEmail) {
+        setFieldError("customerEmail", status.emailBlacklisted
+          ? "Mail is blacklisted"
+          : accountPlateBlacklisted
+            ? "This account contains a blacklisted vehicle and cannot make bookings"
+            : "");
+      }
       if (checkLicensePlate)
         setFieldError("licensePlate", status.licensePlateBlacklisted ? "License plate is blacklisted" : "");
-      return status.emailBlacklisted || status.licensePlateBlacklisted;
+      return status.emailBlacklisted || status.licensePlateBlacklisted || accountPlateBlacklisted;
     } catch {
       return false;
     }
-  }, [customerEmail, licensePlate, vehicleType, setFieldError]);
+  }, [customerEmail, licensePlate, vehicleType, setFieldError, isCustomerAuthenticated, customerVehicles]);
 
   // ── Price Quote ─────────────────────────────────────────
   const loadPriceQuote = useCallback(async () => {

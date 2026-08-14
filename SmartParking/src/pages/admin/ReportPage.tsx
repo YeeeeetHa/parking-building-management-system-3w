@@ -14,6 +14,7 @@ import {
   analyticsQuery,
   csvCell,
   defaultAnalyticsFilters,
+  formatDurationMinutes,
   formatVnd,
   numberValue,
   type AnalyticsFilterOptions,
@@ -89,15 +90,22 @@ export default function AdminReportPage() {
     void runReport()
   }, []) // oxlint-disable-line react-hooks/exhaustive-deps
 
-  const averageSettlement = useMemo(() => {
-    if (!report?.revenue.settledTransactions) return 0
-    return report.revenue.settledAmount / report.revenue.settledTransactions
-  }, [report])
+  const netRevenue = report
+    ? report.revenue.settledAmount - report.revenue.refundAmount + report.revenue.adjustmentAmount
+    : 0
+
+  const averageBookingPayment = report?.revenue.bookingTransactions
+    ? report.revenue.bookingAmount / report.revenue.bookingTransactions
+    : 0
+
+  const averageMonthlyPassPayment = report?.revenue.monthlyPassTransactions
+    ? report.revenue.monthlyPassAmount / report.revenue.monthlyPassTransactions
+    : 0
 
   const trendData = useMemo<ChartDatum[]>(() => {
     if (!report) return []
     const rows = trendMode === 'day' ? report.byDay : trendMode === 'week' ? report.byWeek : report.byMonth
-    return rows.map((row) => ({ label: row.period, value: row.revenue, meta: `${row.count} payments` }))
+    return rows.map((row) => ({ label: row.period, value: row.revenue, meta: `${row.count} transactions` }))
   }, [report, trendMode])
 
   function exportCsv() {
@@ -109,7 +117,8 @@ export default function AdminReportPage() {
       ['Average duration (minutes)', report.averageDurationMinutes],
       ['Slot utilization (%)', report.slotUtilizationRate],
       ['Total verified revenue (VND)', report.revenue.settledAmount],
-      ['Total verified payments', report.revenue.settledTransactions],
+      ['Net revenue (VND)', netRevenue],
+      ['Total verified transactions', report.revenue.settledTransactions],
       ['Booking revenue (VND)', report.revenue.bookingAmount],
       ['Booking payments', report.revenue.bookingTransactions],
       ['Monthly-pass revenue (VND)', report.revenue.monthlyPassAmount],
@@ -180,9 +189,9 @@ export default function AdminReportPage() {
               tone="teal"
               progress={report.totalSessions ? (report.completedSessions / report.totalSessions) * 100 : 0}
             />
-            <VisualStat icon="bi-cash-stack" label="Total revenue" value={formatVnd(report.revenue.settledAmount)} sub={`${report.revenue.settledTransactions} verified payments`} tone="blue" />
-            <VisualStat icon="bi-receipt-cutoff" label="Average settlement" value={formatVnd(averageSettlement)} sub="Per settled payment" tone="violet" />
-            <VisualStat icon="bi-pie-chart-fill" label="Slot utilization" value={`${numberValue(report.slotUtilizationRate).toFixed(2)}%`} sub="Occupied minutes / capacity" tone="amber" progress={report.slotUtilizationRate} />
+            <VisualStat icon="bi-cash-stack" label="Total revenue" value={formatVnd(report.revenue.settledAmount)} sub={`${report.revenue.settledTransactions} verified transactions`} tone="blue" />
+            <VisualStat icon="bi-graph-up-arrow" label="Net revenue" value={formatVnd(netRevenue)} sub="Revenue - refunds + adjustments" tone="violet" />
+            <VisualStat icon="bi-pie-chart-fill" label="Period utilization" value={`${numberValue(report.slotUtilizationRate).toFixed(2)}%`} sub="Occupied minutes / total capacity" tone="amber" progress={report.slotUtilizationRate} />
           </section>
 
           <section className="sp-report-revenue-split">
@@ -190,14 +199,14 @@ export default function AdminReportPage() {
               icon="bi-ticket-perforated-fill"
               label="Booking revenue"
               value={formatVnd(report.revenue.bookingAmount)}
-              sub={`${report.revenue.bookingTransactions} verified payments`}
+              sub={`${report.revenue.bookingTransactions} payments · avg ${formatVnd(averageBookingPayment)}`}
               tone="teal"
             />
             <VisualStat
               icon="bi-calendar2-check-fill"
               label="Monthly-pass revenue"
               value={formatVnd(report.revenue.monthlyPassAmount)}
-              sub={`${report.revenue.monthlyPassTransactions} purchases / renewals`}
+              sub={`${report.revenue.monthlyPassTransactions} purchases / renewals · avg ${formatVnd(averageMonthlyPassPayment)}`}
               tone="violet"
             />
           </section>
@@ -220,25 +229,25 @@ export default function AdminReportPage() {
           </AnalyticsCard>
 
           <section className="sp-report-breakdowns">
-            <AnalyticsCard title="Revenue by source" subtitle="Where settled payments originated.">
+            <AnalyticsCard title="Revenue by source" subtitle="Where verified revenue originated.">
               <HorizontalBarChart
                 data={report.bySource.map((row) => ({ label: row.label, value: row.revenue, meta: `${row.count} · ${formatVnd(row.revenue)}` }))}
                 formatValue={formatVnd}
               />
             </AnalyticsCard>
-            <AnalyticsCard title="Revenue by vehicle type" subtitle="Revenue contribution by parking category.">
+            <AnalyticsCard title="Revenue by vehicle type" subtitle="Booking and monthly-pass revenue by vehicle category.">
               <HorizontalBarChart
                 data={report.byVehicleType.map((row) => ({ label: row.label, value: row.revenue, meta: `${row.count} · ${formatVnd(row.revenue)}` }))}
                 formatValue={formatVnd}
               />
             </AnalyticsCard>
-            <AnalyticsCard title="Revenue by floor" subtitle="Financial performance across facility levels.">
+            <AnalyticsCard title="Revenue by floor" subtitle="Booking and monthly-pass revenue by assigned facility level.">
               <HorizontalBarChart
                 data={report.byFloor.map((row) => ({ label: row.label, value: row.revenue, meta: `${row.count} · ${formatVnd(row.revenue)}` }))}
                 formatValue={formatVnd}
               />
             </AnalyticsCard>
-            <AnalyticsCard title="Payment status mix" subtitle="Distribution of all payment outcomes.">
+            <AnalyticsCard title="Booking payment status" subtitle="Status distribution for per-booking payment records.">
               <DonutChart
                 centerLabel="payments"
                 centerValue={String(report.paymentStatuses.reduce((sum, row) => sum + row.count, 0))}
@@ -248,7 +257,7 @@ export default function AdminReportPage() {
           </section>
 
           <section className="sp-exception-strip">
-            <VisualStat icon="bi-stopwatch-fill" label="Average duration" value={`${Math.round(numberValue(report.averageDurationMinutes))} min`} sub="Completed parking sessions" tone="teal" />
+            <VisualStat icon="bi-stopwatch-fill" label="Average parking duration" value={formatDurationMinutes(report.averageDurationMinutes)} sub="Completed parking sessions" tone="teal" />
             <VisualStat icon="bi-arrow-counterclockwise" label="Refunds" value={formatVnd(report.revenue.refundAmount)} sub={`${report.revenue.refundCount} posted · excluded from revenue`} tone="rose" />
             <VisualStat icon="bi-sliders" label="Other adjustments" value={formatVnd(report.revenue.adjustmentAmount)} sub={`${report.revenue.adjustmentCount} posted · separate total`} tone="blue" />
           </section>
@@ -262,7 +271,7 @@ export default function AdminReportPage() {
               <NamedTable title="Revenue by Source" label="Source" rows={report.bySource} />
               <NamedTable title="Revenue by Vehicle Type" label="Vehicle Type" rows={report.byVehicleType} />
               <NamedTable title="Revenue by Floor" label="Floor" rows={report.byFloor} />
-              <NamedTable title="Payment Status Mix" label="Status" rows={report.paymentStatuses} showRevenue={false} />
+              <NamedTable title="Booking Payment Status" label="Status" rows={report.paymentStatuses} showRevenue={false} />
             </div>
           </details>
         </>

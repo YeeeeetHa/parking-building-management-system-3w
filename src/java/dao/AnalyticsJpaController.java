@@ -7,6 +7,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.Query;
@@ -30,6 +32,7 @@ public class AnalyticsJpaController implements Serializable {
             "COALESCE(NULLIF(UPPER(LTRIM(RTRIM(p.revenue_source))),'')," + SOURCE_EXPRESSION + ")";
     private static final String TICKET_RELATIONS =
             " LEFT JOIN dbo.Booking b ON t.booking_id = b.booking_id"
+            + " OR (t.booking_id IS NULL AND t.note = 'BOOKING_ID=' + CAST(b.booking_id AS varchar(20)))"
             + " LEFT JOIN dbo.Vehicle v ON t.vehicle_id = v.vehicle_id"
             + " LEFT JOIN dbo.Monthly_pass mp ON t.monthly_pass_id = mp.pass_id"
             + " LEFT JOIN dbo.Monthly_pass_plan mpp ON mp.plan_id = mpp.plan_id"
@@ -324,17 +327,35 @@ public class AnalyticsJpaController implements Serializable {
     }
 
     private void loadTimeBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
-        report.byDay.addAll(paymentRows(em, filter,
-                "CONVERT(char(10), p.payment_time, 23)",
-                "CONVERT(char(10), p.payment_time, 23)"));
-        report.byWeek.addAll(paymentRows(em, filter,
-                "CONVERT(char(10), DATEADD(day, -(DATEDIFF(day, 0, CONVERT(date, p.payment_time)) % 7), "
-                + "CONVERT(date, p.payment_time)), 23)",
-                "CONVERT(char(10), DATEADD(day, -(DATEDIFF(day, 0, CONVERT(date, p.payment_time)) % 7), "
-                + "CONVERT(date, p.payment_time)), 23)"));
-        report.byMonth.addAll(paymentRows(em, filter,
-                "CONVERT(char(7), p.payment_time, 126)",
-                "CONVERT(char(7), p.payment_time, 126)"));
+        report.byDay.addAll(revenueTimeRows(em, filter, "DAY"));
+        report.byWeek.addAll(revenueTimeRows(em, filter, "WEEK"));
+        report.byMonth.addAll(revenueTimeRows(em, filter, "MONTH"));
+    }
+
+    private List<TimeMetricRow> revenueTimeRows(EntityManager em, AnalyticsFilter filter,
+            String grouping) {
+        String source = filter.getRevenueSource();
+        List<TimeMetricRow> rows = new ArrayList<TimeMetricRow>();
+        if (!"MONTHLY_PASS".equals(source) && !"REFUND".equals(source)
+                && !"ADJUSTMENT".equals(source)) {
+            String expression = timeExpression("p.payment_time", grouping);
+            rows.addAll(paymentRows(em, filter, expression, expression));
+        }
+        if (source == null || "MONTHLY_PASS".equals(source)) {
+            rows.addAll(monthlyPassTimeRows(em, filter, grouping));
+        }
+        return mergeTimeRows(rows);
+    }
+
+    private String timeExpression(String column, String grouping) {
+        if ("WEEK".equals(grouping)) {
+            return "CONVERT(char(10), DATEADD(day, -(DATEDIFF(day, 0, CONVERT(date, " + column
+                    + ")) % 7), CONVERT(date, " + column + ")), 23)";
+        }
+        if ("MONTH".equals(grouping)) {
+            return "CONVERT(char(7), " + column + ", 126)";
+        }
+        return "CONVERT(char(10), " + column + ", 23)";
     }
 
     private List<TimeMetricRow> paymentRows(EntityManager em, AnalyticsFilter filter,
@@ -349,6 +370,66 @@ public class AnalyticsJpaController implements Serializable {
         List<TimeMetricRow> result = new ArrayList<TimeMetricRow>();
         for (Object[] row : rows) {
             result.add(new TimeMetricRow(text(row[0]), intValue(row[1]), decimal(row[2])));
+        }
+        return result;
+    }
+
+    private List<TimeMetricRow> monthlyPassTimeRows(EntityManager em,
+            AnalyticsFilter filter, String grouping) {
+        List<TimeMetricRow> result = new ArrayList<TimeMetricRow>();
+
+        List<Object> purchaseParams = dateParams(filter);
+        String purchaseExpression = timeExpression("mp.created_at", grouping);
+        StringBuilder purchaseSql = new StringBuilder(
+                "SELECT " + purchaseExpression + ", COUNT(*), COALESCE(SUM(mp.price_paid), 0) "
+                + "FROM dbo.Monthly_pass mp JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                + "WHERE mp.created_at>=? AND mp.created_at<? AND COALESCE(mp.total_paid,0)>0");
+        appendFacilityFilters(purchaseSql, purchaseParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        purchaseSql.append(" GROUP BY ").append(purchaseExpression);
+        addTimeRows(result, listRows(em, purchaseSql.toString(), purchaseParams));
+
+        List<Object> renewalParams = dateParams(filter);
+        String renewalExpression = timeExpression("mpr.created_at", grouping);
+        StringBuilder renewalSql = new StringBuilder(
+                "SELECT " + renewalExpression + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM dbo.Monthly_pass_renewal mpr "
+                + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id "
+                + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                + "WHERE mpr.created_at>=? AND mpr.created_at<? AND UPPER(mpr.status)='VERIFIED'");
+        appendFacilityFilters(renewalSql, renewalParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        renewalSql.append(" GROUP BY ").append(renewalExpression);
+        addTimeRows(result, listRows(em, renewalSql.toString(), renewalParams));
+        return result;
+    }
+
+    private void addTimeRows(List<TimeMetricRow> target, List<Object[]> rows) {
+        for (Object[] row : rows) {
+            target.add(new TimeMetricRow(text(row[0]), intValue(row[1]), decimal(row[2])));
+        }
+    }
+
+    private List<TimeMetricRow> mergeTimeRows(List<TimeMetricRow> rows) {
+        Map<String, Object[]> totals = new TreeMap<String, Object[]>();
+        for (TimeMetricRow row : rows) {
+            Object[] total = totals.get(row.label);
+            if (total == null) {
+                totals.put(row.label, new Object[] { Integer.valueOf(row.count), row.revenue });
+            } else {
+                total[0] = Integer.valueOf(((Integer) total[0]).intValue() + row.count);
+                total[1] = ((BigDecimal) total[1]).add(row.revenue);
+            }
+        }
+        List<TimeMetricRow> result = new ArrayList<TimeMetricRow>();
+        for (Map.Entry<String, Object[]> entry : totals.entrySet()) {
+            Object[] total = entry.getValue();
+            result.add(new TimeMetricRow(entry.getKey(), ((Integer) total[0]).intValue(),
+                    (BigDecimal) total[1]));
         }
         return result;
     }
@@ -375,11 +456,80 @@ public class AnalyticsJpaController implements Serializable {
             report.bySource.add(new NamedMetricRow(
                     "ADJUSTMENT", report.revenue.adjustmentCount, report.revenue.adjustmentAmount));
         }
-        report.byVehicleType.addAll(namedPaymentRows(em, filter,
-                "COALESCE(vt.type_name, 'Unknown')", "COALESCE(vt.type_name, 'Unknown')"));
-        report.byFloor.addAll(namedPaymentRows(em, filter,
-                "COALESCE(NULLIF(f.name, ''), f.floor_code, 'Unassigned')",
-                "COALESCE(NULLIF(f.name, ''), f.floor_code, 'Unassigned')"));
+        List<NamedMetricRow> vehicleRows = namedPaymentRows(em, filter,
+                "COALESCE(vt.type_name, 'Unknown')", "COALESCE(vt.type_name, 'Unknown')");
+        List<NamedMetricRow> floorRows = namedPaymentRows(em, filter,
+                "COALESCE(NULLIF(f.name, ''), f.floor_code, 'Booking floor unavailable')",
+                "COALESCE(NULLIF(f.name, ''), f.floor_code, 'Booking floor unavailable')");
+        if (source == null || "MONTHLY_PASS".equals(source)) {
+            vehicleRows.addAll(monthlyPassNamedRows(em, filter, true));
+            floorRows.addAll(monthlyPassNamedRows(em, filter, false));
+        }
+        report.byVehicleType.addAll(mergeNamedRows(vehicleRows));
+        report.byFloor.addAll(mergeNamedRows(floorRows));
+    }
+
+    private List<NamedMetricRow> monthlyPassNamedRows(EntityManager em,
+            AnalyticsFilter filter, boolean byVehicleType) {
+        List<NamedMetricRow> result = new ArrayList<NamedMetricRow>();
+        String label = byVehicleType
+                ? "COALESCE(vt.type_name, 'Unknown')"
+                : "COALESCE(NULLIF(f.name, ''), f.floor_code, 'All floors / no fixed area')";
+        String vehicleJoin = byVehicleType
+                ? " LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id=mp.vehicle_type_id " : " ";
+
+        List<Object> purchaseParams = dateParams(filter);
+        StringBuilder purchaseSql = new StringBuilder(
+                "SELECT " + label + ", COUNT(*), COALESCE(SUM(mp.price_paid), 0) "
+                + "FROM dbo.Monthly_pass mp JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id " + vehicleJoin
+                + "WHERE mp.created_at>=? AND mp.created_at<? AND COALESCE(mp.total_paid,0)>0");
+        appendFacilityFilters(purchaseSql, purchaseParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        purchaseSql.append(" GROUP BY ").append(label);
+        addNamedRows(result, listRows(em, purchaseSql.toString(), purchaseParams));
+
+        List<Object> renewalParams = dateParams(filter);
+        StringBuilder renewalSql = new StringBuilder(
+                "SELECT " + label + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM dbo.Monthly_pass_renewal mpr "
+                + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id "
+                + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id " + vehicleJoin
+                + "WHERE mpr.created_at>=? AND mpr.created_at<? AND UPPER(mpr.status)='VERIFIED'");
+        appendFacilityFilters(renewalSql, renewalParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        renewalSql.append(" GROUP BY ").append(label);
+        addNamedRows(result, listRows(em, renewalSql.toString(), renewalParams));
+        return result;
+    }
+
+    private void addNamedRows(List<NamedMetricRow> target, List<Object[]> rows) {
+        for (Object[] row : rows) {
+            target.add(new NamedMetricRow(text(row[0]), intValue(row[1]), decimal(row[2])));
+        }
+    }
+
+    private List<NamedMetricRow> mergeNamedRows(List<NamedMetricRow> rows) {
+        Map<String, Object[]> totals = new TreeMap<String, Object[]>();
+        for (NamedMetricRow row : rows) {
+            Object[] total = totals.get(row.label);
+            if (total == null) {
+                totals.put(row.label, new Object[] { Integer.valueOf(row.count), row.revenue });
+            } else {
+                total[0] = Integer.valueOf(((Integer) total[0]).intValue() + row.count);
+                total[1] = ((BigDecimal) total[1]).add(row.revenue);
+            }
+        }
+        List<NamedMetricRow> result = new ArrayList<NamedMetricRow>();
+        for (Map.Entry<String, Object[]> entry : totals.entrySet()) {
+            Object[] total = entry.getValue();
+            result.add(new NamedMetricRow(entry.getKey(), ((Integer) total[0]).intValue(),
+                    (BigDecimal) total[1]));
+        }
+        return result;
     }
 
     private List<NamedMetricRow> namedPaymentRows(EntityManager em, AnalyticsFilter filter,

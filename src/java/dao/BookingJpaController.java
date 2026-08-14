@@ -384,15 +384,33 @@ public class BookingJpaController implements Serializable {
             booking.setSourceType(sourceType);
             boolean isStaffCreated = "STAFF".equals(sourceType) || "WALK_IN".equals(sourceType);
 
-            // Blacklist is an unconditional gate for both public and staff-created bookings.
+            // Blacklist is an unconditional gate for both public and staff-created
+            // bookings. A linked account is blocked when its email or any of its
+            // registered/monthly-pass plates appears on the blacklist, even when
+            // the current booking submits a different otherwise-clean plate.
+            Integer accountCustomerId = booking.getCustomer() == null
+                    ? null : booking.getCustomer().getCustomerId();
             Number blacklistMatches = (Number) em.createNativeQuery(
                     "SELECT COUNT(1) FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) WHERE "
                     + "(email_normalized IS NOT NULL AND email_normalized = "
                     + "LOWER(NULLIF(LTRIM(RTRIM(CAST(? AS varchar(255)))), ''))) OR "
                     + "(license_plate_normalized IS NOT NULL AND license_plate_normalized = "
-                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(CAST(? AS varchar(20)))), '-', ''), ' ', ''), '.', '')))")
+                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(CAST(? AS varchar(20)))), '-', ''), ' ', ''), '.', ''))) OR "
+                    + "EXISTS (SELECT 1 FROM dbo.Customer c WHERE "
+                    + "((? IS NOT NULL AND c.customer_id = ?) OR "
+                    + "LOWER(LTRIM(RTRIM(c.email))) = LOWER(LTRIM(RTRIM(CAST(? AS varchar(255)))))) AND ("
+                    + "(email_normalized IS NOT NULL AND email_normalized = LOWER(NULLIF(LTRIM(RTRIM(c.email)), ''))) "
+                    + "OR (license_plate_normalized IS NOT NULL AND EXISTS (SELECT 1 FROM dbo.Vehicle v "
+                    + "WHERE v.customer_id = c.customer_id AND license_plate_normalized = "
+                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(v.license_plate)), '-', ''), ' ', ''), '.', '')))) "
+                    + "OR (license_plate_normalized IS NOT NULL AND EXISTS (SELECT 1 FROM dbo.Monthly_pass mp "
+                    + "WHERE mp.customer_id = c.customer_id AND license_plate_normalized = "
+                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(mp.license_plate)), '-', ''), ' ', ''), '.', ''))))))")
                     .setParameter(1, booking.getCustomerEmail())
                     .setParameter(2, booking.getLicensePlate())
+                    .setParameter(3, accountCustomerId)
+                    .setParameter(4, accountCustomerId)
+                    .setParameter(5, booking.getCustomerEmail())
                     .getSingleResult();
             if (blacklistMatches != null && blacklistMatches.longValue() > 0L) {
                 em.getTransaction().rollback();

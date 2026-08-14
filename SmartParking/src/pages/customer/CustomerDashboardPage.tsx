@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
+import BlacklistDetailsModal, { type BlacklistDetails } from '../../components/BlacklistDetailsModal'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { apiUrl } from '../admin/adminApi'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
@@ -61,6 +62,71 @@ interface VehicleRecord {
   approved?: boolean;
 }
 
+type AccountBlacklistStatus = {
+  emailBlacklisted: boolean;
+  emailReason?: string;
+  emailSupportPhone?: string;
+  blacklistedPlates: Array<{ licensePlate: string; reason: string; supportPhone: string }>;
+}
+
+function collectAccountPlates(
+  bookings: BookingRecord[],
+  passes: MonthlyPassRecord[],
+  vehicles: VehicleRecord[],
+) {
+  return Array.from(new Set(
+    [
+      ...bookings.map((booking) => booking.licensePlate),
+      ...passes.map((pass) => pass.licensePlate),
+      ...vehicles.map((vehicle) => vehicle.licensePlate),
+    ]
+      .map((plate) => plate?.trim().toUpperCase())
+      .filter((plate): plate is string => Boolean(plate)),
+  ))
+}
+
+async function fetchAccountBlacklistStatus(
+  email: string,
+  plates: string[],
+): Promise<AccountBlacklistStatus> {
+  const [emailResult, ...plateResults] = await Promise.all([
+    checkBlacklistIdentifiers({ email }),
+    ...plates.map((licensePlate) => checkBlacklistIdentifiers({ licensePlate })),
+  ])
+  return {
+    emailBlacklisted: emailResult.emailBlacklisted,
+    emailReason: emailResult.emailDetails?.reason,
+    emailSupportPhone: emailResult.emailDetails?.supportPhone,
+    blacklistedPlates: plates.flatMap((licensePlate, index) => {
+      const result = plateResults[index]
+      if (!result?.licensePlateBlacklisted) return []
+      return [{
+        licensePlate,
+        reason: result.licensePlateDetails?.reason || 'No specific reason was provided by parking staff.',
+        supportPhone: result.licensePlateDetails?.supportPhone || SUPPORT_PHONE,
+      }]
+    }),
+  }
+}
+
+function primaryBlacklistDetails(email: string, status: AccountBlacklistStatus): BlacklistDetails | null {
+  if (status.emailBlacklisted) {
+    return {
+      identifierLabel: 'Email address',
+      identifierValue: email,
+      reason: status.emailReason || 'No specific reason was provided by parking staff.',
+      supportPhone: status.emailSupportPhone || SUPPORT_PHONE,
+    }
+  }
+  const plate = status.blacklistedPlates[0]
+  return plate ? {
+    identifierLabel: 'License plate',
+    identifierValue: plate.licensePlate,
+    reason: plate.reason,
+    supportPhone: plate.supportPhone,
+  } : null
+}
+
 export function formatPlanName(planName?: string, vehicleType?: string): string {
   const name = (planName || vehicleType || '').trim()
   if (!name) return 'Monthly Parking Pass'
@@ -111,12 +177,11 @@ export default function CustomerDashboardPage() {
   const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
   const [loading, setLoading] = useState(true)
   const [now, setNow] = useState(Date.now())
-  const [blacklistStatus, setBlacklistStatus] = useState<{
-    emailBlacklisted: boolean;
-    emailReason?: string;
-    emailSupportPhone?: string;
-    blacklistedPlates: Array<{ licensePlate: string; reason: string; supportPhone: string }>;
-  }>({ emailBlacklisted: false, blacklistedPlates: [] })
+  const [blacklistStatus, setBlacklistStatus] = useState<AccountBlacklistStatus>(
+    { emailBlacklisted: false, blacklistedPlates: [] },
+  )
+  const [bookingRestriction, setBookingRestriction] = useState<BlacklistDetails | null>(null)
+  const [checkingBookingRestriction, setCheckingBookingRestriction] = useState(false)
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000)
@@ -707,34 +772,14 @@ export default function CustomerDashboardPage() {
 
   useEffect(() => {
     if (!customer) return
-    const plates = Array.from(new Set(
-      [...bookings.map(booking => booking.licensePlate), ...passes.map(pass => pass.licensePlate)]
-        .map(plate => plate?.trim().toUpperCase())
-        .filter((plate): plate is string => Boolean(plate)),
-    ))
+    const plates = collectAccountPlates(bookings, passes, vehicles)
     let active = true
 
     async function loadBlacklistStatus() {
       try {
-        const [emailResult, ...plateResults] = await Promise.all([
-          checkBlacklistIdentifiers({ email: customer!.email }),
-          ...plates.map(licensePlate => checkBlacklistIdentifiers({ licensePlate })),
-        ])
+        const status = await fetchAccountBlacklistStatus(customer!.email, plates)
         if (!active) return
-        setBlacklistStatus({
-          emailBlacklisted: emailResult.emailBlacklisted,
-          emailReason: emailResult.emailDetails?.reason,
-          emailSupportPhone: emailResult.emailDetails?.supportPhone,
-          blacklistedPlates: plates.flatMap((licensePlate, index) => {
-            const result = plateResults[index]
-            if (!result?.licensePlateBlacklisted) return []
-            return [{
-              licensePlate,
-              reason: result.licensePlateDetails?.reason || 'No specific reason was provided by parking staff.',
-              supportPhone: result.licensePlateDetails?.supportPhone || SUPPORT_PHONE,
-            }]
-          }),
-        })
+        setBlacklistStatus(status)
       } catch {
         if (active) setBlacklistStatus({ emailBlacklisted: false, blacklistedPlates: [] })
       }
@@ -742,7 +787,30 @@ export default function CustomerDashboardPage() {
 
     void loadBlacklistStatus()
     return () => { active = false }
-  }, [customer, bookings, passes])
+  }, [customer, bookings, passes, vehicles])
+
+  const handleBookParking = useCallback(async () => {
+    if (!customer || checkingBookingRestriction) return
+    setCheckingBookingRestriction(true)
+    try {
+      const status = await fetchAccountBlacklistStatus(
+        customer.email,
+        collectAccountPlates(bookings, passes, vehicles),
+      )
+      setBlacklistStatus(status)
+      const details = primaryBlacklistDetails(customer.email, status)
+      if (details) {
+        setBookingRestriction(details)
+        return
+      }
+      navigate('/customer/member-book')
+    } catch {
+      // The booking API performs the authoritative blacklist check again.
+      navigate('/customer/member-book')
+    } finally {
+      setCheckingBookingRestriction(false)
+    }
+  }, [bookings, checkingBookingRestriction, customer, navigate, passes, vehicles])
 
   if (!customer) return null
 
@@ -836,6 +904,12 @@ export default function CustomerDashboardPage() {
   return (
     <div className={styles.dashboardContainer}>
       <NavBar notifications={notifications} />
+      {bookingRestriction && (
+        <BlacklistDetailsModal
+          details={bookingRestriction}
+          onClose={() => setBookingRestriction(null)}
+        />
+      )}
 
       <header className={styles.dashboardHeader}>
         <div className="container">
@@ -909,11 +983,21 @@ export default function CustomerDashboardPage() {
             Quick Actions
           </h2>
           <div className={styles.quickActionsGrid}>
-            <Link to="/customer/member-book" className={styles.actionBtn}>
+            <Link
+              to="/customer/member-book"
+              className={styles.actionBtn}
+              aria-busy={checkingBookingRestriction}
+              onClick={(event) => {
+                event.preventDefault()
+                void handleBookParking()
+              }}
+            >
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-car-front-fill"></i></div>
               <div className={styles.actionText}>
                 <h4>Book Parking Slot</h4>
-                <p>Reserve a space with auto-filled details and automatic monthly-pass coverage.</p>
+                <p>{checkingBookingRestriction
+                  ? 'Checking account eligibility…'
+                  : 'Reserve a space with auto-filled details and automatic monthly-pass coverage.'}</p>
               </div>
             </Link>
 

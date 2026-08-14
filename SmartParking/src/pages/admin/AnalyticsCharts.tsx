@@ -122,13 +122,15 @@ export function HorizontalBarChart({
   data,
   emptyMessage = 'No data for the selected filters.',
   formatValue = (value) => String(value),
+  maxValue,
 }: {
   data: ChartDatum[]
   emptyMessage?: string
   formatValue?: (value: number) => string
+  maxValue?: number
 }) {
   if (!data.length) return <div className="sp-chart-empty"><i className="bi bi-bar-chart" />{emptyMessage}</div>
-  const max = Math.max(...data.map((item) => item.value), 1)
+  const max = maxValue ?? Math.max(...data.map((item) => item.value), 1)
   return (
     <div className="sp-horizontal-chart">
       {data.map((item, index) => (
