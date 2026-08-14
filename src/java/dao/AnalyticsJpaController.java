@@ -374,9 +374,12 @@ public class AnalyticsJpaController implements Serializable {
         }
         report.byVehicleType.addAll(namedPaymentRows(em, filter,
                 "COALESCE(vt.type_name, 'Unknown')", "COALESCE(vt.type_name, 'Unknown')"));
+        loadMonthlyPassRevenueByVehicleType(em, filter, report.byVehicleType);
+
         report.byFloor.addAll(namedPaymentRows(em, filter,
                 "COALESCE(NULLIF(f.name, ''), f.floor_code, 'Unassigned')",
                 "COALESCE(NULLIF(f.name, ''), f.floor_code, 'Unassigned')"));
+        loadMonthlyPassRevenueByFloor(em, filter, report.byFloor);
     }
 
     private List<NamedMetricRow> namedPaymentRows(EntityManager em, AnalyticsFilter filter,
@@ -669,6 +672,150 @@ public class AnalyticsJpaController implements Serializable {
         public ZoneRow(int areaId, String areaCode, String floorCode, int total, int occupied) {
             this.areaId = areaId; this.areaCode = areaCode; this.floorCode = floorCode;
             this.total = total; this.occupied = occupied;
+        }
+    }
+
+    private void loadMonthlyPassRevenueByVehicleType(EntityManager em, AnalyticsFilter filter, List<NamedMetricRow> target) {
+        String source = filter.getRevenueSource();
+        if (source != null && !"MONTHLY_PASS".equals(source)) {
+            return;
+        }
+
+        java.util.Map<String, Object[]> map = new java.util.HashMap<String, Object[]>();
+
+        List<Object> purchaseParams = dateParams(filter);
+        StringBuilder purchaseSql = new StringBuilder(
+                "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*), COALESCE(SUM(mp.price_paid), 0) "
+                + "FROM dbo.Monthly_pass mp "
+                + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = mp.vehicle_type_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                + "WHERE mp.created_at>=? AND mp.created_at<? AND COALESCE(mp.total_paid,0)>0");
+        appendFacilityFilters(purchaseSql, purchaseParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        purchaseSql.append(" GROUP BY COALESCE(vt.type_name, 'Unknown')");
+        List<Object[]> purchases = listRows(em, purchaseSql.toString(), purchaseParams);
+
+        List<Object> renewalParams = dateParams(filter);
+        StringBuilder renewalSql = new StringBuilder(
+                "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM dbo.Monthly_pass_renewal mpr "
+                + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id "
+                + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = mp.vehicle_type_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                + "WHERE mpr.created_at>=? AND mpr.created_at<? AND UPPER(mpr.status)='VERIFIED'");
+        appendFacilityFilters(renewalSql, renewalParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        renewalSql.append(" GROUP BY COALESCE(vt.type_name, 'Unknown')");
+        List<Object[]> renewals = listRows(em, renewalSql.toString(), renewalParams);
+
+        for (Object[] row : purchases) {
+            String label = text(row[0]);
+            map.put(label.toUpperCase(), new Object[] { label, Integer.valueOf(intValue(row[1])), decimal(row[2]) });
+        }
+
+        for (Object[] row : renewals) {
+            String label = text(row[0]);
+            Object[] existing = map.get(label.toUpperCase());
+            if (existing != null) {
+                existing[1] = Integer.valueOf(intValue(existing[1]) + intValue(row[1]));
+                existing[2] = decimal(existing[2]).add(decimal(row[2]));
+            } else {
+                map.put(label.toUpperCase(), new Object[] { label, Integer.valueOf(intValue(row[1])), decimal(row[2]) });
+            }
+        }
+
+        for (java.util.Map.Entry<String, Object[]> entry : map.entrySet()) {
+            String label = (String) entry.getValue()[0];
+            int count = ((Integer) entry.getValue()[1]).intValue();
+            BigDecimal amt = (BigDecimal) entry.getValue()[2];
+
+            boolean merged = false;
+            for (int i = 0; i < target.size(); i++) {
+                NamedMetricRow existingRow = target.get(i);
+                if (existingRow.label != null && existingRow.label.equalsIgnoreCase(label)) {
+                    target.set(i, new NamedMetricRow(existingRow.label, existingRow.count + count, existingRow.revenue.add(amt)));
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged) {
+                target.add(new NamedMetricRow(label, count, amt));
+            }
+        }
+    }
+
+    private void loadMonthlyPassRevenueByFloor(EntityManager em, AnalyticsFilter filter, List<NamedMetricRow> target) {
+        String source = filter.getRevenueSource();
+        if (source != null && !"MONTHLY_PASS".equals(source)) {
+            return;
+        }
+
+        java.util.Map<String, Object[]> map = new java.util.HashMap<String, Object[]>();
+
+        List<Object> purchaseParams = dateParams(filter);
+        StringBuilder purchaseSql = new StringBuilder(
+                "SELECT COALESCE(NULLIF(f.name, ''), f.floor_code, 'Unassigned'), COUNT(*), COALESCE(SUM(mp.price_paid), 0) "
+                + "FROM dbo.Monthly_pass mp "
+                + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                + "WHERE mp.created_at>=? AND mp.created_at<? AND COALESCE(mp.total_paid,0)>0");
+        appendFacilityFilters(purchaseSql, purchaseParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        purchaseSql.append(" GROUP BY COALESCE(NULLIF(f.name, ''), f.floor_code, 'Unassigned')");
+        List<Object[]> purchases = listRows(em, purchaseSql.toString(), purchaseParams);
+
+        List<Object> renewalParams = dateParams(filter);
+        StringBuilder renewalSql = new StringBuilder(
+                "SELECT COALESCE(NULLIF(f.name, ''), f.floor_code, 'Unassigned'), COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM dbo.Monthly_pass_renewal mpr "
+                + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id "
+                + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                + "WHERE mpr.created_at>=? AND mpr.created_at<? AND UPPER(mpr.status)='VERIFIED'");
+        appendFacilityFilters(renewalSql, renewalParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        renewalSql.append(" GROUP BY COALESCE(NULLIF(f.name, ''), f.floor_code, 'Unassigned')");
+        List<Object[]> renewals = listRows(em, renewalSql.toString(), renewalParams);
+
+        for (Object[] row : purchases) {
+            String label = text(row[0]);
+            map.put(label.toUpperCase(), new Object[] { label, Integer.valueOf(intValue(row[1])), decimal(row[2]) });
+        }
+
+        for (Object[] row : renewals) {
+            String label = text(row[0]);
+            Object[] existing = map.get(label.toUpperCase());
+            if (existing != null) {
+                existing[1] = Integer.valueOf(intValue(existing[1]) + intValue(row[1]));
+                existing[2] = decimal(existing[2]).add(decimal(row[2]));
+            } else {
+                map.put(label.toUpperCase(), new Object[] { label, Integer.valueOf(intValue(row[1])), decimal(row[2]) });
+            }
+        }
+
+        for (java.util.Map.Entry<String, Object[]> entry : map.entrySet()) {
+            String label = (String) entry.getValue()[0];
+            int count = ((Integer) entry.getValue()[1]).intValue();
+            BigDecimal amt = (BigDecimal) entry.getValue()[2];
+
+            boolean merged = false;
+            for (int i = 0; i < target.size(); i++) {
+                NamedMetricRow existingRow = target.get(i);
+                if (existingRow.label != null && existingRow.label.equalsIgnoreCase(label)) {
+                    target.set(i, new NamedMetricRow(existingRow.label, existingRow.count + count, existingRow.revenue.add(amt)));
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged) {
+                target.add(new NamedMetricRow(label, count, amt));
+            }
         }
     }
 
