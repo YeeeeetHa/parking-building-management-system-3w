@@ -84,6 +84,33 @@ export default function CustomerManagementPage() {
   const [activeSubTab, setActiveSubTab] = useState<'accounts' | 'approvals'>('accounts')
   const [plateApprovals, setPlateApprovals] = useState<any[]>([])
   const [approvalsLoading, setApprovalsLoading] = useState(false)
+  const [approvalsSortKey, setApprovalsSortKey] = useState<'date' | 'plate' | 'status' | 'type'>('date')
+  const [approvalsSortOrder, setApprovalsSortOrder] = useState<'asc' | 'desc'>('desc')
+
+  const sortedPlateApprovals = useMemo(() => {
+    return [...plateApprovals].sort((a, b) => {
+      let valA: any = ''
+      let valB: any = ''
+
+      if (approvalsSortKey === 'date') {
+        valA = a.created_at ? new Date(a.created_at).getTime() : 0
+        valB = b.created_at ? new Date(b.created_at).getTime() : 0
+      } else if (approvalsSortKey === 'plate') {
+        valA = a.license_plate || ''
+        valB = b.license_plate || ''
+      } else if (approvalsSortKey === 'status') {
+        valA = a.status || ''
+        valB = b.status || ''
+      } else if (approvalsSortKey === 'type') {
+        valA = a.exception_type || ''
+        valB = b.exception_type || ''
+      }
+
+      if (valA < valB) return approvalsSortOrder === 'asc' ? -1 : 1
+      if (valA > valB) return approvalsSortOrder === 'asc' ? 1 : -1
+      return 0
+    })
+  }, [plateApprovals, approvalsSortKey, approvalsSortOrder])
   const [rejectionModalOpen, setRejectionModalOpen] = useState(false)
   const [targetApprovalId, setTargetApprovalId] = useState<number | null>(null)
   const [rejectionReason, setRejectionReason] = useState('')
@@ -635,17 +662,44 @@ export default function CustomerManagementPage() {
       ) : (
         <div className="card shadow-sm border-0 rounded-3 mb-4">
           <div className="card-header bg-transparent border-bottom p-3">
-            <div className="d-flex align-items-center justify-content-between">
+            <div className="d-flex align-items-center justify-content-between flex-wrap gap-3">
               <h5 className="mb-0 fw-bold text-dark">Special Plate Approvals & Disputes Queue</h5>
-              <button
-                type="button"
-                onClick={() => void loadPlateApprovals()}
-                disabled={approvalsLoading}
-                className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
-              >
-                <i className={`bi bi-arrow-clockwise ${approvalsLoading ? 'spin' : ''}`}></i>
-                <span>Refresh Queue</span>
-              </button>
+              <div className="d-flex align-items-center gap-3 flex-wrap">
+                <div className="d-flex align-items-center gap-2">
+                  <label className="text-secondary small mb-0" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Sort By:</label>
+                  <select
+                    className="form-select form-select-sm rounded-pill"
+                    style={{ width: '150px' }}
+                    value={approvalsSortKey}
+                    onChange={(e) => setApprovalsSortKey(e.target.value as any)}
+                  >
+                    <option value="date">Submission Date</option>
+                    <option value="plate">License Plate</option>
+                    <option value="status">Status</option>
+                    <option value="type">Request Type</option>
+                  </select>
+                </div>
+                
+                <button
+                  type="button"
+                  className="btn btn-light btn-sm rounded-circle p-1 d-inline-flex align-items-center justify-content-center border"
+                  style={{ width: '32px', height: '32px' }}
+                  onClick={() => setApprovalsSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                  title={`Toggle order (currently ${approvalsSortOrder.toUpperCase()})`}
+                >
+                  <i className={`bi ${approvalsSortOrder === 'asc' ? 'bi-sort-up' : 'bi-sort-down'} fs-5`}></i>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void loadPlateApprovals()}
+                  disabled={approvalsLoading}
+                  className="btn btn-outline-secondary btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                >
+                  <i className={`bi bi-arrow-clockwise ${approvalsLoading ? 'spin' : ''}`}></i>
+                  <span>Refresh Queue</span>
+                </button>
+              </div>
             </div>
           </div>
           <div className="card-body p-0">
@@ -668,7 +722,7 @@ export default function CustomerManagementPage() {
                         <span className="text-secondary">Loading plate approvals...</span>
                       </td>
                     </tr>
-                  ) : plateApprovals.length === 0 ? (
+                  ) : sortedPlateApprovals.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="text-center py-5 text-secondary">
                         <i className="bi bi-shield-check fs-1 d-block mb-2 text-muted"></i>
@@ -676,7 +730,7 @@ export default function CustomerManagementPage() {
                       </td>
                     </tr>
                   ) : (
-                    plateApprovals.map((item) => (
+                    sortedPlateApprovals.map((item) => (
                       <tr key={item.refund_exception_id}>
                         <td className="ps-4 py-3">
                           <span className="fw-bold font-monospace text-dark fs-6 bg-light px-2.5 py-1.5 rounded border border-secondary border-opacity-20 d-inline-block mb-1">
@@ -770,7 +824,7 @@ export default function CustomerManagementPage() {
             </div>
           </div>
           <div className="card-footer bg-transparent py-3 text-muted small d-flex justify-content-between align-items-center">
-            <span>Showing {plateApprovals.length} total verification requests</span>
+            <span>Showing {sortedPlateApprovals.length} total verification requests</span>
           </div>
         </div>
       )}
