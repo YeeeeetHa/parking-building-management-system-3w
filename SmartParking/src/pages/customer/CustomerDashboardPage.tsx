@@ -1502,6 +1502,9 @@ export default function CustomerDashboardPage() {
                       onChange={(e) => setAddVehicleForm({ ...addVehicleForm, licensePlate: e.target.value })}
                       required
                     />
+                    <div className="form-text text-muted small mt-1">
+                      Must match a valid Vietnamese license plate (e.g. 29A-123.45, 30H-12345) or a temporary plate starting with T or TEMP (e.g. T51-123.45, TEMP-MATBIEN).
+                    </div>
                   </div>
                   <div className="row mb-3">
                     <div className="col-6">
