@@ -331,7 +331,7 @@ export default function CustomerDashboardPage() {
       }
 
       if (res.ok && data.success) {
-        if (data.hasTransferDispute) {
+        if (data.approved === false) {
           setTransferReviewPlate(normalizedPlate)
           setShowTransferReviewModal(true)
         } else {
@@ -1698,7 +1698,7 @@ export default function CustomerDashboardPage() {
               <div className="modal-header border-0 bg-warning bg-opacity-10 text-warning-emphasis">
                 <h5 className="modal-title fw-bold d-flex align-items-center">
                   <i className="bi bi-exclamation-triangle-fill me-2 text-warning fs-4" />
-                  Vehicle Transfer Under Review
+                  Vehicle Registration Under Review
                 </h5>
                 <button type="button" className="btn-close" onClick={() => setShowTransferReviewModal(false)} aria-label="Close" />
               </div>
@@ -1707,10 +1707,10 @@ export default function CustomerDashboardPage() {
                   License Plate: <span className="font-monospace text-primary fw-bold text-uppercase">{transferReviewPlate}</span>
                 </p>
                 <p className="text-muted mb-0">
-                  This vehicle is already registered by another customer. Your request to transfer ownership of this car has been submitted and is currently <strong>Under Review</strong>.
+                  Your vehicle registration is currently <strong>Under Review</strong> (either due to a special temporary plate verification or an ownership transfer request).
                 </p>
                 <p className="text-muted mt-2 mb-0">
-                  Please wait for a system administrator to verify and approve the transfer request.
+                  Please wait for a system administrator to verify and approve this vehicle before you can purchase monthly passes or make bookings with this plate.
                 </p>
               </div>
               <div className="modal-footer border-0">
