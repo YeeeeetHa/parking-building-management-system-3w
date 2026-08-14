@@ -29,7 +29,7 @@ export default function PageHeader({
           <p className="small text-muted m-0">{description}</p>
         )}
       </div>
-      {action && <div>{action}</div>}
+      {action && <div className="sp-page-header-action">{action}</div>}
     </header>
   );
 }
