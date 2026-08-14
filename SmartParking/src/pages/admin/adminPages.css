@@ -1767,3 +1767,12 @@ body:has(.sp-admin-page) #root {
     grid-column: 2;
   }
 }
+
+.bg-purple {
+  background-color: #6f42c1 !important;
+}
+
+.text-purple {
+  color: #6f42c1 !important;
+}
+

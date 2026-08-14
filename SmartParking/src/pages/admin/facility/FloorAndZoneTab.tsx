@@ -241,17 +241,20 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
   }, [areas, areaIdFilter, areaCodeFilter, areaFloorFilter, areaVehicleTypeFilter, areaStatusFilter])
 
   const floorColumnsList = [
-    { header: 'ID', render: (r: Floor) => <span className="text-muted fw-bold">#{r.floorId}</span> },
+    { header: 'ID', render: (r: Floor) => <span className="text-muted small fw-bold">#{r.floorId}</span> },
     {
       header: 'Code',
       render: (r: Floor) => (
-        <span className={`badge fs-6 ${r.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-dark'}`}>
+        <span
+          className={`badge ${r.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-dark'}`}
+          style={{ fontSize: '0.75rem', padding: '0.22rem 0.45rem' }}
+        >
           {r.floorCode}
         </span>
       ),
     },
-    { header: 'Building', render: (r: Floor) => r.buildingName || '-' },
-    { header: 'Name', render: (r: Floor) => r.name || '-' },
+    { header: 'Building', render: (r: Floor) => <span className="small">{r.buildingName || '-'}</span> },
+    { header: 'Name', render: (r: Floor) => <span className="small">{r.name || '-'}</span> },
     {
       header: '# Zones',
       render: (r: Floor) => (
@@ -359,24 +362,27 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
   ]
 
   const areaColumnsList = [
-    { header: 'ID', render: (r: Area) => <span className="text-muted fw-bold">#{r.areaId}</span> },
+    { header: 'ID', render: (r: Area) => <span className="text-muted small fw-bold">#{r.areaId}</span> },
     {
       header: 'Zone Code',
       render: (r: Area) => (
-        <span className={`badge fs-6 ${r.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-info text-dark'}`}>
+        <span
+          className={`badge ${r.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-info text-dark'}`}
+          style={{ fontSize: '0.75rem', padding: '0.22rem 0.45rem' }}
+        >
           {r.areaCode}
         </span>
       ),
     },
-    { header: 'Floor', render: (r: Area) => r.floorCode || (floors.find(f => f.floorId === r.floorId)?.floorCode) || '-' },
+    { header: 'Floor', render: (r: Area) => <span className="small">{r.floorCode || (floors.find(f => f.floorId === r.floorId)?.floorCode) || '-'}</span> },
     {
       header: 'Vehicle Type',
       render: (r: Area) => {
         if (r.vehicleTypeId == null) {
-          return <span className="badge bg-secondary"><i className="bi bi-shuffle me-1"></i>Hybrid / Mixed</span>
+          return <span className="badge bg-secondary" style={{ fontSize: '0.7rem' }}><i className="bi bi-shuffle me-1"></i>Hybrid / Mixed</span>
         }
         const vt = vehicleTypes.find(v => v.vehicleTypeId === r.vehicleTypeId)
-        return vt ? <span className="fw-semibold text-primary">{vt.typeName}</span> : <span className="badge bg-secondary">Hybrid</span>
+        return vt ? <span className="small fw-semibold text-primary">{vt.typeName}</span> : <span className="badge bg-secondary" style={{ fontSize: '0.7rem' }}>Hybrid</span>
       },
     },
     {
@@ -384,7 +390,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
       render: (r: Area) => {
         const layoutVal = resolveEffectiveLayout(r)
         const layoutObj = MAP_LAYOUT_OPTIONS.find(l => l.value === layoutVal) || MAP_LAYOUT_OPTIONS[1]
-        return <span className={`badge ${layoutObj.badgeBg}`}>{layoutObj.label}</span>
+        return <span className={`badge ${layoutObj.badgeBg}`} style={{ fontSize: '0.7rem' }}>{layoutObj.label}</span>
       },
     },
     {
