@@ -332,6 +332,7 @@ export default function CustomerDashboardPage() {
 
       if (res.ok && data.success) {
         if (data.approved === false) {
+          setToast({ type: 'warning', message: 'Vehicle registered! Waiting for admin review.' })
           setTransferReviewPlate(normalizedPlate)
           setShowTransferReviewModal(true)
         } else {
