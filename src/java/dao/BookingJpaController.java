@@ -872,6 +872,73 @@ public class BookingJpaController implements Serializable {
     }
 
     /**
+     * Marks the pending cash payment of an occupied booking as verified so
+     * that checkout can proceed. Non-cash payments are rejected to avoid
+     * bypassing the payment gateway.
+     *
+     * @param bookingId the booking whose cash payment should be confirmed
+     * @param staffId the staff member collecting the cash (may be null)
+     * @return result wrapper indicating success or the blocking reason
+     */
+    public BookingOperationResult markCashPaymentReceived(Integer bookingId, Integer staffId) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking == null || !"occupied".equalsIgnoreCase(booking.getStatus())) {
+                return rollback(em, "BOOKING_NOT_OCCUPIED", "Booking is not currently checked in.");
+            }
+            String method = booking.getPaymentMethod();
+            if (method == null || !"cash".equalsIgnoreCase(method.trim())) {
+                return rollback(em, "NOT_CASH_PAYMENT", "Payment confirmation is only available for cash bookings.");
+            }
+
+            List<dto.Ticket> tickets = em.createQuery(
+                    "SELECT t FROM Ticket t WHERE t.bookingId = :bookingId ORDER BY t.ticketId DESC",
+                    dto.Ticket.class)
+                    .setParameter("bookingId", bookingId)
+                    .setMaxResults(1)
+                    .getResultList();
+            if (tickets.isEmpty()) {
+                return rollback(em, "TICKET_NOT_FOUND", "No ticket found for this booking.");
+            }
+            int ticketId = tickets.get(0).getTicketId();
+
+            List<dto.Payment> payments = em.createQuery(
+                    "SELECT p FROM Payment p WHERE p.ticketId.ticketId = :ticketId ORDER BY p.paymentId DESC",
+                    dto.Payment.class)
+                    .setParameter("ticketId", ticketId)
+                    .setMaxResults(1)
+                    .getResultList();
+            if (payments.isEmpty()) {
+                return rollback(em, "PAYMENT_NOT_FOUND", "No payment record found for this booking.");
+            }
+
+            dto.Payment payment = payments.get(0);
+            if (!utils.PaymentStatus.fromDb(payment.getStatus()).allowsCheckout()) {
+                payment.setStatus("Verified");
+                payment.setPaymentTime(new Date());
+                payment.setVerificationTime(new Date());
+                payment.setCollectedAmount(payment.getFinalAmount() != null
+                        ? payment.getFinalAmount() : payment.getAmount());
+                payment.setNote("Manual checkout payment verified");
+                if (staffId != null) {
+                    dto.Staff staff = em.find(dto.Staff.class, staffId);
+                    payment.setCollectedByStaffId(staff);
+                    payment.setVerifiedByStaffId(staff);
+                }
+            }
+            em.getTransaction().commit();
+            return BookingOperationResult.success("Payment verified successfully.", booking, null);
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
      * Validates that the payment associated with a booking's ticket
      * is in a state that allows checkout. Returns null on success
      * or an error message on failure.
@@ -1220,7 +1287,6 @@ public class BookingJpaController implements Serializable {
      *
      * @param bookingId the target tracker being manipulated safely
      * @param customerName customer display name replacement
-     * @param customerPhone customer phone replacement
      * @param customerEmail customer email replacement
      * @param licensePlate textual replacement string mapping items
      * @param vehicleTypeId configuration matching object constraints
@@ -1230,7 +1296,7 @@ public class BookingJpaController implements Serializable {
      * @param reason logging clarification string mapping operator motives
      * @return logical operation wrapper communicating success
      */
-    public BookingOperationResult updateBooking(Integer bookingId, String customerName, String customerPhone,
+    public BookingOperationResult updateBooking(Integer bookingId, String customerName,
             String customerEmail, String licensePlate, Integer vehicleTypeId, Integer slotId, Date targetTime,
             Date departureTime, String reason) {
         EntityManager em = getEntityManager();
@@ -1248,7 +1314,6 @@ public class BookingJpaController implements Serializable {
             }
             Parkingslot oldSlot = booking.getSlotId();
             booking.setCustomerName(customerName);
-            booking.setCustomerPhone(customerPhone);
             booking.setCustomerEmail(customerEmail);
             booking.setLicensePlate(licensePlate);
             booking.setVehicleTypeId(type);
