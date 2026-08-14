@@ -494,7 +494,16 @@ public class RefundexceptionJpaController implements Serializable {
                                               .getResultList();
                     if (!vehs.isEmpty()) {
                         dto.Vehicle v = vehs.get(0);
-                        dto.Customer oldOwner = v.getCustomerId();
+                        dto.Customer oldOwner = null;
+                        java.util.List<dto.VehicleOwnershipHistory> histList = em.createQuery(
+                            "SELECT h FROM VehicleOwnershipHistory h WHERE h.vehicle.vehicleId = :vId AND h.newCustomer.customerId = :newId ORDER BY h.changedAt DESC", 
+                            dto.VehicleOwnershipHistory.class)
+                            .setParameter("vId", v.getVehicleId())
+                            .setParameter("newId", newOwner.getCustomerId())
+                            .getResultList();
+                        if (!histList.isEmpty()) {
+                            oldOwner = histList.get(0).getOldCustomer();
+                        }
                         v.setCustomerId(newOwner);
                         em.merge(v);
                         
@@ -505,6 +514,16 @@ public class RefundexceptionJpaController implements Serializable {
                         hist.setChangedAt(new Date());
                         hist.setNotes("Claim resolved by manager approval of Refundexception ID " + id);
                         em.persist(hist);
+
+                        em.createNativeQuery("UPDATE Booking SET customer_id = ?1 WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?2")
+                          .setParameter(1, newOwner.getCustomerId())
+                          .setParameter(2, normalizedPlate)
+                          .executeUpdate();
+
+                        em.createNativeQuery("UPDATE Monthly_pass SET customer_id = ?1 WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?2")
+                          .setParameter(1, newOwner.getCustomerId())
+                          .setParameter(2, normalizedPlate)
+                          .executeUpdate();
                     }
                 }
             }
