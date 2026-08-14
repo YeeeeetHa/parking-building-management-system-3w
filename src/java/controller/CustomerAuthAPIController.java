@@ -892,7 +892,24 @@ public class CustomerAuthAPIController extends HttpServlet {
                 em.close();
             }
 
-            response.getWriter().write("{\"success\":true,\"message\":\"Vehicle registered successfully.\"}");
+            boolean hasTransferDispute = false;
+            javax.persistence.EntityManager emQuery = JpaFactory.getVehicleController().getEntityManager();
+            try {
+                java.util.List<dto.Refundexception> disputes = emQuery.createQuery(
+                    "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.licensePlate = :plate AND r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'",
+                    dto.Refundexception.class)
+                    .setParameter("email", owner.getEmail())
+                    .setParameter("plate", licensePlate)
+                    .getResultList();
+                if (!disputes.isEmpty()) {
+                    hasTransferDispute = true;
+                }
+            } catch (Exception ignored) {
+            } finally {
+                emQuery.close();
+            }
+
+            response.getWriter().write("{\"success\":true,\"message\":\"Vehicle registered successfully.\",\"hasTransferDispute\":" + hasTransferDispute + "}");
         } catch (service.VehicleService.VehicleException ex) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             response.getWriter().write("{\"success\":false,\"errorCode\":\"" + ex.getCode().toUpperCase() + "\",\"message\":\"" + escape(ex.getMessage()) + "\"}");
