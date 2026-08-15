@@ -12,6 +12,7 @@ import java.io.PrintWriter;
 import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.sql.Time;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
@@ -21,6 +22,7 @@ import java.util.Map;
 
 import javax.persistence.EntityManager;
 import javax.persistence.EntityTransaction;
+import javax.persistence.Query;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -1573,54 +1575,59 @@ public class FacilityManagementController extends HttpServlet {
 
     /** Lists all vehicle types with their active pricing rule data. */
     private void listVehicleTypes(HttpServletResponse response) throws IOException {
-        List<Vehicletype> types = vehicleTypeDao.findVehicletypeEntities();
-        List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
-        Map<Integer, Pricingrules> ruleMap = new HashMap<>();
-        for (Pricingrules r : rules) {
-            if (r.getVehicleTypeId() != null) {
-                Integer vtId = r.getVehicleTypeId().getVehicleTypeId();
-                if (!ruleMap.containsKey(vtId) || Boolean.TRUE.equals(r.getIsActive())) {
-                    ruleMap.put(vtId, r);
-                }
-            }
-        }
-
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Access-Control-Allow-Origin", "*");
         PrintWriter out = response.getWriter();
-        StringBuilder sb = new StringBuilder("[");
-        boolean first = true;
-        for (Vehicletype v : types) {
-            if (isHybridVehicleType(v.getTypeName())) continue;
-            if (!first) sb.append(','); first = false;
-            Pricingrules pr = ruleMap.get(v.getVehicleTypeId());
 
-            BigDecimal firstHp = (pr != null && pr.getFirstHourPrice() != null)
-                ? pr.getFirstHourPrice()
-                : (v.getPricePerHour() != null ? v.getPricePerHour() : BigDecimal.ZERO);
+        EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
+        try {
+            String sql = "SELECT vt.vehicle_type_id, vt.type_name, vt.price_per_hour, vt.price_per_day, vt.description, vt.is_active, "
+                       + "       pr.first_hour_price, pr.next_hour_price, pr.max_daily_price "
+                       + "FROM dbo.Vehicle_type vt "
+                       + "LEFT JOIN ( "
+                       + "    SELECT vehicle_type_id, first_hour_price, next_hour_price, max_daily_price, "
+                       + "           ROW_NUMBER() OVER (PARTITION BY vehicle_type_id ORDER BY is_active DESC, rule_id ASC) AS rn "
+                       + "    FROM dbo.Pricing_rules "
+                       + ") pr ON vt.vehicle_type_id = pr.vehicle_type_id AND pr.rn = 1 "
+                       + "ORDER BY vt.vehicle_type_id ASC";
 
-            BigDecimal nextHp = (pr != null && pr.getNextHourPrice() != null)
-                ? pr.getNextHourPrice()
-                : (v.getPricePerHour() != null ? v.getPricePerHour() : BigDecimal.ZERO);
+            List<Object[]> rows = em.createNativeQuery(sql).getResultList();
+            StringBuilder sb = new StringBuilder("[");
+            boolean first = true;
+            for (Object[] row : rows) {
+                Integer vtId = (Integer) row[0];
+                String typeName = row[1] != null ? row[1].toString() : "";
+                if (isHybridVehicleType(typeName)) continue;
 
-            BigDecimal maxDp = (pr != null && pr.getMaxDailyPrice() != null)
-                ? pr.getMaxDailyPrice()
-                : (v.getPricePerDay() != null ? v.getPricePerDay() : BigDecimal.ZERO);
+                BigDecimal pricePerHour = row[2] != null ? new BigDecimal(row[2].toString()) : BigDecimal.ZERO;
+                BigDecimal pricePerDay = row[3] != null ? new BigDecimal(row[3].toString()) : BigDecimal.ZERO;
+                String desc = row[4] != null ? row[4].toString() : "";
+                Boolean isActive = row[5] != null ? (Boolean.TRUE.equals(row[5]) || "1".equals(row[5].toString()) || "true".equalsIgnoreCase(row[5].toString())) : true;
 
-            sb.append('{')
-              .append("\"vehicleTypeId\":").append(v.getVehicleTypeId()).append(',')
-              .append("\"typeName\":\"").append(escapeJson(v.getTypeName())).append("\",")
-              .append("\"pricePerHour\":").append(v.getPricePerHour() == null ? firstHp : v.getPricePerHour()).append(',')
-              .append("\"pricePerDay\":").append(v.getPricePerDay() == null ? maxDp : v.getPricePerDay()).append(',')
-              .append("\"firstHourPrice\":").append(firstHp).append(',')
-              .append("\"nextHourPrice\":").append(nextHp).append(',')
-              .append("\"maxDailyPrice\":").append(maxDp).append(',')
-              .append("\"description\":\"").append(escapeJson(v.getDescription())).append("\",")
-              .append("\"isActive\":").append(v.getIsActive() == null ? true : v.getIsActive())
-              .append('}');
+                BigDecimal firstHp = row[6] != null ? new BigDecimal(row[6].toString()) : pricePerHour;
+                BigDecimal nextHp = row[7] != null ? new BigDecimal(row[7].toString()) : pricePerHour;
+                BigDecimal maxDp = row[8] != null ? new BigDecimal(row[8].toString()) : pricePerDay;
+
+                if (!first) sb.append(',');
+                first = false;
+
+                sb.append('{')
+                  .append("\"vehicleTypeId\":").append(vtId).append(',')
+                  .append("\"typeName\":\"").append(escapeJson(typeName)).append("\",")
+                  .append("\"pricePerHour\":").append(pricePerHour).append(',')
+                  .append("\"pricePerDay\":").append(pricePerDay).append(',')
+                  .append("\"firstHourPrice\":").append(firstHp).append(',')
+                  .append("\"nextHourPrice\":").append(nextHp).append(',')
+                  .append("\"maxDailyPrice\":").append(maxDp).append(',')
+                  .append("\"description\":\"").append(escapeJson(desc)).append("\",")
+                  .append("\"isActive\":").append(isActive)
+                  .append('}');
+            }
+            sb.append(']');
+            out.write(sb.toString());
+        } finally {
+            em.close();
         }
-        sb.append(']');
-        out.write(sb.toString());
     }
 
     /** Creates a new vehicle type entity and three default pricing rules
@@ -1681,8 +1688,7 @@ public class FacilityManagementController extends HttpServlet {
             pricingRuleDao.create(rule3);
 
             if (JpaFactory.getEntityManagerFactory() != null) {
-                JpaFactory.getEntityManagerFactory().getCache().evict(Pricingrules.class);
-                JpaFactory.getEntityManagerFactory().getCache().evict(Vehicletype.class);
+                JpaFactory.getEntityManagerFactory().getCache().evictAll();
             }
 
             response.setStatus(HttpServletResponse.SC_CREATED);
@@ -1737,16 +1743,10 @@ public class FacilityManagementController extends HttpServlet {
         String desc = param(request, body, "description");
         String isActive = param(request, body, "isActive");
 
-        if (name != null && !name.trim().isEmpty()) vt.setTypeName(name.trim());
-        
         BigDecimal firstHp = parseBigDecimal(firstHourStr != null && !firstHourStr.trim().isEmpty() ? firstHourStr : hourPriceStr);
         BigDecimal nextHp = parseBigDecimal(nextHourStr != null && !nextHourStr.trim().isEmpty() ? nextHourStr : hourPriceStr);
         BigDecimal maxDp = parseBigDecimal(maxDailyStr != null && !maxDailyStr.trim().isEmpty() ? maxDailyStr : dayPriceStr);
-        
-        if (firstHp != null) vt.setPricePerHour(firstHp);
-        if (maxDp != null) vt.setPricePerDay(maxDp);
-        if (desc != null) vt.setDescription(desc);
-        
+
         if (isActive != null && !isActive.trim().isEmpty()) {
             boolean nextActive = "true".equalsIgnoreCase(isActive.trim()) || "1".equals(isActive.trim());
             if (!nextActive && Boolean.TRUE.equals(vt.getIsActive())) {
@@ -1758,29 +1758,63 @@ public class FacilityManagementController extends HttpServlet {
                     return;
                 }
             }
-            vt.setIsActive(nextActive);
         }
 
-        vehicleTypeDao.edit(vt);
-
-        // Keep pricing rules engine in sync with updated vehicle type tariff prices and active state
         EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
         EntityTransaction tx = em.getTransaction();
         try {
             tx.begin();
-            int updatedRules = em.createNativeQuery(
+
+            // 1. Update Vehicle_type row
+            StringBuilder vtSql = new StringBuilder("UPDATE dbo.Vehicle_type SET ");
+            List<Object> params = new ArrayList<>();
+            int pIdx = 1;
+            if (name != null && !name.trim().isEmpty()) {
+                vtSql.append("type_name = ?").append(pIdx++).append(", ");
+                params.add(name.trim());
+            }
+            if (firstHp != null) {
+                vtSql.append("price_per_hour = ?").append(pIdx++).append(", ");
+                params.add(firstHp);
+            }
+            if (maxDp != null) {
+                vtSql.append("price_per_day = ?").append(pIdx++).append(", ");
+                params.add(maxDp);
+            }
+            if (desc != null) {
+                vtSql.append("description = ?").append(pIdx++).append(", ");
+                params.add(desc);
+            }
+            if (isActive != null && !isActive.trim().isEmpty()) {
+                boolean nextActive = "true".equalsIgnoreCase(isActive.trim()) || "1".equals(isActive.trim());
+                vtSql.append("is_active = ?").append(pIdx++).append(", ");
+                params.add(nextActive ? 1 : 0);
+            }
+            if (pIdx > 1) {
+                vtSql.setLength(vtSql.length() - 2);
+                vtSql.append(" WHERE vehicle_type_id = ?").append(pIdx);
+                params.add(id);
+                Query q = em.createNativeQuery(vtSql.toString());
+                for (int i = 0; i < params.size(); i++) {
+                    q.setParameter(i + 1, params.get(i));
+                }
+                q.executeUpdate();
+            }
+
+            // 2. Synchronize Pricing_rules table
+            Query prQuery = em.createNativeQuery(
                     "UPDATE dbo.Pricing_rules "
                     + "SET first_hour_price = COALESCE(?1, first_hour_price), "
                     + "    next_hour_price = COALESCE(?2, next_hour_price), "
                     + "    max_daily_price = COALESCE(?3, max_daily_price), "
                     + "    is_active = COALESCE(?4, is_active) "
-                    + "WHERE vehicle_type_id = ?5")
-                    .setParameter(1, firstHp != null ? firstHp : vt.getPricePerHour())
-                    .setParameter(2, nextHp != null ? nextHp : vt.getPricePerHour())
-                    .setParameter(3, maxDp != null ? maxDp : vt.getPricePerDay())
-                    .setParameter(4, vt.getIsActive() != null ? (vt.getIsActive() ? 1 : 0) : 1)
-                    .setParameter(5, vt.getVehicleTypeId())
-                    .executeUpdate();
+                    + "WHERE vehicle_type_id = ?5");
+            prQuery.setParameter(1, firstHp != null ? firstHp : vt.getPricePerHour());
+            prQuery.setParameter(2, nextHp != null ? nextHp : (firstHp != null ? firstHp : vt.getPricePerHour()));
+            prQuery.setParameter(3, maxDp != null ? maxDp : vt.getPricePerDay());
+            prQuery.setParameter(4, isActive != null ? ("true".equalsIgnoreCase(isActive.trim()) || "1".equals(isActive.trim()) ? 1 : 0) : (vt.getIsActive() != null && vt.getIsActive() ? 1 : 0));
+            prQuery.setParameter(5, id);
+            int updatedRules = prQuery.executeUpdate();
 
             if (updatedRules == 0) {
                 Calendar cal = Calendar.getInstance();
@@ -1788,7 +1822,7 @@ public class FacilityManagementController extends HttpServlet {
                 cal.add(Calendar.YEAR, 10);
                 java.sql.Date effTo = new java.sql.Date(cal.getTimeInMillis());
                 BigDecimal fVal = firstHp != null ? firstHp : (vt.getPricePerHour() != null ? vt.getPricePerHour() : new BigDecimal("5000"));
-                BigDecimal nVal = nextHp != null ? nextHp : (vt.getPricePerHour() != null ? vt.getPricePerHour() : new BigDecimal("3000"));
+                BigDecimal nVal = nextHp != null ? nextHp : (firstHp != null ? firstHp : (vt.getPricePerHour() != null ? vt.getPricePerHour() : new BigDecimal("3000")));
                 BigDecimal mVal = maxDp != null ? maxDp : (vt.getPricePerDay() != null ? vt.getPricePerDay() : new BigDecimal("50000"));
 
                 Pricingrules rule1 = buildRule(vt, "Weekday", "06:00:00", "21:59:59", fVal, nVal, mVal, effFrom, effTo);
@@ -1798,15 +1832,18 @@ public class FacilityManagementController extends HttpServlet {
                 em.persist(rule2);
                 em.persist(rule3);
             }
+
             tx.commit();
 
             if (JpaFactory.getEntityManagerFactory() != null) {
-                JpaFactory.getEntityManagerFactory().getCache().evict(Pricingrules.class);
-                JpaFactory.getEntityManagerFactory().getCache().evict(Vehicletype.class);
+                JpaFactory.getEntityManagerFactory().getCache().evictAll();
             }
         } catch (Exception ex) {
             if (tx.isActive()) tx.rollback();
-            log("Failed to sync pricing rules during vehicle type update", ex);
+            log("Failed to update vehicle type and sync pricing rules", ex);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.getWriter().write("{\"success\":false,\"message\":\"Failed to update vehicle type.\"}");
+            return;
         } finally {
             em.close();
         }
