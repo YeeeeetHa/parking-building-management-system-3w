@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import javax.persistence.EntityManager;
+import javax.persistence.EntityTransaction;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -1811,21 +1813,30 @@ public class FacilityManagementController extends HttpServlet {
             } catch (Exception ignored) {}
         }
 
+        EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
+        EntityTransaction tx = em.getTransaction();
         try {
-            // 1. Delete pricing rules associated with this vehicle type
-            List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
-            for (Pricingrules r : rules) {
-                if (r.getVehicleTypeId() != null && id.equals(r.getVehicleTypeId().getVehicleTypeId())) {
-                    pricingRuleDao.destroy(r.getRuleId());
-                }
+            tx.begin();
+
+            // 1. Delete pricing rules associated with this vehicle type within transaction
+            em.createQuery("DELETE FROM Pricingrules p WHERE p.vehicleTypeId.vehicleTypeId = :vtId")
+              .setParameter("vtId", id)
+              .executeUpdate();
+
+            // 2. Delete vehicle type entity within same transaction
+            Vehicletype vtMerged = em.find(Vehicletype.class, id);
+            if (vtMerged != null) {
+                em.remove(vtMerged);
             }
 
-            // 2. Attempt to delete vehicle type entity
-            vehicleTypeDao.destroy(id);
+            tx.commit();
             response.getWriter().write("{\"success\":true,\"message\":\"Vehicle type purged successfully.\"}");
         } catch (Exception e) {
+            if (tx.isActive()) tx.rollback();
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             response.getWriter().write("{\"success\":false,\"message\":\"Cannot remove vehicle type because it is referenced in vehicle, parking slot, or pass history. Keep it inactive instead.\"}");
+        } finally {
+            em.close();
         }
     }
 

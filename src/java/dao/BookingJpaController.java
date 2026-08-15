@@ -866,14 +866,27 @@ public class BookingJpaController implements Serializable {
                 booking.getSlotId().setStatus("Empty");
             }
 
+            // ── Synchronize Ticket state on check-out ────────
+            List<Ticket> tickets = em.createQuery(
+                    "SELECT t FROM Ticket t WHERE t.bookingId = :bookingId ORDER BY t.ticketId DESC",
+                    Ticket.class)
+                    .setParameter("bookingId", bookingId)
+                    .setMaxResults(1)
+                    .getResultList();
+            if (!tickets.isEmpty()) {
+                Ticket ticket = tickets.get(0);
+                ticket.setStatus("CHECKED_OUT");
+                ticket.setCheckOutTime(new Date());
+            }
+
             // ── Overstay flagging at checkout ───────────────
             em.createNativeQuery(
                     "UPDATE dbo.Booking "
                     + "SET overstay_minutes = DATEDIFF(minute, "
-                    + "  COALESCE((SELECT expected_check_out_at FROM dbo.Ticket WHERE booking_id = ?), departure_time), "
+                    + "  COALESCE((SELECT TOP 1 expected_check_out_at FROM dbo.Ticket WHERE booking_id = ? ORDER BY ticket_id DESC), departure_time), "
                     + "  GETDATE()) "
                     + "WHERE booking_id = ? "
-                    + "AND COALESCE((SELECT expected_check_out_at FROM dbo.Ticket WHERE booking_id = ?), departure_time) < GETDATE()")
+                    + "AND COALESCE((SELECT TOP 1 expected_check_out_at FROM dbo.Ticket WHERE booking_id = ? ORDER BY ticket_id DESC), departure_time) < GETDATE()")
                     .setParameter(1, bookingId)
                     .setParameter(2, bookingId)
                     .setParameter(3, bookingId)

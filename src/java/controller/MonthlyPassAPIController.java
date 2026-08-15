@@ -115,24 +115,7 @@ public class MonthlyPassAPIController extends HttpServlet {
                 return;
             }
             List<MonthlyPass> list = passDao.findByCustomerId(customerId);
-            
-            // Filter to only include passes whose license plates are currently owned by the customer
-            List<dto.Vehicle> customerVehicles = JpaFactory.getVehicleController().findByCustomerId(customerId);
-            java.util.Set<String> ownedPlates = new java.util.HashSet<>();
-            if (customerVehicles != null) {
-                for (dto.Vehicle v : customerVehicles) {
-                    ownedPlates.add(utils.InputValidator.normalizePlate(v.getLicensePlate()));
-                }
-            }
-            List<MonthlyPass> filteredList = new java.util.ArrayList<>();
-            for (MonthlyPass pass : list) {
-                String normPassPlate = utils.InputValidator.normalizePlate(pass.getLicensePlate());
-                if (ownedPlates.contains(normPassPlate)) {
-                    filteredList.add(pass);
-                }
-            }
-            
-            response.getWriter().write("{\"success\":true,\"passes\":" + passesToJson(filteredList) + "}");
+            response.getWriter().write("{\"success\":true,\"passes\":" + passesToJson(list) + "}");
             return;
         }
 

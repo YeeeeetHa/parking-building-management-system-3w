@@ -274,7 +274,7 @@ public class MonthlyPassJpaController implements Serializable {
             java.math.BigDecimal expected = new java.math.BigDecimal(row[1].toString());
             String status = row[2] == null ? "" : row[2].toString();
             if (expected.compareTo(returnedAmount) != 0 || (!"PENDING_PAYMENT".equalsIgnoreCase(status)
-                    && !"ACTIVE".equalsIgnoreCase(status))) {
+                    && !"ACTIVE".equalsIgnoreCase(status) && !"PENDING_APPROVAL".equalsIgnoreCase(status))) {
                 em.getTransaction().rollback();
                 return false;
             }

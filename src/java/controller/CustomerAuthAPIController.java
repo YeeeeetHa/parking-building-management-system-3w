@@ -951,6 +951,24 @@ public class CustomerAuthAPIController extends HttpServlet {
                 return;
             }
 
+            // ── Active parking session guard ────────────────
+            String checkPlate = utils.InputValidator.normalizePlate(vehicle.getLicensePlate());
+            javax.persistence.EntityManager checkEm = JpaFactory.getVehicleController().getEntityManager();
+            try {
+                List<Object[]> activeSessions = checkEm.createNativeQuery(
+                    "SELECT 1 FROM dbo.Ticket t WHERE UPPER(REPLACE(REPLACE(REPLACE(t.license_plate_snapshot, '-', ''), ' ', ''), '.', '')) = ?1 "
+                    + "AND LOWER(LTRIM(RTRIM(t.status))) IN ('active', 'checked_in')")
+                    .setParameter(1, checkPlate)
+                    .setMaxResults(1)
+                    .getResultList();
+                if (!activeSessions.isEmpty()) {
+                    writeError(response, HttpServletResponse.SC_CONFLICT, "Cannot remove vehicle while an active parking session is in progress.");
+                    return;
+                }
+            } finally {
+                checkEm.close();
+            }
+
             javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
             javax.persistence.EntityTransaction tx = em.getTransaction();
             try {
@@ -969,7 +987,7 @@ public class CustomerAuthAPIController extends HttpServlet {
                 // Deactivate any monthly passes for this vehicle's license plate
                 String normalizedPlate = utils.InputValidator.normalizePlate(mergedVehicle.getLicensePlate());
                 java.util.List<dto.MonthlyPass> customerPasses = em.createQuery(
-                    "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED')", 
+                    "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL')", 
                     dto.MonthlyPass.class)
                     .setParameter("cId", customerId)
                     .getResultList();
@@ -1019,7 +1037,7 @@ public class CustomerAuthAPIController extends HttpServlet {
         String model = extractParam(request, body, "model");
         String color = extractParam(request, body, "color");
 
-        if (vehicleIdStr == null) {
+        if (vehicleIdStr == null || vehicleIdStr.trim().isEmpty()) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing vehicleId parameter.");
             return;
         }
@@ -1075,7 +1093,7 @@ public class CustomerAuthAPIController extends HttpServlet {
                     // Deactivate any monthly passes for the old vehicle's license plate
                     String normalizedOldPlate = utils.InputValidator.normalizePlate(mergedVehicle.getLicensePlate());
                     java.util.List<dto.MonthlyPass> customerPasses = em.createQuery(
-                        "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED')", 
+                        "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL')", 
                         dto.MonthlyPass.class)
                         .setParameter("cId", customerId)
                         .getResultList();
@@ -1126,8 +1144,9 @@ public class CustomerAuthAPIController extends HttpServlet {
                     em.merge(mergedVehicle);
                 }
 
+                boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate != null && !licensePlate.trim().isEmpty() ? licensePlate : mergedVehicle.getLicensePlate());
                 tx.commit();
-                response.getWriter().write("{\"success\":true,\"message\":\"Vehicle details updated successfully.\"}");
+                response.getWriter().write("{\"success\":true,\"message\":\"Vehicle details updated successfully.\",\"approved\":" + approved + "}");
             } catch (service.VehicleService.VehicleException ex) {
                 if (tx.isActive()) tx.rollback();
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);

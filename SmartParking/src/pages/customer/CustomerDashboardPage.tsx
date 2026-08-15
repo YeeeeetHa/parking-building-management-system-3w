@@ -498,6 +498,10 @@ export default function CustomerDashboardPage() {
       if (res.ok && data.success) {
         setVehiclesAlert({ type: 'success', message: 'Vehicle details updated successfully.' })
         setShowEditVehicleModal(false)
+        if (data.approved === false) {
+          setTransferReviewPlate(editVehicleForm.licensePlate)
+          setShowTransferReviewModal(true)
+        }
         await fetchVehicles()
       } else {
         throw new Error(data.message || 'Failed to update vehicle details.')
@@ -1736,7 +1740,10 @@ export default function CustomerDashboardPage() {
                       className="form-control font-monospace text-uppercase"
                       placeholder="e.g. 59A-123.45"
                       value={editVehicleForm.licensePlate}
-                      onChange={(e) => setEditVehicleForm({ ...editVehicleForm, licensePlate: e.target.value })}
+                      onChange={(e) => {
+                        const formatted = formatLicensePlateInput(e.target.value, editingVehicle.vehicleTypeId);
+                        setEditVehicleForm({ ...editVehicleForm, licensePlate: formatted });
+                      }}
                     />
                   </div>
                   <div className="mb-3">

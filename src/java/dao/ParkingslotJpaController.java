@@ -416,6 +416,9 @@ public class ParkingslotJpaController implements Serializable {
                .append("WHERE LOWER(LTRIM(RTRIM(s.status))) IN ('empty','available') ")
                .append("AND COALESCE(s.is_active, 1) = 1 ")
                .append("AND COALESCE(a.is_active, 1) = 1 ")
+               .append("AND UPPER(LTRIM(RTRIM(COALESCE(a.status, 'ACTIVE')))) = 'ACTIVE' ")
+               .append("AND UPPER(LTRIM(RTRIM(COALESCE(f.status, 'ACTIVE')))) = 'ACTIVE' ")
+               .append("AND UPPER(LTRIM(RTRIM(COALESCE(b.status, 'ACTIVE')))) = 'ACTIVE' ")
                .append("AND (s.vehicle_type_id = ?1 ")
                .append("     OR (s.vehicle_type_id IS NULL AND LOWER(LTRIM(RTRIM(s.slot_type))) = ")
                .append("         LOWER((SELECT vt.type_name FROM dbo.Vehicle_type vt WHERE vt.vehicle_type_id = ?2)))) ")
@@ -504,10 +507,15 @@ public class ParkingslotJpaController implements Serializable {
             String sql = "SELECT s.slot_id, s.slot_code, a.area_code, a.floor_id "
                     + "FROM dbo.Parking_slot s "
                     + "JOIN dbo.Parking_area a ON s.area_id = a.area_id "
+                    + "LEFT JOIN dbo.Floor f ON a.floor_id = f.floor_id "
+                    + "LEFT JOIN dbo.Building b ON f.building_id = b.building_id "
                     + "WHERE LOWER(LTRIM(RTRIM(s.status))) IN ('empty','available') "
                     + "AND s.slot_id <> ?1 "
                     + "AND COALESCE(s.is_active, 1) = 1 "
                     + "AND COALESCE(a.is_active, 1) = 1 "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(a.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(f.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(b.status, 'ACTIVE')))) = 'ACTIVE' "
                     + "AND (?2 = 0 OR a.floor_id = ?3) "
                     + "AND (s.vehicle_type_id = ?4 "
                     + "     OR (s.vehicle_type_id IS NULL AND LOWER(LTRIM(RTRIM(s.slot_type))) = "
