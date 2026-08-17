@@ -173,8 +173,24 @@ public class CustomerAuthAPIController extends HttpServlet {
         json.append("\"departureTime\":\"").append(escape(formatBookingDate(booking.getDepartureTime()))).append("\",");
         json.append("\"createdAt\":\"").append(escape(formatBookingDate(booking.getCreatedAt()))).append("\",");
         json.append("\"status\":\"").append(escape(booking.getStatus())).append("\",");
+        json.append("\"bookingType\":\"").append(escape(resolveBookingType(booking))).append("\",");
+        json.append("\"sourceType\":\"").append(escape(booking.getSourceType() != null ? booking.getSourceType() : "ONLINE")).append("\",");
         json.append("\"paymentMethod\":\"").append(escape(booking.getPaymentMethod())).append("\"");
         json.append('}');
+    }
+
+    private String resolveBookingType(Booking booking) {
+        String source = booking.getSourceType();
+        if (source != null && !source.trim().isEmpty()) {
+            String clean = source.trim().toUpperCase();
+            if (clean.equals("MONTHLY_PASS") || clean.equals("ACCOUNT_LINKED") || clean.equals("WALK_IN") || clean.equals("GUEST")) {
+                return clean;
+            }
+            if (clean.equals("STAFF") || clean.equals("WALKIN")) return "WALK_IN";
+        }
+        if (booking.getCustomer() != null) return "ACCOUNT_LINKED";
+        if (booking.getCreatedByStaff() != null) return "WALK_IN";
+        return "GUEST";
     }
 
     private String formatBookingDate(Date value) {
@@ -1191,7 +1207,8 @@ public class CustomerAuthAPIController extends HttpServlet {
             return;
         }
 
-               javax.persistence.EntityManager em = JpaFactory.getCustomerController().getEntityManager();
+        try {
+            javax.persistence.EntityManager em = JpaFactory.getCustomerController().getEntityManager();
             List<Refundexception> list = em.createQuery(
                 "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND (r.exceptionType = 'PLATE_APPROVAL' OR r.exceptionType = 'OWNERSHIP_CONFLICT') ORDER BY r.createdAt DESC", 
                 Refundexception.class)

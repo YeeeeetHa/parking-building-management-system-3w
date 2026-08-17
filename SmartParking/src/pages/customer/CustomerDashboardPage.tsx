@@ -23,6 +23,8 @@ interface BookingRecord {
   paymentMethod: string;
   departureTime?: string;
   createdAt?: string;
+  bookingType?: string;
+  sourceType?: string;
 }
 
 interface MonthlyPassRecord {
@@ -174,6 +176,17 @@ export default function CustomerDashboardPage() {
   const [passes, setPasses] = useState<MonthlyPassRecord[]>([])
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
+  const [bookingTypeFilter, setBookingTypeFilter] = useState<string>('all')
+
+  const filteredBookings = bookings.filter((b) => {
+    if (bookingTypeFilter === 'all') return true
+    if (bookingTypeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
+    if (bookingTypeFilter === 'monthly_pass') return b.bookingType === 'MONTHLY_PASS'
+    if (bookingTypeFilter === 'online') {
+      return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
+    }
+    return true
+  }).sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
   const { data: vehicleTypes, loading: vehicleTypesLoading } = useVehicleTypes()
   const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
   const [loading, setLoading] = useState(true)
@@ -1149,38 +1162,70 @@ export default function CustomerDashboardPage() {
                 ) : (
                   <>
                     {activeTab === 'bookings' && (
-                      bookings.length > 0 ? (
-                        <table className={styles.dataTable}>
-                          <thead>
-                            <tr>
-                              <th>Ticket ID</th>
-                              <th>Slot Details</th>
-                              <th>License Plate</th>
-                              <th>Booking Time</th>
-                              <th>Payment</th>
-                              <th>Status</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {bookings.map((b) => (
-                              <tr key={b.bookingId}>
-                                <td className="fw-bold text-dark">#{b.ticketId || b.bookingId}</td>
-                                <td>{b.slotCode} ({b.vehicleTypeName})</td>
-                                <td className="font-monospace text-warning">{b.licensePlate}</td>
-                                <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
-                                <td>{b.paymentMethod}</td>
-                                <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      ) : (
-                        <div className={styles.emptyState}>
-                          <i className="bi bi-folder2-open"></i>
-                          <p>No parking bookings linked to your account yet.</p>
-                          <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>
+                      <>
+                        <div className="mb-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                          <h5 className="fw-bold m-0 text-dark" style={{ fontSize: '1.1rem' }}>Parking Bookings Ledger</h5>
+                          <div className="d-flex gap-2 align-items-center">
+                            <label htmlFor="dashboardBookingFilter" className="small fw-semibold text-muted mb-0">Filter Type:</label>
+                            <select
+                              id="dashboardBookingFilter"
+                              className="form-select form-select-sm text-dark bg-white"
+                              style={{ width: '170px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                              value={bookingTypeFilter}
+                              onChange={(e) => setBookingTypeFilter(e.target.value)}
+                            >
+                              <option value="all">All Bookings</option>
+                              <option value="online">Online Reservation</option>
+                              <option value="walk_in">Walk-In</option>
+                              <option value="monthly_pass">Monthly Pass</option>
+                            </select>
+                          </div>
                         </div>
-                      )
+
+                        {filteredBookings.length > 0 ? (
+                          <table className={styles.dataTable}>
+                            <thead>
+                              <tr>
+                                <th>Ticket ID</th>
+                                <th>Slot Details</th>
+                                <th>License Plate</th>
+                                <th>Type</th>
+                                <th>Booking Time</th>
+                                <th>Payment</th>
+                                <th>Status</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filteredBookings.map((b) => (
+                                <tr key={b.bookingId}>
+                                  <td className="fw-bold text-dark">#{b.ticketId || b.bookingId}</td>
+                                  <td>{b.slotCode} ({b.vehicleTypeName})</td>
+                                  <td className="font-monospace text-warning">{b.licensePlate}</td>
+                                  <td>
+                                    <span className="badge bg-light text-dark border fw-medium" style={{ fontSize: '0.75rem' }}>
+                                      {b.bookingType === 'WALK_IN' ? 'Walk-in' : b.bookingType === 'MONTHLY_PASS' ? 'Monthly Pass' : 'Online'}
+                                    </span>
+                                  </td>
+                                  <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
+                                  <td>{b.paymentMethod}</td>
+                                  <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        ) : bookings.length > 0 ? (
+                          <div className={styles.emptyState}>
+                            <i className="bi bi-folder2-open"></i>
+                            <p>No bookings matching the selected filter.</p>
+                          </div>
+                        ) : (
+                          <div className={styles.emptyState}>
+                            <i className="bi bi-folder2-open"></i>
+                            <p>No parking bookings linked to your account yet.</p>
+                            <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>
+                          </div>
+                        )}
+                      </>
                     )}
 
                     {activeTab === 'passes' && (
