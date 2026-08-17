@@ -19,6 +19,8 @@ type BookingRecord = {
   createdAt: string
   status: string
   paymentMethod: string
+  bookingType?: string
+  sourceType?: string
 }
 
 type PassRecord = {
@@ -111,6 +113,7 @@ export default function MyBookingsPassesPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [group, setGroup] = useState<'active' | 'finished'>('active')
+  const [typeFilter, setTypeFilter] = useState<'all' | 'online' | 'walk_in' | 'monthly_pass'>('all')
 
   // Report-issue modal state
   const [target, setTarget] = useState<ReportTarget | null>(null)
@@ -173,6 +176,40 @@ export default function MyBookingsPassesPage() {
   const finishedBookings = bookings.filter((b) => !ACTIVE_BOOKING.includes(String(b.status).toLowerCase()))
   const activePasses = passes.filter((p) => ACTIVE_PASS.includes(String(p.status).toLowerCase()))
   const finishedPasses = passes.filter((p) => !ACTIVE_PASS.includes(String(p.status).toLowerCase()))
+
+  const filteredActiveBookings = useMemo(() => {
+    return activeBookings
+      .filter((b) => {
+        if (typeFilter === 'all') return true
+        if (typeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
+        if (typeFilter === 'monthly_pass') return b.bookingType === 'MONTHLY_PASS'
+        if (typeFilter === 'online') {
+          return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
+        }
+        return true
+      })
+      .sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
+  }, [activeBookings, typeFilter])
+
+  const filteredFinishedBookings = useMemo(() => {
+    return finishedBookings
+      .filter((b) => {
+        if (typeFilter === 'all') return true
+        if (typeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
+        if (typeFilter === 'monthly_pass') return b.bookingType === 'MONTHLY_PASS'
+        if (typeFilter === 'online') {
+          return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
+        }
+        return true
+      })
+      .sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
+  }, [finishedBookings, typeFilter])
+
+  const displayedPasses = useMemo(() => {
+    if (typeFilter !== 'all') return []
+    const list = group === 'active' ? activePasses : finishedPasses
+    return [...list].sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())
+  }, [typeFilter, group, activePasses, finishedPasses])
 
   function openReport(kind: 'booking' | 'pass', id: number, label: string) {
     setTarget({ kind, id, label })
@@ -331,27 +368,45 @@ export default function MyBookingsPassesPage() {
             <p>Use an active booking to enter, or report a problem against any booking or monthly pass.</p>
           </div>
 
-          <div className={styles.tabs} role="tablist" aria-label="Booking and pass groups">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={group === 'active'}
-              className={`${styles.tabBtn} ${group === 'active' ? styles.tabActive : ''}`}
-              onClick={() => setGroup('active')}
-            >
-              Unused / In use
-              <span className={styles.tabCount}>{activeBookings.length + activePasses.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={group === 'finished'}
-              className={`${styles.tabBtn} ${group === 'finished' ? styles.tabActive : ''}`}
-              onClick={() => setGroup('finished')}
-            >
-              Used / Finished
-              <span className={styles.tabCount}>{finishedBookings.length + finishedPasses.length}</span>
-            </button>
+          <div className="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
+            <div className={styles.tabs} role="tablist" aria-label="Booking and pass groups">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={group === 'active'}
+                className={`${styles.tabBtn} ${group === 'active' ? styles.tabActive : ''}`}
+                onClick={() => setGroup('active')}
+              >
+                Unused / In use
+                <span className={styles.tabCount}>{activeBookings.length + activePasses.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={group === 'finished'}
+                className={`${styles.tabBtn} ${group === 'finished' ? styles.tabActive : ''}`}
+                onClick={() => setGroup('finished')}
+              >
+                Used / Finished
+                <span className={styles.tabCount}>{finishedBookings.length + finishedPasses.length}</span>
+              </button>
+            </div>
+
+            <div className="d-flex gap-2 align-items-center">
+              <label htmlFor="typeFilter" className="small fw-semibold text-muted mb-0">Filter Type:</label>
+              <select
+                id="typeFilter"
+                className="form-select form-select-sm text-dark bg-white"
+                style={{ width: '170px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value as any)}
+              >
+                <option value="all">All Items</option>
+                <option value="online">Online Booking</option>
+                <option value="walk_in">Walk-In</option>
+                <option value="monthly_pass">Monthly Pass</option>
+              </select>
+            </div>
           </div>
 
           {alert && <div className={`alert alert-${alert.type}`} role="alert" style={{ borderRadius: 12, fontSize: '0.88rem' }}>{alert.message}</div>}
@@ -364,7 +419,7 @@ export default function MyBookingsPassesPage() {
             </div>
           ) : group === 'active' ? (
             <div className={styles.cardList}>
-              {activeBookings.map((b) => (
+              {filteredActiveBookings.map((b) => (
                 <BookingCard
                   key={`b-${b.bookingId}`}
                   booking={b}
@@ -373,7 +428,7 @@ export default function MyBookingsPassesPage() {
                   onReport={() => openReport('booking', b.bookingId, `Booking #${b.bookingId}`)}
                 />
               ))}
-              {activePasses.map((p) => (
+              {displayedPasses.map((p) => (
                 <PassCard
                   key={`p-${p.passId}`}
                   pass={p}
@@ -382,16 +437,16 @@ export default function MyBookingsPassesPage() {
                   onPay={() => void handlePayPending(p.passId)}
                 />
               ))}
-              {activeBookings.length === 0 && activePasses.length === 0 && (
+              {filteredActiveBookings.length === 0 && displayedPasses.length === 0 && (
                 <div className={styles.emptyState}>
                   <i className="bi bi-inbox" />
-                  <span>No active bookings or monthly passes.</span>
+                  <span>No active bookings or monthly passes matching current filter.</span>
                 </div>
               )}
             </div>
           ) : (
             <div className={styles.cardList}>
-              {finishedBookings.map((b) => (
+              {filteredFinishedBookings.map((b) => (
                 <BookingCard
                   key={`b-${b.bookingId}`}
                   booking={b}
@@ -399,7 +454,7 @@ export default function MyBookingsPassesPage() {
                   onReport={() => openReport('booking', b.bookingId, `Booking #${b.bookingId}`)}
                 />
               ))}
-              {finishedPasses.map((p) => (
+              {displayedPasses.map((p) => (
                 <PassCard
                   key={`p-${p.passId}`}
                   pass={p}
@@ -407,10 +462,10 @@ export default function MyBookingsPassesPage() {
                   onReport={() => openReport('pass', p.passId, `Pass ${p.passCode || p.passId}`)}
                 />
               ))}
-              {finishedBookings.length === 0 && finishedPasses.length === 0 && (
+              {filteredFinishedBookings.length === 0 && displayedPasses.length === 0 && (
                 <div className={styles.emptyState}>
                   <i className="bi bi-inbox" />
-                  <span>No used or finished bookings or passes.</span>
+                  <span>No used or finished bookings or passes matching current filter.</span>
                 </div>
               )}
             </div>
@@ -544,6 +599,7 @@ function BookingCard({
         <InfoRow label="License Plate" value={b.licensePlate || '-'} />
         <InfoRow label="Arrival" value={fmt(b.targetTime)} />
         <InfoRow label="Payment" value={b.paymentMethod || '-'} />
+        <InfoRow label="Booking Type" value={b.bookingType === 'WALK_IN' ? 'Walk-in' : b.bookingType === 'MONTHLY_PASS' ? 'Monthly Pass' : 'Online'} />
 
         <div className={styles.actionRow}>
           {showUse && onUse && (

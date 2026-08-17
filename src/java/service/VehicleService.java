@@ -174,21 +174,11 @@ public class VehicleService {
                     + " is already pending manager approval. Please wait for it to be processed.");
             }
 
-            // Still register them under the new owner immediately
+            // Log the ownership dispute for manager review
             logOwnershipConflict(em, licensePlate, owner, tempDocId);
 
-            vehicle.setCustomerId(owner);
-            em.merge(vehicle);
-
-            VehicleOwnershipHistory history = new VehicleOwnershipHistory();
-            history.setVehicle(vehicle);
-            history.setOldCustomer(currentOwner);
-            history.setNewCustomer(owner);
-            history.setChangedAt(new Date());
-            history.setNotes("Transferred ownership during registration (Disputed/Under Review)");
-            em.persist(history);
-
-            createPlateApprovalRequest(em, licensePlate, owner, tempDocId);
+            // Do NOT change vehicle.customerId or insert history yet.
+            // This preserves the current owner and active passes during the pending review period.
         }
 
         // Walk-in flow or anonymous flow: reuse existing vehicle

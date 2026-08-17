@@ -494,16 +494,7 @@ public class RefundexceptionJpaController implements Serializable {
                                               .getResultList();
                     if (!vehs.isEmpty()) {
                         dto.Vehicle v = vehs.get(0);
-                        dto.Customer oldOwner = null;
-                        java.util.List<dto.VehicleOwnershipHistory> histList = em.createQuery(
-                            "SELECT h FROM VehicleOwnershipHistory h WHERE h.vehicle.vehicleId = :vId AND h.newCustomer.customerId = :newId ORDER BY h.changedAt DESC", 
-                            dto.VehicleOwnershipHistory.class)
-                            .setParameter("vId", v.getVehicleId())
-                            .setParameter("newId", newOwner.getCustomerId())
-                            .getResultList();
-                        if (!histList.isEmpty()) {
-                            oldOwner = histList.get(0).getOldCustomer();
-                        }
+                        dto.Customer oldOwner = v.getCustomerId();
                         v.setCustomerId(newOwner);
                         em.merge(v);
                         
@@ -517,7 +508,7 @@ public class RefundexceptionJpaController implements Serializable {
 
                         // Deactivate old owner's active/pending monthly passes for this plate
                         if (oldOwner != null) {
-                            em.createNativeQuery("UPDATE Monthly_pass SET status = 'DEACTIVATED' WHERE customer_id = ?1 AND UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?2 AND status IN ('ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED')")
+                            em.createNativeQuery("UPDATE Monthly_pass SET status = 'CANCELLED' WHERE customer_id = ?1 AND UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?2 AND status IN ('ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED')")
                               .setParameter(1, oldOwner.getCustomerId())
                               .setParameter(2, normalizedPlate)
                               .executeUpdate();
@@ -527,39 +518,6 @@ public class RefundexceptionJpaController implements Serializable {
                         em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
                           .setParameter(1, normalizedPlate)
                           .executeUpdate();
-                    }
-                }
-            }
-
-            if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType()) && "rejected".equals(nextStatus)) {
-                if (current.getLicensePlate() != null) {
-                    String normalizedPlate = utils.InputValidator.normalizePlate(current.getLicensePlate());
-                    java.util.List<dto.Vehicle> vehs = em.createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
-                                              .setParameter(1, normalizedPlate)
-                                              .getResultList();
-                    if (!vehs.isEmpty()) {
-                        dto.Vehicle v = vehs.get(0);
-                        java.util.List<dto.VehicleOwnershipHistory> histList = em.createQuery(
-                            "SELECT h FROM VehicleOwnershipHistory h WHERE h.vehicle.vehicleId = :vId ORDER BY h.changedAt DESC", 
-                            dto.VehicleOwnershipHistory.class)
-                            .setParameter("vId", v.getVehicleId())
-                            .getResultList();
-                        if (!histList.isEmpty()) {
-                            dto.VehicleOwnershipHistory latest = histList.get(0);
-                            if (latest.getNewCustomer() != null && latest.getOldCustomer() != null) {
-                                dto.Customer oldOwner = latest.getOldCustomer();
-                                v.setCustomerId(oldOwner);
-                                em.merge(v);
-                                
-                                dto.VehicleOwnershipHistory revertHist = new dto.VehicleOwnershipHistory();
-                                revertHist.setVehicle(v);
-                                revertHist.setOldCustomer(latest.getNewCustomer());
-                                revertHist.setNewCustomer(oldOwner);
-                                revertHist.setChangedAt(new Date());
-                                revertHist.setNotes("Ownership reverted due to rejected dispute " + id);
-                                em.persist(revertHist);
-                            }
-                        }
                     }
                 }
             }

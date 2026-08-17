@@ -732,7 +732,7 @@ ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [FK_MonthlyPass_Plan]
 ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [FK_MonthlyPass_VehicleType] FOREIGN KEY([vehicle_type_id]) REFERENCES [dbo].[Vehicle_type] ([vehicle_type_id]);
 ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [FK_MonthlyPass_Staff_Deactivated] FOREIGN KEY([deactivated_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [FK_MonthlyPass_PaymentMethod] FOREIGN KEY([payment_method_id]) REFERENCES [dbo].[Payment_method] ([payment_method_id]);
-ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [CK_MonthlyPass_Status] CHECK ([status] IN ('ACTIVE', 'EXPIRED', 'PENDING_PAYMENT', 'CANCELLED', 'SUSPENDED'));
+ALTER TABLE [dbo].[Monthly_pass] WITH CHECK ADD CONSTRAINT [CK_MonthlyPass_Status] CHECK ([status] IN ('ACTIVE', 'EXPIRED', 'PENDING_PAYMENT', 'CANCELLED', 'SUSPENDED', 'PENDING_APPROVAL'));
 CREATE INDEX [IX_MonthlyPass_license_plate] ON [dbo].[Monthly_pass]([license_plate]);
 CREATE UNIQUE NONCLUSTERED INDEX [UQ_MonthlyPass_Active_LicensePlate]
     ON [dbo].[Monthly_pass]([license_plate]) WHERE [status] IN ('ACTIVE','SUSPENDED','PENDING_PAYMENT');

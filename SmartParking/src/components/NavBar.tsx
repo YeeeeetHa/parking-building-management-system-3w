@@ -315,6 +315,14 @@ export default function NavBar({ rightContent, layout = "standard", notification
                             <i className="bi bi-journal-check me-2 text-primary" />
                             My Dashboard
                           </Link>
+                          <Link
+                            to="/customer/my-bookings-passes"
+                            className={styles.menuItem}
+                            onClick={() => setOpen(false)}
+                          >
+                            <i className="bi bi-card-list me-2 text-success" />
+                            My Bookings &amp; Passes
+                          </Link>
                           <button
                             type="button"
                             className={styles.menuItem}
