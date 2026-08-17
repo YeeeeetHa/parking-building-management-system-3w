@@ -62,14 +62,14 @@ export function escapeHtml(value: string): string {
 export function getPlateRule(vehicleType: string) {
   if (vehicleType === "1") {
     return {
-      pattern: /^[0-9]{2}-?[A-Za-z][A-Za-z0-9][ -]?[0-9]{4,5}$/,
-      example: "59-C1 12345 or 59-AA 12345",
+      pattern: /^[0-9]{2}-?[A-Za-z][A-Za-z0-9][ -]?(?:[0-9]{4,5}|[0-9]{3}\.[0-9]{2})$/,
+      example: "59-C1 123.45 or 59-AA 123.45",
       label: "motorbike",
     };
   }
   return {
-    pattern: /^[0-9]{2}[A-Za-z]{1,2}-?[0-9]{4,5}$/,
-    example: "59A-12345",
+    pattern: /^[0-9]{2}[A-Za-z]{1,2}-?(?:[0-9]{4,5}|[0-9]{3}\.[0-9]{2})$/,
+    example: "29A-123.45",
     label: "car/SUV",
   };
 }
@@ -134,10 +134,16 @@ export function formatLicensePlateInput(
       .slice(seriesFirst.length + seriesSecond.length)
       .replace(/[^0-9]/g, "")
       .slice(0, 5);
+
+    let formattedNumbers = numbers;
+    if (numbers.length === 5) {
+      formattedNumbers = numbers.slice(0, 3) + "." + numbers.slice(3);
+    }
+
     let formatted = area;
     const series = seriesFirst + seriesSecond;
     if (series) formatted += "-" + series;
-    if (numbers) formatted += " " + numbers;
+    if (formattedNumbers) formatted += " " + formattedNumbers;
     return formatted;
   }
 
@@ -151,11 +157,16 @@ export function formatLicensePlateInput(
     .replace(/[^0-9]/g, "")
     .slice(0, 5);
 
+  let formattedNumbers = numbers;
+  if (numbers.length === 5) {
+    formattedNumbers = numbers.slice(0, 3) + "." + numbers.slice(3);
+  }
+
   let formatted = area + letters;
-  if (numbers && area.length === 2 && letters.length >= 1) {
-    formatted += "-" + numbers;
+  if (formattedNumbers && area.length === 2 && letters.length >= 1) {
+    formatted += "-" + formattedNumbers;
   } else {
-    formatted += numbers;
+    formatted += formattedNumbers;
   }
   return formatted;
 }

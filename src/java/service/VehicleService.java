@@ -155,25 +155,27 @@ public class VehicleService {
         if (owner != null) {
             boolean alreadyPending = false;
             try {
-                List<Refundexception> existing = em.createQuery(
-                    "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.licensePlate = :plate AND r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
+                List<Refundexception> pending = em.createQuery(
+                    "SELECT r FROM Refundexception r WHERE r.status = 'pending_review' AND (r.exceptionType = 'OWNERSHIP_CONFLICT' OR r.exceptionType = 'PLATE_APPROVAL')", 
                     Refundexception.class)
-                    .setParameter("email", owner.getEmail())
-                    .setParameter("plate", licensePlate)
                     .getResultList();
-                if (!existing.isEmpty()) {
-                    alreadyPending = true;
+                String normalizedInput = InputValidator.normalizePlate(licensePlate);
+                for (Refundexception r : pending) {
+                    if (InputValidator.normalizePlate(r.getLicensePlate()).equals(normalizedInput)) {
+                        alreadyPending = true;
+                        break;
+                    }
                 }
             } catch (Exception ex) {
                 // ignore
             }
             if (alreadyPending) {
-                throw new VehicleException("trung_xe_khac_chu_pending", "A dispute review request for plate " + licensePlate 
-                    + " is already pending manager approval.");
+                throw new VehicleException("verification_already_pending", "A verification or dispute request for license plate " + licensePlate 
+                    + " is already pending manager approval. Please wait for it to be processed.");
             }
 
             // Still register them under the new owner immediately
-            logOwnershipConflict(em, licensePlate, owner);
+            logOwnershipConflict(em, licensePlate, owner, tempDocId);
 
             vehicle.setCustomerId(owner);
             em.merge(vehicle);
@@ -193,7 +195,7 @@ public class VehicleService {
         return vehicle;
     }
 
-    private void logOwnershipConflict(EntityManager em, String licensePlate, Customer owner) {
+    private void logOwnershipConflict(EntityManager em, String licensePlate, Customer owner, String tempDocId) {
         if (owner == null) return;
         
         // Query current registered owner
@@ -232,9 +234,14 @@ public class VehicleService {
         ex.setUpdatedAt(new Date());
         ex.setBookingId(null);
         ex.setTitle("Vehicle Plate Ownership Dispute: " + licensePlate);
-        ex.setDescription("Customer " + owner.getName() + " (ID: " + owner.getCustomerId() 
+        
+        String desc = "Customer " + owner.getName() + " (ID: " + owner.getCustomerId() 
             + ") claimed ownership of plate " + licensePlate + ", which is registered to " 
-            + currentOwnerInfo + ".");
+            + currentOwnerInfo + ".";
+        if (tempDocId != null && !tempDocId.trim().isEmpty()) {
+            desc += " Provided proof of ownership: " + tempDocId.trim();
+        }
+        ex.setDescription(desc);
         em.persist(ex);
     }
 
@@ -246,14 +253,24 @@ public class VehicleService {
         if (owner == null || !isTemporaryPlateFormat(licensePlate)) return;
 
         // Check if there is already a pending or resolved approval request to avoid duplicates
-        List<Refundexception> existing = em.createQuery(
-            "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.licensePlate = :plate AND r.exceptionType = 'PLATE_APPROVAL'", 
-            Refundexception.class)
-            .setParameter("email", owner.getEmail())
-            .setParameter("plate", licensePlate)
-            .getResultList();
+        boolean alreadyPending = false;
+        try {
+            List<Refundexception> pending = em.createQuery(
+                "SELECT r FROM Refundexception r WHERE r.status = 'pending_review' AND (r.exceptionType = 'OWNERSHIP_CONFLICT' OR r.exceptionType = 'PLATE_APPROVAL')", 
+                Refundexception.class)
+                .getResultList();
+            String normalizedInput = InputValidator.normalizePlate(licensePlate);
+            for (Refundexception r : pending) {
+                if (InputValidator.normalizePlate(r.getLicensePlate()).equals(normalizedInput)) {
+                    alreadyPending = true;
+                    break;
+                }
+            }
+        } catch (Exception ex) {
+            // ignore
+        }
 
-        if (!existing.isEmpty()) {
+        if (alreadyPending) {
             return; // Already exists
         }
 

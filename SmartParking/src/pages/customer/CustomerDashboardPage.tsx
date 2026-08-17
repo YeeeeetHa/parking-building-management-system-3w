@@ -313,6 +313,7 @@ export default function CustomerDashboardPage() {
 
   const [modalError, setModalError] = useState<string | null>(null)
   const [tempDocFile, setTempDocFile] = useState<File | null>(null)
+  const [requireOwnershipProof, setRequireOwnershipProof] = useState(false)
   const [addVehicleForm, setAddVehicleForm] = useState({
     licensePlate: '',
     vehicleTypeId: '',
@@ -331,6 +332,7 @@ export default function CustomerDashboardPage() {
     })
     setTempDocFile(null)
     setModalError(null)
+    setRequireOwnershipProof(false)
     setShowAddVehicleModal(false)
   }
 
@@ -366,6 +368,16 @@ export default function CustomerDashboardPage() {
 
     if (isTempPlate && !tempDocFile) {
       setModalError("An attachment of your temporary registration document is required.")
+      return
+    }
+
+    if (requireOwnershipProof && !tempDocId.trim()) {
+      setModalError("Proof of Ownership Document ID / Sales Contract ID is required.")
+      return
+    }
+
+    if (requireOwnershipProof && !tempDocFile) {
+      setModalError("An attachment of your proof of ownership is required.")
       return
     }
 
@@ -409,7 +421,12 @@ export default function CustomerDashboardPage() {
         resetAddVehicleForm()
         await fetchVehicles()
       } else {
-        throw new Error(data.message || 'Failed to register vehicle.')
+        if (data.errorCode === 'OWNERSHIP_CONFLICT_PROOF_REQUIRED') {
+          setRequireOwnershipProof(true)
+          setModalError(data.message)
+        } else {
+          throw new Error(data.message || 'Failed to register vehicle.')
+        }
       }
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Error registering vehicle.')
@@ -691,16 +708,18 @@ export default function CustomerDashboardPage() {
     if (!customer) return
     let isMounted = true
 
-    async function loadData() {
-      setLoading(true)
+    async function loadData(isInitial = false) {
+      if (isInitial) {
+        setLoading(true)
+      }
       try {
+        const headers = {
+          'Authorization': `Bearer ${token || ''}`,
+        }
+
         // Fetch bookings through the authenticated customer endpoint. It also
         // includes legacy bookings whose customer_id is null but contact details match.
-        const resBook = await fetch(apiUrl('/api/v1/customer/auth/bookings'), {
-          headers: {
-            'Authorization': `Bearer ${token || ''}`,
-          },
-        })
+        const resBook = await fetch(apiUrl('/api/v1/customer/auth/bookings'), { headers })
         if (resBook.status === 401) {
           clearCustomerAuth()
           if (isMounted) navigate('/customer/login', { replace: true, state: { from: location.pathname + location.search } })
@@ -714,11 +733,7 @@ export default function CustomerDashboardPage() {
         }
 
         // Fetch user monthly pass list
-        const resPass = await fetch(apiUrl('/api/v1/monthly-pass/my-passes'), {
-          headers: {
-            'Authorization': `Bearer ${token || ''}`,
-          },
-        })
+        const resPass = await fetch(apiUrl('/api/v1/monthly-pass/my-passes'), { headers })
         if (resPass.status === 401) {
           clearCustomerAuth()
           return
@@ -731,11 +746,7 @@ export default function CustomerDashboardPage() {
         }
 
         // Fetch customer feedback history
-        const resFeedback = await fetch(apiUrl('/api/feedback'), {
-          headers: {
-            'Authorization': `Bearer ${token || ''}`,
-          },
-        })
+        const resFeedback = await fetch(apiUrl('/api/feedback'), { headers })
         if (resFeedback.status === 401) {
           clearCustomerAuth()
           return
@@ -748,11 +759,7 @@ export default function CustomerDashboardPage() {
         }
 
         // Fetch user vehicles list
-        const resVehicles = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), {
-          headers: {
-            'Authorization': `Bearer ${token || ''}`,
-          },
-        })
+        const resVehicles = await fetch(apiUrl('/api/v1/customer/auth/vehicles'), { headers })
         if (resVehicles.status === 401) {
           clearCustomerAuth()
           return
@@ -764,11 +771,7 @@ export default function CustomerDashboardPage() {
           }
         }
 
-        const resNotifications = await fetch(apiUrl('/api/v1/customer/auth/notifications'), {
-          headers: {
-            'Authorization': `Bearer ${token || ''}`,
-          },
-        })
+        const resNotifications = await fetch(apiUrl('/api/v1/customer/auth/notifications'), { headers })
         if (resNotifications.ok) {
           const nData = await resNotifications.json()
           if (nData.success && nData.notifications) {
@@ -778,13 +781,22 @@ export default function CustomerDashboardPage() {
       } catch {
         // Silently preserve fallback arrays on network glitch
       } finally {
-        if (isMounted) setLoading(false)
+        if (isMounted && isInitial) {
+          setLoading(false)
+        }
       }
     }
 
-    loadData()
-    return () => { isMounted = false }
-  }, [customer, token])
+    void loadData(true)
+    const timer = setInterval(() => {
+      void loadData(false)
+    }, 5000)
+
+    return () => {
+      isMounted = false
+      clearInterval(timer)
+    }
+  }, [customer, token, navigate])
 
   useEffect(() => {
     if (!customer) return
@@ -1614,6 +1626,7 @@ export default function CustomerDashboardPage() {
                       onChange={(e) => {
                         const formatted = formatLicensePlateInput(e.target.value, addVehicleForm.vehicleTypeId);
                         setAddVehicleForm({ ...addVehicleForm, licensePlate: formatted });
+                        setRequireOwnershipProof(false);
                       }}
                       required
                     />
@@ -1649,22 +1662,36 @@ export default function CustomerDashboardPage() {
                       />
                     </div>
                   </div>
-                  {isTemporaryPlate(addVehicleForm.licensePlate) && (
+                  {(isTemporaryPlate(addVehicleForm.licensePlate) || requireOwnershipProof) && (
                     <div className="alert alert-warning p-3 small mb-0">
-                      <strong>Temporary Plate Detected!</strong>
+                      <strong>
+                        {requireOwnershipProof 
+                          ? "Ownership Transfer Required! This vehicle is registered to another account." 
+                          : "Temporary Plate Detected!"}
+                      </strong>
                       <div className="mt-2 mb-2">
-                        <label className="form-label mb-1">Registration Document ID <span className="text-danger">*</span></label>
+                        <label className="form-label mb-1">
+                          {requireOwnershipProof 
+                            ? "Transfer Document ID / Sales Contract ID" 
+                            : "Registration Document ID"}{" "}
+                          <span className="text-danger">*</span>
+                        </label>
                         <input
                           type="text"
                           className="form-control form-control-sm"
-                          placeholder="Doc ID / Contract ID"
+                          placeholder={requireOwnershipProof ? "Sales Contract ID / Transfer ID" : "Doc ID / Contract ID"}
                           value={addVehicleForm.tempDocId}
                           onChange={(e) => setAddVehicleForm({ ...addVehicleForm, tempDocId: e.target.value })}
                           required
                         />
                       </div>
                       <div className="mb-0">
-                        <label className="form-label mb-1">Attachment (Image) <span className="text-danger">*</span></label>
+                        <label className="form-label mb-1">
+                          {requireOwnershipProof 
+                            ? "Proof of New Ownership Attachment (Image)" 
+                            : "Attachment (Image)"}{" "}
+                          <span className="text-danger">*</span>
+                        </label>
                         <input
                           type="file"
                           accept="image/*"

@@ -226,12 +226,24 @@ public class RefundExceptionController extends HttpServlet {
         }
 
         try {
+            Integer staffId = parseInteger(staffDao.getStaffIdByToken(token));
             ActionResult result = refundDao.applyAction(path.id, path.action, note,
-                    parseInteger(staffDao.getStaffIdByToken(token)), fineAmount, financialReference);
+                    staffId, fineAmount, financialReference);
             if (!result.success) {
                 writeError(response, result.httpStatus, result.message);
                 return;
             }
+            
+            // Log action to Audit log
+            String auditDetail = "action=" + path.action + ", status=" + result.status;
+            if (note != null && !note.trim().isEmpty()) {
+                auditDetail += ", note=" + note.trim();
+            }
+            if (fineAmount != null) {
+                auditDetail += ", fineAmount=" + fineAmount;
+            }
+            auditDao.record(staffId, "EXCEPTION_" + path.action.toUpperCase(), "RefundException", String.valueOf(path.id), auditDetail);
+
             writeJson(response, HttpServletResponse.SC_OK, "{\"success\":true,\"message\":\""
                     + escapeJson(result.message) + "\",\"status\":\"" + escapeJson(result.status)
                     + "\",\"paymentStatus\":" + (result.paymentStatus == null ? "null" : "\"" + escapeJson(result.paymentStatus) + "\"")

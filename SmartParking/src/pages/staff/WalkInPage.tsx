@@ -106,16 +106,24 @@ function formatLicensePlateInput(rawValue: string, vehicleTypeId: string) {
       : ''
     const series = firstSeriesCharacter + secondSeriesCharacter
     const numbers = tail.slice(series.length).replace(/\D/g, '').slice(0, 5)
+    let formattedNumbers = numbers
+    if (numbers.length === 5) {
+      formattedNumbers = numbers.slice(0, 3) + "." + numbers.slice(3)
+    }
     return area
       + (series ? `-${series}` : '')
-      + (numbers ? ` ${numbers}` : '')
+      + (formattedNumbers ? ` ${formattedNumbers}` : '')
   }
 
   const series = tail.match(/^[A-Z]{0,2}/)?.[0] ?? ''
   const numbers = tail.slice(series.length).replace(/\D/g, '').slice(0, 5)
+  let formattedNumbers = numbers
+  if (numbers.length === 5) {
+    formattedNumbers = numbers.slice(0, 3) + "." + numbers.slice(3)
+  }
   return area
     + (series ? `-${series}` : '')
-    + (numbers ? ` ${numbers}` : '')
+    + (formattedNumbers ? `-${formattedNumbers}` : '')
 }
 
 function isValidFormattedLicensePlate(value: string, vehicleTypeId: string) {
@@ -125,8 +133,8 @@ function isValidFormattedLicensePlate(value: string, vehicleTypeId: string) {
     return true
   }
   return vehicleTypeId === '1'
-    ? /^\d{2}-[A-Z][A-Z0-9] \d{4,5}$/.test(plate)
-    : /^\d{2}-[A-Z]{1,2} \d{4,5}$/.test(plate)
+    ? /^\d{2}-[A-Z][A-Z0-9] (?:\d{4,5}|\d{3}\.\d{2})$/.test(plate)
+    : /^\d{2}-[A-Z]{1,2}-(?:\d{4,5}|\d{3}\.\d{2})$/.test(plate)
 }
 
 function toBackendCompatibleLicensePlate(value: string, vehicleTypeId: string) {

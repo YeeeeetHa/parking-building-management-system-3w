@@ -46,6 +46,7 @@ type CustomerDetail = CustomerSummary & {
   address: string
   bookings: CustomerBooking[]
   monthlyPasses: CustomerPass[]
+  vehicles?: { vehicleId: number; licensePlate: string; model?: string }[]
 }
 
 type AlertState = {
@@ -86,9 +87,26 @@ export default function CustomerManagementPage() {
   const [approvalsLoading, setApprovalsLoading] = useState(false)
   const [approvalsSortKey, setApprovalsSortKey] = useState<'date' | 'plate' | 'status' | 'type'>('date')
   const [approvalsSortOrder, setApprovalsSortOrder] = useState<'asc' | 'desc'>('desc')
+  const [approvalsStatusFilter, setApprovalsStatusFilter] = useState<'all' | 'pending' | 'resolved' | 'rejected'>('all')
+
+  const filteredPlateApprovals = useMemo(() => {
+    return plateApprovals.filter((item) => {
+      const status = item.status?.trim().toLowerCase()
+      if (approvalsStatusFilter === 'pending') {
+        return status === 'pending_review'
+      }
+      if (approvalsStatusFilter === 'resolved') {
+        return status === 'resolved' || status === 'approved'
+      }
+      if (approvalsStatusFilter === 'rejected') {
+        return status === 'rejected'
+      }
+      return true
+    })
+  }, [plateApprovals, approvalsStatusFilter])
 
   const sortedPlateApprovals = useMemo(() => {
-    return [...plateApprovals].sort((a, b) => {
+    return [...filteredPlateApprovals].sort((a, b) => {
       let valA: any = ''
       let valB: any = ''
 
@@ -110,7 +128,7 @@ export default function CustomerManagementPage() {
       if (valA > valB) return approvalsSortOrder === 'asc' ? 1 : -1
       return 0
     })
-  }, [plateApprovals, approvalsSortKey, approvalsSortOrder])
+  }, [filteredPlateApprovals, approvalsSortKey, approvalsSortOrder])
   const [rejectionModalOpen, setRejectionModalOpen] = useState(false)
   const [targetApprovalId, setTargetApprovalId] = useState<number | null>(null)
   const [rejectionReason, setRejectionReason] = useState('')
@@ -176,6 +194,10 @@ export default function CustomerManagementPage() {
   useEffect(() => {
     if (activeSubTab === 'approvals') {
       void loadPlateApprovals()
+      const interval = setInterval(() => {
+        void loadPlateApprovals(true)
+      }, 5000)
+      return () => clearInterval(interval)
     }
   }, [activeSubTab, loadPlateApprovals])
 
@@ -666,6 +688,21 @@ export default function CustomerManagementPage() {
               <h5 className="mb-0 fw-bold text-dark">Special Plate Approvals & Disputes Queue</h5>
               <div className="d-flex align-items-center gap-3 flex-wrap">
                 <div className="d-flex align-items-center gap-2">
+                  <label className="text-secondary small mb-0" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Status:</label>
+                  <select
+                    className="form-select form-select-sm rounded-pill"
+                    style={{ width: '130px' }}
+                    value={approvalsStatusFilter}
+                    onChange={(e) => setApprovalsStatusFilter(e.target.value as any)}
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="resolved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="all">All Statuses</option>
+                  </select>
+                </div>
+
+                <div className="d-flex align-items-center gap-2">
                   <label className="text-secondary small mb-0" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Sort By:</label>
                   <select
                     className="form-select form-select-sm rounded-pill"
@@ -754,7 +791,11 @@ export default function CustomerManagementPage() {
                                 <div>{cleanDesc}</div>
                                 {fileUrl && (
                                   <div className="mt-2">
-                                    <span className="d-block text-muted mb-1 small fw-semibold">Verification Document:</span>
+                                    <span className="d-block text-muted mb-1 small fw-semibold">
+                                      {item.exception_type === 'OWNERSHIP_CONFLICT' 
+                                        ? "Proof of New Ownership:" 
+                                        : "Temporary Registration Document:"}
+                                    </span>
                                     <a 
                                       href={apiUrl(fileUrl)}
                                       target="_blank" 
@@ -914,6 +955,35 @@ export default function CustomerManagementPage() {
                     </div>
                   </div>
                 </div>
+
+                {/* Registered Vehicles */}
+                <h6 className="fw-bold text-dark mb-3"><i className="bi bi-car-front text-primary me-2"></i>Registered Vehicles ({selectedCustomer.vehicles?.length || 0})</h6>
+                {(!selectedCustomer.vehicles || selectedCustomer.vehicles.length === 0) ? (
+                  <div className="p-3 border rounded-3 bg-light text-center text-muted small mb-4">
+                    No registered vehicles associated with this customer account.
+                  </div>
+                ) : (
+                  <div className="table-responsive border rounded-3 mb-4 shadow-sm">
+                    <table className="table table-sm table-striped align-middle mb-0 small">
+                      <thead className="bg-light text-secondary">
+                        <tr>
+                          <th className="py-2 ps-3" style={{ width: '100px' }}>Vehicle ID</th>
+                          <th className="py-2">License Plate</th>
+                          <th className="py-2">Model Description</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedCustomer.vehicles.map((v) => (
+                          <tr key={v.vehicleId}>
+                            <td className="ps-3 fw-bold text-secondary">#{v.vehicleId}</td>
+                            <td className="font-monospace fw-bold text-primary">{v.licensePlate}</td>
+                            <td className="text-dark">{v.model || 'No model description recorded'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
 
                 {/* Active & Past Monthly Passes */}
                 <h6 className="fw-bold text-dark mb-3"><i className="bi bi-card-checklist text-success me-2"></i>Monthly Subscription Plans ({selectedCustomer.monthlyPasses?.length || 0})</h6>
