@@ -1191,10 +1191,9 @@ public class CustomerAuthAPIController extends HttpServlet {
             return;
         }
 
-        try {
-            javax.persistence.EntityManager em = JpaFactory.getCustomerController().getEntityManager();
+               javax.persistence.EntityManager em = JpaFactory.getCustomerController().getEntityManager();
             List<Refundexception> list = em.createQuery(
-                "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.exceptionType = 'PLATE_APPROVAL' ORDER BY r.createdAt DESC", 
+                "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND (r.exceptionType = 'PLATE_APPROVAL' OR r.exceptionType = 'OWNERSHIP_CONFLICT') ORDER BY r.createdAt DESC", 
                 Refundexception.class)
                 .setParameter("email", customer.getEmail())
                 .getResultList();
@@ -1207,18 +1206,25 @@ public class CustomerAuthAPIController extends HttpServlet {
                 json.append("\"id\":\"plate-approval-").append(ex.getRefundExceptionId()).append("\",");
                 
                 String type = "warning";
-                String title = "Special Plate Pending";
-                String message = "Your special temporary license plate " + ex.getLicensePlate() + " is waiting for Manager approval.";
+                boolean isDispute = "OWNERSHIP_CONFLICT".equals(ex.getExceptionType());
+                String title = isDispute ? "Vehicle Dispute Pending" : "Special Plate Pending";
+                String message = isDispute 
+                    ? "Your ownership dispute for license plate " + ex.getLicensePlate() + " is waiting for Manager approval."
+                    : "Your special temporary license plate " + ex.getLicensePlate() + " is waiting for Manager approval.";
                 
                 String status = ex.getStatus() != null ? ex.getStatus().trim().toLowerCase() : "";
                 if ("resolved".equals(status) || "approved".equals(status)) {
                     type = "success";
-                    title = "Special Plate Approved";
-                    message = "Your special temporary license plate " + ex.getLicensePlate() + " has been approved by the Manager.";
+                    title = isDispute ? "Vehicle Dispute Approved" : "Special Plate Approved";
+                    message = isDispute
+                        ? "Your ownership dispute for license plate " + ex.getLicensePlate() + " has been approved by the Manager."
+                        : "Your special temporary license plate " + ex.getLicensePlate() + " has been approved by the Manager.";
                 } else if ("rejected".equals(status)) {
                     type = "danger";
-                    title = "Special Plate Rejected";
-                    message = "Your special temporary license plate " + ex.getLicensePlate() + " was rejected by the Manager.";
+                    title = isDispute ? "Vehicle Dispute Rejected" : "Special Plate Rejected";
+                    message = isDispute
+                        ? "Your ownership dispute for license plate " + ex.getLicensePlate() + " was rejected by the Manager."
+                        : "Your special temporary license plate " + ex.getLicensePlate() + " was rejected by the Manager.";
                     if (ex.getStaffNote() != null && !ex.getStaffNote().trim().isEmpty()) {
                         message += " Reason: " + ex.getStaffNote().trim();
                     }
