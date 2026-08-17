@@ -822,10 +822,6 @@ public class CustomerAuthAPIController extends HttpServlet {
 
         String upperPlate = licensePlate.trim().toUpperCase();
         boolean isTempPlate = upperPlate.startsWith("T") || upperPlate.startsWith("TEMP");
-        if (isTempPlate && (tempDocId == null || tempDocId.trim().isEmpty())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Temporary Registration Document ID / Sales Contract ID is required.");
-            return;
-        }
         // Prevent duplicate registration for the same customer
         String normalizedPlate = utils.InputValidator.normalizePlate(licensePlate);
         boolean alreadyExists = false;
@@ -845,10 +841,42 @@ public class CustomerAuthAPIController extends HttpServlet {
             response.getWriter().write("{\"success\":false,\"message\":\"This vehicle is already registered under your account.\"}");
             return;
         }
+
+        // Check if the plate is registered to someone else (ownership conflict / transfer)
+        boolean isConflict = false;
+        try {
+            javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+            try {
+                java.util.List<dto.Vehicle> existingList = em.createNativeQuery(
+                    "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
+                    .setParameter(1, normalizedPlate)
+                    .getResultList();
+                if (!existingList.isEmpty()) {
+                    dto.Vehicle v = existingList.get(0);
+                    if (v.getCustomerId() != null && !v.getCustomerId().getCustomerId().equals(customerId)) {
+                        isConflict = true;
+                    }
+                }
+            } finally {
+                em.close();
+            }
+        } catch (Exception ignored) {}
+
+        if (isConflict && (tempDocId == null || tempDocId.trim().isEmpty())) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"errorCode\":\"OWNERSHIP_CONFLICT_PROOF_REQUIRED\",\"message\":\"This license plate is registered to another account. You must upload proof of new ownership (Sales Contract or Transfer Document) to proceed.\"}");
+            return;
+        }
+
+        if (isTempPlate && (tempDocId == null || tempDocId.trim().isEmpty())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Temporary Registration Document ID / Sales Contract ID is required.");
+            return;
+        }
+
         String fileRelativePath = null;
         String contentType = request.getContentType();
         boolean isMultipart = contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("multipart/");
-        if (isTempPlate) {
+        if (isTempPlate || isConflict) {
             Part filePart = null;
             if (isMultipart) {
                 try {
@@ -856,11 +884,16 @@ public class CustomerAuthAPIController extends HttpServlet {
                 } catch (Exception ignored) {}
             }
             if (filePart == null || filePart.getSize() == 0) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "An attachment of your temporary registration document is required.");
+                if (isConflict) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    response.getWriter().write("{\"success\":false,\"errorCode\":\"OWNERSHIP_CONFLICT_PROOF_REQUIRED\",\"message\":\"An attachment of your new ownership proof is required.\"}");
+                } else {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST, "An attachment of your temporary registration document is required.");
+                }
                 return;
             }
             try {
-                fileRelativePath = savePlateApprovalFile(request, filePart, customerId);
+                fileRelativePath = savePlateApprovalFile(request, filePart, customerId, isConflict);
             } catch (Exception e) {
                 writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to upload document image: " + e.getMessage());
                 return;
@@ -1207,7 +1240,7 @@ public class CustomerAuthAPIController extends HttpServlet {
         }
     }
 
-    private String savePlateApprovalFile(HttpServletRequest request, Part part, int customerId) throws IOException {
+    private String savePlateApprovalFile(HttpServletRequest request, Part part, int customerId, boolean isConflict) throws IOException {
         String disposition = part.getHeader("content-disposition");
         String submittedFileName = null;
         if (disposition != null) {
@@ -1238,11 +1271,12 @@ public class CustomerAuthAPIController extends HttpServlet {
             dir.mkdirs();
         }
 
-        // Generate unique filename
+        // Generate unique filename with prefix differentiating conflict/transfer vs temporary plate
         String ext = "";
         int dotIdx = submittedFileName.lastIndexOf('.');
         if (dotIdx >= 0) ext = submittedFileName.substring(dotIdx);
-        String uniqueName = java.util.UUID.randomUUID().toString() + ext;
+        String prefix = isConflict ? "transfer_" : "temp_";
+        String uniqueName = prefix + java.util.UUID.randomUUID().toString() + ext;
 
         // Copy file
         java.io.File destFile = new java.io.File(dir, uniqueName);
