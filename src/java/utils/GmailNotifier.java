@@ -31,37 +31,18 @@ public final class GmailNotifier {
         return send(customerEmail, subject, body);
     }
 
-    /** Sends the staff response for a JPA customer feedback submission. */
-    public static boolean sendFeedbackResponse(dto.Feedback feedback, String status, String staffNote) {
-        if (feedback == null) return false;
-        String subject = "SmartParking - Update on your feedback #" + feedback.getFeedbackId();
-        String body = "Hello " + safe(feedback.getCustomerName()) + ",\r\n\r\n"
-                + "We have looked into your feedback #" + feedback.getFeedbackId()
-                + " and here is an update from our team.\r\n\r\n"
-                + "Issue type: " + safe(feedback.getFeedbackType()) + "\r\n"
-                + "Your message: " + safe(feedback.getContent()) + "\r\n"
-                + "Current status: " + readable(status) + "\r\n\r\n"
-                + "Our staff has reviewed your report and here is our response:\r\n"
-                + (blank(staffNote) ? "No additional note was provided." : safe(staffNote))
-                + "\r\n\r\n"
-                + "Thank you for helping us improve SmartParking.\r\n\r\n"
-                + "SmartParking";
-        return send(feedback.getEmail(), subject, body);
-    }
-
     /**
      * Sends an immediate confirmation email after a customer submits feedback,
-     * letting them know staff have received it and are looking into it.
+     * letting them know their feedback will help improve the service.
      */
     public static boolean sendFeedbackConfirmation(dto.Feedback feedback) {
         if (feedback == null) return false;
         String subject = "SmartParking - Feedback #" + feedback.getFeedbackId() + " received";
         String body = "Hello " + safe(feedback.getCustomerName()) + ",\r\n\r\n"
-                + "We have received your feedback #" + feedback.getFeedbackId()
-                + " and our staff are looking into it.\r\n\r\n"
-                + "Issue type: " + safe(feedback.getFeedbackType()) + "\r\n"
+                + "Thank you for your feedback #" + feedback.getFeedbackId()
+                + ". Your feedback will help us improve our services for customers.\r\n\r\n"
+                + "Feedback type: " + safe(feedback.getFeedbackType()) + "\r\n"
                 + "Your message: " + safe(feedback.getContent()) + "\r\n\r\n"
-                + "Our staff will review your report and send you the result as soon as possible.\r\n\r\n"
                 + "Thank you for helping us improve SmartParking.\r\n\r\n"
                 + "SmartParking";
         return send(feedback.getEmail(), subject, body);

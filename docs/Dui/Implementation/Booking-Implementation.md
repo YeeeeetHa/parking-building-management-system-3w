@@ -52,7 +52,7 @@ Added JPA-mapped fields: `ticketCode`, `qrTokenExpiresAt`, `guestClaimToken` (wi
 | `pages/customer/BookingQrPage.tsx` | Shows the short ticket code, a live QR countdown timer, and auto-refreshes the QR |
 | `pages/customer/UseBookingPage.tsx` (new) | Public `/customer/use` page reached from the guest email link; shows slot location (zone/floor/building), ticket code, and a QR countdown |
 | `pages/customer/CustomerDashboardPage.tsx` | "Use" button per active booking + QR modal with countdown + auto-refresh; Quick Actions "My Bookings & Passes" card |
-| `pages/customer/MyBookingsPassesPage.tsx` (new) | `/customer/my-bookings-passes` — combined bookings + passes view split into Group 1 (unused / in-use) and Group 2 (used / finished), with per-row **Use** (active bookings) and **Report Issue** buttons |
+| `pages/customer/MyBookingsPassesPage.tsx` (new) | `/customer/my-bookings-passes` — combined bookings + passes view split into Group 1 (unused / in-use) and Group 2 (used / finished); booking cards show icon, booking info (slot/zone/floor/building), vehicle type, arrival, status, and stacked **Use Booking** + **Report Issue** buttons (hidden once used/finished) |
 | `App.tsx` | Registered routes `/customer/use` and `/customer/my-bookings-passes` |
 
 ---
@@ -112,9 +112,17 @@ Each displayed candidate is immediately reserved with the existing `Slot_hold` f
 
 `pages/customer/MyBookingsPassesPage.tsx` (route `/customer/my-bookings-passes`, reached from the dashboard Quick Actions) is the combined view of a customer's bookings **and** monthly passes, split into two groups:
 
-- **Group 1 — Unused / currently in use:** bookings `confirmed / pending-approval / needs-review / active / occupied` and passes `pending_payment / active`. Active booking rows show a **Use** button (the same rotating-QR modal as the dashboard) next to **Report Issue**; active pass rows show **Manage** next to **Report Issue**.
-- **Group 2 — Used / finished:** bookings `completed / cancelled / expired` and passes `expired / suspended / cancelled`, each with **Report Issue**.
-- **Report Issue** reuses the existing customer issue flow (`POST /api/v1/customer/issues` with the row's `bookingId` or `passId`), the same logic as `/customer/issues`.
+- **Group 1 — Unused / currently in use:** bookings `confirmed / pending-approval / needs-review / active / occupied` and passes `pending_payment / active`.
+- **Group 2 — Used / finished:** bookings `completed / cancelled / expired` and passes `expired / suspended / cancelled`.
+
+Each **booking card** is laid out left-to-right: a booking icon, booking info (`Booking #id` + slot · zone · floor · building), vehicle type, arrival time, and a status badge — **Unused** (confirmed / pending-approval / needs-review / active), **Checked In** (occupied), or **Checked Out** (completed; plus Cancelled / Expired for finished rows). On the right, two stacked buttons:
+
+- **Use Booking** — shown for `active` (check-in) and `occupied` (check-out) bookings; opens the rotating-QR modal (`GET /api/v1/customer/auth/ticket-qr?bookingId=`).
+- **Report Issue** — submits to the customer issue flow (`POST /api/v1/customer/issues` with the row's `bookingId`).
+
+Both buttons are hidden for used / finished bookings. Pass rows keep their own **Manage** / **Pay Now** / **Report Issue** actions.
+
+The bookings endpoint `GET /api/v1/customer/auth/bookings` now also returns `areaCode`, `floorName`, and `buildingName` (resolved from the booking's slot → area → floor → building) so the card can show the full location.
 
 ---
 
@@ -169,5 +177,7 @@ Each displayed candidate is immediately reserved with the existing `Slot_hold` f
 
 1. Log in as a customer and open the dashboard → Quick Actions → **My Bookings & Passes** (or open `/customer/my-bookings-passes` directly).
 2. Verify Group 1 lists unused / in-use bookings and passes, and Group 2 lists used / finished ones.
-3. On an `active` booking in Group 1, press **Use** → the QR modal opens with the ticket code and a live countdown that auto-refreshes.
-4. Press **Report Issue** on any row → the modal submits to the customer issue flow and confirms with the new issue number.
+3. Each booking card shows, left-to-right: a booking icon, booking info (slot · zone · floor · building), vehicle type, arrival time, and a status badge (**Unused / Checked In / Checked Out**).
+4. On an `active` booking in Group 1, press **Use Booking** → the QR modal opens with the ticket code and a live countdown that auto-refreshes. On an `occupied` booking, **Use Booking** serves the exit/check-out QR.
+5. Press **Report Issue** (below **Use Booking**) → the modal submits to the customer issue flow and confirms with the new issue number.
+6. In Group 2, used / finished booking cards show **no** buttons.

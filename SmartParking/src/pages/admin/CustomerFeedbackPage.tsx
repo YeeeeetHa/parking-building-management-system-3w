@@ -12,7 +12,7 @@ type FeedbackAttachment = {
   fileSize: number
 }
 
-// Data model representing a customer feedback or incident record from the backend API
+// Data model representing a customer feedback record from the backend API
 type FeedbackRecord = {
   content: string
   createdAt: string
@@ -21,23 +21,8 @@ type FeedbackRecord = {
   email: string
   feedbackId: number
   feedbackType: string
-  licensePlate: string
-  phone: string
-  refundableAmount?: number
-  refundableBookingId?: number
-  severity?: string
-  staffNote: string
-  status: string
   attachments?: FeedbackAttachment[]
 }
-
-const STATUS_TABS = [
-  { value: '', label: 'All status' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'in_progress', label: 'Processing' },
-  { value: 'resolved', label: 'Resolved' },
-  { value: 'rejected', label: 'Rejected' },
-] as const
 
 /* ── Component Definition ───────────────────────────────────────────────── */
 
@@ -54,16 +39,14 @@ export default function CustomerFeedbackPage() {
   const [loading, setLoading] = useState(true)
 
   // Search and filter options state
-  // Holds the state for filterStatus and tracks its changes
-  const [filterStatus, setFilterStatus] = useState('')
-  // Holds the state for filterSeverity and tracks its changes
-  const [filterSeverity, setFilterSeverity] = useState('')
   // Holds the state for filterType and tracks its changes
   const [filterType, setFilterType] = useState('')
   // Holds the state for filterDateFrom and tracks its changes
   const [filterDateFrom, setFilterDateFrom] = useState('')
   // Holds the state for filterDateTo and tracks its changes
   const [filterDateTo, setFilterDateTo] = useState('')
+  // Holds the state for sortOrder and tracks its changes
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest')
 
   // Global notification banner state displayed above the page filters
   // Holds the state for globalAlert and tracks its changes
@@ -72,30 +55,19 @@ export default function CustomerFeedbackPage() {
     type: 'danger' | 'success' | 'warning'
   } | null>(null)
 
-  // Selected feedback modal and editor form state
+  // Selected feedback modal state
   // Holds the state for selectedFeedback and tracks its changes
   const [selectedFeedback, setSelectedFeedback] = useState<FeedbackRecord | null>(null)
-  // Holds the state for editStatus and tracks its changes
-  const [editStatus, setEditStatus] = useState('')
-  // Holds the state for editNote and tracks its changes
-  const [editNote, setEditNote] = useState('')
-  // Holds the state for noteError and tracks its changes
-  const [noteError, setNoteError] = useState(false)
-  // Holds the state for saving and tracks its changes
-  const [saving, setSaving] = useState(false)
 
   /* ── Data Fetching Hooks & Side Effects ─────────────────────────────────── */
 
   // Fetches customer feedback items matching active filter criteria
   /* ── Event Handler ───────────────────────── */
   // Manages the loadFeedbacks execution logic
-  const loadFeedbacks = async (statusOverride?: string) => {
+  const loadFeedbacks = async () => {
     setLoading(true)
     try {
       const params = new URLSearchParams()
-      const activeStatus = statusOverride !== undefined ? statusOverride : filterStatus
-      if (activeStatus) params.append('status', activeStatus)
-      if (filterSeverity) params.append('severity', filterSeverity)
       if (filterType) params.append('type', filterType)
       if (filterDateFrom) params.append('dateFrom', filterDateFrom)
       if (filterDateTo) params.append('dateTo', filterDateTo)
@@ -125,11 +97,10 @@ export default function CustomerFeedbackPage() {
   /* ── Event Handler ───────────────────────── */
   // Manages the resetFilters execution logic
   const resetFilters = () => {
-    setFilterStatus('')
-    setFilterSeverity('')
     setFilterType('')
     setFilterDateFrom('')
     setFilterDateTo('')
+    setSortOrder('newest')
 
     setLoading(true)
     requestJson<FeedbackRecord[]>('/api/feedback')
@@ -140,111 +111,21 @@ export default function CustomerFeedbackPage() {
       .finally(() => setLoading(false))
   }
 
-  // Opens detail and response modal populated with selected feedback record details
+  // Opens the detail modal populated with the selected feedback record
   /* ── Event Handler ───────────────────────── */
   // Manages the openModal execution logic
   const openModal = (fb: FeedbackRecord) => {
     setSelectedFeedback(fb)
-    setEditStatus(fb.status)
-    setEditNote(fb.staffNote || '')
-    setNoteError(false)
   }
 
 
-  // Submits updated feedback status, staff note, and optional refund request to server API
-  /* ── Event Handler ───────────────────────── */
-  // Manages the saveFeedback execution logic
-  const saveFeedback = async () => {
-    if (!selectedFeedback) return
-    if (!editNote.trim()) {
-      setNoteError(true)
-      setGlobalAlert({ type: 'warning', message: 'Please enter a staff note before updating the feedback.' })
-      return
-    }
-    setSaving(true)
-    try {
-      const params = new URLSearchParams()
-      params.append('feedbackId', String(selectedFeedback.feedbackId))
-      params.append('status', editStatus)
-      params.append('staffNote', editNote.trim())
-
-      const data = await requestJson<{
-        emailAvailable?: boolean
-        emailSent?: boolean
-      }>('/api/feedback', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: params.toString(),
-      })
-
-      setSelectedFeedback(null)
-      const emailMessage = data.emailSent
-        ? ' A response email was sent to the customer.'
-        : data.emailAvailable
-        ? ' The update was saved, but the response email could not be sent.'
-        : ' No customer email is available, so no response email was sent.'
-
-      setGlobalAlert({
-        type: data.emailAvailable && !data.emailSent ? 'warning' : 'success',
-        message: `Feedback #${selectedFeedback.feedbackId} updated successfully.${emailMessage}`,
-      })
-
-      setTimeout(() => setGlobalAlert(null), 5000)
-      loadFeedbacks()
-    } catch (e: unknown) {
-      setGlobalAlert({
-        type: 'danger',
-        message: (e as Error).message || 'Failed to update feedback.',
-      })
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  // Returns formatted badge component representing feedback processing status
-  /* ── Event Handler ───────────────────────── */
-  // Manages the getStatusBadge execution logic
-  const getStatusBadge = (status: string) => {
-    const norm = (status || '').toLowerCase().trim().replace(/-/g, '_')
-    switch (norm) {
-      case 'pending':
-      case 'new':
-      case 'open':
-        return (
-          <span className="badge" style={{ background: '#fef3c7', color: '#92400e' }}>
-            <i className="bi bi-clock me-1" />
-            Pending
-          </span>
-        )
-      case 'in_progress':
-      case 'processing':
-        return (
-          <span className="badge" style={{ background: '#eff6ff', color: '#1d4ed8' }}>
-            <i className="bi bi-arrow-repeat me-1" />
-            Processing
-          </span>
-        )
-      case 'resolved':
-      case 'closed':
-      case 'completed':
-        return (
-          <span className="badge" style={{ background: '#f0fdf4', color: '#15803d' }}>
-            <i className="bi bi-check-circle me-1" />
-            Resolved
-          </span>
-        )
-      case 'rejected':
-      case 'failed':
-        return (
-          <span className="badge" style={{ background: '#fef2f2', color: '#b91c1c' }}>
-            <i className="bi bi-x-circle me-1" />
-            Rejected
-          </span>
-        )
-      default:
-        return <span className="badge bg-secondary">{status}</span>
-    }
-  }
+  // Derives the sorted feedback list based on the selected sort order
+  const sortedFeedbacks = [...feedbacks].sort((a, b) => {
+    const dateA = a.createdAt || a.submittedAt || ''
+    const dateB = b.createdAt || b.submittedAt || ''
+    if (sortOrder === 'newest') return dateB.localeCompare(dateA)
+    return dateA.localeCompare(dateB)
+  })
 
   /* ── Render ─────────────────────────────────────────────────────────────── */
 
@@ -265,23 +146,20 @@ export default function CustomerFeedbackPage() {
 
       <div className="bg-card-custom p-4 mb-4 border rounded bg-white shadow-sm">
         <div className="row g-2 align-items-end">
-          <div className="col-6 col-md-3 col-lg-1" style={{ minWidth: '95px' }}>
+          <div className="col-6 col-md-3 col-lg-2" style={{ minWidth: '130px' }}>
             <label
               className="form-label small fw-semibold text-uppercase text-muted mb-1"
               style={{ fontSize: '10px' }}
             >
-              SEVERITY
+              SORT BY
             </label>
             <select
               className="form-select form-select-sm"
-              value={filterSeverity}
-              onChange={(e) => setFilterSeverity(e.target.value)}
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}
             >
-              <option value="">All</option>
-              <option value="Low">Low</option>
-              <option value="Medium">Medium</option>
-              <option value="High">High</option>
-              <option value="Critical">Critical</option>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
             </select>
           </div>
           <div className="col-12 col-md-6 col-lg-3">
@@ -351,25 +229,9 @@ export default function CustomerFeedbackPage() {
       </div>
 
       <div className="bg-card-custom p-4 border rounded bg-white shadow-sm">
-        <div className="d-flex flex-wrap gap-2 mb-3">
-          {STATUS_TABS.map((tab) => {
-            const active = filterStatus === tab.value
-            return (
-              <button
-                key={tab.value || 'all'}
-                type="button"
-                className={`btn btn-sm fw-semibold ${active ? 'text-white' : 'btn-outline-secondary'}`}
-                style={active ? { background: '#0f766e', borderColor: '#0f766e' } : undefined}
-                onClick={() => { setFilterStatus(tab.value); loadFeedbacks(tab.value) }}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
         <div className="d-flex justify-content-between align-items-center mb-3">
           <span className="fw-semibold" style={{ fontSize: '13px' }}>
-            {feedbacks.length} result{feedbacks.length !== 1 ? 's' : ''} found
+            {sortedFeedbacks.length} result{sortedFeedbacks.length !== 1 ? 's' : ''} found
           </span>
         </div>
 
@@ -407,30 +269,24 @@ export default function CustomerFeedbackPage() {
                 >
                   Submitted
                 </th>
-                <th
-                  className="text-muted fw-semibold"
-                  style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
-                >
-                  Status
-                </th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-4">
+                  <td colSpan={5} className="text-center py-4">
                     Loading feedbacks...
                   </td>
                 </tr>
-              ) : feedbacks.length === 0 ? (
+              ) : sortedFeedbacks.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center text-muted py-4">
+                  <td colSpan={5} className="text-center text-muted py-4">
                     <i className="bi bi-chat-square-dots fs-3 d-block mb-2" />
                     No feedbacks found. Try adjusting your filters.
                   </td>
                 </tr>
               ) : (
-                feedbacks.map((fb) => (
+                sortedFeedbacks.map((fb) => (
                   <tr key={fb.feedbackId} style={{ cursor: 'pointer' }} onClick={() => openModal(fb)}>
                     <td className="text-muted">#{fb.feedbackId}</td>
                     <td>
@@ -441,7 +297,6 @@ export default function CustomerFeedbackPage() {
                     <td className="text-muted">
                       {fb.createdAt ? fb.createdAt.substring(0, 16) : fb.submittedAt ? fb.submittedAt.substring(0, 16) : '—'}
                     </td>
-                    <td>{getStatusBadge(fb.status)}</td>
                   </tr>
                 ))
               )}
@@ -454,7 +309,7 @@ export default function CustomerFeedbackPage() {
         <Modal
           size="lg"
           className="sp-modal-xl"
-          onClose={() => !saving && setSelectedFeedback(null)}
+          onClose={() => setSelectedFeedback(null)}
         >
           <div className="modal-header border-bottom">
             <h5 className="modal-title fw-bold" style={{ fontSize: '1.3rem' }}>
@@ -463,7 +318,6 @@ export default function CustomerFeedbackPage() {
             <button
               type="button"
               className="btn-close"
-              disabled={saving}
               onClick={() => setSelectedFeedback(null)}
             />
           </div>
@@ -627,70 +481,14 @@ export default function CustomerFeedbackPage() {
               </div>
             )}
 
-            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1.5rem' }}>
-              <div className="fw-bold mb-3" style={{ fontSize: '15px' }}>
-                Staff Response
-              </div>
-              <div className="row g-3">
-                <div className="col-md-4">
-                  <label className="fw-semibold mb-1 d-block" style={{ fontSize: '13px' }}>
-                    Update Status
-                  </label>
-                  <select
-                    className="form-select"
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value)}
-                    disabled={saving}
-                    style={{ fontSize: '14px' }}
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="in_progress">Processing</option>
-                    <option value="resolved">Resolved</option>
-                    <option value="rejected">Rejected</option>
-                  </select>
-                </div>
-                <div className="col-12">
-                  <label className="fw-semibold mb-1 d-block" style={{ fontSize: '13px' }}>
-                    Staff Note <span className="text-danger">*</span>
-                  </label>
-                  <textarea
-                    className={`form-control${noteError ? ' is-invalid' : ''}`}
-                    rows={5}
-                    placeholder="Write the response that will be emailed to the customer..."
-                    style={{ fontSize: '14px', resize: 'vertical' }}
-                    value={editNote}
-                    onChange={(e) => { setEditNote(e.target.value); if (noteError) setNoteError(false) }}
-                    disabled={saving}
-                  />
-                  {noteError && (
-                    <div className="invalid-feedback">
-                      A staff note is required before updating the feedback.
-                    </div>
-                  )}
-                  <div className="form-text" style={{ fontSize: '12px' }}>
-                    This note is emailed to the customer as your official response.
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
           <div className="modal-footer border-top">
             <button
               type="button"
               className="btn btn-outline-secondary fw-semibold"
-              disabled={saving}
               onClick={() => setSelectedFeedback(null)}
             >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn text-white fw-semibold"
-              style={{ background: '#0f766e' }}
-              disabled={saving}
-              onClick={saveFeedback}
-            >
-              <i className="bi bi-check-lg me-1" /> {saving ? 'Updating...' : 'Update Feedback'}
+              Close
             </button>
           </div>
         </Modal>

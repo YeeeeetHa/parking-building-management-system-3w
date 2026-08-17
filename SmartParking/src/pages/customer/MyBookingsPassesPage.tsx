@@ -12,6 +12,9 @@ import styles from './MyBookingsPassesPage.module.css'
 type BookingRecord = {
   bookingId: number
   slotCode: string
+  areaCode: string
+  floorName: string
+  buildingName: string
   vehicleTypeName: string
   licensePlate: string
   targetTime: string
@@ -53,10 +56,10 @@ const ACTIVE_BOOKING = ['confirmed', 'pending-approval', 'needs-review', 'active
 const ACTIVE_PASS = ['pending_payment', 'active']
 
 const BOOKING_META: Record<string, StatusMeta> = {
-  confirmed: { label: 'Pending Arrival', tone: 'active' },
-  'pending-approval': { label: 'Pending Approval', tone: 'active' },
-  'needs-review': { label: 'Needs Review', tone: 'active' },
-  active: { label: 'Ready to Use', tone: 'active' },
+  confirmed: { label: 'Unused', tone: 'active' },
+  'pending-approval': { label: 'Unused', tone: 'active' },
+  'needs-review': { label: 'Unused', tone: 'active' },
+  active: { label: 'Unused', tone: 'active' },
   occupied: { label: 'Checked In', tone: 'occupied' },
   completed: { label: 'Checked Out', tone: 'checkedOut' },
   cancelled: { label: 'Cancelled', tone: 'canceled' },
@@ -364,15 +367,19 @@ export default function MyBookingsPassesPage() {
             </div>
           ) : group === 'active' ? (
             <div className={styles.cardList}>
-              {activeBookings.map((b) => (
-                <BookingCard
-                  key={`b-${b.bookingId}`}
-                  booking={b}
-                  showUse={String(b.status).toLowerCase() === 'active'}
-                  onUse={() => openUseBooking(b.bookingId)}
-                  onReport={() => openReport('booking', b.bookingId, `Booking #${b.bookingId}`)}
-                />
-              ))}
+              {activeBookings.map((b) => {
+                const status = String(b.status).toLowerCase()
+                return (
+                  <BookingCard
+                    key={`b-${b.bookingId}`}
+                    booking={b}
+                    showActions
+                    canUse={status === 'active' || status === 'occupied'}
+                    onUse={() => openUseBooking(b.bookingId)}
+                    onReport={() => openReport('booking', b.bookingId, `Booking #${b.bookingId}`)}
+                  />
+                )
+              })}
               {activePasses.map((p) => (
                 <PassCard
                   key={`p-${p.passId}`}
@@ -395,8 +402,7 @@ export default function MyBookingsPassesPage() {
                 <BookingCard
                   key={`b-${b.bookingId}`}
                   booking={b}
-                  showUse={false}
-                  onReport={() => openReport('booking', b.bookingId, `Booking #${b.bookingId}`)}
+                  showActions={false}
                 />
               ))}
               {finishedPasses.map((p) => (
@@ -516,46 +522,59 @@ export default function MyBookingsPassesPage() {
 
 function BookingCard({
   booking: b,
-  showUse,
+  showActions,
+  canUse,
   onUse,
   onReport,
 }: {
   booking: BookingRecord
-  showUse: boolean
+  showActions: boolean
+  canUse?: boolean
   onUse?: () => void
-  onReport: () => void
+  onReport?: () => void
 }) {
   const meta = bookingMeta(b.status)
+  const location = [b.slotCode, b.areaCode, b.floorName, b.buildingName].filter(Boolean).join(' · ')
 
   return (
     <div className={styles.bookingCard}>
       <div className={`${styles.statusStripe} ${STRIPE_CLASSES[meta.tone]}`} />
 
-      <div className="flex-fill">
-        <div className="d-flex justify-content-between align-items-start mb-2">
-          <div>
-            <span className="fw-bold" style={{ fontSize: '0.9rem' }}>Booking #{b.bookingId}</span>
-            <span className="text-muted ms-2" style={{ fontSize: '0.75rem' }}>{b.slotCode || '-'}</span>
-          </div>
-          <span className={`${styles.badgeBase} ${BADGE_CLASSES[meta.tone]}`}>{meta.label}</span>
-        </div>
+      <div className={styles.bookingIcon}>
+        <i className="bi bi-car-front-fill" />
+      </div>
 
-        <InfoRow label="Vehicle Type" value={b.vehicleTypeName || '-'} />
-        <InfoRow label="License Plate" value={b.licensePlate || '-'} />
-        <InfoRow label="Arrival" value={fmt(b.targetTime)} />
-        <InfoRow label="Payment" value={b.paymentMethod || '-'} />
+      <div className={styles.bookingInfo}>
+        <span className={styles.bookingTitle}>Booking #{b.bookingId}</span>
+        <span className={styles.bookingLocation}>{location || '—'}</span>
+      </div>
 
-        <div className={styles.actionRow}>
-          {showUse && onUse && (
+      <div className={styles.bookingColumn}>
+        <span className={styles.infoLabel}>Vehicle Type</span>
+        <span className={styles.infoValue}>{b.vehicleTypeName || '—'}</span>
+      </div>
+
+      <div className={styles.bookingColumn}>
+        <span className={styles.infoLabel}>Arrival</span>
+        <span className={styles.infoValue}>{fmt(b.targetTime)}</span>
+      </div>
+
+      <span className={`${styles.badgeBase} ${BADGE_CLASSES[meta.tone]}`}>{meta.label}</span>
+
+      {showActions && (
+        <div className={styles.bookingActions}>
+          {canUse && onUse && (
             <button type="button" className="btn btn-outline-primary btn-sm rounded-pill px-3" onClick={onUse}>
-              <i className="bi bi-qr-code me-1" />Use
+              <i className="bi bi-qr-code me-1" />Use Booking
             </button>
           )}
-          <button type="button" className="btn btn-outline-danger btn-sm rounded-pill px-3" onClick={onReport}>
-            <i className="bi bi-exclamation-triangle me-1" />Report Issue
-          </button>
+          {onReport && (
+            <button type="button" className="btn btn-outline-danger btn-sm rounded-pill px-3" onClick={onReport}>
+              <i className="bi bi-exclamation-triangle me-1" />Report Issue
+            </button>
+          )}
         </div>
-      </div>
+      )}
     </div>
   )
 }

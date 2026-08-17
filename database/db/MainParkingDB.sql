@@ -949,7 +949,7 @@ CREATE INDEX [IX_CustomerIssue_customer]     ON [dbo].[Customer_issue]([customer
 CREATE INDEX [IX_CustomerIssue_booking]      ON [dbo].[Customer_issue]([booking_id]) WHERE [booking_id] IS NOT NULL;
 
 ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_status]
-    CHECK ([status] IN ('open','in_progress','resolved','closed','escalated'));
+    CHECK ([status] IN ('open','in_progress','resolved','rejected','closed','escalated'));
 
 ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_priority]
     CHECK ([priority] IN ('low','medium','high','critical'));

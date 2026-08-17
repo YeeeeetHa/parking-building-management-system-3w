@@ -361,11 +361,7 @@ public class FeedbackAPIController extends HttpServlet {
                 return;
             }
             recordAudit(token, feedbackId, status);
-            boolean emailAvailable = updated.getEmail() != null && !updated.getEmail().trim().isEmpty();
-            boolean emailSent = emailAvailable
-                    && GmailNotifier.sendFeedbackResponse(updated, status, updated.getStaffNote());
-            response.getWriter().write("{\"success\":true,\"emailAvailable\":"
-                    + emailAvailable + ",\"emailSent\":" + emailSent + "}");
+            response.getWriter().write("{\"success\":true}");
         } catch (RuntimeException exception) {
             handleError(response, "Unable to update feedback.", exception);
         }
