@@ -5,6 +5,7 @@
 package controller;
 
 import dao.CustomerJpaController;
+import dao.AuditlogJpaController;
 import dao.MonthlyPassJpaController;
 import dao.MonthlyPassPlanJpaController;
 import dao.StaffJpaController;
@@ -14,6 +15,7 @@ import dto.MonthlyPassPlan;
 import dto.Paymentmethod;
 import dto.Vehicletype;
 import utils.CustomerSessionManager;
+import utils.HelperUtils;
 import utils.JpaFactory;
 import constants.ParkingConstants;
 import utils.SessionManager;
@@ -71,6 +73,7 @@ public class MonthlyPassAPIController extends HttpServlet {
     private final MonthlyPassJpaController passDao = JpaFactory.getMonthlyPassController();
     private final MonthlyPassPlanJpaController planDao = JpaFactory.getMonthlyPassPlanController();
     private final CustomerJpaController customerDao = JpaFactory.getCustomerController();
+    private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
     private final SessionManager staffSessionStore = new SessionManager(JpaFactory.getStaffController());
     private final CustomerSessionManager custSessionStore = CustomerSessionManager.getInstance();
 
@@ -706,6 +709,9 @@ public class MonthlyPassAPIController extends HttpServlet {
             plan.setIsActive(true);
             plan.setCreatedAt(new Date());
             planDao.create(plan);
+            auditDao.record(resolveStaffId(request), "MONTHLY_PASS_PLAN_CREATE",
+                    "MonthlyPassPlan", String.valueOf(plan.getPlanId()),
+                    "vehicleTypeId=" + vehicleTypeIdStr.trim() + ", price=" + plan.getMonthlyPrice());
             response.setStatus(HttpServletResponse.SC_CREATED);
             response.getWriter().write("{\"success\":true,\"message\":\"Plan created successfully.\"}");
         } catch (Exception e) {
@@ -737,6 +743,8 @@ public class MonthlyPassAPIController extends HttpServlet {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "Plan not found.");
                 return;
             }
+            BigDecimal previousPrice = plan.getMonthlyPrice();
+            Boolean previousActive = plan.getIsActive();
             String name = extractParam(request, body, "planName");
             if (name != null && !name.trim().isEmpty())
                 plan.setPlanName(name.trim());
@@ -750,6 +758,10 @@ public class MonthlyPassAPIController extends HttpServlet {
             if (activeStr != null)
                 plan.setIsActive("true".equalsIgnoreCase(activeStr.trim()) || "1".equals(activeStr.trim()));
             planDao.edit(plan);
+            auditDao.record(resolveStaffId(request), "MONTHLY_PASS_PLAN_UPDATE",
+                    "MonthlyPassPlan", String.valueOf(plan.getPlanId()),
+                    "price=" + previousPrice + "->" + plan.getMonthlyPrice()
+                    + ", active=" + previousActive + "->" + plan.getIsActive());
             response.getWriter().write("{\"success\":true,\"message\":\"Plan updated successfully.\"}");
         } catch (Exception e) {
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -831,6 +843,10 @@ public class MonthlyPassAPIController extends HttpServlet {
                         "Concurrent subscription creation detected for vehicle plate.");
                 return;
             }
+            auditDao.record(resolveStaffId(request), "MONTHLY_PASS_STAFF_ISSUE",
+                    "MonthlyPass", String.valueOf(pass.getPassId()),
+                    "customerId=" + cust.getCustomerId() + ", planId=" + plan.getPlanId()
+                    + ", plate=" + cleanPlate + ", status=" + targetStatus);
             response.setStatus(HttpServletResponse.SC_CREATED);
             response.getWriter()
                     .write("{\"success\":true,\"message\":\"Pass issued successfully to customer.\",\"pass\":"
@@ -875,28 +891,37 @@ public class MonthlyPassAPIController extends HttpServlet {
     }
 
     private String getStaffRole(HttpServletRequest request) {
+        String token = resolveStaffToken(request);
+        String role = token == null ? null : staffSessionStore.getRoleByToken(token);
+        return role == null ? "" : role.toLowerCase();
+    }
+
+    private Integer resolveStaffId(HttpServletRequest request) {
+        String token = resolveStaffToken(request);
+        return token == null ? null
+                : HelperUtils.parseInteger(staffSessionStore.getStaffIdByToken(token));
+    }
+
+    private String resolveStaffToken(HttpServletRequest request) {
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7).trim();
-            String role = staffSessionStore.getRoleByToken(token);
-            if (role != null) {
+            if (staffSessionStore.isValidToken(token)) {
                 staffSessionStore.touchToken(token);
-                return role.toLowerCase();
+                return token;
             }
         }
         Cookie[] cookies = request.getCookies();
         if (cookies != null) {
-            for (Cookie c : cookies) {
-                if (ParkingConstants.AUTH_COOKIE.equals(c.getName())) {
-                    String role = staffSessionStore.getRoleByToken(c.getValue());
-                    if (role != null) {
-                        staffSessionStore.touchToken(c.getValue());
-                        return role.toLowerCase();
-                    }
+            for (Cookie cookie : cookies) {
+                if (ParkingConstants.AUTH_COOKIE.equals(cookie.getName())
+                        && staffSessionStore.isValidToken(cookie.getValue())) {
+                    staffSessionStore.touchToken(cookie.getValue());
+                    return cookie.getValue();
                 }
             }
         }
-        return "";
+        return null;
     }
 
     private boolean isStaffAuthenticated(HttpServletRequest request) {

@@ -395,6 +395,24 @@ public class PricingrulesJpaController implements Serializable {
     }
 
     /**
+     * Reprices a duration from an immutable tariff snapshot while retaining the
+     * original peak/off-peak labels as breakdown metadata. The selected tariff
+     * already encodes that difference, so the metadata is deliberately not
+     * charged or discounted a second time.
+     */
+    public FeeBreakdown calculateFeeFromSnapshotWithRateMetadata(FeeCalculator.Snapshot snapshot,
+            Date entryTime, Date exitTime, BigDecimal overdueFee,
+            BigDecimal rateDiscount, BigDecimal ratePeakSurcharge) {
+        FeeBreakdown result = calculateFeeFromSnapshot(snapshot, entryTime, exitTime,
+                overdueFee, BigDecimal.ZERO, BigDecimal.ZERO);
+        result.discount = nonNegative(rateDiscount);
+        result.peakSurcharge = nonNegative(ratePeakSurcharge);
+        result.extraHoursFee = result.baseAmount.add(result.discount)
+                .subtract(result.baseFee).subtract(result.peakSurcharge).max(BigDecimal.ZERO);
+        return result;
+    }
+
+    /**
      * Finds the best active pricing rule for a time.
      *
      * @param vehicleTypeId vehicle type identifier

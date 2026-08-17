@@ -1,6 +1,8 @@
 package test;
 
 import java.math.BigDecimal;
+import java.util.Date;
+import dao.PricingrulesJpaController;
 import utils.FeeCalculator;
 
 /** Database-free regression tests for tariff rounding and immutable snapshots. */
@@ -13,6 +15,7 @@ public class RatePlanSnapshotTest {
         keepsOldTicketPriceAfterRevision();
         roundsPartialBillingUnitsUp();
         storesCompleteBreakdown();
+        doesNotDoubleApplyRateMetadata();
         System.out.println("RatePlanSnapshotTest: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -49,6 +52,19 @@ public class RatePlanSnapshotTest {
         expectMoney("3000", result.overdueFee);
         expectMoney("500", result.discount);
         expectMoney("12500", result.finalAmount);
+    }
+
+    private static void doesNotDoubleApplyRateMetadata() {
+        FeeCalculator.Snapshot offPeakSnapshot = snapshot(9, 3, "3000", "2000", "15000", 60);
+        Date entry = new Date(1_000_000L);
+        Date exit = new Date(entry.getTime() + 61L * 60_000L);
+        PricingrulesJpaController.FeeBreakdown result = new PricingrulesJpaController(null)
+                .calculateFeeFromSnapshotWithRateMetadata(offPeakSnapshot, entry, exit,
+                        BigDecimal.ZERO, money("2000"), BigDecimal.ZERO);
+
+        expectMoney("5000", result.finalAmount);
+        expectMoney("2000", result.discount);
+        expectMoney("4000", result.extraHoursFee);
     }
 
     private static FeeCalculator.Snapshot snapshot(int id, int revision, String first,

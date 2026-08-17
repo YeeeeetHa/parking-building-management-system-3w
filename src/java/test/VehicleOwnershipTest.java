@@ -71,13 +71,8 @@ public class VehicleOwnershipTest {
         try {
             tx.begin();
             
-            // Cleanup any previous test data
-            em.createQuery("DELETE FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT'").executeUpdate();
-            em.createQuery("DELETE FROM VehicleOwnershipHistory h").executeUpdate();
-            em.createQuery("DELETE FROM MonthlyPass mp WHERE mp.customer.name LIKE 'TEST%'").executeUpdate();
-            em.createQuery("DELETE FROM Vehicle v WHERE v.customerId IS NOT NULL AND v.customerId.name LIKE 'TEST%'").executeUpdate();
-            em.createQuery("DELETE FROM Vehicle v WHERE v.licensePlate = '59A-99999'").executeUpdate();
-            em.createQuery("DELETE FROM Customer c WHERE c.name LIKE 'TEST%'").executeUpdate();
+            // Cleanup any previous test data without touching non-test history.
+            deleteScopedTestData(em);
             
             // Create test customers
             Customer c1 = new Customer();
@@ -157,16 +152,33 @@ public class VehicleOwnershipTest {
             // 5. Cleanup test data
             System.out.println("  5. Cleaning up test data");
             tx.begin();
-            em.createQuery("DELETE FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT'").executeUpdate();
-            em.createQuery("DELETE FROM VehicleOwnershipHistory h").executeUpdate();
-            em.createQuery("DELETE FROM Vehicle v WHERE v.licensePlate = '59A-99999'").executeUpdate();
-            em.createQuery("DELETE FROM Customer c WHERE c.name LIKE 'TEST%'").executeUpdate();
+            deleteScopedTestData(em);
             tx.commit();
             
             System.out.println("testResolveVehicleFlows PASS");
         } finally {
             if (tx.isActive()) tx.rollback();
+            try {
+                tx.begin();
+                deleteScopedTestData(em);
+                tx.commit();
+            } catch (RuntimeException cleanupError) {
+                if (tx.isActive()) tx.rollback();
+                System.err.println("VehicleOwnershipTest cleanup failed: " + cleanupError.getMessage());
+            }
             em.close();
         }
+    }
+
+    private static void deleteScopedTestData(EntityManager em) {
+        em.createQuery("DELETE FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' "
+                + "AND r.licensePlate = '59A-99999'").executeUpdate();
+        em.createQuery("DELETE FROM VehicleOwnershipHistory h "
+                + "WHERE h.vehicle.licensePlate = '59A-99999'").executeUpdate();
+        em.createQuery("DELETE FROM MonthlyPass mp WHERE mp.customer.name LIKE 'TEST%'").executeUpdate();
+        em.createQuery("DELETE FROM Vehicle v WHERE v.customerId IS NOT NULL "
+                + "AND v.customerId.name LIKE 'TEST%'").executeUpdate();
+        em.createQuery("DELETE FROM Vehicle v WHERE v.licensePlate = '59A-99999'").executeUpdate();
+        em.createQuery("DELETE FROM Customer c WHERE c.name LIKE 'TEST%'").executeUpdate();
     }
 }

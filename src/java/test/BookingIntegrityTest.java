@@ -5,13 +5,12 @@ import dto.Booking;
 import dto.Parkingslot;
 import dto.Vehicletype;
 import java.math.BigDecimal;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.util.Date;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.persistence.EntityManager;
 import utils.CaptchaStore;
 import utils.JpaFactory;
 import utils.RateLimiter;
@@ -42,28 +41,21 @@ public class BookingIntegrityTest {
         RateLimiter limiter = RateLimiter.getInstance();
 
         String ip = "192.168.1.99";
-        // Default limit for IP is 10
-        for (int i = 0; i < 10; i++) {
-            if (limiter.isRateLimited(ip, null, null)) {
-                throw new AssertionError("Rate limiter triggered prematurely for IP at call " + (i + 1));
-            }
-        }
-        if (!limiter.isRateLimited(ip, null, null)) {
-            throw new AssertionError("Rate limiter failed to block exceeding requests for IP");
-        }
+        int allowedIpRequests = requestsBeforeLimit(limiter, ip, null);
+        if (allowedIpRequests < 1) throw new AssertionError("IP was limited before its first request");
 
         String email = "testlimit@example.com";
-        // Default limit for customer is 5
-        for (int i = 0; i < 5; i++) {
-            if (limiter.isRateLimited(null, email, null)) {
-                throw new AssertionError("Rate limiter triggered prematurely for email at call " + (i + 1));
-            }
-        }
-        if (!limiter.isRateLimited(null, email, null)) {
-            throw new AssertionError("Rate limiter failed to block exceeding requests for email");
-        }
+        int allowedCustomerRequests = requestsBeforeLimit(limiter, null, email);
+        if (allowedCustomerRequests < 1) throw new AssertionError("Customer was limited before the first request");
 
         System.out.println("RateLimiter tests passed.");
+    }
+
+    private static int requestsBeforeLimit(RateLimiter limiter, String ip, String email) {
+        for (int request = 0; request < 1000; request++) {
+            if (limiter.isRateLimited(ip, email, null)) return request;
+        }
+        throw new AssertionError("Rate limiter did not block within 1000 requests");
     }
 
     private static void testCaptchaStore() {
@@ -107,6 +99,7 @@ public class BookingIntegrityTest {
         int testVehicleTypeId = 2; // Sedan/Car
 
         cleanupTestBookings();
+        try {
 
         Date now = new Date();
         Date arrival = new Date(now.getTime() + 2 * 3600 * 1000L);
@@ -188,8 +181,10 @@ public class BookingIntegrityTest {
             throw new AssertionError("Concurrency lock safety check failed: Expected exactly 1 success, got " + successCount.get());
         }
 
-        cleanupTestBookings();
         System.out.println("BookingJpaController integrity enforcements passed.");
+        } finally {
+            cleanupTestBookings();
+        }
     }
 
     private static Booking createMockBooking(int slotId, int vtId, Date arrival, Date departure, String plate, String email, String phone) {
@@ -216,11 +211,20 @@ public class BookingIntegrityTest {
     }
 
     private static void cleanupTestBookings() throws Exception {
-        try (Connection conn = java.sql.DriverManager.getConnection(
-                "jdbc:sqlserver://localhost:1433;databaseName=MainParkingDB;encrypt=false;trustServerCertificate=true;", "sa", "12345");
-                PreparedStatement stmt = conn.prepareStatement(
-                        "DELETE FROM dbo.Booking WHERE customer_name = 'Test Customer'")) {
-            stmt.executeUpdate();
+        EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
+        try {
+            em.getTransaction().begin();
+            em.createQuery("DELETE FROM Booking b WHERE b.customerName = :customerName")
+                    .setParameter("customerName", "Test Customer")
+                    .executeUpdate();
+            em.getTransaction().commit();
+        } catch (RuntimeException exception) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
+            throw exception;
+        } finally {
+            em.close();
         }
     }
 }

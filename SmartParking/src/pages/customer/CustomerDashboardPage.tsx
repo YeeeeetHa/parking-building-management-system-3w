@@ -1813,7 +1813,10 @@ export default function CustomerDashboardPage() {
                       placeholder="e.g. 59A-123.45"
                       value={editVehicleForm.licensePlate}
                       onChange={(e) => {
-                        const formatted = formatLicensePlateInput(e.target.value, editingVehicle.vehicleTypeId);
+                        const formatted = formatLicensePlateInput(
+                          e.target.value,
+                          String(editingVehicle.vehicleTypeId),
+                        );
                         setEditVehicleForm({ ...editVehicleForm, licensePlate: formatted });
                       }}
                     />

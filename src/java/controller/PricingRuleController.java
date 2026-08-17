@@ -51,7 +51,7 @@ public class PricingRuleController extends BaseHttpServlet {
      * @throws IOException if the error response cannot be written
      */
     private String requireManager(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, staffDao, "manager");
+        return AuthUtils.requireRole(request, response, staffDao, "admin", "manager");
     }
 
     /* ── Internal Utilities ─────────────────── */

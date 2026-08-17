@@ -44,6 +44,8 @@ public class AnalyticsReadModelIntegrationTest {
                     "vehicle breakdown matches total revenue");
             require(sumRevenue(report.byFloor).compareTo(report.revenue.settledAmount) == 0,
                     "floor breakdown matches total revenue");
+            require(sumSettledSources(report.bySource).compareTo(report.revenue.settledAmount) == 0,
+                    "source breakdown splits overdue without changing settled total");
             require(options.revenueSources.size() == 6, "revenue source options");
             require(!options.buildings.isEmpty(), "building options");
 
@@ -51,7 +53,18 @@ public class AnalyticsReadModelIntegrationTest {
                 AnalyticsFilter sourceFilter = new AnalyticsFilter(
                         filter.getStartDate(), filter.getEndDate(), null, null, null, source);
                 analytics.getDashboard(sourceFilter);
-                analytics.getReport(sourceFilter);
+                AnalyticsJpaController.ReportData sourceReport = analytics.getReport(sourceFilter);
+                if (!"REFUND".equals(source) && !"ADJUSTMENT".equals(source)) {
+                    require(sumRevenue(sourceReport.byDay)
+                            .compareTo(sourceReport.revenue.settledAmount) == 0,
+                            source + " daily trend matches filtered revenue");
+                    require(sumRevenue(sourceReport.byVehicleType)
+                            .compareTo(sourceReport.revenue.settledAmount) == 0,
+                            source + " vehicle breakdown matches filtered revenue");
+                    require(sumRevenue(sourceReport.byFloor)
+                            .compareTo(sourceReport.revenue.settledAmount) == 0,
+                            source + " floor breakdown matches filtered revenue");
+                }
             }
 
             Integer buildingId = options.buildings.isEmpty() ? null
@@ -93,6 +106,17 @@ public class AnalyticsReadModelIntegrationTest {
         BigDecimal total = BigDecimal.ZERO;
         for (AnalyticsJpaController.NamedMetricRow row : rows) {
             total = total.add(row.revenue);
+        }
+        return total;
+    }
+
+    private static BigDecimal sumSettledSources(
+            List<? extends AnalyticsJpaController.NamedMetricRow> rows) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (AnalyticsJpaController.NamedMetricRow row : rows) {
+            if (!"REFUND".equals(row.label) && !"ADJUSTMENT".equals(row.label)) {
+                total = total.add(row.revenue);
+            }
         }
         return total;
     }

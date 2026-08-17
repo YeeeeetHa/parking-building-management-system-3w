@@ -1057,11 +1057,11 @@ public class TicketJpaController implements Serializable {
                 new BigDecimal(row[2].toString()), new BigDecimal(row[3].toString()),
                 new BigDecimal(row[4].toString()), row[5] == null ? 60 : toInt(row[5]));
         BigDecimal discount = row[6] == null ? BigDecimal.ZERO : new BigDecimal(row[6].toString());
-        PricingrulesJpaController.FeeBreakdown result = pricing.calculateFeeFromSnapshot(snapshot,
-                entryTimestamp, checkoutAt, current.overdueFee, discount, BigDecimal.ZERO);
-        result.peakSurcharge = row[7] == null ? BigDecimal.ZERO : new BigDecimal(row[7].toString());
-        result.extraHoursFee = result.baseAmount.add(result.discount)
-                .subtract(result.baseFee).subtract(result.peakSurcharge).max(BigDecimal.ZERO);
+        BigDecimal peakSurcharge = row[7] == null
+                ? BigDecimal.ZERO : new BigDecimal(row[7].toString());
+        PricingrulesJpaController.FeeBreakdown result = pricing
+                .calculateFeeFromSnapshotWithRateMetadata(snapshot, entryTimestamp, checkoutAt,
+                        current.overdueFee, discount, peakSurcharge);
         result.ruleDayType = current.ruleDayType;
         result.billedNights = current.billedNights;
         return result;
@@ -1391,10 +1391,12 @@ public class TicketJpaController implements Serializable {
         Object[] context = loadBookingChargeContext(em, ticketId);
         PricingrulesJpaController.FeeBreakdown fee;
         RevenueSource source = RevenueSource.STANDARD_BOOKING;
+        java.util.Date arrival = null;
+        java.util.Date departure = null;
         if (context != null) {
             int vehicleTypeId = toInt(context[0]);
-            java.util.Date arrival = (java.util.Date) context[1];
-            java.util.Date departure = (java.util.Date) context[2];
+            arrival = (java.util.Date) context[1];
+            departure = (java.util.Date) context[2];
             source = RevenueSource.fromBookingSource(string(context[3]));
             fee = JpaFactory.getPricingrulesController().calculateFee(vehicleTypeId, arrival, departure,
                     null, JpaFactory.getSystemConfigController());
@@ -1406,7 +1408,10 @@ public class TicketJpaController implements Serializable {
             fee.finalAmount = money;
         }
 
-        List existing = em.createNativeQuery("SELECT payment_id,status FROM dbo.Payment WITH (UPDLOCK,HOLDLOCK) WHERE ticket_id=?")
+        List existing = em.createNativeQuery(
+                "SELECT payment_id,status,pricing_rule_id,rate_revision,snapshot_first_hour_price,"
+                + "snapshot_next_hour_price,snapshot_max_daily_price,snapshot_rounding_minutes,"
+                + "discount,peak_surcharge FROM dbo.Payment WITH (UPDLOCK,HOLDLOCK) WHERE ticket_id=?")
                 .setParameter(1, ticketId).getResultList();
         if (!existing.isEmpty()) {
             Object[] payment = (Object[]) existing.get(0);
@@ -1415,12 +1420,29 @@ public class TicketJpaController implements Serializable {
                     || "completed".equals(existingStatus) || "success".equals(existingStatus)) {
                 return;
             }
+            if (arrival != null && departure != null
+                    && payment[4] != null && payment[5] != null && payment[6] != null) {
+                FeeCalculator.Snapshot storedSnapshot = new FeeCalculator.Snapshot(
+                        payment[2] == null ? null : toInt(payment[2]),
+                        payment[3] == null ? 1 : toInt(payment[3]),
+                        new BigDecimal(payment[4].toString()),
+                        new BigDecimal(payment[5].toString()),
+                        new BigDecimal(payment[6].toString()),
+                        payment[7] == null ? 60 : toInt(payment[7]));
+                BigDecimal storedDiscount = payment[8] == null
+                        ? BigDecimal.ZERO : new BigDecimal(payment[8].toString());
+                BigDecimal storedPeak = payment[9] == null
+                        ? BigDecimal.ZERO : new BigDecimal(payment[9].toString());
+                fee = JpaFactory.getPricingrulesController()
+                        .calculateFeeFromSnapshotWithRateMetadata(storedSnapshot,
+                                arrival, departure, BigDecimal.ZERO, storedDiscount, storedPeak);
+            }
             em.createNativeQuery(
                     "UPDATE dbo.Payment SET payment_method_id=?,amount=?,discount=?,final_amount=?,status=?,"
                     + "revenue_source=?,pricing_rule_id=?,rate_revision=?,snapshot_first_hour_price=?,"
                     + "snapshot_next_hour_price=?,snapshot_max_daily_price=?,snapshot_rounding_minutes=?,"
                     + "price_snapshot_at=COALESCE(price_snapshot_at,GETDATE()),base_fee=?,extra_hours_fee=?,"
-                    + "peak_surcharge=?,overdue_fee=?,billed_hours=?,note=N'Booking price snapshot refreshed before settlement' "
+                    + "peak_surcharge=?,overdue_fee=?,billed_hours=?,note=N'Booking amount recalculated from immutable rate snapshot' "
                     + "WHERE payment_id=?")
                     .setParameter(1, methodId).setParameter(2, fee.finalAmount.add(fee.discount))
                     .setParameter(3, fee.discount).setParameter(4, fee.finalAmount).setParameter(5, status)
