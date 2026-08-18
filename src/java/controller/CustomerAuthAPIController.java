@@ -1234,10 +1234,38 @@ public class CustomerAuthAPIController extends HttpServlet {
                 .setParameter("email", customer.getEmail())
                 .getResultList();
 
+            // Also get disputes filed by other customers on this customer's vehicles (as original owner)
+            List<dto.Vehicle> myVehicles = em.createQuery("SELECT v FROM Vehicle v WHERE v.customerId.customerId = :cId", dto.Vehicle.class)
+                .setParameter("cId", customerId)
+                .getResultList();
+            List<Refundexception> originalOwnerDisputes = new java.util.ArrayList<>();
+            if (!myVehicles.isEmpty()) {
+                List<String> myNormalizedPlates = new java.util.ArrayList<>();
+                for (dto.Vehicle v : myVehicles) {
+                    myNormalizedPlates.add(utils.InputValidator.normalizePlate(v.getLicensePlate()));
+                }
+                
+                List<Refundexception> allPendingDisputes = em.createQuery(
+                    "SELECT r FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
+                    Refundexception.class)
+                    .getResultList();
+                for (Refundexception r : allPendingDisputes) {
+                    if (r.getLicensePlate() != null) {
+                        String norm = utils.InputValidator.normalizePlate(r.getLicensePlate());
+                        if (myNormalizedPlates.contains(norm)) {
+                            originalOwnerDisputes.add(r);
+                        }
+                    }
+                }
+            }
+
             StringBuilder json = new StringBuilder("{\"success\":true,\"notifications\":[");
+            int totalIndex = 0;
+            
+            // Serialize claimant notifications
             for (int index = 0; index < list.size(); index++) {
                 Refundexception ex = list.get(index);
-                if (index > 0) json.append(',');
+                if (totalIndex > 0) json.append(',');
                 json.append('{');
                 json.append("\"id\":\"plate-approval-").append(ex.getRefundExceptionId()).append("\",");
                 
@@ -1270,9 +1298,29 @@ public class CustomerAuthAPIController extends HttpServlet {
                 json.append("\"title\":\"").append(escape(title)).append("\",");
                 json.append("\"message\":\"").append(escape(message)).append("\",");
                 json.append("\"licensePlate\":\"").append(escape(ex.getLicensePlate())).append("\",");
-                json.append("\"status\":\"").append(escape(status)).append("\"");
+                json.append("\"status\":\"").append(escape(status)).append("\",");
+                json.append("\"isOriginalOwnerNotice\":false");
                 json.append('}');
+                totalIndex++;
             }
+
+            // Serialize original owner notifications
+            for (int index = 0; index < originalOwnerDisputes.size(); index++) {
+                Refundexception ex = originalOwnerDisputes.get(index);
+                if (totalIndex > 0) json.append(',');
+                json.append('{');
+                json.append("\"id\":\"original-owner-dispute-").append(ex.getRefundExceptionId()).append("\",");
+                json.append("\"type\":\"danger\",");
+                json.append("\"title\":\"").append("License Plate Dispute Notice").append("\",");
+                String message = "Another customer has filed an ownership dispute for your vehicle with license plate " + ex.getLicensePlate() + ". An administrator is reviewing this request.";
+                json.append("\"message\":\"").append(escape(message)).append("\",");
+                json.append("\"licensePlate\":\"").append(escape(ex.getLicensePlate())).append("\",");
+                json.append("\"status\":\"pending_review\",");
+                json.append("\"isOriginalOwnerNotice\":true");
+                json.append('}');
+                totalIndex++;
+            }
+
             json.append("]}");
             em.close();
             response.getWriter().write(json.toString());

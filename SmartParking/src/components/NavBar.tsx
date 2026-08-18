@@ -26,6 +26,7 @@ export interface CustomerNotification {
   blacklistDetails?: BlacklistDetails;
   licensePlate?: string;
   status?: string;
+  isOriginalOwnerNotice?: boolean;
 }
 
 /* ── Component ──────────────────────────────────────────────────────────── */

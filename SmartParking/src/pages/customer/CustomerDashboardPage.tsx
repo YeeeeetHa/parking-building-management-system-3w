@@ -238,6 +238,8 @@ export default function CustomerDashboardPage() {
   const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
   const [showEditVehicleModal, setShowEditVehicleModal] = useState(false)
   const [editingVehicle, setEditingVehicle] = useState<VehicleRecord | null>(null)
+  const [hasShownDisputePopup, setHasShownDisputePopup] = useState(false)
+  const [disputeNotification, setDisputeNotification] = useState<CustomerNotification | null>(null)
   const [editVehicleForm, setEditVehicleForm] = useState({
     vehicleId: 0,
     licensePlate: '',
@@ -788,7 +790,14 @@ export default function CustomerDashboardPage() {
         if (resNotifications.ok) {
           const nData = await resNotifications.json()
           if (nData.success && nData.notifications) {
-            if (isMounted) setDbNotifications(nData.notifications)
+            if (isMounted) {
+              setDbNotifications(nData.notifications)
+              const dispute = nData.notifications.find((n: any) => n.isOriginalOwnerNotice)
+              if (dispute && !hasShownDisputePopup) {
+                setDisputeNotification(dispute)
+                setHasShownDisputePopup(true)
+              }
+            }
           }
         }
       } catch {
@@ -1879,7 +1888,11 @@ export default function CustomerDashboardPage() {
                   License Plate: <span className="font-monospace text-primary fw-bold text-uppercase">{transferReviewPlate}</span>
                 </p>
                 <p className="text-muted mb-0">
-                  Your vehicle registration is currently <strong>Under Review</strong> (either due to a special temporary plate verification or an ownership transfer request).
+                  {requireOwnershipProof ? (
+                    <span>Your vehicle ownership transfer request is currently pending manager review. We have notified the original owner of this dispute. The transfer will be complete once the manager approves the request.</span>
+                  ) : (
+                    <span>Your vehicle registration is currently <strong>Under Review</strong> (either due to a special temporary plate verification or an ownership transfer request).</span>
+                  )}
                 </p>
                 <p className="text-muted mt-2 mb-0">
                   Please wait for a system administrator to verify and approve this vehicle before you can purchase monthly passes or make bookings with this plate.
@@ -1887,6 +1900,49 @@ export default function CustomerDashboardPage() {
               </div>
               <div className="modal-footer border-0">
                 <button type="button" className="btn btn-warning text-white px-4 rounded-pill" onClick={() => setShowTransferReviewModal(false)}>
+                  I Understand
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Original Owner Dispute Notice Popup */}
+      {disputeNotification && (
+        <div
+          className="modal fade show d-block"
+          tabIndex={-1}
+          role="dialog"
+          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1056 }}
+          onClick={() => setDisputeNotification(null)}
+        >
+          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-content text-dark border-0 shadow-lg">
+              <div className="modal-header border-0 bg-danger bg-opacity-10 text-danger-emphasis">
+                <h5 className="modal-title fw-bold d-flex align-items-center">
+                  <i className="bi bi-exclamation-octagon-fill me-2 text-danger fs-4" />
+                  Ownership Dispute Notice
+                </h5>
+                <button type="button" className="btn-close" onClick={() => setDisputeNotification(null)} aria-label="Close" />
+              </div>
+              <div className="modal-body p-4 text-start">
+                <p className="mb-3">
+                  Our system has detected an ownership dispute regarding one of your registered vehicles:
+                </p>
+                <div className="p-3 bg-light rounded border mb-3">
+                  <span className="text-muted small d-block">VEHICLE IN DISPUTE</span>
+                  <span className="font-monospace text-danger fw-bold text-uppercase fs-5">{disputeNotification.licensePlate}</span>
+                </div>
+                <p className="text-muted small mb-0">
+                  {disputeNotification.message}
+                </p>
+                <p className="text-muted small mt-2 mb-0">
+                  No action is required from you at this moment. You can continue using your vehicle and active monthly passes normally. A manager will contact you if any further verification is needed.
+                </p>
+              </div>
+              <div className="modal-footer border-0">
+                <button type="button" className="btn btn-danger px-4 rounded-pill" onClick={() => setDisputeNotification(null)}>
                   I Understand
                 </button>
               </div>
