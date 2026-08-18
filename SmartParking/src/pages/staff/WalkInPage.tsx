@@ -185,7 +185,11 @@ export default function StaffWalkInPage() {
   const [qrCardError, setQrCardError] = useState('')
   const [blacklistErrors, setBlacklistErrors] = useState<{ email?: string; licensePlate?: string }>({})
   const [result, setResult] = useState<WalkInResult | null>(null)
+  const [autoPicking, setAutoPicking] = useState(false)
+  const [faceImage, setFaceImage] = useState('')
+  const [capturingFace, setCapturingFace] = useState(false)
   const idempotencyKey = useRef<string | null>(null)
+  const faceVideoRef = useRef<HTMLVideoElement | null>(null)
 
   async function loadSlots(typeId: string) {
     if (!typeId) {
@@ -207,6 +211,57 @@ export default function StaffWalkInPage() {
       setError(err instanceof Error ? err.message : 'Unable to load available slots.')
     } finally {
       setLoadingSlots(false)
+    }
+  }
+
+  async function autoPickSlot() {
+    if (!vehicleTypeId) return
+    setAutoPicking(true)
+    setError('')
+    try {
+      const response = await requestJson<SlotsResponse>(
+        `/api/v1/walk-ins/slots/auto-pick?vehicleTypeId=${encodeURIComponent(vehicleTypeId)}`,
+      )
+      setSlots(response.slots)
+      if (response.slots.length > 0) setSlotId(String(response.slots[0].slotId))
+      else setError('No compatible slot found for auto-select.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to auto-select a slot.')
+    } finally {
+      setAutoPicking(false)
+    }
+  }
+
+  async function captureFace() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('Browser does not support camera capture.')
+      return
+    }
+    setCapturingFace(true)
+    setError('')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      })
+      const video = faceVideoRef.current
+      if (!video) throw new Error('Face camera preview unavailable.')
+      video.srcObject = stream
+      video.muted = true
+      video.playsInline = true
+      await video.play()
+      await new Promise<void>((resolve) => { video.onloadeddata = () => resolve() })
+      const canvas = document.createElement('canvas')
+      canvas.width = video.videoWidth || 640
+      canvas.height = video.videoHeight || 480
+      canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
+      setFaceImage(canvas.toDataURL('image/jpeg', 0.9))
+      stream.getTracks().forEach((track) => track.stop())
+      video.srcObject = null
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to capture face photo.')
+    } finally {
+      setCapturingFace(false)
     }
   }
 
@@ -319,6 +374,21 @@ export default function StaffWalkInPage() {
         ...created,
         licensePlate: formatLicensePlateInput(created.licensePlate, vehicleTypeId),
       })
+      if (faceImage && created.ticketId) {
+        try {
+          await requestJson('/api/v1/scan/face', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ticketId: String(created.ticketId),
+              action: 'CHECK_IN',
+              image: faceImage,
+            }),
+          })
+        } catch {
+          // Face photo is best-effort check-in evidence; never block the walk-in.
+        }
+      }
     } catch (err) {
       const requestError = err instanceof Error
         ? err.message
@@ -469,6 +539,14 @@ export default function StaffWalkInPage() {
                     <label className="form-label fw-semibold mb-0" htmlFor="walk-in-slot">Available slot</label>
                     <button
                       type="button"
+                      className="btn btn-sm btn-outline-primary"
+                      disabled={!vehicleTypeId || loadingSlots || autoPicking}
+                      onClick={() => void autoPickSlot()}
+                    >
+                      <i className="bi bi-magic me-1" /> Auto-select
+                    </button>
+                    <button
+                      type="button"
                       className="btn btn-sm btn-outline-secondary"
                       disabled={!vehicleTypeId || loadingSlots}
                       onClick={() => void loadSlots(vehicleTypeId)}
@@ -511,6 +589,29 @@ export default function StaffWalkInPage() {
                   {qrCardError
                     ? <div className="invalid-feedback d-block">{qrCardError}</div>
                     : <div className="form-text">The system automatically fills the first available fixed QR card.</div>}
+                </div>
+                <div className="col-12">
+                  <label className="form-label fw-semibold">Customer face <span className="text-muted fw-normal">(check-in evidence)</span></label>
+                  <div className="d-flex align-items-center gap-3">
+                    <button
+                      type="button"
+                      className="btn btn-outline-primary"
+                      onClick={() => void captureFace()}
+                      disabled={capturingFace}
+                    >
+                      {capturingFace
+                        ? <><span className="spinner-border spinner-border-sm me-1" />Capturing…</>
+                        : <><i className="bi bi-person-bounding-box me-1" />Capture face</>}
+                    </button>
+                    {faceImage && (
+                      <div className="d-flex align-items-center gap-2">
+                        <img src={faceImage} alt="Captured face" style={{ height: '80px', borderRadius: '8px' }} />
+                        <button type="button" className="btn btn-sm btn-link" onClick={() => setFaceImage('')}>Retake</button>
+                      </div>
+                    )}
+                  </div>
+                  <video ref={faceVideoRef} className="d-none" muted playsInline />
+                  <div className="form-text">The face photo is saved as check-in evidence after the walk-in is created.</div>
                 </div>
               </div>
 

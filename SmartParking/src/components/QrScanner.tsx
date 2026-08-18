@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { requestJson, formatDate, ApiError } from '../pages/admin/adminApi'
 
 type ScanResult = {
   success?: boolean
   error?: string
+  errorCode?: string
   message?: string
   action?: string
   ticketId?: string
@@ -29,47 +30,23 @@ type CameraDevice = {
   label: string
 }
 
-type EvidenceCameraKey = 'cameraA' | 'cameraB'
-
-type EvidenceCapture = {
-  cameraA?: string
-  cameraB?: string
-  capturedAt?: string
-  action?: string
-  ticketId?: string
-  qrText?: string
-  error?: string
-}
-
-type EvidenceCaptures = {
-  checkIn?: EvidenceCapture
-  checkOut?: EvidenceCapture
-}
-
-type EvidenceApiResponse = {
+type FaceApiResponse = {
   success?: boolean
-  ticketId?: string | number
-  checkIn?: EvidenceCapture | null
-  checkOut?: EvidenceCapture | null
+  ticketId?: number
+  checkInFace?: string | null
+  checkOutExit?: string | null
 }
 
-type LicensePlateOcrResult = {
-  success?: boolean
-  ocrLogId?: number
-  ticketId?: string | number | null
-  action?: string
-  ocrStatus?: string
-  matchResult?: 'MATCH' | 'MISMATCH' | 'UNREADABLE' | 'OCR_UNAVAILABLE' | 'NOT_COMPARED' | string
-  message?: string
-  expectedPlate?: string
-  detectedPlate?: string
-  confidence?: number | null
-  imagePath?: string
+type RelocateSuggestion = {
+  slotId: number
+  slotCode: string
+  areaCode: string
+  floorId: number | null
+  sameFloor: boolean
 }
 
-type ManualCheckInOverride = {
+type FaceOverride = {
   qrText: string
-  preview: ScanResult
   reason: string
 }
 
@@ -80,20 +57,50 @@ declare global {
 }
 
 const CAMERA_STORAGE_KEY = 'sp_selected_camera_id'
-const EVIDENCE_CAMERA_STORAGE_KEYS: Record<EvidenceCameraKey, string> = {
-  cameraA: 'sp_evidence_camera_a_id',
-  cameraB: 'sp_evidence_camera_b_id',
-}
+const FACE_CAMERA_STORAGE_KEY = 'sp_face_camera_id'
 const PREFERRED_CAMERA_LABELS = ['iriun webcam', 'iriun', 'droidcam', 'droid cam']
-const POST_SCAN_COOLDOWN_MS = 5000
+const POST_SCAN_COOLDOWN_MS = 3000
+
+const RELOCATE_REASONS = [
+  'Incorrect Vehicle Type',
+  'Slot is in maintenance',
+  'Slot is blocked',
+  'Slot is unavailable',
+  'Previous vehicle has not left',
+  'Wrong slot',
+  'Vehicle does not fit the slot',
+  'Equipment / sensor issue',
+  'Customer request',
+  'Safety / obstruction',
+  'Other',
+]
+
+const SCAN_ERROR_MESSAGES: Record<string, string> = {
+  INVALID_QR: 'Invalid QR code — could not be read.',
+  TOKEN_MISMATCH: 'Invalid QR code — security token does not match.',
+  QR_EXPIRED: 'QR code expired — ask the customer to refresh their QR.',
+  TICKET_NOT_FOUND: 'Ticket not found in the system.',
+  BOOKING_EXPIRED: 'Booking has expired — create a walk-in ticket and assign another slot.',
+  BOOKING_CANCELLED: 'Booking / ticket has been cancelled.',
+  TICKET_CANCELLED: 'Booking / ticket has been cancelled.',
+  ALREADY_CHECKED_OUT: 'This ticket has already been checked out.',
+  EARLY_ARRIVAL: 'Arrived too early — check-in is not open yet.',
+  LATE_NO_SHOW: 'Customer arrived after the holding period — the booking/ticket was cancelled.',
+  BOOKING_WINDOW_ENDED: 'The booking window has ended.',
+  BOOKING_NOT_ACTIVE: 'Booking is not in an active state.',
+  VEHICLE_TYPE_CHANGE_APPROVAL_REQUIRED: 'Actual vehicle type differs from the booking — manager approval required.',
+  INVALID_TICKET_STATE: 'Ticket has not been checked in yet.',
+  BOOKING_NOT_OCCUPIED: 'Booking has no vehicle checked in.',
+  PAYMENT_REQUIRED: 'Customer has an outstanding balance — choose Paid / Unpaid.',
+  SYSTEM_UNAVAILABLE: 'System is temporarily offline — do not open the barrier; use the manual outage procedure.',
+}
 
 export default function QrScanner() {
   const [scriptLoaded, setScriptLoaded] = useState(false)
   const [scriptError, setScriptError] = useState(false)
   const [cameras, setCameras] = useState<CameraDevice[]>([])
   const [selectedCameraId, setSelectedCameraId] = useState('')
-  const [cameraAId, setCameraAId] = useState('')
-  const [cameraBId, setCameraBId] = useState('')
+  const [faceCameraId, setFaceCameraId] = useState('')
   const [cameraStatus, setCameraStatus] = useState('Idle')
   const [scanning, setScanning] = useState(false)
   const [processingScan, setProcessingScan] = useState(false)
@@ -106,50 +113,43 @@ export default function QrScanner() {
   const [resultType, setResultType] = useState<'' | 'success' | 'error'>('')
   const [scanData, setScanData] = useState<ScanResult | null>(null)
   const [decodedText, setDecodedText] = useState('-')
-  const [evidenceStatus, setEvidenceStatus] = useState('Evidence cameras idle')
-  const [evidenceRunning, setEvidenceRunning] = useState<Record<EvidenceCameraKey, boolean>>({
-    cameraA: false,
-    cameraB: false,
-  })
-  const [evidenceCaptures, setEvidenceCaptures] = useState<EvidenceCaptures>({})
-  const [ocrRunning, setOcrRunning] = useState(false)
-  const [ocrStatus, setOcrStatus] = useState('OCR idle')
-  const [ocrResult, setOcrResult] = useState<LicensePlateOcrResult | null>(null)
-  const [manualCheckInOverride, setManualCheckInOverride] = useState<ManualCheckInOverride | null>(null)
+  const [faceStatus, setFaceStatus] = useState('Face camera idle')
+  const [faceRunning, setFaceRunning] = useState(false)
+  const [checkInFace, setCheckInFace] = useState<string | null>(null)
+  const [checkOutExit, setCheckOutExit] = useState<string | null>(null)
+  const [faceOverride, setFaceOverride] = useState<FaceOverride | null>(null)
+  const [relocateReason, setRelocateReason] = useState('')
+  const [relocateSuggestions, setRelocateSuggestions] = useState<RelocateSuggestion[]>([])
+  const [relocating, setRelocating] = useState(false)
+  const [relocateMessage, setRelocateMessage] = useState('')
 
   const html5QrCodeRef = useRef<any>(null)
   const lastProcessedQrRef = useRef('')
   const lastProcessedAtRef = useRef(0)
   const resumeScanTimeoutIdRef = useRef<any>(null)
-  const cameraAVideoRef = useRef<HTMLVideoElement | null>(null)
-  const cameraBVideoRef = useRef<HTMLVideoElement | null>(null)
-  const ocrFileInputRef = useRef<HTMLInputElement | null>(null)
-  const cameraAStreamRef = useRef<MediaStream | null>(null)
-  const cameraBStreamRef = useRef<MediaStream | null>(null)
+  const faceVideoRef = useRef<HTMLVideoElement | null>(null)
+  const faceStreamRef = useRef<MediaStream | null>(null)
   const processingRef = useRef(false)
   const awaitingDecisionRef = useRef(false)
-  const manualOverrideRef = useRef(false)
+  const faceOverrideRef = useRef(false)
   const scanningRef = useRef(false)
   const selectedCameraIdRef = useRef('')
-  const evidenceCameraIdsRef = useRef<Record<EvidenceCameraKey, string>>({
-    cameraA: '',
-    cameraB: '',
-  })
+  const faceCameraIdRef = useRef('')
 
   useEffect(() => {
     processingRef.current = processingScan
     awaitingDecisionRef.current = awaitingDecision
-    manualOverrideRef.current = Boolean(manualCheckInOverride)
+    faceOverrideRef.current = Boolean(faceOverride)
     scanningRef.current = scanning
-  }, [processingScan, awaitingDecision, manualCheckInOverride, scanning])
+  }, [processingScan, awaitingDecision, faceOverride, scanning])
 
   useEffect(() => {
     selectedCameraIdRef.current = selectedCameraId
   }, [selectedCameraId])
 
   useEffect(() => {
-    evidenceCameraIdsRef.current = { cameraA: cameraAId, cameraB: cameraBId }
-  }, [cameraAId, cameraBId])
+    faceCameraIdRef.current = faceCameraId
+  }, [faceCameraId])
 
   useEffect(() => {
     if (window.Html5Qrcode) {
@@ -185,16 +185,13 @@ export default function QrScanner() {
         if (savedQrId && devs.some((c: CameraDevice) => c.id === savedQrId)) qrCameraId = savedQrId
         else if (preferredCamera) qrCameraId = preferredCamera.id
 
-        const savedCameraAId = localStorage.getItem(EVIDENCE_CAMERA_STORAGE_KEYS.cameraA)
-        const savedCameraBId = localStorage.getItem(EVIDENCE_CAMERA_STORAGE_KEYS.cameraB)
-        const cameraA = validCameraId(devs, savedCameraAId) || qrCameraId
-        const cameraB = validCameraId(devs, savedCameraBId)
-          || devs.find((c: CameraDevice) => c.id !== cameraA)?.id
-          || cameraA
+        const savedFaceId = localStorage.getItem(FACE_CAMERA_STORAGE_KEY)
+        const faceCamera = validCameraId(devs, savedFaceId)
+          || devs.find((c: CameraDevice) => c.id !== qrCameraId)?.id
+          || qrCameraId
 
         setSelectedCameraId(qrCameraId)
-        setCameraAId(cameraA)
-        setCameraBId(cameraB)
+        setFaceCameraId(faceCamera)
         setCameraStatus('Camera ready')
       } catch (err) {
         setCameraStatus('Camera error')
@@ -206,7 +203,7 @@ export default function QrScanner() {
 
     return () => {
       stopCamera()
-      stopAllEvidenceCameras()
+      stopFaceCamera()
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scriptLoaded])
@@ -223,57 +220,11 @@ export default function QrScanner() {
     })
   }
 
-  const captureSlotForAction = (action?: string) => (
-    String(action || '').toUpperCase() === 'CHECK_OUT' ? 'checkOut' : 'checkIn'
-  )
-
-  const checkoutEvidenceScan = (scan?: ScanResult): ScanResult | undefined => {
-    if (!scan) return undefined
-    return String(scan.action || '').toUpperCase() === 'PAYMENT_REQUIRED'
-      ? { ...scan, action: 'CHECK_OUT' }
-      : scan
-  }
-
-  const sameTicket = (left?: string | number, right?: string | number) => (
-    left != null && right != null && String(left) === String(right)
-  )
-
-  const hasCheckoutEvidenceForTicket = (ticketId?: string | number) => {
-    const capture = evidenceCaptures.checkOut
-    return Boolean((capture?.cameraA || capture?.cameraB) && sameTicket(capture?.ticketId, ticketId))
-  }
-
-  const hasCheckInEvidenceForTicket = (ticketId?: string | number) => {
-    const capture = evidenceCaptures.checkIn
-    return Boolean((capture?.cameraA || capture?.cameraB) && sameTicket(capture?.ticketId, ticketId))
-  }
-
-  const previewQrScan = async (qrText: string) => {
-    return requestJson<ScanResult>('/api/v1/scan/qr/preview', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ qrText }),
-    })
-  }
-
-  const ocrAllowsCheckIn = (result?: LicensePlateOcrResult | null) => (
-    String(result?.matchResult || '').toUpperCase() === 'MATCH'
-  )
-
-  const ocrBlockMessage = (result?: LicensePlateOcrResult | null) => {
-    const status = String(result?.matchResult || result?.ocrStatus || '').toUpperCase()
-    if (status === 'MISMATCH') return 'Biển số OCR không khớp với biển số đã đăng ký trong booking.'
-    if (status === 'UNREADABLE') return 'Không đọc được biển số xe từ ảnh, không thể check-in.'
-    if (status === 'OCR_UNAVAILABLE') return 'OCR đang không khả dụng, không thể xác minh biển số để check-in.'
-    return 'Không thể xác minh biển số xe, không thể check-in.'
-  }
-
-  const mergeStoredEvidence = (data?: EvidenceApiResponse) => {
-    if (!data) return
-    setEvidenceCaptures((current) => ({
-      checkIn: data.checkIn || current.checkIn,
-      checkOut: data.checkOut || current.checkOut,
-    }))
+  const friendlyError = (code?: string, fallback?: string) => {
+    const key = String(code || '').toUpperCase()
+    if (key && SCAN_ERROR_MESSAGES[key]) return SCAN_ERROR_MESSAGES[key]
+    if (fallback && !fallback.includes('Mã QR')) return fallback
+    return fallback || 'Scan rejected.'
   }
 
   const showError = (title: string, message: string, data?: ScanResult) => {
@@ -348,60 +299,35 @@ export default function QrScanner() {
     setCameraStatus('Idle')
   }
 
-  const videoFor = (key: EvidenceCameraKey) => (
-    key === 'cameraA' ? cameraAVideoRef.current : cameraBVideoRef.current
-  )
-
-  const streamFor = (key: EvidenceCameraKey) => (
-    key === 'cameraA' ? cameraAStreamRef.current : cameraBStreamRef.current
-  )
-
-  const setStreamFor = (key: EvidenceCameraKey, stream: MediaStream | null) => {
-    if (key === 'cameraA') cameraAStreamRef.current = stream
-    else cameraBStreamRef.current = stream
-  }
-
-  const setEvidenceCameraRunning = (key: EvidenceCameraKey, running: boolean) => {
-    setEvidenceRunning((current) => ({ ...current, [key]: running }))
-  }
-
-  const stopEvidenceCamera = (key: EvidenceCameraKey) => {
-    const stream = streamFor(key)
+  const stopFaceCamera = () => {
+    const stream = faceStreamRef.current
     if (stream) {
       stream.getTracks().forEach((track) => track.stop())
     }
-
-    const video = videoFor(key)
+    const video = faceVideoRef.current
     if (video) {
       video.pause()
       video.srcObject = null
     }
-
-    setStreamFor(key, null)
-    setEvidenceCameraRunning(key, false)
+    faceStreamRef.current = null
+    setFaceRunning(false)
   }
 
-  const stopAllEvidenceCameras = () => {
-    stopEvidenceCamera('cameraA')
-    stopEvidenceCamera('cameraB')
-    setEvidenceStatus('Evidence cameras idle')
-  }
-
-  const startEvidenceCamera = async (key: EvidenceCameraKey) => {
-    const selectedId = evidenceCameraIdsRef.current[key]
-    const video = videoFor(key)
+  const startFaceCamera = async () => {
+    const selectedId = faceCameraIdRef.current
+    const video = faceVideoRef.current
     if (!selectedId || !video) {
-      throw new Error(`${key === 'cameraA' ? 'Camera 1' : 'Camera 2'} is not selected.`)
+      throw new Error('Face camera is not selected.')
     }
 
-    const activeStream = streamFor(key)
+    const activeStream = faceStreamRef.current
     const activeTrack = activeStream?.getVideoTracks()[0]
     if (activeStream && activeTrack && activeTrack.readyState === 'live') {
       return
     }
 
-    stopEvidenceCamera(key)
-    localStorage.setItem(EVIDENCE_CAMERA_STORAGE_KEYS[key], selectedId)
+    stopFaceCamera()
+    localStorage.setItem(FACE_CAMERA_STORAGE_KEY, selectedId)
 
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
@@ -412,33 +338,13 @@ export default function QrScanner() {
       },
     })
 
-    setStreamFor(key, stream)
+    faceStreamRef.current = stream
     video.srcObject = stream
     video.muted = true
     video.playsInline = true
     await video.play()
-    setEvidenceCameraRunning(key, true)
-  }
-
-  const startAllEvidenceCameras = async () => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setEvidenceStatus('Browser does not support camera capture')
-      return
-    }
-
-    setEvidenceStatus('Starting evidence cameras')
-    const cameraIds = evidenceCameraIdsRef.current
-    const results = cameraIds.cameraA && cameraIds.cameraA === cameraIds.cameraB
-      ? [await Promise.resolve(startEvidenceCamera('cameraA')).then(
-          () => ({ status: 'fulfilled' as const, value: undefined }),
-          (reason) => ({ status: 'rejected' as const, reason })
-        )]
-      : await Promise.allSettled([
-          startEvidenceCamera('cameraA'),
-          startEvidenceCamera('cameraB'),
-        ])
-    const failed = results.filter((result) => result.status === 'rejected')
-    setEvidenceStatus(failed.length ? 'Some evidence cameras could not start' : 'Evidence cameras live')
+    setFaceRunning(true)
+    setFaceStatus('Face camera live')
   }
 
   const waitForVideoReady = async (video: HTMLVideoElement) => {
@@ -471,175 +377,46 @@ export default function QrScanner() {
     return drawVideoFrame(qrVideo)
   }
 
-  const captureEvidenceCamera = async (key: EvidenceCameraKey) => {
-    const selectedId = evidenceCameraIdsRef.current[key]
-    if (selectedId && selectedId === selectedCameraIdRef.current && scanningRef.current) {
+  const captureFacePhoto = async () => {
+    if (faceCameraIdRef.current && faceCameraIdRef.current === selectedCameraIdRef.current && scanningRef.current) {
       const qrPhoto = await captureFromQrCamera()
       if (qrPhoto) return qrPhoto
     }
-
-    await startEvidenceCamera(key)
-    const video = videoFor(key)
-    if (!video) throw new Error('Evidence camera preview is not available.')
+    await startFaceCamera()
+    const video = faceVideoRef.current
+    if (!video) throw new Error('Face camera preview is not available.')
     return drawVideoFrame(video)
   }
 
-  const loadStoredEvidence = async (ticketId?: string) => {
-    if (!ticketId) return
-    try {
-      const data = await requestJson<EvidenceApiResponse>(`/api/v1/scan/evidence?ticketId=${encodeURIComponent(ticketId)}`)
-      mergeStoredEvidence(data)
-    } catch {
-      setEvidenceStatus('Unable to load saved check-in photos')
-    }
-  }
-
-  const saveEvidenceCapture = async (capture: EvidenceCapture) => {
-    if (!capture.ticketId || !capture.action || (!capture.cameraA && !capture.cameraB)) {
-      return null
-    }
-
-    const data = await requestJson<EvidenceApiResponse>('/api/v1/scan/evidence', {
+  const previewQrScan = async (qrText: string) => {
+    return requestJson<ScanResult>('/api/v1/scan/qr/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ticketId: capture.ticketId,
-        action: capture.action,
-        cameraA: capture.cameraA || '',
-        cameraB: capture.cameraB || '',
-      }),
+      body: JSON.stringify({ qrText }),
     })
-    return data
   }
 
-  const dataUrlToBlob = async (dataUrl: string) => {
-    const response = await fetch(dataUrl)
-    return response.blob()
-  }
-
-  const runLicensePlateOcr = async (source?: Blob, context?: ScanResult): Promise<LicensePlateOcrResult | null> => {
-    if (ocrRunning) return null
-    setOcrRunning(true)
-    setOcrStatus('Reading plate')
-    try {
-      const ocrContext = context || scanData || undefined
-      const imageBlob = source || await dataUrlToBlob(await captureEvidenceCamera('cameraA'))
-      const formData = new FormData()
-      formData.append('image', imageBlob, 'license-plate.jpg')
-      if (ocrContext?.ticketId) formData.append('ticketId', String(ocrContext.ticketId))
-      if (ocrContext?.action) formData.append('action', String(ocrContext.action))
-      if (ocrContext?.licensePlate) formData.append('expectedPlate', ocrContext.licensePlate)
-
-      const data = await requestJson<LicensePlateOcrResult>('/api/v1/ocr/license-plate', {
-        method: 'POST',
-        body: formData,
-      })
-      setOcrResult(data)
-      setOcrStatus(data.message || data.matchResult || data.ocrStatus || 'OCR complete')
-      return data
-    } catch (err) {
-      const fallback = {
-        success: true,
-        ocrStatus: 'OCR_UNAVAILABLE',
-        matchResult: 'OCR_UNAVAILABLE',
-        message: err instanceof Error ? err.message : 'OCR_UNAVAILABLE',
-      }
-      setOcrResult(fallback)
-      setOcrStatus('OCR unavailable')
-      return fallback
-    } finally {
-      setOcrRunning(false)
-    }
-  }
-
-  const handleOcrFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    await runLicensePlateOcr(file)
-  }
-
-  const captureEvidencePhotos = async (scan?: ScanResult, qrText?: string): Promise<EvidenceCapture | null> => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setEvidenceStatus('Browser does not support camera capture')
-      return null
-    }
-
-    setEvidenceStatus('Capturing both cameras')
-    const cameraIds = evidenceCameraIdsRef.current
-    const results = cameraIds.cameraA && cameraIds.cameraA === cameraIds.cameraB
-      ? await Promise.allSettled([captureEvidenceCamera('cameraA')])
-      : await Promise.allSettled([
-          captureEvidenceCamera('cameraA'),
-          captureEvidenceCamera('cameraB'),
-        ])
-
-    const nextCapture: EvidenceCapture = {
-      capturedAt: new Date().toISOString(),
-      action: scan?.action,
-      ticketId: scan?.ticketId,
-      qrText,
-    }
-
-    const cameraAResult = results[0]
-    const cameraBResult = results[1]
-
-    if (cameraAResult?.status === 'fulfilled') nextCapture.cameraA = cameraAResult.value
-    if (cameraIds.cameraA && cameraIds.cameraA === cameraIds.cameraB) {
-      nextCapture.cameraB = nextCapture.cameraA
-    } else if (cameraBResult?.status === 'fulfilled') {
-      nextCapture.cameraB = cameraBResult.value
-    }
-
-    const errors = results
-      .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
-      .map((result) => result.reason instanceof Error ? result.reason.message : String(result.reason))
-
-    const actionSlot = captureSlotForAction(scan?.action)
-    if (errors.length) {
-      nextCapture.error = errors.join(' ')
-      setEvidenceStatus('Capture incomplete')
-    } else {
-      setEvidenceStatus(actionSlot === 'checkOut' ? 'Captured check-out cameras' : 'Captured check-in cameras')
-    }
-
-    let savedResponse: EvidenceApiResponse | null = null
-    try {
-      savedResponse = await saveEvidenceCapture(nextCapture)
-      if (savedResponse) {
-        setEvidenceStatus(actionSlot === 'checkOut' ? 'Saved check-out evidence' : 'Saved check-in evidence')
-      }
-    } catch (err: any) {
-      nextCapture.error = [nextCapture.error, err?.message || 'Unable to save evidence photos.']
-        .filter(Boolean)
-        .join(' ')
-      setEvidenceStatus('Captured but not saved')
-    }
-
-    const savedCapture = actionSlot === 'checkOut'
-      ? (savedResponse?.checkOut || nextCapture)
-      : (savedResponse?.checkIn || nextCapture)
-
-    setEvidenceCaptures((current) => {
-      if (actionSlot === 'checkIn') {
-        return { checkIn: savedCapture }
-      }
-
-      const storedCheckIn = savedResponse?.checkIn || current.checkIn
-      const sameTicket = !storedCheckIn?.ticketId
-        || !savedCapture.ticketId
-        || String(storedCheckIn.ticketId) === String(savedCapture.ticketId)
-      return {
-        checkIn: sameTicket ? storedCheckIn : undefined,
-        checkOut: savedCapture,
-      }
+  const saveFacePhoto = async (ticketId: string, action: string, image: string) => {
+    return requestJson<FaceApiResponse>('/api/v1/scan/face', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticketId, action, image }),
     })
+  }
 
-    return savedCapture
+  const loadStoredFace = async (ticketId?: string) => {
+    if (!ticketId) return
+    try {
+      const data = await requestJson<FaceApiResponse>(`/api/v1/scan/face?ticketId=${encodeURIComponent(ticketId)}`)
+      if (data?.checkInFace) setCheckInFace(data.checkInFace)
+      if (data?.checkOutExit) setCheckOutExit(data.checkOutExit)
+    } catch {
+      setFaceStatus('Unable to load saved face photo')
+    }
   }
 
   const onScanSuccess = async (decodedString: string) => {
-    if (processingRef.current || awaitingDecisionRef.current || manualOverrideRef.current) return
+    if (processingRef.current || awaitingDecisionRef.current || faceOverrideRef.current) return
     const normalizedText = (decodedString || '').trim()
     const now = Date.now()
 
@@ -659,52 +436,44 @@ export default function QrScanner() {
 
   const onScanFailure = (_errorMessage: string) => {}
 
-  const submitScan = async (qrText: string, scanDecision?: string, bypassOcrCheckIn = false) => {
+  const submitScan = async (qrText: string, scanDecision?: string, bypassFace = false) => {
     showNeutral('Processing', 'Checking ticket...')
     if (!scanDecision) {
       setAwaitingDecision(false)
-      if (!bypassOcrCheckIn) {
-        setManualCheckInOverride(null)
-        setOcrResult(null)
-        setOcrStatus('OCR idle')
-      }
+      setFaceOverride(null)
     }
 
     try {
-      let verifiedPlate = ''
-      let verifiedCapture: EvidenceCapture | null = null
-      if (!scanDecision && !bypassOcrCheckIn) {
+      if (!scanDecision && !bypassFace) {
         const preview = await previewQrScan(qrText)
         setScanData(preview)
 
-        if (preview.action === 'CHECK_IN') {
-          setResultTitle('Checking license plate')
-          setResultMessage('Capturing evidence and reading the vehicle plate before check-in.')
-          verifiedCapture = await captureEvidencePhotos(preview, qrText)
-
-          if (!verifiedCapture?.cameraA) {
-            showError('Mã QR không hợp lệ', 'Không chụp được ảnh biển số để xác minh check-in.', preview)
-            return
-          }
-
-          const ocr = await runLicensePlateOcr(await dataUrlToBlob(verifiedCapture.cameraA), preview)
-          if (!ocrAllowsCheckIn(ocr)) {
-            const reason = ocrBlockMessage(ocr)
-            manualOverrideRef.current = true
+        if (preview.action === 'CHECK_IN' && preview.ticketId) {
+          setResultTitle('Capturing face')
+          setResultMessage('Capturing the customer face before check-in.')
+          try {
+            const face = await captureFacePhoto()
+            if (face) {
+              await saveFacePhoto(String(preview.ticketId), 'CHECK_IN', face)
+              setCheckInFace(face)
+              setFaceStatus('Saved check-in face photo')
+            } else {
+              throw new Error('No face photo captured.')
+            }
+          } catch (err: any) {
+            faceOverrideRef.current = true
             lastProcessedQrRef.current = (qrText || '').trim()
             lastProcessedAtRef.current = Date.now()
-            setManualCheckInOverride({ qrText, preview, reason })
-            showError('Mã QR không hợp lệ', reason, preview)
+            setFaceOverride({ qrText, reason: err?.message || 'Face camera unavailable.' })
+            showError('Face capture required', 'Face photo could not be captured. Use staff visual confirmation to continue check-in.', preview)
             return
           }
-          verifiedPlate = ocr?.detectedPlate || ''
         }
       }
 
       const payload: any = { qrText }
       if (observedVehicleType) payload.observedVehicleType = observedVehicleType
       if (scanDecision) payload.scanDecision = scanDecision
-      if (verifiedPlate) payload.observedPlate = verifiedPlate
 
       const data = await requestJson<ScanResult>('/api/v1/scan/qr', {
         method: 'POST',
@@ -714,23 +483,24 @@ export default function QrScanner() {
 
       setAwaitingDecision(false)
       setPendingDecisionQr(null)
-      manualOverrideRef.current = false
-      setManualCheckInOverride(null)
+      faceOverrideRef.current = false
+      setFaceOverride(null)
       lastProcessedQrRef.current = (qrText || '').trim()
       lastProcessedAtRef.current = Date.now()
       setScanData(data)
 
       if (data.action === 'CHECK_OUT') {
-        await loadStoredEvidence(String(data.ticketId || ''))
-      }
-      const hasExistingEvidence = data.action === 'CHECK_OUT'
-        ? hasCheckoutEvidenceForTicket(data.ticketId)
-        : hasCheckInEvidenceForTicket(data.ticketId)
-      const capture = verifiedCapture || (!hasExistingEvidence
-        ? await captureEvidencePhotos(data, qrText)
-        : (data.action === 'CHECK_OUT' ? evidenceCaptures.checkOut : evidenceCaptures.checkIn))
-      if (!verifiedCapture && !bypassOcrCheckIn && capture?.cameraA) {
-        await runLicensePlateOcr(await dataUrlToBlob(capture.cameraA), data)
+        await loadStoredFace(String(data.ticketId || ''))
+        try {
+          const exitPhoto = await captureFromQrCamera()
+          if (exitPhoto && data.ticketId) {
+            await saveFacePhoto(String(data.ticketId), 'CHECK_OUT', exitPhoto)
+            setCheckOutExit(exitPhoto)
+            setFaceStatus('Saved check-out exit photo')
+          }
+        } catch {
+          setFaceStatus('Check-out exit photo not saved')
+        }
       }
 
       const title = data.action === 'CHECK_OUT' ? 'Check-out successful' : 'Check-in successful'
@@ -741,39 +511,29 @@ export default function QrScanner() {
       const isPaymentRequired = apiMessage.includes('PAYMENT_REQUIRED') || (errorData && errorData.action === 'PAYMENT_REQUIRED')
 
       if (isPaymentRequired) {
-        const paymentScan = checkoutEvidenceScan(errorData || { action: 'PAYMENT_REQUIRED' })
         setAwaitingDecision(true)
         setPendingDecisionQr(qrText)
-        showError('Payment required', 'Customer has an outstanding balance.', paymentScan)
-        if (paymentScan?.ticketId) {
-          await loadStoredEvidence(String(paymentScan.ticketId))
-        }
-        const capture = await captureEvidencePhotos(paymentScan, qrText)
-        if (capture?.cameraA) {
-          await runLicensePlateOcr(await dataUrlToBlob(capture.cameraA), paymentScan)
+        showError('Payment required', 'Customer has an outstanding balance.', errorData || { action: 'PAYMENT_REQUIRED' })
+        if (errorData?.ticketId) {
+          await loadStoredFace(String(errorData.ticketId))
         }
       } else {
         setAwaitingDecision(false)
         setPendingDecisionQr(null)
-        manualOverrideRef.current = false
-        setManualCheckInOverride(null)
+        faceOverrideRef.current = false
+        setFaceOverride(null)
         const errorCode = String(errorData?.error || errorData?.errorCode || '').toUpperCase()
-        const invalidQr = apiMessage.includes('Mã QR không hợp lệ')
-          || ['INVALID_QR', 'TOKEN_MISMATCH', 'VEHICLE_CHANGE_APPROVAL_REQUIRED'].includes(errorCode)
-        const message = errorCode === 'VEHICLE_CHANGE_APPROVAL_REQUIRED'
-          ? 'Biển số OCR không khớp với biển số đã đăng ký trong booking.'
-          : apiMessage
-        showError(invalidQr ? 'Mã QR không hợp lệ' : 'Scan rejected', message, errorData || { action: 'REJECTED' })
+        showError('Scan rejected', friendlyError(errorCode, errorData?.message || apiMessage), errorData || { action: 'REJECTED' })
       }
     } finally {
       setProcessingScan(false)
-      if (!awaitingDecisionRef.current && !manualOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
+      if (!awaitingDecisionRef.current && !faceOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
         if (resumeScanTimeoutIdRef.current) {
           clearTimeout(resumeScanTimeoutIdRef.current)
         }
         resumeScanTimeoutIdRef.current = setTimeout(() => {
           resumeScanTimeoutIdRef.current = null
-          if (!awaitingDecisionRef.current && !manualOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
+          if (!awaitingDecisionRef.current && !faceOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
             try { html5QrCodeRef.current.resume() } catch {}
           }
         }, POST_SCAN_COOLDOWN_MS)
@@ -798,10 +558,10 @@ export default function QrScanner() {
     await submitScan(pendingDecisionQr, decision)
   }
 
-  const handleManualCheckInOverride = async () => {
-    if (!manualCheckInOverride || processingScan) return
+  const handleFaceOverride = async () => {
+    if (!faceOverride || processingScan) return
     setProcessingScan(true)
-    await submitScan(manualCheckInOverride.qrText, undefined, true)
+    await submitScan(faceOverride.qrText, undefined, true)
   }
 
   const handleUnpaid = () => {
@@ -817,11 +577,11 @@ export default function QrScanner() {
     }
 
     awaitingDecisionRef.current = false
-    manualOverrideRef.current = false
+    faceOverrideRef.current = false
     processingRef.current = false
     setAwaitingDecision(false)
     setPendingDecisionQr(null)
-    setManualCheckInOverride(null)
+    setFaceOverride(null)
     setProcessingScan(false)
     setDecodedText('-')
     setManualQrText('')
@@ -831,6 +591,48 @@ export default function QrScanner() {
     if (html5QrCodeRef.current && scanningRef.current) {
       try { html5QrCodeRef.current.resume() } catch {}
       setCameraStatus('Scanning')
+    }
+  }
+
+  const suggestRelocate = async () => {
+    const bookingId = scanData?.bookingId
+    if (!bookingId || !relocateReason) {
+      setRelocateMessage('Select a relocate reason first.')
+      return
+    }
+    setRelocating(true)
+    setRelocateMessage('')
+    try {
+      const data = await requestJson<{ success?: boolean; suggestions?: RelocateSuggestion[]; message?: string }>(
+        `/api/v1/bookings/relocate/suggest?bookingId=${encodeURIComponent(bookingId)}`
+      )
+      setRelocateSuggestions(data?.suggestions || [])
+      setRelocateMessage(data?.message || (data?.suggestions?.length ? '' : 'No compatible slot found.'))
+    } catch (err: any) {
+      setRelocateMessage(err?.message || 'Unable to suggest a slot.')
+    } finally {
+      setRelocating(false)
+    }
+  }
+
+  const executeRelocate = async (newSlotId: number) => {
+    const bookingId = scanData?.bookingId
+    if (!bookingId || !relocateReason) return
+    setRelocating(true)
+    setRelocateMessage('')
+    try {
+      const query = `bookingId=${encodeURIComponent(bookingId)}&newSlotId=${encodeURIComponent(String(newSlotId))}&reason=${encodeURIComponent(relocateReason)}`
+      const result = await requestJson<{ success?: boolean; message?: string }>(
+        `/api/v1/bookings/relocate?${query}`,
+        { method: 'POST' }
+      )
+      setRelocateSuggestions([])
+      setRelocateMessage(result?.message || 'Vehicle relocated successfully.')
+      setRelocateReason('')
+    } catch (err: any) {
+      setRelocateMessage(err?.message || 'Unable to relocate the vehicle.')
+    } finally {
+      setRelocating(false)
     }
   }
 
@@ -844,37 +646,9 @@ export default function QrScanner() {
     return `${Number(amount).toLocaleString('vi-VN')} VND (${percent}%)`
   }
 
-  const formatEvidenceTime = (value?: string) => {
-    if (!value) return '-'
-    return new Date(value).toLocaleString('vi-VN')
-  }
-
-  const ocrBadgeClass = (result?: LicensePlateOcrResult | null) => {
-    if (!result) return 'bg-secondary'
-    if (result.matchResult === 'MATCH') return 'bg-success'
-    if (result.matchResult === 'MISMATCH') return 'bg-danger'
-    if (result.matchResult === 'UNREADABLE') return 'bg-warning text-dark'
-    if (result.matchResult === 'OCR_UNAVAILABLE') return 'bg-secondary'
-    return 'bg-info text-dark'
-  }
-
-  const formatConfidence = (value?: number | null) => {
-    if (value == null) return '-'
-    return `${Math.round(Number(value) * 100)}%`
-  }
-
   const cameraOptions = cameras.map((camera) => (
     <option key={camera.id} value={camera.id}>{camera.label || camera.id}</option>
   ))
-
-  const evidenceCameraControlsDisabled = cameras.length === 0
-  const evidenceTiles = [
-    { key: 'check-in-a', title: 'Check-in', camera: 'Camera 1', image: evidenceCaptures.checkIn?.cameraA, capture: evidenceCaptures.checkIn },
-    { key: 'check-in-b', title: 'Check-in', camera: 'Camera 2', image: evidenceCaptures.checkIn?.cameraB, capture: evidenceCaptures.checkIn },
-    { key: 'check-out-a', title: 'Check-out', camera: 'Camera 1', image: evidenceCaptures.checkOut?.cameraA, capture: evidenceCaptures.checkOut },
-    { key: 'check-out-b', title: 'Check-out', camera: 'Camera 2', image: evidenceCaptures.checkOut?.cameraB, capture: evidenceCaptures.checkOut },
-  ]
-  const completedEvidenceCount = evidenceTiles.filter((tile) => Boolean(tile.image)).length
 
   return (
     <>
@@ -954,15 +728,15 @@ export default function QrScanner() {
                   </div>
                 )}
 
-                {manualCheckInOverride && (
+                {faceOverride && (
                   <div className="border rounded bg-white p-3 mt-3">
                     <div className="fw-bold mb-1">Staff visual confirmation</div>
                     <div className="small text-muted mb-2">
-                      OCR reads from Camera 1. If staff can clearly verify the plate matches the booking, continue check-in manually.
+                      Face camera unavailable or face capture failed. If staff can visually verify the customer, continue check-in manually.
                     </div>
                     <button
                       className="btn btn-warning fw-bold"
-                      onClick={handleManualCheckInOverride}
+                      onClick={handleFaceOverride}
                       disabled={processingScan}
                     >
                       {processingScan ? <span className="spinner-border spinner-border-sm me-1" /> : <i className="bi bi-check2-circle me-1" />}
@@ -1036,161 +810,129 @@ export default function QrScanner() {
             <div className="card-body">
               <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
                 <div className="me-auto">
-                  <h2 className="h5 mb-1">Capture Evidence</h2>
-                  <div className="small text-muted">{completedEvidenceCount}/4 photos captured</div>
+                  <h2 className="h5 mb-1">Face capture</h2>
+                  <div className="small text-muted">Check-in face + check-out exit photo</div>
                 </div>
-                <span className="badge bg-light text-dark border">{evidenceStatus}</span>
+                <span className="badge bg-light text-dark border">{faceStatus}</span>
               </div>
 
               <div className="d-flex flex-wrap gap-2 mb-3">
                 <button
                   className="btn btn-sm btn-outline-primary fw-bold"
-                  onClick={startAllEvidenceCameras}
-                  disabled={evidenceCameraControlsDisabled}
+                  onClick={() => void startFaceCamera()}
+                  disabled={cameras.length === 0}
                 >
                   <i className="bi bi-camera-video me-1" />
-                  Start both
+                  Start face camera
                 </button>
                 <button
                   className="btn btn-sm btn-outline-danger fw-bold"
-                  onClick={stopAllEvidenceCameras}
-                  disabled={!evidenceRunning.cameraA && !evidenceRunning.cameraB}
+                  onClick={stopFaceCamera}
+                  disabled={!faceRunning}
                 >
                   <i className="bi bi-stop-circle me-1" />
-                  Stop both
+                  Stop
                 </button>
               </div>
 
-              <div className="border rounded p-3 bg-light mb-3">
-                <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
-                  <div className="me-auto">
-                    <h3 className="h6 mb-0">License Plate OCR</h3>
-                    <div className="small text-muted">Reads from Camera 1</div>
-                  </div>
-                  <span className={`badge ${ocrBadgeClass(ocrResult)}`}>
-                    {ocrResult?.message || ocrStatus}
-                  </span>
-                </div>
-                <div className="d-flex flex-wrap gap-2 mb-3">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-primary fw-bold"
-                    onClick={() => void runLicensePlateOcr()}
-                    disabled={ocrRunning || cameras.length === 0}
-                  >
-                    {ocrRunning ? <span className="spinner-border spinner-border-sm me-1" /> : <i className="bi bi-card-image me-1" />}
-                    Read plate
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-secondary fw-bold"
-                    onClick={() => ocrFileInputRef.current?.click()}
-                    disabled={ocrRunning}
-                  >
-                    <i className="bi bi-upload me-1" />
-                    Upload
-                  </button>
-                  <input
-                    ref={ocrFileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="d-none"
-                    onChange={handleOcrFile}
-                  />
-                </div>
-                <div className="row g-2">
-                  {[
-                    ['Registered plate', ocrResult?.expectedPlate || scanData?.licensePlate],
-                    ['OCR detected', ocrResult?.detectedPlate],
-                    ['Confidence', formatConfidence(ocrResult?.confidence)],
-                    ['OCR log', ocrResult?.ocrLogId ? `#${ocrResult.ocrLogId}` : '-'],
-                  ].map(([label, value]) => (
-                    <div key={label} className="col-6">
-                      <div className="border rounded p-2 bg-white h-100">
-                        <div className="text-muted small fw-bold text-uppercase" style={{ fontSize: '10px' }}>{label}</div>
-                        <div className="fw-bold small text-break">{value || '-'}</div>
-                      </div>
+              <div className="mb-3">
+                <label className="form-label fw-bold small" htmlFor="faceCameraSelect">Face camera</label>
+                <select
+                  id="faceCameraSelect"
+                  className="form-select form-select-sm mb-2"
+                  value={faceCameraId}
+                  onChange={(event) => setFaceCameraId(event.target.value)}
+                  disabled={faceRunning || cameras.length === 0}
+                >
+                  {cameras.length === 0 && <option value="">No camera found</option>}
+                  {cameraOptions}
+                </select>
+                <div className="bg-dark rounded overflow-hidden position-relative" style={{ aspectRatio: '16 / 9' }}>
+                  <video ref={faceVideoRef} className="w-100 h-100 object-fit-cover" muted playsInline />
+                  {!faceRunning && (
+                    <div className="position-absolute top-50 start-50 translate-middle text-white-50 small text-center">
+                      Preview
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
 
               <div className="row g-2 mb-3">
                 <div className="col-6">
-                  <label className="form-label fw-bold small" htmlFor="cameraASelect">Camera 1</label>
-                  <select
-                    id="cameraASelect"
-                    className="form-select form-select-sm mb-2"
-                    value={cameraAId}
-                    onChange={(event) => setCameraAId(event.target.value)}
-                    disabled={evidenceRunning.cameraA || cameras.length === 0}
-                  >
-                    {cameras.length === 0 && <option value="">No camera found</option>}
-                    {cameraOptions}
-                  </select>
-                  <div className="bg-dark rounded overflow-hidden position-relative" style={{ aspectRatio: '16 / 9' }}>
-                    <video ref={cameraAVideoRef} className="w-100 h-100 object-fit-cover" muted playsInline />
-                    {!evidenceRunning.cameraA && (
-                      <div className="position-absolute top-50 start-50 translate-middle text-white-50 small text-center">
-                        Preview
-                      </div>
-                    )}
+                  <div className="border rounded bg-white overflow-hidden h-100">
+                    <div className="d-flex align-items-center gap-2 px-2 py-2 border-bottom">
+                      <span className={`badge ${checkInFace ? 'bg-success' : 'bg-secondary'} bg-opacity-75`}>Check-in face</span>
+                    </div>
+                    <div className="bg-light d-flex align-items-center justify-content-center position-relative" style={{ aspectRatio: '16 / 9' }}>
+                      {checkInFace ? (
+                        <img src={checkInFace} alt="Check-in face" className="w-100 h-100 object-fit-cover" />
+                      ) : (
+                        <span className="text-muted small">Waiting</span>
+                      )}
+                    </div>
                   </div>
                 </div>
-
                 <div className="col-6">
-                  <label className="form-label fw-bold small" htmlFor="cameraBSelect">Camera 2</label>
-                  <select
-                    id="cameraBSelect"
-                    className="form-select form-select-sm mb-2"
-                    value={cameraBId}
-                    onChange={(event) => setCameraBId(event.target.value)}
-                    disabled={evidenceRunning.cameraB || cameras.length === 0}
-                  >
-                    {cameras.length === 0 && <option value="">No camera found</option>}
-                    {cameraOptions}
-                  </select>
-                  <div className="bg-dark rounded overflow-hidden position-relative" style={{ aspectRatio: '16 / 9' }}>
-                    <video ref={cameraBVideoRef} className="w-100 h-100 object-fit-cover" muted playsInline />
-                    {!evidenceRunning.cameraB && (
-                      <div className="position-absolute top-50 start-50 translate-middle text-white-50 small text-center">
-                        Preview
-                      </div>
-                    )}
+                  <div className="border rounded bg-white overflow-hidden h-100">
+                    <div className="d-flex align-items-center gap-2 px-2 py-2 border-bottom">
+                      <span className={`badge ${checkOutExit ? 'bg-success' : 'bg-secondary'} bg-opacity-75`}>Check-out exit</span>
+                    </div>
+                    <div className="bg-light d-flex align-items-center justify-content-center position-relative" style={{ aspectRatio: '16 / 9' }}>
+                      {checkOutExit ? (
+                        <img src={checkOutExit} alt="Check-out exit" className="w-100 h-100 object-fit-cover" />
+                      ) : (
+                        <span className="text-muted small">Waiting</span>
+                      )}
+                    </div>
                   </div>
                 </div>
+              </div>
+
+              <div className="border rounded p-3 bg-light mb-3">
+                <div className="d-flex align-items-center gap-2 mb-2">
+                  <div className="me-auto">
+                    <h3 className="h6 mb-0">Relocate slot</h3>
+                    <div className="small text-muted">Select a reason, then relocate</div>
+                  </div>
+                </div>
+                <select
+                  className="form-select mb-2"
+                  value={relocateReason}
+                  onChange={(event) => setRelocateReason(event.target.value)}
+                >
+                  <option value="">Select reason…</option>
+                  {RELOCATE_REASONS.map((reason) => (
+                    <option key={reason} value={reason}>{reason}</option>
+                  ))}
+                </select>
+                <button
+                  className="btn btn-outline-primary fw-bold w-100 mb-2"
+                  onClick={suggestRelocate}
+                  disabled={!scanData?.bookingId || !relocateReason || relocating}
+                >
+                  {relocating ? <span className="spinner-border spinner-border-sm me-1" /> : <i className="bi bi-arrow-left-right me-1" />}
+                  Relocate
+                </button>
+                {relocateSuggestions.length > 0 && (
+                  <div className="list-group">
+                    {relocateSuggestions.map((slot) => (
+                      <button
+                        key={slot.slotId}
+                        type="button"
+                        className="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
+                        onClick={() => executeRelocate(slot.slotId)}
+                        disabled={relocating}
+                      >
+                        <span><strong>{slot.slotCode}</strong> <span className="text-muted small">({slot.areaCode})</span></span>
+                        <span className="badge bg-primary">Use</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {relocateMessage && <div className="small text-muted mt-2">{relocateMessage}</div>}
               </div>
 
               <div className="row g-2">
-                {evidenceTiles.map((tile) => (
-                  <div key={tile.key} className="col-6">
-                    <div className="border rounded bg-white overflow-hidden h-100">
-                      <div className="d-flex align-items-center gap-2 px-2 py-2 border-bottom">
-                        <span className={`badge ${tile.image ? 'bg-success' : 'bg-secondary'} bg-opacity-75`}>
-                          {tile.title}
-                        </span>
-                        <strong className="small">{tile.camera}</strong>
-                      </div>
-                      <div className="bg-light d-flex align-items-center justify-content-center position-relative" style={{ aspectRatio: '16 / 9' }}>
-                        {tile.image ? (
-                          <img src={tile.image} alt={`${tile.title} ${tile.camera}`} className="w-100 h-100 object-fit-cover" />
-                        ) : (
-                          <span className="text-muted small">Waiting</span>
-                        )}
-                      </div>
-                      <div className="px-2 py-2 small text-secondary">
-                        <div className="text-truncate">Ticket: <strong className="text-dark">{tile.capture?.ticketId || '-'}</strong></div>
-                        <div className="text-truncate">Captured: <strong className="text-dark">{formatEvidenceTime(tile.capture?.capturedAt)}</strong></div>
-                        {tile.capture?.error && (
-                          <div className="text-warning fw-bold text-truncate">{tile.capture.error}</div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="row g-2 mt-2">
                 <div className="col-6">
                   <div className="border rounded p-2 bg-white h-100">
                     <div className="text-muted small fw-bold text-uppercase" style={{ fontSize: '10px' }}>Target</div>

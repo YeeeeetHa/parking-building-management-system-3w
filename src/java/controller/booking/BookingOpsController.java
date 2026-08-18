@@ -145,14 +145,21 @@ public class BookingOpsController extends BookingBaseServlet {
             return;
         }
         try {
-            BookingOperationResult result = bookingDao.relocate(bookingId, slotId, reason);
+            Integer staffId = null;
+            try {
+                String staffIdStr = sessionDao.getStaffIdByToken(token);
+                if (staffIdStr != null && !staffIdStr.trim().isEmpty()) {
+                    staffId = Integer.valueOf(staffIdStr.trim());
+                }
+            } catch (NumberFormatException ignored) { }
+            BookingOperationResult result = bookingDao.relocate(bookingId, slotId, reason, staffId);
             if (!result.isSuccess()) {
                 writeOperationError(response, result);
                 return;
             }
             Booking booking = bookingDao.findBookingDetails(bookingId);
             String oldSlotCode = (String) result.getPreviousValue();
-            recordAudit(token, "CHECKED_IN_SLOT_RELOCATE", bookingId, reason);
+            recordAudit(token, "SLOT_RELOCATE", bookingId, reason);
             response.getWriter().write("{\"success\":true,\"oldSlotCode\":\"" + escapeJson(oldSlotCode)
                     + "\",\"newSlotCode\":\"" + escapeJson(slotCode(booking == null ? null : booking.getSlotId()))
                     + "\",\"message\":\"Vehicle relocated successfully.\"}");
@@ -173,9 +180,10 @@ public class BookingOpsController extends BookingBaseServlet {
         }
         try {
             Booking booking = bookingDao.findBookingDetails(bookingId);
-            if (booking == null || !"occupied".equalsIgnoreCase(trim(booking.getStatus()))) {
+            if (booking == null || !("occupied".equalsIgnoreCase(trim(booking.getStatus()))
+                    || "active".equalsIgnoreCase(trim(booking.getStatus())))) {
                 writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Only an occupied booking can be relocated.");
+                        "Only an occupied or active booking can be relocated.");
                 return;
             }
             Parkingslot currentSlot = booking.getSlotId();

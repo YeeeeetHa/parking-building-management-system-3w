@@ -158,7 +158,7 @@ Payment rules (`utils/PaymentStatus`, `utils/PaymentValidationService`):
 | 7 | Walk-in face capture | Walk-in is a separate manual form (`WalkInPage.tsx`), no cameras | **Must add face capture** to the walk-in page |
 | 8 | Face privacy/retention | n/a | No consent/retention policy in code; needs cleanup scheduler + policy page + audit |
 | 9 | Human-readable scan errors | Backend returns raw codes (`TOKEN_MISMATCH`, `QR_EXPIRED`, …) | Add a friendly error map on the scanner page |
-| 10 | Problem-slot check-in | `processQrScan` silently auto-relocates a `Maintenance` slot | Add explicit results (`SLOT_IN_MAINTENANCE`, `SLOT_UNAVAILABLE`, `LATE_EXIT_SLOT_OVERLAP`, `WRONG_VEHICLE_SIZE`) + a reassign button (with vehicle-type pick for `WRONG_VEHICLE_SIZE`) |
+| 10 | Problem-slot check-in | `processQrScan` silently auto-relocates a `Maintenance` slot | Add a **Relocate** button (staff must select a reason first, then relocate; the reason + staff + slot change are logged) instead of surfacing distinct slot-problem codes |
 
 ---
 
@@ -193,7 +193,7 @@ Removed: old **Camera 2 (`cameraB`)** and its storage key, preview tile, and cap
 - **Manual inputs kept:** manual QR text, observed vehicle type, Paid/Unpaid. (OCR upload removed.)
 - Update the right-hand panel: single "Face capture" section (live preview + captured thumbnail) replacing the two "Camera 1 / Camera 2" tiles and the 4-tile evidence grid (becomes 2 tiles: Check-in face, Check-out exit photo).
 - **Human-readable messages:** add a centralized error-code → friendly text map (**English**) in `QrScanner.tsx`; always show friendly text, never raw codes like `TOKEN_MISMATCH` (see §2.7).
-- **Slot reassign button:** when check-in returns `SLOT_IN_MAINTENANCE`, `SLOT_UNAVAILABLE`, `LATE_EXIT_SLOT_OVERLAP` or `WRONG_VEHICLE_SIZE`, show a "Reassign to another slot" button (UX pattern from the Relocate button in `CustomerIssuesPage.tsx`); for `WRONG_VEHICLE_SIZE`, require staff to select the actual vehicle type first (see §2.8).
+- **Relocate button (reason + audit):** show a **Relocate** button on the scanner (available at check-in, and whenever a slot problem is detected). Before staff can relocate they must pick a **reason** from a dropdown — draft list: "Incorrect Vehicle Type", "Slot is in maintenance", "Slot is blocked", "Slot is unavailable", "Previous vehicle has not left", "Wrong slot", "Vehicle does not fit the slot", "Equipment / sensor issue", "Customer request", "Safety / obstruction", "Other" (see §2.8, list is for review/edit). After the relocate completes, the chosen reason, staff, booking and from/to slots are written to the audit log (`Parking_log` / `Audit_log`).
 - **Two pages share this component:** `staff/QrScannerPage.tsx` and `admin/QrScannerPage.tsx` both render `<QrScanner />`, so the remake is done once here and both routes update automatically (see §2.9).
 
 #### Backend — Java controllers/services
@@ -228,7 +228,7 @@ Removed: old **Camera 2 (`cameraB`)** and its storage key, preview tile, and cap
   - checkout completes without a manual "Paid" click.
 
 **Keep unchanged:** `processQrScan`'s slot/vehicle-type checks driven by `observedSlot` / `observedVehicleType` (manual inputs). The `observedPlate` check becomes dormant since the scanner no longer sends it.
-- **Slot-problem results:** return distinct results for `SLOT_IN_MAINTENANCE`, `SLOT_UNAVAILABLE`, `LATE_EXIT_SLOT_OVERLAP` and `WRONG_VEHICLE_SIZE` at check-in instead of silently auto-relocating. Add a reassign action for the scanner button — extend `/api/v1/bookings/relocate*` to accept `active` (check-in) bookings and support a `vehicleTypeId` parameter (see §2.8).
+- **Relocate action with reason + audit:** stop silently auto-relocating problem slots. Add an explicit relocate action for the scanner that requires a staff-selected **reason**; extend `/api/v1/bookings/relocate*` to accept `active` (check-in) bookings and a `reason` parameter, and persist every relocate (staff, reason, from-slot → to-slot) to `Parking_log` / `Audit_log` (see §2.8).
 - **Ensure every scan error carries a friendly `message`** in the JSON response so the scanner can always display readable text (see §2.7).
 
 #### Database
@@ -303,7 +303,7 @@ This section lists every rule the remake will enforce — **what it applies to, 
 | Vehicle type match **[existing]** | `observedVehicleType` vs booked type | `vehicleTypeMatches` (normalize `car→sedan`, `van/large→truck`; `truck ⇄ suv` compatible) | only when staff provides observed type; mismatch → `409 VEHICLE_TYPE_CHANGE_APPROVAL_REQUIRED` |
 | Slot fits vehicle **[existing]** | slot type vs vehicle type | `slotFitsVehicle` | incompatible → `409 WRONG_VEHICLE_SIZE` |
 | Slot availability **[existing]** | `Parking_slot.status` | must be `reserved`/`empty`; else `findAlternativeSlot` + reassign booking | slot not free → relocate; no alternative → `409 LATE_EXIT_SLOT_OVERLAP` |
-| Slot reassign **[new]** | `SLOT_IN_MAINTENANCE`, `SLOT_UNAVAILABLE`, `LATE_EXIT_SLOT_OVERLAP`, `WRONG_VEHICLE_SIZE` | return the code; show a "Reassign to another slot" button (reuse `findAlternativeSlot` / relocate-suggest); for `WRONG_VEHICLE_SIZE` require the staff to pick the actual vehicle type first | booked slot has a problem at check-in → staff confirm reassign (or choose vehicle type), then proceed |
+| Slot relocate **[new]** | problem slot (maintenance, blocked, unavailable, overlap, wrong/incorrect vehicle type, wrong slot, …) | staff selects a **relocate reason**, then confirms relocate (reuse `findAlternativeSlot` / relocate-suggest); the reason + staff + from/to slot are written to `Parking_log` / `Audit_log` | staff decides the booked slot must be changed → pick reason → relocate → action logged → proceed with check-in |
 | Slot lock **[existing]** | `Parking_slot` row | `UPDATE … WHERE status IN ('reserved','empty')` | update affects 0 rows → `409 SLOT_UNAVAILABLE` |
 | Face photo **[new]** | `FACE_CAPTURE_ENABLED`, `FACE_CAPTURE_REQUIRED` | require a saved face photo before commit | enabled + required + no face photo → block with manual override ("Confirm check-in") |
 | Plate match **removed** | (was `observedPlate`) | n/a | no longer enforced — OCR/plate capture removed |
@@ -380,11 +380,6 @@ The backend already returns a `message` in every scan response, but several are 
 | `BOOKING_WINDOW_ENDED` | "The booking window has ended." |
 | `BOOKING_NOT_ACTIVE` | "Booking is not in an active state." |
 | `VEHICLE_TYPE_CHANGE_APPROVAL_REQUIRED` | "Actual vehicle type differs from the booking — manager approval required." |
-| `WRONG_VEHICLE_SIZE` | "Vehicle type does not fit the slot." |
-| `WRONG_SLOT` | "Vehicle is at a different slot than booked." |
-| `LATE_EXIT_SLOT_OVERLAP` | "Slot is occupied by a vehicle that has not left yet." |
-| `SLOT_UNAVAILABLE` | "Slot is unavailable." |
-| `SLOT_IN_MAINTENANCE` *(new)* | "Slot is under maintenance — please move to another slot." |
 | `INVALID_TICKET_STATE` | "Ticket has not been checked in yet." |
 | `BOOKING_NOT_OCCUPIED` | "Booking has no vehicle checked in." |
 | `PAYMENT_REQUIRED` | "Customer has an outstanding balance — choose Paid / Unpaid." |
@@ -392,24 +387,38 @@ The backend already returns a `message` in every scan response, but several are 
 
 Implementation: a single `SCAN_ERROR_MESSAGES` map keyed by `error` / `errorCode`, consumed by `showError(...)` in `QrScanner.tsx`.
 
-### 2.8 Slot problem → "Reassign to another slot" button
+> Slot-problem situations (`WRONG_VEHICLE_SIZE`, `WRONG_SLOT`, `LATE_EXIT_SLOT_OVERLAP`, `SLOT_UNAVAILABLE`, maintenance / blocked) are **not shown as blocking error codes** — the scanner routes staff to the **Relocate** button flow instead (see §2.8), so they are intentionally absent from the map above.
 
-When check-in hits a **problem slot**, the scanner shows a friendly message plus a **"Reassign to another slot"** button instead of failing or silently auto-relocating.
+### 2.8 Slot problem → Relocate button (reason + audit)
 
-| Slot status / code | Behaviour on the scanner |
-|---|---|
-| `SLOT_IN_MAINTENANCE` (`Maintenance` / `Blocked`) | Show message + "Reassign to another slot" button. |
-| `SLOT_UNAVAILABLE` | Same "Reassign to another slot" button. |
-| `LATE_EXIT_SLOT_OVERLAP` (previous vehicle has not left) | Same "Reassign to another slot" button. |
-| `WRONG_VEHICLE_SIZE` (vehicle does not fit the slot) | **First** let staff select the actual vehicle type, **then** show the reassign button so it relocates to a slot of the correct type. |
+When check-in hits a **problem slot** (or staff decide the slot must be changed), the scanner offers a **Relocate** button. Relocate is **not** gated on specific backend result codes such as `SLOT_IN_MAINTENANCE`, `SLOT_UNAVAILABLE`, `LATE_EXIT_SLOT_OVERLAP` or `WRONG_VEHICLE_SIZE` being returned. Instead:
 
-- **Current behaviour:** `processQrScan`'s `isAvailableForCheckIn` only accepts `reserved`/`empty`, so these cases currently fall into `findAlternativeSlot` and are **silently** reassigned. The remake makes them **explicit staff actions**.
+1. **Select reason (required)** — before Relocate runs, staff must pick a reason from a dropdown. The dropdown is a **draft list** (review/edit before implementation):
+
+   | # | Relocate reason (draft) | Notes |
+   |---|---|---|
+   | 1 | Incorrect Vehicle Type | booked/assigned type does not match the actual vehicle |
+   | 2 | Slot is in maintenance | slot status `Maintenance` |
+   | 3 | Slot is blocked | slot status `Blocked` |
+   | 4 | Slot is unavailable | slot already occupied / not free |
+   | 5 | Previous vehicle has not left | overlap with a vehicle that has not checked out |
+   | 6 | Wrong slot | vehicle is at a different slot than booked |
+   | 7 | Vehicle does not fit the slot | size / type mismatch |
+   | 8 | Equipment / sensor issue | gate or slot hardware problem |
+   | 9 | Customer request | customer prefers a different slot |
+   | 10 | Safety / obstruction | slot not usable for safety reasons |
+   | 11 | Other | free-text note required |
+
+2. **Relocate** — after the reason is selected, the Relocate button becomes enabled; staff confirm to relocate.
+3. **Log the action** — every relocate writes an audit entry (`staff_id`, `booking_id` / `ticket_id`, `reason`, `from_slot_id`, `to_slot_id`, `action_time`, `note`) into `Parking_log` (action `RELOCATE`) and `Audit_log`.
+
+- **Current behaviour:** `processQrScan`'s `isAvailableForCheckIn` only accepts `reserved`/`empty`, so these cases currently fall into `findAlternativeSlot` and are **silently** reassigned. The remake makes them **explicit, staff-driven, audited actions**.
 - **Backend:**
-  - return the distinct code (`SLOT_IN_MAINTENANCE`, `SLOT_UNAVAILABLE`, `LATE_EXIT_SLOT_OVERLAP`, `WRONG_VEHICLE_SIZE`) at check-in;
-  - add a reassign action for the scanner button that reuses `findAlternativeSlot` / `findAutoPickSlots`;
-  - **extend `/api/v1/bookings/relocate*` to also accept `active` (check-in) bookings** — today it only accepts `occupied` bookings — so the same relocate flow works for vehicles that have not yet entered;
-  - for `WRONG_VEHICLE_SIZE`, accept a `vehicleTypeId` parameter so the suggestion is filtered by the corrected vehicle type.
-- **Frontend:** show the message + "Reassign to another slot" → suggest a compatible slot (`slot_code` + `area_code`) → staff confirms → re-run the scan. For `WRONG_VEHICLE_SIZE`, show a vehicle-type selector **before** the button.
+  - stop returning slot-problem codes as the trigger; instead provide a relocate action the scanner can call explicitly;
+  - reuse `findAlternativeSlot` / `findAutoPickSlots` (and the existing relocate-suggest endpoint) to suggest a compatible slot;
+  - **extend `/api/v1/bookings/relocate*` to accept `active` (check-in) bookings** — today it only accepts `occupied` bookings — and add a `reason` parameter;
+  - persist the relocate action (staff + reason + from/to slot) to `Parking_log` / `Audit_log`.
+- **Frontend:** show a **Relocate** button → staff selects a **reason** (dropdown must be chosen before Relocate is clickable) → suggest a compatible slot (`slot_code` + `area_code`) → staff confirms → the relocate runs and the scan proceeds.
 - **Reference (UI pattern + endpoints):** the **Relocate** button in the issue pop-up of `SmartParking/src/pages/staff/CustomerIssuesPage.tsx`:
   - `suggestRelocate()` → `GET /api/v1/bookings/relocate/suggest?bookingId=`
   - `executeRelocate()` → `POST /api/v1/bookings/relocate?bookingId=&newSlotId=&reason=`
@@ -453,7 +462,7 @@ Because **all scanner logic lives in `QrScanner.tsx`**, updating the shared comp
 - Slim `QRScanEvidenceController` to a single exit-photo contract (reuse `Ticket.entry_image_url`).
 - **Remove** `LicensePlateOcrController`/`LicensePlateOcrService` from the gate flow.
 - **Fix monthly-pass checkout** in `TicketJpaController.processQrScan` (`isMonthlyPass`: price 0, no overstay, skip payment gate).
-- Surface `SLOT_IN_MAINTENANCE` + a check-in reassign action (reuse `findAlternativeSlot`); ensure all scan errors carry a friendly `message`.
+- Add a check-in **relocate action with reason + audit logging** (reuse `findAlternativeSlot` / relocate-suggest); ensure all scan errors carry a friendly `message`.
 - Add the face cleanup scheduler (`FACE_IMAGE_RETENTION_DAYS`); seed config keys; unit tests.
 
 ### Phase 2 — Frontend `QrScanner.tsx` remake
@@ -463,7 +472,7 @@ Because **all scanner logic lives in `QrScanner.tsx`**, updating the shared comp
 - Rework check-in to capture one face photo (`POST /api/v1/scan/face`) then commit; check-out loads stored face + captures QR-camera exit photo.
 - Update UI panels (single face section, 2-tile grid).
 - Add the human-readable error map (no raw codes) — see §2.7.
-- Add the "Reassign to another slot" button for `SLOT_IN_MAINTENANCE` — see §2.8.
+- Add the **Relocate button + reason dropdown** flow (staff selects a reason → relocates → action logged) — see §2.8.
 - Verify both `staff/QrScannerPage.tsx` and `admin/QrScannerPage.tsx` render the updated component — see §2.9.
 
 ### Phase 3 — Walk-in page (face capture + auto-select slot) (required)
@@ -477,7 +486,7 @@ Because **all scanner logic lives in `QrScanner.tsx`**, updating the shared comp
 
 ### Phase 5 — Testing
 - Backend: unit tests (monthly-pass checkout, face controller auth/size/audit, cleanup job).
-- Integration: QR check-in (account booking, monthly pass, walk-in card), check-out (cash `Paid`, VNPay settled, overstay penalty for non-pass, alternative-slot relocation), face capture success/failure/override, walk-in face capture.
+- Integration: QR check-in (account booking, monthly pass, walk-in card), check-out (cash `Paid`, VNPay settled, overstay penalty for non-pass), relocate flow (reason required → relocate → audit log written), face capture success/failure/override, walk-in face capture.
 - Frontend: 2-camera behavior, only-1-camera fallback, localStorage key migration, 3 s cooldown.
 - Regression: rotating QR expiry, no-show/too-early, blacklist, payment verification.
 

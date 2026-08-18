@@ -698,7 +698,7 @@ public class TicketJpaController implements Serializable {
                     + "COALESCE((SELECT TOP 1 p.final_amount FROM dbo.Payment p WHERE p.ticket_id=t.ticket_id "
                     + "AND LOWER(LTRIM(RTRIM(p.status))) IN ('paid','success','completed','verified') "
                     + "ORDER BY p.payment_time DESC, p.payment_id DESC), 0) AS settled_amount, "
-                    + "t.qr_token_expires_at "
+                    + "t.qr_token_expires_at, t.monthly_pass_id "
                     + "FROM dbo.Ticket t WITH (UPDLOCK, ROWLOCK) "
                     + "JOIN dbo.Booking b ON t.booking_id = b.booking_id OR t.note = ? + CAST(b.booking_id AS varchar(20)) "
                     + "JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id "
@@ -749,6 +749,7 @@ public class TicketJpaController implements Serializable {
             // Rotating-token enforcement: a captured/old QR stops working once expired.
             java.sql.Timestamp qrExpiresAt = row.length > 23 && row[23] != null
                     ? (java.sql.Timestamp) row[23] : null;
+            boolean isMonthlyPass = row.length > 24 && row[24] != null;
             if (qrExpiresAt != null && qrExpiresAt.getTime() < System.currentTimeMillis()) {
                 em.getTransaction().rollback();
                 return ScanResult.error(403, "QR_EXPIRED",
@@ -881,21 +882,31 @@ public class TicketJpaController implements Serializable {
             }
             java.sql.Timestamp checkoutAt = new java.sql.Timestamp(System.currentTimeMillis());
             boolean nextBookingExists = hasNextBooking(em, bookingId, slotId, targetTimestamp);
-            PricingrulesJpaController.FeeBreakdown checkoutFee = calculateCheckoutFee(em, ticketId,
-                    vehicleTypeId, entryTimestamp, checkoutAt,
-                    nextBookingExists ? departureTimestamp : null);
-            if (isPaid && settledAmount.compareTo(checkoutFee.finalAmount) < 0) {
-                isPaid = false;
-            }
+            PricingrulesJpaController.FeeBreakdown checkoutFee;
 
-            if (!isPaid && !decisionPaid) {
-                em.getTransaction().rollback();
-                return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                        entryTimestamp, checkoutFee, customerName, customerPhone, expectedPlate, bookedVehicleType, ticketStatus);
-            }
-            if (!isPaid && decisionPaid) {
-                markManualPaymentReceived(em, ticketId, checkoutFee.finalAmount != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO, staffId, paymentMethod);
-                isPaid = true;
+            if (isMonthlyPass) {
+                // Monthly pass: the pass was already purchased, so checkout is
+                // free and no overstay policy applies (price = 0).
+                checkoutFee = new PricingrulesJpaController.FeeBreakdown();
+                checkoutFee.finalAmount = java.math.BigDecimal.ZERO;
+                checkoutFee.overdueFee = java.math.BigDecimal.ZERO;
+            } else {
+                checkoutFee = calculateCheckoutFee(em, ticketId,
+                        vehicleTypeId, entryTimestamp, checkoutAt,
+                        nextBookingExists ? departureTimestamp : null);
+                if (isPaid && settledAmount.compareTo(checkoutFee.finalAmount) < 0) {
+                    isPaid = false;
+                }
+
+                if (!isPaid && !decisionPaid) {
+                    em.getTransaction().rollback();
+                    return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
+                            entryTimestamp, checkoutFee, customerName, customerPhone, expectedPlate, bookedVehicleType, ticketStatus);
+                }
+                if (!isPaid && decisionPaid) {
+                    markManualPaymentReceived(em, ticketId, checkoutFee.finalAmount != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO, staffId, paymentMethod);
+                    isPaid = true;
+                }
             }
 
             int checkoutRows = em.createNativeQuery(
@@ -905,24 +916,28 @@ public class TicketJpaController implements Serializable {
                 em.getTransaction().rollback();
                 return ScanResult.error(409, "ALREADY_CHECKED_OUT", "Ticket has been checked out", ticketId);
             }
-            checkoutFee = applyCheckoutPayment(em, ticketId, vehicleTypeId, entryTimestamp, checkoutAt,
-                    departureTimestamp, paymentMethod, isPaid);
+            if (!isMonthlyPass) {
+                checkoutFee = applyCheckoutPayment(em, ticketId, vehicleTypeId, entryTimestamp, checkoutAt,
+                        departureTimestamp, paymentMethod, isPaid);
+            }
 
-            int overstayMinutes = departureTimestamp != null && checkoutAt.after(departureTimestamp)
+            int overstayMinutes = !isMonthlyPass && departureTimestamp != null && checkoutAt.after(departureTimestamp)
                     ? (int) Math.max(0L, (checkoutAt.getTime() - departureTimestamp.getTime()) / 60000L) : 0;
             em.createNativeQuery("UPDATE dbo.Parking_slot SET status=? WHERE slot_id=?")
                     .setParameter(1, nextBookingExists ? "Reserved" : "Empty").setParameter(2, slotId).executeUpdate();
             em.createNativeQuery("UPDATE dbo.Booking SET status='completed',overstay_minutes=?,overstay_penalty=? WHERE booking_id=?")
-                    .setParameter(1, overstayMinutes).setParameter(2, checkoutFee.overdueFee).setParameter(3, bookingId).executeUpdate();
+                    .setParameter(1, overstayMinutes)
+                    .setParameter(2, checkoutFee != null && checkoutFee.overdueFee != null ? checkoutFee.overdueFee : java.math.BigDecimal.ZERO)
+                    .setParameter(3, bookingId).executeUpdate();
 
             insertParkingLog(em, ticketId, staffId, "CHECK_OUT");
             ScanResult result = loadScanResult(em, ticketId, "CHECK_OUT", "Check-out successful");
-            if (result != null && checkoutFee.overdueFee != null && checkoutFee.overdueFee.signum() > 0) {
+            if (result != null && checkoutFee != null && checkoutFee.overdueFee != null && checkoutFee.overdueFee.signum() > 0) {
                 result.message = "Overstay conflict penalty: " + checkoutFee.overdueFee.setScale(0).toPlainString() + " VND";
             }
             if (result != null) {
-                result.parkingFee = checkoutFee.finalAmount;
-                result.overdueFee = checkoutFee.overdueFee;
+                result.parkingFee = checkoutFee != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO;
+                result.overdueFee = checkoutFee != null ? checkoutFee.overdueFee : java.math.BigDecimal.ZERO;
             }
             em.getTransaction().commit();
             return result != null ? result : ScanResult.success("CHECK_OUT", "Check-out successful", ticketId, slotCode);

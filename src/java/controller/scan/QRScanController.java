@@ -1,4 +1,4 @@
-package controller;
+package controller.scan;
 
 import dao.AuditlogJpaController;
 import dao.StaffJpaController;

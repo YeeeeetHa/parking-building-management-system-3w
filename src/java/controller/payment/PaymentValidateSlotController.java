@@ -1,0 +1,111 @@
+package controller.payment;
+
+import java.io.IOException;
+import java.util.Date;
+
+import javax.persistence.EntityManager;
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import dto.Parkingslot;
+import utils.JpaFactory;
+
+/**
+ * Validates whether a specific slot is still available considering the buffer.
+ */
+@WebServlet(name = "PaymentValidateSlotController", urlPatterns = { "/api/v1/payment/validate-slot" })
+public class PaymentValidateSlotController extends HttpServlet {
+
+    private static final long serialVersionUID = 1L;
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        PaymentSupport.prepareJson(response);
+        try {
+            Integer slotId = PaymentSupport.parseInteger(request.getParameter("slotId"));
+            String slotCode = PaymentSupport.trim(request.getParameter("slotCode"));
+            Date arrival = PaymentSupport.parseDate(request.getParameter("arrivalTime"));
+            Date departure = PaymentSupport.parseDate(request.getParameter("departureTime"));
+            if (slotId == null || arrival == null || departure == null) {
+                PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "slotId, arrivalTime, and departureTime are required.");
+                return;
+            }
+            if (!departure.after(arrival)) {
+                PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Departure time must be after arrival time.");
+                return;
+            }
+
+            Parkingslot slot = PaymentSupport.slotDao().findParkingslot(slotId);
+            if (slot == null) {
+                response.getWriter().write(
+                        "{\"available\":false,\"reason\":\"This parking space no longer exists.\"}");
+                return;
+            }
+            if ("maintenance".equalsIgnoreCase(slot.getStatus())
+                    || "out of service".equalsIgnoreCase(slot.getStatus())) {
+                response.getWriter().write(
+                        "{\"available\":false,\"reason\":\"This parking space is currently out of service.\"}");
+                return;
+            }
+
+            int bufferMin = 5;
+            try {
+                String bufStr = JpaFactory.getSystemConfigController()
+                        .getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
+                if (bufStr != null && !bufStr.trim().isEmpty()) {
+                    bufferMin = Math.max(0, Integer.parseInt(bufStr.trim()));
+                }
+            } catch (Exception e) {
+                // fallback
+            }
+
+            EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
+            try {
+                Number conflicts = (Number) em.createNativeQuery(
+                        "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE slot_id = ? "
+                        + "AND LOWER(LTRIM(RTRIM(status))) IN ('active','occupied','pending-approval','needs-review') "
+                        + "AND target_time < DATEADD(minute, ?, ?) "
+                        + "AND DATEADD(minute, -?, ?) < COALESCE(departure_time, DATEADD(hour, 2, target_time))")
+                        .setParameter(1, slotId)
+                        .setParameter(2, bufferMin)
+                        .setParameter(3, departure)
+                        .setParameter(4, bufferMin)
+                        .setParameter(5, arrival)
+                        .getSingleResult();
+                if (conflicts != null && conflicts.longValue() > 0L) {
+                    String displayCode = (slotCode != null && !slotCode.isEmpty())
+                            ? slotCode : "Slot #" + slotId;
+                    response.getWriter().write(
+                            "{\"available\":false,\"reason\":\""
+                            + PaymentSupport.escapeJson(displayCode + " has just been booked by another customer "
+                            + "for a time that overlaps with yours. "
+                            + "Please choose a different space or adjust your times "
+                            + "so there is at least " + bufferMin + " minutes between bookings.")
+                            + "\"}");
+                    return;
+                }
+            } finally {
+                em.close();
+            }
+
+            response.getWriter().write(
+                    "{\"available\":true,\"message\":\"This parking space is available for your selected time.\"}");
+        } catch (Exception exception) {
+            throw new ServletException(exception);
+        }
+    }
+
+    @Override
+    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        response.setStatus(HttpServletResponse.SC_OK);
+    }
+}
