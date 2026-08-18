@@ -9,10 +9,18 @@ type Props = {
   loading: boolean
   options: AnalyticsFilterOptions | null
   onChange: (filters: AnalyticsFilters) => void
-  onSubmit: () => void
+  onSubmit: (filters?: AnalyticsFilters) => void
+  showRevenueSource?: boolean
 }
 
-export default function AnalyticsFilterBar({ filters, loading, options, onChange, onSubmit }: Props) {
+export default function AnalyticsFilterBar({
+  filters,
+  loading,
+  options,
+  onChange,
+  onSubmit,
+  showRevenueSource = true,
+}: Props) {
   const floors = (options?.floors || []).filter(
     (floor) => !filters.buildingId || String(floor.buildingId ?? '') === filters.buildingId,
   )
@@ -36,13 +44,19 @@ export default function AnalyticsFilterBar({ filters, loading, options, onChange
     onChange(next)
   }
 
+  function toggleAllTimes() {
+    const next = { ...filters, allTimes: !filters.allTimes }
+    onChange(next)
+    onSubmit(next)
+  }
+
   return (
     <section className="sp-card sp-filter-panel">
-      <div className="sp-filter-grid d-flex flex-column gap-3">
+      <div className="sp-filter-grid">
         {/* ── Row 1: Dropdown Selectors ──────────────────── */}
-        <div className="row align-items-end g-3">
+        <div className={`sp-filter-selector-grid ${showRevenueSource ? 'with-source' : 'without-source'}`}>
           <FilterSelect
-            className="col-12 col-sm-6 col-md-4 col-xl"
+            className="sp-filter-field"
             label="Building"
             value={filters.buildingId}
             onChange={(value) => update('buildingId', value)}
@@ -54,7 +68,7 @@ export default function AnalyticsFilterBar({ filters, loading, options, onChange
           </FilterSelect>
 
           <FilterSelect
-            className="col-12 col-sm-6 col-md-4 col-xl"
+            className="sp-filter-field"
             label="Floor"
             value={filters.floorId}
             onChange={(value) => update('floorId', value)}
@@ -66,7 +80,7 @@ export default function AnalyticsFilterBar({ filters, loading, options, onChange
           </FilterSelect>
 
           <FilterSelect
-            className="col-12 col-sm-6 col-md-4 col-xl"
+            className="sp-filter-field"
             label="Zone"
             value={filters.areaId}
             onChange={(value) => update('areaId', value)}
@@ -78,7 +92,7 @@ export default function AnalyticsFilterBar({ filters, loading, options, onChange
           </FilterSelect>
 
           <FilterSelect
-            className="col-12 col-sm-6 col-md-4 col-xl"
+            className="sp-filter-field"
             label="Vehicle Type"
             value={filters.vehicleTypeId}
             onChange={(value) => update('vehicleTypeId', value)}
@@ -89,35 +103,50 @@ export default function AnalyticsFilterBar({ filters, loading, options, onChange
             ))}
           </FilterSelect>
 
-          <FilterSelect
-            className="col-12 col-sm-6 col-md-4 col-xl"
-            label="Revenue Source"
-            value={filters.revenueSource}
-            onChange={(value) => update('revenueSource', value)}
-          >
-            <option value="">All sources</option>
-            {(options?.revenueSources || []).map((source) => (
-              <option key={source} value={source}>{source.replaceAll('_', ' ')}</option>
-            ))}
-          </FilterSelect>
+          {showRevenueSource && (
+            <FilterSelect
+              className="sp-filter-field"
+              label="Revenue Source"
+              value={filters.revenueSource}
+              onChange={(value) => update('revenueSource', value)}
+            >
+              <option value="">All sources</option>
+              {(options?.revenueSources || []).map((source) => (
+                <option key={source} value={source}>{source.replaceAll('_', ' ')}</option>
+              ))}
+            </FilterSelect>
+          )}
         </div>
 
         {/* ── Row 2: Date Filters & Action Button ───────── */}
-        <div className="row align-items-end g-3">
+        <div className="sp-filter-action-grid">
           <FilterInput
-            className="col-12 col-sm-6 col-md-4 col-xl-3"
+            className="sp-filter-field"
+            disabled={filters.allTimes}
             label="Start Date"
             value={filters.startDate}
             onChange={(value) => update('startDate', value)}
           />
           <FilterInput
-            className="col-12 col-sm-6 col-md-4 col-xl-3"
+            className="sp-filter-field"
+            disabled={filters.allTimes}
             label="End Date"
             value={filters.endDate}
             onChange={(value) => update('endDate', value)}
           />
-          <div className="col-12 col-sm-6 col-md-4 col-xl-2 sp-filter-field">
-            <button type="button" className="btn sp-filter-apply w-100" disabled={loading} onClick={onSubmit}>
+          <div className="sp-filter-field sp-filter-button-field">
+            <button
+              type="button"
+              className={`btn sp-filter-all-times w-100 ${filters.allTimes ? 'active' : ''}`}
+              aria-pressed={filters.allTimes}
+              disabled={loading}
+              onClick={toggleAllTimes}
+            >
+              <i className="bi bi-infinity me-1" />All times
+            </button>
+          </div>
+          <div className="sp-filter-field sp-filter-button-field">
+            <button type="button" className="btn sp-filter-apply w-100" disabled={loading} onClick={() => onSubmit()}>
               <i className="bi bi-funnel-fill me-1" />
               {loading ? 'Loading...' : 'Apply Filters'}
             </button>
@@ -136,11 +165,13 @@ export default function AnalyticsFilterBar({ filters, loading, options, onChange
 
 function FilterInput({
   className = 'col-12 col-md-3 col-xl-2 sp-filter-field',
+  disabled = false,
   label,
   value,
   onChange,
 }: {
   className?: string
+  disabled?: boolean
   label: string
   value: string
   onChange: (value: string) => void
@@ -148,7 +179,13 @@ function FilterInput({
   return (
     <div className={className}>
       <label className="form-label small fw-semibold text-uppercase text-muted">{label}</label>
-      <input type="date" className="form-control" value={value} onChange={(event) => onChange(event.target.value)} />
+      <input
+        type="date"
+        className="form-control"
+        disabled={disabled}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
     </div>
   )
 }

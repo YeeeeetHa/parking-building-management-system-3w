@@ -29,6 +29,7 @@ public final class AnalyticsFilter {
     private final Integer areaId;
     private final Integer vehicleTypeId;
     private final String revenueSource;
+    private final boolean allTimes;
 
     public AnalyticsFilter(LocalDate startDate, LocalDate endDate, Integer floorId,
             Integer areaId, Integer vehicleTypeId, String revenueSource) {
@@ -37,13 +38,19 @@ public final class AnalyticsFilter {
 
     public AnalyticsFilter(LocalDate startDate, LocalDate endDate, Integer buildingId,
             Integer floorId, Integer areaId, Integer vehicleTypeId, String revenueSource) {
+        this(startDate, endDate, buildingId, floorId, areaId, vehicleTypeId, revenueSource, false);
+    }
+
+    public AnalyticsFilter(LocalDate startDate, LocalDate endDate, Integer buildingId,
+            Integer floorId, Integer areaId, Integer vehicleTypeId, String revenueSource,
+            boolean allTimes) {
         if (startDate == null || endDate == null) {
             throw new IllegalArgumentException("Start date and end date are required.");
         }
         if (startDate.isAfter(endDate)) {
             throw new IllegalArgumentException("Start date cannot be after end date.");
         }
-        if (ChronoUnit.DAYS.between(startDate, endDate) > 366) {
+        if (!allTimes && ChronoUnit.DAYS.between(startDate, endDate) > 366) {
             throw new IllegalArgumentException("Date range cannot exceed 366 days.");
         }
         this.startDate = startDate;
@@ -53,6 +60,7 @@ public final class AnalyticsFilter {
         this.areaId = positiveOrNull(areaId, "areaId");
         this.vehicleTypeId = positiveOrNull(vehicleTypeId, "vehicleTypeId");
         this.revenueSource = normalizeSource(revenueSource);
+        this.allTimes = allTimes;
     }
 
     private static Integer positiveOrNull(Integer value, String name) {
@@ -80,6 +88,7 @@ public final class AnalyticsFilter {
     public Integer getAreaId() { return areaId; }
     public Integer getVehicleTypeId() { return vehicleTypeId; }
     public String getRevenueSource() { return revenueSource; }
+    public boolean isAllTimes() { return allTimes; }
 
     public Date getStartTime() {
         return Date.from(startDate.atStartOfDay(ZoneId.systemDefault()).toInstant());

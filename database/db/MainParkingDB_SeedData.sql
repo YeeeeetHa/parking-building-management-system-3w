@@ -649,7 +649,7 @@
     (1, N'Nguyen Minh Anh', '0901000001', 'baondq47@gmail.com', '51A-123.45', 1, 1, DATEADD(minute, 30, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
     (2, N'Tran Thu Ha', '0901000002', 'phamankhangcm@gmail.com', '30G-456.78', 1, 2, DATEADD(minute, 45, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
     (3, N'Le Quang Huy', '0901000003', 'quocbaophulong@gmail.com', '59P2-789.01', 1, 3, DATEADD(minute, 0, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'needs-review', 'Cash', NULL, NULL, N'Demo booking requires staff review.'),
-    (4, N'Pham Tung Duong', '0943158903', 'dphamtung123@gmail.com', '43A-234.56', 1, 4, DATEADD(minute, 15, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'occupied', 'Cash', NULL, NULL, NULL),
+    (4, N'Pham Tung Duong', '0943158903', 'dphamtung123@gmail.com', '43A-234.56', 1, 4, DATEADD(minute, 15, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
     (5, N'Vo Ngoc Lan', '0901000005', 'ngoclan@gmail.com', '92F1-567.89', 1, 5, DATEADD(minute, 30, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'canceled', 'Cash', NULL, N'Customer requested cancellation.', NULL),
     (6, N'Dang Thanh Nam', '0901000006', 'thanhnam@gmail.com', '60C-345.67', 1, 6, DATEADD(minute, 45, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
     (7, N'Bui Mai Phuong', '0901000007', 'maiphuong@gmail.com', '37K1-678.90', 1, 7, DATEADD(minute, 0, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'pending-approval', 'Cash', NULL, NULL, NULL),
@@ -738,8 +738,7 @@
     -- 9. Synchronize Parking_slot status with Bookings
     -- =====================================================================
     UPDATE dbo.Parking_slot SET status = 'Maintenance' WHERE slot_id = 372;
-    UPDATE dbo.Parking_slot SET status = 'Reserved' WHERE slot_id IN (1, 6, 8);
-    UPDATE dbo.Parking_slot SET status = 'Occupied' WHERE slot_id = 4;
+    UPDATE dbo.Parking_slot SET status = 'Reserved' WHERE slot_id IN (1, 4, 6, 8);
     GO
 
     -- =====================================================================
@@ -798,20 +797,25 @@
     SET IDENTITY_INSERT dbo.Vehicle OFF;
 
     SET IDENTITY_INSERT dbo.Ticket ON;
-    INSERT INTO dbo.Ticket (ticket_id, vehicle_id, entry_time, check_out_time, check_in_by, check_out_by, qr_code, status) VALUES
-    (1, 1, DATEADD(hour, -5, SYSDATETIME()), DATEADD(hour, -1, SYSDATETIME()), 1, 1, 'qr_001', 'checked-out'),
-    (2, 2, DATEADD(hour, -10, SYSDATETIME()), DATEADD(hour, -2, SYSDATETIME()), 2, 2, 'qr_002', 'checked-out'),
-    (3, 3, DATEADD(day, -1, SYSDATETIME()), DATEADD(hour, -5, SYSDATETIME()), 3, 3, 'qr_003', 'checked-out'),
-    (4, 4, DATEADD(day, -2, SYSDATETIME()), DATEADD(day, -2, DATEADD(hour, 4, SYSDATETIME())), 3, 5, 'qr_004', 'checked-out'),
-    (5, 5, DATEADD(day, -3, SYSDATETIME()), DATEADD(day, -3, DATEADD(hour, 7, SYSDATETIME())), 5, 6, 'qr_005', 'checked-out'),
-    (6, 6, DATEADD(day, -4, SYSDATETIME()), DATEADD(day, -4, DATEADD(hour, 10, SYSDATETIME())), 6, 7, 'qr_006', 'checked-out'),
-    (7, 7, DATEADD(day, -5, SYSDATETIME()), DATEADD(day, -5, DATEADD(hour, 6, SYSDATETIME())), 7, 3, 'qr_007', 'checked-out'),
-    (8, 8, DATEADD(day, -6, SYSDATETIME()), DATEADD(day, -6, DATEADD(hour, 8, SYSDATETIME())), 3, 5, 'qr_008', 'checked-out'),
-    (9, 9, DATEADD(day, -7, SYSDATETIME()), DATEADD(day, -7, DATEADD(hour, 3, SYSDATETIME())), 5, 6, 'qr_009', 'checked-out'),
-    (10, 10, DATEADD(day, -8, SYSDATETIME()), DATEADD(day, -8, DATEADD(hour, 5, SYSDATETIME())), 6, 7, 'qr_010', 'checked-out'),
-    (11, 11, DATEADD(hour, -4, SYSDATETIME()), NULL, 7, NULL, 'qr_011', 'active'),
-    (12, 12, DATEADD(hour, -2, SYSDATETIME()), NULL, 3, NULL, 'qr_012', 'active');
+    INSERT INTO dbo.Ticket (ticket_id, booking_id, vehicle_id, entry_time, check_out_time,
+        check_in_by, check_out_by, license_plate_snapshot, qr_code, status) VALUES
+    (1, 2, 1, DATEADD(hour, -5, SYSDATETIME()), DATEADD(hour, -1, SYSDATETIME()), 1, 1, '30G-456.78', 'qr_001', 'checked-out'),
+    (2, 9, 2, DATEADD(hour, -10, SYSDATETIME()), DATEADD(hour, -2, SYSDATETIME()), 2, 2, '47T-234.56', 'qr_002', 'checked-out'),
+    (3, 10, 3, DATEADD(day, -1, SYSDATETIME()), DATEADD(hour, -5, SYSDATETIME()), 3, 3, '88A-567.89', 'qr_003', 'checked-out'),
+    (4, 11, 4, DATEADD(day, -2, SYSDATETIME()), DATEADD(day, -2, DATEADD(hour, 4, SYSDATETIME())), 3, 5, '15A-719.93', 'qr_004', 'checked-out'),
+    (5, 12, 5, DATEADD(day, -3, SYSDATETIME()), DATEADD(day, -3, DATEADD(hour, 7, SYSDATETIME())), 5, 6, '70A-909.60', 'qr_005', 'checked-out'),
+    (6, 13, 6, DATEADD(day, -4, SYSDATETIME()), DATEADD(day, -4, DATEADD(hour, 10, SYSDATETIME())), 6, 7, '47C-230.76', 'qr_006', 'checked-out'),
+    (7, 14, 7, DATEADD(day, -5, SYSDATETIME()), DATEADD(day, -5, DATEADD(hour, 6, SYSDATETIME())), 7, 3, '94A-365.63', 'qr_007', 'checked-out'),
+    (8, 15, 8, DATEADD(day, -6, SYSDATETIME()), DATEADD(day, -6, DATEADD(hour, 8, SYSDATETIME())), 3, 5, '23C-558.86', 'qr_008', 'checked-out'),
+    (9, 16, 9, DATEADD(day, -7, SYSDATETIME()), DATEADD(day, -7, DATEADD(hour, 3, SYSDATETIME())), 5, 6, '69C-401.54', 'qr_009', 'checked-out'),
+    (10, 17, 10, DATEADD(day, -8, SYSDATETIME()), DATEADD(day, -8, DATEADD(hour, 5, SYSDATETIME())), 6, 7, '23C-773.33', 'qr_010', 'checked-out'),
+    (11, 18, 11, DATEADD(hour, -4, SYSDATETIME()), NULL, 7, NULL, '12C-493.49', 'qr_011', 'active'),
+    (12, 19, 12, DATEADD(hour, -2, SYSDATETIME()), NULL, 3, NULL, '69A-229.16', 'qr_012', 'active');
     SET IDENTITY_INSERT dbo.Ticket OFF;
+
+    UPDATE dbo.Booking SET status = 'completed' WHERE booking_id IN (2, 9, 10, 11, 12, 13, 14, 15, 16, 17);
+    UPDATE dbo.Booking SET status = 'occupied' WHERE booking_id IN (18, 19);
+    UPDATE dbo.Parking_slot SET status = 'Occupied' WHERE slot_id IN (26, 30);
 
     SET IDENTITY_INSERT dbo.Payment ON;
     INSERT INTO dbo.Payment (payment_id, ticket_id, payment_method_id, amount, discount, final_amount, payment_time, status) VALUES
@@ -1095,12 +1099,17 @@
             OR license_plate_normalized = '60AA12345'
     )
     BEGIN
+        DECLARE @seed_blacklist_id int = ISNULL((SELECT MAX(blacklist_id) FROM dbo.Blacklist), 0) + 1;
+        IF @seed_blacklist_id <= 0 SET @seed_blacklist_id = 1;
+
+        SET IDENTITY_INSERT dbo.Blacklist ON;
         INSERT INTO dbo.Blacklist
-            (customer_name, email, license_plate, reason,
+            (blacklist_id, customer_name, email, license_plate, reason,
             created_by_staff_id, created_at, updated_by_staff_id, updated_at)
         VALUES
-            (N'Duong', 'tungduongcgz@icloud.com', '60AA12345', N'Vi phạm nội quy bãi đỗ',
+            (@seed_blacklist_id, N'Duong', 'tungduongcgz@icloud.com', '60AA12345', N'Vi phạm nội quy bãi đỗ',
             5, SYSDATETIME(), 5, SYSDATETIME());
+        SET IDENTITY_INSERT dbo.Blacklist OFF;
     END;
     GO
 

@@ -11,6 +11,7 @@ public class AnalyticsFilterTest {
 
     public static void main(String[] args) {
         acceptsSupportedFilters();
+        acceptsAllTimesRange();
         normalizesRevenueSource();
         rejectsInvalidRanges();
         rejectsInvalidIdentifiers();
@@ -18,6 +19,14 @@ public class AnalyticsFilterTest {
 
         System.out.println("AnalyticsFilterTest: " + passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
+    }
+
+    private static void acceptsAllTimesRange() {
+        AnalyticsFilter filter = new AnalyticsFilter(
+                LocalDate.of(1900, 1, 1), LocalDate.of(2026, 8, 18),
+                null, null, null, null, null, true);
+        expect(Boolean.TRUE, Boolean.valueOf(filter.isAllTimes()));
+        expect(LocalDate.of(1900, 1, 1), filter.getStartDate());
     }
 
     private static void acceptsSupportedFilters() {

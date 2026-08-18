@@ -16,6 +16,11 @@ public class BlacklistAccountGateIntegrationTest {
             EntityManagerFactory emf = JpaFactory.getEntityManagerFactory();
             BlacklistJpaController blacklist = new BlacklistJpaController(emf);
 
+            for (BlacklistJpaController.BlacklistRecord record : blacklist.findAll()) {
+                require(record.getBlacklistId() > 0,
+                        "every blacklist entry must have a positive API identifier");
+            }
+
             require(!blacklist.isCustomerAccountBlacklisted(
                     null, "account-gate-test-missing@example.invalid"),
                     "an unknown account must not be blacklisted");
