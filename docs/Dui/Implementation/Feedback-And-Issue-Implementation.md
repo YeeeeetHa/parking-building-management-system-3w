@@ -156,7 +156,7 @@ Added `/api/v1/customer/issues` to `isPublicPath(...)` so the customer-side cont
 - Guest feedback no longer collects **phone** or **license plate**; the guest POST and PUT paths no longer require a license plate.
 - `GmailNotifier.sendFeedbackConfirmation` no longer includes the license-plate or severity lines. The confirmation email now thanks the customer and states that their feedback will help improve services for customers — it no longer promises a response back.
 - `GmailNotifier.sendFeedbackResponse` was **removed**; the feedback workflow no longer responds back to the customer by email.
-- `FeedbackAPIController.doPut` no longer sends a response email (the endpoint now returns `{"success":true}` only).
+- The staff feedback-update endpoint (`PUT /api/feedback`) was removed entirely — the admin feedback page is read-only, so there is no status update or response email.
 
 ---
 
@@ -229,6 +229,20 @@ The list (`GET /api/v1/customer/issues`), detail (`GET /api/v1/customer/issues/{
 and queue (`GET /api/v1/staff/issues`) URLs are unchanged. The React frontend
 (`ReportIssuePage`, `MyBookingsPassesPage`, `CustomerIssuesPage`) now calls the
 new URLs.
+
+### 4.6 `FeedbackAPIController` split (`controller.feedback`)
+
+The feedback servlet was split into two focused controllers:
+
+| Servlet | urlPatterns | Purpose |
+|---|---|---|
+| `FeedbackAPIController` | `/api/feedback` | POST submit (guest/authenticated), GET list |
+| `FeedbackEscalateController` | `/api/feedback/*` | POST `/api/feedback/{id}/escalate` → infrastructure `Damage_incident` (manager only) |
+
+URLs are unchanged, so the React frontend is untouched. The escalation
+controller now owns the damage-incident creation, the `FEEDBACK_ESCALATED`
+audit entry, and the feedback `escalated` status transition that previously
+lived inside `FeedbackAPIController`.
 
 ---
 
@@ -373,7 +387,8 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 | `src/java/controller/issue/StaffIssueCloseController.java` | **Create** — POST `/api/v1/staff/issues/close/{id}` |
 | `src/java/controller/issue/StaffIssueEscalateController.java` | **Create** — POST `/api/v1/staff/issues/escalate/{id}` |
 | `src/java/controller/issue/CustomerIssueAPIController.java` | **Delete** — split into the controllers above |
-| `src/java/controller/feedback/FeedbackAPIController.java` | **Move** from `controller` + `requireFeedbackStaff` → `manager, staff` + **Modify** — response email removed from update |
+| `src/java/controller/feedback/FeedbackAPIController.java` | **Move** from `controller` + `requireFeedbackStaff` → `manager, staff` + **Modify** — removed the unused `PUT /api/feedback` update endpoint; escalation extracted to `FeedbackEscalateController` |
+| `src/java/controller/feedback/FeedbackEscalateController.java` | **Create** — POST `/api/feedback/{id}/escalate` (manager only) |
 | `src/java/controller/issue/DamageIncidentController.java` | **Move** from `controller` |
 | `src/java/controller/booking/BookingBaseServlet.java` | **Create** |
 | `src/java/controller/booking/BookingTrackController.java` | **Create** |

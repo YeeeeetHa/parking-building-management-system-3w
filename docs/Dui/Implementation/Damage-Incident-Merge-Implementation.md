@@ -62,18 +62,16 @@ The script:
 - Now sets `damageType = "vehicle"`, `sourceType = "customer_issue"`, `sourceId = issueId`, `status = "open"` (was `"submitted"`).
 - Relaxed the anchor rule: **booking- or pass-anchored** issues can now be escalated (previously booking-only). For pass-anchored issues the incident is created with `bookingId = null` and the license plate is pulled from the pass.
 
-**Updated `src/java/controller/feedback/FeedbackAPIController.java` (new escalation endpoint)**
-- Servlet now maps `/api/feedback/*` in addition to `/api/feedback`.
-- `doPost` branches early on `/{id}/escalate` before the multipart feedback-submission flow.
-- Added `handleFeedbackEscalate(...)`:
-  - `POST /api/feedback/{id}/escalate`, **manager only**.
-  - Body: `{ severity?, estimatedCost?, description? }`.
-  - Builds a `Damageincident` with `damageType = "infrastructure"`, `sourceType = "feedback"`, `sourceId = feedbackId`, `bookingId/ticketId = null`, customer fields copied from the feedback, `status = "open"`.
-  - Updates the feedback to `status = "escalated"` with `staffNote = "Escalated to damage incident #N"` and assigns `handledBy`.
-  - Audits `FEEDBACK_ESCALATED`.
-  - Returns `{ success, damageIncidentId }`.
-- Added helpers `readBody`, `decimal`, `value(request, body, name)`, `extractJsonValue`, `resolveStaff`, `recordEscalationAudit`.
-- Removed pre-existing dead code (unused `java.nio.file.Paths` import and unused `resolveCustomerFromRequest(...)` method) flagged by the compiler.
+**Created `src/java/controller/feedback/FeedbackEscalateController.java` (escalation endpoint)**
+- Servlet maps `/api/feedback/*` and handles `POST /api/feedback/{id}/escalate`, **manager only**.
+- Body: `{ severity?, estimatedCost?, description? }`.
+- Builds a `Damageincident` with `damageType = "infrastructure"`, `sourceType = "feedback"`, `sourceId = feedbackId`, `bookingId/ticketId = null`, customer fields copied from the feedback, `status = "open"`.
+- Updates the feedback to `status = "escalated"` with `staffNote = "Escalated to damage incident #N"` and assigns `handledBy`.
+- Audits `FEEDBACK_ESCALATED` and returns `{ success, damageIncidentId }`.
+- Helpers moved with it: `readBody`, `decimal`, `value(request, body, name)`, `extractJsonValue`, `resolveStaff`, `recordEscalationAudit`.
+
+**Updated `src/java/controller/feedback/FeedbackAPIController.java`**
+- Now maps only `/api/feedback` (submit/list/update); the `/{id}/escalate` branch was removed.
 
 ### 1.4 Phase 3 — Frontend Damage Incidents tab
 
@@ -144,12 +142,12 @@ The DB CHECK constraint `CK_DamageIncident_status` guarantees only `open`/`resol
 
 1. Customer submits feedback (`POST /api/feedback`), e.g. `feedbackType = Facility Condition`.
 2. Manager opens `/admin/customer-feedback`, opens the feedback, and clicks **Escalate to damage incident**.
-3. `POST /api/feedback/{id}/escalate` → `handleFeedbackEscalate` builds an `infrastructure` incident with `source_type=feedback`, `source_id=feedbackId`, `bookingId=null`, `status=open`, then sets the feedback to `escalated` with a staff note referencing the new incident number.
+3. `POST /api/feedback/{id}/escalate` → `handleEscalate` builds an `infrastructure` incident with `source_type=feedback`, `source_id=feedbackId`, `bookingId=null`, `status=open`, then sets the feedback to `escalated` with a staff note referencing the new incident number.
 
 ### 2.3 Role enforcement
 
 - `DamageIncidentController` now calls `AuthUtils.requireRole(..., "manager", "staff")` for both read/write — attendants get HTTP 403.
-- `FeedbackAPIController.handleFeedbackEscalate` calls `AuthUtils.requireRole(..., "manager")` — staff get HTTP 403.
+- `FeedbackEscalateController.handleEscalate` calls `AuthUtils.requireRole(..., "manager")` — staff get HTTP 403.
 - Frontend hides the Damage Incidents tab from attendants and hides the feedback escalation control from non-managers, matching the backend.
 
 ---
