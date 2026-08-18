@@ -922,17 +922,6 @@ public class CustomerAuthAPIController extends HttpServlet {
             }
         } catch (Exception ignored) {}
 
-        if (isConflict && (tempDocId == null || tempDocId.trim().isEmpty())) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"success\":false,\"errorCode\":\"OWNERSHIP_CONFLICT_PROOF_REQUIRED\",\"message\":\"This license plate is registered to another account. You must upload proof of new ownership (Sales Contract or Transfer Document) to proceed.\"}");
-            return;
-        }
-
-        if (isTempPlate && (tempDocId == null || tempDocId.trim().isEmpty())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Temporary Registration Document ID / Sales Contract ID is required.");
-            return;
-        }
-
         String fileRelativePath = null;
         String contentType = request.getContentType();
         boolean isMultipart = contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("multipart/");
@@ -946,7 +935,7 @@ public class CustomerAuthAPIController extends HttpServlet {
             if (filePart == null || filePart.getSize() == 0) {
                 if (isConflict) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                    response.getWriter().write("{\"success\":false,\"errorCode\":\"OWNERSHIP_CONFLICT_PROOF_REQUIRED\",\"message\":\"An attachment of your new ownership proof is required.\"}");
+                    response.getWriter().write("{\"success\":false,\"errorCode\":\"OWNERSHIP_CONFLICT_PROOF_REQUIRED\",\"message\":\"This license plate is registered to another account. You must upload proof of new ownership (Sales Contract or Transfer Document) to proceed.\"}");
                 } else {
                     writeError(response, HttpServletResponse.SC_BAD_REQUEST, "An attachment of your temporary registration document is required.");
                 }
@@ -964,9 +953,15 @@ public class CustomerAuthAPIController extends HttpServlet {
             }
         }
 
-        String docInfo = tempDocId;
+        String docInfo = "";
+        if (tempDocId != null && !tempDocId.trim().isEmpty()) {
+            docInfo = tempDocId.trim();
+        }
         if (fileRelativePath != null) {
-            docInfo += " [File: " + fileRelativePath + "]";
+            if (!docInfo.isEmpty()) {
+                docInfo += " ";
+            }
+            docInfo += "[File: " + fileRelativePath + "]";
         }
 
         try {
