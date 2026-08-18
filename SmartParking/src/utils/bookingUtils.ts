@@ -62,13 +62,13 @@ export function escapeHtml(value: string): string {
 export function getPlateRule(vehicleType: string) {
   if (vehicleType === "1") {
     return {
-      pattern: /^[0-9]{2}-?[A-Za-z][A-Za-z0-9][ -]?(?:[0-9]{4,5}|[0-9]{3}\.[0-9]{2})$/,
+      pattern: /^[0-9]{2}[- ]?[A-Za-z][A-Za-z0-9][ -]?(?:[0-9]{4,5}|[0-9]{3}\.[0-9]{2})$/,
       example: "59-C1 123.45 or 59-AA 123.45",
       label: "motorbike",
     };
   }
   return {
-    pattern: /^[0-9]{2}[A-Za-z]{1,2}-?(?:[0-9]{4,5}|[0-9]{3}\.[0-9]{2})$/,
+    pattern: /^[0-9]{2}[- ]?[A-Za-z]{1,2}[- ]?(?:[0-9]{4,5}|[0-9]{3}\.[0-9]{2})$/,
     example: "29A-123.45",
     label: "car/SUV",
   };
