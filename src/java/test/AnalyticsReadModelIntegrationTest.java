@@ -25,6 +25,27 @@ public class AnalyticsReadModelIntegrationTest {
             AnalyticsJpaController.ReportData report = analytics.getReport(filter);
 
             require(dashboard.slots.total >= 0, "slot total");
+            require(dashboard.systemTotals.buildings >= options.buildings.size(),
+                    "system building total");
+            require(dashboard.systemTotals.customerAccounts >= dashboard.customers,
+                    "total customer accounts include period registrations");
+            require(dashboard.systemTotals.staffAccounts >= 0,
+                    "staff accounts include staff, managers and admins");
+            require(dashboard.operationalSignals.visitedVehicles >= 0,
+                    "visited vehicle count");
+            require(dashboard.operationalSignals.refundedCustomers >= 0,
+                    "refunded customer count");
+            require(dashboard.operationalSignals.blacklistedAccounts >= 0,
+                    "blacklisted account count");
+            boolean hasBookingActivity = false;
+            for (AnalyticsJpaController.ActivityRow activity : dashboard.activities) {
+                if ("Booking".equals(activity.targetType)) hasBookingActivity = true;
+            }
+            require(hasBookingActivity, "customer bookings are included in system activity");
+            require(dashboard.slots.available + dashboard.slots.occupied
+                    + dashboard.slots.reserved + dashboard.slots.maintenance
+                    + dashboard.slots.inactive == dashboard.slots.total,
+                    "five slot statuses partition the filtered capacity");
             require(dashboard.revenue.settledAmount.signum() >= 0, "verified revenue");
             require(dashboard.revenue.settledAmount.equals(
                     dashboard.revenue.bookingAmount.add(dashboard.revenue.monthlyPassAmount)),
@@ -50,6 +71,12 @@ public class AnalyticsReadModelIntegrationTest {
             require(sumRevenue(report.monthlyPassByDay)
                     .compareTo(report.revenue.monthlyPassAmount) == 0,
                     "monthly-pass trend matches monthly-pass revenue");
+            require(report.comparisonByDay.size() == 2,
+                    "daily comparison contains previous and current day");
+            require(report.comparisonByMonth.size() == 2,
+                    "monthly comparison contains previous and current month");
+            require(report.comparisonByYear.size() == 2,
+                    "yearly comparison contains previous and current year");
             require(sumRevenue(report.byVehicleType).compareTo(report.revenue.settledAmount) == 0,
                     "vehicle breakdown matches total revenue");
             require(sumRevenue(report.byFloor).compareTo(report.revenue.settledAmount) == 0,

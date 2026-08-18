@@ -5,6 +5,7 @@ import AnalyticsFilterBar from './AnalyticsFilterBar'
 import {
   AnalyticsCard,
   DonutChart,
+  HorizontalBarChart,
   VisualStat,
 } from './AnalyticsCharts'
 import {
@@ -20,8 +21,52 @@ type DashboardData = {
   endDate: string
   customers: number
   vehicles: number
-  slots: { total: number; available: number; occupied: number; reserved: number }
+  systemTotals: {
+    buildings: number
+    floors: number
+    zones: number
+    passTypes: number
+    vehicleTypes: number
+    customerAccounts: number
+    staffAccounts: number
+  }
+  operationalSignals: {
+    visitedVehicles: number
+    refundedCustomers: number
+    blacklistedAccounts: number
+  }
+  slots: {
+    total: number
+    available: number
+    occupied: number
+    reserved: number
+    maintenance: number
+    inactive: number
+  }
   sessions: { total: number; active: number; completed: number }
+  activities: ActivityItem[]
+}
+
+type ActivityCategory = 'ALL' | 'CUSTOMER' | 'STAFF' | 'SLOT' | 'SYSTEM' | 'OPERATIONS'
+
+type ActivityItem = {
+  id: string
+  category: Exclude<ActivityCategory, 'ALL'>
+  action: string
+  targetType: string
+  targetId: string
+  title: string
+  detail: string
+  actor: string
+  createdAt: string
+}
+
+const activityIcons: Record<Exclude<ActivityCategory, 'ALL'>, string> = {
+  CUSTOMER: 'bi-person-fill',
+  STAFF: 'bi-person-badge-fill',
+  SLOT: 'bi-p-square-fill',
+  SYSTEM: 'bi-gear-fill',
+  OPERATIONS: 'bi-lightning-charge-fill',
 }
 
 export default function DashboardPage() {
@@ -30,6 +75,7 @@ export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [activityFilter, setActivityFilter] = useState<ActivityCategory>('ALL')
 
   const loadDashboard = useCallback(async (selectedFilters = filters) => {
     setError('')
@@ -66,6 +112,14 @@ export default function DashboardPage() {
     return Math.round((data.slots.occupied / data.slots.total) * 1000) / 10
   }, [data])
 
+  const filteredActivities = useMemo(() => {
+    if (!data) return []
+    const activities = data.activities || []
+    return activityFilter === 'ALL'
+      ? activities
+      : activities.filter((item) => item.category === activityFilter)
+  }, [activityFilter, data])
+
   return (
     <AdminLayout>
       <header className="sp-page-header">
@@ -76,6 +130,26 @@ export default function DashboardPage() {
       </header>
 
       <Alert message={error} />
+
+      <section className="sp-card sp-facility-strip" aria-label="Facility structure">
+        <div className="sp-facility-strip-title">
+          <span><i className="bi bi-diagram-3-fill" /></span>
+          <div>
+            <strong>Facility structure</strong>
+            <small>Active parking hierarchy</small>
+          </div>
+        </div>
+        <div className="sp-facility-strip-stats">
+          <div><i className="bi bi-buildings-fill" /><strong>{data?.systemTotals.buildings ?? '—'}</strong><span>Buildings</span></div>
+          <div><i className="bi bi-layers-fill" /><strong>{data?.systemTotals.floors ?? '—'}</strong><span>Floors</span></div>
+          <div><i className="bi bi-grid-3x3-gap-fill" /><strong>{data?.systemTotals.zones ?? '—'}</strong><span>Zones</span></div>
+          <div><i className="bi bi-card-checklist" /><strong>{data?.systemTotals.passTypes ?? '—'}</strong><span>Pass types</span></div>
+          <div><i className="bi bi-car-front-fill" /><strong>{data?.systemTotals.vehicleTypes ?? '—'}</strong><span>Vehicle types</span></div>
+          <div><i className="bi bi-people-fill" /><strong>{data?.systemTotals.customerAccounts ?? '—'}</strong><span>Customers</span></div>
+          <div><i className="bi bi-person-vcard-fill" /><strong>{data?.systemTotals.staffAccounts ?? '—'}</strong><span>Staff accounts</span></div>
+        </div>
+      </section>
+
       <AnalyticsFilterBar
         filters={filters}
         loading={loading}
@@ -111,37 +185,68 @@ export default function DashboardPage() {
                   { label: 'Available', value: data.slots.available, color: '#14b8a6' },
                   { label: 'Occupied', value: data.slots.occupied, color: '#ef4444' },
                   { label: 'Reserved', value: data.slots.reserved, color: '#f59e0b' },
+                  { label: 'Maintenance', value: data.slots.maintenance, color: '#8b5cf6' },
+                  { label: 'Inactive', value: data.slots.inactive, color: '#64748b' },
                 ]}
               />
-              <div className="sp-card-footnote"><i className="bi bi-p-square-fill" /> {data.slots.total} active slots in filtered capacity</div>
+              <div className="sp-card-footnote"><i className="bi bi-p-square-fill" /> {data.slots.total} slots in filtered capacity</div>
             </AnalyticsCard>
 
-            <AnalyticsCard title="Facility structure" subtitle="Current parking hierarchy configured in the system.">
-              <div className="sp-facility-summary">
-                <article className="sp-facility-stat sp-facility-stat-building">
-                  <span><i className="bi bi-buildings-fill" /></span>
-                  <div>
-                    <strong>{options ? options.buildings.length : '—'}</strong>
-                    <p>Buildings</p>
-                    <small>Parking facilities</small>
-                  </div>
-                </article>
-                <article className="sp-facility-stat sp-facility-stat-floor">
-                  <span><i className="bi bi-layers-fill" /></span>
-                  <div>
-                    <strong>{options ? options.floors.length : '—'}</strong>
-                    <p>Floors</p>
-                    <small>Configured levels</small>
-                  </div>
-                </article>
-                <article className="sp-facility-stat sp-facility-stat-zone">
-                  <span><i className="bi bi-grid-3x3-gap-fill" /></span>
-                  <div>
-                    <strong>{options ? options.areas.length : '—'}</strong>
-                    <p>Zones</p>
-                    <small>Parking areas</small>
-                  </div>
-                </article>
+            <AnalyticsCard
+              className="sp-operational-counts-card"
+              title="Operational counts"
+              subtitle="Visits and refunds in the selected period, plus current blacklist total."
+            >
+              <HorizontalBarChart
+                data={[
+                  { label: 'Vehicles visited', value: data.operationalSignals.visitedVehicles, color: '#0f766e' },
+                  { label: 'Refunded customers', value: data.operationalSignals.refundedCustomers, color: '#f59e0b' },
+                  { label: 'Blacklisted accounts', value: data.operationalSignals.blacklistedAccounts, color: '#e11d48' },
+                ]}
+              />
+            </AnalyticsCard>
+
+            <AnalyticsCard
+              className="sp-activity-card"
+              title="System activity"
+              subtitle="Latest audited user, slot, system and operational changes."
+              action={(
+                <select
+                  className="form-select form-select-sm sp-activity-filter"
+                  aria-label="Filter system activity"
+                  value={activityFilter}
+                  onChange={(event) => setActivityFilter(event.target.value as ActivityCategory)}
+                >
+                  <option value="ALL">All activity</option>
+                  <option value="CUSTOMER">Customer</option>
+                  <option value="STAFF">Staff / managers</option>
+                  <option value="SLOT">Slot</option>
+                  <option value="SYSTEM">System</option>
+                  <option value="OPERATIONS">Operations</option>
+                </select>
+              )}
+            >
+              <div className="sp-activity-list">
+                {filteredActivities.length ? filteredActivities.map((item) => (
+                  <article key={item.id} className={`sp-activity-item sp-activity-${item.category.toLowerCase()}`}>
+                    <span className="sp-activity-icon"><i className={`bi ${activityIcons[item.category]}`} /></span>
+                    <div className="sp-activity-copy">
+                      <div>
+                        <strong>{item.title}</strong>
+                        <span>{item.category}</span>
+                      </div>
+                      {item.detail && <p>{item.detail}</p>}
+                      <small>
+                        <i className="bi bi-person-circle" /> {item.actor || 'System'}
+                        <b>·</b>
+                        <i className="bi bi-clock" /> {item.createdAt}
+                        {item.targetType && <><b>·</b>{item.targetType}{item.targetId ? ` #${item.targetId}` : ''}</>}
+                      </small>
+                    </div>
+                  </article>
+                )) : (
+                  <div className="sp-activity-empty"><i className="bi bi-inbox" />No activity in this category.</div>
+                )}
               </div>
             </AnalyticsCard>
           </section>

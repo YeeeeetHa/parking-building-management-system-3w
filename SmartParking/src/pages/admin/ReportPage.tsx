@@ -20,6 +20,7 @@ import {
 
 type TimeRow = MetricRow & { period: string }
 type TrendMode = 'day' | 'week' | 'month'
+type ComparisonMode = 'day' | 'month' | 'year'
 
 type ReportData = {
   startDate: string
@@ -44,6 +45,9 @@ type ReportData = {
   monthlyPassByDay: TimeRow[]
   monthlyPassByWeek: TimeRow[]
   monthlyPassByMonth: TimeRow[]
+  comparisonByDay: TimeRow[]
+  comparisonByMonth: TimeRow[]
+  comparisonByYear: TimeRow[]
 }
 
 export default function AdminReportPage() {
@@ -51,6 +55,7 @@ export default function AdminReportPage() {
   const [options, setOptions] = useState<AnalyticsFilterOptions | null>(null)
   const [report, setReport] = useState<ReportData | null>(null)
   const [trendMode, setTrendMode] = useState<TrendMode>('day')
+  const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('month')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -101,6 +106,20 @@ export default function AdminReportPage() {
       { label: 'Monthly-pass revenue', color: '#7c3aed', data: toChartData(monthlyRows) },
     ]
   }, [report, trendMode])
+
+  const comparisonRows = useMemo(() => {
+    if (!report) return []
+    if (comparisonMode === 'day') return report.comparisonByDay
+    if (comparisonMode === 'year') return report.comparisonByYear
+    return report.comparisonByMonth
+  }, [comparisonMode, report])
+
+  const comparisonMax = Math.max(...comparisonRows.map((row) => row.revenue), 1)
+  const previousComparison = comparisonRows[0]?.revenue || 0
+  const currentComparison = comparisonRows[1]?.revenue || 0
+  const comparisonChange = previousComparison
+    ? ((currentComparison - previousComparison) / previousComparison) * 100
+    : currentComparison ? null : 0
 
   function exportCsv() {
     if (!report) return
@@ -164,18 +183,17 @@ export default function AdminReportPage() {
         <>
           <section className="sp-report-summary-grid">
             <VisualStat
-              icon="bi-signpost-split-fill"
-              label="Parking sessions"
-              value={report.totalSessions}
-              sub={`${report.completedSessions} completed · ${report.activeSessions} active`}
+              icon="bi-receipt-cutoff"
+              label="Total transactions"
+              value={report.revenue.settledTransactions}
+              sub={`${report.revenue.bookingTransactions} booking payments · ${report.revenue.monthlyPassTransactions} subscriptions`}
               tone="teal"
-              progress={report.totalSessions ? (report.completedSessions / report.totalSessions) * 100 : 0}
             />
             <AnalyticsCard className="sp-revenue-spotlight sp-report-total-revenue" title="Total revenue" subtitle="Verified booking and monthly-pass payments.">
               <div className="sp-report-total-revenue-body">
                 <div className="sp-revenue-main">
                   <span><i className="bi bi-wallet2" /></span>
-                  <div><strong>{formatVnd(report.revenue.settledAmount)}</strong><small>{report.revenue.settledTransactions} verified transactions</small></div>
+                  <div><strong>{formatVnd(report.revenue.settledAmount)}</strong></div>
                 </div>
                 <div className="sp-revenue-breakdown">
                   <div>
@@ -193,24 +211,80 @@ export default function AdminReportPage() {
             </AnalyticsCard>
           </section>
 
-          <AnalyticsCard
-            className="sp-trend-card"
-            title="Revenue trend"
-            subtitle="Compare parking revenue excluding monthly passes against monthly-pass revenue."
-            action={
-              <div className="sp-chart-tabs" role="group" aria-label="Revenue grouping">
-                {(['day', 'week', 'month'] as TrendMode[]).map((mode) => (
-                  <button key={mode} type="button" className={trendMode === mode ? 'active' : ''} onClick={() => setTrendMode(mode)}>
-                    {mode[0].toUpperCase() + mode.slice(1)}
-                  </button>
+          <section className="sp-report-chart-grid">
+            <AnalyticsCard
+              className="sp-trend-card"
+              title="Revenue trend"
+              subtitle="Compare parking revenue excluding monthly passes against monthly-pass revenue."
+              action={
+                <div className="sp-chart-tabs" role="group" aria-label="Revenue grouping">
+                  {(['day', 'week', 'month'] as TrendMode[]).map((mode) => (
+                    <button key={mode} type="button" className={trendMode === mode ? 'active' : ''} onClick={() => setTrendMode(mode)}>
+                      {mode[0].toUpperCase() + mode.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              }
+            >
+              <div className="sp-trend-main-chart">
+                <MultiLineChart series={trendSeries} formatValue={formatVnd} />
+              </div>
+            </AnalyticsCard>
+
+            <AnalyticsCard
+              className="sp-comparison-card"
+              title="Revenue comparison"
+              subtitle="Compare two consecutive calendar periods."
+              action={(
+                  <div className="sp-comparison-tabs" role="group" aria-label="Comparison period">
+                    {(['day', 'month', 'year'] as ComparisonMode[]).map((mode) => (
+                      <button key={mode} type="button" className={comparisonMode === mode ? 'active' : ''} onClick={() => setComparisonMode(mode)}>
+                        {mode[0].toUpperCase() + mode.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+              )}
+            >
+              <div className="sp-comparison-bars">
+                {comparisonRows.map((row, index) => (
+                  <div className="sp-comparison-column" key={row.period}>
+                    <strong>{formatVnd(row.revenue)}</strong>
+                    <div className="sp-comparison-track">
+                      <span
+                        className={index === comparisonRows.length - 1 ? 'current' : ''}
+                        style={{ height: `${Math.max(row.revenue ? 8 : 2, (row.revenue / comparisonMax) * 100)}%` }}
+                      />
+                    </div>
+                    <b>{formatComparisonPeriod(row.period, comparisonMode)}</b>
+                    <small>{row.count} transactions</small>
+                  </div>
                 ))}
               </div>
-            }
-          >
-            <MultiLineChart series={trendSeries} formatValue={formatVnd} />
-          </AnalyticsCard>
+
+              <div className={`sp-comparison-change ${comparisonChange !== null && comparisonChange < 0 ? 'negative' : ''}`}>
+                <i className={`bi ${comparisonChange !== null && comparisonChange < 0 ? 'bi-arrow-down-right' : 'bi-arrow-up-right'}`} />
+                <span>
+                  {comparisonChange === null
+                    ? 'New revenue compared with a zero previous period'
+                    : `${Math.abs(comparisonChange).toFixed(1)}% ${comparisonChange < 0 ? 'decrease' : 'increase'} from previous period`}
+                </span>
+              </div>
+            </AnalyticsCard>
+          </section>
         </>
       )}
     </AdminLayout>
   )
+}
+
+function formatComparisonPeriod(value: string, mode: ComparisonMode) {
+  if (mode === 'year') return value
+  if (mode === 'month') {
+    const [year, month] = value.split('-').map(Number)
+    return new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric' })
+      .format(new Date(year, month - 1, 1))
+  }
+  const [year, month, day] = value.split('-').map(Number)
+  return new Intl.DateTimeFormat('en', { day: '2-digit', month: 'short' })
+    .format(new Date(year, month - 1, day))
 }

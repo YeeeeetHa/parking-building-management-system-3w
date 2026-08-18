@@ -2,6 +2,7 @@ package controller;
 
 import dao.AnalyticsFilter;
 import dao.AnalyticsJpaController.AreaOption;
+import dao.AnalyticsJpaController.ActivityRow;
 import dao.AnalyticsJpaController.DashboardData;
 import dao.AnalyticsJpaController.FilterOptions;
 import dao.AnalyticsJpaController.NamedMetricRow;
@@ -102,11 +103,25 @@ final class AnalyticsSupport {
         field(json, "endDate", data.endDate).append(',');
         json.append("\"customers\":").append(data.customers).append(',');
         json.append("\"vehicles\":").append(data.vehicles).append(',');
+        json.append("\"systemTotals\":{")
+                .append("\"buildings\":").append(data.systemTotals.buildings).append(',')
+                .append("\"floors\":").append(data.systemTotals.floors).append(',')
+                .append("\"zones\":").append(data.systemTotals.zones).append(',')
+                .append("\"passTypes\":").append(data.systemTotals.passTypes).append(',')
+                .append("\"vehicleTypes\":").append(data.systemTotals.vehicleTypes).append(',')
+                .append("\"customerAccounts\":").append(data.systemTotals.customerAccounts).append(',')
+                .append("\"staffAccounts\":").append(data.systemTotals.staffAccounts).append("},");
+        json.append("\"operationalSignals\":{")
+                .append("\"visitedVehicles\":").append(data.operationalSignals.visitedVehicles).append(',')
+                .append("\"refundedCustomers\":").append(data.operationalSignals.refundedCustomers).append(',')
+                .append("\"blacklistedAccounts\":").append(data.operationalSignals.blacklistedAccounts).append("},");
         json.append("\"slots\":{")
                 .append("\"total\":").append(data.slots.total).append(',')
                 .append("\"available\":").append(data.slots.available).append(',')
                 .append("\"occupied\":").append(data.slots.occupied).append(',')
-                .append("\"reserved\":").append(data.slots.reserved).append("},");
+                .append("\"reserved\":").append(data.slots.reserved).append(',')
+                .append("\"maintenance\":").append(data.slots.maintenance).append(',')
+                .append("\"inactive\":").append(data.slots.inactive).append("},");
         json.append("\"sessions\":{")
                 .append("\"total\":").append(data.sessions.total).append(',')
                 .append("\"active\":").append(data.sessions.active).append(',')
@@ -128,6 +143,21 @@ final class AnalyticsSupport {
             field(json, "floorCode", row.floorCode).append(',');
             json.append("\"total\":").append(row.total).append(',')
                     .append("\"occupied\":").append(row.occupied).append('}');
+        }
+        json.append("],\"activities\":[");
+        for (int i = 0; i < data.activities.size(); i++) {
+            if (i > 0) json.append(',');
+            ActivityRow row = data.activities.get(i);
+            json.append('{');
+            field(json, "id", row.id).append(',');
+            field(json, "category", row.category).append(',');
+            field(json, "action", row.action).append(',');
+            field(json, "targetType", row.targetType).append(',');
+            field(json, "targetId", row.targetId).append(',');
+            field(json, "title", row.title).append(',');
+            field(json, "detail", row.detail).append(',');
+            field(json, "actor", row.actor).append(',');
+            field(json, "createdAt", row.createdAt).append('}');
         }
         return json.append("]}").toString();
     }
@@ -151,6 +181,9 @@ final class AnalyticsSupport {
         json.append("\"monthlyPassByDay\":"); appendTimeRows(json, report.monthlyPassByDay); json.append(',');
         json.append("\"monthlyPassByWeek\":"); appendTimeRows(json, report.monthlyPassByWeek); json.append(',');
         json.append("\"monthlyPassByMonth\":"); appendTimeRows(json, report.monthlyPassByMonth); json.append(',');
+        json.append("\"comparisonByDay\":"); appendTimeRows(json, report.comparisonByDay); json.append(',');
+        json.append("\"comparisonByMonth\":"); appendTimeRows(json, report.comparisonByMonth); json.append(',');
+        json.append("\"comparisonByYear\":"); appendTimeRows(json, report.comparisonByYear); json.append(',');
         json.append("\"byDay\":"); appendTimeRows(json, report.byDay); json.append(',');
         json.append("\"byWeek\":"); appendTimeRows(json, report.byWeek); json.append(',');
         json.append("\"byMonth\":"); appendTimeRows(json, report.byMonth); json.append(',');
