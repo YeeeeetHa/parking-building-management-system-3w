@@ -7,7 +7,11 @@ package controller;
 import dao.CustomerJpaController;
 import dao.BookingJpaController;
 import dto.Booking;
+import dto.Building;
 import dto.Customer;
+import dto.Floor;
+import dto.Parkingarea;
+import dto.Parkingslot;
 import dto.Refundexception;
 import utils.CustomerSessionManager;
 import utils.GoogleIdTokenVerifier;
@@ -166,6 +170,9 @@ public class CustomerAuthAPIController extends HttpServlet {
         json.append("\"bookingId\":").append(booking.getBookingId()).append(',');
         json.append("\"slotCode\":\"").append(escape(
                 booking.getSlotId() == null ? "" : booking.getSlotId().getSlotCode())).append("\",");
+        json.append("\"areaCode\":\"").append(escape(slotAreaCode(booking))).append("\",");
+        json.append("\"floorName\":\"").append(escape(slotFloorName(booking))).append("\",");
+        json.append("\"buildingName\":\"").append(escape(slotBuildingName(booking))).append("\",");
         json.append("\"vehicleTypeName\":\"").append(escape(
                 booking.getVehicleTypeId() == null ? "" : booking.getVehicleTypeId().getTypeName())).append("\",");
         json.append("\"licensePlate\":\"").append(escape(booking.getLicensePlate())).append("\",");
@@ -179,18 +186,40 @@ public class CustomerAuthAPIController extends HttpServlet {
         json.append('}');
     }
 
-    private String resolveBookingType(Booking booking) {
-        String source = booking.getSourceType();
-        if (source != null && !source.trim().isEmpty()) {
-            String clean = source.trim().toUpperCase();
-            if (clean.equals("MONTHLY_PASS") || clean.equals("ACCOUNT_LINKED") || clean.equals("WALK_IN") || clean.equals("GUEST")) {
-                return clean;
-            }
-            if (clean.equals("STAFF") || clean.equals("WALKIN")) return "WALK_IN";
+    private String slotAreaCode(Booking booking) {
+        try {
+            Parkingslot slot = booking.getSlotId();
+            return (slot == null || slot.getAreaId() == null) ? "" : slot.getAreaId().getAreaCode();
+        } catch (Exception ignored) {
+            return "";
         }
-        if (booking.getCustomer() != null) return "ACCOUNT_LINKED";
-        if (booking.getCreatedByStaff() != null) return "WALK_IN";
-        return "GUEST";
+    }
+
+    private String slotFloorName(Booking booking) {
+        try {
+            Parkingslot slot = booking.getSlotId();
+            if (slot == null || slot.getAreaId() == null) return "";
+            Floor floor = slot.getAreaId().getFloorId();
+            if (floor == null) return "";
+            String name = floor.getName();
+            return (name != null && !name.trim().isEmpty()) ? name
+                    : (floor.getFloorCode() == null ? "" : floor.getFloorCode());
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private String slotBuildingName(Booking booking) {
+        try {
+            Parkingslot slot = booking.getSlotId();
+            if (slot == null || slot.getAreaId() == null) return "";
+            Floor floor = slot.getAreaId().getFloorId();
+            if (floor == null) return "";
+            Building building = floor.getBuildingId();
+            return building == null ? "" : building.getName();
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     private String formatBookingDate(Date value) {

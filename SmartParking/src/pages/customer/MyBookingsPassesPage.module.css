@@ -156,6 +156,58 @@
   background: #f59e0b;
 }
 
+/* ── Booking card layout ───────────────────────────────────────── */
+.bookingCard {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.bookingIcon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: #e6f7f5;
+  color: #0f766e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  flex-shrink: 0;
+}
+
+.bookingInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  flex: 1 1 180px;
+}
+
+.bookingTitle {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: #10233f;
+}
+
+.bookingLocation {
+  font-size: 0.78rem;
+  color: #64748b;
+  margin-top: 2px;
+  word-break: break-word;
+}
+
+.bookingColumn {
+  display: flex;
+  flex-direction: column;
+  min-width: 110px;
+}
+
+.bookingActions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
 /* ── Info rows ──────────────────────────────────────────────────── */
 .infoRow {
   display: flex;

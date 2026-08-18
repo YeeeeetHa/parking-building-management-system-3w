@@ -11,6 +11,7 @@ type SessionInfo = {
   licensePlate?: string
   slotCode?: string
   areaCode?: string
+  paymentMethod?: string
   status?: string
   entryTime?: string
   expectedCheckOutAt?: string
@@ -57,6 +58,7 @@ function statusBadge(status: string) {
     case 'open': return <span className="badge" style={{ background: '#fef3c7', color: '#92400e' }}><i className="bi bi-clock me-1" />Open</span>
     case 'in_progress': return <span className="badge" style={{ background: '#eff6ff', color: '#1d4ed8' }}><i className="bi bi-arrow-repeat me-1" />In Progress</span>
     case 'resolved': return <span className="badge" style={{ background: '#f0fdf4', color: '#15803d' }}><i className="bi bi-check-circle me-1" />Resolved</span>
+    case 'rejected': return <span className="badge" style={{ background: '#fef2f2', color: '#b91c1c' }}><i className="bi bi-x-circle me-1" />Rejected</span>
     case 'closed': return <span className="badge bg-secondary">Closed</span>
     case 'escalated': return <span className="badge" style={{ background: '#fef2f2', color: '#b91c1c' }}><i className="bi bi-exclamation-octagon me-1" />Escalated</span>
     default: return <span className="badge bg-secondary">{status}</span>
@@ -70,6 +72,12 @@ function priorityBadge(priority: string) {
   }
   const color = norm === 'critical' ? '#ffffff' : '#1f2937'
   return <span className="badge" style={{ background: map[norm] || '#e5e7eb', color }}>{norm}</span>
+}
+
+const CHECKOUT_TONE_META: Record<'success' | 'warning' | 'danger', { icon: string; color: string; title: string }> = {
+  success: { icon: 'bi-check-circle-fill', color: 'text-success', title: 'Checkout Successful' },
+  warning: { icon: 'bi-exclamation-triangle-fill', color: 'text-warning', title: 'Checkout Completed' },
+  danger: { icon: 'bi-x-circle-fill', color: 'text-danger', title: 'Checkout Failed' },
 }
 
 /* ── Component ─────────────────────────────────────────────────────────── */
@@ -90,10 +98,16 @@ export default function CustomerIssuesPage() {
   const [noteText, setNoteText] = useState('')
   const [busy, setBusy] = useState(false)
   const [suggestion, setSuggestion] = useState<{ slotId: number; slotCode: string; areaCode: string; message: string } | null>(null)
+  const [statusChoice, setStatusChoice] = useState<'' | 'resolved' | 'rejected'>('')
+  const [checkoutConfirm, setCheckoutConfirm] = useState(false)
+  const [checkoutResult, setCheckoutResult] = useState<{ tone: 'success' | 'warning' | 'danger'; message: string } | null>(null)
 
   const session = readSession()
   const role = (session.role || '').toLowerCase()
   const canEscalate = role === 'manager' || role === 'staff'
+
+  const selectedStatus = (selected?.status || '').toLowerCase()
+  const isFinal = selectedStatus === 'resolved' || selectedStatus === 'rejected'
 
   const load = async () => {
     setLoading(true)
@@ -119,6 +133,7 @@ export default function CustomerIssuesPage() {
     setReplyText(issue.staffResponse || '')
     setNoteText(issue.staffNote || '')
     setSuggestion(null)
+    setStatusChoice('')
   }
 
   async function runAction(path: string, body: unknown, successMsg: string) {
@@ -149,7 +164,7 @@ export default function CustomerIssuesPage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          status: replyText ? 'in_progress' : selected.status,
+          status: statusChoice || (replyText ? 'in_progress' : selected.status),
           staffResponse: replyText,
           staffNote: noteText,
         }),
@@ -164,16 +179,38 @@ export default function CustomerIssuesPage() {
     }
   }
 
-  async function checkout() {
+  async function checkout(markPaid = false) {
     if (!selected?.session?.bookingId) return
     setBusy(true)
     try {
-      await requestJson(`/api/v1/bookings/checkout?bookingId=${selected.session.bookingId}`, { method: 'POST' })
-      setToast({ type: 'success', message: 'Vehicle checked out.' })
+      const params = new URLSearchParams({ bookingId: String(selected.session.bookingId) })
+      if (markPaid) params.append('markPaid', 'true')
+      const res = await requestJson<{ overstayMinutes?: number; penaltyAmount?: number }>(
+        `/api/v1/bookings/checkout?${params.toString()}`, { method: 'POST' })
+      setCheckoutConfirm(false)
+      if (Number(res.penaltyAmount || 0) > 0) {
+        setCheckoutResult({
+          tone: 'warning',
+          message: `Overstay detected. Penalty: ${Number(res.penaltyAmount).toLocaleString('vi-VN')} VND (${res.overstayMinutes ?? 0} minutes late).`,
+        })
+      } else {
+        setCheckoutResult({ tone: 'success', message: 'Vehicle successfully checked out!' })
+      }
+      load()
     } catch (e: unknown) {
-      setToast({ type: 'danger', message: (e as Error).message || 'Check-out failed.' })
+      setCheckoutConfirm(false)
+      setCheckoutResult({ tone: 'danger', message: (e as Error).message || 'Check-out failed.' })
     } finally {
       setBusy(false)
+    }
+  }
+
+  function handleCheckoutClick() {
+    const method = (selected?.session?.paymentMethod || '').trim().toLowerCase()
+    if (method === 'cash') {
+      setCheckoutConfirm(true)
+    } else {
+      void checkout(false)
     }
   }
 
@@ -237,6 +274,7 @@ export default function CustomerIssuesPage() {
               <option value="open">Open</option>
               <option value="in_progress">In Progress</option>
               <option value="resolved">Resolved</option>
+              <option value="rejected">Rejected</option>
               <option value="closed">Closed</option>
               <option value="escalated">Escalated</option>
             </select>
@@ -324,7 +362,7 @@ export default function CustomerIssuesPage() {
                       <div className="col-6">Expected out: <strong>{formatDate(selected.session.expectedCheckOutAt)}</strong></div>
                     </div>
                     <div className="d-flex gap-2 mt-3 flex-wrap">
-                      <button className="btn btn-sm btn-outline-dark" onClick={checkout} disabled={busy || !selected.session.bookingId}>
+                      <button className="btn btn-sm btn-outline-dark" onClick={handleCheckoutClick} disabled={busy || !selected.session.bookingId}>
                         <i className="bi bi-box-arrow-right me-1" />Check-out
                       </button>
                       <button className="btn btn-sm btn-outline-dark" onClick={suggestRelocate} disabled={busy}>
@@ -352,22 +390,36 @@ export default function CustomerIssuesPage() {
             )}
 
             <form onSubmit={saveReply}>
+              <div className="p-3 mb-3 rounded border" style={{ background: '#f8fafc' }}>
+                <label className="form-label fw-semibold mb-2">Report Issue Status</label>
+                <select
+                  className="form-select"
+                  style={{ maxWidth: '220px' }}
+                  value={statusChoice}
+                  onChange={(e) => setStatusChoice(e.target.value as '' | 'resolved' | 'rejected')}
+                  disabled={busy || isFinal}
+                >
+                  <option value="">Keep current status</option>
+                  <option value="resolved">Resolved</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+                {isFinal && (
+                  <div className="text-muted small mt-2">
+                    This issue has been {selected.status} and can no longer be edited.
+                  </div>
+                )}
+              </div>
+
               <label className="form-label fw-semibold">Reply to customer (visible)</label>
-              <textarea className="form-control mb-3" rows={2} value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="e.g. Your car is at slot A-12…" />
+              <textarea className="form-control mb-3" rows={2} value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="e.g. Your car is at slot A-12…" disabled={busy || isFinal} />
               <label className="form-label fw-semibold">Internal note (staff only)</label>
-              <textarea className="form-control mb-3" rows={2} value={noteText} onChange={(e) => setNoteText(e.target.value)} />
+              <textarea className="form-control mb-3" rows={2} value={noteText} onChange={(e) => setNoteText(e.target.value)} disabled={busy || isFinal} />
               <div className="d-flex gap-2 flex-wrap">
-                <button type="submit" className="btn sp-btn-teal" disabled={busy}>Save reply / note</button>
-                <button type="button" className="btn btn-outline-success"
-                  onClick={() => runAction(`/api/v1/staff/issues/${selected.customerIssueId}/resolve`, { staffResponse: replyText, staffNote: noteText }, `Issue #${selected.customerIssueId} resolved.`)}
-                  disabled={busy}>Resolve</button>
-                <button type="button" className="btn btn-outline-secondary"
-                  onClick={() => runAction(`/api/v1/staff/issues/${selected.customerIssueId}/close`, { staffNote: noteText }, `Issue #${selected.customerIssueId} closed.`)}
-                  disabled={busy}>Close</button>
+                <button type="submit" className="btn sp-btn-teal" disabled={busy || isFinal}>Save reply / note</button>
                 {canEscalate && selected.session?.bookingId && (
                   <button type="button" className="btn btn-outline-danger"
                     onClick={() => runAction(`/api/v1/staff/issues/${selected.customerIssueId}/escalate`, { description: selected.description, severity: 'medium', estimatedCost: 0 }, `Issue #${selected.customerIssueId} escalated to a damage incident.`)}
-                    disabled={busy}>
+                    disabled={busy || isFinal}>
                     <i className="bi bi-exclamation-octagon me-1" />Escalate to damage incident
                   </button>
                 )}
@@ -376,6 +428,54 @@ export default function CustomerIssuesPage() {
           </div>
           <div className="sp-modal-footer">
             <button type="button" className="btn btn-outline-secondary" onClick={() => setSelected(null)} disabled={busy}>Close</button>
+          </div>
+        </Modal>
+      )}
+
+      {checkoutConfirm && selected && (
+        <Modal onClose={() => !busy && setCheckoutConfirm(false)}>
+          <div className="p-4" style={{ minWidth: 360 }}>
+            <h5 className="fw-bold mb-1">Confirm Cash Payment</h5>
+            <p className="small text-muted mb-3">
+              Confirm the cash has been collected before checking the vehicle out.
+            </p>
+            <div className="border rounded-3 p-3 mb-3 bg-light small">
+              <div className="d-flex justify-content-between py-1">
+                <span className="text-muted">Booking</span>
+                <strong>#{selected.session?.bookingId ?? '-'}</strong>
+              </div>
+              <div className="d-flex justify-content-between py-1">
+                <span className="text-muted">Plate</span>
+                <strong>{selected.session?.licensePlate || '-'}</strong>
+              </div>
+              <div className="d-flex justify-content-between py-1">
+                <span className="text-muted">Slot</span>
+                <strong>{selected.session?.slotCode || '-'}{selected.session?.areaCode ? ` (${selected.session.areaCode})` : ''}</strong>
+              </div>
+              <div className="d-flex justify-content-between py-1">
+                <span className="text-muted">Payment Method</span>
+                <strong>{selected.session?.paymentMethod || 'Cash'}</strong>
+              </div>
+            </div>
+            <div className="d-flex gap-2">
+              <button className="btn btn-outline-warning fw-semibold flex-grow-1" onClick={() => setCheckoutConfirm(false)} disabled={busy}>
+                Unpaid
+              </button>
+              <button className="btn btn-success fw-semibold flex-grow-1" onClick={() => void checkout(true)} disabled={busy}>
+                {busy ? 'Processing...' : 'Paid'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {checkoutResult && (
+        <Modal onClose={() => setCheckoutResult(null)}>
+          <div className="p-4 text-center">
+            <i className={`bi ${CHECKOUT_TONE_META[checkoutResult.tone].icon} ${CHECKOUT_TONE_META[checkoutResult.tone].color}`} style={{ fontSize: '2.75rem' }} />
+            <h5 className="fw-bold mt-2 mb-1">{CHECKOUT_TONE_META[checkoutResult.tone].title}</h5>
+            <p className="text-muted mb-4">{checkoutResult.message}</p>
+            <button className="btn sp-btn-teal fw-semibold px-4" onClick={() => setCheckoutResult(null)}>Close</button>
           </div>
         </Modal>
       )}

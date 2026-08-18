@@ -42,7 +42,7 @@ Idempotent migration that creates `dbo.Customer_issue` only if it does not exist
 | `ticket_id` | int NULL | FK `Ticket` (filled when a session is active) |
 | `issue_type` | varchar(50) NOT NULL | `forgot_slot`, `lost_ticket`, `vehicle_damage`, `wrong_fee`, `occupied_slot`, `facility_problem`, `other` |
 | `description` | nvarchar(1000) NULL | |
-| `status` | varchar(30) default `open` | CHECK: `open/in_progress/resolved/closed/escalated` |
+| `status` | varchar(30) default `open` | CHECK: `open/in_progress/resolved/rejected/closed/escalated` |
 | `priority` | varchar(20) default `medium` | CHECK: `low/medium/high/critical` |
 | `staff_response` | nvarchar(1000) NULL | customer-visible reply |
 | `staff_note` | nvarchar(1000) NULL | internal note |
@@ -107,7 +107,7 @@ POST validation:
 | Method | Path | Roles | Behaviour |
 |---|---|---|---|
 | GET | `/api/v1/staff/issues` | manager, staff, attendant | filterable queue `?status=&type=&priority=&q=`; each item embeds a `session` block |
-| PUT | `/api/v1/staff/issues/{id}` | manager, staff, attendant | `{ status, staffResponse?, staffNote? }` |
+| PUT | `/api/v1/staff/issues/{id}` | manager, staff, attendant | `{ status, staffResponse?, staffNote? }` — accepts `open/in_progress/resolved/rejected/closed/escalated` |
 | POST | `/api/v1/staff/issues/{id}/resolve` | manager, staff, attendant | mark resolved |
 | POST | `/api/v1/staff/issues/{id}/close` | manager, staff, attendant | close |
 | POST | `/api/v1/staff/issues/{id}/escalate` | manager, staff (**not attendant**) | creates a `Damage_incident`, sets issue status `escalated` |
@@ -118,7 +118,7 @@ Embedded `session` block (reusing existing lookups):
 {
   "bookingId": 88, "ticketId": 45, "licensePlate": "51A-123.45",
   "slotCode": "A-12", "areaCode": "A", "status": "occupied",
-  "entryTime": "...", "expectedCheckOutAt": "..."
+  "paymentMethod": "cash", "entryTime": "...", "expectedCheckOutAt": "..."
 }
 ```
 
@@ -143,12 +143,12 @@ Added `<class>dto.Customerissue</class>`.
 
 Added `/api/v1/customer/issues` to `isPublicPath(...)` so the customer-side controller performs its own customer-token auth (same pattern as `/api/v1/customer/auth`). Staff `/api/v1/staff/issues/*` remains token-validated by the filter, with role enforcement inside the controller.
 
-### 3.8 Feedback update + response email tightening
+### 3.8 Feedback emails & no-respond-back flow
 
-- `FeedbackAPIController.doPut` now **requires a non-empty `staffNote`** for every feedback update (400 otherwise).
 - Guest feedback no longer collects **phone** or **license plate**; the guest POST and PUT paths no longer require a license plate.
-- `GmailNotifier.sendFeedbackConfirmation` no longer includes the license-plate or severity lines.
-- `GmailNotifier.sendFeedbackResponse` was revised into a cleaner response email that restates the issue type and the customer's message, then includes the staff note under "here is our response". The severity/refund fields are no longer part of the feedback update flow.
+- `GmailNotifier.sendFeedbackConfirmation` no longer includes the license-plate or severity lines. The confirmation email now thanks the customer and states that their feedback will help improve services for customers — it no longer promises a response back.
+- `GmailNotifier.sendFeedbackResponse` was **removed**; the feedback workflow no longer responds back to the customer by email.
+- `FeedbackAPIController.doPut` no longer sends a response email (the endpoint now returns `{"success":true}` only).
 
 ---
 
@@ -236,12 +236,13 @@ Modeled on `CustomerFeedbackPage`:
 
 - Filter bar (status / type / priority / free-text `q`) + table (Issue #, Customer, Plate, Type, Priority, Status, Linked session, Submitted).
 - Detail modal with issue text, linked-session card, reply box (`staffResponse`), internal note (`staffNote`).
-- Action buttons:
-  - **Save reply / note** → `PUT /api/v1/staff/issues/{id}` (sets `in_progress` when a reply is added).
-  - **Resolve** / **Close** → `POST .../resolve` / `.../close`.
-  - **Check-out** → `POST /api/v1/bookings/checkout?bookingId=`.
+- Action controls:
+  - **Report Issue Status** box (above the reply box) — a `Keep current status / Resolved / Rejected` select whose value is saved by **Save reply / note**. The separate **Resolve**, **Close**, and **Set status** buttons were removed.
+  - **Save reply / note** → `PUT /api/v1/staff/issues/{id}` — saves the reply, note, and the selected status (sets `in_progress` when a reply is added and no status was chosen).
+  - **Check-out** → `POST /api/v1/bookings/checkout?bookingId=`; for cash-payment bookings it first opens a **Confirm Cash Payment** popup (Paid / Unpaid), and **Paid** sends `markPaid=true` so the cash is verified before checkout. The result is shown in a **Checkout Successful / Failed** popup rendered in front of the Issue popup.
   - **Relocate** → calls `relocate/suggest`, shows the suggested slot + message, then `POST /api/v1/bookings/relocate` on confirm.
   - **Escalate to damage incident** → `POST .../escalate` — **hidden for attendants** (`canEscalate = manager|staff`).
+- Once an issue status is `resolved` (or `rejected`), the status select, reply, internal note, save, and escalate controls are disabled and cannot be edited.
 
 ### 5.6 Routing, nav, page titles
 
@@ -253,7 +254,7 @@ Modeled on `CustomerFeedbackPage`:
 - `adminShared.tsx`:
   - `navItems` (admin/manager view): added `['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager']]`; feedback nav now `['manager','staff']`.
   - `staffNavItems` (staff/attendant view): added Customer Issues `['manager','staff','attendant']` and Customer Feedback `['manager','staff']`.
-- `CustomerFeedbackPage.tsx` admin type filter narrowed to the 4 feedback-only types; phone/plate filters removed; status filter moved to a horizontal tab bar (`All status / Pending / Processing / Resolved / Rejected`); table now lists `# / Customer / Email / Type / Submitted / Status` (severity column and phone-under-name display removed, customer email column added).
+- `CustomerFeedbackPage.tsx` admin type filter narrowed to the 4 feedback-only types; phone/plate/severity filters removed; status tabs and status column removed; filter box gains a **Sort by** (newest first / oldest first) option; table now lists `# / Customer / Email / Type / Submitted`; detail modal is read-only (no staff note/response or Update Feedback button).
 
 ---
 
@@ -289,19 +290,20 @@ Modeled on `CustomerFeedbackPage`:
 1. Log in as an attendant and open `/staff/issues` (visible in the staff sidebar).
 2. See the issue queue with the linked session (slot code, entry time, expected check-out).
 3. Open an issue → **Save reply / note** with a slot-location message → the customer should see it under My Issues (`staffResponse`, status `in_progress`).
-4. **Check-out** works for an `occupied` booking (only when payment is Verified — otherwise the payment guard returns an error, which is expected).
-5. **Relocate** → the page calls `relocate/suggest`, shows the suggested slot (same floor preferred), and relocates on confirm.
-6. **Escalate to damage incident is hidden** for attendants.
+4. In the **Report Issue Status** box, choose **Resolved** → **Set status** → the issue becomes `resolved`. Reopening it shows the controls disabled ("can no longer be edited"). Choosing **Rejected** sets status `rejected`.
+5. **Check-out** on a cash booking opens the **Confirm Cash Payment** popup — press **Paid** to verify the cash and check the vehicle out; **Unpaid** cancels. Non-cash bookings check out directly.
+6. **Relocate** → the page calls `relocate/suggest`, shows the suggested slot (same floor preferred), and relocates on confirm.
+7. **Escalate to damage incident is hidden** for attendants.
 
 ### 6.4 Test as **staff**
 
 1. Same as attendant, **plus** the **Escalate to damage incident** button is visible.
 2. Escalate a booking-anchored issue → a `Damage_incident` is created (visible in the existing damage-incident workflow) and the issue status becomes `escalated`.
-3. Staff can also now open `/admin/customer-feedback` and manage feedback. The detail pop-up is larger and clearer, requires a **staff note**, and the **Update Feedback** button emails the staff response to the customer.
+3. Staff can also now open `/admin/customer-feedback` and view feedback. The detail pop-up shows the customer's message and attachments only — there is no status, staff note, or response email.
 
 ### 6.5 Test as **manager**
 
-1. Full access to `/staff/issues` (view, reply, resolve, close, escalate) and `/admin/customer-feedback`.
+1. Full access to `/staff/issues` (view, reply, set status Resolved/Rejected, escalate) and `/admin/customer-feedback`.
 2. After a staff/attendant escalates an issue, open the damage-incident workflow and approve/reject/charge it (manager-only review, unchanged).
 
 ### 6.6 Relocation auto-suggest edge cases
@@ -322,15 +324,16 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 | File | Action |
 |---|---|
 | `database/db/2026-08-13_customer_issue.sql` | **Create** |
-| `database/db/MainParkingDB.sql` | **Modify** (section 20b) |
+| `database/db/MainParkingDB.sql` | **Modify** (section 20b; status CHECK includes `rejected`) |
+| `database/outdated/2026-08-17_customer_issue_rejected_status.sql` | **Create** — adds `rejected` to the status CHECK |
 
 ### Backend (Java)
 | File | Action |
 |---|---|
 | `src/java/dto/Customerissue.java` | **Create** |
 | `src/java/dao/CustomerIssueJpaController.java` | **Create** |
-| `src/java/controller/issue/CustomerIssueAPIController.java` | **Create** |
-| `src/java/controller/feedback/FeedbackAPIController.java` | **Move** from `controller` + `requireFeedbackStaff` → `manager, staff` + **Modify** — staff note required on update |
+| `src/java/controller/issue/CustomerIssueAPIController.java` | **Create** + **Modify** — `isAllowedStatus` accepts `rejected` |
+| `src/java/controller/feedback/FeedbackAPIController.java` | **Move** from `controller` + `requireFeedbackStaff` → `manager, staff` + **Modify** — response email removed from update |
 | `src/java/controller/issue/DamageIncidentController.java` | **Move** from `controller` |
 | `src/java/controller/booking/BookingBaseServlet.java` | **Create** |
 | `src/java/controller/booking/BookingTrackController.java` | **Create** |
@@ -341,7 +344,7 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 | `src/java/controller/BookingAPIController.java` | **Delete** |
 | `src/java/dao/ParkingslotJpaController.java` | **Modify** — `findRelocatableSlots(...)` |
 | `src/java/utils/JpaFactory.java` | **Modify** — `CustomerIssueJpaController` singleton + closeAll |
-| `src/java/utils/GmailNotifier.java` | **Modify** — `sendIssueConfirmation`, `sendIssueResponse`; feedback confirmation/response emails revised |
+| `src/java/utils/GmailNotifier.java` | **Modify** — `sendIssueConfirmation`, `sendIssueResponse`; `sendFeedbackResponse` removed; feedback confirmation email revised |
 | `src/java/filter/ApiAuthFilter.java` | **Modify** — public path for `/api/v1/customer/issues` |
 | `src/conf/persistence.xml` | **Modify** — register entity |
 | `web/WEB-INF/classes/META-INF/persistence.xml` | **Modify** — register entity |
@@ -349,7 +352,7 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 ### Frontend (React/TS)
 | File | Action |
 |---|---|
-| `SmartParking/src/pages/staff/CustomerIssuesPage.tsx` | **Create** |
+| `SmartParking/src/pages/staff/CustomerIssuesPage.tsx` | **Create** + **Modify** — "Report Issue Status" box (Resolved/Rejected), removed Resolve/Close buttons, lock when resolved/rejected |
 | `SmartParking/src/pages/customer/ReportIssuePage.tsx` | **Create** |
 | `SmartParking/src/pages/customer/FeedbackPage.tsx` | **Modify** — feedback-only types + copy; guest phone/plate removed |
 | `SmartParking/src/pages/customer/CustomerDashboardPage.tsx` | **Modify** — "Report an Issue" quick action |
@@ -358,7 +361,7 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 | `SmartParking/src/pages/public/TermsOfServicePage.tsx` | **Modify** — footer Feedback link |
 | `SmartParking/src/App.tsx` | **Modify** — routes + page titles + feedback route roles |
 | `SmartParking/src/pages/admin/adminShared.tsx` | **Modify** — nav items |
-| `SmartParking/src/pages/admin/CustomerFeedbackPage.tsx` | **Modify** — feedback-only type filter; phone/plate filters removed; status tabs (`All status / Pending / Processing / Resolved / Rejected`); table now shows email and drops severity/phone; detail modal remade (no severity/refund/phone/plate, staff note required, "Update Feedback") |
+| `SmartParking/src/pages/admin/CustomerFeedbackPage.tsx` | **Modify** — feedback-only type filter; phone/plate/severity filters removed; status tabs + status column removed; "Sort by newest/oldest" added; table now shows `# / Customer / Email / Type / Submitted`; detail modal is read-only |
 
 ---
 
@@ -374,5 +377,5 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 - `Damage_incident` remains the vehicle-damage escalation target and is still staff-created/reviewed exactly as before; the issue workflow links to it rather than duplicating it.
 - Attachments on issues were intentionally left out of v1 (escalation to `Damage_incident` already captures `photo_urls`).
 - "Send slot location" uses in-app `staff_response` + best-effort email; no session mutation occurs.
-- Pass-anchored issues currently support view/reply/resolve/close; check-out/relocate apply to booking-anchored (occupied) sessions only.
-- Feedback is treated as non-operational: it does not collect phone/license plate on the guest form and does not drive severity or refund workflows; staff replies are sent by email from the admin feedback modal.
+- Pass-anchored issues currently support view/reply and Resolved/Rejected status; check-out/relocate apply to booking-anchored (occupied) sessions only.
+- Feedback is treated as non-operational: it does not collect phone/license plate on the guest form and does not drive severity or refund workflows. Staff no longer respond back to feedback — the admin page is read-only and no response email is sent.

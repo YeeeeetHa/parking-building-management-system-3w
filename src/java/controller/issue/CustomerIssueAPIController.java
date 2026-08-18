@@ -485,6 +485,7 @@ public class CustomerIssueAPIController extends BaseHttpServlet {
             session.append("\"slotCode\":\"").append(escape(slot == null ? "" : slot.getSlotCode())).append("\",");
             session.append("\"areaCode\":\"").append(escape(slot == null || slot.getAreaId() == null ? "" : slot.getAreaId().getAreaCode())).append("\",");
             session.append("\"status\":\"").append(escape(booking.getStatus())).append("\",");
+            session.append("\"paymentMethod\":\"").append(escape(booking.getPaymentMethod())).append("\",");
             session.append("\"entryTime\":\"").append(formatDate(ticket != null ? ticket.getEntryTime() : null)).append("\",");
             session.append("\"expectedCheckOutAt\":\"").append(formatDate(ticket != null ? ticket.getExpectedCheckOutAt() : null)).append("\"");
         } else if (issue.getPass() != null) {
@@ -609,8 +610,8 @@ public class CustomerIssueAPIController extends BaseHttpServlet {
 
     private boolean isAllowedStatus(String status) {
         return "open".equals(status) || "in_progress".equals(status)
-                || "resolved".equals(status) || "closed".equals(status)
-                || "escalated".equals(status);
+                || "resolved".equals(status) || "rejected".equals(status)
+                || "closed".equals(status) || "escalated".equals(status);
     }
 
     private boolean matchesQuery(Customerissue issue, String q) {
