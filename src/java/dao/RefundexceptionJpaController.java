@@ -519,6 +519,11 @@ public class RefundexceptionJpaController implements Serializable {
                         em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
                           .setParameter(1, normalizedPlate)
                           .executeUpdate();
+
+                        if (emf != null) {
+                            emf.getCache().evict(dto.MonthlyPass.class);
+                            emf.getCache().evict(dto.Vehicle.class);
+                        }
                     }
                 }
             }
