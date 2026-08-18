@@ -186,6 +186,21 @@ public class CustomerAuthAPIController extends HttpServlet {
         json.append('}');
     }
 
+    private String resolveBookingType(Booking booking) {
+        String source = booking.getSourceType();
+        if (source != null && !source.trim().isEmpty()) {
+            String clean = source.trim().toUpperCase();
+            if (clean.equals("MONTHLY_PASS") || clean.equals("ACCOUNT_LINKED")
+                    || clean.equals("WALK_IN") || clean.equals("GUEST")) {
+                return clean;
+            }
+            if (clean.equals("STAFF") || clean.equals("WALKIN")) return "WALK_IN";
+        }
+        if (booking.getCustomer() != null) return "ACCOUNT_LINKED";
+        if (booking.getCreatedByStaff() != null) return "WALK_IN";
+        return "GUEST";
+    }
+
     private String slotAreaCode(Booking booking) {
         try {
             Parkingslot slot = booking.getSlotId();
