@@ -88,6 +88,10 @@ function collectAccountPlates(
   ))
 }
 
+const normalizePlate = (plate: string) => {
+  return (plate || '').trim().replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
+}
+
 async function fetchAccountBlacklistStatus(
   email: string,
   plates: string[],
@@ -456,7 +460,19 @@ export default function CustomerDashboardPage() {
   }
 
   const handleDeleteVehicleClick = async (vehicleId: number) => {
-    if (!window.confirm("Are you sure you want to remove this vehicle? This will unlink it from your account.")) {
+    const v = vehicles.find(x => x.vehicleId === vehicleId)
+    let msg = "Are you sure you want to remove this vehicle? This will unlink it from your account."
+    if (v) {
+      const origPlateNorm = normalizePlate(v.licensePlate)
+      const hasPass = passes.some(p => 
+        normalizePlate(p.licensePlate) === origPlateNorm &&
+        ['ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL'].includes(p.status.toUpperCase())
+      )
+      if (hasPass) {
+        msg += `\n\n⚠️ WARNING: Any active, pending, or suspended monthly subscriptions associated with this vehicle (${v.licensePlate}) will be CANCELLED automatically to prevent abuse.`
+      }
+    }
+    if (!window.confirm(msg)) {
       return
     }
     setDeletingVehicleId(vehicleId)
@@ -510,6 +526,24 @@ export default function CustomerDashboardPage() {
 
   const handleEditVehicleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+
+    if (editingVehicle) {
+      const origPlateNorm = normalizePlate(editingVehicle.licensePlate)
+      const newPlateNorm = normalizePlate(editVehicleForm.licensePlate)
+      if (origPlateNorm !== newPlateNorm) {
+        const hasAssociatedPass = passes.some(p => 
+          normalizePlate(p.licensePlate) === origPlateNorm &&
+          ['ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL'].includes(p.status.toUpperCase())
+        )
+        if (hasAssociatedPass) {
+          const confirmMsg = `⚠️ WARNING: Changing the license plate of this vehicle will immediately CANCEL all associated active or pending monthly passes for vehicle ${editingVehicle.licensePlate}.\n\nAre you sure you want to proceed?`
+          if (!window.confirm(confirmMsg)) {
+            return
+          }
+        }
+      }
+    }
+
     setSubmittingVehicle(true)
     setModalError('')
     try {
@@ -1818,6 +1852,19 @@ export default function CustomerDashboardPage() {
                   {modalError && (
                     <div className="alert alert-danger p-2 mb-3 small">
                       {modalError}
+                    </div>
+                  )}
+                  {editingVehicle && 
+                   normalizePlate(editVehicleForm.licensePlate) !== normalizePlate(editingVehicle.licensePlate) && 
+                   passes.some(p => 
+                     normalizePlate(p.licensePlate) === normalizePlate(editingVehicle.licensePlate) &&
+                     ['ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL'].includes(p.status.toUpperCase())
+                   ) && (
+                    <div className="alert alert-warning p-2.5 mb-3 small d-flex align-items-start gap-2">
+                      <i className="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0" />
+                      <div>
+                        <strong>Monthly Pass Warning!</strong> Changing the license plate from <strong>{editingVehicle.licensePlate}</strong> to <strong>{editVehicleForm.licensePlate}</strong> will immediately <strong>CANCEL</strong> all active, pending, or suspended monthly subscriptions associated with this vehicle.
+                      </div>
                     </div>
                   )}
                   <div className="mb-3">
