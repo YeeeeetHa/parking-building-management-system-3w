@@ -5,7 +5,9 @@ import dao.WalkInJpaController.QrCardOption;
 import dao.WalkInJpaController.SlotOption;
 import dao.WalkInJpaController.WalkInException;
 import dao.WalkInJpaController.WalkInResult;
+import dao.ParkingslotJpaController;
 import java.io.IOException;
+import java.util.Date;
 import java.util.List;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -20,12 +22,14 @@ import utils.WalkInRequestValidator.ValidationResult;
 
 /** Staff-only API for slot discovery and atomic walk-in check-in. */
 @WebServlet(name = "WalkInController", urlPatterns = {
-    "/api/v1/walk-ins", "/api/v1/walk-ins/slots", "/api/v1/walk-ins/qr-cards"
+    "/api/v1/walk-ins", "/api/v1/walk-ins/slots", "/api/v1/walk-ins/qr-cards",
+    "/api/v1/walk-ins/slots/auto-pick"
 })
 public class WalkInController extends HttpServlet {
 
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
     private final WalkInJpaController walkIns = JpaFactory.getWalkInController();
+    private final ParkingslotJpaController slotDao = JpaFactory.getParkingslotController();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -37,6 +41,10 @@ public class WalkInController extends HttpServlet {
         }
         if (request.getServletPath().endsWith("/qr-cards")) {
             writeAvailableQrCards(response);
+            return;
+        }
+        if (request.getServletPath().endsWith("/slots/auto-pick")) {
+            handleAutoPick(request, response);
             return;
         }
         if (!request.getServletPath().endsWith("/slots")) {
@@ -85,6 +93,41 @@ public class WalkInController extends HttpServlet {
             log("Unable to load walk-in QR cards", exception);
             writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
                     "Fixed QR cards are temporarily unavailable.");
+        }
+    }
+
+    private void handleAutoPick(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Integer vehicleTypeId = parsePositiveInteger(request.getParameter("vehicleTypeId"));
+        if (vehicleTypeId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_VEHICLE_TYPE",
+                    "Select a valid vehicle type.");
+            return;
+        }
+        try {
+            int limit = 5;
+            try {
+                String configured = JpaFactory.getSystemConfigController().getValue("AUTO_PICK_SLOT_COUNT");
+                if (configured != null && !configured.trim().isEmpty()) {
+                    limit = Math.max(1, Integer.parseInt(configured.trim()));
+                }
+            } catch (RuntimeException ignored) { /* default 5 */ }
+            Date arrival = new Date();
+            Date departure = new Date(arrival.getTime() + 2L * 60L * 60L * 1000L);
+            List<Object[]> rows = slotDao.findAutoPickSlots(vehicleTypeId, arrival, departure, null, limit);
+            StringBuilder json = new StringBuilder("{\"success\":true,\"slots\":[");
+            for (int i = 0; i < rows.size(); i++) {
+                if (i > 0) json.append(',');
+                Object[] row = rows.get(i);
+                json.append("{\"slotId\":").append(row[0])
+                        .append(",\"slotCode\":\"").append(escapeJson(row[1] == null ? "" : row[1].toString()))
+                        .append("\",\"slotType\":\"").append(escapeJson(row[6] == null ? "" : row[6].toString()))
+                        .append("\",\"areaCode\":\"").append(escapeJson(row[2] == null ? "" : row[2].toString())).append("\"}");
+            }
+            response.getWriter().write(json.append("]}").toString());
+        } catch (RuntimeException exception) {
+            log("Unable to auto-select walk-in slot", exception);
+            writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
+                    "Parking availability is temporarily unavailable.");
         }
     }
 

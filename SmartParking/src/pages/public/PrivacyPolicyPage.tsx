@@ -64,6 +64,7 @@ export default function PrivacyPolicyPage() {
                 <li>Transaction details, such as the amount, payment method, and payment status. Payment credentials may be handled directly by the applicable payment provider.</li>
                 <li>Support content, including feedback, issue reports, and related communications.</li>
                 <li>Technical information needed to operate and secure the service, such as browser data, device data, access logs, and security verification results.</li>
+                <li>Gate security imagery, including a photograph of the customer's face captured at check-in and an exit photo captured at check-out, used as parking-session evidence.</li>
               </ul>
             </section>
 
@@ -89,7 +90,7 @@ export default function PrivacyPolicyPage() {
             <section className="legal-section" id="retention">
               <h2>4. Retention and security</h2>
               <p>
-                We retain information only for as long as reasonably needed for parking operations, transaction records, security, dispute handling, and applicable legal obligations. We use administrative and technical safeguards designed to protect information; however, no online service can guarantee absolute security.
+                We retain information only for as long as reasonably needed for parking operations, transaction records, security, dispute handling, and applicable legal obligations. Gate face and exit photos are automatically deleted after the configured retention period (default 30 days). We use administrative and technical safeguards designed to protect information; however, no online service can guarantee absolute security.
               </p>
             </section>
 

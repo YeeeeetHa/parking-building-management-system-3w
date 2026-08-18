@@ -997,6 +997,25 @@
         WHERE config_key = 'GRACE_PERIOD_MINUTES';
     END;
 
+    /* Face capture at the gate (2-camera remake, 2026-08-17). */
+    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'FACE_CAPTURE_ENABLED')
+    BEGIN
+        INSERT INTO dbo.SystemConfig (config_key, config_value)
+        VALUES ('FACE_CAPTURE_ENABLED', 'true');
+    END;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'FACE_CAPTURE_REQUIRED')
+    BEGIN
+        INSERT INTO dbo.SystemConfig (config_key, config_value)
+        VALUES ('FACE_CAPTURE_REQUIRED', 'true');
+    END;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'FACE_IMAGE_RETENTION_DAYS')
+    BEGIN
+        INSERT INTO dbo.SystemConfig (config_key, config_value)
+        VALUES ('FACE_IMAGE_RETENTION_DAYS', '30');
+    END;
+
     IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'FREE_CANCELLATION_MINUTES')
     BEGIN
         INSERT INTO dbo.SystemConfig (config_key, config_value)

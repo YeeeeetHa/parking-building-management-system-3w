@@ -48,6 +48,9 @@ const PARAMETERS = [
   { key: 'VNPAY_REAL_SANDBOX_ENABLED', label: 'Real VNPay Gateway Sandbox Toggle', description: 'FALSE = mock VNPay (no real money). TRUE = real VNPay sandbox with test bank cards.', type: 'select' },
   { key: 'FEEDBACK_ATTACHMENT_MAX_SIZE_MB', label: 'Feedback Attachment Max Size (MB)', description: 'Maximum file size for each image/video uploaded with customer feedback.', type: 'number', min: 1, max: 100 },
   { key: 'FEEDBACK_ATTACHMENT_MAX_COUNT', label: 'Feedback Attachment Max Count', description: 'Maximum number of files a customer can attach to a single feedback submission.', type: 'number', min: 1, max: 20 },
+  { key: 'FACE_CAPTURE_ENABLED', label: 'Face Capture Enabled', description: 'Toggles the gate face-capture feature entirely.', type: 'select' },
+  { key: 'FACE_CAPTURE_REQUIRED', label: 'Face Capture Required', description: 'When TRUE, a missing face photo blocks check-in until staff visually confirm (manual override).', type: 'select' },
+  { key: 'FACE_IMAGE_RETENTION_DAYS', label: 'Face Image Retention (Days)', description: 'Gate face/exit photos are deleted after this many days by the cleanup scheduler.', type: 'number', min: 1, max: 365 },
 ] as const
 
 /** Formats a numeric string with thousand separators (e.g. "100000" → "100,000"). */
@@ -275,6 +278,11 @@ export default function AdminSystemConfigPage() {
                     <>
                       <option value="FALSE">FALSE - Use Simulated Mock VNPay</option>
                       <option value="TRUE">TRUE - Use Real VNPay Gateway Sandbox</option>
+                    </>
+                  ) : parameter.key === 'FACE_CAPTURE_ENABLED' || parameter.key === 'FACE_CAPTURE_REQUIRED' ? (
+                    <>
+                      <option value="true">TRUE - Enabled</option>
+                      <option value="false">FALSE - Disabled</option>
                     </>
                   ) : (
                     <>

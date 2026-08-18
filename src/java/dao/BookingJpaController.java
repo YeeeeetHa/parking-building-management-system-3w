@@ -1027,25 +1027,44 @@ public class BookingJpaController implements Serializable {
      * @return structured evaluation summarizing swap events
      */
     public BookingOperationResult relocate(Integer bookingId, Integer newSlotId, String reason) {
+        return relocate(bookingId, newSlotId, reason, null);
+    }
+
+    /**
+     * Moves a booking to another slot and records the staff-selected reason.
+     * Accepts both {@code occupied} (vehicle already inside) and {@code active}
+     * (vehicle not yet checked in) bookings so the gate scanner can relocate
+     * problem slots before check-in.
+     *
+     * @param bookingId tracked booking
+     * @param newSlotId destination slot
+     * @param reason staff-selected relocate reason (required)
+     * @param staffId staff performing the action (may be null)
+     * @return structured evaluation summarizing the swap
+     */
+    public BookingOperationResult relocate(Integer bookingId, Integer newSlotId, String reason, Integer staffId) {
         EntityManager em = getEntityManager();
         try {
             em.getTransaction().begin();
             Booking booking = em.find(Booking.class, bookingId);
             Parkingslot destination = em.find(Parkingslot.class, newSlotId);
-            if (booking == null || !"occupied".equalsIgnoreCase(booking.getStatus())) {
-                return rollback(em, "BOOKING_NOT_OCCUPIED", "Booking is not currently checked in.");
+            if (booking == null || !("occupied".equalsIgnoreCase(booking.getStatus())
+                    || "active".equalsIgnoreCase(booking.getStatus()))) {
+                return rollback(em, "BOOKING_NOT_RELOCATABLE", "Booking is not in a relocatable state.");
             }
             if (destination == null || !"empty".equalsIgnoreCase(destination.getStatus())) {
                 return rollback(em, "SLOT_UNAVAILABLE", "The destination slot is unavailable.");
             }
+            boolean wasOccupied = "occupied".equalsIgnoreCase(booking.getStatus());
             Parkingslot oldSlot = booking.getSlotId();
             String oldSlotCode = oldSlot == null ? "" : oldSlot.getSlotCode();
             if (oldSlot != null) {
                 oldSlot.setStatus("Empty");
             }
-            destination.setStatus("Occupied");
+            destination.setStatus(wasOccupied ? "Occupied" : "Reserved");
             booking.setSlotId(destination);
             booking.setEditReason(reason);
+            insertRelocateParkingLog(em, bookingId, staffId, reason);
             em.getTransaction().commit();
             return BookingOperationResult.success("Vehicle relocated successfully.", booking, oldSlotCode);
         } catch (RuntimeException exception) {
@@ -1053,6 +1072,28 @@ public class BookingJpaController implements Serializable {
             throw exception;
         } finally {
             em.close();
+        }
+    }
+
+    /**
+     * Best-effort audit trail of a slot relocation into Parking_log. The
+     * authoritative audit remains Audit_log (written by the controller).
+     */
+    private void insertRelocateParkingLog(EntityManager em, int bookingId, Integer staffId, String reason) {
+        if (staffId == null) {
+            return;
+        }
+        try {
+            em.createNativeQuery(
+                    "INSERT INTO dbo.Parking_log (ticket_id, staff_id, action, action_time, note) "
+                    + "SELECT TOP 1 t.ticket_id, ?1, 'RELOCATE', SYSDATETIME(), ?2 "
+                    + "FROM dbo.Ticket t WHERE t.booking_id = ?3 ORDER BY t.ticket_id DESC")
+                    .setParameter(1, staffId)
+                    .setParameter(2, reason == null ? "" : reason)
+                    .setParameter(3, bookingId)
+                    .executeUpdate();
+        } catch (RuntimeException ignored) {
+            // Parking_log write is best-effort; Audit_log remains authoritative.
         }
     }
 

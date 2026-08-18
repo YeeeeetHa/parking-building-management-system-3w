@@ -1,4 +1,4 @@
-package controller;
+package controller.scan;
 
 import service.QrCardService;
 import service.QrCardService.CardTicket;
@@ -49,7 +49,7 @@ public class QRScanPreviewController extends HttpServlet {
             QRUtils.ParsedWalkInCard parsedCard = QRUtils.parseWalkInCard(qrText);
             if (parsedCard == null) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write(errorJson("INVALID_QR", "Mã QR không hợp lệ", 0));
+                response.getWriter().write(errorJson("INVALID_QR", "Invalid QR code — could not be read.", 0));
                 return;
             }
             try {
@@ -58,12 +58,12 @@ public class QRScanPreviewController extends HttpServlet {
                 qrCardCode = cardTicket.cardCode;
             } catch (QrCardException ex) {
                 response.setStatus(ex.httpStatus);
-                response.getWriter().write(errorJson(ex.code, "Mã QR không hợp lệ", 0));
+                response.getWriter().write(errorJson(ex.code, "Invalid QR code — security token does not match.", 0));
                 return;
             } catch (Exception ex) {
                 log("Unable to preview fixed QR card", ex);
                 response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-                response.getWriter().write(errorJson("SYSTEM_UNAVAILABLE", "Không thể kiểm tra mã QR lúc này", 0));
+                response.getWriter().write(errorJson("SYSTEM_UNAVAILABLE", "Parking service is temporarily offline. Do not open the barrier; retry or use the manual outage procedure.", 0));
                 return;
             }
         }
@@ -72,12 +72,12 @@ public class QRScanPreviewController extends HttpServlet {
             PreviewResult preview = qrPreviewService.loadPreview(parsed.getTicketId(), parsed.getToken(), qrCardCode);
             if (preview == null) {
                 response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                response.getWriter().write(errorJson("TICKET_NOT_FOUND", "Mã QR không hợp lệ", parsed.getTicketId()));
+                response.getWriter().write(errorJson("TICKET_NOT_FOUND", "Ticket not found in the system.", parsed.getTicketId()));
                 return;
             }
             if (!preview.validToken) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                response.getWriter().write(errorJson("TOKEN_MISMATCH", "Mã QR không hợp lệ", parsed.getTicketId()));
+                response.getWriter().write(errorJson("TOKEN_MISMATCH", "Invalid QR code — security token does not match.", parsed.getTicketId()));
                 return;
             }
 
@@ -85,7 +85,7 @@ public class QRScanPreviewController extends HttpServlet {
         } catch (Exception ex) {
             log("Unable to preview QR scan", ex);
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-            response.getWriter().write(errorJson("SYSTEM_UNAVAILABLE", "Không thể kiểm tra mã QR lúc này", parsed.getTicketId()));
+            response.getWriter().write(errorJson("SYSTEM_UNAVAILABLE", "Parking service is temporarily offline. Do not open the barrier; retry or use the manual outage procedure.", parsed.getTicketId()));
         }
     }
 
