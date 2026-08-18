@@ -167,7 +167,7 @@ public class VehicleService {
                     }
                 }
             } catch (Exception ex) {
-                // ignore
+                ex.printStackTrace();
             }
             if (alreadyPending) {
                 throw new VehicleException("verification_already_pending", "A verification or dispute request for license plate " + licensePlate 
@@ -199,14 +199,19 @@ public class VehicleService {
             : "unknown owner";
 
         List<Refundexception> existingDisputes = em.createQuery(
-            "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.licensePlate = :plate AND r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
+            "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
             Refundexception.class)
             .setParameter("email", owner.getEmail())
-            .setParameter("plate", licensePlate)
             .getResultList();
 
-        if (!existingDisputes.isEmpty()) {
-            return;
+        String normalizedInput = InputValidator.normalizePlate(licensePlate);
+        for (Refundexception r : existingDisputes) {
+            if (r.getLicensePlate() != null) {
+                String norm = InputValidator.normalizePlate(r.getLicensePlate());
+                if (norm.equals(normalizedInput)) {
+                    return;
+                }
+            }
         }
 
         Refundexception ex = new Refundexception();
