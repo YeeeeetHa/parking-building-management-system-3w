@@ -82,7 +82,6 @@ public class AnalyticsJpaController implements Serializable {
             result.revenueSources.add("MONTHLY_PASS");
             result.revenueSources.add("OVERDUE_FEE");
             result.revenueSources.add("REFUND");
-            result.revenueSources.add("ADJUSTMENT");
             return result;
         } finally {
             em.close();
@@ -323,24 +322,30 @@ public class AnalyticsJpaController implements Serializable {
     }
 
     private void loadTimeBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
-        report.byDay.addAll(revenueTimeRows(em, filter, "DAY"));
-        report.byWeek.addAll(revenueTimeRows(em, filter, "WEEK"));
-        report.byMonth.addAll(revenueTimeRows(em, filter, "MONTH"));
+        loadTimeBreakdown(em, filter, "DAY", report.nonMonthlyPassByDay,
+                report.monthlyPassByDay, report.byDay);
+        loadTimeBreakdown(em, filter, "WEEK", report.nonMonthlyPassByWeek,
+                report.monthlyPassByWeek, report.byWeek);
+        loadTimeBreakdown(em, filter, "MONTH", report.nonMonthlyPassByMonth,
+                report.monthlyPassByMonth, report.byMonth);
     }
 
-    private List<TimeMetricRow> revenueTimeRows(EntityManager em, AnalyticsFilter filter,
-            String grouping) {
+    private void loadTimeBreakdown(EntityManager em, AnalyticsFilter filter, String grouping,
+            List<TimeMetricRow> nonMonthlyPass, List<TimeMetricRow> monthlyPass,
+            List<TimeMetricRow> combined) {
         String source = filter.getRevenueSource();
-        List<TimeMetricRow> rows = new ArrayList<TimeMetricRow>();
         if (!"MONTHLY_PASS".equals(source) && !"REFUND".equals(source)
                 && !"ADJUSTMENT".equals(source)) {
             String expression = timeExpression("p.payment_time", grouping);
-            rows.addAll(paymentRows(em, filter, expression, expression));
+            nonMonthlyPass.addAll(paymentRows(em, filter, expression, expression));
         }
         if (source == null || "MONTHLY_PASS".equals(source)) {
-            rows.addAll(monthlyPassTimeRows(em, filter, grouping));
+            monthlyPass.addAll(mergeTimeRows(monthlyPassTimeRows(em, filter, grouping)));
         }
-        return mergeTimeRows(rows);
+        List<TimeMetricRow> rows = new ArrayList<TimeMetricRow>();
+        rows.addAll(nonMonthlyPass);
+        rows.addAll(monthlyPass);
+        combined.addAll(mergeTimeRows(rows));
     }
 
     private String timeExpression(String column, String grouping) {
@@ -655,11 +660,14 @@ public class AnalyticsJpaController implements Serializable {
         StringBuilder sql = new StringBuilder();
         appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
         String source = filter.getRevenueSource();
-        if ("WALK_IN".equals(source) || "STANDARD_BOOKING".equals(source)) {
+        if (source == null) {
+            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" <> 'MONTHLY_PASS'");
+        } else if ("WALK_IN".equals(source) || "STANDARD_BOOKING".equals(source)) {
             sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" = ?");
             params.add(source);
         } else if ("OVERDUE_FEE".equals(source)) {
-            sql.append(" AND ").append(OVERDUE_PAYMENT_AMOUNT).append(" > 0");
+            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" <> 'MONTHLY_PASS'")
+                    .append(" AND ").append(OVERDUE_PAYMENT_AMOUNT).append(" > 0");
         } else if (source != null) {
             sql.append(" AND 1=0");
         }
@@ -855,6 +863,12 @@ public class AnalyticsJpaController implements Serializable {
         public BigDecimal averageDurationMinutes = BigDecimal.ZERO;
         public BigDecimal slotUtilizationRate = BigDecimal.ZERO;
         public final RevenueMetrics revenue = new RevenueMetrics();
+        public final List<TimeMetricRow> nonMonthlyPassByDay = new ArrayList<TimeMetricRow>();
+        public final List<TimeMetricRow> nonMonthlyPassByWeek = new ArrayList<TimeMetricRow>();
+        public final List<TimeMetricRow> nonMonthlyPassByMonth = new ArrayList<TimeMetricRow>();
+        public final List<TimeMetricRow> monthlyPassByDay = new ArrayList<TimeMetricRow>();
+        public final List<TimeMetricRow> monthlyPassByWeek = new ArrayList<TimeMetricRow>();
+        public final List<TimeMetricRow> monthlyPassByMonth = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> byDay = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> byWeek = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> byMonth = new ArrayList<TimeMetricRow>();

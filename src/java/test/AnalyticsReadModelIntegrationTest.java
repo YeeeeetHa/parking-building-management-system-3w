@@ -40,13 +40,25 @@ public class AnalyticsReadModelIntegrationTest {
                     "weekly trend matches total revenue");
             require(sumRevenue(report.byMonth).compareTo(report.revenue.settledAmount) == 0,
                     "monthly trend matches total revenue");
+            require(sumRevenue(report.nonMonthlyPassByDay)
+                    .add(sumRevenue(report.monthlyPassByDay))
+                    .compareTo(report.revenue.settledAmount) == 0,
+                    "daily trend separates non-monthly and monthly-pass revenue");
+            require(sumRevenue(report.nonMonthlyPassByDay)
+                    .compareTo(report.revenue.bookingAmount) == 0,
+                    "non-monthly trend matches parking revenue");
+            require(sumRevenue(report.monthlyPassByDay)
+                    .compareTo(report.revenue.monthlyPassAmount) == 0,
+                    "monthly-pass trend matches monthly-pass revenue");
             require(sumRevenue(report.byVehicleType).compareTo(report.revenue.settledAmount) == 0,
                     "vehicle breakdown matches total revenue");
             require(sumRevenue(report.byFloor).compareTo(report.revenue.settledAmount) == 0,
                     "floor breakdown matches total revenue");
             require(sumSettledSources(report.bySource).compareTo(report.revenue.settledAmount) == 0,
                     "source breakdown splits overdue without changing settled total");
-            require(options.revenueSources.size() == 6, "revenue source options");
+            require(options.revenueSources.size() == 5, "revenue source options");
+            require(!options.revenueSources.contains("ADJUSTMENT"),
+                    "adjustment is hidden from revenue source options");
             require(!options.buildings.isEmpty(), "building options");
 
             BigDecimal zoneBookingRevenue = BigDecimal.ZERO;

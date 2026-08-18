@@ -7,6 +7,12 @@ export type ChartDatum = {
   color?: string
 }
 
+export type ChartSeries = {
+  label: string
+  color: string
+  data: ChartDatum[]
+}
+
 const CHART_COLORS = ['#0f766e', '#14b8a6', '#2dd4bf', '#f59e0b', '#6366f1', '#ef4444', '#0ea5e9']
 
 export function AnalyticsCard({
@@ -216,6 +222,93 @@ export function LineChart({
       <div className="sp-chart-highlight">
         <i className="bi bi-arrow-up-right" /> Peak <strong>{formatValue(max)}</strong>
       </div>
+    </div>
+  )
+}
+
+export function MultiLineChart({
+  formatValue = (value) => String(Math.round(value)),
+  series,
+}: {
+  formatValue?: (value: number) => string
+  series: ChartSeries[]
+}) {
+  const labels = Array.from(new Set(series.flatMap((item) => item.data.map((point) => point.label)))).sort()
+  if (!labels.length) return <div className="sp-chart-empty sp-chart-empty-lg"><i className="bi bi-graph-up" />No trend data for this period.</div>
+
+  const width = 760
+  const height = 220
+  const left = 54
+  const right = 18
+  const top = 14
+  const bottom = 38
+  const plotWidth = width - left - right
+  const plotHeight = height - top - bottom
+  const values = series.flatMap((item) => item.data.map((point) => point.value))
+  const max = Math.max(...values, 1)
+  const x = (index: number) => left + (labels.length === 1 ? plotWidth / 2 : (index / (labels.length - 1)) * plotWidth)
+  const y = (value: number) => top + plotHeight - (value / max) * plotHeight
+  const labelStep = Math.max(1, Math.ceil(labels.length / 6))
+  const normalized = series.map((item) => {
+    const valuesByLabel = new Map(item.data.map((point) => [point.label, point]))
+    return {
+      ...item,
+      points: labels.map((label) => valuesByLabel.get(label) || { label, value: 0 }),
+    }
+  })
+
+  return (
+    <div className="sp-line-chart sp-multi-line-chart">
+      <div className="sp-trend-series-legend" aria-label="Revenue trend series">
+        {normalized.map((item) => {
+          const peak = Math.max(...item.points.map((point) => point.value), 0)
+          return (
+            <div key={item.label}>
+              <span style={{ background: item.color }} />
+              <span>{item.label}</span>
+              <strong>Peak {formatValue(peak)}</strong>
+            </div>
+          )
+        })}
+      </div>
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Parking and monthly-pass revenue trend chart">
+        {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+          const gridY = top + plotHeight - ratio * plotHeight
+          return (
+            <g key={ratio}>
+              <line x1={left} x2={left + plotWidth} y1={gridY} y2={gridY} className="sp-chart-grid" />
+              <text x={left - 9} y={gridY + 4} textAnchor="end" className="sp-chart-axis-label">
+                {compactNumber(max * ratio)}
+              </text>
+            </g>
+          )
+        })}
+        {normalized.map((item) => {
+          const points = item.points.map((point, index) => `${x(index)},${y(point.value)}`).join(' ')
+          return (
+            <g key={item.label}>
+              <polyline points={points} className="sp-chart-series-line" style={{ stroke: item.color }} />
+              {item.points.map((point, index) => (
+                <circle
+                  key={`${item.label}-${point.label}`}
+                  cx={x(index)}
+                  cy={y(point.value)}
+                  r="4.5"
+                  className="sp-chart-series-point"
+                  style={{ stroke: item.color }}
+                >
+                  <title>{item.label} · {point.label}: {formatValue(point.value)}</title>
+                </circle>
+              ))}
+            </g>
+          )
+        })}
+        {labels.map((label, index) => (index % labelStep === 0 || index === labels.length - 1) && (
+          <text key={label} x={x(index)} y={height - 10} textAnchor="middle" className="sp-chart-axis-label">
+            {shortLabel(label)}
+          </text>
+        ))}
+      </svg>
     </div>
   )
 }

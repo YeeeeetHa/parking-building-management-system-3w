@@ -1703,6 +1703,51 @@ body:has(.sp-admin-page) #root {
   cursor: help;
 }
 
+.sp-chart-series-line {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.14));
+}
+
+.sp-chart-series-point {
+  fill: #fff;
+  stroke-width: 3;
+  cursor: help;
+}
+
+.sp-trend-series-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  margin: 0 0 0.35rem;
+}
+
+.sp-trend-series-legend > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.55rem;
+  color: #475569;
+  font-size: 0.69rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+}
+
+.sp-trend-series-legend > div > span:first-child {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+
+.sp-trend-series-legend strong {
+  color: #1e293b;
+  font-weight: 750;
+}
+
 .sp-chart-highlight {
   position: absolute;
   top: 0;

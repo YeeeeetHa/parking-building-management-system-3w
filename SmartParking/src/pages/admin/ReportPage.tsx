@@ -4,7 +4,7 @@ import { requestJson } from './adminApi'
 import AnalyticsFilterBar from './AnalyticsFilterBar'
 import {
   AnalyticsCard,
-  LineChart,
+  MultiLineChart,
   VisualStat,
   type ChartDatum,
 } from './AnalyticsCharts'
@@ -38,6 +38,12 @@ type ReportData = {
   byDay: TimeRow[]
   byWeek: TimeRow[]
   byMonth: TimeRow[]
+  nonMonthlyPassByDay: TimeRow[]
+  nonMonthlyPassByWeek: TimeRow[]
+  nonMonthlyPassByMonth: TimeRow[]
+  monthlyPassByDay: TimeRow[]
+  monthlyPassByWeek: TimeRow[]
+  monthlyPassByMonth: TimeRow[]
 }
 
 export default function AdminReportPage() {
@@ -77,10 +83,23 @@ export default function AdminReportPage() {
     void runReport()
   }, []) // oxlint-disable-line react-hooks/exhaustive-deps
 
-  const trendData = useMemo<ChartDatum[]>(() => {
+  const trendSeries = useMemo(() => {
     if (!report) return []
-    const rows = trendMode === 'day' ? report.byDay : trendMode === 'week' ? report.byWeek : report.byMonth
-    return rows.map((row) => ({ label: row.period, value: row.revenue, meta: `${row.count} transactions` }))
+    const nonMonthlyRows = trendMode === 'day'
+      ? report.nonMonthlyPassByDay
+      : trendMode === 'week' ? report.nonMonthlyPassByWeek : report.nonMonthlyPassByMonth
+    const monthlyRows = trendMode === 'day'
+      ? report.monthlyPassByDay
+      : trendMode === 'week' ? report.monthlyPassByWeek : report.monthlyPassByMonth
+    const toChartData = (rows: TimeRow[]): ChartDatum[] => rows.map((row) => ({
+      label: row.period,
+      value: row.revenue,
+      meta: `${row.count} transactions`,
+    }))
+    return [
+      { label: 'Parking revenue', color: '#0f766e', data: toChartData(nonMonthlyRows) },
+      { label: 'Monthly-pass revenue', color: '#7c3aed', data: toChartData(monthlyRows) },
+    ]
   }, [report, trendMode])
 
   function exportCsv() {
@@ -177,7 +196,7 @@ export default function AdminReportPage() {
           <AnalyticsCard
             className="sp-trend-card"
             title="Revenue trend"
-            subtitle="Track verified revenue movement across the selected date range."
+            subtitle="Compare parking revenue excluding monthly passes against monthly-pass revenue."
             action={
               <div className="sp-chart-tabs" role="group" aria-label="Revenue grouping">
                 {(['day', 'week', 'month'] as TrendMode[]).map((mode) => (
@@ -188,7 +207,7 @@ export default function AdminReportPage() {
               </div>
             }
           >
-            <LineChart data={trendData} formatValue={formatVnd} />
+            <MultiLineChart series={trendSeries} formatValue={formatVnd} />
           </AnalyticsCard>
         </>
       )}
