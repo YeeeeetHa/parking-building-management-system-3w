@@ -343,45 +343,27 @@ public class VehicleService {
             return false;
         }
 
-        String normalizedTarget = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
+        // Check temporary plate format approvals
+        if (!isTemporaryPlateFormat(licensePlate)) {
+            return true; // Standard plates don't require approval
+        }
+
         EntityManager em = JpaFactory.getVehicleController().getEntityManager();
         try {
-            // 1. Check for any pending OWNERSHIP_CONFLICT for this plate
-            List<Refundexception> conflicts = em.createQuery(
-                "SELECT r FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
-                Refundexception.class)
-                .getResultList();
-            for (Refundexception conflict : conflicts) {
-                if (conflict.getLicensePlate() != null) {
-                    String normPlate = conflict.getLicensePlate().trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
-                    if (normPlate.equals(normalizedTarget)) {
-                        return false; // Plate is currently in dispute (under review)
-                    }
-                }
-            }
-
-            // 2. Check temporary plate format approvals
-            if (!isTemporaryPlateFormat(licensePlate)) {
-                return true; // Standard plates don't require approval unless in dispute
-            }
-
+            String normalizedTarget = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
             List<Refundexception> list = em.createQuery(
                 "SELECT r FROM Refundexception r WHERE r.exceptionType = 'PLATE_APPROVAL'", 
                 Refundexception.class)
                 .getResultList();
-
-            for (Refundexception ex : list) {
-                if (ex.getLicensePlate() != null) {
-                    String normPlate = ex.getLicensePlate().trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
-                    if (normPlate.equals(normalizedTarget)) {
-                        String status = ex.getStatus() != null ? ex.getStatus().trim().toLowerCase() : "";
-                        if ("resolved".equals(status) || "approved".equals(status)) {
-                            return true; // Found an approved request
-                        }
+            for (Refundexception r : list) {
+                if (r.getLicensePlate() != null) {
+                    String norm = r.getLicensePlate().trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
+                    if (norm.equals(normalizedTarget)) {
+                        return "approved".equals(r.getStatus()) || "resolved".equals(r.getStatus());
                     }
                 }
             }
-            return false; // Found request(s) but none are approved, or no request exists
+            return false;
         } catch (Exception e) {
             e.printStackTrace();
             return false;
