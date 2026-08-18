@@ -20,16 +20,15 @@ function vtColumns(
   onRemove: (v: VehicleType) => void,
 ) {
   return [
-    { header: 'ID', render: (r: VehicleType) => <span className="text-muted small fw-bold">#{r.vehicleTypeId}</span> },
-    { header: 'Type Name', render: (r: VehicleType) => <span className="fw-semibold small">{r.typeName}</span> },
-    { header: '1st Hour (VND)', render: (r: VehicleType) => <span className="small">{(r.firstHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}</span> },
-    { header: 'Next Hour (VND)', render: (r: VehicleType) => <span className="small">{(r.nextHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}</span> },
-    { header: 'Max/Day (VND)', render: (r: VehicleType) => <span className="small">{(r.maxDailyPrice ?? r.pricePerDay ?? 0).toLocaleString()}</span> },
-    { header: 'Description', render: (r: VehicleType) => <span className="small text-muted">{r.description || '-'}</span> },
+    { header: 'Type Name', render: (r: VehicleType) => <span className="fw-semibold text-primary" style={{ fontSize: '0.82rem' }}>{r.typeName}</span> },
+    { header: '1st Hour (VND)', render: (r: VehicleType) => <span style={{ fontSize: '0.8rem' }}>{(r.firstHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}</span> },
+    { header: 'Next Hour (VND)', render: (r: VehicleType) => <span style={{ fontSize: '0.8rem' }}>{(r.nextHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}</span> },
+    { header: 'Max/Day (VND)', render: (r: VehicleType) => <span style={{ fontSize: '0.8rem' }}>{(r.maxDailyPrice ?? r.pricePerDay ?? 0).toLocaleString()}</span> },
+    { header: 'Description', render: (r: VehicleType) => <span className="text-muted" style={{ fontSize: '0.78rem' }}>{r.description || '-'}</span> },
     {
       header: 'Status',
       render: (r: VehicleType) => (
-        <span className={`badge ${r.isActive !== false ? 'bg-success' : 'bg-secondary'}`} style={{ fontSize: '0.75rem' }}>
+        <span className={`badge ${r.isActive !== false ? 'bg-success' : 'bg-secondary'}`} style={{ fontSize: '0.72rem', padding: '0.18rem 0.4rem' }}>
           {r.isActive !== false ? 'Active' : 'Inactive'}
         </span>
       ),
@@ -37,10 +36,11 @@ function vtColumns(
     {
       header: 'Actions',
       render: (r: VehicleType) => (
-        <div className="btn-group btn-group-sm" role="group">
+        <div className="d-flex align-items-center gap-1 flex-nowrap">
           <button
-            className="btn btn-outline-secondary btn-xs py-1 px-2"
-            style={{ fontSize: '0.75rem' }}
+            type="button"
+            className="btn btn-outline-secondary btn-xs py-0.5 px-2"
+            style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
             onClick={() => openEdit(r)}
             title="Edit vehicle type & pricing"
           >
@@ -48,8 +48,9 @@ function vtColumns(
           </button>
           {r.isActive !== false ? (
             <button
-              className="btn btn-outline-warning btn-xs py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
+              type="button"
+              className="btn btn-outline-warning btn-xs py-0.5 px-2"
+              style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
               onClick={() => onToggleStatus(r, false)}
               title="Deactivate vehicle type"
             >
@@ -58,16 +59,18 @@ function vtColumns(
           ) : (
             <>
               <button
-                className="btn btn-outline-success btn-xs py-1 px-2"
-                style={{ fontSize: '0.75rem' }}
+                type="button"
+                className="btn btn-outline-success btn-xs py-0.5 px-2"
+                style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                 onClick={() => onToggleStatus(r, true)}
                 title="Reactivate vehicle type"
               >
                 <i className="bi bi-check-circle me-1"></i>Activate
               </button>
               <button
-                className="btn btn-outline-danger btn-xs py-1 px-2"
-                style={{ fontSize: '0.75rem' }}
+                type="button"
+                className="btn btn-outline-danger btn-xs py-0.5 px-2"
+                style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                 onClick={() => onRemove(r)}
                 title="Purge inactive vehicle type from database"
               >
@@ -88,7 +91,6 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
   const [editing, setEditing] = useState<VehicleType | null>(null)
 
   // Filters
-  const [idFilter, setIdFilter] = useState('')
   const [nameFilter, setNameFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
 
@@ -100,13 +102,12 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
   // Filtered dataset
   const filteredVehicleTypes = useMemo(() => {
     return vehicleTypes.filter(v => {
-      if (idFilter && !String(v.vehicleTypeId ?? '').includes(idFilter.trim())) return false
       if (nameFilter && !v.typeName.toLowerCase().includes(nameFilter.trim().toLowerCase())) return false
       if (statusFilter === 'ACTIVE' && v.isActive === false) return false
       if (statusFilter === 'INACTIVE' && v.isActive !== false) return false
       return true
     })
-  }, [vehicleTypes, idFilter, nameFilter, statusFilter])
+  }, [vehicleTypes, nameFilter, statusFilter])
 
   /* ── Create / Edit ─────────────────────────────── */
   async function submit(e: FormEvent) {
@@ -138,62 +139,41 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
   }
 
   /* ── Toggle Status (Deactivate / Activate) ──────── */
-  async function handleToggleStatus(vt: VehicleType, nextActive: boolean) {
-    if (!vt.vehicleTypeId) return
-    if (!nextActive) {
-      const activeCount = vehicleTypes.filter(v => v.isActive !== false).length
-      if (activeCount <= 1) {
-        showAlert('Cannot deactivate vehicle type. At least one active vehicle type must remain active in the system.', 'danger')
-        return
-      }
-      if (!confirm(`Deactivate vehicle type '${vt.typeName}'? New slots and bookings will not be able to use this type.`)) return
-    }
-
+  async function handleToggleStatus(v: VehicleType, nextActive: boolean) {
+    const actionLabel = nextActive ? 'reactivate' : 'deactivate'
+    if (!confirm(`Are you sure you want to ${actionLabel} '${v.typeName}'?`)) return
     try {
-      const params = new URLSearchParams()
-      params.append('vehicleTypeId', String(vt.vehicleTypeId))
-      params.append('isActive', String(nextActive))
-
       await requestJson(`${BASE}/vehicle-types`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: params,
+        body: new URLSearchParams({
+          vehicleTypeId: String(v.vehicleTypeId),
+          typeName: v.typeName,
+          firstHourPrice: String(v.firstHourPrice ?? v.pricePerHour ?? 0),
+          nextHourPrice: String(v.nextHourPrice ?? v.pricePerHour ?? 0),
+          maxDailyPrice: String(v.maxDailyPrice ?? v.pricePerDay ?? 0),
+          description: v.description || '',
+          isActive: String(nextActive),
+        }),
       })
-      showAlert(`Vehicle type '${vt.typeName}' ${nextActive ? 'activated' : 'deactivated'} successfully`, 'success')
+      showAlert(`Vehicle type ${nextActive ? 'reactivated' : 'deactivated'} successfully`, 'success')
       await onRefresh()
     } catch (err) {
-      showAlert(err instanceof Error ? err.message : 'Failed to update vehicle type status', 'danger')
+      showAlert(err instanceof Error ? err.message : `Failed to ${actionLabel} vehicle type`, 'danger')
     }
   }
 
-  function openEdit(vt: VehicleType) {
-    setEditing(vt)
-    setModalOpen(true)
-  }
-
-  function openCreate() {
-    setEditing(null)
-    setModalOpen(true)
-  }
-
-  /* ── Safe Delete ───────────────────────────────── */
-  function handleOpenDelete(vt: VehicleType) {
-    const activeCount = vehicleTypes.filter(v => v.isActive !== false).length
-    if (activeCount <= 1 && vt.isActive !== false) {
-      showAlert('Cannot remove vehicle type. At least one active vehicle type must remain in the system.', 'danger')
-      return
-    }
-    setDeleting(vt)
-    const firstAlt = vehicleTypes.find(v => v.vehicleTypeId !== vt.vehicleTypeId)
-    setFallbackVtId(firstAlt ? String(firstAlt.vehicleTypeId) : '')
+  /* ── Delete / Purge Flow ───────────────────────── */
+  function handleOpenDelete(v: VehicleType) {
+    setDeleting(v)
+    setFallbackVtId('')
     setDeleteModalOpen(true)
   }
 
-  async function confirmDelete() {
+  async function handleExecuteDelete() {
     if (!deleting?.vehicleTypeId) return
     try {
-      const params = new URLSearchParams()
-      params.append('vehicleTypeId', String(deleting.vehicleTypeId))
+      const params = new URLSearchParams({ vehicleTypeId: String(deleting.vehicleTypeId) })
       if (fallbackVtId) params.append('fallbackVehicleTypeId', fallbackVtId)
 
       await requestJson(`${BASE}/vehicle-types`, {
@@ -201,7 +181,7 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: params,
       })
-      showAlert('Vehicle type removed safely', 'success')
+      showAlert(`Vehicle type '${deleting.typeName}' removed successfully`, 'success')
       setDeleteModalOpen(false)
       setDeleting(null)
       await onRefresh()
@@ -210,13 +190,23 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
     }
   }
 
+  function openEdit(v: VehicleType) {
+    setEditing(v)
+    setModalOpen(true)
+  }
+
+  function openCreate() {
+    setEditing(null)
+    setModalOpen(true)
+  }
+
   return (
-    <div className="card shadow-sm border-0">
+    <div className="card shadow-sm border-0 mb-4">
       <div className="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-        <h6 className="mb-0 fw-bold">
-          <i className="bi bi-truck me-2"></i>Vehicle Types Configuration ({vehicleTypes.length})
-        </h6>
-        <button className="btn btn-sm btn-primary" onClick={openCreate}>
+        <h5 className="mb-0 fw-bold">
+          <i className="bi bi-car-front me-2 text-primary"></i>Vehicle Types & Pricing ({vehicleTypes.length})
+        </h5>
+        <button className="btn btn-primary btn-sm fw-semibold" onClick={openCreate}>
           <i className="bi bi-plus-lg me-1"></i>Add Vehicle Type
         </button>
       </div>
@@ -224,16 +214,7 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
       {/* ── Filters ───────────────────────────────── */}
       <div className="bg-light p-3 border-bottom">
         <div className="row g-2 align-items-center">
-          <div className="col-12 col-md-3">
-            <input
-              type="text"
-              className="form-control form-control-sm"
-              placeholder="Filter Type ID..."
-              value={idFilter}
-              onChange={e => setIdFilter(e.target.value)}
-            />
-          </div>
-          <div className="col-12 col-md-5">
+          <div className="col-12 col-md-7">
             <input
               type="text"
               className="form-control form-control-sm"
@@ -242,7 +223,7 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
               onChange={e => setNameFilter(e.target.value)}
             />
           </div>
-          <div className="col-12 col-md-4">
+          <div className="col-12 col-md-5">
             <select
               className="form-select form-select-sm"
               value={statusFilter}

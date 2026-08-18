@@ -157,6 +157,121 @@ public class ParkingslotJpaController implements Serializable {
         }
     }
 
+    /**
+     * Updates a parking slot record directly using atomic native SQL.
+     * This avoids EclipseLink JPA detached-collection orphan verification failures
+     * when modifying slot status or properties with existing booking histories.
+     *
+     * @param parkingslot the slot containing updated values
+     * @throws Exception if a database error occurs
+     */
+    public void editNative(Parkingslot parkingslot) throws Exception {
+        if (parkingslot == null || parkingslot.getSlotId() == null) {
+            throw new IllegalArgumentException("Parking slot or slot ID cannot be null for editNative");
+        }
+        EntityManager em = null;
+        try {
+            em = getEntityManager();
+            em.getTransaction().begin();
+            em.createNativeQuery(
+                "UPDATE dbo.Parking_slot SET slot_code = ?, slot_type = ?, status = ?, is_active = ?, "
+                + "area_id = ?, vehicle_type_id = ?, rate_plan_id = ? WHERE slot_id = ?")
+                .setParameter(1, parkingslot.getSlotCode())
+                .setParameter(2, parkingslot.getSlotType())
+                .setParameter(3, parkingslot.getStatus())
+                .setParameter(4, Boolean.TRUE.equals(parkingslot.getIsActive()) ? 1 : 0)
+                .setParameter(5, parkingslot.getAreaId() != null ? parkingslot.getAreaId().getAreaId() : null)
+                .setParameter(6, parkingslot.getVehicleTypeId() != null ? parkingslot.getVehicleTypeId().getVehicleTypeId() : null)
+                .setParameter(7, parkingslot.getRatePlanId() != null ? parkingslot.getRatePlanId().getRuleId() : null)
+                .setParameter(8, parkingslot.getSlotId())
+                .executeUpdate();
+            em.getTransaction().commit();
+            if (emf != null && emf.getCache() != null) {
+                emf.getCache().evict(Parkingslot.class);
+            }
+        } catch (Exception ex) {
+            if (em != null && em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
+            throw ex;
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    /**
+     * Retrieves live session and customer booking details associated with a parking slot.
+     * Used by the facility management UI to display active occupation or upcoming reservation data.
+     *
+     * @param slotId the ID of the parking slot
+     * @return a Map of session fields, or null if no active or scheduled session is present
+     */
+    @SuppressWarnings("unchecked")
+    public java.util.Map<String, Object> findLiveSlotSession(Integer slotId) {
+        if (slotId == null) {
+            return null;
+        }
+        EntityManager em = getEntityManager();
+        try {
+            String sql = "SELECT TOP 1 "
+                    + "b.booking_id, "
+                    + "b.status AS booking_status, "
+                    + "b.target_time AS start_time, "
+                    + "b.departure_time AS end_time, "
+                    + "t.ticket_id, "
+                    + "t.ticket_code, "
+                    + "t.entry_time, "
+                    + "t.status AS ticket_status, "
+                    + "COALESCE(c.customer_id, b.customer_id) AS customer_id, "
+                    + "COALESCE(b.customer_name, c.full_name, 'Guest Customer') AS customer_name, "
+                    + "COALESCE(b.customer_email, c.email, '') AS customer_email, "
+                    + "COALESCE(b.customer_phone, c.phone_number, '') AS customer_phone, "
+                    + "COALESCE(b.license_plate, v.license_plate, t.license_plate_snapshot, 'N/A') AS license_plate, "
+                    + "COALESCE(vt.type_name, s.slot_type, 'Standard') AS vehicle_type_name, "
+                    + "s.slot_code, "
+                    + "s.status AS slot_status "
+                    + "FROM dbo.Parking_slot s "
+                    + "LEFT JOIN dbo.Booking b ON b.slot_id = s.slot_id AND UPPER(LTRIM(RTRIM(b.status))) IN ('CONFIRMED', 'OCCUPIED', 'RESERVED', 'ACTIVE', 'PENDING') "
+                    + "LEFT JOIN dbo.Ticket t ON (t.booking_id = b.booking_id OR (t.booking_id IS NULL AND t.note = 'BOOKING_ID=' + CAST(b.booking_id AS varchar(20)))) AND t.check_out_time IS NULL "
+                    + "LEFT JOIN dbo.Customer c ON c.customer_id = b.customer_id "
+                    + "LEFT JOIN dbo.Vehicle v ON v.vehicle_id = COALESCE(b.vehicle_id, t.vehicle_id) "
+                    + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = COALESCE(b.vehicle_type_id, v.vehicle_type_id, s.vehicle_type_id) "
+                    + "WHERE s.slot_id = ? AND (t.ticket_id IS NOT NULL OR b.booking_id IS NOT NULL OR UPPER(LTRIM(RTRIM(s.status))) IN ('OCCUPIED', 'RESERVED')) "
+                    + "ORDER BY CASE WHEN t.entry_time IS NOT NULL THEN 1 WHEN b.target_time IS NOT NULL THEN 2 ELSE 3 END ASC";
+
+            List<Object[]> rows = em.createNativeQuery(sql)
+                    .setParameter(1, slotId)
+                    .getResultList();
+
+            if (rows == null || rows.isEmpty()) {
+                return null;
+            }
+            Object[] r = rows.get(0);
+            java.util.Map<String, Object> map = new java.util.LinkedHashMap<String, Object>();
+            map.put("bookingId", r[0]);
+            map.put("bookingStatus", r[1] != null ? r[1].toString().trim() : null);
+            map.put("startTime", r[2] != null ? r[2].toString() : null);
+            map.put("endTime", r[3] != null ? r[3].toString() : null);
+            map.put("ticketId", r[4]);
+            map.put("ticketCode", r[5] != null ? r[5].toString().trim() : null);
+            map.put("entryTime", r[6] != null ? r[6].toString() : null);
+            map.put("ticketStatus", r[7] != null ? r[7].toString().trim() : null);
+            map.put("customerId", r[8]);
+            map.put("customerName", r[9] != null ? r[9].toString().trim() : "Unknown");
+            map.put("customerEmail", r[10] != null ? r[10].toString().trim() : "");
+            map.put("customerPhone", r[11] != null ? r[11].toString().trim() : "");
+            map.put("licensePlate", r[12] != null ? r[12].toString().trim() : "N/A");
+            map.put("vehicleTypeName", r[13] != null ? r[13].toString().trim() : "Standard");
+            map.put("slotCode", r[14] != null ? r[14].toString().trim() : "");
+            map.put("slotStatus", r[15] != null ? r[15].toString().trim() : "");
+            return map;
+        } finally {
+            em.close();
+        }
+    }
+
     public void destroy(Integer id) throws IllegalOrphanException, NonexistentEntityException {
         EntityManager em = null;
         try {

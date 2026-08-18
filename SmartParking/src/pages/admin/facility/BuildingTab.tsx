@@ -23,7 +23,6 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
   const [busy, setBusy] = useState(false)
 
   // Per-column filter states
-  const [idFilter, setIdFilter] = useState('')
   const [codeFilter, setCodeFilter] = useState('')
   const [nameFilter, setNameFilter] = useState('')
   const [addressFilter, setAddressFilter] = useState('')
@@ -132,17 +131,15 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
   // Filtered dataset
   const filteredBuildings = useMemo(() => {
     return buildings.filter(b => {
-      if (idFilter && !String(b.buildingId ?? '').includes(idFilter.trim())) return false
       if (codeFilter && !b.code.toLowerCase().includes(codeFilter.trim().toLowerCase())) return false
       if (nameFilter && !b.name.toLowerCase().includes(nameFilter.trim().toLowerCase())) return false
       if (addressFilter && !(b.address || '').toLowerCase().includes(addressFilter.trim().toLowerCase())) return false
       if (statusFilter !== 'ALL' && (b.status || 'ACTIVE').toUpperCase() !== statusFilter) return false
       return true
     })
-  }, [buildings, idFilter, codeFilter, nameFilter, addressFilter, statusFilter])
+  }, [buildings, codeFilter, nameFilter, addressFilter, statusFilter])
 
   const columns = [
-    { header: 'ID', render: (b: Building) => <span className="text-muted small fw-bold">#{b.buildingId}</span> },
     {
       header: 'Code',
       render: (b: Building) => (
@@ -150,7 +147,7 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
           className={`badge ${
             b.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-dark'
           }`}
-          style={{ fontSize: '0.75rem', padding: '0.22rem 0.45rem' }}
+          style={{ fontSize: '0.72rem', padding: '0.18rem 0.4rem' }}
         >
           {b.code}
         </span>
@@ -159,37 +156,37 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
     {
       header: 'Name',
       render: (b: Building) => (
-        <span className={`fw-semibold small ${b.status === 'REMOVED' ? 'text-muted text-decoration-line-through' : ''}`}>
+        <span className={`fw-semibold ${b.status === 'REMOVED' ? 'text-muted text-decoration-line-through' : ''}`} style={{ fontSize: '0.82rem' }}>
           {b.name}
         </span>
       ),
     },
-    { header: 'Address', render: (b: Building) => <span className="small text-muted">{b.address || '-'}</span> },
+    { header: 'Address', render: (b: Building) => <span className="text-muted" style={{ fontSize: '0.78rem' }}>{b.address || '-'}</span> },
     {
-      header: '# Floors',
+      header: 'Floors',
       render: (b: Building) => (
-        <span className="badge bg-light text-dark border fw-medium px-2 py-1">
+        <span className="badge bg-light text-dark border fw-medium px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
           <i className="bi bi-layers me-1 text-primary"></i>
           {b.totalFloors ?? 0}
         </span>
       ),
     },
     {
-      header: '# Zones',
+      header: 'Zones',
       render: (b: Building) => (
-        <span className="badge bg-light text-dark border fw-medium px-2 py-1">
+        <span className="badge bg-light text-dark border fw-medium px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
           <i className="bi bi-grid-3x3-gap me-1 text-info"></i>
           {b.totalZones ?? 0}
         </span>
       ),
     },
     {
-      header: '# Slots',
+      header: 'Slots Capacity',
       render: (b: Building) => (
-        <span className="badge bg-light text-dark border fw-medium px-2 py-1" title={`${b.availableSlots ?? 0} Available / ${b.occupiedSlots ?? 0} Occupied`}>
+        <span className="badge bg-light text-dark border fw-medium px-1.5 py-0.5" style={{ fontSize: '0.72rem' }} title={`${b.availableSlots ?? 0} Available / ${b.occupiedSlots ?? 0} Occupied`}>
           <i className="bi bi-p-square me-1 text-success"></i>
           {b.totalSlots ?? 0}
-          <span className="text-muted ms-1" style={{ fontSize: '0.75rem' }}>
+          <span className="text-muted ms-1" style={{ fontSize: '0.7rem' }}>
             ({b.availableSlots ?? 0} free)
           </span>
         </span>
@@ -205,7 +202,7 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
             : st === 'INACTIVE'
             ? 'bg-warning text-dark'
             : 'bg-secondary text-decoration-line-through'
-        return <span className={`badge ${badgeClass}`}>{st}</span>
+        return <span className={`badge ${badgeClass}`} style={{ fontSize: '0.72rem', padding: '0.18rem 0.4rem' }}>{st}</span>
       },
     },
     {
@@ -213,22 +210,24 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
       render: (b: Building) => {
         const st = (b.status || 'ACTIVE').toUpperCase()
         return (
-          <div className="btn-group btn-group-sm" role="group">
+          <div className="d-flex align-items-center gap-1 flex-nowrap">
             {st === 'ACTIVE' && (
               <>
                 <button
-                  className="btn btn-outline-primary btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-primary btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => openEdit(b)}
                   title="Edit Building Details"
                 >
                   <i className="bi bi-pencil me-1"></i>Edit
                 </button>
                 <button
-                  className="btn btn-outline-warning btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-warning btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void handleStatusChange(b, 'INACTIVE')}
-                  title="Deactivate Building (allow active sessions to finish, block new bookings)"
+                  title="Deactivate Building (allow active sessions to finish)"
                 >
                   <i className="bi bi-pause-circle me-1"></i>Deactivate
                 </button>
@@ -237,16 +236,18 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
             {st === 'INACTIVE' && (
               <>
                 <button
-                  className="btn btn-outline-success btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-success btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void handleStatusChange(b, 'ACTIVE')}
                   title="Reactivate Building & Children"
                 >
                   <i className="bi bi-play-circle me-1"></i>Reactivate
                 </button>
                 <button
-                  className="btn btn-outline-danger btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-danger btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void handleStatusChange(b, 'REMOVED')}
                   title="Remove Building (Requires 0 active sessions)"
                 >
@@ -257,16 +258,18 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
             {st === 'REMOVED' && (
               <>
                 <button
-                  className="btn btn-outline-success btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-success btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void handleStatusChange(b, 'ACTIVE')}
                   title="Restore Building"
                 >
                   <i className="bi bi-arrow-counterclockwise me-1"></i>Restore
                 </button>
                 <button
-                  className="btn btn-outline-secondary btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-secondary btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void handlePurgeHistory(b)}
                   title="Clear from History (Permanent DB Purge)"
                 >
@@ -294,16 +297,7 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
       {/* Per-column filter bar */}
       <div className="bg-light p-3 border-bottom">
         <div className="row g-2 align-items-center">
-          <div className="col-12 col-md-2">
-            <input
-              type="text"
-              className="form-control form-control-sm"
-              placeholder="Filter by ID..."
-              value={idFilter}
-              onChange={e => setIdFilter(e.target.value)}
-            />
-          </div>
-          <div className="col-12 col-md-2">
+          <div className="col-12 col-md-3">
             <input
               type="text"
               className="form-control form-control-sm"
@@ -330,7 +324,7 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
               onChange={e => setAddressFilter(e.target.value)}
             />
           </div>
-          <div className="col-12 col-md-2">
+          <div className="col-12 col-md-3">
             <select
               className="form-select form-select-sm"
               value={statusFilter}

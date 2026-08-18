@@ -187,15 +187,15 @@ export default function DashboardPage() {
           </section>
 
           <section className="sp-dashboard-charts">
-            <AnalyticsCard title="Occupancy by floor & zone" subtitle="Compare live utilization across parking areas.">
+            <AnalyticsCard title="Occupancy by floor & zone" subtitle="Live occupancy percentage and capacity breakdown by zone.">
               <HorizontalBarChart
                 maxValue={100}
                 data={data.zones.map((zone) => {
-                    const percent = zone.total ? Math.round((zone.occupied / zone.total) * 1000) / 10 : 0
+                  const percent = zone.total ? Math.round((zone.occupied / zone.total) * 1000) / 10 : 0
                   return {
-                    label: `${zone.floorCode} / ${zone.areaCode}`,
+                    label: `Zone ${zone.areaCode} (${zone.floorCode})`,
                     value: percent,
-                    meta: `${zone.occupied} / ${zone.total} · ${percent}%`,
+                    meta: `${zone.occupied} / ${zone.total} occupied · ${percent}%`,
                     color: percent >= 80 ? '#ef4444' : percent >= 50 ? '#f59e0b' : '#14b8a6',
                   }
                 })}

@@ -1,18 +1,31 @@
-import type { Area } from './types'
+import type { Area, VehicleType } from './types'
 
 /**
- * Resolve the effective map layout for an area.
- * Falls back through vehicle type ID heuristics, description keywords,
- * and ultimately STANDARD_CAR as default.
+ * Resolves the effective slot map layout for an area based on its assigned vehicle type.
+ * - Motorbike -> MOTORBIKE_COMPACT
+ * - Dedicated car/four-wheeler (Sedan, SUV, Truck, etc.) -> STANDARD_CAR
+ * - Hybrid / Multi-Vehicle (null vehicleTypeId) -> HYBRID_MIXED
+ *
+ * @param area the parking area to inspect
+ * @param vehicleTypes optional list of loaded vehicle types for exact name lookup
+ * @returns the layout key
  */
-export function resolveEffectiveLayout(area?: Area | null): string {
+export function resolveEffectiveLayout(area?: Area | null, vehicleTypes?: VehicleType[]): string {
   if (!area) return 'STANDARD_CAR'
-  if (area.mapLayout && area.mapLayout !== 'STANDARD_CAR') return area.mapLayout
+  if (area.vehicleTypeId == null) return 'HYBRID_MIXED'
+
+  if (vehicleTypes && vehicleTypes.length > 0) {
+    const vt = vehicleTypes.find(v => v.vehicleTypeId === area.vehicleTypeId)
+    if (vt) {
+      const name = vt.typeName.toLowerCase()
+      if (name.includes('motor') || name.includes('bike') || name.includes('two')) {
+        return 'MOTORBIKE_COMPACT'
+      }
+      return 'STANDARD_CAR'
+    }
+  }
+
   if (area.vehicleTypeId === 1) return 'MOTORBIKE_COMPACT'
-  if (area.vehicleTypeId === 3) return 'LARGE_SUV_TRUCK'
-  const d = (area.description || '').toLowerCase()
-  if (d.includes('motorbike') || d.includes('motor')) return 'MOTORBIKE_COMPACT'
-  if (d.includes('suv') || d.includes('truck')) return 'LARGE_SUV_TRUCK'
-  if (d.includes('ev') || d.includes('charging') || d.includes('vip')) return 'VIP_CHARGING'
-  return area.mapLayout || 'STANDARD_CAR'
+  return 'STANDARD_CAR'
 }
+

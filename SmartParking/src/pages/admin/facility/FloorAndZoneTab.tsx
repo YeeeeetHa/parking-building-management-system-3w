@@ -199,13 +199,11 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
   const areaCrud = useAreaCrud(onRefresh, showAlert)
 
   // Floor filters
-  const [floorIdFilter, setFloorIdFilter] = useState('')
   const [floorCodeFilter, setFloorCodeFilter] = useState('')
   const [floorBuildingFilter, setFloorBuildingFilter] = useState('')
   const [floorStatusFilter, setFloorStatusFilter] = useState('ALL')
 
   // Zone filters
-  const [areaIdFilter, setAreaIdFilter] = useState('')
   const [areaCodeFilter, setAreaCodeFilter] = useState('')
   const [areaFloorFilter, setAreaFloorFilter] = useState('')
   const [areaVehicleTypeFilter, setAreaVehicleTypeFilter] = useState('')
@@ -217,18 +215,16 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
   // Filtered floors
   const filteredFloors = useMemo(() => {
     return floors.filter(f => {
-      if (floorIdFilter && !String(f.floorId ?? '').includes(floorIdFilter.trim())) return false
       if (floorCodeFilter && !f.floorCode.toLowerCase().includes(floorCodeFilter.trim().toLowerCase())) return false
       if (floorBuildingFilter && !(f.buildingName || '').toLowerCase().includes(floorBuildingFilter.trim().toLowerCase())) return false
       if (floorStatusFilter !== 'ALL' && (f.status || (f.isActive ? 'ACTIVE' : 'INACTIVE')).toUpperCase() !== floorStatusFilter) return false
       return true
     })
-  }, [floors, floorIdFilter, floorCodeFilter, floorBuildingFilter, floorStatusFilter])
+  }, [floors, floorCodeFilter, floorBuildingFilter, floorStatusFilter])
 
   // Filtered areas
   const filteredAreas = useMemo(() => {
     return areas.filter(a => {
-      if (areaIdFilter && !String(a.areaId ?? '').includes(areaIdFilter.trim())) return false
       if (areaCodeFilter && !a.areaCode.toLowerCase().includes(areaCodeFilter.trim().toLowerCase())) return false
       if (areaFloorFilter && !(a.floorCode || '').toLowerCase().includes(areaFloorFilter.trim().toLowerCase())) return false
       if (areaVehicleTypeFilter) {
@@ -238,39 +234,38 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
       if (areaStatusFilter !== 'ALL' && (a.status || (a.isActive ? 'ACTIVE' : 'INACTIVE')).toUpperCase() !== areaStatusFilter) return false
       return true
     })
-  }, [areas, areaIdFilter, areaCodeFilter, areaFloorFilter, areaVehicleTypeFilter, areaStatusFilter])
+  }, [areas, areaCodeFilter, areaFloorFilter, areaVehicleTypeFilter, areaStatusFilter])
 
   const floorColumnsList = [
-    { header: 'ID', render: (r: Floor) => <span className="text-muted small fw-bold">#{r.floorId}</span> },
     {
       header: 'Code',
       render: (r: Floor) => (
         <span
           className={`badge ${r.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-dark'}`}
-          style={{ fontSize: '0.75rem', padding: '0.22rem 0.45rem' }}
+          style={{ fontSize: '0.72rem', padding: '0.18rem 0.4rem' }}
         >
           {r.floorCode}
         </span>
       ),
     },
-    { header: 'Building', render: (r: Floor) => <span className="small">{r.buildingName || '-'}</span> },
-    { header: 'Name', render: (r: Floor) => <span className="small">{r.name || '-'}</span> },
+    { header: 'Building', render: (r: Floor) => <span className="text-muted" style={{ fontSize: '0.8rem' }}>{r.buildingName || '-'}</span> },
+    { header: 'Name', render: (r: Floor) => <span className="fw-semibold" style={{ fontSize: '0.82rem' }}>{r.name || '-'}</span> },
     {
-      header: '# Zones',
+      header: 'Zones',
       render: (r: Floor) => (
-        <span className="badge bg-light text-dark border px-2 py-1">
+        <span className="badge bg-light text-dark border px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
           <i className="bi bi-grid-3x3-gap me-1 text-info"></i>
           {r.totalZones ?? 0}
         </span>
       ),
     },
     {
-      header: '# Slots',
+      header: 'Slots Capacity',
       render: (r: Floor) => (
-        <span className="badge bg-light text-dark border px-2 py-1" title={`${r.availableSlots ?? 0} Free / ${r.occupiedSlots ?? 0} Occupied`}>
+        <span className="badge bg-light text-dark border px-1.5 py-0.5" style={{ fontSize: '0.72rem' }} title={`${r.availableSlots ?? 0} Free / ${r.occupiedSlots ?? 0} Occupied`}>
           <i className="bi bi-p-square me-1 text-success"></i>
           {r.totalSlots ?? 0}
-          <span className="text-muted ms-1" style={{ fontSize: '0.75rem' }}>
+          <span className="text-muted ms-1" style={{ fontSize: '0.7rem' }}>
             ({r.availableSlots ?? 0} free)
           </span>
         </span>
@@ -286,7 +281,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
             : st === 'INACTIVE'
             ? 'bg-warning text-dark'
             : 'bg-secondary text-decoration-line-through'
-        return <span className={`badge ${badgeClass}`}>{st}</span>
+        return <span className={`badge ${badgeClass}`} style={{ fontSize: '0.72rem', padding: '0.18rem 0.4rem' }}>{st}</span>
       },
     },
     {
@@ -294,20 +289,22 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
       render: (r: Floor) => {
         const st = (r.status || (r.isActive ? 'ACTIVE' : 'INACTIVE')).toUpperCase()
         return (
-          <div className="btn-group btn-group-sm" role="group">
+          <div className="d-flex align-items-center gap-1 flex-nowrap">
             {st === 'ACTIVE' && (
               <>
                 <button
-                  className="btn btn-outline-primary btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-primary btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => floorCrud.openEdit(r)}
                   title="Edit Floor"
                 >
                   <i className="bi bi-pencil me-1"></i>Edit
                 </button>
                 <button
-                  className="btn btn-outline-warning btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-warning btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void floorCrud.handleStatusChange(r, 'INACTIVE')}
                   title="Deactivate Floor (Preserves active sessions)"
                 >
@@ -318,16 +315,18 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
             {st === 'INACTIVE' && (
               <>
                 <button
-                  className="btn btn-outline-success btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-success btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void floorCrud.handleStatusChange(r, 'ACTIVE')}
                   title="Reactivate Floor"
                 >
                   <i className="bi bi-play-circle me-1"></i>Reactivate
                 </button>
                 <button
-                  className="btn btn-outline-danger btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-danger btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void floorCrud.handleStatusChange(r, 'REMOVED')}
                   title="Remove Floor (Requires 0 active sessions)"
                 >
@@ -338,16 +337,18 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
             {st === 'REMOVED' && (
               <>
                 <button
-                  className="btn btn-outline-success btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-success btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void floorCrud.handleStatusChange(r, 'ACTIVE')}
                   title="Restore Floor"
                 >
                   <i className="bi bi-arrow-counterclockwise me-1"></i>Restore
                 </button>
                 <button
-                  className="btn btn-outline-secondary btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-secondary btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void floorCrud.purge(r.floorId)}
                   title="Permanently Purge Floor from History"
                 >
@@ -362,19 +363,18 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
   ]
 
   const areaColumnsList = [
-    { header: 'ID', render: (r: Area) => <span className="text-muted small fw-bold">#{r.areaId}</span> },
     {
       header: 'Zone Code',
       render: (r: Area) => (
         <span
           className={`badge ${r.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-info text-dark'}`}
-          style={{ fontSize: '0.75rem', padding: '0.22rem 0.45rem' }}
+          style={{ fontSize: '0.72rem', padding: '0.18rem 0.4rem' }}
         >
           {r.areaCode}
         </span>
       ),
     },
-    { header: 'Floor', render: (r: Area) => <span className="small">{r.floorCode || (floors.find(f => f.floorId === r.floorId)?.floorCode) || '-'}</span> },
+    { header: 'Floor', render: (r: Area) => <span className="text-muted" style={{ fontSize: '0.8rem' }}>{r.floorCode || (floors.find(f => f.floorId === r.floorId)?.floorCode) || '-'}</span> },
     {
       header: 'Vehicle Type',
       render: (r: Area) => {
@@ -382,21 +382,13 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
           return <span className="badge bg-secondary" style={{ fontSize: '0.7rem' }}><i className="bi bi-shuffle me-1"></i>Hybrid / Mixed</span>
         }
         const vt = vehicleTypes.find(v => v.vehicleTypeId === r.vehicleTypeId)
-        return vt ? <span className="small fw-semibold text-primary">{vt.typeName}</span> : <span className="badge bg-secondary" style={{ fontSize: '0.7rem' }}>Hybrid</span>
+        return vt ? <span className="fw-semibold text-primary" style={{ fontSize: '0.8rem' }}>{vt.typeName}</span> : <span className="badge bg-secondary" style={{ fontSize: '0.7rem' }}>Hybrid</span>
       },
     },
     {
-      header: 'Layout',
-      render: (r: Area) => {
-        const layoutVal = resolveEffectiveLayout(r)
-        const layoutObj = MAP_LAYOUT_OPTIONS.find(l => l.value === layoutVal) || MAP_LAYOUT_OPTIONS[1]
-        return <span className={`badge ${layoutObj.badgeBg}`} style={{ fontSize: '0.7rem' }}>{layoutObj.label}</span>
-      },
-    },
-    {
-      header: '# Slots Total',
+      header: 'Slots Total',
       render: (r: Area) => (
-        <span className="badge bg-light text-dark border px-2 py-1">
+        <span className="badge bg-light text-dark border px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
           <i className="bi bi-p-square me-1 text-primary"></i>
           {r.totalSlots ?? 0}
         </span>
@@ -415,18 +407,18 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
         const isOpen = openStatusDropdownAreaId === r.areaId
         return (
           <div className="position-relative d-inline-flex align-items-center gap-1">
-            <span className="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
+            <span className="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
               <i className="bi bi-check-circle me-1"></i>
               {r.availableSlots ?? 0} free
             </span>
             <button
               type="button"
               className="btn btn-outline-secondary btn-xs py-0 px-1 d-flex align-items-center"
-              style={{ fontSize: '0.72rem', height: '22px' }}
+              style={{ fontSize: '0.7rem', height: '20px' }}
               onClick={() => setOpenStatusDropdownAreaId(isOpen ? null : (r.areaId ?? null))}
               title="View full slot status breakdown"
             >
-              <i className={`bi bi-chevron-${isOpen ? 'up' : 'down'}`} style={{ fontSize: '0.65rem' }}></i>
+              <i className={`bi bi-chevron-${isOpen ? 'up' : 'down'}`} style={{ fontSize: '0.62rem' }}></i>
             </button>
             {isOpen && (
               <div
@@ -455,7 +447,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
             : st === 'INACTIVE'
             ? 'bg-warning text-dark'
             : 'bg-secondary text-decoration-line-through'
-        return <span className={`badge ${badgeClass}`}>{st}</span>
+        return <span className={`badge ${badgeClass}`} style={{ fontSize: '0.72rem', padding: '0.18rem 0.4rem' }}>{st}</span>
       },
     },
     {
@@ -463,20 +455,22 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
       render: (r: Area) => {
         const st = (r.status || (r.isActive ? 'ACTIVE' : 'INACTIVE')).toUpperCase()
         return (
-          <div className="btn-group btn-group-sm" role="group">
+          <div className="d-flex align-items-center gap-1 flex-nowrap">
             {st === 'ACTIVE' && (
               <>
                 <button
-                  className="btn btn-outline-primary btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-primary btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => areaCrud.openEdit(r)}
                   title="Edit Zone"
                 >
                   <i className="bi bi-pencil me-1"></i>Edit
                 </button>
                 <button
-                  className="btn btn-outline-warning btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-warning btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void areaCrud.handleStatusChange(r, 'INACTIVE')}
                   title="Deactivate Zone (Preserves active sessions)"
                 >
@@ -487,16 +481,18 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
             {st === 'INACTIVE' && (
               <>
                 <button
-                  className="btn btn-outline-success btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-success btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void areaCrud.handleStatusChange(r, 'ACTIVE')}
                   title="Reactivate Zone"
                 >
                   <i className="bi bi-play-circle me-1"></i>Reactivate
                 </button>
                 <button
-                  className="btn btn-outline-danger btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-danger btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void areaCrud.handleStatusChange(r, 'REMOVED')}
                   title="Remove Zone (Requires 0 active sessions)"
                 >
@@ -507,16 +503,18 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
             {st === 'REMOVED' && (
               <>
                 <button
-                  className="btn btn-outline-success btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-success btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void areaCrud.handleStatusChange(r, 'ACTIVE')}
                   title="Restore Zone"
                 >
                   <i className="bi bi-arrow-counterclockwise me-1"></i>Restore
                 </button>
                 <button
-                  className="btn btn-outline-secondary btn-xs py-1 px-2"
-                  style={{ fontSize: '0.75rem' }}
+                  type="button"
+                  className="btn btn-outline-secondary btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
                   onClick={() => void areaCrud.purge(r.areaId)}
                   title="Permanently Purge Zone from History"
                 >
@@ -543,18 +541,10 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
           </div>
 
           {/* Floor filters */}
+          {/* Floor filters */}
           <div className="bg-light p-3 border-bottom">
             <div className="row g-2 align-items-center">
-              <div className="col-12 col-md-2">
-                <input
-                  type="text"
-                  className="form-control form-control-sm"
-                  placeholder="Filter Floor ID..."
-                  value={floorIdFilter}
-                  onChange={e => setFloorIdFilter(e.target.value)}
-                />
-              </div>
-              <div className="col-12 col-md-3">
+              <div className="col-12 col-md-4">
                 <input
                   type="text"
                   className="form-control form-control-sm"
@@ -563,7 +553,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                   onChange={e => setFloorCodeFilter(e.target.value)}
                 />
               </div>
-              <div className="col-12 col-md-4">
+              <div className="col-12 col-md-5">
                 <input
                   type="text"
                   className="form-control form-control-sm"
@@ -613,16 +603,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
           {/* Zone filters */}
           <div className="bg-light p-3 border-bottom">
             <div className="row g-2 align-items-center">
-              <div className="col-12 col-md-2">
-                <input
-                  type="text"
-                  className="form-control form-control-sm"
-                  placeholder="Filter Zone ID..."
-                  value={areaIdFilter}
-                  onChange={e => setAreaIdFilter(e.target.value)}
-                />
-              </div>
-              <div className="col-12 col-md-3">
+              <div className="col-12 col-md-4">
                 <input
                   type="text"
                   className="form-control form-control-sm"
@@ -631,7 +612,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                   onChange={e => setAreaCodeFilter(e.target.value)}
                 />
               </div>
-              <div className="col-12 col-md-2">
+              <div className="col-12 col-md-3">
                 <input
                   type="text"
                   className="form-control form-control-sm"
@@ -748,22 +729,8 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                   ))}
                 </select>
                 <div className="form-text">
-                  Dedicated zones restrict child slots exclusively to this vehicle type.
+                  Setting a vehicle type automatically adapts slot maps and restricts child slots to that vehicle type.
                 </div>
-              </div>
-              <div className="mb-3">
-                <label className="form-label fw-bold">Map Layout Preset</label>
-                <select
-                  name="mapLayout"
-                  className="form-select"
-                  defaultValue={areaCrud.editing?.mapLayout || 'STANDARD_CAR'}
-                >
-                  {MAP_LAYOUT_OPTIONS.map(opt => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
               </div>
               <div className="mb-3">
                 <label className="form-label fw-bold">Description</label>
@@ -777,3 +744,4 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
     </div>
   )
 }
+

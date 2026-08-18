@@ -125,11 +125,13 @@ public class AnalyticsJpaController implements Serializable {
         List<Object> params = new ArrayList<Object>();
         String where = slotFilters(filter, params);
         Object[] summary = singleRow(em,
-                "SELECT COUNT(*), "
+                "SELECT "
+                + "COALESCE(SUM(CASE WHEN s.is_active = 1 AND UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED' THEN 1 ELSE 0 END), 0), "
                 + "COALESCE(SUM(CASE WHEN UPPER(LTRIM(RTRIM(s.status))) = 'OCCUPIED' THEN 1 ELSE 0 END), 0), "
                 + "COALESCE(SUM(CASE WHEN UPPER(LTRIM(RTRIM(s.status))) = 'RESERVED' THEN 1 ELSE 0 END), 0) "
                 + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON a.area_id = s.area_id "
-                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id WHERE s.is_active = 1" + where, params);
+                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                + "WHERE UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED'" + where, params);
         data.slots.total = intValue(summary[0]);
         data.slots.occupied = intValue(summary[1]);
         data.slots.reserved = intValue(summary[2]);
@@ -139,10 +141,12 @@ public class AnalyticsJpaController implements Serializable {
         params = new ArrayList<Object>();
         where = slotFilters(filter, params);
         List<Object[]> zones = listRows(em,
-                "SELECT a.area_id, a.area_code, COALESCE(f.floor_code, 'Unassigned'), COUNT(*), "
+                "SELECT a.area_id, a.area_code, COALESCE(f.floor_code, 'Unassigned'), "
+                + "COALESCE(SUM(CASE WHEN s.is_active = 1 AND UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED' THEN 1 ELSE 0 END), 0), "
                 + "COALESCE(SUM(CASE WHEN UPPER(LTRIM(RTRIM(s.status))) = 'OCCUPIED' THEN 1 ELSE 0 END), 0) "
                 + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON a.area_id = s.area_id "
-                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id WHERE s.is_active = 1" + where
+                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                + "WHERE UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED'" + where
                 + " GROUP BY a.area_id, a.area_code, f.floor_code ORDER BY f.floor_code, a.area_code", params);
         for (Object[] row : zones) {
             data.zones.add(new ZoneRow(intValue(row[0]), text(row[1]), text(row[2]),

@@ -472,21 +472,31 @@ body:has(.sp-admin-page) #root {
 
 /* ── Tables ──────────────────────────────────────────────── */
 .sp-table-wrap {
-  overflow: auto;
+  overflow-x: auto;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
+  width: 100%;
 }
 
 .sp-table-wrap .table {
-  min-width: 900px;
+  width: 100%;
   margin: 0;
 }
 
 .sp-table-wrap th {
   color: #64748b;
   font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   white-space: nowrap;
+  padding: 0.55rem 0.65rem;
+}
+
+.sp-table-wrap td {
+  padding: 0.5rem 0.65rem;
+  font-size: 0.82rem;
+  vertical-align: middle;
 }
 
 /* ── Status dots ─────────────────────────────────────────── */

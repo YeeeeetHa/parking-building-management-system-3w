@@ -517,12 +517,15 @@ export default function HomePage() {
             )}
             {pricingData?.map((vt) => {
               const featured = vt.typeName === 'Sedan' || vt.typeName === 'Car'
+              const nameLower = vt.typeName.toLowerCase()
               const label =
-                vt.typeName === 'Motorbike'
+                nameLower.includes('motor') || nameLower.includes('bike') || nameLower.includes('two')
                   ? 'Two-Wheelers'
-                  : vt.typeName === 'Sedan'
-                    ? 'Four-Wheeler'
-                    : 'Standard'
+                  : nameLower.includes('suv') || nameLower.includes('truck') || nameLower.includes('van')
+                    ? 'Large Vehicles'
+                    : vt.typeName === 'Sedan' || vt.typeName === 'Car'
+                      ? 'Four-Wheeler'
+                      : vt.typeName
 
               // Match backend findApplicableRule logic:
               // Weekday → highest ruleId wins (ORDER BY ruleId DESC, setMaxResults(1))

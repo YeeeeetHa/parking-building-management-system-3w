@@ -165,6 +165,30 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
   const [, startTransition] = useTransition()
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date())
 
+  // Slot active session inspection state
+  const [sessionModalSlot, setSessionModalSlot] = useState<Slot | null>(null)
+  const [sessionData, setSessionData] = useState<any | null>(null)
+  const [loadingSession, setLoadingSession] = useState<boolean>(false)
+
+  async function openSessionModal(s: Slot) {
+    if (!s.slotId) return
+    setSessionModalSlot(s)
+    setSessionData(null)
+    setLoadingSession(true)
+    try {
+      const res = await requestJson<any>(`${BASE}/slots/session?slotId=${s.slotId}`)
+      if (res && res.session) {
+        setSessionData(res.session)
+      } else {
+        setSessionData(null)
+      }
+    } catch {
+      setSessionData(null)
+    } finally {
+      setLoadingSession(false)
+    }
+  }
+
   // Synchronize available areas for Zone filter based on selected Building
   const availableFilterAreas = useMemo(() => {
     if (selectedBuildingFilter === 'ALL') return areas
@@ -174,7 +198,7 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
     return areas.filter(a => a.floorId != null && floorIdsInBuilding.has(a.floorId))
   }, [areas, floors, selectedBuildingFilter])
 
-  // Synchronize initial area selection when single slot modal opens
+  // Synchronize initial area selection and load session when single slot modal opens
   useEffect(() => {
     if (slotCrud.modalOpen) {
       if (slotCrud.editing?.areaId) {
@@ -182,6 +206,9 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
       } else {
         const firstActive = areas.find(a => a.status === 'ACTIVE')
         setSelectedSingleAreaId(firstActive ? firstActive.areaId! : (areas[0]?.areaId ?? ''))
+      }
+      if (slotCrud.editing?.slotId && (slotCrud.editing.status === 'OCCUPIED' || slotCrud.editing.status === 'RESERVED')) {
+        void openSessionModal(slotCrud.editing)
       }
     }
   }, [slotCrud.modalOpen, slotCrud.editing, areas])
@@ -569,7 +596,20 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                                   </button>
                                 ) : null}
 
+                                {(s.status === 'OCCUPIED' || s.status === 'RESERVED') && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-link p-0 text-primary"
+                                    style={{ fontSize: '0.7rem', lineHeight: 1 }}
+                                    title="View Customer & Session Info"
+                                    onClick={() => void openSessionModal(s)}
+                                  >
+                                    <i className="bi bi-info-circle-fill"></i>
+                                  </button>
+                                )}
+
                                 <button
+                                  type="button"
                                   className="btn btn-link p-0 text-secondary"
                                   style={{ fontSize: '0.65rem', lineHeight: 1 }}
                                   title="Edit slot"
@@ -578,6 +618,7 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                                   <i className="bi bi-pencil"></i>
                                 </button>
                                 <button
+                                  type="button"
                                   className="btn btn-link p-0 text-danger"
                                   style={{ fontSize: '0.65rem', lineHeight: 1 }}
                                   title="Delete slot"
@@ -718,16 +759,57 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
               {/* Operational Status (for Edit mode) */}
               {slotCrud.editing && (
                 <div className="mb-3">
-                  <label className="form-label fw-bold">Operational Status</label>
+                  <label className="form-label fw-bold">Operational Status & Live Session</label>
                   {slotCrud.editing.status === 'OCCUPIED' ? (
-                    <div className="alert alert-danger py-2 px-3 small mb-0 d-flex align-items-center gap-2">
-                      <i className="bi bi-slash-circle-fill"></i>
-                      <span><strong>Occupied</strong> — Slot currently has an active customer parking session.</span>
+                    <div className="alert alert-danger py-2 px-3 small mb-2">
+                      <div className="d-flex align-items-center gap-2 mb-2 fw-bold">
+                        <i className="bi bi-slash-circle-fill"></i>
+                        <span>Occupied — Active Customer Parking Session</span>
+                      </div>
+                      {loadingSession ? (
+                        <div className="text-muted"><span className="spinner-border spinner-border-sm me-1"></span>Loading session details...</div>
+                      ) : sessionData ? (
+                        <div className="bg-white p-2 rounded border border-danger-subtle text-dark">
+                          <div className="row g-1 small">
+                            <div className="col-6"><strong>Customer:</strong> {sessionData.customerName || 'Guest'}</div>
+                            <div className="col-6"><strong>Phone:</strong> {sessionData.customerPhone || 'N/A'}</div>
+                            <div className="col-6"><strong>Plate:</strong> <span className="badge bg-dark">{sessionData.licensePlate || 'N/A'}</span></div>
+                            <div className="col-6"><strong>Type:</strong> {sessionData.vehicleTypeName || 'Car'}</div>
+                            {sessionData.entryTime && (
+                              <div className="col-12 text-muted"><strong>Entry Time:</strong> {new Date(sessionData.entryTime).toLocaleString()}</div>
+                            )}
+                            {sessionData.ticketCode && (
+                              <div className="col-12 text-muted"><strong>Ticket Code:</strong> {sessionData.ticketCode}</div>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-muted">No additional session details found.</div>
+                      )}
                     </div>
                   ) : slotCrud.editing.status === 'RESERVED' ? (
-                    <div className="alert alert-warning py-2 px-3 small mb-0 d-flex align-items-center gap-2">
-                      <i className="bi bi-clock-fill"></i>
-                      <span><strong>Reserved</strong> — Slot is reserved for an upcoming booking.</span>
+                    <div className="alert alert-warning py-2 px-3 small mb-2">
+                      <div className="d-flex align-items-center gap-2 mb-2 fw-bold">
+                        <i className="bi bi-clock-fill"></i>
+                        <span>Reserved — Upcoming Reservation</span>
+                      </div>
+                      {loadingSession ? (
+                        <div className="text-muted"><span className="spinner-border spinner-border-sm me-1"></span>Loading reservation details...</div>
+                      ) : sessionData ? (
+                        <div className="bg-white p-2 rounded border border-warning-subtle text-dark">
+                          <div className="row g-1 small">
+                            <div className="col-6"><strong>Customer:</strong> {sessionData.customerName || 'Guest'}</div>
+                            <div className="col-6"><strong>Phone:</strong> {sessionData.customerPhone || 'N/A'}</div>
+                            <div className="col-6"><strong>Plate:</strong> <span className="badge bg-dark">{sessionData.licensePlate || 'N/A'}</span></div>
+                            <div className="col-6"><strong>Type:</strong> {sessionData.vehicleTypeName || 'Car'}</div>
+                            {sessionData.startTime && (
+                              <div className="col-12 text-muted"><strong>Start Window:</strong> {new Date(sessionData.startTime).toLocaleString()}</div>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-muted">No additional reservation details found.</div>
+                      )}
                     </div>
                   ) : (
                     <select
@@ -820,6 +902,71 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
           </form>
         </Modal>
       )}
+
+      {/* ── Slot Session Details Modal ──────────────── */}
+      {sessionModalSlot && !slotCrud.modalOpen && (
+        <Modal onClose={() => setSessionModalSlot(null)}>
+          <ModalHeader close={() => setSessionModalSlot(null)} title={`Live Session: Slot ${sessionModalSlot.slotCode}`} />
+          <div className="p-3">
+            <div className="d-flex align-items-center justify-content-between mb-3 border-bottom pb-2">
+              <div>
+                <span className="fw-bold fs-6">{sessionModalSlot.slotCode}</span>
+                <span className="badge bg-light text-dark border ms-2">{sessionModalSlot.vehicleTypeName || sessionModalSlot.slotType || 'Car'}</span>
+              </div>
+              <span className={`badge ${sessionModalSlot.status === 'OCCUPIED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
+                {sessionModalSlot.status}
+              </span>
+            </div>
+
+            {loadingSession ? (
+              <div className="p-4 text-center text-muted">
+                <div className="spinner-border spinner-border-sm me-2" role="status"></div>
+                Loading live session details...
+              </div>
+            ) : sessionData ? (
+              <div className="space-y-3">
+                <div className="card border-0 bg-light p-3 mb-3">
+                  <h6 className="fw-bold mb-2 text-primary"><i className="bi bi-person me-1"></i>Customer Details</h6>
+                  <div className="row g-2 small">
+                    <div className="col-6"><span className="text-muted d-block">Full Name</span><strong>{sessionData.customerName || 'Guest'}</strong></div>
+                    <div className="col-6"><span className="text-muted d-block">Phone Number</span><strong>{sessionData.customerPhone || 'N/A'}</strong></div>
+                    <div className="col-12"><span className="text-muted d-block">Email</span><span>{sessionData.customerEmail || 'N/A'}</span></div>
+                  </div>
+                </div>
+
+                <div className="card border-0 bg-light p-3 mb-3">
+                  <h6 className="fw-bold mb-2 text-info"><i className="bi bi-car-front me-1"></i>Vehicle & Ticket Details</h6>
+                  <div className="row g-2 small">
+                    <div className="col-6"><span className="text-muted d-block">License Plate</span><span className="badge bg-dark fs-6">{sessionData.licensePlate || 'N/A'}</span></div>
+                    <div className="col-6"><span className="text-muted d-block">Vehicle Type</span><strong>{sessionData.vehicleTypeName || 'Car'}</strong></div>
+                    {sessionData.entryTime && (
+                      <div className="col-12"><span className="text-muted d-block">Entry Timestamp</span><strong>{new Date(sessionData.entryTime).toLocaleString()}</strong></div>
+                    )}
+                    {sessionData.startTime && (
+                      <div className="col-6"><span className="text-muted d-block">Booking Start</span><span>{new Date(sessionData.startTime).toLocaleString()}</span></div>
+                    )}
+                    {sessionData.endTime && (
+                      <div className="col-6"><span className="text-muted d-block">Expected Departure</span><span>{new Date(sessionData.endTime).toLocaleString()}</span></div>
+                    )}
+                    {sessionData.ticketCode && (
+                      <div className="col-12"><span className="text-muted d-block">Ticket ID / Code</span><code>{sessionData.ticketCode}</code></div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 text-center text-muted">
+                <i className="bi bi-info-circle fs-3 d-block mb-2"></i>
+                <span>No active customer ticket or booking record is linked to this slot.</span>
+              </div>
+            )}
+          </div>
+          <div className="modal-footer border-top bg-light p-2 d-flex justify-content-end">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSessionModalSlot(null)}>Close</button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }
+

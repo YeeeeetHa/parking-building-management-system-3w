@@ -93,8 +93,8 @@ export const BASE = '/api/v1/admin/facility'
 
 export const MAP_LAYOUT_OPTIONS = [
   { value: 'MOTORBIKE_COMPACT', label: 'Motorbike Compact', badgeBg: 'bg-info text-dark' },
-  { value: 'STANDARD_CAR', label: 'Standard Car', badgeBg: 'bg-primary' },
-  { value: 'LARGE_SUV_TRUCK', label: 'Large SUV / Truck', badgeBg: 'bg-warning text-dark' },
-  { value: 'VIP_CHARGING', label: 'VIP & EV Charging', badgeBg: 'bg-success' },
-  { value: 'HYBRID_MIXED', label: 'Hybrid / Mixed Vehicles', badgeBg: 'bg-secondary' },
+  { value: 'STANDARD_CAR', label: 'Standard Layout', badgeBg: 'bg-primary' },
+  { value: 'LARGE_SUV_TRUCK', label: 'Standard Layout', badgeBg: 'bg-primary' },
+  { value: 'VIP_CHARGING', label: 'Standard Layout', badgeBg: 'bg-primary' },
+  { value: 'HYBRID_MIXED', label: 'Hybrid / Mixed', badgeBg: 'bg-secondary' },
 ] as const

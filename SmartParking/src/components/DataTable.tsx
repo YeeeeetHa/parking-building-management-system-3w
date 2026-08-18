@@ -15,6 +15,8 @@ interface DataTableColumn<T> {
   cellClass?: string;
   /** Text alignment (default "start"). */
   align?: "start" | "center" | "end";
+  /** Optional inline CSS style for cell/column sizing. */
+  style?: React.CSSProperties;
 }
 
 interface DataTableProps<T> {
@@ -63,28 +65,32 @@ export default function DataTable<T>({
 
   /* ── Render ───────────────────────── */
   return (
-    // Outer card container wrapping the table layout
-    <div className={`sp-card p-4 ${className}`}>
-      
-      {/* Renders toolbar controls above the table if provided */}
+    <div className={`w-100 ${className}`}>
       {toolbar && (
         <div className="d-flex justify-content-between align-items-center mb-3">
           {toolbar}
         </div>
       )}
 
-      {/* Wrapping layer preventing layout overflow issues with tables */}
-      <div className="sp-table-wrap">
+      <div className="sp-table-wrap w-100 border-0 rounded-0">
         <table
-          className={`table align-middle mb-0 ${hoverable ? "table-hover" : ""}`}
+          className={`table table-hover w-100 align-middle mb-0 ${hoverable ? "table-hover" : ""}`}
         >
-          {/* Table column headers row */}
           <thead className="table-light">
             <tr>
               {columns.map((col, i) => (
                 <th
                   key={i}
-                  className={`py-3 fw-semibold border-bottom-0 text-${col.align || "start"} ${col.headerClass || ""}`}
+                  style={{
+                    padding: '0.55rem 0.65rem',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.03em',
+                    color: '#64748b',
+                    whiteSpace: 'nowrap',
+                    ...col.style,
+                  }}
+                  className={`border-bottom text-${col.align || "start"} ${col.headerClass || ""}`}
                 >
                   {col.header}
                 </th>
@@ -92,9 +98,7 @@ export default function DataTable<T>({
             </tr>
           </thead>
           
-          {/* Table body content */}
           <tbody className="border-top-0">
-            {/* Renders a full-width spinner row when data is being fetched */}
             {loading && (
               <LoadingSpinner
                 tableRow
@@ -103,7 +107,6 @@ export default function DataTable<T>({
               />
             )}
             
-            {/* Renders a full-width placeholder row when no records exist and fetching is complete */}
             {!loading && data.length === 0 && (
               <EmptyState
                 tableRow
@@ -113,14 +116,18 @@ export default function DataTable<T>({
               />
             )}
             
-            {/* Iterates through records rendering table rows when data is available */}
             {!loading &&
               data.map((row, index) => (
                 <tr key={keyExtractor(row, index)}>
-                  {/* Iterates through defined columns rendering cell contents */}
                   {columns.map((col, colIndex) => (
                     <td
                       key={colIndex}
+                      style={{
+                        padding: '0.45rem 0.65rem',
+                        fontSize: '0.8rem',
+                        verticalAlign: 'middle',
+                        ...col.style,
+                      }}
                       className={`text-${col.align || "start"} ${col.cellClass || ""}`}
                     >
                       {col.render(row, index)}
@@ -134,3 +141,4 @@ export default function DataTable<T>({
     </div>
   );
 }
+
