@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import javax.persistence.EntityManager;
 import javax.persistence.EntityTransaction;
@@ -33,6 +34,7 @@ import utils.AuthUtils;
 import utils.JpaFactory;
 import utils.SessionManager;
 import dao.BuildingJpaController;
+import dao.AuditlogJpaController;
 import dao.FloorJpaController;
 import dao.ParkingareaJpaController;
 import dao.ParkingslotJpaController;
@@ -79,6 +81,7 @@ public class FacilityManagementController extends HttpServlet {
     private final ParkingslotJpaController slotDao = JpaFactory.getParkingslotController();
     private final VehicletypeJpaController vehicleTypeDao = JpaFactory.getVehicletypeController();
     private final PricingrulesJpaController pricingRuleDao = JpaFactory.getPricingrulesController();
+    private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
     private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
 
     @Override
@@ -1192,6 +1195,8 @@ public class FacilityManagementController extends HttpServlet {
         }
 
         slotDao.create(s);
+        recordFacilityActivity(request, "SLOT_CREATED", "Parking_slot", s.getSlotId(),
+                "slot=" + finalSlotCode + ", status=" + s.getStatus());
         response.setStatus(HttpServletResponse.SC_CREATED);
         response.getWriter().write("{\"success\":true,\"slotCode\":\"" + escapeJson(finalSlotCode) + "\"}");
     }
@@ -1311,6 +1316,8 @@ public class FacilityManagementController extends HttpServlet {
         Integer id = Integer.valueOf(idStr);
         Parkingslot s = slotDao.findParkingslot(id);
         if (s == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+        String oldStatus = s.getStatus();
+        Boolean oldActive = s.getIsActive();
 
         String areaId = param(request, body, "areaId");
         Parkingarea targetArea = (areaId != null && !areaId.isEmpty()) ? areaDao.findParkingarea(Integer.valueOf(areaId)) : s.getAreaId();
@@ -1393,6 +1400,11 @@ public class FacilityManagementController extends HttpServlet {
             }
         }
         slotDao.editNative(s);
+        if (!Objects.equals(oldStatus, s.getStatus()) || !Objects.equals(oldActive, s.getIsActive())) {
+            recordFacilityActivity(request, "SLOT_STATUS_UPDATE", "Parking_slot", id,
+                    "slot=" + s.getSlotCode() + ", status=" + oldStatus + " -> " + s.getStatus()
+                    + ", active=" + oldActive + " -> " + s.getIsActive());
+        }
         if (JpaFactory.getEntityManagerFactory() != null) {
             JpaFactory.getEntityManagerFactory().getCache().evict(Parkingslot.class);
         }
@@ -1488,6 +1500,8 @@ public class FacilityManagementController extends HttpServlet {
         }
         try {
             slotDao.destroy(id);
+            recordFacilityActivity(request, "SLOT_REMOVED", "Parking_slot", id,
+                    "slot=" + (s == null ? idStr : s.getSlotCode()));
             response.getWriter().write("{\"success\":true}");
         } catch (Exception e) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
@@ -1653,7 +1667,24 @@ public class FacilityManagementController extends HttpServlet {
         if (JpaFactory.getEntityManagerFactory() != null) {
             JpaFactory.getEntityManagerFactory().getCache().evict(Parkingslot.class);
         }
+        if (updatedCount > 0) {
+            recordFacilityActivity(request, "SLOT_BATCH_" + action.toUpperCase(Locale.ROOT),
+                    "Parking_slot", null, "slotIds=" + idsStr + ", updated=" + updatedCount
+                    + ", skipped=" + skippedCount);
+        }
         response.getWriter().write("{\"success\":true,\"updatedCount\":" + updatedCount + ",\"skippedCount\":" + skippedCount + "}");
+    }
+
+    private void recordFacilityActivity(HttpServletRequest request, String action,
+            String targetType, Integer targetId, String detail) {
+        try {
+            String token = AuthUtils.bearerToken(request);
+            String staffId = token == null ? null : sessionDao.getStaffIdByToken(token);
+            auditDao.record(staffId == null ? null : Integer.valueOf(staffId), action,
+                    targetType, targetId == null ? null : String.valueOf(targetId), detail);
+        } catch (RuntimeException ignored) {
+            getServletContext().log("Unable to record facility activity " + action, ignored);
+        }
     }
 
     // ---------- Vehicle Type Handlers ----------
