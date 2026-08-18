@@ -45,7 +45,6 @@ const PARAMETERS = [
   { key: 'MIN_PARKING_FEE', label: 'Minimum Parking Fee', description: 'Floor price — if the calculated fee is lower, this minimum is charged instead.', type: 'money' },
   { key: 'OVERDUE_FEE_PER_HOUR', label: 'Overdue Fee Per Hour', description: 'Penalty rate per hour added on top of normal pricing after the grace window expires.', type: 'money' },
   { key: 'MAINTENANCE_MODE', label: 'Global Booking Gate Maintenance Lock', description: 'When TRUE, disables all customer-facing booking and shows a maintenance page.', type: 'select' },
-  { key: 'VNPAY_REAL_SANDBOX_ENABLED', label: 'Real VNPay Gateway Sandbox Toggle', description: 'FALSE = mock VNPay (no real money). TRUE = real VNPay sandbox with test bank cards.', type: 'select' },
   { key: 'FEEDBACK_ATTACHMENT_MAX_SIZE_MB', label: 'Feedback Attachment Max Size (MB)', description: 'Maximum file size for each image/video uploaded with customer feedback.', type: 'number', min: 1, max: 100 },
   { key: 'FEEDBACK_ATTACHMENT_MAX_COUNT', label: 'Feedback Attachment Max Count', description: 'Maximum number of files a customer can attach to a single feedback submission.', type: 'number', min: 1, max: 20 },
   { key: 'FACE_CAPTURE_ENABLED', label: 'Face Capture Enabled', description: 'Toggles the gate face-capture feature entirely.', type: 'select' },
@@ -274,12 +273,7 @@ export default function AdminSystemConfigPage() {
                     setConfig((values) => ({ ...values, [parameter.key]: event.target.value }))
                   }
                 >
-                  {parameter.key === 'VNPAY_REAL_SANDBOX_ENABLED' ? (
-                    <>
-                      <option value="FALSE">FALSE - Use Simulated Mock VNPay</option>
-                      <option value="TRUE">TRUE - Use Real VNPay Gateway Sandbox</option>
-                    </>
-                  ) : parameter.key === 'FACE_CAPTURE_ENABLED' || parameter.key === 'FACE_CAPTURE_REQUIRED' ? (
+                  {parameter.key === 'FACE_CAPTURE_ENABLED' || parameter.key === 'FACE_CAPTURE_REQUIRED' ? (
                     <>
                       <option value="true">TRUE - Enabled</option>
                       <option value="false">FALSE - Disabled</option>

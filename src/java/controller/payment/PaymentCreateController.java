@@ -250,12 +250,9 @@ public class PaymentCreateController extends HttpServlet {
             if (PaymentSupport.isVNPay(paymentMethod)) {
                 String txnRef = VNPayService.generateTxnRef(bookingId);
                 PaymentSupport.bookingDao().updateTxnRef(bookingId, txnRef);
-                boolean useMock = !"VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
-                        && !PaymentSupport.isRealVnpayEnabled();
-                String paymentUrl = useMock
-                        ? PaymentSupport.buildMockPaymentUrl(amount, txnRef, customerName)
-                        : VNPayService.buildPaymentUrl(amount, txnRef, "SmartParking booking " + bookingId,
-                                PaymentSupport.buildReturnUrl(request), PaymentSupport.getClientIp(request));
+                String paymentUrl = VNPayService.buildPaymentUrl(amount, txnRef,
+                        "SmartParking booking " + bookingId,
+                        PaymentSupport.buildReturnUrl(request), PaymentSupport.getClientIp(request));
                 response.getWriter().write("{\"success\":true,\"bookingId\":" + bookingId
                         + ",\"txnRef\":\"" + PaymentSupport.escapeJson(txnRef) + "\",\"amount\":" + amount
                         + ",\"paymentUrl\":\"" + PaymentSupport.escapeJson(paymentUrl) + "\"}");

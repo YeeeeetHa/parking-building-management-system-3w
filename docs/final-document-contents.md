@@ -139,11 +139,9 @@ Accurate slot availability for a future booking window is more complex than chec
 BookingJpaController implements time-window-aware availability and hold queries using NOT EXISTS predicates. These queries exclude slots that have overlapping active Booking records or active Slot_hold records within the requested interval. The overlap condition checks whether an existing arrival is before the requested departure and the existing departure is after the requested arrival. The same guard is applied when a hold is acquired, preventing two customers from claiming the same slot for overlapping windows.
 
 ### 5.2. VNPay Sandbox Integration
-The VNPay sandbox path is implemented by VNPayService for the VNPay v2.1.0 API. It assembles the required parameters in sorted order, URL-encodes the values using US-ASCII encoding, and computes an HMAC-SHA512 signature over the canonical query string. The current PaymentController configuration supports a local mock VNPay path for development; switching that flag activates the real sandbox URL flow.
+The VNPay sandbox path is implemented by VNPayService for the VNPay v2.1.0 API. It assembles the required parameters in sorted order, URL-encodes the values using US-ASCII encoding, and computes an HMAC-SHA512 signature over the canonical query string. The payment flow always uses the real sandbox URL path.
 
 The handleReturn method receives the browser return from VNPay after the customer completes payment. It collects the vnp_ parameters, excludes the secure-hash fields from the signed data, re-sorts and re-encodes the remaining values, and recomputes the HMAC-SHA512 signature. When the signature is valid and vnp_ResponseCode is '00', the handler finds the booking by transaction reference, creates the corresponding ticket and payment record, and redirects the customer to the QR confirmation page.
-
-To ensure end-to-end testing could proceed without relying on external sandbox infrastructure, a mock bypass screen was implemented, allowing testers to simulate a successful payment callback locally.
 
 ### 5.3. Exception Handling
 The system handles five operational exception categories that fall outside the normal check-in/check-out flow:

@@ -353,7 +353,7 @@ The following endpoints exist in controllers but are **not currently called from
 | `admin/report.html` | `GET /ReportController` |
 | `admin/vehicle_tracking.html` | `POST /api/v1/auth/logout`, `GET /api/v1/admin/slots/list`, `POST /api/v1/bookings/relocate`, `GET /api/v1/vehicles/active` |
 | `customer/index.html` | `GET /api/v1/slots/summary`, `GET /api/v1/vehicle-types`, `POST /api/v1/payment/ai-slot` |
-| `customer/book.html` | `GET /api/v1/payment/slots`, `POST /api/v1/payment/hold`, `POST /api/v1/payment/hold/release`, `POST /api/v1/payment/hold/renew`, `GET /api/v1/payment/quote`, `POST /api/v1/payment/create`, `POST /api/v1/payment/confirm`, `GET /api/v1/payment/ticket` |
+| `customer/book.html` | `GET /api/v1/payment/slots`, `POST /api/v1/payment/hold`, `POST /api/v1/payment/hold/release`, `POST /api/v1/payment/hold/renew`, `GET /api/v1/payment/quote`, `POST /api/v1/payment/create`, `GET /api/v1/payment/ticket` |
 | `customer/booking-qr.html` | `GET /api/v1/ticket/qr` |
 | `customer/track.html` | `GET /api/v1/bookings/track` |
 | `customer/feedback.html` | `POST /api/feedback` |

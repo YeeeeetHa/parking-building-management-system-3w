@@ -17,8 +17,6 @@
 | `src/java/controller/FaceImageCleanupScheduler.java` | `@WebListener` scheduled job (hourly) that deletes gate photos older than `FACE_IMAGE_RETENTION_DAYS` and nulls `Ticket.face_image_path` for missing files. |
 | `src/java/controller/payment/PaymentSupport.java` | Stateless helper utility (DAO access + JSON/parsing/date/error helpers). No request state, no action dispatch. |
 | `src/java/controller/payment/PaymentCreateController.java` | `POST /api/v1/payment/create` |
-| `src/java/controller/payment/PaymentConfirmController.java` | `POST /api/v1/payment/confirm` |
-| `src/java/controller/payment/PaymentCancelController.java` | `POST /api/v1/payment/cancel` |
 | `src/java/controller/payment/PaymentTicketController.java` | `GET /api/v1/payment/ticket` |
 | `src/java/controller/payment/PaymentHoldController.java` | `POST /api/v1/payment/hold` |
 | `src/java/controller/payment/PaymentHoldReleaseController.java` | `POST /api/v1/payment/hold/release` |

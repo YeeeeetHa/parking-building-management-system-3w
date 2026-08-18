@@ -62,8 +62,7 @@ public class MonthlyPassRenewController extends HttpServlet {
         }
         try {
             boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
-                    || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay")
-                            && MonthlyPassSupport.isRealVnpayEnabled());
+                    || "VNPay".equalsIgnoreCase(paymentMethod);
 
             long baseMs = pass.getEndDate() != null && pass.getEndDate().after(new Date())
                     ? pass.getEndDate().getTime() : System.currentTimeMillis();

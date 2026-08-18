@@ -220,7 +220,7 @@ A 10-minute hold is placed on the selected slot to prevent concurrent bookings
 during the confirmation step. The customer then selects a payment method: VNPay
 (immediate online payment) or Cash (paid on arrival).
 
-For VNPay bookings, the system includes a signed sandbox payment path and a local mock path for development. On a successful, verified VNPay return, the booking is located by its transaction reference, a unique QR ticket is generated, and the customer is redirected to the QR confirmation page. The slot remains Reserved for the relevant booking window. For cash bookings, the QR ticket is issued immediately pending cash collection at the gate. No-show expiration checks run during relevant booking and slot operations; bookings that exceed the configured grace period are expired and their slots are released.
+For VNPay bookings, the system includes a signed sandbox payment path. On a successful, verified VNPay return, the booking is located by its transaction reference, a unique QR ticket is generated, and the customer is redirected to the QR confirmation page. The slot remains Reserved for the relevant booking window. For cash bookings, the QR ticket is issued immediately pending cash collection at the gate. No-show expiration checks run during relevant booking and slot operations; bookings that exceed the configured grace period are expired and their slots are released.
 
 The Admin/Staff lane includes the ability to edit or cancel an ACTIVE booking
 with a mandatory reason field. Cancellation of a VNPay-paid booking triggers a
@@ -464,14 +464,9 @@ flow and is re-executed as a final guard at booking confirmation time, eliminati
 race conditions where two customers simultaneously attempt to book the same slot.
 
 \subsection{VNPay Payment Integration}
-The real VNPay sandbox path is implemented by VNPayService for the VNPay v2.1.0 API. It assembles the required parameters in sorted order, URL-encodes the values using US-ASCII, and computes an HMAC-SHA512 signature over the canonical query string. The current PaymentController configuration enables the local mock VNPay path for development; switching that flag off activates the real sandbox URL flow.
+The real VNPay sandbox path is implemented by VNPayService for the VNPay v2.1.0 API. It assembles the required parameters in sorted order, URL-encodes the values using US-ASCII, and computes an HMAC-SHA512 signature over the canonical query string. The payment flow always uses the real sandbox URL path.
 
 The handleReturn method receives the browser return from VNPay after the customer completes payment. It collects the vnp\_ parameters, excludes the secure-hash fields from the signed data, re-sorts and re-encodes the remaining values, and recomputes the HMAC-SHA512 signature. When the signature is valid and vnp\_ResponseCode is '00', the handler finds the booking by transaction reference, creates the corresponding ticket and payment record, and redirects the customer to the QR confirmation page. Failed or cancelled returns cause the booking and payment flow to be marked unsuccessful.
-
-To ensure end-to-end testing of the system's booking and checkout workflows could
-proceed uninterrupted, a mock bypass screen was implemented. This allows testers
-and developers to simulate successful payment callbacks locally without relying on
-the external VNPay sandbox infrastructure.
 
 \subsection{Exception Handling}
 The system handles five operational exception categories that fall outside the

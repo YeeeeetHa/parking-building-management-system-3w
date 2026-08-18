@@ -32,7 +32,6 @@ import {
   getPlateRule,
   formatLicensePlateInput,
   generateHoldToken,
-  resolvePaymentPageUrl,
 } from "../utils/bookingUtils";
 import { checkBlacklistIdentifiers } from "../utils/blacklistCheck";
 
@@ -1240,7 +1239,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
 
       if (data.success && data.paymentUrl) {
         if (holdId) await releaseHold(holdId, "redirect VNPay");
-        window.location.assign(resolvePaymentPageUrl(data.paymentUrl));
+        window.location.assign(data.paymentUrl);
         return;
       }
 

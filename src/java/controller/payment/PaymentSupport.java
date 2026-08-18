@@ -36,7 +36,6 @@ public final class PaymentSupport {
     }
 
     public static final int SLOT_HOLD_MINUTES = 10;
-    public static final boolean USE_MOCK_VNPAY = true;
 
     public static BookingJpaController bookingDao() { return JpaFactory.getBookingController(); }
     public static BlacklistJpaController blacklistDao() { return JpaFactory.getBlacklistController(); }
@@ -58,10 +57,6 @@ public final class PaymentSupport {
         } catch (Exception e) {
             return 15;
         }
-    }
-
-    public static boolean isRealVnpayEnabled() {
-        return true;
     }
 
     public static int readAutoPickSlotCount() {
@@ -89,7 +84,7 @@ public final class PaymentSupport {
     }
 
     public static boolean isRateLimitedPaymentAction(String pathInfo, HttpServletRequest request) {
-        if (!"/create".equals(pathInfo) && !"/confirm".equals(pathInfo) && !"/cancel".equals(pathInfo)) {
+        if (!"/create".equals(pathInfo)) {
             return false;
         }
         return utils.RateLimiter.getInstance().isRateLimited(
@@ -210,11 +205,6 @@ public final class PaymentSupport {
     public static long calculateAmount(Booking booking) {
         return calculateAmount(booking.getVehicleTypeId().getVehicleTypeId(),
                 booking.getTargetTime(), booking.getDepartureTime());
-    }
-
-    public static String buildMockPaymentUrl(long amount, String txnRef, String customerName) throws IOException {
-        return "/customer/mock-vnpay?amount=" + amount
-                + "&txnRef=" + txnRef + "&customerName=" + urlEncode(customerName);
     }
 
     public static MonthlyPass findEligibleMonthlyPass(Integer customerId, String licensePlate,
