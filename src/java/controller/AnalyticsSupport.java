@@ -145,6 +145,12 @@ final class AnalyticsSupport {
                 .append("\"averageDurationMinutes\":").append(money(report.averageDurationMinutes)).append(',')
                 .append("\"slotUtilizationRate\":").append(money(report.slotUtilizationRate)).append(',');
         appendRevenue(json, report.revenue).append(',');
+        json.append("\"nonMonthlyPassByDay\":"); appendTimeRows(json, report.nonMonthlyPassByDay); json.append(',');
+        json.append("\"nonMonthlyPassByWeek\":"); appendTimeRows(json, report.nonMonthlyPassByWeek); json.append(',');
+        json.append("\"nonMonthlyPassByMonth\":"); appendTimeRows(json, report.nonMonthlyPassByMonth); json.append(',');
+        json.append("\"monthlyPassByDay\":"); appendTimeRows(json, report.monthlyPassByDay); json.append(',');
+        json.append("\"monthlyPassByWeek\":"); appendTimeRows(json, report.monthlyPassByWeek); json.append(',');
+        json.append("\"monthlyPassByMonth\":"); appendTimeRows(json, report.monthlyPassByMonth); json.append(',');
         json.append("\"byDay\":"); appendTimeRows(json, report.byDay); json.append(',');
         json.append("\"byWeek\":"); appendTimeRows(json, report.byWeek); json.append(',');
         json.append("\"byMonth\":"); appendTimeRows(json, report.byMonth); json.append(',');
