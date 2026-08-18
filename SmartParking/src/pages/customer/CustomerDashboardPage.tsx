@@ -238,7 +238,7 @@ export default function CustomerDashboardPage() {
   const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
   const [showEditVehicleModal, setShowEditVehicleModal] = useState(false)
   const [editingVehicle, setEditingVehicle] = useState<VehicleRecord | null>(null)
-  const [hasShownDisputePopup, setHasShownDisputePopup] = useState(false)
+  const hasShownDisputePopupRef = useRef(false)
   const [disputeNotification, setDisputeNotification] = useState<CustomerNotification | null>(null)
   const [editVehicleForm, setEditVehicleForm] = useState({
     vehicleId: 0,
@@ -793,9 +793,9 @@ export default function CustomerDashboardPage() {
             if (isMounted) {
               setDbNotifications(nData.notifications)
               const dispute = nData.notifications.find((n: any) => n.isOriginalOwnerNotice)
-              if (dispute && !hasShownDisputePopup) {
+              if (dispute && !hasShownDisputePopupRef.current) {
                 setDisputeNotification(dispute)
-                setHasShownDisputePopup(true)
+                hasShownDisputePopupRef.current = true
               }
             }
           }
