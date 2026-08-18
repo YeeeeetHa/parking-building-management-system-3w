@@ -506,11 +506,12 @@ public class RefundexceptionJpaController implements Serializable {
                         hist.setNotes("Claim resolved by manager approval of Refundexception ID " + id);
                         em.persist(hist);
 
-                        // Deactivate old owner's active/pending monthly passes for this plate
-                        if (oldOwner != null) {
-                            em.createNativeQuery("UPDATE Monthly_pass SET status = 'CANCELLED' WHERE customer_id = ?1 AND UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?2 AND status IN ('ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED')")
-                              .setParameter(1, oldOwner.getCustomerId())
-                              .setParameter(2, normalizedPlate)
+                        // Transfer old owner's active/pending monthly passes for this plate to the new owner
+                        if (oldOwner != null && newOwner != null) {
+                            em.createNativeQuery("UPDATE Monthly_pass SET customer_id = ?1 WHERE customer_id = ?2 AND UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?3 AND status IN ('ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED')")
+                              .setParameter(1, newOwner.getCustomerId())
+                              .setParameter(2, oldOwner.getCustomerId())
+                              .setParameter(3, normalizedPlate)
                               .executeUpdate();
                         }
 
