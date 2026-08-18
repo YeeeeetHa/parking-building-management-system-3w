@@ -12,7 +12,6 @@ type ScanResult = {
   slot?: string
   bookingId?: string
   customerName?: string
-  customerPhone?: string
   licensePlate?: string
   vehicleType?: string
   targetTime?: string
@@ -277,7 +276,7 @@ export default function QrScanner() {
 
       await scanner.start(
         selectedCameraId,
-        { fps: 15, qrbox: { width: 350, height: 350 } },
+        { fps: 15, qrbox: { width: 240, height: 240 } },
         onScanSuccess,
         onScanFailure
       )
@@ -715,8 +714,8 @@ export default function QrScanner() {
               </div>
             </div>
 
-            <div className="bg-dark d-flex align-items-center justify-content-center position-relative" style={{ minHeight: '420px' }}>
-              <div id="qr-reader-container" style={{ width: '100%', minHeight: '420px', color: '#fff' }}></div>
+            <div className="bg-dark d-flex align-items-center justify-content-center position-relative" style={{ minHeight: '260px' }}>
+              <div id="qr-reader-container" style={{ width: '100%', minHeight: '260px', color: '#fff' }}></div>
             </div>
 
             <div className="card-body">
@@ -766,7 +765,6 @@ export default function QrScanner() {
               <div className="row g-2 mb-3">
                 {[
                   ['Customer', scanData?.customerName],
-                  ['Phone', scanData?.customerPhone],
                   ['Registered plate', scanData?.licensePlate],
                   ['Vehicle', scanData?.vehicleType],
                   ['Time', (scanData?.action === 'CHECK_OUT' ? scanData?.exitTime : scanData?.entryTime) ? formatDate((scanData?.action === 'CHECK_OUT' ? scanData?.exitTime : scanData?.entryTime)) : null],

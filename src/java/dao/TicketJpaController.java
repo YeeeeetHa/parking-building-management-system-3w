@@ -820,6 +820,7 @@ public class TicketJpaController implements Serializable {
                     em.createNativeQuery("UPDATE dbo.Parking_slot SET status='Empty' WHERE slot_id=? AND LOWER(LTRIM(RTRIM(status)))='reserved'")
                             .setParameter(1, slotId).executeUpdate();
                     em.getTransaction().commit();
+                    evictTicketAndBookingCaches(ticketId, bookingId);
                     return ScanResult.error(409, bookingWindowEnded ? "BOOKING_WINDOW_ENDED" : "LATE_NO_SHOW",
                             bookingWindowEnded ? "Booking has ended" : "Booking expired after " + graceMinutes + "min", ticketId);
                 }
@@ -878,6 +879,7 @@ public class TicketJpaController implements Serializable {
                 insertParkingLog(em, ticketId, staffId, "CHECK_IN");
                 ScanResult result = loadScanResult(em, ticketId, "CHECK_IN", checkInMessage);
                 em.getTransaction().commit();
+                evictTicketAndBookingCaches(ticketId, bookingId);
                 return result != null ? result : ScanResult.success("CHECK_IN", checkInMessage, ticketId, slotCode);
             }
 
@@ -950,6 +952,7 @@ public class TicketJpaController implements Serializable {
                 result.overdueFee = checkoutFee != null ? checkoutFee.overdueFee : java.math.BigDecimal.ZERO;
             }
             em.getTransaction().commit();
+            evictTicketAndBookingCaches(ticketId, bookingId);
             return result != null ? result : ScanResult.success("CHECK_OUT", "Check-out successful", ticketId, slotCode);
         } catch (RuntimeException ex) {
             if (em.getTransaction().isActive()) em.getTransaction().rollback();
@@ -1023,6 +1026,23 @@ public class TicketJpaController implements Serializable {
     private void insertParkingLog(EntityManager em, int ticketId, int staffId, String event) {
         em.createNativeQuery("INSERT INTO dbo.Parking_log (ticket_id, staff_id, action, action_time) VALUES (?,?,?,SYSDATETIME())")
                 .setParameter(1, ticketId).setParameter(2, staffId).setParameter(3, event).executeUpdate();
+    }
+
+    /**
+     * Drops the Ticket/Booking entries from the EclipseLink shared cache after
+     * status changes made with native SQL. Native updates do not invalidate the
+     * L2 cache, so customer-facing JPQL reads (e.g. My Bookings) would otherwise
+     * keep showing the old status.
+     */
+    private void evictTicketAndBookingCaches(int ticketId, int bookingId) {
+        try {
+            JpaFactory.getEntityManagerFactory().getCache().evict(Ticket.class, ticketId);
+            if (bookingId > 0) {
+                JpaFactory.getEntityManagerFactory().getCache().evict(dto.Booking.class, bookingId);
+            }
+        } catch (RuntimeException ignored) {
+            // Best-effort cache invalidation; never fail the scan because of it.
+        }
     }
 
     private PricingrulesJpaController.FeeBreakdown applyCheckoutPayment(EntityManager em, int ticketId, int vehicleTypeId,
