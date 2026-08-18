@@ -29,7 +29,7 @@ import utils.JpaFactory;
  * <ul>
  *   <li>GET /api/v1/damage-incidents/list and GET /api/v1/damage-incidents/{id}</li>
  *   <li>POST /api/v1/damage-incidents/create</li>
- *   <li>PUT /api/v1/damage-incidents/{id}/approve, /reject, and /charge</li>
+ *   <li>PUT /api/v1/damage-incidents/{id}/resolve</li>
  * </ul></p>
  *
  * @author SmartParking Team
@@ -70,7 +70,8 @@ public class DamageIncidentController extends HttpServlet {
             }
             String pathInfo = request.getPathInfo();
             if (pathInfo == null || "/".equals(pathInfo) || PATH_LIST.equals(pathInfo)) {
-                List<Damageincident> incidents = damageIncidentDao.findIncidents(request.getParameter("status"));
+                List<Damageincident> incidents = damageIncidentDao.findIncidents(
+                        request.getParameter("status"), request.getParameter("type"));
                 response.getWriter().write(listJson(incidents));
                 return;
             }
@@ -161,6 +162,7 @@ public class DamageIncidentController extends HttpServlet {
 
     /**
      * Authorizes personnel who may create and view damage reports.
+     * Restricted to manager and staff — attendants no longer access this tab.
      *
      * @param request the request carrying the access token
      * @param response the response used for authorization failures
@@ -168,11 +170,12 @@ public class DamageIncidentController extends HttpServlet {
      * @throws IOException if writing an authorization response fails
      */
     private String requireIncidentCreator(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, sessionDao, "manager", "staff", "attendant");
+        return AuthUtils.requireRole(request, response, sessionDao, "manager", "staff");
     }
 
     /**
-     * Authorizes managers who may approve, reject, or charge reports.
+     * Authorizes staff who may resolve damage reports.
+     * Both manager and staff may resolve incidents.
      *
      * @param request the request carrying the access token
      * @param response the response used for authorization failures
@@ -180,7 +183,7 @@ public class DamageIncidentController extends HttpServlet {
      * @throws IOException if writing an authorization response fails
      */
     private String requireIncidentReviewer(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, sessionDao, "manager");
+        return AuthUtils.requireRole(request, response, sessionDao, "manager", "staff");
     }
 
     // Endpoint helpers
@@ -195,23 +198,38 @@ public class DamageIncidentController extends HttpServlet {
      */
     private void handleCreate(HttpServletRequest request, HttpServletResponse response, String token) throws IOException {
         String body = readBody(request);
-        Integer bookingId = positiveInteger(value(request, body, "bookingId"));
+        Integer bookingId = optionalInteger(value(request, body, "bookingId"));
         String ticketIdText = value(request, body, "ticketId");
         Integer ticketId = optionalInteger(ticketIdText);
         BigDecimal estimatedCost = decimal(value(request, body, "estimatedCost"));
         String description = trim(value(request, body, "description"));
         String severity = trim(value(request, body, "severity")).toLowerCase(Locale.ROOT);
-        Integer staffId = staffIdForToken(token);
-        if (bookingId == null || staffId == null || estimatedCost == null || description.isEmpty() || severity.isEmpty()
-                || (!trim(ticketIdText).isEmpty() && ticketId == null)) {
+        String damageType = trim(value(request, body, "damageType")).toLowerCase(Locale.ROOT);
+        if (damageType.isEmpty()) {
+            damageType = "vehicle";
+        }
+        if (!"vehicle".equals(damageType) && !"infrastructure".equals(damageType)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "bookingId, description, severity, and estimatedCost are required and must be valid.");
+                    "damageType must be 'vehicle' or 'infrastructure'.");
+            return;
+        }
+        Integer staffId = staffIdForToken(token);
+        if (staffId == null || estimatedCost == null || description.isEmpty() || severity.isEmpty()
+                || (!trim(ticketIdText).isEmpty() && ticketId == null)
+                || ("vehicle".equals(damageType) && bookingId == null)) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "description, severity, and estimatedCost are required and must be valid; "
+                    + "bookingId is required for vehicle incidents.");
             return;
         }
         Damageincident incident = new Damageincident();
         incident.setBookingId(bookingId);
         incident.setTicketId(ticketId);
         incident.setStaffId(staffId);
+        incident.setDamageType(damageType);
+        String sourceType = trim(value(request, body, "sourceType"));
+        incident.setSourceType(sourceType.isEmpty() ? "manual" : sourceType);
+        incident.setSourceId(optionalInteger(value(request, body, "sourceId")));
         incident.setCustomerName(value(request, body, "customerName"));
         incident.setCustomerPhone(value(request, body, "customerPhone"));
         incident.setLicensePlate(value(request, body, "licensePlate"));
@@ -220,7 +238,8 @@ public class DamageIncidentController extends HttpServlet {
         incident.setEstimatedCost(estimatedCost);
         incident.setPhotoUrls(value(request, body, "photoUrls"));
         Integer incidentId = damageIncidentDao.createIncident(incident);
-        recordAudit(staffId, "DAMAGE_INCIDENT_CREATED", incidentId, "bookingId=" + bookingId + ", severity=" + severity);
+        recordAudit(staffId, "DAMAGE_INCIDENT_CREATED", incidentId,
+                "bookingId=" + bookingId + ", damageType=" + damageType + ", severity=" + severity);
         response.setStatus(HttpServletResponse.SC_CREATED);
         response.getWriter().write("{\"success\":true,\"damageIncidentId\":" + incidentId + "}");
     }
@@ -250,18 +269,10 @@ public class DamageIncidentController extends HttpServlet {
         String action = pathParts[1].toLowerCase(Locale.ROOT);
         String note = value(request, body, "note");
         boolean changed;
-        if ("approve".equals(action)) {
-            BigDecimal finalCost = decimalOrZero(value(request, body, "finalCost"));
-            if (finalCost == null) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "finalCost must be a valid amount.");
-                return;
-            }
-            changed = damageIncidentDao.approveIncident(incidentId, staffId, note, finalCost);
-        } else if ("reject".equals(action)) {
-            changed = damageIncidentDao.rejectIncident(incidentId, staffId, note);
-        } else if ("charge".equals(action)) {
+        if ("resolve".equals(action)) {
+            BigDecimal finalCost = decimal(value(request, body, "finalCost"));
             String chargeMethod = trim(value(request, body, "chargeMethod"));
-            changed = damageIncidentDao.chargeIncident(incidentId, staffId,
+            changed = damageIncidentDao.resolveIncident(incidentId, staffId, note, finalCost,
                     chargeMethod.isEmpty() ? DEFAULT_CHARGE_METHOD : chargeMethod);
         } else {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported action.");
@@ -271,7 +282,7 @@ public class DamageIncidentController extends HttpServlet {
             writeError(response, HttpServletResponse.SC_CONFLICT, "Incident state does not allow this action.");
             return;
         }
-        recordAudit(staffId, "DAMAGE_INCIDENT_" + action.toUpperCase(Locale.ROOT), incidentId,
+        recordAudit(staffId, "DAMAGE_INCIDENT_RESOLVED", incidentId,
                 "note=" + trim(note));
         response.getWriter().write("{\"success\":true}");
     }
@@ -315,6 +326,9 @@ public class DamageIncidentController extends HttpServlet {
         string(json, "severity", incident.getDamageSeverity()).append(',');
         string(json, "photoUrls", incident.getPhotoUrls()).append(',');
         string(json, "status", incident.getStatus()).append(',');
+        string(json, "damageType", incident.getDamageType()).append(',');
+        string(json, "sourceType", incident.getSourceType()).append(',');
+        number(json, "sourceId", incident.getSourceId()).append(',');
         number(json, "reviewedBy", incident.getReviewedBy()).append(',');
         string(json, "reviewNote", incident.getReviewNote()).append(',');
         number(json, "finalChargeAmount", incident.getFinalChargeAmount()).append(',');
@@ -483,16 +497,6 @@ public class DamageIncidentController extends HttpServlet {
         } catch (NumberFormatException exception) {
             return null;
         }
-    }
-
-    /**
-     * Parses a decimal amount, treating a missing value as zero.
-     *
-     * @param value the raw amount
-     * @return the parsed amount or zero, or {@code null} when invalid
-     */
-    private BigDecimal decimalOrZero(String value) {
-        return trim(value).isEmpty() ? BigDecimal.ZERO : decimal(value);
     }
 
     /**

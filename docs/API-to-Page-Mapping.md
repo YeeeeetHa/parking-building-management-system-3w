@@ -348,7 +348,7 @@ The following endpoints exist in controllers but are **not currently called from
 | `admin/account-password-reset.html` | `GET /api/v1/admin/profile` (+ OTP/reset flow via auth endpoints) |
 | `admin/staff-management.html` | `POST /api/v1/auth/logout`, `GET+POST+PUT /api/v1/staff`, `POST /api/v1/staff/lock`, `POST /api/v1/staff/role` |
 | `admin/system-config.html` | `POST /api/v1/auth/logout`, `GET+POST /api/v1/admin/config`, `GET+POST /api/v1/admin/pricing-rules` |
-| `admin/customer-feedback.html` | `GET+PUT /api/feedback` |
+| `admin/customer-feedback.html` | `GET /api/feedback`, `POST /api/feedback/{id}/escalate` |
 | `admin/refund-exceptions.html` | `GET+POST /api/v1/admin/refund-exceptions` (+ actions via `js/refund-exception-actions.js`) |
 | `admin/report.html` | `GET /ReportController` |
 | `admin/vehicle_tracking.html` | `POST /api/v1/auth/logout`, `GET /api/v1/admin/slots/list`, `POST /api/v1/bookings/relocate`, `GET /api/v1/vehicles/active` |

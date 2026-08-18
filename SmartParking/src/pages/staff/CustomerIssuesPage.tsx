@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { requestJson, readSession, formatDate } from '../admin/adminApi'
 import { AdminLayout, Alert, Modal, ModalHeader, Toast } from '../admin/adminShared'
+import DamageIncidentsTab from './DamageIncidentsTab'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -105,6 +106,8 @@ export default function CustomerIssuesPage() {
   const session = readSession()
   const role = (session.role || '').toLowerCase()
   const canEscalate = role === 'manager' || role === 'staff'
+  const canSeeIncidents = role === 'manager' || role === 'staff'
+  const [activeTab, setActiveTab] = useState<'issues' | 'incidents'>('issues')
 
   const selectedStatus = (selected?.status || '').toLowerCase()
   const isFinal = selectedStatus === 'resolved' || selectedStatus === 'rejected'
@@ -160,7 +163,7 @@ export default function CustomerIssuesPage() {
     if (!selected) return
     setBusy(true)
     try {
-      await requestJson(`/api/v1/staff/issues/${selected.customerIssueId}`, {
+      await requestJson(`/api/v1/staff/issues/update/${selected.customerIssueId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -262,9 +265,26 @@ export default function CustomerIssuesPage() {
         </div>
       </header>
 
+      <ul className="nav nav-tabs mb-4">
+        <li className="nav-item">
+          <button className={`nav-link ${activeTab === 'issues' ? 'active' : ''}`} onClick={() => setActiveTab('issues')}>
+            <i className="bi bi-list-ul me-1" />Issues
+          </button>
+        </li>
+        {canSeeIncidents && (
+          <li className="nav-item">
+            <button className={`nav-link ${activeTab === 'incidents' ? 'active' : ''}`} onClick={() => setActiveTab('incidents')}>
+              <i className="bi bi-exclamation-octagon me-1" />Damage Incidents
+            </button>
+          </li>
+        )}
+      </ul>
+
       {globalAlert && <Alert type={globalAlert.type} message={globalAlert.message} />}
       {toast && <Toast type={toast.type} message={toast.message} />}
 
+      {activeTab === 'issues' && (
+      <>
       <div className="bg-card-custom p-4 mb-4 border rounded bg-white shadow-sm">
         <div className="row g-2 align-items-end">
           <div className="col-6 col-md-3 col-lg-2">
@@ -418,7 +438,7 @@ export default function CustomerIssuesPage() {
                 <button type="submit" className="btn sp-btn-teal" disabled={busy || isFinal}>Save reply / note</button>
                 {canEscalate && selected.session?.bookingId && (
                   <button type="button" className="btn btn-outline-danger"
-                    onClick={() => runAction(`/api/v1/staff/issues/${selected.customerIssueId}/escalate`, { description: selected.description, severity: 'medium', estimatedCost: 0 }, `Issue #${selected.customerIssueId} escalated to a damage incident.`)}
+                    onClick={() => runAction(`/api/v1/staff/issues/escalate/${selected.customerIssueId}`, { description: selected.description, severity: 'medium', estimatedCost: 0 }, `Issue #${selected.customerIssueId} escalated to a damage incident.`)}
                     disabled={busy || isFinal}>
                     <i className="bi bi-exclamation-octagon me-1" />Escalate to damage incident
                   </button>
@@ -479,6 +499,10 @@ export default function CustomerIssuesPage() {
           </div>
         </Modal>
       )}
+      </>
+      )}
+
+      {activeTab === 'incidents' && <DamageIncidentsTab />}
     </AdminLayout>
   )
 }

@@ -32,7 +32,7 @@ public class DamageincidentJpaController {
     }
 
     /**
-     * Creates a submitted damage report and returns its generated identifier.
+     * Creates an open damage report and returns its generated identifier.
      *
      * @param incident the incident to persist
      * @return the generated incident identifier
@@ -41,7 +41,10 @@ public class DamageincidentJpaController {
         EntityManager em = getEntityManager();
         try {
             Date now = new Date();
-            incident.setStatus("submitted");
+            incident.setStatus("open");
+            if (incident.getDamageType() == null || incident.getDamageType().trim().isEmpty()) {
+                incident.setDamageType("vehicle");
+            }
             incident.setCreatedAt(now);
             incident.setUpdatedAt(now);
             em.getTransaction().begin();
@@ -79,6 +82,44 @@ public class DamageincidentJpaController {
     }
 
     /**
+     * Lists incidents filtered by status and damage type, each optional.
+     * Uses {@link SQLCommands#DAMAGE_INCIDENT_LIST},
+     * {@link SQLCommands#DAMAGE_INCIDENT_LIST_BY_STATUS},
+     * {@link SQLCommands#DAMAGE_INCIDENT_LIST_BY_TYPE}, and
+     * {@link SQLCommands#DAMAGE_INCIDENT_LIST_BY_STATUS_TYPE}.
+     *
+     * @param status the optional status filter
+     * @param damageType the optional damage type filter
+     * @return matching incidents ordered by creation time descending
+     */
+    public List<Damageincident> findIncidents(String status, String damageType) {
+        EntityManager em = getEntityManager();
+        try {
+            boolean hasStatus = status != null && !status.trim().isEmpty();
+            boolean hasType = damageType != null && !damageType.trim().isEmpty();
+            if (hasStatus && hasType) {
+                return em.createQuery(SQLCommands.DAMAGE_INCIDENT_LIST_BY_STATUS_TYPE, Damageincident.class)
+                        .setParameter("status", status.trim())
+                        .setParameter("damageType", damageType.trim())
+                        .getResultList();
+            }
+            if (hasStatus) {
+                return em.createQuery(SQLCommands.DAMAGE_INCIDENT_LIST_BY_STATUS, Damageincident.class)
+                        .setParameter("status", status.trim())
+                        .getResultList();
+            }
+            if (hasType) {
+                return em.createQuery(SQLCommands.DAMAGE_INCIDENT_LIST_BY_TYPE, Damageincident.class)
+                        .setParameter("damageType", damageType.trim())
+                        .getResultList();
+            }
+            return em.createQuery(SQLCommands.DAMAGE_INCIDENT_LIST, Damageincident.class).getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
      * Retrieves one damage incident by identifier.
      *
      * @param incidentId the incident identifier
@@ -94,94 +135,39 @@ public class DamageincidentJpaController {
     }
 
     /**
-     * Approves a submitted incident with a finalized charge amount.
-     *
-     * @param incidentId the incident identifier
-     * @param reviewedBy the reviewing staff identifier
-     * @param reviewNote the optional review note
-     * @param finalChargeAmount the approved charge amount
-     * @return {@code true} if the status transition succeeded
-     */
-    public boolean approveIncident(Integer incidentId, Integer reviewedBy, String reviewNote,
-            BigDecimal finalChargeAmount) {
-        return transitionSubmittedIncident(incidentId, reviewedBy, reviewNote, finalChargeAmount, "approved", false);
-    }
-
-    /**
-     * Rejects a submitted incident and records the reviewer decision.
-     *
-     * @param incidentId the incident identifier
-     * @param reviewedBy the reviewing staff identifier
-     * @param reviewNote the optional review note
-     * @return {@code true} if the status transition succeeded
-     */
-    public boolean rejectIncident(Integer incidentId, Integer reviewedBy, String reviewNote) {
-        return transitionSubmittedIncident(incidentId, reviewedBy, reviewNote, null, "rejected", true);
-    }
-
-    /**
-     * Marks an approved incident as charged and resolved.
+     * Resolves an open incident, optionally recording a final charge amount and
+     * payment method. The single transition in the 2-state lifecycle
+     * ({@code open -> resolved}).
      *
      * @param incidentId the incident identifier
      * @param reviewedBy the handling staff identifier
-     * @param chargeMethod the payment collection method
-     * @return {@code true} if the status transition succeeded
-     */
-    public boolean chargeIncident(Integer incidentId, Integer reviewedBy, String chargeMethod) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-            Damageincident incident = em.find(Damageincident.class, incidentId);
-            if (incident == null || !"approved".equalsIgnoreCase(incident.getStatus())) {
-                rollbackIfActive(em);
-                return false;
-            }
-            Date now = new Date();
-            incident.setStatus("charged");
-            incident.setReviewedBy(reviewedBy);
-            incident.setChargeMethod(chargeMethod);
-            incident.setUpdatedAt(now);
-            incident.setResolvedAt(now);
-            em.getTransaction().commit();
-            return true;
-        } catch (RuntimeException exception) {
-            rollbackIfActive(em);
-            throw exception;
-        } finally {
-            em.close();
-        }
-    }
-
-    /**
-     * Applies a submitted-incident approval or rejection transition.
-     *
-     * @param incidentId the incident identifier
-     * @param reviewedBy the reviewing staff identifier
      * @param reviewNote the optional review note
-     * @param finalChargeAmount the finalized amount for approvals
-     * @param targetStatus the target status
-     * @param resolve whether the transition resolves the incident
+     * @param finalChargeAmount the optional finalized charge amount
+     * @param chargeMethod the optional payment collection method
      * @return {@code true} if the status transition succeeded
      */
-    private boolean transitionSubmittedIncident(Integer incidentId, Integer reviewedBy, String reviewNote,
-            BigDecimal finalChargeAmount, String targetStatus, boolean resolve) {
+    public boolean resolveIncident(Integer incidentId, Integer reviewedBy, String reviewNote,
+            BigDecimal finalChargeAmount, String chargeMethod) {
         EntityManager em = getEntityManager();
         try {
             em.getTransaction().begin();
             Damageincident incident = em.find(Damageincident.class, incidentId);
-            if (incident == null || !"submitted".equalsIgnoreCase(incident.getStatus())) {
+            if (incident == null || !"open".equalsIgnoreCase(incident.getStatus())) {
                 rollbackIfActive(em);
                 return false;
             }
             Date now = new Date();
-            incident.setStatus(targetStatus);
+            incident.setStatus("resolved");
             incident.setReviewedBy(reviewedBy);
             incident.setReviewNote(reviewNote);
-            incident.setFinalChargeAmount(finalChargeAmount);
-            incident.setUpdatedAt(now);
-            if (resolve) {
-                incident.setResolvedAt(now);
+            if (finalChargeAmount != null) {
+                incident.setFinalChargeAmount(finalChargeAmount);
             }
+            if (chargeMethod != null && !chargeMethod.trim().isEmpty()) {
+                incident.setChargeMethod(chargeMethod);
+            }
+            incident.setUpdatedAt(now);
+            incident.setResolvedAt(now);
             em.getTransaction().commit();
             return true;
         } catch (RuntimeException exception) {

@@ -39,9 +39,9 @@ public class Damageincident implements Serializable {
 
     /**
      * Identifier of the associated booking.
-     * Maps to the "booking_id" column.
+     * Maps to the "booking_id" column. Optional — infrastructure/feedback
+     * incidents have no booking.
      */
-    @Basic(optional = false)
     @Column(name = "booking_id")
     private Integer bookingId;
 
@@ -119,6 +119,28 @@ public class Damageincident implements Serializable {
     @Basic(optional = false)
     @Column(name = "status")
     private String status;
+
+    /**
+     * Classification of the damaged asset.
+     * Maps to the "damage_type" column ('vehicle' or 'infrastructure').
+     */
+    @Basic(optional = false)
+    @Column(name = "damage_type")
+    private String damageType;
+
+    /**
+     * Origin of the incident record.
+     * Maps to the "source_type" column ('manual', 'customer_issue', 'feedback').
+     */
+    @Column(name = "source_type")
+    private String sourceType;
+
+    /**
+     * Identifier of the originating record (customer issue or feedback).
+     * Maps to the "source_id" column.
+     */
+    @Column(name = "source_id")
+    private Integer sourceId;
 
     /**
      * Identifier of the manager who reviewed the incident.
@@ -343,6 +365,48 @@ public class Damageincident implements Serializable {
      * @param status The new incident status.
      */
     public void setStatus(String status) { this.status = status; }
+
+    /**
+     * Retrieves the damaged asset classification.
+     *
+     * @return The damage type string.
+     */
+    public String getDamageType() { return damageType; }
+
+    /**
+     * Sets the damaged asset classification.
+     *
+     * @param damageType The new damage type string.
+     */
+    public void setDamageType(String damageType) { this.damageType = damageType; }
+
+    /**
+     * Retrieves the origin of the incident record.
+     *
+     * @return The source type string.
+     */
+    public String getSourceType() { return sourceType; }
+
+    /**
+     * Sets the origin of the incident record.
+     *
+     * @param sourceType The new source type string.
+     */
+    public void setSourceType(String sourceType) { this.sourceType = sourceType; }
+
+    /**
+     * Retrieves the identifier of the originating record.
+     *
+     * @return The source ID.
+     */
+    public Integer getSourceId() { return sourceId; }
+
+    /**
+     * Sets the identifier of the originating record.
+     *
+     * @param sourceId The new source ID.
+     */
+    public void setSourceId(Integer sourceId) { this.sourceId = sourceId; }
 
     /**
      * Retrieves the identifier of the reviewing manager.

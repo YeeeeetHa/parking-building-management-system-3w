@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { requestJson } from './adminApi'
-import { AdminLayout, Alert, Modal } from './adminShared'
+import { requestJson, readSession } from './adminApi'
+import { AdminLayout, Alert, Modal, Toast } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -21,6 +21,13 @@ type FeedbackRecord = {
   email: string
   feedbackId: number
   feedbackType: string
+  phone: string
+  licensePlate: string
+  status: string
+  severity: string
+  staffNote: string
+  handledBy: string
+  resolvedAt: string
   attachments?: FeedbackAttachment[]
 }
 
@@ -58,6 +65,17 @@ export default function CustomerFeedbackPage() {
   // Selected feedback modal state
   // Holds the state for selectedFeedback and tracks its changes
   const [selectedFeedback, setSelectedFeedback] = useState<FeedbackRecord | null>(null)
+
+  // Escalation state
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'danger' } | null>(null)
+  const [showEscalateForm, setShowEscalateForm] = useState(false)
+  const [escalating, setEscalating] = useState(false)
+  const [escalateSeverity, setEscalateSeverity] = useState('medium')
+  const [escalateCost, setEscalateCost] = useState('0')
+  const [escalateDescription, setEscalateDescription] = useState('')
+
+  const role = (readSession().role || '').toLowerCase()
+  const isManager = role === 'manager'
 
   /* ── Data Fetching Hooks & Side Effects ─────────────────────────────────── */
 
@@ -116,6 +134,32 @@ export default function CustomerFeedbackPage() {
   // Manages the openModal execution logic
   const openModal = (fb: FeedbackRecord) => {
     setSelectedFeedback(fb)
+    setShowEscalateForm(false)
+  }
+
+  // Escalates the selected feedback into an infrastructure damage incident
+  const escalateToIncident = async () => {
+    if (!selectedFeedback) return
+    setEscalating(true)
+    try {
+      const data = await requestJson<{ success: boolean; damageIncidentId: number }>(
+        `/api/feedback/${selectedFeedback.feedbackId}/escalate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            severity: escalateSeverity,
+            estimatedCost: Number(escalateCost || 0),
+            description: escalateDescription || selectedFeedback.content,
+          }),
+        })
+      setSelectedFeedback(null)
+      setToast({ type: 'success', message: `Feedback #${selectedFeedback.feedbackId} escalated to damage incident #${data.damageIncidentId}.` })
+      loadFeedbacks()
+    } catch (e: unknown) {
+      setToast({ type: 'danger', message: (e as Error).message || 'Could not escalate feedback.' })
+    } finally {
+      setEscalating(false)
+    }
   }
 
 
@@ -143,6 +187,7 @@ export default function CustomerFeedbackPage() {
       </header>
 
       {globalAlert && <Alert type={globalAlert.type} message={globalAlert.message} />}
+      {toast && <Toast type={toast.type} message={toast.message} />}
 
       <div className="bg-card-custom p-4 mb-4 border rounded bg-white shadow-sm">
         <div className="row g-2 align-items-end">
@@ -478,6 +523,54 @@ export default function CustomerFeedbackPage() {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {isManager && (
+              <div className="border-top pt-3 mt-4">
+                <div className="d-flex align-items-center justify-content-between mb-2">
+                  <span className="fw-bold">Damage escalation</span>
+                </div>
+                {!showEscalateForm ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline-danger fw-semibold"
+                    onClick={() => { setShowEscalateForm(true); setEscalateDescription(selectedFeedback.content || '') }}
+                    disabled={escalating}
+                  >
+                    <i className="bi bi-exclamation-octagon me-1" />Escalate to damage incident
+                  </button>
+                ) : (
+                  <div className="rounded-3 border p-3 bg-light">
+                    <div className="row g-2">
+                      <div className="col-6">
+                        <label className="form-label small fw-semibold text-muted">Severity</label>
+                        <select className="form-select form-select-sm" value={escalateSeverity} onChange={(e) => setEscalateSeverity(e.target.value)}>
+                          <option value="low">Low</option>
+                          <option value="medium">Medium</option>
+                          <option value="high">High</option>
+                          <option value="critical">Critical</option>
+                        </select>
+                      </div>
+                      <div className="col-6">
+                        <label className="form-label small fw-semibold text-muted">Estimated cost (VND)</label>
+                        <input className="form-control form-control-sm" type="number" value={escalateCost} onChange={(e) => setEscalateCost(e.target.value)} />
+                      </div>
+                      <div className="col-12">
+                        <label className="form-label small fw-semibold text-muted">Description (optional)</label>
+                        <textarea className="form-control form-control-sm" rows={2} value={escalateDescription} onChange={(e) => setEscalateDescription(e.target.value)} />
+                      </div>
+                    </div>
+                    <div className="d-flex gap-2 mt-2">
+                      <button type="button" className="btn btn-sm sp-btn-teal" onClick={escalateToIncident} disabled={escalating}>
+                        {escalating ? 'Escalating…' : 'Confirm escalation'}
+                      </button>
+                      <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setShowEscalateForm(false)} disabled={escalating}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

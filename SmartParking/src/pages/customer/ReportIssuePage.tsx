@@ -160,7 +160,7 @@ export default function ReportIssuePage() {
       if (target.kind === 'booking') body.bookingId = target.id
       else body.passId = target.id
 
-      const res = await fetch(apiUrl('/api/v1/customer/issues'), {
+      const res = await fetch(apiUrl('/api/v1/customer/issues/create'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify(body),

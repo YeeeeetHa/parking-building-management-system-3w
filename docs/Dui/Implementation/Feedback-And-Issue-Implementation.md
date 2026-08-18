@@ -20,7 +20,7 @@ The plan split the old single "feedback + issue" flow into two domains:
 Implemented deliverables:
 
 1. **Database** — new `Customer_issue` table (migration + folded into `MainParkingDB.sql`).
-2. **Backend** — `Customerissue` entity, `CustomerIssueJpaController` DAO, `CustomerIssueAPIController` (customer + staff endpoints), registered in `JpaFactory` + both `persistence.xml` files.
+2. **Backend** — `Customerissue` entity, `CustomerIssueJpaController` DAO, and the customer + staff endpoints split into eight focused `controller.issue` servlets (plus a `CustomerIssueSupport` helper), registered in `JpaFactory` + both `persistence.xml` files.
 3. **Backend refactor** — `FeedbackAPIController` moved to `controller.feedback`, `DamageIncidentController` moved to `controller.issue`, and the ~1,300-line `BookingAPIController` split into `controller.booking.*` (5 focused servlets + shared base).
 4. **Role changes** — feedback staff gate opened to `manager`+`staff`; manual ops (check-in/check-out/relocate) opened to `attendant`; relocation auto-suggest endpoint added.
 5. **Frontend** — feedback-only type list on `/customer/feedback`; new customer page `/customer/issues` (`ReportIssuePage.tsx`); new staff queue `/staff/issues` (`CustomerIssuesPage.tsx`); dashboard "Report an Issue" quick action; Feedback footer links; routes + nav + page titles.
@@ -80,19 +80,37 @@ Methods:
 | `findLatestTicketByBookingId(Integer)` | latest `Ticket` for a booking (session enrichment) |
 | `updateIssue(id, status, staffResponse, staffNote, handledBy)` | applies a workflow transition, sets `resolved_at` when resolved |
 
-### 3.3 `src/java/controller/issue/CustomerIssueAPIController.java`
+### 3.3 Customer-issue controllers — `controller.issue`
 
-`@WebServlet` patterns: `/api/v1/customer/issues`, `/api/v1/customer/issues/*`, `/api/v1/staff/issues`, `/api/v1/staff/issues/*`.
+The former single `CustomerIssueAPIController` was split for readability into
+one self-contained servlet per API action, plus a small stateless helper
+(`CustomerIssueSupport`) holding only shared formatting/parsing code. Each
+servlet extends the standard `BaseHttpServlet` and declares its own DAO
+fields.
 
-**Customer endpoints (customer token auth — resolved from `Authorization: Bearer` or `SP_CUST_AUTH` cookie):**
-
-| Method | Path | Behaviour |
+| Controller | Method & path | Purpose |
 |---|---|---|
-| GET | `/api/v1/customer/issues` | own issues, newest first, includes `staffResponse` |
-| POST | `/api/v1/customer/issues` | body `{ bookingId?, passId?, issueType, description }` → creates issue |
-| GET | `/api/v1/customer/issues/{id}` | one issue (ownership-checked) |
+| `CustomerIssueListController` | GET `/api/v1/customer/issues` | own issues, newest first, includes `staffResponse` |
+| `CustomerIssueCreateController` | POST `/api/v1/customer/issues/create` | body `{ bookingId?, passId?, issueType, description }` → creates issue |
+| `CustomerIssueDetailController` | GET `/api/v1/customer/issues/{id}` | one issue (ownership-checked) |
+| `StaffIssueQueueController` | GET `/api/v1/staff/issues` | filterable queue `?status=&type=&priority=&q=`; each item embeds a `session` block |
+| `StaffIssueUpdateController` | PUT `/api/v1/staff/issues/update/{id}` | `{ status, staffResponse?, staffNote? }` — accepts `open/in_progress/resolved/rejected/closed/escalated` |
+| `StaffIssueResolveController` | POST `/api/v1/staff/issues/resolve/{id}` | mark resolved |
+| `StaffIssueCloseController` | POST `/api/v1/staff/issues/close/{id}` | close |
+| `StaffIssueEscalateController` | POST `/api/v1/staff/issues/escalate/{id}` | creates a `Damage_incident`, sets issue status `escalated` |
 
-POST validation:
+Customer controllers (list/create/detail) resolve the customer token from
+`Authorization: Bearer` or the `SP_CUST_AUTH` cookie. Staff controllers are
+token-validated by `ApiAuthFilter` and enforce roles inside each servlet:
+queue/update/resolve/close allow manager, staff, attendant; escalate allows
+manager, staff only.
+
+> URL note: the create and staff action paths were made action-first
+> (`/create`, `/update/{id}`, `/resolve/{id}`, `/close/{id}`, `/escalate/{id}`)
+> so every action maps to exactly one servlet (a container maps one controller
+> per URL pattern).
+
+POST create validation:
 - Authenticated ACTIVE customer required.
 - `issueType` must be one of the 7 allowed values.
 - `description` 1–1000 chars.
@@ -101,16 +119,6 @@ POST validation:
 - Priority auto-computed (keyword escalation, e.g. `fire/emergency/collision` → `critical`; `vehicle_damage` → `critical`; `forgot_slot/lost_ticket/occupied_slot` → `high`; `wrong_fee/facility_problem` → `medium`; else `low`).
 - Confirmation email best-effort via `GmailNotifier.sendIssueConfirmation`.
 - Audit log `CUSTOMER_ISSUE_CREATED`.
-
-**Staff endpoints (staff token auth via `ApiAuthFilter` + role gate):**
-
-| Method | Path | Roles | Behaviour |
-|---|---|---|---|
-| GET | `/api/v1/staff/issues` | manager, staff, attendant | filterable queue `?status=&type=&priority=&q=`; each item embeds a `session` block |
-| PUT | `/api/v1/staff/issues/{id}` | manager, staff, attendant | `{ status, staffResponse?, staffNote? }` — accepts `open/in_progress/resolved/rejected/closed/escalated` |
-| POST | `/api/v1/staff/issues/{id}/resolve` | manager, staff, attendant | mark resolved |
-| POST | `/api/v1/staff/issues/{id}/close` | manager, staff, attendant | close |
-| POST | `/api/v1/staff/issues/{id}/escalate` | manager, staff (**not attendant**) | creates a `Damage_incident`, sets issue status `escalated` |
 
 Embedded `session` block (reusing existing lookups):
 
@@ -148,7 +156,7 @@ Added `/api/v1/customer/issues` to `isPublicPath(...)` so the customer-side cont
 - Guest feedback no longer collects **phone** or **license plate**; the guest POST and PUT paths no longer require a license plate.
 - `GmailNotifier.sendFeedbackConfirmation` no longer includes the license-plate or severity lines. The confirmation email now thanks the customer and states that their feedback will help improve services for customers — it no longer promises a response back.
 - `GmailNotifier.sendFeedbackResponse` was **removed**; the feedback workflow no longer responds back to the customer by email.
-- `FeedbackAPIController.doPut` no longer sends a response email (the endpoint now returns `{"success":true}` only).
+- The staff feedback-update endpoint (`PUT /api/feedback`) was removed entirely — the admin feedback page is read-only, so there is no status update or response email.
 
 ---
 
@@ -199,6 +207,43 @@ New endpoint in `BookingOpsController` + `ParkingslotJpaController.findRelocatab
 
 The existing `BookingJpaController.relocate()` remains the final guard (destination must be `empty`).
 
+### 4.5 `CustomerIssueAPIController` split (`controller.issue`)
+
+For readability, the single issue servlet was split into one controller per
+API action (see §3.3). There is no shared servlet base — each controller
+extends `BaseHttpServlet`, is self-contained, and only reuses a stateless
+`CustomerIssueSupport` helper for repeated formatting/parsing.
+
+Because a servlet container maps one controller per URL pattern, the
+previously overlapping paths were made action-first:
+
+| Old | New |
+|---|---|
+| `POST /api/v1/customer/issues` | `POST /api/v1/customer/issues/create` |
+| `PUT  /api/v1/staff/issues/{id}` | `PUT  /api/v1/staff/issues/update/{id}` |
+| `POST /api/v1/staff/issues/{id}/resolve` | `POST /api/v1/staff/issues/resolve/{id}` |
+| `POST /api/v1/staff/issues/{id}/close` | `POST /api/v1/staff/issues/close/{id}` |
+| `POST /api/v1/staff/issues/{id}/escalate` | `POST /api/v1/staff/issues/escalate/{id}` |
+
+The list (`GET /api/v1/customer/issues`), detail (`GET /api/v1/customer/issues/{id}`)
+and queue (`GET /api/v1/staff/issues`) URLs are unchanged. The React frontend
+(`ReportIssuePage`, `MyBookingsPassesPage`, `CustomerIssuesPage`) now calls the
+new URLs.
+
+### 4.6 `FeedbackAPIController` split (`controller.feedback`)
+
+The feedback servlet was split into two focused controllers:
+
+| Servlet | urlPatterns | Purpose |
+|---|---|---|
+| `FeedbackAPIController` | `/api/feedback` | POST submit (guest/authenticated), GET list |
+| `FeedbackEscalateController` | `/api/feedback/*` | POST `/api/feedback/{id}/escalate` → infrastructure `Damage_incident` (manager only) |
+
+URLs are unchanged, so the React frontend is untouched. The escalation
+controller now owns the damage-incident creation, the `FEEDBACK_ESCALATED`
+audit entry, and the feedback `escalated` status transition that previously
+lived inside `FeedbackAPIController`.
+
 ---
 
 ## 5. Frontend changes
@@ -238,10 +283,10 @@ Modeled on `CustomerFeedbackPage`:
 - Detail modal with issue text, linked-session card, reply box (`staffResponse`), internal note (`staffNote`).
 - Action controls:
   - **Report Issue Status** box (above the reply box) — a `Keep current status / Resolved / Rejected` select whose value is saved by **Save reply / note**. The separate **Resolve**, **Close**, and **Set status** buttons were removed.
-  - **Save reply / note** → `PUT /api/v1/staff/issues/{id}` — saves the reply, note, and the selected status (sets `in_progress` when a reply is added and no status was chosen).
+  - **Save reply / note** → `PUT /api/v1/staff/issues/update/{id}` — saves the reply, note, and the selected status (sets `in_progress` when a reply is added and no status was chosen).
   - **Check-out** → `POST /api/v1/bookings/checkout?bookingId=`; for cash-payment bookings it first opens a **Confirm Cash Payment** popup (Paid / Unpaid), and **Paid** sends `markPaid=true` so the cash is verified before checkout. The result is shown in a **Checkout Successful / Failed** popup rendered in front of the Issue popup.
   - **Relocate** → calls `relocate/suggest`, shows the suggested slot + message, then `POST /api/v1/bookings/relocate` on confirm.
-  - **Escalate to damage incident** → `POST .../escalate` — **hidden for attendants** (`canEscalate = manager|staff`).
+  - **Escalate to damage incident** → `POST /api/v1/staff/issues/escalate/{id}` — **hidden for attendants** (`canEscalate = manager|staff`).
 - Once an issue status is `resolved` (or `rejected`), the status select, reply, internal note, save, and escalate controls are disabled and cannot be edited.
 
 ### 5.6 Routing, nav, page titles
@@ -332,8 +377,18 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 |---|---|
 | `src/java/dto/Customerissue.java` | **Create** |
 | `src/java/dao/CustomerIssueJpaController.java` | **Create** |
-| `src/java/controller/issue/CustomerIssueAPIController.java` | **Create** + **Modify** — `isAllowedStatus` accepts `rejected` |
-| `src/java/controller/feedback/FeedbackAPIController.java` | **Move** from `controller` + `requireFeedbackStaff` → `manager, staff` + **Modify** — response email removed from update |
+| `src/java/controller/issue/CustomerIssueSupport.java` | **Create** — shared stateless helpers (JSON, parsing, validation, priority) |
+| `src/java/controller/issue/CustomerIssueListController.java` | **Create** — GET `/api/v1/customer/issues` |
+| `src/java/controller/issue/CustomerIssueCreateController.java` | **Create** — POST `/api/v1/customer/issues/create` |
+| `src/java/controller/issue/CustomerIssueDetailController.java` | **Create** — GET `/api/v1/customer/issues/{id}` |
+| `src/java/controller/issue/StaffIssueQueueController.java` | **Create** — GET `/api/v1/staff/issues` |
+| `src/java/controller/issue/StaffIssueUpdateController.java` | **Create** — PUT `/api/v1/staff/issues/update/{id}` |
+| `src/java/controller/issue/StaffIssueResolveController.java` | **Create** — POST `/api/v1/staff/issues/resolve/{id}` |
+| `src/java/controller/issue/StaffIssueCloseController.java` | **Create** — POST `/api/v1/staff/issues/close/{id}` |
+| `src/java/controller/issue/StaffIssueEscalateController.java` | **Create** — POST `/api/v1/staff/issues/escalate/{id}` |
+| `src/java/controller/issue/CustomerIssueAPIController.java` | **Delete** — split into the controllers above |
+| `src/java/controller/feedback/FeedbackAPIController.java` | **Move** from `controller` + `requireFeedbackStaff` → `manager, staff` + **Modify** — removed the unused `PUT /api/feedback` update endpoint; escalation extracted to `FeedbackEscalateController` |
+| `src/java/controller/feedback/FeedbackEscalateController.java` | **Create** — POST `/api/feedback/{id}/escalate` (manager only) |
 | `src/java/controller/issue/DamageIncidentController.java` | **Move** from `controller` |
 | `src/java/controller/booking/BookingBaseServlet.java` | **Create** |
 | `src/java/controller/booking/BookingTrackController.java` | **Create** |
@@ -352,8 +407,9 @@ Every issue state change writes an audit row (`CUSTOMER_ISSUE_CREATED / UPDATED 
 ### Frontend (React/TS)
 | File | Action |
 |---|---|
-| `SmartParking/src/pages/staff/CustomerIssuesPage.tsx` | **Create** + **Modify** — "Report Issue Status" box (Resolved/Rejected), removed Resolve/Close buttons, lock when resolved/rejected |
-| `SmartParking/src/pages/customer/ReportIssuePage.tsx` | **Create** |
+| `SmartParking/src/pages/staff/CustomerIssuesPage.tsx` | **Create** + **Modify** — "Report Issue Status" box (Resolved/Rejected), removed Resolve/Close buttons, lock when resolved/rejected; update + escalate URLs changed to action-first |
+| `SmartParking/src/pages/customer/ReportIssuePage.tsx` | **Create** + **Modify** — create URL → `/api/v1/customer/issues/create` |
+| `SmartParking/src/pages/customer/MyBookingsPassesPage.tsx` | **Modify** — create URL → `/api/v1/customer/issues/create` |
 | `SmartParking/src/pages/customer/FeedbackPage.tsx` | **Modify** — feedback-only types + copy; guest phone/plate removed |
 | `SmartParking/src/pages/customer/CustomerDashboardPage.tsx` | **Modify** — "Report an Issue" quick action |
 | `SmartParking/src/pages/public/HomePage.tsx` | **Modify** — footer Feedback link; hero CTA renamed to Submit Feedback |
