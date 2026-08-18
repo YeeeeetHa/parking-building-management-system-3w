@@ -8,6 +8,7 @@ import SuccessOverlay from '../../components/SuccessOverlay'
 import { apiUrl } from '../admin/adminApi'
 import { formatPlanName } from './CustomerDashboardPage'
 import styles from './CustomerDashboard.module.css'
+import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 
 interface MonthlyPlan {
   planId: number;
@@ -40,109 +41,6 @@ type ConfirmablePassAction = 'suspend' | 'renew' | 'cancel'
 type PassActionConfirmation = {
   action: ConfirmablePassAction
   pass: MonthlyPassRecord
-}
-
-/** Returns the validation pattern and example for a given vehicle type ID. */
-function getPlateRule(vehicleTypeId: number) {
-  if (vehicleTypeId === 1) {
-    return {
-      pattern: /^[0-9]{2}-?[A-Za-z][A-Za-z0-9][ -]?[0-9]{4,5}$/,
-      example: '59-C1 12345 or 59-AA 12345',
-      label: 'motorbike',
-    };
-  }
-  return {
-    pattern: /^[0-9]{2}[A-Za-z]{1,2}-?[0-9]{4,5}$/,
-    example: '59A-12345',
-    label: 'car/SUV',
-  };
-}
-
-/**
- * Auto-formats a raw license plate string according to Vietnamese plate rules
- * for the given vehicle type, preventing the user from typing invalid characters.
- */
-function formatLicensePlateInput(rawValue: string, vehicleTypeId: number): string {
-  const upper = String(rawValue ?? '').toUpperCase();
-
-  // Check if it's a temporary plate (starts with T or TEMP) and format accordingly
-  if (/^T/i.test(upper)) {
-    const clean = upper.replace(/[^0-9A-Z]/g, "");
-    
-    // 1. Starts with TEMP
-    if (clean.startsWith("TEMP")) {
-      const rest = clean.slice(4).slice(0, 12);
-      return rest ? `TEMP-${rest}` : "TEMP";
-    }
-    
-    // 2. Starts with T followed by 2 digits (e.g. T51)
-    const matchT2 = clean.match(/^T([0-9]{0,2})/);
-    if (matchT2 && matchT2[1].length === 2) {
-      const prefix = "T" + matchT2[1];
-      const rest = clean.slice(3);
-      if (rest) {
-        if (/^[0-9]+$/.test(rest)) {
-          if (rest.length <= 3) {
-            return `${prefix}-${rest}`;
-          } else {
-            const firstThree = rest.slice(0, 3);
-            const lastTwo = rest.slice(3, 5);
-            return `${prefix}-${firstThree}.${lastTwo}`;
-          }
-        } else {
-          return `${prefix}-${rest.slice(0, 12)}`;
-        }
-      }
-      return prefix;
-    }
-    
-    // 3. Starts with T followed by non-digits, or just T
-    const matchT1 = clean.match(/^T[0-9]?$/);
-    if (matchT1) {
-      return clean;
-    }
-    
-    // Otherwise it is T + letters, format as T-rest
-    const rest = clean.slice(1).slice(0, 12);
-    return rest ? `T-${rest}` : "T";
-  }
-
-  if (vehicleTypeId === 1) {
-    const compact = upper.replace(/[^0-9A-Z]/g, '').slice(0, 9);
-    const area = compact.slice(0, 2).replace(/[^0-9]/g, '');
-    const tail = compact.slice(2);
-    const seriesFirst = tail.slice(0, 1).replace(/[^A-Z]/g, '');
-    const seriesSecond = seriesFirst
-      ? tail.slice(1, 2).replace(/[^A-Z0-9]/g, '')
-      : '';
-    const numbers = tail
-      .slice(seriesFirst.length + seriesSecond.length)
-      .replace(/[^0-9]/g, '')
-      .slice(0, 5);
-    let formatted = area;
-    const series = seriesFirst + seriesSecond;
-    if (series) formatted += '-' + series;
-    if (numbers) formatted += ' ' + numbers;
-    return formatted;
-  }
-
-  const compact = upper.replace(/[^0-9A-Z]/g, '').slice(0, 9);
-  const area = compact.slice(0, 2).replace(/[^0-9]/g, '');
-  const tail = compact.slice(2);
-  const lettersMatch = tail.match(/^[A-Z]{0,2}/);
-  const letters = lettersMatch ? lettersMatch[0] : '';
-  const numbers = tail
-    .slice(letters.length)
-    .replace(/[^0-9]/g, '')
-    .slice(0, 5);
-
-  let formatted = area + letters;
-  if (numbers && area.length === 2 && letters.length >= 1) {
-    formatted += '-' + numbers;
-  } else {
-    formatted += numbers;
-  }
-  return formatted;
 }
 
 /**
