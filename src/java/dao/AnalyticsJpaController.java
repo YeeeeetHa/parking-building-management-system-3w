@@ -39,6 +39,9 @@ public class AnalyticsJpaController implements Serializable {
             "CASE WHEN COALESCE(p.final_amount,0) > COALESCE(p.overdue_fee,0) "
             + "THEN COALESCE(p.final_amount,0) - COALESCE(p.overdue_fee,0) ELSE 0 END";
     private static final String OVERDUE_PAYMENT_AMOUNT = "COALESCE(p.overdue_fee,0)";
+    private static final String MONTHLY_PASS_PURCHASE_DATE = "mp.start_date";
+    private static final String MONTHLY_PASS_RENEWAL_DATE =
+            "DATEADD(day,1,CONVERT(date,mpr.previous_end_date))";
     private static final String TICKET_RELATIONS =
             " LEFT JOIN dbo.Booking b ON t.booking_id = b.booking_id"
             + " OR (t.booking_id IS NULL AND t.note = 'BOOKING_ID=' + CAST(b.booking_id AS varchar(20)))"
@@ -328,7 +331,11 @@ public class AnalyticsJpaController implements Serializable {
                 + SETTLED_PAYMENT_PREDICATE + filters, params);
     }
 
-    /** Returns settled purchases plus immutable, verified renewal snapshots. */
+    /**
+     * Returns purchases on their pass start date and verified renewals on the
+     * first day of the renewed period. This is the report recognition date,
+     * while created_at remains the operational audit timestamp.
+     */
     private Object[] monthlyPassRevenue(EntityManager em, AnalyticsFilter filter) {
         List<Object> purchaseParams = dateParams(filter);
         StringBuilder purchaseSql = new StringBuilder(
@@ -336,7 +343,9 @@ public class AnalyticsJpaController implements Serializable {
                 + "FROM dbo.Monthly_pass mp JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
                 + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
                 + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
-                + "WHERE mp.created_at>=? AND mp.created_at<? AND COALESCE(mp.total_paid,0)>0");
+                + "WHERE " + MONTHLY_PASS_PURCHASE_DATE
+                + ">=? AND " + MONTHLY_PASS_PURCHASE_DATE
+                + "<? AND COALESCE(mp.total_paid,0)>0");
         appendFacilityFilters(purchaseSql, purchaseParams, filter,
                 "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
         Object[] purchases = singleRow(em, purchaseSql.toString(), purchaseParams);
@@ -349,7 +358,9 @@ public class AnalyticsJpaController implements Serializable {
                 + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
                 + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
                 + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
-                + "WHERE mpr.created_at>=? AND mpr.created_at<? AND UPPER(mpr.status)='VERIFIED'");
+                + "WHERE " + MONTHLY_PASS_RENEWAL_DATE
+                + ">=? AND " + MONTHLY_PASS_RENEWAL_DATE
+                + "<? AND UPPER(mpr.status)='VERIFIED'");
         appendFacilityFilters(renewalSql, renewalParams, filter,
                 "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
         Object[] renewals = singleRow(em, renewalSql.toString(), renewalParams);
@@ -534,14 +545,17 @@ public class AnalyticsJpaController implements Serializable {
             List<Object> purchaseParams = dateParams(filter);
             StringBuilder purchaseSql = new StringBuilder(
                     "SELECT 'PASS-' + CAST(mp.pass_id AS varchar(20)), 'SUBSCRIPTION', "
-                    + "CONVERT(varchar(19),mp.created_at,120), UPPER(mp.status), "
+                    + "CONVERT(varchar(19)," + MONTHLY_PASS_PURCHASE_DATE + ",120), UPPER(mp.status), "
                     + "COALESCE(mp.price_paid,0), COALESCE(NULLIF(c.name,''),'Customer'), "
-                    + "mp.license_plate, CONCAT(mp.pass_code,', ',mpp.plan_name) "
+                    + "mp.license_plate, CONCAT(mp.pass_code,', ',mpp.plan_name,', valid ',"
+                    + "CONVERT(varchar(10),mp.start_date,120),' to ',"
+                    + "CONVERT(varchar(10),mp.end_date,120)) "
                     + "FROM dbo.Monthly_pass mp JOIN dbo.Customer c ON c.customer_id=mp.customer_id "
                     + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
                     + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
                     + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
-                    + "WHERE mp.created_at>=? AND mp.created_at<?");
+                    + "WHERE " + MONTHLY_PASS_PURCHASE_DATE
+                    + ">=? AND " + MONTHLY_PASS_PURCHASE_DATE + "<?");
             appendFacilityFilters(purchaseSql, purchaseParams, filter,
                     "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
             addTransactionHistoryRows(target, listRows(em, purchaseSql.toString(), purchaseParams));
@@ -549,9 +563,10 @@ public class AnalyticsJpaController implements Serializable {
             List<Object> renewalParams = dateParams(filter);
             StringBuilder renewalSql = new StringBuilder(
                     "SELECT 'RENEWAL-' + CAST(mpr.renewal_id AS varchar(20)), 'RENEWAL', "
-                    + "CONVERT(varchar(19),mpr.created_at,120), UPPER(mpr.status), "
+                    + "CONVERT(varchar(19)," + MONTHLY_PASS_RENEWAL_DATE + ",120), UPPER(mpr.status), "
                     + "COALESCE(mpr.price_snapshot,0), COALESCE(NULLIF(c.name,''),'Customer'), "
-                    + "mp.license_plate, CONCAT(mp.pass_code,', renewed to ',"
+                    + "mp.license_plate, CONCAT(mp.pass_code,', renewal valid ',"
+                    + "CONVERT(varchar(10)," + MONTHLY_PASS_RENEWAL_DATE + ",120),' to ',"
                     + "CONVERT(varchar(10),mpr.new_end_date,120)) "
                     + "FROM dbo.Monthly_pass_renewal mpr "
                     + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id "
@@ -559,7 +574,8 @@ public class AnalyticsJpaController implements Serializable {
                     + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
                     + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
                     + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
-                    + "WHERE mpr.created_at>=? AND mpr.created_at<?");
+                    + "WHERE " + MONTHLY_PASS_RENEWAL_DATE
+                    + ">=? AND " + MONTHLY_PASS_RENEWAL_DATE + "<?");
             appendFacilityFilters(renewalSql, renewalParams, filter,
                     "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
             addTransactionHistoryRows(target, listRows(em, renewalSql.toString(), renewalParams));
@@ -811,20 +827,22 @@ public class AnalyticsJpaController implements Serializable {
         List<TimeMetricRow> result = new ArrayList<TimeMetricRow>();
 
         List<Object> purchaseParams = dateParams(filter);
-        String purchaseExpression = timeExpression("mp.created_at", grouping);
+        String purchaseExpression = timeExpression(MONTHLY_PASS_PURCHASE_DATE, grouping);
         StringBuilder purchaseSql = new StringBuilder(
                 "SELECT " + purchaseExpression + ", COUNT(*), COALESCE(SUM(mp.price_paid), 0) "
                 + "FROM dbo.Monthly_pass mp JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
                 + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
                 + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
-                + "WHERE mp.created_at>=? AND mp.created_at<? AND COALESCE(mp.total_paid,0)>0");
+                + "WHERE " + MONTHLY_PASS_PURCHASE_DATE
+                + ">=? AND " + MONTHLY_PASS_PURCHASE_DATE
+                + "<? AND COALESCE(mp.total_paid,0)>0");
         appendFacilityFilters(purchaseSql, purchaseParams, filter,
                 "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
         purchaseSql.append(" GROUP BY ").append(purchaseExpression);
         addTimeRows(result, listRows(em, purchaseSql.toString(), purchaseParams));
 
         List<Object> renewalParams = dateParams(filter);
-        String renewalExpression = timeExpression("mpr.created_at", grouping);
+        String renewalExpression = timeExpression(MONTHLY_PASS_RENEWAL_DATE, grouping);
         StringBuilder renewalSql = new StringBuilder(
                 "SELECT " + renewalExpression + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
                 + "FROM dbo.Monthly_pass_renewal mpr "
@@ -832,7 +850,9 @@ public class AnalyticsJpaController implements Serializable {
                 + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
                 + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
                 + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
-                + "WHERE mpr.created_at>=? AND mpr.created_at<? AND UPPER(mpr.status)='VERIFIED'");
+                + "WHERE " + MONTHLY_PASS_RENEWAL_DATE
+                + ">=? AND " + MONTHLY_PASS_RENEWAL_DATE
+                + "<? AND UPPER(mpr.status)='VERIFIED'");
         appendFacilityFilters(renewalSql, renewalParams, filter,
                 "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
         renewalSql.append(" GROUP BY ").append(renewalExpression);
@@ -912,7 +932,9 @@ public class AnalyticsJpaController implements Serializable {
                 + "FROM dbo.Monthly_pass mp JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
                 + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
                 + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id " + vehicleJoin
-                + "WHERE mp.created_at>=? AND mp.created_at<? AND COALESCE(mp.total_paid,0)>0");
+                + "WHERE " + MONTHLY_PASS_PURCHASE_DATE
+                + ">=? AND " + MONTHLY_PASS_PURCHASE_DATE
+                + "<? AND COALESCE(mp.total_paid,0)>0");
         appendFacilityFilters(purchaseSql, purchaseParams, filter,
                 "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
         purchaseSql.append(" GROUP BY ").append(label);
@@ -926,7 +948,9 @@ public class AnalyticsJpaController implements Serializable {
                 + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
                 + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
                 + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id " + vehicleJoin
-                + "WHERE mpr.created_at>=? AND mpr.created_at<? AND UPPER(mpr.status)='VERIFIED'");
+                + "WHERE " + MONTHLY_PASS_RENEWAL_DATE
+                + ">=? AND " + MONTHLY_PASS_RENEWAL_DATE
+                + "<? AND UPPER(mpr.status)='VERIFIED'");
         appendFacilityFilters(renewalSql, renewalParams, filter,
                 "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
         renewalSql.append(" GROUP BY ").append(label);
