@@ -103,6 +103,7 @@ export default function QrScanner() {
   const [faceCameraId, setFaceCameraId] = useState('')
   const [cameraStatus, setCameraStatus] = useState('Idle')
   const [scanning, setScanning] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [processingScan, setProcessingScan] = useState(false)
   const [awaitingDecision, setAwaitingDecision] = useState(false)
   const [pendingDecisionQr, setPendingDecisionQr] = useState<string | null>(null)
@@ -133,6 +134,7 @@ export default function QrScanner() {
   const awaitingDecisionRef = useRef(false)
   const faceOverrideRef = useRef(false)
   const scanningRef = useRef(false)
+  const startingRef = useRef(false)
   const selectedCameraIdRef = useRef('')
   const faceCameraIdRef = useRef('')
 
@@ -249,17 +251,28 @@ export default function QrScanner() {
   }
 
   const startCamera = async () => {
-    if (scanning || !window.Html5Qrcode) return
+    if (startingRef.current || scanningRef.current || !window.Html5Qrcode) return
     if (!selectedCameraId) {
       showError('Camera Error', 'Please select a QR scanner camera.')
       return
     }
 
-    try {
-      setCameraStatus('Starting')
-      localStorage.setItem(CAMERA_STORAGE_KEY, selectedCameraId)
+    startingRef.current = true
+    setStarting(true)
+    setCameraStatus('Starting')
+    localStorage.setItem(CAMERA_STORAGE_KEY, selectedCameraId)
 
-      const scanner = new window.Html5Qrcode('qr-reader-container', { rememberLastUsedCamera: true })
+    try {
+      // Tear down any previous scanner instance so the container never
+      // accumulates duplicate camera <video> elements.
+      const previous = html5QrCodeRef.current
+      html5QrCodeRef.current = null
+      if (previous) {
+        try { await previous.stop() } catch {}
+        try { await previous.clear() } catch {}
+      }
+
+      const scanner = new window.Html5Qrcode('qr-reader-container')
       html5QrCodeRef.current = scanner
 
       await scanner.start(
@@ -269,12 +282,16 @@ export default function QrScanner() {
         onScanFailure
       )
 
+      scanningRef.current = true
       setScanning(true)
       setCameraStatus('Scanning')
       showNeutral('Ready', 'Camera is scanning.')
     } catch (e) {
       showError('Camera Error', e instanceof Error ? e.message : 'Unable to open camera.')
       await stopCamera()
+    } finally {
+      startingRef.current = false
+      setStarting(false)
     }
   }
 
@@ -283,15 +300,15 @@ export default function QrScanner() {
       clearTimeout(resumeScanTimeoutIdRef.current)
       resumeScanTimeoutIdRef.current = null
     }
-    try {
-      if (html5QrCodeRef.current && scanningRef.current) {
-        await html5QrCodeRef.current.stop()
-        await html5QrCodeRef.current.clear()
-      }
-    } catch {
-      // Ignore cleanup errors from an already stopped scanner.
-    }
+
+    const scanner = html5QrCodeRef.current
     html5QrCodeRef.current = null
+    if (scanner) {
+      try { await scanner.stop() } catch {}
+      try { await scanner.clear() } catch {}
+    }
+
+    scanningRef.current = false
     setScanning(false)
     setProcessingScan(false)
     setAwaitingDecision(false)
@@ -671,7 +688,7 @@ export default function QrScanner() {
                     style={{ maxWidth: '290px' }}
                     value={selectedCameraId}
                     onChange={(event) => setSelectedCameraId(event.target.value)}
-                    disabled={scanning || cameras.length === 0}
+                    disabled={scanning || starting || cameras.length === 0}
                   >
                     {cameras.length === 0 && <option value="">No camera found</option>}
                     {cameraOptions}
@@ -681,7 +698,7 @@ export default function QrScanner() {
                 <button
                   className="btn btn-primary fw-bold"
                   onClick={startCamera}
-                  disabled={scanning || cameras.length === 0}
+                  disabled={scanning || starting || cameras.length === 0}
                 >
                   <i className="bi bi-camera-video me-1" />
                   Open
