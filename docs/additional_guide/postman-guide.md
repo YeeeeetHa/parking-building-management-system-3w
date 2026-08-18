@@ -50,10 +50,6 @@ Notes about cookie vs bearer auth
 - The backend supports both token bearer and cookie (SP_AUTH). For Postman automated tests prefer bearer token in Authorization header.
 - If you manually authenticate in browser and want to reuse that session in Postman, use Postman Cookie Manager to import the SP_AUTH cookie for the baseUrl domain.
 
-Testing VNPay mock flow (dev)
-- Use POST /api/v1/payment/create with paymentMethod=VNPay to get txnRef and paymentUrl.
-- For local testing, the collection includes POST /api/v1/payment/confirm to simulate VNPay callback — use this to mark payment as confirmed and receive ticket JSON.
-
 Troubleshooting
 - 401 responses: confirm Authorization header contains Bearer {{authToken}} and authToken is set (collection or environment). Re-run Login and ensure test script set the variable.
 - CORS errors when calling API from browser: when running Vite dev server, use the provided vite.config.ts proxy which forwards /Parking_Slot to backend; otherwise configure CORS on backend for development.

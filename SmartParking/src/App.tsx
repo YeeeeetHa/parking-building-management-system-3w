@@ -38,7 +38,6 @@ import UseBookingPage from './pages/customer/UseBookingPage'
 import CustomerTrackPage from './pages/customer/TrackPage'
 import CustomerFeedbackPage from './pages/customer/FeedbackPage'
 import CustomerCancelBookingPage from './pages/customer/CancelBookingPage'
-import CustomerMockVnpayPage from './pages/customer/MockVnpayPage'
 import CustomerEntryPage from './pages/customer/CustomerEntryPage'
 import CustomerLoginPage from './pages/customer/CustomerLoginPage'
 import CustomerRegisterPage from './pages/customer/CustomerRegisterPage'
@@ -87,8 +86,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/customer/track': 'Track Booking',
   '/customer/feedback': 'Customer Feedback',
   '/customer/cancel-booking': 'Cancel Booking',
-  '/customer/mock-vnpay': 'Payment',
-  '/customer/mock-vnpay.html': 'Payment',
   '/customer/entry': 'Customer Portal',
   '/customer/login': 'Customer Login',
   '/customer/register': 'Customer Sign Up',
@@ -195,8 +192,6 @@ function App() {
         <Route path="/customer/track" element={<CustomerTrackPage />} />
         <Route path="/customer/feedback" element={<CustomerFeedbackPage />} />
         <Route path="/customer/cancel-booking" element={<CustomerCancelBookingPage />} />
-        <Route path="/customer/mock-vnpay" element={<CustomerMockVnpayPage />} />
-        <Route path="/customer/mock-vnpay.html" element={<CustomerMockVnpayPage />} />
         <Route path="/customer/entry" element={<CustomerEntryPage />} />
         <Route path="/customer/login" element={<CustomerLoginPage />} />
         <Route path="/customer/register" element={<CustomerRegisterPage />} />

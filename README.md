@@ -36,7 +36,7 @@ The repository contains two applications that run together during development:
 - Prevent overlapping bookings for the same vehicle or slot.
 - Validate customer details and Vietnamese license-plate formats.
 - Calculate quotes from vehicle type, duration, pricing rules, and system configuration.
-- Pay by cash or the built-in mock VNPay flow.
+- Pay by cash or online via VNPay.
 - Receive and display a QR parking ticket.
 - Track or cancel a booking using customer information (with pre-filled contact details for logged-in users).
 - Submit feedback with auto-filled customer profile details.
@@ -106,7 +106,7 @@ The React production build is separate from the Java WAR. The Ant build packages
 | Runtime | Apache Tomcat 9 or another `javax.*`-compatible servlet container |
 | Backend build | Apache Ant / NetBeans Web Application |
 | Real-time updates | Java WebSocket |
-| Integrations | Gmail SMTP, Google Identity Services, Gemini, VNPay/mock VNPay |
+| Integrations | Gmail SMTP, Google Identity Services, Gemini, VNPay |
 
 Backend JAR dependencies are committed under `lib/`. Frontend dependencies are locked by `SmartParking/package-lock.json`.
 
@@ -286,12 +286,11 @@ The slot advisor can fall back to a local heuristic when Gemini is unavailable.
 
 ### VNPay
 
-`PaymentController` currently sets `USE_MOCK_VNPAY = true`, so the React mock payment page is used by default. To connect a real sandbox:
+`PaymentController` currently uses the real VNPay sandbox through `VNPayService`. To connect a production gateway:
 
-1. Set the flag to `false`.
-2. Replace and externalize the sandbox TMN code and hash secret used by `VNPayService`.
-3. Verify the return URL and reverse-proxy configuration.
-4. Test amount and callback-signature validation before deployment.
+1. Replace and externalize the sandbox TMN code and hash secret used by `VNPayService`.
+2. Verify the return URL and reverse-proxy configuration.
+3. Test amount and callback-signature validation before deployment.
 
 ## Roles and access
 
@@ -367,7 +366,6 @@ Base URL: `http://localhost:8080/Parking_Slot`
 | Payment | `POST /api/v1/payment/hold/renew` | Renew a hold |
 | Payment | `POST /api/v1/payment/hold/release` | Release a hold |
 | Payment | `POST /api/v1/payment/create` | Create booking/payment data |
-| Payment | `POST /api/v1/payment/confirm` | Confirm mock VNPay payment |
 | Ticket | `GET /api/v1/ticket/qr` | Read ticket/QR data |
 | Gate | `POST /api/v1/scan/qr` | Scan a ticket at entry/exit |
 | Admin | `/api/v1/admin/facility/floors` | Manage facility floor entities |
@@ -432,7 +430,7 @@ Build the WAR with NetBeans or `ant clean dist`, then use the Postman collection
 Recommended end-to-end scenarios:
 
 1. Two customers attempt to hold the same slot for overlapping times.
-2. Cash booking and successful/cancelled mock VNPay booking.
+2. Cash booking and successful/cancelled VNPay booking.
 3. Duplicate QR check-in or invalid check-out.
 4. No-show expiration and overstay penalty calculation.
 5. Customer and manager cancellation paths.

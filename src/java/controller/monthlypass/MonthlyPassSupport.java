@@ -39,10 +39,6 @@ public final class MonthlyPassSupport {
     public static SessionManager staffSessionStore() { return new SessionManager(JpaFactory.getStaffController()); }
     public static CustomerSessionManager custSessionStore() { return CustomerSessionManager.getInstance(); }
 
-    public static boolean isRealVnpayEnabled() {
-        return true;
-    }
-
     public static void cors(HttpServletResponse response) {
         response.setHeader("Access-Control-Allow-Origin", "*");
         response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");

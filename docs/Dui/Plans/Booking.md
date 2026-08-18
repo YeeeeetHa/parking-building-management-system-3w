@@ -75,7 +75,7 @@ Key packages:
 
 Seeded in `MainParkingDB_SeedData.sql` (`SystemConfig` key/value):
 
-`CAPACITY_THRESHOLD`, `CURRENCY_SYMBOL`, `GRACE_PERIOD_MINUTES=30`, `BILLING_ROUNDING_MINUTES`, `FREE_CANCELLATION_MINUTES`, `MAX_OVERDUE_DAYS`, `MAX_OVERNIGHT_CHARGE`, `MAINTENANCE_MODE`, `MAX_ACTIVE_BOOKINGS_PER_USER=5`, `NO_SHOW_LIMIT`, `NO_SHOW_WINDOW_DAYS`, `CAPTCHA_ENABLED`, `RATE_LIMIT_*`, `LOGIN_*`, `VNPAY_REAL_SANDBOX_ENABLED`, `FEEDBACK_*`, `BOOKING_LEAD_MINUTES=15`, `BOOKING_UI_BUFFER_MINUTES=5`, `BOOKING_TURNAROUND_BUFFER_MINUTES=5`, `BOOKING_EARLY_ARRIVAL_MINUTES=15`, `EARLY_CHECK_IN_MINUTES`, `MIN_PARKING_FEE`, `OVERDUE_FEE_PER_HOUR`.
+`CAPACITY_THRESHOLD`, `CURRENCY_SYMBOL`, `GRACE_PERIOD_MINUTES=30`, `BILLING_ROUNDING_MINUTES`, `FREE_CANCELLATION_MINUTES`, `MAX_OVERDUE_DAYS`, `MAX_OVERNIGHT_CHARGE`, `MAINTENANCE_MODE`, `MAX_ACTIVE_BOOKINGS_PER_USER=5`, `NO_SHOW_LIMIT`, `NO_SHOW_WINDOW_DAYS`, `CAPTCHA_ENABLED`, `RATE_LIMIT_*`, `LOGIN_*`, `FEEDBACK_*`, `BOOKING_LEAD_MINUTES=15`, `BOOKING_UI_BUFFER_MINUTES=5`, `BOOKING_TURNAROUND_BUFFER_MINUTES=5`, `BOOKING_EARLY_ARRIVAL_MINUTES=15`, `EARLY_CHECK_IN_MINUTES`, `MIN_PARKING_FEE`, `OVERDUE_FEE_PER_HOUR`.
 
 `SystemConfigJpaController.getValue(key)` + `getAllValues()`; `SystemConfigController` serves public config and admin CRUD.
 
@@ -361,7 +361,7 @@ The React app (served at `/Parking_Slot`) then handles `/customer/book?result=fa
 
 ### Phase 6 — Test & hardening
 
-- Regression: walk-in, monthly-pass, VNPay/mock payment, cancellation, track-by-email, admin booking ledger, staff QR scan, no-show, overstay.
+- Regression: walk-in, monthly-pass, VNPay payment, cancellation, track-by-email, admin booking ledger, staff QR scan, no-show, overstay.
 - Rate-limit the guest `ticket/use` endpoint; verify claim token single-use/expiry.
 - **Acceptance:** full test plan passes (see `docs/DbUtils-to-JPA-Migration-Test-Plan.md` style checklist).
 

@@ -2,18 +2,6 @@
 // Pure helper functions extracted from BookPage.tsx.
 // No React dependencies.
 
-export function resolvePaymentPageUrl(rawUrl: string): string {
-  try {
-    const parsed = new URL(rawUrl, window.location.origin);
-    if (/\/customer\/mock-vnpay(?:\.html)?$/i.test(parsed.pathname)) {
-      return `/customer/mock-vnpay${parsed.search}`;
-    }
-    return parsed.href;
-  } catch {
-    return rawUrl;
-  }
-}
-
 export function toLocalInputValue(date: Date): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
     .toISOString()

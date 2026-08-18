@@ -598,27 +598,6 @@
                         },
                         "description": "Public. AI slot suggestion. Returns {success, slotId, slotCode, slotType, areaCode, vehicleTypeId}."
                     }
-                },
-                {
-                    "name": "POST Confirm Mock Payment",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
-                        ],
-                        "body": {
-                            "mode": "urlencoded",
-                            "urlencoded": [
-                                { "key": "txnRef", "value": "YOUR_TXN_REF", "type": "text" }
-                            ]
-                        },
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/payment/confirm",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "payment", "confirm"]
-                        },
-                        "description": "Public (dev only). Confirms mock VNPay payment. Returns ticket JSON."
-                    }
                 }
             ]
         },

@@ -102,8 +102,7 @@ public class MonthlyPassPurchaseController extends HttpServlet {
             String targetStatus = approved ? "ACTIVE" : "PENDING_APPROVAL";
 
             boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
-                    || (paymentMethod != null && paymentMethod.equalsIgnoreCase("VNPay")
-                            && MonthlyPassSupport.isRealVnpayEnabled());
+                    || "VNPay".equalsIgnoreCase(paymentMethod);
             pass.setStatus(isRealVnpay ? "PENDING_PAYMENT" : targetStatus);
             pass.setPricePaid(plan.getMonthlyPrice());
             pass.setTotalPaid(isRealVnpay ? java.math.BigDecimal.ZERO : plan.getMonthlyPrice());

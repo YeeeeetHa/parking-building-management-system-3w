@@ -163,11 +163,6 @@ The bookings endpoint `GET /api/v1/customer/auth/bookings` now also returns `are
 2. Capture/screenshot the QR, wait until it expires, then try scanning the old QR at the gate — the staff scanner returns `QR_EXPIRED`.
 3. On the refreshed page, scan the new QR — it is accepted (until it expires again).
 
-### D. VNPay cancel redirect
-
-1. Start a booking with **VNPay** (mock sandbox), reach the mock VNPay page, and press **Cancel payment**.
-2. Expected: after the cancel, the browser lands on the React page (`/Parking_Slot/customer/book?result=failed`), not a Tomcat 404.
-
 ### E. Regression checks
 
 - Walk-in, monthly-pass, cash booking, cancellation, track-by-email still work.
