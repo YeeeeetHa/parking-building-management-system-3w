@@ -49,6 +49,27 @@ public class AnalyticsReadModelIntegrationTest {
             require(options.revenueSources.size() == 6, "revenue source options");
             require(!options.buildings.isEmpty(), "building options");
 
+            BigDecimal zoneBookingRevenue = BigDecimal.ZERO;
+            int zoneBookingTransactions = 0;
+            int zoneActiveSessions = 0;
+            for (AnalyticsJpaController.AreaOption area : options.areas) {
+                AnalyticsFilter areaFilter = new AnalyticsFilter(
+                        filter.getStartDate(), filter.getEndDate(), null, null,
+                        Integer.valueOf(area.id), null, null);
+                AnalyticsJpaController.DashboardData areaDashboard =
+                        analytics.getDashboard(areaFilter);
+                zoneBookingRevenue = zoneBookingRevenue.add(
+                        areaDashboard.revenue.bookingAmount);
+                zoneBookingTransactions += areaDashboard.revenue.bookingTransactions;
+                zoneActiveSessions += areaDashboard.sessions.active;
+            }
+            require(zoneBookingRevenue.compareTo(dashboard.revenue.bookingAmount) == 0,
+                    "zone filters partition all booking revenue");
+            require(zoneBookingTransactions == dashboard.revenue.bookingTransactions,
+                    "zone filters partition all booking transactions");
+            require(zoneActiveSessions == dashboard.sessions.active,
+                    "zone filters partition all active sessions");
+
             for (String source : options.revenueSources) {
                 AnalyticsFilter sourceFilter = new AnalyticsFilter(
                         filter.getStartDate(), filter.getEndDate(), null, null, null, source);

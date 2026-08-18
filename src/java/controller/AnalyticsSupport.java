@@ -23,14 +23,21 @@ final class AnalyticsSupport {
 
     static AnalyticsFilter parseFilter(HttpServletRequest request) {
         LocalDate today = LocalDate.now();
-        LocalDate start = parseDate(request.getParameter("startDate"), today.minusDays(29), "startDate");
-        LocalDate end = parseDate(request.getParameter("endDate"), today, "endDate");
+        boolean allTimes = parseBoolean(request.getParameter("allTimes"));
+        LocalDate start = allTimes ? LocalDate.of(1900, 1, 1)
+                : parseDate(request.getParameter("startDate"), today.minusDays(29), "startDate");
+        LocalDate end = allTimes ? today
+                : parseDate(request.getParameter("endDate"), today, "endDate");
         return new AnalyticsFilter(start, end,
                 optionalInt(request.getParameter("buildingId"), "buildingId"),
                 optionalInt(request.getParameter("floorId"), "floorId"),
                 optionalInt(firstNonBlank(request.getParameter("areaId"), request.getParameter("zoneId")), "areaId"),
                 optionalInt(request.getParameter("vehicleTypeId"), "vehicleTypeId"),
-                request.getParameter("revenueSource"));
+                request.getParameter("revenueSource"), allTimes);
+    }
+
+    private static boolean parseBoolean(String value) {
+        return "true".equalsIgnoreCase(value) || "1".equals(value);
     }
 
     private static LocalDate parseDate(String value, LocalDate fallback, String field) {

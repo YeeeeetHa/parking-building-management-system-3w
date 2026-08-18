@@ -15,6 +15,7 @@ export type AnalyticsFilterOptions = {
 export type AnalyticsFilters = {
   startDate: string
   endDate: string
+  allTimes: boolean
   buildingId: string
   floorId: string
   areaId: string
@@ -41,6 +42,7 @@ export function defaultAnalyticsFilters(): AnalyticsFilters {
   return {
     startDate: localDate(start),
     endDate: localDate(end),
+    allTimes: false,
     buildingId: '',
     floorId: '',
     areaId: '',
@@ -51,8 +53,10 @@ export function defaultAnalyticsFilters(): AnalyticsFilters {
 
 export function analyticsQuery(filters: AnalyticsFilters) {
   const query = new URLSearchParams()
+  if (filters.allTimes) query.set('allTimes', 'true')
   Object.entries(filters).forEach(([key, value]) => {
-    if (value) query.set(key, value)
+    if (key === 'allTimes' || (filters.allTimes && (key === 'startDate' || key === 'endDate'))) return
+    if (value) query.set(key, String(value))
   })
   return query.toString()
 }
