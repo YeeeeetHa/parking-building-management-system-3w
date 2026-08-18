@@ -2,10 +2,10 @@ package controller.feedback;
 
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -27,12 +27,14 @@ import javax.servlet.http.Part;
 
 import dao.AuditlogJpaController;
 import dao.CustomerJpaController;
+import dao.DamageincidentJpaController;
 import dao.FeedbackAttachmentJpaController;
 import dao.FeedbackJpaController;
 import utils.CustomerSessionManager;
 import utils.SessionManager;
 import dto.Booking;
 import dto.Customer;
+import dto.Damageincident;
 import dto.Feedback;
 import dto.FeedbackAttachment;
 
@@ -51,7 +53,7 @@ import utils.JpaFactory;
  *
  * @author SmartParking Team
  */
-@WebServlet(name = "FeedbackAPIController", urlPatterns = { "/api/feedback" })
+@WebServlet(name = "FeedbackAPIController", urlPatterns = { "/api/feedback", "/api/feedback/*" })
 @MultipartConfig(
     maxFileSize = 10 * 1024 * 1024,       // 10 MB per file
     maxRequestSize = 50 * 1024 * 1024,     // 50 MB total request
@@ -61,6 +63,7 @@ public class FeedbackAPIController extends HttpServlet {
 
     private final FeedbackJpaController feedbackDao = JpaFactory.getFeedbackController();
     private final FeedbackAttachmentJpaController attachmentDao = JpaFactory.getFeedbackAttachmentController();
+    private final DamageincidentJpaController damageIncidentDao = JpaFactory.getDamageincidentController();
     private final AuditlogJpaController auditLogDao = JpaFactory.getAuditlogController();
     private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
     private final CustomerSessionManager custSessionDao = CustomerSessionManager.getInstance();
@@ -82,6 +85,17 @@ public class FeedbackAPIController extends HttpServlet {
             throws ServletException, IOException {
         prepareJson(response);
         request.setCharacterEncoding("UTF-8");
+
+        // Escalation endpoint: POST /api/feedback/{id}/escalate (manager only)
+        String pathInfo = request.getPathInfo();
+        if (pathInfo != null && !pathInfo.isEmpty() && !"/".equals(pathInfo)) {
+            try {
+                handleFeedbackEscalate(request, response, pathInfo);
+            } catch (RuntimeException exception) {
+                handleError(response, "Unable to escalate feedback.", exception);
+            }
+            return;
+        }
 
         try {
             // ── 1. Detect auth state ──
@@ -375,6 +389,115 @@ public class FeedbackAPIController extends HttpServlet {
         response.setStatus(HttpServletResponse.SC_OK);
     }
 
+    /* ── Feedback Escalation ─────────────────── */
+
+    /**
+     * Escalates a feedback item into an infrastructure damage incident.
+     * Manager only. Path: {@code /{feedbackId}/escalate}.
+     *
+     * @param request the request carrying optional severity/cost/description
+     * @param response the JSON response
+     * @param pathInfo the raw servlet path info
+     * @throws IOException if writing the response fails
+     */
+    private void handleFeedbackEscalate(HttpServletRequest request, HttpServletResponse response,
+            String pathInfo) throws IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao, "manager");
+        if (token == null) return;
+
+        String cleaned = pathInfo.startsWith("/") ? pathInfo.substring(1) : pathInfo;
+        String[] parts = cleaned.split("/");
+        Integer feedbackId = parts.length >= 1 ? positive(parts[0]) : null;
+        if (feedbackId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid feedback ID.");
+            return;
+        }
+
+        Feedback feedback = feedbackDao.findFeedback(feedbackId);
+        if (feedback == null) {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Feedback not found.");
+            return;
+        }
+
+        dto.Staff staff = resolveStaff(token);
+        Integer staffId = staff != null ? staff.getStaffId() : null;
+        if (staffId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "Unable to resolve the staff account for escalation.");
+            return;
+        }
+
+        String body = readBody(request);
+        String severity = trim(value(request, body, "severity")).toLowerCase(Locale.ROOT);
+        if (severity.isEmpty()) {
+            severity = feedback.getSeverity() != null
+                    ? feedback.getSeverity().trim().toLowerCase(Locale.ROOT) : "low";
+        }
+        BigDecimal estimatedCost = decimal(value(request, body, "estimatedCost"));
+        String description = trim(value(request, body, "description"));
+        if (description.isEmpty()) description = feedback.getContent();
+
+        Damageincident incident = new Damageincident();
+        incident.setBookingId(null);
+        incident.setTicketId(null);
+        incident.setStaffId(staffId);
+        incident.setDamageType("infrastructure");
+        incident.setSourceType("feedback");
+        incident.setSourceId(feedbackId);
+        incident.setCustomerName(feedback.getCustomerName());
+        incident.setCustomerPhone(feedback.getPhone());
+        incident.setLicensePlate(feedback.getLicensePlate());
+        incident.setIncidentDescription(description);
+        incident.setDamageSeverity(severity);
+        incident.setEstimatedCost(estimatedCost != null ? estimatedCost : BigDecimal.ZERO);
+        incident.setStatus("open");
+
+        Integer incidentId = damageIncidentDao.createIncident(incident);
+        feedbackDao.updateFeedbackStatus(feedbackId, "escalated",
+                "Escalated to damage incident #" + incidentId, feedback.getSeverity(), staff);
+        recordEscalationAudit(token, feedbackId, incidentId);
+
+        response.setStatus(HttpServletResponse.SC_CREATED);
+        response.getWriter().write("{\"success\":true,\"damageIncidentId\":" + incidentId + "}");
+    }
+
+    /**
+     * Resolves the staff account behind an authenticated token.
+     *
+     * @param token the validated staff token
+     * @return the staff entity, or {@code null} when unresolvable
+     */
+    private dto.Staff resolveStaff(String token) {
+        String staffIdStr = sessionDao.getStaffIdByToken(token);
+        if (staffIdStr == null || staffIdStr.isEmpty()) return null;
+        try {
+            return JpaFactory.getStaffController().findStaff(Integer.parseInt(staffIdStr));
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Records a feedback-escalation audit entry.
+     *
+     * @param token the staff token performing the escalation
+     * @param feedbackId the escalated feedback identifier
+     * @param incidentId the created damage incident identifier
+     */
+    private void recordEscalationAudit(String token, Integer feedbackId, Integer incidentId) {
+        try {
+            Integer staffId = null;
+            String staffIdStr = sessionDao.getStaffIdByToken(token);
+            if (staffIdStr != null && !staffIdStr.isEmpty()) {
+                staffId = Integer.valueOf(staffIdStr);
+            }
+            auditLogDao.record(staffId, "FEEDBACK_ESCALATED", "Feedback",
+                    String.valueOf(feedbackId), "damageIncidentId=" + incidentId);
+        } catch (RuntimeException exception) {
+            log("Feedback escalated but audit logging failed", exception);
+        }
+    }
+
     /* ── Severity Auto-Computation ──────────── */
 
     /**
@@ -620,6 +743,46 @@ public class FeedbackAPIController extends HttpServlet {
         String param = request.getParameter(name);
         return trim(param != null ? param : form.get(name));
     }
+    private String value(HttpServletRequest request, String body, String name) {
+        String formValue = request.getParameter(name);
+        return trim(formValue).isEmpty() ? trim(extractJsonValue(body, name)) : formValue.trim();
+    }
+    private String readBody(HttpServletRequest request) {
+        try {
+            StringBuilder body = new StringBuilder();
+            char[] buffer = new char[1024];
+            int read;
+            while ((read = request.getReader().read(buffer)) != -1) {
+                body.append(buffer, 0, read);
+            }
+            return body.toString();
+        } catch (Exception exception) {
+            return "";
+        }
+    }
+    private BigDecimal decimal(String value) {
+        try {
+            return trim(value).isEmpty() ? null : new BigDecimal(trim(value));
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+    }
+    private String extractJsonValue(String json, String key) {
+        if (json == null || json.isEmpty()) return null;
+        int keyIndex = json.indexOf('"' + key + '"');
+        int colonIndex = keyIndex < 0 ? -1 : json.indexOf(':', keyIndex);
+        if (colonIndex < 0) return null;
+        int start = colonIndex + 1;
+        while (start < json.length() && Character.isWhitespace(json.charAt(start))) start++;
+        if (start >= json.length()) return null;
+        if (json.charAt(start) == '"') {
+            int end = json.indexOf('"', start + 1);
+            return end < 0 ? null : json.substring(start + 1, end);
+        }
+        int end = start;
+        while (end < json.length() && ",}".indexOf(json.charAt(end)) < 0) end++;
+        return json.substring(start, end).trim();
+    }
     private Map<String, String> readFormBody(HttpServletRequest request) throws IOException {
         Map<String, String> values = new HashMap<>();
         String contentType = request.getContentType();
@@ -681,18 +844,6 @@ public class FeedbackAPIController extends HttpServlet {
         byte[] bytes = new byte[is.available()];
         is.read(bytes);
         return new String(bytes, "UTF-8").trim();
-    }
-
-    private void resolveCustomerFromRequest(HttpServletRequest request, Feedback feedback) {
-        Integer customerId = resolveCustomerIdFromRequest(request);
-        if (customerId != null) {
-            try {
-                Customer customer = customerDao.findCustomer(customerId);
-                if (customer != null) {
-                    feedback.setCustomer(customer);
-                }
-            } catch (Exception ignored) {}
-        }
     }
 
     private Integer resolveCustomerIdFromRequest(HttpServletRequest request) {
