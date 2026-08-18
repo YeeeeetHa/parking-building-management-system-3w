@@ -37,6 +37,10 @@ public class AnalyticsReadModelIntegrationTest {
                     "refunded customer count");
             require(dashboard.operationalSignals.blacklistedAccounts >= 0,
                     "blacklisted account count");
+            require(dashboard.operationalSignals.issues >= 0,
+                    "issue count");
+            require(dashboard.operationalSignals.feedbacks >= 0,
+                    "feedback count");
             boolean hasBookingActivity = false;
             for (AnalyticsJpaController.ActivityRow activity : dashboard.activities) {
                 if ("Booking".equals(activity.targetType)) hasBookingActivity = true;
@@ -77,6 +81,17 @@ public class AnalyticsReadModelIntegrationTest {
                     "monthly comparison contains previous and current month");
             require(report.comparisonByYear.size() == 2,
                     "yearly comparison contains previous and current year");
+            require(report.selectedComparison.size() == 2,
+                    "selected comparison contains two periods");
+            require(report.transactionHistory != null,
+                    "transaction history is available");
+            AnalyticsJpaController.ReportData customComparison = analytics.getReport(
+                    filter, "MONTH", "2026-01", "2026-07");
+            require(customComparison.selectedComparison.size() == 2,
+                    "custom month comparison contains two periods");
+            require("2026-01".equals(customComparison.selectedComparison.get(0).label)
+                    && "2026-07".equals(customComparison.selectedComparison.get(1).label),
+                    "custom month comparison preserves selected periods");
             require(sumRevenue(report.byVehicleType).compareTo(report.revenue.settledAmount) == 0,
                     "vehicle breakdown matches total revenue");
             require(sumRevenue(report.byFloor).compareTo(report.revenue.settledAmount) == 0,

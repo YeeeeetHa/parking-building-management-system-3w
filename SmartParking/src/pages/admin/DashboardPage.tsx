@@ -5,7 +5,6 @@ import AnalyticsFilterBar from './AnalyticsFilterBar'
 import {
   AnalyticsCard,
   DonutChart,
-  HorizontalBarChart,
   VisualStat,
 } from './AnalyticsCharts'
 import {
@@ -34,6 +33,8 @@ type DashboardData = {
     visitedVehicles: number
     refundedCustomers: number
     blacklistedAccounts: number
+    issues: number
+    feedbacks: number
   }
   slots: {
     total: number
@@ -131,23 +132,14 @@ export default function DashboardPage() {
 
       <Alert message={error} />
 
-      <section className="sp-card sp-facility-strip" aria-label="Facility structure">
-        <div className="sp-facility-strip-title">
-          <span><i className="bi bi-diagram-3-fill" /></span>
-          <div>
-            <strong>Facility structure</strong>
-            <small>Active parking hierarchy</small>
-          </div>
-        </div>
-        <div className="sp-facility-strip-stats">
-          <div><i className="bi bi-buildings-fill" /><strong>{data?.systemTotals.buildings ?? '—'}</strong><span>Buildings</span></div>
-          <div><i className="bi bi-layers-fill" /><strong>{data?.systemTotals.floors ?? '—'}</strong><span>Floors</span></div>
-          <div><i className="bi bi-grid-3x3-gap-fill" /><strong>{data?.systemTotals.zones ?? '—'}</strong><span>Zones</span></div>
-          <div><i className="bi bi-card-checklist" /><strong>{data?.systemTotals.passTypes ?? '—'}</strong><span>Pass types</span></div>
-          <div><i className="bi bi-car-front-fill" /><strong>{data?.systemTotals.vehicleTypes ?? '—'}</strong><span>Vehicle types</span></div>
-          <div><i className="bi bi-people-fill" /><strong>{data?.systemTotals.customerAccounts ?? '—'}</strong><span>Customers</span></div>
-          <div><i className="bi bi-person-vcard-fill" /><strong>{data?.systemTotals.staffAccounts ?? '—'}</strong><span>Staff accounts</span></div>
-        </div>
+      <section className="sp-system-total-grid" aria-label="System totals">
+        <SystemTotal icon="bi-buildings-fill" label="Buildings" value={data?.systemTotals.buildings} tone="teal" />
+        <SystemTotal icon="bi-layers-fill" label="Floors" value={data?.systemTotals.floors} tone="violet" />
+        <SystemTotal icon="bi-grid-3x3-gap-fill" label="Zones" value={data?.systemTotals.zones} tone="blue" />
+        <SystemTotal icon="bi-card-checklist" label="Pass types" value={data?.systemTotals.passTypes} tone="amber" />
+        <SystemTotal icon="bi-car-front-fill" label="Vehicle types" value={data?.systemTotals.vehicleTypes} tone="cyan" />
+        <SystemTotal icon="bi-people-fill" label="Customers" value={data?.systemTotals.customerAccounts} tone="rose" />
+        <SystemTotal icon="bi-person-vcard-fill" label="Staff accounts" value={data?.systemTotals.staffAccounts} tone="slate" />
       </section>
 
       <AnalyticsFilterBar
@@ -189,21 +181,21 @@ export default function DashboardPage() {
                   { label: 'Inactive', value: data.slots.inactive, color: '#64748b' },
                 ]}
               />
-              <div className="sp-card-footnote"><i className="bi bi-p-square-fill" /> {data.slots.total} slots in filtered capacity</div>
+              <div className="sp-card-footnote"><i className="bi bi-p-square-fill" /> {data.slots.total} slots total</div>
             </AnalyticsCard>
 
             <AnalyticsCard
               className="sp-operational-counts-card"
               title="Operational counts"
-              subtitle="Visits and refunds in the selected period, plus current blacklist total."
+              subtitle="Filtered visits, refunds, issues and feedbacks, plus current blacklist total."
             >
-              <HorizontalBarChart
-                data={[
-                  { label: 'Vehicles visited', value: data.operationalSignals.visitedVehicles, color: '#0f766e' },
-                  { label: 'Refunded customers', value: data.operationalSignals.refundedCustomers, color: '#f59e0b' },
-                  { label: 'Blacklisted accounts', value: data.operationalSignals.blacklistedAccounts, color: '#e11d48' },
-                ]}
-              />
+              <div className="sp-operational-count-grid">
+                <OperationalCount icon="bi-car-front-fill" label="Vehicles visited" value={data.operationalSignals.visitedVehicles} tone="teal" />
+                <OperationalCount icon="bi-arrow-counterclockwise" label="Refunded customers" value={data.operationalSignals.refundedCustomers} tone="amber" />
+                <OperationalCount icon="bi-shield-fill-x" label="Blacklisted accounts" value={data.operationalSignals.blacklistedAccounts} tone="rose" />
+                <OperationalCount icon="bi-exclamation-diamond-fill" label="Issues" value={data.operationalSignals.issues} tone="violet" />
+                <OperationalCount icon="bi-chat-left-text-fill" label="Feedbacks" value={data.operationalSignals.feedbacks} tone="blue" />
+              </div>
             </AnalyticsCard>
 
             <AnalyticsCard
@@ -253,5 +245,43 @@ export default function DashboardPage() {
         </>
       )}
     </AdminLayout>
+  )
+}
+
+function SystemTotal({
+  icon,
+  label,
+  tone,
+  value,
+}: {
+  icon: string
+  label: string
+  tone: string
+  value?: number
+}) {
+  return (
+    <article className={`sp-system-total sp-system-total-${tone}`}>
+      <span><i className={`bi ${icon}`} /></span>
+      <div><strong>{value ?? '—'}</strong><small>{label}</small></div>
+    </article>
+  )
+}
+
+function OperationalCount({
+  icon,
+  label,
+  tone,
+  value,
+}: {
+  icon: string
+  label: string
+  tone: string
+  value: number
+}) {
+  return (
+    <article className={`sp-operational-count sp-operational-count-${tone}`}>
+      <span><i className={`bi ${icon}`} /></span>
+      <div><strong>{value}</strong><small>{label}</small></div>
+    </article>
   )
 }

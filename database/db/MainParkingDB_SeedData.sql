@@ -1001,22 +1001,45 @@
     END;
 
     /* Face capture at the gate (2-camera remake, 2026-08-17). */
+    IF NOT EXISTS (
+        SELECT 1 FROM sys.columns
+        WHERE object_id = OBJECT_ID('dbo.Ticket') AND name = 'face_image_path'
+    )
+    BEGIN
+        ALTER TABLE dbo.Ticket ADD face_image_path NVARCHAR(500) NULL;
+    END;
+
     IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'FACE_CAPTURE_ENABLED')
     BEGIN
         INSERT INTO dbo.SystemConfig (config_key, config_value)
         VALUES ('FACE_CAPTURE_ENABLED', 'true');
+    END
+    ELSE
+    BEGIN
+        UPDATE dbo.SystemConfig SET config_value = 'true', updated_at = SYSDATETIME()
+        WHERE config_key = 'FACE_CAPTURE_ENABLED';
     END;
 
     IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'FACE_CAPTURE_REQUIRED')
     BEGIN
         INSERT INTO dbo.SystemConfig (config_key, config_value)
         VALUES ('FACE_CAPTURE_REQUIRED', 'true');
+    END
+    ELSE
+    BEGIN
+        UPDATE dbo.SystemConfig SET config_value = 'true', updated_at = SYSDATETIME()
+        WHERE config_key = 'FACE_CAPTURE_REQUIRED';
     END;
 
     IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'FACE_IMAGE_RETENTION_DAYS')
     BEGIN
         INSERT INTO dbo.SystemConfig (config_key, config_value)
         VALUES ('FACE_IMAGE_RETENTION_DAYS', '30');
+    END
+    ELSE
+    BEGIN
+        UPDATE dbo.SystemConfig SET config_value = '30', updated_at = SYSDATETIME()
+        WHERE config_key = 'FACE_IMAGE_RETENTION_DAYS';
     END;
 
     IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'FREE_CANCELLATION_MINUTES')
@@ -1112,6 +1135,323 @@
         SET IDENTITY_INSERT dbo.Blacklist OFF;
     END;
     GO
+
+-- =====================================================================
+-- 14. Repair legacy blacklist identity values (2026-08-18)
+-- =====================================================================
+SET XACT_ABORT ON;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    IF EXISTS (SELECT 1 FROM dbo.Blacklist WHERE blacklist_id = 0)
+    BEGIN
+        DECLARE @new_blacklist_id int =
+            ISNULL((SELECT MAX(blacklist_id) FROM dbo.Blacklist WHERE blacklist_id > 0), 0) + 1;
+
+        SELECT customer_name, email, license_plate, reason, created_by_staff_id,
+               created_at, updated_by_staff_id, updated_at
+        INTO #blacklist_zero
+        FROM dbo.Blacklist
+        WHERE blacklist_id = 0;
+
+        /* Free the unique email/plate values while preserving the FK target. */
+        UPDATE dbo.Blacklist
+        SET email = NULL,
+            license_plate = '__ID0_MIGRATION__'
+        WHERE blacklist_id = 0;
+
+        SET IDENTITY_INSERT dbo.Blacklist ON;
+        INSERT INTO dbo.Blacklist
+            (blacklist_id, customer_name, email, license_plate, reason,
+             created_by_staff_id, created_at, updated_by_staff_id, updated_at)
+        SELECT @new_blacklist_id, customer_name, email, license_plate, reason,
+               created_by_staff_id, created_at, updated_by_staff_id, updated_at
+        FROM #blacklist_zero;
+        SET IDENTITY_INSERT dbo.Blacklist OFF;
+
+        UPDATE dbo.Blacklist_report
+        SET blacklist_id = @new_blacklist_id
+        WHERE blacklist_id = 0;
+
+        UPDATE dbo.Audit_log
+        SET target_id = CAST(@new_blacklist_id AS varchar(20))
+        WHERE target_type = 'Blacklist' AND target_id = '0';
+
+        DELETE FROM dbo.Blacklist WHERE blacklist_id = 0;
+    END;
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    BEGIN TRY
+        SET IDENTITY_INSERT dbo.Blacklist OFF;
+    END TRY
+    BEGIN CATCH
+        /* IDENTITY_INSERT may not have been enabled before the original error. */
+    END CATCH;
+    THROW;
+END CATCH;
+GO
+
+-- =====================================================================
+-- 15. Repair ticket/booking analytics links and slot state (2026-08-18)
+-- =====================================================================
+SET XACT_ABORT ON;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    UPDATE t
+    SET t.license_plate_snapshot = v.license_plate
+    FROM dbo.Ticket t
+    JOIN dbo.Vehicle v ON v.vehicle_id = t.vehicle_id
+    WHERE NULLIF(LTRIM(RTRIM(t.license_plate_snapshot)), '') IS NULL
+      AND NULLIF(LTRIM(RTRIM(v.license_plate)), '') IS NOT NULL;
+
+    /* First honor the legacy explicit BOOKING_ID=<id> note contract. */
+    UPDATE t
+    SET t.booking_id = b.booking_id
+    FROM dbo.Ticket t
+    JOIN dbo.Booking b
+      ON t.note = 'BOOKING_ID=' + CAST(b.booking_id AS varchar(20))
+    WHERE t.booking_id IS NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM dbo.Ticket linked WHERE linked.booking_id = b.booking_id
+      );
+
+    /* Then match only plates that identify exactly one orphan ticket and one free booking. */
+    ;WITH TicketPlate AS (
+        SELECT t.ticket_id,
+               UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(t.license_plate_snapshot)), '-', ''), ' ', ''), '.', '')) AS plate
+        FROM dbo.Ticket t
+        WHERE t.booking_id IS NULL
+          AND NULLIF(LTRIM(RTRIM(t.license_plate_snapshot)), '') IS NOT NULL
+    ),
+    UniqueTicketPlate AS (
+        SELECT plate, MIN(ticket_id) AS ticket_id
+        FROM TicketPlate
+        GROUP BY plate
+        HAVING COUNT(*) = 1
+    ),
+    BookingPlate AS (
+        SELECT b.booking_id,
+               UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(b.license_plate)), '-', ''), ' ', ''), '.', '')) AS plate
+        FROM dbo.Booking b
+        WHERE NULLIF(LTRIM(RTRIM(b.license_plate)), '') IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM dbo.Ticket linked WHERE linked.booking_id = b.booking_id
+          )
+    ),
+    UniqueBookingPlate AS (
+        SELECT plate, MIN(booking_id) AS booking_id
+        FROM BookingPlate
+        GROUP BY plate
+        HAVING COUNT(*) = 1
+    )
+    UPDATE t
+    SET t.booking_id = b.booking_id
+    FROM dbo.Ticket t
+    JOIN UniqueTicketPlate tp ON tp.ticket_id = t.ticket_id
+    JOIN UniqueBookingPlate b ON b.plate = tp.plate
+    WHERE t.booking_id IS NULL;
+
+    /* Ticket state is the authoritative session state for its linked booking. */
+    UPDATE b
+    SET b.status = CASE
+        WHEN t.entry_time IS NOT NULL AND t.check_out_time IS NULL THEN 'occupied'
+        WHEN t.check_out_time IS NOT NULL THEN 'completed'
+        ELSE b.status
+    END
+    FROM dbo.Booking b
+    JOIN dbo.Ticket t ON t.booking_id = b.booking_id
+    WHERE t.entry_time IS NOT NULL;
+
+    /* Every open, slot-backed session must occupy exactly its booking's slot. */
+    UPDATE s
+    SET s.status = 'Occupied'
+    FROM dbo.Parking_slot s
+    WHERE EXISTS (
+        SELECT 1
+        FROM dbo.Booking b
+        JOIN dbo.Ticket t ON t.booking_id = b.booking_id
+        WHERE b.slot_id = s.slot_id
+          AND t.entry_time IS NOT NULL
+          AND t.check_out_time IS NULL
+    );
+
+    /* Release stale Occupied flags that have no open session behind them. */
+    UPDATE s
+    SET s.status = CASE
+        WHEN EXISTS (
+            SELECT 1 FROM dbo.Booking b
+            WHERE b.slot_id = s.slot_id
+              AND LOWER(LTRIM(RTRIM(b.status))) IN
+                  ('active', 'reserved', 'pending-approval', 'needs-review')
+        ) THEN 'Reserved'
+        ELSE 'Empty'
+    END
+    FROM dbo.Parking_slot s
+    WHERE UPPER(LTRIM(RTRIM(s.status))) = 'OCCUPIED'
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.Booking b
+          JOIN dbo.Ticket t ON t.booking_id = b.booking_id
+          WHERE b.slot_id = s.slot_id
+            AND t.entry_time IS NOT NULL
+            AND t.check_out_time IS NULL
+      );
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+GO
+
+-- =====================================================================
+-- 16. Monthly analytics history seed (2025-01 through current month)
+-- =====================================================================
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    DECLARE @slot_id int;
+    DECLARE @vehicle_type_id int;
+    DECLARE @payment_method_id int;
+    DECLARE @staff_id int;
+
+    SELECT TOP (1)
+        @slot_id = s.slot_id,
+        @vehicle_type_id = s.vehicle_type_id
+    FROM dbo.Parking_slot AS s
+    WHERE s.is_active = 1
+      AND s.vehicle_type_id IS NOT NULL
+    ORDER BY s.slot_id;
+
+    SELECT TOP (1) @payment_method_id = pm.payment_method_id
+    FROM dbo.Payment_method AS pm
+    WHERE pm.is_active = 1
+    ORDER BY CASE WHEN UPPER(pm.method_name) = 'CASH' THEN 0 ELSE 1 END,
+             pm.payment_method_id;
+
+    SELECT TOP (1) @staff_id = st.staff_id
+    FROM dbo.Staff AS st
+    WHERE UPPER(st.status) = 'ACTIVE'
+    ORDER BY CASE WHEN LOWER(st.role) = 'admin' THEN 0 ELSE 1 END,
+             st.staff_id;
+
+    IF @slot_id IS NULL OR @vehicle_type_id IS NULL
+        THROW 50001, 'Monthly analytics seed requires one active typed parking slot.', 1;
+
+    IF @payment_method_id IS NULL
+        THROW 50002, 'Monthly analytics seed requires one active payment method.', 1;
+
+    DECLARE @month date = DATEFROMPARTS(2025, 1, 1);
+    DECLARE @last_month date = DATEFROMPARTS(YEAR(GETDATE()), MONTH(GETDATE()), 1);
+
+    WHILE @month <= @last_month
+    BEGIN
+        DECLARE @month_key char(6) = CONVERT(char(6), @month, 112);
+        DECLARE @marker varchar(100) = 'ANALYTICS_MONTHLY_' + @month_key;
+        DECLARE @plate varchar(20) = 'AN-' + @month_key;
+        DECLARE @entry_time datetime = DATEADD(hour, 9, CAST(DATEADD(day, 14, @month) AS datetime));
+        DECLARE @checkout_time datetime = DATEADD(hour, 2, @entry_time);
+        DECLARE @amount decimal(10, 2) = 30000.00
+            + (DATEDIFF(month, DATEFROMPARTS(2025, 1, 1), @month) * 2500.00);
+        DECLARE @booking_id int;
+        DECLARE @ticket_id int;
+
+        /* SELECT assignment keeps an old value when no row is found. */
+        SET @booking_id = NULL;
+        SET @ticket_id = NULL;
+
+        SELECT @booking_id = b.booking_id
+        FROM dbo.Booking AS b
+        WHERE b.idempotency_key = @marker;
+
+        IF @booking_id IS NULL
+        BEGIN
+            INSERT INTO dbo.Booking
+                (customer_name, customer_phone, customer_email, license_plate,
+                 vehicle_type_id, slot_id, target_time, departure_time, created_at,
+                 status, payment_method, source_type, created_by_staff_id,
+                 idempotency_key)
+            VALUES
+                (N'Analytics Monthly Sample', '0900000000',
+                 'analytics-seed@example.test', @plate,
+                 @vehicle_type_id, @slot_id, @entry_time, @checkout_time, @month,
+                 'completed', 'Cash', 'CUSTOMER', @staff_id, @marker);
+
+            SET @booking_id = CONVERT(int, SCOPE_IDENTITY());
+        END;
+
+        SELECT @ticket_id = t.ticket_id
+        FROM dbo.Ticket AS t
+        WHERE t.booking_id = @booking_id;
+
+        IF @ticket_id IS NULL
+        BEGIN
+            INSERT INTO dbo.Ticket
+                (booking_id, check_in_by, entry_time, license_plate_snapshot,
+                 qr_code, ticket_code, status, ticket_type,
+                 expected_check_out_at, check_out_time, check_out_by, note)
+            VALUES
+                (@booking_id, @staff_id, @entry_time, @plate,
+                 'analytics-history-' + @month_key, 'AH' + @month_key,
+                 'checked-out', 'BOOKING', @checkout_time,
+                 @checkout_time, @staff_id, N'Monthly analytics history seed');
+
+            SET @ticket_id = CONVERT(int, SCOPE_IDENTITY());
+        END;
+
+        IF NOT EXISTS (
+            SELECT 1
+            FROM dbo.Payment AS p
+            WHERE p.ticket_id = @ticket_id
+              AND p.note = N'Monthly analytics history seed'
+        )
+        BEGIN
+            INSERT INTO dbo.Payment
+                (ticket_id, payment_method_id, amount, discount, final_amount,
+                 payment_time, status, note, collected_by_staff_id,
+                 verified_by_staff_id, verification_time, collected_amount,
+                 revenue_source, base_fee)
+            VALUES
+                (@ticket_id, @payment_method_id, @amount, 0, @amount,
+                 @checkout_time, 'Verified', N'Monthly analytics history seed',
+                 @staff_id, @staff_id, @checkout_time, @amount,
+                 'STANDARD_BOOKING', @amount);
+        END;
+
+        SET @month = DATEADD(month, 1, @month);
+    END;
+
+    COMMIT TRANSACTION;
+
+    SELECT
+        b.idempotency_key,
+        b.target_time,
+        t.ticket_id,
+        p.payment_time,
+        p.final_amount,
+        p.status,
+        p.revenue_source
+    FROM dbo.Booking AS b
+    JOIN dbo.Ticket AS t ON t.booking_id = b.booking_id
+    JOIN dbo.Payment AS p ON p.ticket_id = t.ticket_id
+    WHERE b.idempotency_key LIKE 'ANALYTICS_MONTHLY[_]%'
+    ORDER BY b.target_time;
+END TRY
+BEGIN CATCH
+    IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+GO
 
     -- =====================================================================
     -- 22. System Notifications (Broadcast & Role notifications)

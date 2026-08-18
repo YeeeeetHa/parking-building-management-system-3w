@@ -10,7 +10,6 @@ import {
 } from './AnalyticsCharts'
 import {
   analyticsQuery,
-  csvCell,
   defaultAnalyticsFilters,
   formatVnd,
   type AnalyticsFilterOptions,
@@ -21,6 +20,23 @@ import {
 type TimeRow = MetricRow & { period: string }
 type TrendMode = 'day' | 'week' | 'month'
 type ComparisonMode = 'day' | 'month' | 'year'
+
+type ComparisonSelection = {
+  mode: ComparisonMode
+  first: string
+  second: string
+}
+
+type TransactionHistoryItem = {
+  id: string
+  type: 'PAYMENT' | 'SUBSCRIPTION' | 'RENEWAL'
+  createdAt: string
+  status: string
+  amount: number
+  customer: string
+  licensePlate: string
+  detail: string
+}
 
 type ReportData = {
   startDate: string
@@ -48,6 +64,8 @@ type ReportData = {
   comparisonByDay: TimeRow[]
   comparisonByMonth: TimeRow[]
   comparisonByYear: TimeRow[]
+  selectedComparison: TimeRow[]
+  transactionHistory: TransactionHistoryItem[]
 }
 
 export default function AdminReportPage() {
@@ -56,10 +74,20 @@ export default function AdminReportPage() {
   const [report, setReport] = useState<ReportData | null>(null)
   const [trendMode, setTrendMode] = useState<TrendMode>('day')
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('month')
+  const [comparisonFirst, setComparisonFirst] = useState(() => comparisonDefaults('month').first)
+  const [comparisonSecond, setComparisonSecond] = useState(() => comparisonDefaults('month').second)
+  const [comparisonResultMode, setComparisonResultMode] = useState<ComparisonMode>('month')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const runReport = useCallback(async (selectedFilters = filters) => {
+  const runReport = useCallback(async (
+    selectedFilters = filters,
+    selectedComparison: ComparisonSelection = {
+      mode: comparisonMode,
+      first: comparisonFirst,
+      second: comparisonSecond,
+    },
+  ) => {
     setError('')
     if (!selectedFilters.allTimes && (!selectedFilters.startDate || !selectedFilters.endDate
       || selectedFilters.startDate > selectedFilters.endDate)) {
@@ -68,13 +96,18 @@ export default function AdminReportPage() {
     }
     setLoading(true)
     try {
-      setReport(await requestJson<ReportData>(`/api/v1/admin/reports?${analyticsQuery(selectedFilters)}`))
+      const query = new URLSearchParams(analyticsQuery(selectedFilters))
+      query.set('compareMode', selectedComparison.mode)
+      query.set('compareFirst', selectedComparison.first)
+      query.set('compareSecond', selectedComparison.second)
+      setReport(await requestJson<ReportData>(`/api/v1/admin/reports?${query}`))
+      setComparisonResultMode(selectedComparison.mode)
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Report generation failed.')
     } finally {
       setLoading(false)
     }
-  }, [filters])
+  }, [comparisonFirst, comparisonMode, comparisonSecond, filters])
 
   useEffect(() => {
     requestJson<AnalyticsFilterOptions>('/api/v1/admin/analytics/filters')
@@ -109,10 +142,8 @@ export default function AdminReportPage() {
 
   const comparisonRows = useMemo(() => {
     if (!report) return []
-    if (comparisonMode === 'day') return report.comparisonByDay
-    if (comparisonMode === 'year') return report.comparisonByYear
-    return report.comparisonByMonth
-  }, [comparisonMode, report])
+    return report.selectedComparison || []
+  }, [report])
 
   const comparisonMax = Math.max(...comparisonRows.map((row) => row.revenue), 1)
   const previousComparison = comparisonRows[0]?.revenue || 0
@@ -121,37 +152,11 @@ export default function AdminReportPage() {
     ? ((currentComparison - previousComparison) / previousComparison) * 100
     : currentComparison ? null : 0
 
-  function exportCsv() {
-    if (!report) return
-    const sections: unknown[][] = [
-      ['Metric', 'Value'],
-      ['Total sessions', report.totalSessions],
-      ['Completed sessions', report.completedSessions],
-      ['Total verified revenue (VND)', report.revenue.settledAmount],
-      ['Total verified transactions', report.revenue.settledTransactions],
-      ['Booking revenue (VND)', report.revenue.bookingAmount],
-      ['Booking payments', report.revenue.bookingTransactions],
-      ['Monthly-pass revenue (VND)', report.revenue.monthlyPassAmount],
-      ['Monthly-pass purchases / renewals', report.revenue.monthlyPassTransactions],
-      [],
-      ['Daily period', 'Settled transactions', 'Verified revenue (VND)'],
-      ...report.byDay.map((row) => [row.period, row.count, row.revenue]),
-      [],
-      ['Week starting', 'Settled transactions', 'Verified revenue (VND)'],
-      ...report.byWeek.map((row) => [row.period, row.count, row.revenue]),
-      [],
-      ['Month', 'Settled transactions', 'Verified revenue (VND)'],
-      ...report.byMonth.map((row) => [row.period, row.count, row.revenue]),
-    ]
-    const csv = `\uFEFF${sections.map((line) => line.map(csvCell).join(',')).join('\r\n')}`
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filters.allTimes
-      ? 'analytics_all_times.csv'
-      : `analytics_${report.startDate}_to_${report.endDate}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
+  function changeComparisonMode(mode: ComparisonMode) {
+    const defaults = comparisonDefaults(mode)
+    setComparisonMode(mode)
+    setComparisonFirst(defaults.first)
+    setComparisonSecond(defaults.second)
   }
 
   return (
@@ -161,11 +166,6 @@ export default function AdminReportPage() {
           <h1>Analytics & Reports</h1>
           <p>Verified revenue and real parking sessions grouped for operations review.</p>
         </div>
-        {report && (
-          <button type="button" className="btn sp-export-btn" onClick={exportCsv}>
-            <i className="bi bi-download" />Export CSV
-          </button>
-        )}
       </header>
 
       <Alert message={error} />
@@ -189,27 +189,51 @@ export default function AdminReportPage() {
               sub={`${report.revenue.bookingTransactions} booking payments · ${report.revenue.monthlyPassTransactions} subscriptions`}
               tone="teal"
             />
-            <AnalyticsCard className="sp-revenue-spotlight sp-report-total-revenue" title="Total revenue" subtitle="Verified booking and monthly-pass payments.">
-              <div className="sp-report-total-revenue-body">
-                <div className="sp-revenue-main">
-                  <span><i className="bi bi-wallet2" /></span>
-                  <div><strong>{formatVnd(report.revenue.settledAmount)}</strong></div>
-                </div>
-                <div className="sp-revenue-breakdown">
-                  <div>
-                    <span className="sp-exception-icon"><i className="bi bi-ticket-perforated-fill" /></span>
-                    <span>Booking revenue<small>{report.revenue.bookingTransactions} payments</small></span>
-                    <strong>{formatVnd(report.revenue.bookingAmount)}</strong>
-                  </div>
-                  <div>
-                    <span className="sp-exception-icon"><i className="bi bi-calendar2-check-fill" /></span>
-                    <span>Monthly-pass revenue<small>{report.revenue.monthlyPassTransactions} purchases / renewals</small></span>
-                    <strong>{formatVnd(report.revenue.monthlyPassAmount)}</strong>
-                  </div>
-                </div>
+            <AnalyticsCard
+              className="sp-transaction-history-card"
+              title="Payment & subscription history"
+              subtitle="Filtered payment, pass purchase and renewal details."
+            >
+              <div className="sp-transaction-history">
+                {report.transactionHistory.length ? report.transactionHistory.map((item) => (
+                  <article key={item.id} className="sp-transaction-history-item">
+                    <span className={`sp-transaction-type sp-transaction-${item.type.toLowerCase()}`}>
+                      <i className={`bi ${item.type === 'PAYMENT' ? 'bi-credit-card-fill' : item.type === 'RENEWAL' ? 'bi-arrow-repeat' : 'bi-calendar2-check-fill'}`} />
+                    </span>
+                    <div>
+                      <div><strong>{item.customer}</strong><b>{formatVnd(item.amount)}</b></div>
+                      <p>{item.detail}</p>
+                      <small>{item.type} · {item.licensePlate} · {item.createdAt}</small>
+                    </div>
+                    <em>{item.status}</em>
+                  </article>
+                )) : (
+                  <div className="sp-transaction-history-empty"><i className="bi bi-receipt" />No payment or subscription history for these filters.</div>
+                )}
               </div>
             </AnalyticsCard>
           </section>
+
+          <AnalyticsCard className="sp-revenue-spotlight sp-report-total-revenue sp-report-revenue-full" title="Total revenue" subtitle="Verified booking and monthly-pass payments.">
+            <div className="sp-report-total-revenue-body">
+              <div className="sp-revenue-main">
+                <span><i className="bi bi-wallet2" /></span>
+                <div><strong>{formatVnd(report.revenue.settledAmount)}</strong></div>
+              </div>
+              <div className="sp-revenue-breakdown">
+                <div>
+                  <span className="sp-exception-icon"><i className="bi bi-ticket-perforated-fill" /></span>
+                  <span>Booking revenue<small>{report.revenue.bookingTransactions} payments</small></span>
+                  <strong>{formatVnd(report.revenue.bookingAmount)}</strong>
+                </div>
+                <div>
+                  <span className="sp-exception-icon"><i className="bi bi-calendar2-check-fill" /></span>
+                  <span>Monthly-pass revenue<small>{report.revenue.monthlyPassTransactions} purchases / renewals</small></span>
+                  <strong>{formatVnd(report.revenue.monthlyPassAmount)}</strong>
+                </div>
+              </div>
+            </div>
+          </AnalyticsCard>
 
           <section className="sp-report-chart-grid">
             <AnalyticsCard
@@ -234,17 +258,45 @@ export default function AdminReportPage() {
             <AnalyticsCard
               className="sp-comparison-card"
               title="Revenue comparison"
-              subtitle="Compare two consecutive calendar periods."
+              subtitle="Choose any two calendar periods to compare."
               action={(
                   <div className="sp-comparison-tabs" role="group" aria-label="Comparison period">
                     {(['day', 'month', 'year'] as ComparisonMode[]).map((mode) => (
-                      <button key={mode} type="button" className={comparisonMode === mode ? 'active' : ''} onClick={() => setComparisonMode(mode)}>
+                      <button key={mode} type="button" className={comparisonMode === mode ? 'active' : ''} onClick={() => changeComparisonMode(mode)}>
                         {mode[0].toUpperCase() + mode.slice(1)}
                       </button>
                     ))}
                   </div>
               )}
             >
+              <div className="sp-comparison-controls">
+                <label>
+                  <span>Period A</span>
+                  <input
+                    type={comparisonInputType(comparisonMode)}
+                    min={comparisonMode === 'year' ? '1900' : undefined}
+                    value={comparisonFirst}
+                    onChange={(event) => setComparisonFirst(event.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Period B</span>
+                  <input
+                    type={comparisonInputType(comparisonMode)}
+                    min={comparisonMode === 'year' ? '1900' : undefined}
+                    value={comparisonSecond}
+                    onChange={(event) => setComparisonSecond(event.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void runReport(filters, { mode: comparisonMode, first: comparisonFirst, second: comparisonSecond })}
+                  disabled={loading || !comparisonFirst || !comparisonSecond}
+                >
+                  <i className="bi bi-bar-chart-fill" /> Compare
+                </button>
+              </div>
+
               <div className="sp-comparison-bars">
                 {comparisonRows.map((row, index) => (
                   <div className="sp-comparison-column" key={row.period}>
@@ -255,7 +307,7 @@ export default function AdminReportPage() {
                         style={{ height: `${Math.max(row.revenue ? 8 : 2, (row.revenue / comparisonMax) * 100)}%` }}
                       />
                     </div>
-                    <b>{formatComparisonPeriod(row.period, comparisonMode)}</b>
+                    <b>{formatComparisonPeriod(row.period, comparisonResultMode)}</b>
                     <small>{row.count} transactions</small>
                   </div>
                 ))}
@@ -287,4 +339,25 @@ function formatComparisonPeriod(value: string, mode: ComparisonMode) {
   const [year, month, day] = value.split('-').map(Number)
   return new Intl.DateTimeFormat('en', { day: '2-digit', month: 'short' })
     .format(new Date(year, month - 1, day))
+}
+
+function comparisonInputType(mode: ComparisonMode) {
+  if (mode === 'day') return 'date'
+  if (mode === 'month') return 'month'
+  return 'number'
+}
+
+function comparisonDefaults(mode: ComparisonMode): Omit<ComparisonSelection, 'mode'> {
+  const current = new Date()
+  const previous = new Date(current)
+  if (mode === 'day') previous.setDate(previous.getDate() - 1)
+  if (mode === 'month') previous.setMonth(previous.getMonth() - 1)
+  if (mode === 'year') previous.setFullYear(previous.getFullYear() - 1)
+  const value = (date: Date) => {
+    if (mode === 'year') return String(date.getFullYear())
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    if (mode === 'month') return `${date.getFullYear()}-${month}`
+    return `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, '0')}`
+  }
+  return { first: value(previous), second: value(current) }
 }

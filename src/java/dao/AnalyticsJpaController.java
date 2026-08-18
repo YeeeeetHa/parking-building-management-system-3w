@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import javax.persistence.EntityManager;
@@ -104,7 +105,7 @@ public class AnalyticsJpaController implements Serializable {
             loadRevenueMetrics(em, filter, data);
             loadMonthlyPassMetrics(em, filter, data);
             loadVehicleBreakdown(em, filter, data.vehicleTypes);
-            loadRecentActivities(em, data.activities);
+            loadRecentActivities(em, filter, data.activities);
             return data;
         } finally {
             em.close();
@@ -112,6 +113,11 @@ public class AnalyticsJpaController implements Serializable {
     }
 
     public ReportData getReport(AnalyticsFilter filter) {
+        return getReport(filter, null, null, null);
+    }
+
+    public ReportData getReport(AnalyticsFilter filter, String comparisonMode,
+            String firstPeriod, String secondPeriod) {
         EntityManager em = emf.createEntityManager();
         try {
             ReportData report = new ReportData(filter);
@@ -119,8 +125,11 @@ public class AnalyticsJpaController implements Serializable {
             loadRevenueMetrics(em, filter, report.revenue);
             loadTimeBreakdowns(em, filter, report);
             loadComparisonBreakdowns(em, filter, report);
+            loadSelectedComparison(em, filter, comparisonMode, firstPeriod, secondPeriod,
+                    report.selectedComparison);
             loadNamedBreakdowns(em, filter, report);
             loadPaymentStatuses(em, filter, report.paymentStatuses);
+            loadTransactionHistory(em, filter, report.transactionHistory);
             report.slotUtilizationRate = calculateUtilization(em, filter);
             return report;
         } finally {
@@ -182,6 +191,12 @@ public class AnalyticsJpaController implements Serializable {
 
         signals.blacklistedAccounts = intValue(scalar(em,
                 "SELECT COUNT(*) FROM dbo.Blacklist", new ArrayList<Object>()));
+        signals.issues = intValue(scalar(em,
+                "SELECT COUNT(*) FROM dbo.Customer_issue WHERE created_at >= ? AND created_at < ?",
+                dateParams(filter)));
+        signals.feedbacks = intValue(scalar(em,
+                "SELECT COUNT(*) FROM dbo.Feedback WHERE created_at >= ? AND created_at < ?",
+                dateParams(filter)));
     }
 
     private void loadSlotSnapshot(EntityManager em, AnalyticsFilter filter, DashboardData data) {
@@ -440,6 +455,134 @@ public class AnalyticsJpaController implements Serializable {
         }
     }
 
+    private void loadSelectedComparison(EntityManager em, AnalyticsFilter filter, String mode,
+            String firstPeriod, String secondPeriod, List<TimeMetricRow> target) {
+        if (mode == null || mode.trim().isEmpty()
+                || firstPeriod == null || firstPeriod.trim().isEmpty()
+                || secondPeriod == null || secondPeriod.trim().isEmpty()) {
+            YearMonth current = YearMonth.from(filter.getEndDate());
+            target.add(loadComparisonPeriod(em, filter, "MONTH", current.minusMonths(1).toString()));
+            target.add(loadComparisonPeriod(em, filter, "MONTH", current.toString()));
+            return;
+        }
+        String grouping = mode.trim().toUpperCase(Locale.ROOT);
+        if (!"DAY".equals(grouping) && !"MONTH".equals(grouping) && !"YEAR".equals(grouping)) {
+            throw new IllegalArgumentException("compareMode must be day, month, or year.");
+        }
+        target.add(loadComparisonPeriod(em, filter, grouping, firstPeriod.trim()));
+        target.add(loadComparisonPeriod(em, filter, grouping, secondPeriod.trim()));
+    }
+
+    private TimeMetricRow loadComparisonPeriod(EntityManager em, AnalyticsFilter filter,
+            String grouping, String period) {
+        LocalDate start;
+        LocalDate end;
+        String label;
+        try {
+            if ("DAY".equals(grouping)) {
+                start = LocalDate.parse(period);
+                end = start;
+                label = start.toString();
+            } else if ("MONTH".equals(grouping)) {
+                YearMonth month = YearMonth.parse(period);
+                start = month.atDay(1);
+                end = month.atEndOfMonth();
+                label = month.toString();
+            } else {
+                int year = Integer.parseInt(period);
+                if (year < 1900 || year > 9999) throw new IllegalArgumentException();
+                start = LocalDate.of(year, 1, 1);
+                end = LocalDate.of(year, 12, 31);
+                label = String.valueOf(year);
+            }
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("Invalid " + grouping.toLowerCase(Locale.ROOT)
+                    + " comparison period: " + period + ".");
+        }
+
+        AnalyticsFilter periodFilter = new AnalyticsFilter(start, end,
+                filter.getBuildingId(), filter.getFloorId(), filter.getAreaId(),
+                filter.getVehicleTypeId(), filter.getRevenueSource(), true);
+        List<TimeMetricRow> nonMonthly = new ArrayList<TimeMetricRow>();
+        List<TimeMetricRow> monthly = new ArrayList<TimeMetricRow>();
+        List<TimeMetricRow> combined = new ArrayList<TimeMetricRow>();
+        loadTimeBreakdown(em, periodFilter, grouping, nonMonthly, monthly, combined);
+        for (TimeMetricRow row : combined) {
+            if (label.equals(row.label)) return row;
+        }
+        return new TimeMetricRow(label, 0, BigDecimal.ZERO);
+    }
+
+    private void loadTransactionHistory(EntityManager em, AnalyticsFilter filter,
+            List<TransactionHistoryRow> target) {
+        List<Object> paymentParams = dateParams(filter);
+        String paymentFilters = revenuePaymentFilters(filter, paymentParams);
+        List<Object[]> paymentRows = listRows(em,
+                "SELECT 'PAYMENT-' + CAST(p.payment_id AS varchar(20)), 'PAYMENT', "
+                + "CONVERT(varchar(19), p.payment_time, 120), UPPER(LTRIM(RTRIM(p.status))), "
+                + "COALESCE(p.final_amount,0), COALESCE(NULLIF(b.customer_name,''),'Customer'), "
+                + "COALESCE(NULLIF(b.license_plate,''),NULLIF(t.license_plate_snapshot,''),'-'), "
+                + "CONCAT('Payment #',p.payment_id,', ',p.revenue_source,', ticket ',"
+                + "COALESCE(t.ticket_code,CAST(t.ticket_id AS varchar(20)))) "
+                + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id=p.ticket_id" + TICKET_RELATIONS
+                + " WHERE p.payment_time>=? AND p.payment_time<?" + paymentFilters,
+                paymentParams);
+        addTransactionHistoryRows(target, paymentRows);
+
+        String source = filter.getRevenueSource();
+        if (source == null || "MONTHLY_PASS".equals(source)) {
+            List<Object> purchaseParams = dateParams(filter);
+            StringBuilder purchaseSql = new StringBuilder(
+                    "SELECT 'PASS-' + CAST(mp.pass_id AS varchar(20)), 'SUBSCRIPTION', "
+                    + "CONVERT(varchar(19),mp.created_at,120), UPPER(mp.status), "
+                    + "COALESCE(mp.price_paid,0), COALESCE(NULLIF(c.name,''),'Customer'), "
+                    + "mp.license_plate, CONCAT(mp.pass_code,', ',mpp.plan_name) "
+                    + "FROM dbo.Monthly_pass mp JOIN dbo.Customer c ON c.customer_id=mp.customer_id "
+                    + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                    + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                    + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                    + "WHERE mp.created_at>=? AND mp.created_at<?");
+            appendFacilityFilters(purchaseSql, purchaseParams, filter,
+                    "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+            addTransactionHistoryRows(target, listRows(em, purchaseSql.toString(), purchaseParams));
+
+            List<Object> renewalParams = dateParams(filter);
+            StringBuilder renewalSql = new StringBuilder(
+                    "SELECT 'RENEWAL-' + CAST(mpr.renewal_id AS varchar(20)), 'RENEWAL', "
+                    + "CONVERT(varchar(19),mpr.created_at,120), UPPER(mpr.status), "
+                    + "COALESCE(mpr.price_snapshot,0), COALESCE(NULLIF(c.name,''),'Customer'), "
+                    + "mp.license_plate, CONCAT(mp.pass_code,', renewed to ',"
+                    + "CONVERT(varchar(10),mpr.new_end_date,120)) "
+                    + "FROM dbo.Monthly_pass_renewal mpr "
+                    + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id "
+                    + "JOIN dbo.Customer c ON c.customer_id=mp.customer_id "
+                    + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                    + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                    + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                    + "WHERE mpr.created_at>=? AND mpr.created_at<?");
+            appendFacilityFilters(renewalSql, renewalParams, filter,
+                    "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+            addTransactionHistoryRows(target, listRows(em, renewalSql.toString(), renewalParams));
+        }
+
+        Collections.sort(target, new Comparator<TransactionHistoryRow>() {
+            @Override
+            public int compare(TransactionHistoryRow first, TransactionHistoryRow second) {
+                int time = second.createdAt.compareTo(first.createdAt);
+                return time != 0 ? time : second.id.compareTo(first.id);
+            }
+        });
+        if (target.size() > 100) target.subList(100, target.size()).clear();
+    }
+
+    private void addTransactionHistoryRows(List<TransactionHistoryRow> target,
+            List<Object[]> rows) {
+        for (Object[] row : rows) {
+            target.add(new TransactionHistoryRow(text(row[0]), text(row[1]), text(row[2]),
+                    text(row[3]), decimal(row[4]), text(row[5]), text(row[6]), text(row[7])));
+        }
+    }
+
     private void loadTimeBreakdown(EntityManager em, AnalyticsFilter filter, String grouping,
             List<TimeMetricRow> nonMonthlyPass, List<TimeMetricRow> monthlyPass,
             List<TimeMetricRow> combined) {
@@ -472,7 +615,17 @@ public class AnalyticsJpaController implements Serializable {
         return "CONVERT(char(10), " + column + ", 23)";
     }
 
-    private void loadRecentActivities(EntityManager em, List<ActivityRow> target) {
+    private void loadRecentActivities(EntityManager em, AnalyticsFilter filter,
+            List<ActivityRow> target) {
+        List<Object> visitParams = new ArrayList<Object>();
+        visitParams.addAll(dateParams(filter));
+        StringBuilder checkInFilters = new StringBuilder();
+        appendFacilityFilters(checkInFilters, visitParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        visitParams.addAll(dateParams(filter));
+        StringBuilder checkOutFilters = new StringBuilder();
+        appendFacilityFilters(checkOutFilters, visitParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
         addActivityRows(target, listRows(em,
                 "SELECT TOP 100 event_id, source_type, action_name, target_type, target_id, "
                 + "title, detail, actor, created_at FROM ("
@@ -484,16 +637,19 @@ public class AnalyticsJpaController implements Serializable {
                 + "COALESCE(NULLIF(st.name,''),'System') AS actor, "
                 + "CONVERT(varchar(19), al.created_at, 120) AS created_at "
                 + "FROM dbo.Audit_log al LEFT JOIN dbo.Staff st ON st.staff_id = al.staff_id "
+                + "WHERE al.created_at >= ? AND al.created_at < ? "
                 + "UNION ALL "
                 + "SELECT 'NOTICE-' + CAST(sn.notification_id AS varchar(20)), 'SYSTEM', "
                 + "sn.event_type, COALESCE(sn.entity_type,''), "
                 + "COALESCE(CAST(sn.entity_id AS varchar(80)),''), sn.title, COALESCE(sn.body,''), "
                 + "'System', CONVERT(varchar(19), sn.created_at, 120) "
                 + "FROM dbo.System_notification sn "
-                + "WHERE UPPER(sn.target_role) IN ('ALL','STAFF_ALL','STAFF','MANAGER','ADMIN','CUSTOMER')"
-                + ") activity ORDER BY created_at DESC", new ArrayList<Object>()));
+                + "WHERE UPPER(sn.target_role) IN ('ALL','STAFF_ALL','STAFF','MANAGER','ADMIN','CUSTOMER') "
+                + "AND sn.created_at >= ? AND sn.created_at < ?"
+                + ") activity ORDER BY created_at DESC", repeatedDateParams(filter, 2)));
 
-        addActivityRows(target, listRows(em,
+        List<Object> bookingParams = dateParams(filter);
+        StringBuilder bookingSql = new StringBuilder(
                 "SELECT TOP 100 'BOOKING-' + CAST(b.booking_id AS varchar(20)), 'USER', "
                 + "CASE WHEN b.created_by_staff_id IS NULL THEN 'CUSTOMER_BOOKING_CREATED' "
                 + "ELSE 'STAFF_BOOKING_CREATED' END, 'Booking', CAST(b.booking_id AS varchar(20)), "
@@ -505,14 +661,21 @@ public class AnalyticsJpaController implements Serializable {
                 + "FROM dbo.Booking b LEFT JOIN dbo.Customer c ON c.customer_id = b.customer_id "
                 + "LEFT JOIN dbo.Staff st ON st.staff_id = b.created_by_staff_id "
                 + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
-                + "ORDER BY b.created_at DESC", new ArrayList<Object>()));
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id = s.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                + "WHERE b.created_at >= ? AND b.created_at < ? ");
+        appendFacilityFilters(bookingSql, bookingParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "b.vehicle_type_id");
+        bookingSql.append(" ORDER BY b.created_at DESC");
+        addActivityRows(target, listRows(em, bookingSql.toString(), bookingParams));
 
         addActivityRows(target, listRows(em,
                 "SELECT TOP 100 'CUSTOMER-' + CAST(c.customer_id AS varchar(20)), 'USER', "
                 + "'CUSTOMER_ACCOUNT_CREATED', 'Customer', CAST(c.customer_id AS varchar(20)), "
                 + "'Customer account created', CONCAT(c.name, ' (', c.email, ')'), c.name, "
                 + "CONVERT(varchar(19), c.created_at, 120) FROM dbo.Customer c "
-                + "ORDER BY c.created_at DESC", new ArrayList<Object>()));
+                + "WHERE c.created_at >= ? AND c.created_at < ? "
+                + "ORDER BY c.created_at DESC", dateParams(filter)));
 
         addActivityRows(target, listRows(em,
                 "SELECT TOP 100 event_id, source_type, action_name, target_type, target_id, "
@@ -524,9 +687,10 @@ public class AnalyticsJpaController implements Serializable {
                 + "', ticket ', COALESCE(t.ticket_code,CAST(t.ticket_id AS varchar(20)))) detail, "
                 + "COALESCE(NULLIF(st.name,''),NULLIF(b.customer_name,''),'Customer/System') actor, "
                 + "CONVERT(varchar(19),t.entry_time,120) created_at "
-                + "FROM dbo.Ticket t LEFT JOIN dbo.Booking b ON b.booking_id=t.booking_id "
-                + "LEFT JOIN dbo.Staff st ON st.staff_id=t.check_in_by WHERE t.entry_time IS NOT NULL "
-                + "UNION ALL "
+                + "FROM dbo.Ticket t" + TICKET_RELATIONS
+                + " LEFT JOIN dbo.Staff st ON st.staff_id=t.check_in_by "
+                + "WHERE t.entry_time >= ? AND t.entry_time < ? " + checkInFilters
+                + " UNION ALL "
                 + "SELECT 'CHECKOUT-' + CAST(t.ticket_id AS varchar(20)), 'OPERATIONS', "
                 + "'VEHICLE_CHECK_OUT', 'Ticket', CAST(t.ticket_id AS varchar(20)), "
                 + "'Vehicle checked out', CONCAT('Plate ', "
@@ -534,22 +698,36 @@ public class AnalyticsJpaController implements Serializable {
                 + "COALESCE(t.ticket_code,CAST(t.ticket_id AS varchar(20)))), "
                 + "COALESCE(NULLIF(st.name,''),NULLIF(b.customer_name,''),'Customer/System'), "
                 + "CONVERT(varchar(19),t.check_out_time,120) "
-                + "FROM dbo.Ticket t LEFT JOIN dbo.Booking b ON b.booking_id=t.booking_id "
-                + "LEFT JOIN dbo.Staff st ON st.staff_id=t.check_out_by WHERE t.check_out_time IS NOT NULL"
-                + ") visits ORDER BY created_at DESC", new ArrayList<Object>()));
+                + "FROM dbo.Ticket t" + TICKET_RELATIONS
+                + " LEFT JOIN dbo.Staff st ON st.staff_id=t.check_out_by "
+                + "WHERE t.check_out_time >= ? AND t.check_out_time < ? " + checkOutFilters
+                + ") visits ORDER BY created_at DESC", visitParams));
 
-        addActivityRows(target, listRows(em,
+        List<Object> activityPaymentParams = dateParams(filter);
+        StringBuilder activityPaymentSql = new StringBuilder(
                 "SELECT TOP 100 'PAYMENT-' + CAST(p.payment_id AS varchar(20)), 'OPERATIONS', "
                 + "'PAYMENT_' + UPPER(LTRIM(RTRIM(p.status))), 'Payment', "
                 + "CAST(p.payment_id AS varchar(20)), 'Payment ' + LOWER(LTRIM(RTRIM(p.status))), "
                 + "CONCAT('Amount ', p.final_amount, ', source ', p.revenue_source), "
                 + "COALESCE(NULLIF(st.name,''),NULLIF(b.customer_name,''),'Customer/System'), "
                 + "CONVERT(varchar(19),p.payment_time,120) "
-                + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id=p.ticket_id "
-                + "LEFT JOIN dbo.Booking b ON b.booking_id=t.booking_id "
-                + "LEFT JOIN dbo.Staff st ON st.staff_id=COALESCE(p.verified_by_staff_id,p.collected_by_staff_id) "
-                + "ORDER BY p.payment_time DESC", new ArrayList<Object>()));
+                + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id=p.ticket_id" + TICKET_RELATIONS
+                + " LEFT JOIN dbo.Staff st ON st.staff_id=COALESCE(p.verified_by_staff_id,p.collected_by_staff_id) "
+                + "WHERE p.payment_time >= ? AND p.payment_time < ? ");
+        appendFacilityFilters(activityPaymentSql, activityPaymentParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        activityPaymentSql.append(" ORDER BY p.payment_time DESC");
+        addActivityRows(target, listRows(em, activityPaymentSql.toString(), activityPaymentParams));
 
+        List<Object> passActivityParams = new ArrayList<Object>();
+        passActivityParams.addAll(dateParams(filter));
+        StringBuilder passPurchaseFilters = new StringBuilder();
+        appendFacilityFilters(passPurchaseFilters, passActivityParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        passActivityParams.addAll(dateParams(filter));
+        StringBuilder passRenewalFilters = new StringBuilder();
+        appendFacilityFilters(passRenewalFilters, passActivityParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
         addActivityRows(target, listRows(em,
                 "SELECT TOP 100 event_id, source_type, action_name, target_type, target_id, "
                 + "title, detail, actor, created_at FROM ("
@@ -560,14 +738,22 @@ public class AnalyticsJpaController implements Serializable {
                 + "COALESCE(NULLIF(c.name,''),'Customer') actor, "
                 + "CONVERT(varchar(19),mp.created_at,120) created_at "
                 + "FROM dbo.Monthly_pass mp JOIN dbo.Customer c ON c.customer_id=mp.customer_id "
-                + "UNION ALL "
+                + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                + "WHERE mp.created_at >= ? AND mp.created_at < ? " + passPurchaseFilters
+                + " UNION ALL "
                 + "SELECT 'RENEWAL-' + CAST(mpr.renewal_id AS varchar(20)), 'USER', "
                 + "'CUSTOMER_MONTHLY_PASS_RENEWED', 'Monthly_pass', CAST(mp.pass_id AS varchar(20)), "
                 + "'Monthly pass renewed', CONCAT(mp.pass_code, ', status ', mpr.status), "
                 + "COALESCE(NULLIF(c.name,''),'Customer'), CONVERT(varchar(19),mpr.created_at,120) "
                 + "FROM dbo.Monthly_pass_renewal mpr JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id "
-                + "JOIN dbo.Customer c ON c.customer_id=mp.customer_id"
-                + ") passes ORDER BY created_at DESC", new ArrayList<Object>()));
+                + "JOIN dbo.Customer c ON c.customer_id=mp.customer_id "
+                + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
+                + "WHERE mpr.created_at >= ? AND mpr.created_at < ? " + passRenewalFilters
+                + ") passes ORDER BY created_at DESC", passActivityParams));
 
         Collections.sort(target, new Comparator<ActivityRow>() {
             @Override
@@ -977,6 +1163,15 @@ public class AnalyticsJpaController implements Serializable {
         return params;
     }
 
+    private List<Object> repeatedDateParams(AnalyticsFilter filter, int repeats) {
+        List<Object> params = new ArrayList<Object>();
+        for (int i = 0; i < repeats; i++) {
+            params.add(filter.getStartTime());
+            params.add(filter.getEndExclusiveTime());
+        }
+        return params;
+    }
+
     @SuppressWarnings("unchecked")
     private List<Object[]> listRows(EntityManager em, String sql, List<Object> params) {
         return bind(em.createNativeQuery(sql), params).getResultList();
@@ -1072,6 +1267,8 @@ public class AnalyticsJpaController implements Serializable {
         public int visitedVehicles;
         public int refundedCustomers;
         public int blacklistedAccounts;
+        public int issues;
+        public int feedbacks;
     }
 
     public static final class SessionMetrics {
@@ -1137,6 +1334,9 @@ public class AnalyticsJpaController implements Serializable {
         public final List<TimeMetricRow> comparisonByDay = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> comparisonByMonth = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> comparisonByYear = new ArrayList<TimeMetricRow>();
+        public final List<TimeMetricRow> selectedComparison = new ArrayList<TimeMetricRow>();
+        public final List<TransactionHistoryRow> transactionHistory =
+                new ArrayList<TransactionHistoryRow>();
         public final List<TimeMetricRow> byDay = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> byWeek = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> byMonth = new ArrayList<TimeMetricRow>();
@@ -1199,6 +1399,29 @@ public class AnalyticsJpaController implements Serializable {
             this.detail = detail;
             this.actor = actor;
             this.createdAt = createdAt;
+        }
+    }
+
+    public static final class TransactionHistoryRow {
+        public final String id;
+        public final String type;
+        public final String createdAt;
+        public final String status;
+        public final BigDecimal amount;
+        public final String customer;
+        public final String licensePlate;
+        public final String detail;
+
+        public TransactionHistoryRow(String id, String type, String createdAt, String status,
+                BigDecimal amount, String customer, String licensePlate, String detail) {
+            this.id = id;
+            this.type = type;
+            this.createdAt = createdAt;
+            this.status = status;
+            this.amount = amount;
+            this.customer = customer;
+            this.licensePlate = licensePlate;
+            this.detail = detail;
         }
     }
 }
