@@ -308,6 +308,7 @@ CREATE TABLE [dbo].[Ticket](
 	[check_in_by] [int] NULL,
 	[entry_time] [datetime] NULL,
 	[entry_image_url] [varchar](255) NULL,
+	[face_image_path] [nvarchar](500) NULL,
 	[license_plate_snapshot] [varchar](20) NULL,
 	[qr_code] [varchar](255) NULL,
 	[qr_token] [varchar](255) NULL,
@@ -615,9 +616,12 @@ GO
 -- =====================================================================
 CREATE TABLE [dbo].[Damage_incident](
 	[damage_incident_id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
-	[booking_id] [int] NOT NULL,
+	[booking_id] [int] NULL,
 	[ticket_id] [int] NULL,
 	[staff_id] [int] NOT NULL,
+	[damage_type] [varchar](20) NOT NULL CONSTRAINT [DF_DamageIncident_damage_type] DEFAULT ('vehicle'),
+	[source_type] [varchar](20) NULL,
+	[source_id] [int] NULL,
 	[customer_name] [nvarchar](150) NULL,
 	[customer_phone] [varchar](20) NULL,
 	[license_plate] [varchar](50) NULL,
@@ -625,7 +629,7 @@ CREATE TABLE [dbo].[Damage_incident](
 	[estimated_cost] [decimal](12,2) NULL,
 	[damage_severity] [varchar](50) NULL,
 	[photo_urls] [nvarchar](2000) NULL,
-	[status] [varchar](50) NOT NULL CONSTRAINT [DF_DamageIncident_status] DEFAULT ('submitted'),
+	[status] [varchar](50) NOT NULL CONSTRAINT [DF_DamageIncident_status] DEFAULT ('open'),
 	[reviewed_by] [int] NULL,
 	[review_note] [nvarchar](1000) NULL,
 	[final_charge_amount] [decimal](12,2) NULL,
@@ -634,6 +638,14 @@ CREATE TABLE [dbo].[Damage_incident](
 	[updated_at] [datetime2] NOT NULL CONSTRAINT [DF_DamageIncident_updated_at] DEFAULT SYSDATETIME(),
 	[resolved_at] [datetime2] NULL
 ) ON [PRIMARY]
+GO
+
+ALTER TABLE [dbo].[Damage_incident] WITH CHECK ADD CONSTRAINT [CK_DamageIncident_status]
+    CHECK ([status] IN ('open', 'resolved'));
+GO
+
+CREATE INDEX [IX_DamageIncident_damageType]
+    ON [dbo].[Damage_incident]([damage_type], [status], [created_at] DESC);
 GO
 
 -- =====================================================================
