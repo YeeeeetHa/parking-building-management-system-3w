@@ -438,6 +438,12 @@ export default function CustomerDashboardPage() {
         if (data.errorCode === 'OWNERSHIP_CONFLICT_PROOF_REQUIRED') {
           setRequireOwnershipProof(true)
           setModalError(data.message)
+        } else if (data.errorCode === 'VERIFICATION_ALREADY_PENDING') {
+          setShowAddVehicleModal(false)
+          setToast({ type: 'warning', message: 'A verification request for this plate is already pending review.' })
+          setTransferReviewPlate(normalizedPlate)
+          setShowTransferReviewModal(true)
+          resetAddVehicleForm()
         } else {
           throw new Error(data.message || 'Failed to register vehicle.')
         }
@@ -535,7 +541,14 @@ export default function CustomerDashboardPage() {
         }
         await fetchVehicles()
       } else {
-        throw new Error(data.message || 'Failed to update vehicle details.')
+        if (data.errorCode === 'VERIFICATION_ALREADY_PENDING') {
+          setShowEditVehicleModal(false)
+          setToast({ type: 'warning', message: 'A verification request for this plate is already pending review.' })
+          setTransferReviewPlate(editVehicleForm.licensePlate)
+          setShowTransferReviewModal(true)
+        } else {
+          throw new Error(data.message || 'Failed to update vehicle details.')
+        }
       }
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Error updating vehicle.')
