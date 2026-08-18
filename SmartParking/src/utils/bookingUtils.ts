@@ -181,3 +181,76 @@ export function generateHoldToken(): string {
   }
   return "hold-" + Date.now() + "-" + Math.random().toString(16).slice(2);
 }
+
+export function formatLicensePlateDisplay(
+  plate: string,
+  vehicleType?: string | number,
+): string {
+  if (!plate) return "";
+  const upper = plate.toUpperCase().trim();
+
+  // Check if it is a temporary plate
+  if (/^(?:TEMP|T[0-9]{2}|T)/i.test(upper)) {
+    return upper; // Leave temporary plates as is
+  }
+
+  // Strip all non-alphanumeric characters
+  const clean = upper.replace(/[^A-Z0-9]/g, "");
+  if (clean.length < 4) return upper; // Too short to format
+
+  const area = clean.slice(0, 2);
+  const rest = clean.slice(2);
+
+  // Find letters at the start of the rest
+  const lettersMatch = rest.match(/^[A-Z]+/);
+  const letters = lettersMatch ? lettersMatch[0] : "";
+  const numbers = rest.slice(letters.length);
+
+  if (!letters) return upper;
+
+  let formattedNumbers = numbers;
+  if (numbers.length === 5) {
+    formattedNumbers = numbers.slice(0, 3) + "." + numbers.slice(3);
+  }
+
+  // Determine if it's a motorbike
+  let isMotorbike = false;
+  if (vehicleType !== undefined) {
+    const vtStr = String(vehicleType).toLowerCase();
+    isMotorbike = vtStr === "1" || vtStr.includes("motorbike") || vtStr.includes("xe may");
+  } else {
+    // Auto-detect based on typical motorbike pattern:
+    // Motorbike series has a digit after the first letter (like C1) or has two letters (like AB)
+    const isMotorbikeSeries = letters.length === 1 && numbers.length >= 1 && /^[0-9]/.test(numbers);
+    const isTwoLetterSeries = letters.length === 2;
+    if (isTwoLetterSeries) {
+      isMotorbike = true;
+    } else if (isMotorbikeSeries) {
+      if (clean.length === 9) {
+        isMotorbike = true;
+      } else if (clean.length === 8 && numbers.length === 5) {
+        isMotorbike = false;
+      } else {
+        isMotorbike = true;
+      }
+    }
+  }
+
+  if (isMotorbike) {
+    // Motorbike pattern: XX-YY ZZZ.ZZ (where YY can be C1 or AA)
+    if (letters.length === 1 && numbers.length >= 1 && /^[0-9]/.test(numbers)) {
+      const series = letters + numbers[0];
+      const finalNumbers = numbers.slice(1);
+      let formattedFinalNumbers = finalNumbers;
+      if (finalNumbers.length === 5) {
+        formattedFinalNumbers = finalNumbers.slice(0, 3) + "." + finalNumbers.slice(3);
+      }
+      return `${area}-${series} ${formattedFinalNumbers}`;
+    } else {
+      return `${area}-${letters} ${formattedNumbers}`;
+    }
+  } else {
+    // Car pattern: XXY-ZZZ.ZZ or XXYY-ZZZ.ZZ
+    return `${area}${letters}-${formattedNumbers}`;
+  }
+}

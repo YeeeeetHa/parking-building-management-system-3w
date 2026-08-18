@@ -540,7 +540,7 @@ export default function MyPassesPage() {
                       return (
                         <tr key={p.passId}>
                           <td className="ps-3 font-monospace fw-bold text-dark text-nowrap" style={{ minWidth: '170px' }}>{p.passCode}</td>
-                          <td className="text-nowrap" style={{ minWidth: '140px' }}><span className="badge bg-dark font-monospace fs-6 text-warning px-2 py-1">{p.licensePlate}</span></td>
+                          <td className="text-nowrap" style={{ minWidth: '140px' }}><span className="badge bg-dark font-monospace fs-6 text-warning px-2 py-1">{formatLicensePlateDisplay(p.licensePlate, p.vehicleType)}</span></td>
                           <td className="text-secondary fw-semibold text-nowrap" style={{ minWidth: '140px' }}>{p.vehicleType}</td>
                           <td className="small text-muted text-nowrap" style={{ minWidth: '130px' }}>{p.endDate ? p.endDate.split(' ')[0] : 'N/A'}</td>
                           <td className="text-nowrap" style={{ minWidth: '120px' }}><span className="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1">{p.paymentMethod || 'ONLINE'}</span></td>

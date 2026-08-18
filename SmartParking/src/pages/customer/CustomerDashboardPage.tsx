@@ -7,7 +7,7 @@ import BlacklistDetailsModal, { type BlacklistDetails } from '../../components/B
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { apiUrl } from '../admin/adminApi'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
-import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
+import { getPlateRule, formatLicensePlateInput, formatLicensePlateDisplay } from '../../utils/bookingUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import styles from './CustomerDashboard.module.css'
@@ -1204,7 +1204,7 @@ export default function CustomerDashboardPage() {
                                 <tr key={b.bookingId}>
                                   <td className="fw-bold text-dark">#{b.ticketId || b.bookingId}</td>
                                   <td>{b.slotCode} ({b.vehicleTypeName})</td>
-                                  <td className="font-monospace text-warning">{b.licensePlate}</td>
+                                  <td className="font-monospace text-warning">{formatLicensePlateDisplay(b.licensePlate, b.vehicleTypeName)}</td>
                                   <td>
                                     <span className="badge bg-light text-dark border fw-medium" style={{ fontSize: '0.75rem' }}>
                                       {b.bookingType === 'WALK_IN' ? 'Walk-in' : b.bookingType === 'MONTHLY_PASS' ? 'Monthly Pass' : 'Online'}
@@ -1252,7 +1252,7 @@ export default function CustomerDashboardPage() {
                               <tr key={p.passId}>
                                 <td className="fw-bold text-dark font-monospace">{p.passCode}</td>
                                 <td>{formatPlanName(p.planName, p.vehicleType)}</td>
-                                <td className="font-monospace text-warning">{p.licensePlate}</td>
+                                <td className="font-monospace text-warning">{formatLicensePlateDisplay(p.licensePlate, p.vehicleType)}</td>
                                 <td>{p.startDate.split(' ')[0]} ➔ {p.endDate.split(' ')[0]}</td>
                                 <td className="fw-bold text-success">{p.amountPaid.toLocaleString()} VND</td>
                                 <td>{p.paymentMethod}</td>
@@ -1318,7 +1318,7 @@ export default function CustomerDashboardPage() {
                                 {vehicles.map((v) => (
                                   <tr key={v.vehicleId}>
                                     <td className="fw-bold text-dark font-monospace">
-                                      {v.licensePlate}
+                                      {formatLicensePlateDisplay(v.licensePlate, v.vehicleTypeId)}
                                       {v.approved === false ? (
                                         <span className="badge ms-2 rounded-pill px-2.5 py-1 bg-warning text-dark" style={{ fontSize: '11px' }}>
                                           Under Review
