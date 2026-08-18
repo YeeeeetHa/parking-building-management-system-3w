@@ -1439,6 +1439,88 @@ body:has(.sp-admin-page) #root {
   color: #0f766e;
 }
 
+.sp-facility-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-top: 1.1rem;
+}
+
+.sp-facility-stat {
+  --facility-color: #0f766e;
+  --facility-soft: #ccfbf1;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+  min-height: 126px;
+  padding: 0.9rem;
+  background: linear-gradient(145deg, #fff, #f8fafc);
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+}
+
+.sp-facility-stat > span {
+  display: grid;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  color: var(--facility-color);
+  font-size: 1.05rem;
+  background: var(--facility-soft);
+  border-radius: 12px;
+}
+
+.sp-facility-stat strong,
+.sp-facility-stat p,
+.sp-facility-stat small {
+  display: block;
+  margin: 0;
+}
+
+.sp-facility-stat strong {
+  color: #0f172a;
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.sp-facility-stat p {
+  margin-top: 0.28rem;
+  color: #334155;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.sp-facility-stat small {
+  margin-top: 0.12rem;
+  overflow: hidden;
+  color: #94a3b8;
+  font-size: 0.65rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-facility-stat-floor {
+  --facility-color: #7c3aed;
+  --facility-soft: #ede9fe;
+}
+
+.sp-facility-stat-zone {
+  --facility-color: #0284c7;
+  --facility-soft: #e0f2fe;
+}
+
+@media (max-width: 720px) {
+  .sp-facility-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .sp-facility-stat {
+    min-height: 92px;
+  }
+}
+
 .sp-revenue-spotlight {
   color: #fff;
   background: linear-gradient(145deg, #0f766e, #115e59);
@@ -1717,6 +1799,17 @@ body:has(.sp-admin-page) #root {
   cursor: help;
 }
 
+.sp-chart-point-hit-area {
+  fill: transparent;
+  stroke: none;
+  cursor: help;
+  outline: none;
+}
+
+.sp-chart-point-hit-area:focus + .sp-chart-series-point {
+  stroke-width: 4.5;
+}
+
 .sp-trend-series-legend {
   display: flex;
   flex-wrap: wrap;
@@ -1743,9 +1836,26 @@ body:has(.sp-admin-page) #root {
   border-radius: 999px;
 }
 
-.sp-trend-series-legend strong {
-  color: #1e293b;
-  font-weight: 750;
+.sp-chart-tooltip {
+  pointer-events: none;
+  filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.24));
+}
+
+.sp-chart-tooltip rect {
+  fill: #0f172a;
+  stroke: rgba(255, 255, 255, 0.16);
+}
+
+.sp-chart-tooltip-title {
+  fill: #cbd5e1;
+  font-size: 9.5px;
+  font-weight: 650;
+}
+
+.sp-chart-tooltip-value {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .sp-chart-highlight {

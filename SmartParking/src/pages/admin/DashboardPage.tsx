@@ -103,7 +103,7 @@ export default function DashboardPage() {
           </section>
 
           <section className="sp-dashboard-overview sp-dashboard-overview-compact">
-            <AnalyticsCard title="Live slot occupancy" subtitle="Current state across the filtered facility.">
+            <AnalyticsCard title="Total slot status" subtitle="Current state across the filtered facility.">
               <DonutChart
                 centerLabel="occupied"
                 centerValue={`${occupancyRate}%`}
@@ -116,20 +116,33 @@ export default function DashboardPage() {
               <div className="sp-card-footnote"><i className="bi bi-p-square-fill" /> {data.slots.total} active slots in filtered capacity</div>
             </AnalyticsCard>
 
-            <AnalyticsCard title="Session completion" subtitle="Progress of sessions started in the selected period.">
-              <DonutChart
-                centerLabel="sessions"
-                centerValue={String(data.sessions.total)}
-                data={[
-                  { label: 'Success', value: data.sessions.completed, color: '#0f766e' },
-                  { label: 'Active', value: data.sessions.active, color: '#0ea5e9' },
-                  {
-                    label: 'Other',
-                    value: Math.max(0, data.sessions.total - data.sessions.completed - data.sessions.active),
-                    color: '#cbd5e1',
-                  },
-                ]}
-              />
+            <AnalyticsCard title="Facility structure" subtitle="Current parking hierarchy configured in the system.">
+              <div className="sp-facility-summary">
+                <article className="sp-facility-stat sp-facility-stat-building">
+                  <span><i className="bi bi-buildings-fill" /></span>
+                  <div>
+                    <strong>{options ? options.buildings.length : '—'}</strong>
+                    <p>Buildings</p>
+                    <small>Parking facilities</small>
+                  </div>
+                </article>
+                <article className="sp-facility-stat sp-facility-stat-floor">
+                  <span><i className="bi bi-layers-fill" /></span>
+                  <div>
+                    <strong>{options ? options.floors.length : '—'}</strong>
+                    <p>Floors</p>
+                    <small>Configured levels</small>
+                  </div>
+                </article>
+                <article className="sp-facility-stat sp-facility-stat-zone">
+                  <span><i className="bi bi-grid-3x3-gap-fill" /></span>
+                  <div>
+                    <strong>{options ? options.areas.length : '—'}</strong>
+                    <p>Zones</p>
+                    <small>Parking areas</small>
+                  </div>
+                </article>
+              </div>
             </AnalyticsCard>
           </section>
         </>

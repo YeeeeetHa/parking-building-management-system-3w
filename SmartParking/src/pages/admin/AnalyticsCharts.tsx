@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 
 export type ChartDatum = {
   label: string
@@ -233,6 +233,14 @@ export function MultiLineChart({
   formatValue?: (value: number) => string
   series: ChartSeries[]
 }) {
+  const [hoveredPoint, setHoveredPoint] = useState<{
+    color: string
+    label: string
+    seriesLabel: string
+    value: number
+    x: number
+    y: number
+  } | null>(null)
   const labels = Array.from(new Set(series.flatMap((item) => item.data.map((point) => point.label)))).sort()
   if (!labels.length) return <div className="sp-chart-empty sp-chart-empty-lg"><i className="bi bi-graph-up" />No trend data for this period.</div>
 
@@ -260,16 +268,12 @@ export function MultiLineChart({
   return (
     <div className="sp-line-chart sp-multi-line-chart">
       <div className="sp-trend-series-legend" aria-label="Revenue trend series">
-        {normalized.map((item) => {
-          const peak = Math.max(...item.points.map((point) => point.value), 0)
-          return (
-            <div key={item.label}>
-              <span style={{ background: item.color }} />
-              <span>{item.label}</span>
-              <strong>Peak {formatValue(peak)}</strong>
-            </div>
-          )
-        })}
+        {normalized.map((item) => (
+          <div key={item.label}>
+            <span style={{ background: item.color }} />
+            <span>{item.label}</span>
+          </div>
+        ))}
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Parking and monthly-pass revenue trend chart">
         {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
@@ -288,18 +292,43 @@ export function MultiLineChart({
           return (
             <g key={item.label}>
               <polyline points={points} className="sp-chart-series-line" style={{ stroke: item.color }} />
-              {item.points.map((point, index) => (
-                <circle
-                  key={`${item.label}-${point.label}`}
-                  cx={x(index)}
-                  cy={y(point.value)}
-                  r="4.5"
-                  className="sp-chart-series-point"
-                  style={{ stroke: item.color }}
-                >
-                  <title>{item.label} · {point.label}: {formatValue(point.value)}</title>
-                </circle>
-              ))}
+              {item.points.map((point, index) => {
+                const pointX = x(index)
+                const pointY = y(point.value)
+                const showTooltip = () => setHoveredPoint({
+                  color: item.color,
+                  label: point.label,
+                  seriesLabel: item.label,
+                  value: point.value,
+                  x: pointX,
+                  y: pointY,
+                })
+                return (
+                  <g key={`${item.label}-${point.label}`}>
+                    <circle
+                      cx={pointX}
+                      cy={pointY}
+                      r="12"
+                      className="sp-chart-point-hit-area"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${item.label} ${point.label}: ${formatValue(point.value)}`}
+                      onBlur={() => setHoveredPoint(null)}
+                      onFocus={showTooltip}
+                      onMouseEnter={showTooltip}
+                      onMouseLeave={() => setHoveredPoint(null)}
+                    />
+                    <circle
+                      cx={pointX}
+                      cy={pointY}
+                      r="4.5"
+                      className="sp-chart-series-point"
+                      pointerEvents="none"
+                      style={{ stroke: item.color }}
+                    />
+                  </g>
+                )
+              })}
             </g>
           )
         })}
@@ -308,6 +337,20 @@ export function MultiLineChart({
             {shortLabel(label)}
           </text>
         ))}
+        {hoveredPoint && (() => {
+          const tooltipX = Math.max(left + 110, Math.min(width - right - 110, hoveredPoint.x))
+          const tooltipY = hoveredPoint.y < top + 58 ? hoveredPoint.y + 12 : hoveredPoint.y - 58
+          return (
+            <g className="sp-chart-tooltip" transform={`translate(${tooltipX} ${tooltipY})`}>
+              <rect x="-110" y="0" width="220" height="48" rx="9" />
+              <circle cx="-96" cy="15" r="4" style={{ fill: hoveredPoint.color }} />
+              <text x="-86" y="18" className="sp-chart-tooltip-title">{hoveredPoint.seriesLabel}</text>
+              <text x="0" y="37" textAnchor="middle" className="sp-chart-tooltip-value">
+                {hoveredPoint.label} · {formatValue(hoveredPoint.value)}
+              </text>
+            </g>
+          )
+        })()}
       </svg>
     </div>
   )
