@@ -39,7 +39,9 @@ public class ReportController extends HttpServlet {
         try {
             AnalyticsFilter filter = AnalyticsSupport.parseFilter(request);
             response.getWriter().print(AnalyticsSupport.reportJson(
-                    analyticsDao.getReport(filter)));
+                    analyticsDao.getReport(filter, request.getParameter("compareMode"),
+                            request.getParameter("compareFirst"),
+                            request.getParameter("compareSecond"))));
         } catch (IllegalArgumentException exception) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, exception.getMessage());
         } catch (Exception exception) {
