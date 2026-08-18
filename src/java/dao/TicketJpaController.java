@@ -742,6 +742,30 @@ public class TicketJpaController implements Serializable {
             java.sql.Timestamp departureTimestamp = (java.sql.Timestamp) row[12];
             java.sql.Timestamp databaseNow = (java.sql.Timestamp) row[20];
 
+            boolean firstScan = "ACTIVE".equalsIgnoreCase(ticketStatus);
+            int graceMinutes = 30;
+            int earlyCheckInMinutes = 30;
+            utils.ParkingExceptionPolicy.ArrivalDecision arrival = null;
+
+            // A customer who is too early for check-in should get EARLY_ARRIVAL
+            // even when their rotating QR token has since expired or rotated.
+            // This only reports state (no DB mutation), so it is safe to run
+            // before token validation.
+            if (firstScan) {
+                try {
+                    graceMinutes = Integer.parseInt(JpaFactory.getSystemConfigController().getValue("GRACE_PERIOD_MINUTES"));
+                    earlyCheckInMinutes = Integer.parseInt(JpaFactory.getSystemConfigController().getValue("EARLY_CHECK_IN_MINUTES"));
+                } catch (Exception ignored) {}
+                arrival = utils.ParkingExceptionPolicy.evaluateArrival(
+                        databaseNow != null ? databaseNow.toLocalDateTime() : java.time.LocalDateTime.now(),
+                        targetTimestamp != null ? targetTimestamp.toLocalDateTime() : null,
+                        earlyCheckInMinutes, graceMinutes);
+                if (arrival == utils.ParkingExceptionPolicy.ArrivalDecision.TOO_EARLY) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(409, "EARLY_ARRIVAL", "Check-in is not open yet", ticketId);
+                }
+            }
+
             if (storedToken == null || !storedToken.equals(token)) {
                 em.getTransaction().rollback();
                 return ScanResult.error(403, "TOKEN_MISMATCH", "Invalid QR token", ticketId);
@@ -772,7 +796,6 @@ public class TicketJpaController implements Serializable {
                 return ScanResult.error(409, "ALREADY_CHECKED_OUT", "Booking/ticket has been checked out", ticketId);
             }
 
-            boolean firstScan = "ACTIVE".equalsIgnoreCase(ticketStatus);
             if (firstScan) {
                 String checkInMessage = "Check-in successful";
                 if (observedPlate != null && !observedPlate.trim().isEmpty()
@@ -785,19 +808,6 @@ public class TicketJpaController implements Serializable {
                         && !utils.ParkingExceptionPolicy.slotMatches(slotCode, observedSlot)) {
                     em.getTransaction().rollback();
                     return ScanResult.error(409, "WRONG_SLOT", "Vehicle is at a different slot", ticketId);
-                }
-                int graceMinutes = 30, earlyCheckInMinutes = 30;
-                try {
-                    graceMinutes = Integer.parseInt(JpaFactory.getSystemConfigController().getValue("GRACE_PERIOD_MINUTES"));
-                    earlyCheckInMinutes = Integer.parseInt(JpaFactory.getSystemConfigController().getValue("EARLY_CHECK_IN_MINUTES"));
-                } catch (Exception ignored) {}
-                utils.ParkingExceptionPolicy.ArrivalDecision arrival = utils.ParkingExceptionPolicy.evaluateArrival(
-                        databaseNow != null ? databaseNow.toLocalDateTime() : java.time.LocalDateTime.now(),
-                        targetTimestamp != null ? targetTimestamp.toLocalDateTime() : null,
-                        earlyCheckInMinutes, graceMinutes);
-                if (arrival == utils.ParkingExceptionPolicy.ArrivalDecision.TOO_EARLY) {
-                    em.getTransaction().rollback();
-                    return ScanResult.error(409, "EARLY_ARRIVAL", "Check-in is not open yet", ticketId);
                 }
                 if (arrival == utils.ParkingExceptionPolicy.ArrivalDecision.NO_SHOW) {
                     boolean bookingWindowEnded = departureTimestamp != null && databaseNow != null
@@ -1021,18 +1031,26 @@ public class TicketJpaController implements Serializable {
         PricingrulesJpaController.FeeBreakdown fee = calculateCheckoutFee(em, ticketId, vehicleTypeId,
                 entryTimestamp, checkoutAt, departureTimestamp);
         int methodId = ensurePaymentMethod(em, paymentMethod);
-        int updated = em.createNativeQuery(
-                "UPDATE dbo.Payment SET payment_method_id=?, amount=?, base_fee=?, extra_hours_fee=?, "
-                + "peak_surcharge=?, overdue_fee=?, discount=?, final_amount=?, billed_hours=?, "
-                + "status=CASE WHEN ?=1 THEN 'Verified' ELSE status END, "
-                + "payment_time=CASE WHEN ?=1 THEN GETDATE() ELSE payment_time END, "
-                + "note=N'Checkout fee finalized from booking-time rate snapshot' WHERE ticket_id=?")
+
+        // Do not parameterize the CASE WHEN condition. EclipseLink rewrites a
+        // bare "?=1" inside CASE WHEN into "CASE WHEN ?", producing invalid
+        // T-SQL (SQL Server error 4145) at checkout. Build the paid branch in
+        // Java instead so no conditional placeholder is sent to the database.
+        String paidColumns = isPaid
+                ? ", status='Verified', payment_time=GETDATE()"
+                : "";
+        String sql = "UPDATE dbo.Payment SET payment_method_id=?, amount=?, base_fee=?, extra_hours_fee=?, "
+                + "peak_surcharge=?, overdue_fee=?, discount=?, final_amount=?, billed_hours=?"
+                + paidColumns
+                + ", note=N'Checkout fee finalized from booking-time rate snapshot' WHERE ticket_id=?";
+
+        Query update = em.createNativeQuery(sql)
                 .setParameter(1, methodId).setParameter(2, fee.finalAmount.add(fee.discount))
                 .setParameter(3, fee.baseFee).setParameter(4, fee.extraHoursFee)
                 .setParameter(5, fee.peakSurcharge).setParameter(6, fee.overdueFee)
                 .setParameter(7, fee.discount).setParameter(8, fee.finalAmount)
-                .setParameter(9, fee.billedHours).setParameter(10, isPaid ? 1 : 0)
-                .setParameter(11, isPaid ? 1 : 0).setParameter(12, ticketId).executeUpdate();
+                .setParameter(9, fee.billedHours).setParameter(10, ticketId);
+        int updated = update.executeUpdate();
         if (updated == 0) {
             ensurePayment(em, ticketId, paymentMethod, fee.finalAmount.longValue(), isPaid);
         }

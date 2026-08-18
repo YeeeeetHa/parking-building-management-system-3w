@@ -1131,14 +1131,6 @@ export default function CustomerDashboardPage() {
                 <p>Rate parking cleanliness, attendant service, and report bugs.</p>
               </div>
             </Link>
-
-            <Link to="/customer/issues" className={styles.actionBtn}>
-              <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-exclamation-triangle-fill"></i></div>
-              <div className={styles.actionText}>
-                <h4>Report an Issue</h4>
-                <p>Lost ticket, occupied slot, or vehicle damage tied to a booking or pass.</p>
-              </div>
-            </Link>
           </div>
         </section>
 
