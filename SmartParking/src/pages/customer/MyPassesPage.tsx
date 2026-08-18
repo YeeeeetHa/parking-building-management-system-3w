@@ -200,7 +200,7 @@ export default function MyPassesPage() {
     if (!selectedPlan) return
     const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
     const isTempPlate = tempPattern.test(licensePlate.trim())
-    const rule = getPlateRule(selectedPlan.vehicleTypeId);
+    const rule = getPlateRule(String(selectedPlan.vehicleTypeId));
     if (!licensePlate.trim() || (!isTempPlate && !rule.pattern.test(licensePlate.trim()))) {
       setErrorMsg(`Please enter a valid Vietnamese ${rule.label} license plate (e.g., ${rule.example}) or a temporary plate (e.g., T51-123.45, TEMP-MATBIEN).`);
       return
@@ -802,10 +802,10 @@ export default function MyPassesPage() {
                         id="purchasePlateInput"
                         type="text"
                         className="form-control bg-white text-dark font-monospace text-uppercase border-secondary-subtle"
-                        placeholder={`e.g. ${getPlateRule(selectedPlan.vehicleTypeId).example}`}
+                        placeholder={`e.g. ${getPlateRule(String(selectedPlan.vehicleTypeId)).example}`}
                         value={licensePlate}
                         onChange={e => {
-                          setLicensePlate(formatLicensePlateInput(e.target.value, selectedPlan.vehicleTypeId));
+                          setLicensePlate(formatLicensePlateInput(e.target.value, String(selectedPlan.vehicleTypeId)));
                           setErrorMsg('');
                         }}
                         aria-describedby="purchasePlateHint"
@@ -813,7 +813,7 @@ export default function MyPassesPage() {
                         required
                       />
                     </div>
-                    <div id="purchasePlateHint" className="form-text text-muted small mt-1">Must match a valid Vietnamese {getPlateRule(selectedPlan.vehicleTypeId).label} license plate or a temporary plate starting with T or TEMP (e.g. T51-123.45, TEMP-MATBIEN).</div>
+                    <div id="purchasePlateHint" className="form-text text-muted small mt-1">Must match a valid Vietnamese {getPlateRule(String(selectedPlan.vehicleTypeId)).label} license plate or a temporary plate starting with T or TEMP (e.g. T51-123.45, TEMP-MATBIEN).</div>
                   </div>
 
                   <div className="mb-4">
