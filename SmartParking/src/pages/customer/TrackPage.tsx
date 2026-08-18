@@ -5,7 +5,6 @@ import NavBar from '../../components/NavBar'
 import FormCard from '../../components/FormCard'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import styles from './TrackPage.module.css'
-import { formatLicensePlateDisplay } from '../../utils/bookingUtils'
 
 /* ── Types & Interfaces ─────────────────────────────────────────────────── */
 
@@ -478,7 +477,7 @@ function BookingCard({
 
         {/* Renders detailed booking attribute rows */}
         <InfoRow label="Vehicle Type" value={b.vehicleTypeName} />
-        <InfoRow label="License Plate" value={formatLicensePlateDisplay(b.licensePlate, b.vehicleTypeName)} />
+        <InfoRow label="License Plate" value={b.licensePlate} />
         <InfoRow label="Arrival" value={new Date(b.targetTime).toLocaleString('vi-VN')} />
         <InfoRow
           label="Expected departure"

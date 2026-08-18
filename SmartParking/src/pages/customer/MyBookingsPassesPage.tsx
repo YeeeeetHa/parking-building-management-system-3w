@@ -6,7 +6,6 @@ import NavBar from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { apiUrl } from '../admin/adminApi'
 import styles from './MyBookingsPassesPage.module.css'
-import { formatLicensePlateDisplay } from '../../utils/bookingUtils'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -597,7 +596,7 @@ function BookingCard({
         </div>
 
         <InfoRow label="Vehicle Type" value={b.vehicleTypeName || '-'} />
-        <InfoRow label="License Plate" value={b.licensePlate ? formatLicensePlateDisplay(b.licensePlate, b.vehicleTypeName) : '-'} />
+        <InfoRow label="License Plate" value={b.licensePlate || '-'} />
         <InfoRow label="Arrival" value={fmt(b.targetTime)} />
         <InfoRow label="Payment" value={b.paymentMethod || '-'} />
         <InfoRow label="Booking Type" value={b.bookingType === 'WALK_IN' ? 'Walk-in' : b.bookingType === 'MONTHLY_PASS' ? 'Monthly Pass' : 'Online'} />
@@ -643,7 +642,7 @@ function PassCard({
           <span className={`${styles.badgeBase} ${BADGE_CLASSES[meta.tone]}`}>{meta.label}</span>
         </div>
 
-        <InfoRow label="License Plate" value={p.licensePlate ? formatLicensePlateDisplay(p.licensePlate, p.vehicleType) : '-'} />
+        <InfoRow label="License Plate" value={p.licensePlate || '-'} />
         <InfoRow label="Valid From" value={fmt(p.startDate)} />
         <InfoRow label="Valid Until" value={fmt(p.endDate)} />
         <InfoRow label="Amount Paid" value={`${Number(p.amountPaid || 0).toLocaleString('vi-VN')} VND`} />
