@@ -357,7 +357,7 @@ export default function CustomerDashboardPage() {
   const handleAddVehicleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setModalError(null)
-    const { licensePlate, vehicleTypeId, model, color, tempDocId } = addVehicleForm
+    const { licensePlate, vehicleTypeId, model, color } = addVehicleForm
 
     if (!vehicleTypeId) {
       setModalError("Please select a vehicle type first.")
@@ -379,18 +379,8 @@ export default function CustomerDashboardPage() {
       return
     }
 
-    if (isTempPlate && !tempDocId.trim()) {
-      setModalError("Temporary Registration Document ID / Sales Contract ID is required.")
-      return
-    }
-
     if (isTempPlate && !tempDocFile) {
       setModalError("An attachment of your temporary registration document is required.")
-      return
-    }
-
-    if (requireOwnershipProof && !tempDocId.trim()) {
-      setModalError("Proof of Ownership Document ID / Sales Contract ID is required.")
       return
     }
 
@@ -404,7 +394,6 @@ export default function CustomerDashboardPage() {
     formData.append('vehicleTypeId', vehicleTypeId)
     formData.append('model', model)
     formData.append('color', color)
-    if (tempDocId) formData.append('tempDocId', tempDocId)
     if (tempDocFile) formData.append('tempDocFile', tempDocFile)
 
     setSubmittingVehicle(true)
@@ -1772,23 +1761,7 @@ export default function CustomerDashboardPage() {
                           ? "Ownership Transfer Required! This vehicle is registered to another account." 
                           : "Temporary Plate Detected!"}
                       </strong>
-                      <div className="mt-2 mb-2">
-                        <label className="form-label mb-1">
-                          {requireOwnershipProof 
-                            ? "Transfer Document ID / Sales Contract ID" 
-                            : "Registration Document ID"}{" "}
-                          <span className="text-danger">*</span>
-                        </label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          placeholder={requireOwnershipProof ? "Sales Contract ID / Transfer ID" : "Doc ID / Contract ID"}
-                          value={addVehicleForm.tempDocId}
-                          onChange={(e) => setAddVehicleForm({ ...addVehicleForm, tempDocId: e.target.value })}
-                          required
-                        />
-                      </div>
-                      <div className="mb-0">
+                      <div className="mb-0 mt-2">
                         <label className="form-label mb-1">
                           {requireOwnershipProof 
                             ? "Proof of New Ownership Attachment (Image)" 
