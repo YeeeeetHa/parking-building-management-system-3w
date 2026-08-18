@@ -940,7 +940,7 @@ public class CustomerAuthAPIController extends HttpServlet {
                 em.merge(mergedVehicle);
                 
                 // If plate is approved, activate any pending monthly passes
-                boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
+                boolean approved = !isConflict && service.VehicleService.getInstance().isPlateApproved(licensePlate);
                 if (approved) {
                     String cleanPlate = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
                     em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
@@ -956,7 +956,7 @@ public class CustomerAuthAPIController extends HttpServlet {
                 em.close();
             }
 
-            boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
+            boolean approved = !isConflict && service.VehicleService.getInstance().isPlateApproved(licensePlate);
             response.getWriter().write("{\"success\":true,\"message\":\"Vehicle registered successfully.\",\"approved\":" + approved + "}");
         } catch (service.VehicleService.VehicleException ex) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
