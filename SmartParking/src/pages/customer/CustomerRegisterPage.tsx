@@ -17,7 +17,6 @@ export default function CustomerRegisterPage() {
   // Form field state trackers
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -27,7 +26,6 @@ export default function CustomerRegisterPage() {
   const [errorMsg, setErrorMsg] = useState('')
   const [nameErr, setNameErr] = useState('')
   const [emailErr, setEmailErr] = useState('')
-  const [phoneErr, setPhoneErr] = useState('')
   const [passErr, setPassErr] = useState('')
   const [overlayShow, setOverlayShow] = useState(false)
 
@@ -43,7 +41,6 @@ export default function CustomerRegisterPage() {
     let valid = true
     setNameErr('')
     setEmailErr('')
-    setPhoneErr('')
     setPassErr('')
 
     if (!name.trim() || name.trim().length < 2) {
@@ -53,11 +50,6 @@ export default function CustomerRegisterPage() {
 
     if (!email.trim() || !email.includes('@') || !email.includes('.')) {
       setEmailErr('Please enter a valid email address.')
-      valid = false
-    }
-
-    if (!phone.trim() || phone.trim().length < 8) {
-      setPhoneErr('Please enter a reachable contact phone number.')
       valid = false
     }
 
@@ -84,7 +76,6 @@ export default function CustomerRegisterPage() {
       const payload = JSON.stringify({
         name: name.trim(),
         email: email.trim().toLowerCase(),
-        phone: phone.trim(),
         password: password,
       })
 
@@ -107,7 +98,7 @@ export default function CustomerRegisterPage() {
           })
         }, 1500)
       } else {
-        setErrorMsg(data.message || 'Registration failed. Email or phone may already be in use.')
+        setErrorMsg(data.message || 'Registration failed. Email may already be in use.')
       }
     } catch {
       setErrorMsg('Server connection error. Please try again later.')
@@ -181,29 +172,6 @@ export default function CustomerRegisterPage() {
               </div>
             </div>
 
-            <div className="col-md-6">
-              <div className={styles.formGroup}>
-                <label className={styles.label} htmlFor="phone">Phone Number</label>
-                <div className={styles.inputWrap}>
-                  <i aria-hidden="true" className={`bi bi-telephone-fill ${styles.inputIcon}`}></i>
-                  <input
-                    type="tel"
-                    id="phone"
-                    className={styles.inputField}
-                    placeholder="0901234567"
-                    value={phone}
-                    onChange={(e) => {
-                      setPhone(e.target.value)
-                      setPhoneErr('')
-                    }}
-                  />
-                </div>
-                {phoneErr && <div id="phone-error" className={styles.errorText} aria-live="polite"><i aria-hidden="true" className="bi bi-x-circle"></i> {phoneErr}</div>}
-              </div>
-            </div>
-          </div>
-
-          <div className="row">
             <div className="col-md-6">
               <div className={styles.formGroup}>
                 <label className={styles.label} htmlFor="reg-pass">Password</label>

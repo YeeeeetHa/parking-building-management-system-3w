@@ -107,7 +107,6 @@ public class StaffIssueEscalateController extends BaseHttpServlet {
         Customer customer = issue.getCustomer();
         if (customer != null) {
             incident.setCustomerName(customer.getName());
-            incident.setCustomerPhone(customer.getPhone());
         }
         if (issue.getBooking() != null) {
             incident.setLicensePlate(issue.getBooking().getLicensePlate());

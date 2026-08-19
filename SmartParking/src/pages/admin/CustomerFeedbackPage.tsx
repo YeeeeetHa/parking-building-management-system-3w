@@ -21,7 +21,6 @@ type FeedbackRecord = {
   email: string
   feedbackId: number
   feedbackType: string
-  phone: string
   licensePlate: string
   status: string
   severity: string

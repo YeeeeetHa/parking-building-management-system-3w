@@ -81,8 +81,7 @@ public class VehicleManagementController extends HttpServlet {
                     json.append("\"owner\":{")
                         .append("\"customerId\":").append(owner.getCustomerId()).append(",")
                         .append("\"name\":\"").append(escapeJson(owner.getName())).append("\",")
-                        .append("\"email\":\"").append(escapeJson(owner.getEmail())).append("\",")
-                        .append("\"phone\":\"").append(escapeJson(owner.getPhone())).append("\"")
+                        .append("\"email\":\"").append(escapeJson(owner.getEmail())).append("\"")
                         .append("},");
                 } else {
                     json.append("\"owner\":null,");

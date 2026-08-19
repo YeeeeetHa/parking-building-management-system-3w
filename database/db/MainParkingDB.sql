@@ -194,7 +194,6 @@ GO
 CREATE TABLE [dbo].[Customer](
 	[customer_id] [int] IDENTITY(1,1) NOT NULL,
 	[name] [nvarchar](100) NOT NULL,
-	[phone] [varchar](15) NULL,
 	[email] [varchar](100) NOT NULL,
 	[password_hash] [varchar](255) NOT NULL,
 	[identity_card] [varchar](20) NULL,
@@ -207,7 +206,6 @@ CREATE TABLE [dbo].[Customer](
  CONSTRAINT [UQ_Customer_Email] UNIQUE NONCLUSTERED ([email] ASC)
 ) ON [PRIMARY]
 GO
-CREATE UNIQUE NONCLUSTERED INDEX [UQ_Customer_Phone_NotNull] ON [dbo].[Customer]([phone]) WHERE [phone] IS NOT NULL AND [phone] <> '';
 CREATE UNIQUE NONCLUSTERED INDEX [UQ_Customer_IdentityCard_NotNull] ON [dbo].[Customer]([identity_card]) WHERE [identity_card] IS NOT NULL AND [identity_card] <> '';
 GO
 
@@ -274,7 +272,6 @@ GO
 CREATE TABLE [dbo].[Booking](
 	[booking_id] [int] IDENTITY(1,1) NOT NULL,
 	[customer_name] [nvarchar](100) NOT NULL,
-	[customer_phone] [varchar](15) NULL,
 	[customer_email] [varchar](100) NULL,
 	[license_plate] [varchar](20) NOT NULL,
 	[vehicle_type_id] [int] NOT NULL,
@@ -465,7 +462,6 @@ GO
 CREATE TABLE [dbo].[Feedback](
 	[feedback_id] [int] IDENTITY(1,1) NOT NULL,
 	[customer_name] [nvarchar](100) NULL,
-	[phone] [varchar](15) NULL,
 	[email] [varchar](100) NULL,
 	[license_plate] [varchar](20) NULL,
 	[feedback_type] [varchar](50) NOT NULL,
@@ -536,7 +532,6 @@ CREATE TABLE [dbo].[Refund_exception](
 	[ticket_id] [int] NULL,
 	[payment_id] [int] NULL,
 	[customer_name] [nvarchar](100) NULL,
-	[customer_phone] [varchar](15) NULL,
 	[customer_email] [varchar](100) NULL,
 	[license_plate] [varchar](20) NULL,
 	[payment_method] [varchar](30) NULL,
@@ -623,7 +618,6 @@ CREATE TABLE [dbo].[Damage_incident](
 	[source_type] [varchar](20) NULL,
 	[source_id] [int] NULL,
 	[customer_name] [nvarchar](150) NULL,
-	[customer_phone] [varchar](20) NULL,
 	[license_plate] [varchar](50) NULL,
 	[incident_description] [nvarchar](1000) NULL,
 	[estimated_cost] [decimal](12,2) NULL,
@@ -917,7 +911,6 @@ ALTER TABLE [dbo].[Parking_log] WITH CHECK ADD CONSTRAINT [FK_Parking_Log_Staff]
 ALTER TABLE [dbo].[Parking_log] WITH CHECK ADD CONSTRAINT [FK_Parking_Log_Ticket] FOREIGN KEY([ticket_id]) REFERENCES [dbo].[Ticket] ([ticket_id]);
 ALTER TABLE [dbo].[Feedback] WITH CHECK ADD CONSTRAINT [FK_Feedback_HandledBy_Staff] FOREIGN KEY([handled_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[Feedback] WITH CHECK ADD CONSTRAINT [FK_Feedback_Customer] FOREIGN KEY([customer_id]) REFERENCES [dbo].[Customer] ([customer_id]);
-CREATE INDEX [IX_Customer_phone] ON [dbo].[Customer]([phone]);
 CREATE INDEX [IX_Customer_email] ON [dbo].[Customer]([email]);
 GO
 

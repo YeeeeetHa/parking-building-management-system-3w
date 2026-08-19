@@ -68,28 +68,27 @@ public class VehicleTrackingController extends HttpServlet {
                 }
                 
                 // Normalizes date fields for payload inclusion.
-                String entryTime = row[7] != null ? row[7].toString() : null;
-                String checkOutTime = row[8] != null ? row[8].toString() : null;
-                String latestActionTime = row[14] != null ? row[14].toString() : null;
+                String entryTime = row[6] != null ? row[6].toString() : null;
+                String checkOutTime = row[7] != null ? row[7].toString() : null;
+                String latestActionTime = row[13] != null ? row[13].toString() : null;
                 
                 // Compiles complex event models directly into JSON formatting.
                 json.append("{")
                     .append("\"ticket_id\":").append(row[0]).append(",")
                     .append("\"booking_id\":").append(row[1]).append(",")
                     .append("\"customer_name\":\"").append(escapeJson((String)row[2])).append("\",")
-                    .append("\"customer_phone\":\"").append(escapeJson((String)row[3])).append("\",")
-                    .append("\"license_plate\":\"").append(escapeJson((String)row[4])).append("\",")
-                    .append("\"vehicle_type\":\"").append(escapeJson((String)row[5])).append("\",")
-                    .append("\"slot_code\":\"").append(escapeJson((String)row[6])).append("\",")
+                    .append("\"license_plate\":\"").append(escapeJson((String)row[3])).append("\",")
+                    .append("\"vehicle_type\":\"").append(escapeJson((String)row[4])).append("\",")
+                    .append("\"slot_code\":\"").append(escapeJson((String)row[5])).append("\",")
                     .append("\"entry_time\":\"").append(escapeJson(entryTime)).append("\",")
                     .append("\"check_out_time\":\"").append(escapeJson(checkOutTime)).append("\",")
-                    .append("\"ticket_status\":\"").append(escapeJson((String)row[9])).append("\",")
-                    .append("\"booking_status\":\"").append(escapeJson((String)row[10])).append("\",")
-                    .append("\"check_in_staff\":\"").append(escapeJson((String)row[11])).append("\",")
-                    .append("\"check_out_staff\":\"").append(escapeJson((String)row[12])).append("\",")
-                    .append("\"latest_action\":\"").append(escapeJson((String)row[13])).append("\",")
+                    .append("\"ticket_status\":\"").append(escapeJson((String)row[8])).append("\",")
+                    .append("\"booking_status\":\"").append(escapeJson((String)row[9])).append("\",")
+                    .append("\"check_in_staff\":\"").append(escapeJson((String)row[10])).append("\",")
+                    .append("\"check_out_staff\":\"").append(escapeJson((String)row[11])).append("\",")
+                    .append("\"latest_action\":\"").append(escapeJson((String)row[12])).append("\",")
                     .append("\"latest_action_time\":\"").append(escapeJson(latestActionTime)).append("\",")
-                    .append("\"latest_action_staff\":\"").append(escapeJson((String)row[15])).append("\"")
+                    .append("\"latest_action_staff\":\"").append(escapeJson((String)row[14])).append("\"")
                     .append("}");
                 first = false;
             }

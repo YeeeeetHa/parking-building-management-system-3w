@@ -61,7 +61,7 @@ export default function IssuePassModal({
 
           <div className="mb-3">
             <label htmlFor="issIden" className="form-label fw-semibold small text-dark">
-              Customer Email or Phone Number <span className="text-danger">*</span>
+              Customer Email <span className="text-danger">*</span>
             </label>
             <div className="input-group">
               <span className="input-group-text bg-light">
@@ -71,7 +71,7 @@ export default function IssuePassModal({
                 id="issIden"
                 type="text"
                 className="form-control"
-                placeholder="Enter customer email or phone number..."
+                placeholder="Enter customer email..."
                 value={identifier}
                 onChange={e => onIdentifierChange(e.target.value)}
                 required

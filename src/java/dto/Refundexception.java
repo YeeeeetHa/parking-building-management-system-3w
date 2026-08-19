@@ -31,7 +31,6 @@ import javax.xml.bind.annotation.XmlRootElement;
     @NamedQuery(name = "Refundexception.findAll", query = "SELECT r FROM Refundexception r"),
     @NamedQuery(name = "Refundexception.findByRefundExceptionId", query = "SELECT r FROM Refundexception r WHERE r.refundExceptionId = :refundExceptionId"),
     @NamedQuery(name = "Refundexception.findByCustomerName", query = "SELECT r FROM Refundexception r WHERE r.customerName = :customerName"),
-    @NamedQuery(name = "Refundexception.findByCustomerPhone", query = "SELECT r FROM Refundexception r WHERE r.customerPhone = :customerPhone"),
     @NamedQuery(name = "Refundexception.findByCustomerEmail", query = "SELECT r FROM Refundexception r WHERE r.customerEmail = :customerEmail"),
     @NamedQuery(name = "Refundexception.findByLicensePlate", query = "SELECT r FROM Refundexception r WHERE r.licensePlate = :licensePlate"),
     @NamedQuery(name = "Refundexception.findByPaymentMethod", query = "SELECT r FROM Refundexception r WHERE r.paymentMethod = :paymentMethod"),
@@ -60,8 +59,6 @@ public class Refundexception implements Serializable {
     private Integer refundExceptionId;
     @Column(name = "customer_name")
     private String customerName;
-    @Column(name = "customer_phone")
-    private String customerPhone;
     @Column(name = "customer_email")
     private String customerEmail;
     @Column(name = "license_plate")
@@ -163,14 +160,6 @@ public class Refundexception implements Serializable {
 
     public void setCustomerName(String customerName) {
         this.customerName = customerName;
-    }
-
-    public String getCustomerPhone() {
-        return customerPhone;
-    }
-
-    public void setCustomerPhone(String customerPhone) {
-        this.customerPhone = customerPhone;
     }
 
     public String getCustomerEmail() {

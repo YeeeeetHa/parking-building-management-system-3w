@@ -253,7 +253,6 @@ export default function CustomerFeedbackPage() {
           <div className={styles.authInfoCard}>
             <span className="fw-semibold">👤 Submitting as:</span>{' '}
             {customer.name || 'Account Holder'}
-            {customer.phone && <> &nbsp;|&nbsp; {customer.phone}</>}
             <br />
             <small className="text-muted">{customer.email || ''}</small>
           </div>

@@ -68,13 +68,6 @@ public class Damageincident implements Serializable {
     private String customerName;
 
     /**
-     * Contact phone number of the customer involved.
-     * Maps to the "customer_phone" column.
-     */
-    @Column(name = "customer_phone")
-    private String customerPhone;
-
-    /**
      * License plate of the vehicle involved in the incident.
      * Maps to the "license_plate" column.
      */
@@ -267,20 +260,6 @@ public class Damageincident implements Serializable {
      * @param customerName The new customer name.
      */
     public void setCustomerName(String customerName) { this.customerName = customerName; }
-
-    /**
-     * Retrieves the involved customer's phone number.
-     *
-     * @return The customer phone number.
-     */
-    public String getCustomerPhone() { return customerPhone; }
-
-    /**
-     * Sets the involved customer's phone number.
-     *
-     * @param customerPhone The new customer phone number.
-     */
-    public void setCustomerPhone(String customerPhone) { this.customerPhone = customerPhone; }
 
     /**
      * Retrieves the involved vehicle's license plate.

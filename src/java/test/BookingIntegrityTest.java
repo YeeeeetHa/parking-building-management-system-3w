@@ -53,7 +53,7 @@ public class BookingIntegrityTest {
 
     private static int requestsBeforeLimit(RateLimiter limiter, String ip, String email) {
         for (int request = 0; request < 1000; request++) {
-            if (limiter.isRateLimited(ip, email, null)) return request;
+            if (limiter.isRateLimited(ip, email)) return request;
         }
         throw new AssertionError("Rate limiter did not block within 1000 requests");
     }
@@ -106,21 +106,21 @@ public class BookingIntegrityTest {
         Date departure = new Date(now.getTime() + 4 * 3600 * 1000L);
 
         // 1. Create base booking
-        Booking b1 = createMockBooking(testSlotId, testVehicleTypeId, arrival, departure, "test_plate_1", "test@example.com", "0987654321");
+        Booking b1 = createMockBooking(testSlotId, testVehicleTypeId, arrival, departure, "test_plate_1", "test@example.com");
         int res1 = bookingDao.createAdvanceBooking(b1, null, null);
         if (res1 <= 0) {
             throw new AssertionError("Failed to create base test booking. Code: " + res1);
         }
 
         // 2. Test license plate overlap check
-        Booking b2 = createMockBooking(testSlotId, testVehicleTypeId, arrival, departure, "test_plate_1", "other@example.com", "0912345678");
+        Booking b2 = createMockBooking(testSlotId, testVehicleTypeId, arrival, departure, "test_plate_1", "other@example.com");
         int res2 = bookingDao.createAdvanceBooking(b2, null, null);
         if (res2 != -2) {
             throw new AssertionError("License plate overlap validation failed. Expected -2 (conflict), got: " + res2);
         }
 
-        // 3. Test customer overlap check (same email/phone during same window)
-        Booking b3 = createMockBooking(testSlotId + 1, testVehicleTypeId, arrival, departure, "test_plate_2", "test@example.com", "0987654321");
+        // 3. Test customer overlap check (same email during same window)
+        Booking b3 = createMockBooking(testSlotId + 1, testVehicleTypeId, arrival, departure, "test_plate_2", "test@example.com");
         int res3 = bookingDao.createAdvanceBooking(b3, null, null);
         if (res3 != -4) {
             throw new AssertionError("Customer time overlap validation failed. Expected -4 (conflict), got: " + res3);
@@ -132,7 +132,7 @@ public class BookingIntegrityTest {
             Booking bLimit = createMockBooking(testSlotId + i, testVehicleTypeId, 
                     new Date(now.getTime() + (i * 10) * 3600 * 1000L), 
                     new Date(now.getTime() + (i * 10 + 2) * 3600 * 1000L), 
-                    "test_plate_" + i, "test@example.com", "0987654321");
+                    "test_plate_" + i, "test@example.com");
             int resLimit = bookingDao.createAdvanceBooking(bLimit, null, null);
             if (resLimit > 0) {
                 createdCount++;
@@ -160,7 +160,7 @@ public class BookingIntegrityTest {
             executor.submit(() -> {
                 try {
                     Booking concurrentBooking = createMockBooking(testSlotId, testVehicleTypeId, arrival, departure, 
-                            "plate_conc_" + index, "conc_" + index + "@example.com", "090000000" + index);
+                            "plate_conc_" + index, "conc_" + index + "@example.com");
                     int res = bookingDao.createAdvanceBooking(concurrentBooking, null, null);
                     if (res > 0) {
                         successCount.incrementAndGet();
@@ -187,10 +187,9 @@ public class BookingIntegrityTest {
         }
     }
 
-    private static Booking createMockBooking(int slotId, int vtId, Date arrival, Date departure, String plate, String email, String phone) {
+    private static Booking createMockBooking(int slotId, int vtId, Date arrival, Date departure, String plate, String email) {
         Booking b = new Booking();
         b.setCustomerName("Test Customer");
-        b.setCustomerPhone(phone);
         b.setCustomerEmail(email);
         b.setLicensePlate(plate);
 

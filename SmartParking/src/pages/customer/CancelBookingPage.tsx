@@ -30,7 +30,7 @@ export default function CancelBookingPage() {
   // Holds validation or backend network request error messages. Changes on missing data, invalid state, or API failures.
   const [error, setError] = useState('')
 
-  // Holds the user-entered verification value (email, phone, or license plate). Changes on text input.
+  // Holds the user-entered verification value (email or license plate). Changes on text input.
   const [verification, setVerification] = useState('')
 
   // Controls the loading spinner during the active API cancellation request. Changes while waiting for the server response.
@@ -113,7 +113,7 @@ export default function CancelBookingPage() {
     const trimmed = verification.trim()
 
     if (!trimmed) {
-      setError('Enter the email, phone number, or license plate used for this booking.')
+      setError('Enter the email or license plate used for this booking.')
       return
     }
 
@@ -298,7 +298,7 @@ export default function CancelBookingPage() {
                     className="form-label fw-semibold text-dark"
                     style={{ fontSize: '0.88rem' }}
                   >
-                    Email, phone, or license plate <span className="text-danger">*</span>
+                    Email or license plate <span className="text-danger">*</span>
                   </label>
                   <input
                     id="verification"

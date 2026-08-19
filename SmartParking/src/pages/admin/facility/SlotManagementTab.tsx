@@ -672,7 +672,6 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                                         ) : dropdownSessionData[s.slotId] ? (
                                           <div className="space-y-1 mb-2">
                                             <div><strong>Customer:</strong> {dropdownSessionData[s.slotId].customerName || 'Guest'}</div>
-                                            <div><strong>Phone:</strong> {dropdownSessionData[s.slotId].customerPhone || 'N/A'}</div>
                                             <div><strong>Plate:</strong> <span className="badge bg-dark">{dropdownSessionData[s.slotId].licensePlate || 'N/A'}</span></div>
                                             <div><strong>Type:</strong> {dropdownSessionData[s.slotId].vehicleTypeName || s.slotType || 'Car'}</div>
                                             {dropdownSessionData[s.slotId].entryTime && (
@@ -958,7 +957,6 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                         <div className="bg-white p-2 rounded border border-danger-subtle text-dark">
                           <div className="row g-1 small">
                             <div className="col-6"><strong>Customer:</strong> {sessionData.customerName || 'Guest'}</div>
-                            <div className="col-6"><strong>Phone:</strong> {sessionData.customerPhone || 'N/A'}</div>
                             <div className="col-6"><strong>Plate:</strong> <span className="badge bg-dark">{sessionData.licensePlate || 'N/A'}</span></div>
                             <div className="col-6"><strong>Type:</strong> {sessionData.vehicleTypeName || 'Car'}</div>
                             {sessionData.entryTime && (
@@ -985,7 +983,6 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                         <div className="bg-white p-2 rounded border border-warning-subtle text-dark">
                           <div className="row g-1 small">
                             <div className="col-6"><strong>Customer:</strong> {sessionData.customerName || 'Guest'}</div>
-                            <div className="col-6"><strong>Phone:</strong> {sessionData.customerPhone || 'N/A'}</div>
                             <div className="col-6"><strong>Plate:</strong> <span className="badge bg-dark">{sessionData.licensePlate || 'N/A'}</span></div>
                             <div className="col-6"><strong>Type:</strong> {sessionData.vehicleTypeName || 'Car'}</div>
                             {sessionData.startTime && (
@@ -1115,7 +1112,6 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                   <h6 className="fw-bold mb-2 text-primary"><i className="bi bi-person me-1"></i>Customer Details</h6>
                   <div className="row g-2 small">
                     <div className="col-6"><span className="text-muted d-block">Full Name</span><strong>{sessionData.customerName || 'Guest'}</strong></div>
-                    <div className="col-6"><span className="text-muted d-block">Phone Number</span><strong>{sessionData.customerPhone || 'N/A'}</strong></div>
                     <div className="col-12"><span className="text-muted d-block">Email</span><span>{sessionData.customerEmail || 'N/A'}</span></div>
                   </div>
                 </div>

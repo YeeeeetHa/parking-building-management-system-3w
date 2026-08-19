@@ -147,7 +147,6 @@ public class WalkInController extends HttpServlet {
         }
 
         String customerName = trim(request.getParameter("customerName"));
-        String phone = trim(request.getParameter("phone"));
         String email = trim(request.getParameter("email"));
         String licensePlate = trim(request.getParameter("licensePlate"));
         Integer vehicleTypeId = parsePositiveInteger(request.getParameter("vehicleTypeId"));
@@ -155,7 +154,7 @@ public class WalkInController extends HttpServlet {
         String qrCardText = trim(request.getParameter("qrCardText"));
         String idempotencyKey = trim(request.getHeader("Idempotency-Key"));
 
-        ValidationResult validation = WalkInRequestValidator.validate(customerName, phone, email, licensePlate,
+        ValidationResult validation = WalkInRequestValidator.validate(customerName, email, licensePlate,
                 vehicleTypeId, slotId, idempotencyKey);
         if (!validation.isValid()) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, validation.getCode(), validation.getMessage());
@@ -163,7 +162,7 @@ public class WalkInController extends HttpServlet {
         }
 
         try {
-            WalkInResult result = walkIns.createAndCheckIn(customerName, phone, email, licensePlate,
+            WalkInResult result = walkIns.createAndCheckIn(customerName, email, licensePlate,
                     vehicleTypeId.intValue(), slotId.intValue(), auth.staffId, idempotencyKey, qrCardText);
             response.setStatus(result.isReplayed() ? HttpServletResponse.SC_OK : HttpServletResponse.SC_CREATED);
             response.getWriter().write(resultJson(result));
@@ -210,7 +209,6 @@ public class WalkInController extends HttpServlet {
                 + "\",\"licensePlate\":\"" + escapeJson(result.getLicensePlate())
                 + "\",\"vehicleType\":\"" + escapeJson(result.getVehicleType())
                 + "\",\"customerName\":\"" + escapeJson(result.getCustomerName())
-                + "\",\"customerPhone\":\"" + escapeJson(result.getCustomerPhone())
                 + "\",\"customerEmail\":\"" + escapeJson(result.getCustomerEmail())
                 + "\",\"entryTime\":\"" + escapeJson(result.getEntryTime())
                 + "\",\"status\":\"CHECKED_IN\"}";

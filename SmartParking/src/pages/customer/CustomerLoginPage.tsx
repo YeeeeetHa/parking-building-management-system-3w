@@ -44,7 +44,7 @@ function loadGoogleIdentity(): Promise<void> {
 }
 
 /**
- * CustomerLoginPage — handles customer authentication via Email/Phone + Password,
+ * CustomerLoginPage — handles customer authentication via Email + Password,
  * with optional one-click Gmail authentication and sign-up navigation.
  */
 export default function CustomerLoginPage() {
@@ -190,7 +190,7 @@ export default function CustomerLoginPage() {
     setPassErr('')
 
     if (!identifier.trim()) {
-      setIdErr('Please enter your email or phone number.')
+      setIdErr('Please enter your email address.')
       valid = false
     }
     if (!password.trim()) {
@@ -224,7 +224,7 @@ export default function CustomerLoginPage() {
       if (res.ok && data.success) {
         completeLogin(data.token || data.access_token, data.customer)
       } else {
-        setErrorMsg(data.message || 'Invalid email/phone or password.')
+        setErrorMsg(data.message || 'Invalid email or password.')
       }
     } catch {
       setErrorMsg('Failed to reach server. Please check your network connection.')
@@ -257,14 +257,14 @@ export default function CustomerLoginPage() {
 
         <form onSubmit={handleSubmit} noValidate>
           <div className="auth-field">
-            <label className="auth-label" htmlFor="identifier">Email or Phone Number</label>
+            <label className="auth-label" htmlFor="identifier">Email Address</label>
             <div className="auth-input-wrap">
               <span className="auth-ico"><i aria-hidden="true" className="bi bi-person"></i></span>
               <input
                 type="text"
                 id="identifier"
                 className={`auth-input ${idErr ? 'border-danger bg-light-danger' : ''}`}
-                placeholder="Enter your email or phone number"
+                placeholder="Enter your email address"
                 maxLength={100}
                 autoComplete="username"
                 value={identifier}

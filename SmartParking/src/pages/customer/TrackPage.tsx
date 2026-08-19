@@ -102,8 +102,8 @@ export default function CustomerTrackPage() {
 
   /* ── State & Hooks ────────────────────────────────────────────────────── */
 
-  // Holds the user's search query (phone, email, or license plate). Pre-filled for logged-in users, editable.
-  const [query, setQuery] = useState(customer?.phone || customer?.email || '')
+  // Holds the user's search query (email or license plate). Pre-filled for logged-in users, editable.
+  const [query, setQuery] = useState(customer?.email || '')
   const [otp, setOtp] = useState('')
   const [otpRequested, setOtpRequested] = useState(false)
   const [maskedEmail, setMaskedEmail] = useState('')
@@ -122,10 +122,10 @@ export default function CustomerTrackPage() {
 
   const navigate = useNavigate()
 
-  // Autofill user contact identifier (phone or email) if customer logs in or profile becomes available
+  // Autofill user contact identifier (email) if customer logs in or profile becomes available
   useEffect(() => {
     if (isAuthenticated && customer) {
-      const defaultVal = customer.phone || customer.email || ''
+      const defaultVal = customer.email || ''
       if (defaultVal && !query) {
         setQuery(defaultVal)
       }
@@ -309,8 +309,8 @@ export default function CustomerTrackPage() {
               </h1>
               <p>
                 {isAuthenticated
-                  ? 'Use your account email, phone number, or license plate to view bookings instantly. Other searches require email verification.'
-                  : 'Enter your license plate, phone number, or email, then verify the code sent to your booking email.'}
+                  ? 'Use your account email or license plate to view bookings instantly. Other searches require email verification.'
+                  : 'Enter your license plate or email, then verify the code sent to your booking email.'}
               </p>
             </div>
 
@@ -328,7 +328,7 @@ export default function CustomerTrackPage() {
                   id="queryInput"
                   type="text"
                   className="form-control"
-                  placeholder="Enter phone, email, or license plate"
+                  placeholder="Enter email or license plate"
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value)

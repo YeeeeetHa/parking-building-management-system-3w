@@ -50,14 +50,6 @@ public class Feedback implements Serializable {
     private String customerName;
 
     /**
-     * Phone number of the submitting customer.
-     * Maps to the "phone" column.
-     */
-    @Basic(optional = false)
-    @Column(name = "phone")
-    private String phone;
-
-    /**
      * Email address of the submitting customer.
      * Maps to the "email" column.
      */
@@ -189,20 +181,6 @@ public class Feedback implements Serializable {
      * @param customerName The new customer name.
      */
     public void setCustomerName(String customerName) { this.customerName = customerName; }
-
-    /**
-     * Retrieves the customer's phone number.
-     *
-     * @return The phone number string.
-     */
-    public String getPhone() { return phone; }
-
-    /**
-     * Sets the customer's phone number.
-     *
-     * @param phone The new phone number string.
-     */
-    public void setPhone(String phone) { this.phone = phone; }
 
     /**
      * Retrieves the customer's email address.

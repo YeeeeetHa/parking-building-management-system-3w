@@ -42,7 +42,6 @@ public class PaymentCreateController extends HttpServlet {
         }
 
         String customerName = PaymentSupport.trim(request.getParameter("customerName"));
-        String customerPhone = PaymentSupport.trim(request.getParameter("customerPhone"));
         String customerEmail = PaymentSupport.trim(request.getParameter("customerEmail"));
         String licensePlate = PaymentSupport.trim(request.getParameter("licensePlate"));
         Integer vehicleType = PaymentSupport.parseInteger(request.getParameter("vehicleType"));
@@ -74,10 +73,9 @@ public class PaymentCreateController extends HttpServlet {
                     "Full Name must contain only letters and spaces.");
             return;
         }
-        if ((!PaymentSupport.blank(customerPhone) && !customerPhone.matches("^[0-9]{10}$"))
-                || !customerEmail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+        if (!customerEmail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
             PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Phone number must be exactly 10 digits and email must be valid.");
+                    "Email must be valid.");
             return;
         }
         if (!InputValidator.isValidLicensePlate(licensePlate, vehicleType)) {
@@ -135,11 +133,10 @@ public class PaymentCreateController extends HttpServlet {
                 return;
             }
             Customer passCustomer = coveringPass.getCustomer();
-            if (passCustomer == null || !customerEmail.equalsIgnoreCase(PaymentSupport.trim(passCustomer.getEmail()))
-                    || !PaymentSupport.samePhone(customerPhone, passCustomer.getPhone())) {
+            if (passCustomer == null || !customerEmail.equalsIgnoreCase(PaymentSupport.trim(passCustomer.getEmail()))) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.getWriter().write("{\"success\":false,\"errorCode\":\"MONTHLY_PASS_ACCOUNT_MISMATCH\","
-                        + "\"message\":\"Use the email and phone number registered to this monthly pass.\"}");
+                        + "\"message\":\"Use the email registered to this monthly pass.\"}");
                 return;
             }
 
@@ -178,7 +175,6 @@ public class PaymentCreateController extends HttpServlet {
             PaymentSupport.holdDao().expireSlotHolds();
             Booking booking = new Booking();
             booking.setCustomerName(customerName);
-            booking.setCustomerPhone(PaymentSupport.blank(customerPhone) ? "" : customerPhone);
             booking.setCustomerEmail(customerEmail);
             Customer account = coveringPass != null ? coveringPass.getCustomer()
                     : PaymentSupport.customerDao().findByEmail(customerEmail);
@@ -188,8 +184,7 @@ public class PaymentCreateController extends HttpServlet {
                     account = authAccount;
                 }
             }
-            if (account != null && (authenticatedCustomerId != null
-                    || PaymentSupport.samePhone(account.getPhone(), customerPhone))) {
+            if (account != null) {
                 booking.setCustomer(account);
             }
             booking.setSourceType("CUSTOMER");

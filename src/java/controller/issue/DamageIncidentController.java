@@ -231,7 +231,6 @@ public class DamageIncidentController extends HttpServlet {
         incident.setSourceType(sourceType.isEmpty() ? "manual" : sourceType);
         incident.setSourceId(optionalInteger(value(request, body, "sourceId")));
         incident.setCustomerName(value(request, body, "customerName"));
-        incident.setCustomerPhone(value(request, body, "customerPhone"));
         incident.setLicensePlate(value(request, body, "licensePlate"));
         incident.setIncidentDescription(description);
         incident.setDamageSeverity(severity);
@@ -319,7 +318,6 @@ public class DamageIncidentController extends HttpServlet {
         number(json, "ticketId", incident.getTicketId()).append(',');
         number(json, "staffId", incident.getStaffId()).append(',');
         string(json, "customerName", incident.getCustomerName()).append(',');
-        string(json, "customerPhone", incident.getCustomerPhone()).append(',');
         string(json, "licensePlate", incident.getLicensePlate()).append(',');
         string(json, "description", incident.getIncidentDescription()).append(',');
         number(json, "estimatedCost", incident.getEstimatedCost()).append(',');

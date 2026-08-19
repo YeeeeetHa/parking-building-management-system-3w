@@ -230,7 +230,7 @@
                             "host": ["{{baseUrl}}"],
                             "path": ["api", "v1", "bookings", "track"]
                         },
-                        "description": "Public — returns bookings matched by customer phone/license plate."
+                        "description": "Public — returns bookings matched by customer email/license plate."
                     }
                 },
                 {

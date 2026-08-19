@@ -47,7 +47,6 @@ public class QrPreviewServiceTest {
             System.out.println("    bookingId=" + preview.bookingId);
             System.out.println("    slot='" + preview.slot + "'");
             System.out.println("    customerName='" + preview.customerName + "'");
-            System.out.println("    customerPhone='" + preview.customerPhone + "'");
             System.out.println("    licensePlate='" + preview.licensePlate + "'");
             System.out.println("    vehicleType='" + preview.vehicleType + "'");
             System.out.println("    status='" + preview.status + "'");

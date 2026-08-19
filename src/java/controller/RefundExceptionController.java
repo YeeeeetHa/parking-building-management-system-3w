@@ -312,7 +312,6 @@ public class RefundExceptionController extends HttpServlet {
         append(json, "ticket_id", id(item.getTicketId())).append(',');
         append(json, "payment_id", id(item.getPaymentId())).append(',');
         append(json, "customer_name", item.getCustomerName()).append(',');
-        append(json, "customer_phone", item.getCustomerPhone()).append(',');
         append(json, "customer_email", item.getCustomerEmail()).append(',');
         append(json, "license_plate", item.getLicensePlate()).append(',');
         append(json, "payment_method", item.getPaymentMethod()).append(',');

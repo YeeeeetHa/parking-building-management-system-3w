@@ -150,7 +150,7 @@ export default function useMonthlyPassAdmin() {
   const handleIssueSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!issuePlanId || !issuePlate.trim() || !issueIdentifier.trim()) {
-      const message = 'Please fill in the customer email/phone, subscription plan, and license plate.'
+      const message = 'Please fill in the customer email, subscription plan, and license plate.'
       setIssueFormError(message)
       showAlert(message, 'danger')
       return
@@ -311,8 +311,7 @@ export default function useMonthlyPassAdmin() {
                           p.passCode.toLowerCase().includes(q) ||
                           p.licensePlate.toLowerCase().includes(q) ||
                           (p.customerName || '').toLowerCase().includes(q) ||
-                          (p.customerEmail || '').toLowerCase().includes(q) ||
-                          (p.customerPhone || '').toLowerCase().includes(q)
+                          (p.customerEmail || '').toLowerCase().includes(q)
 
     const matchesStatus = statusFilter === 'ALL' || p.status.toUpperCase() === statusFilter.toUpperCase()
     const matchesVehicleType = vehicleTypeFilter === 'ALL' || String(p.vehicleType).toUpperCase() === vehicleTypeFilter.toUpperCase()

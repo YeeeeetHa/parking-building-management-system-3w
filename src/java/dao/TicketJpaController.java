@@ -688,7 +688,7 @@ public class TicketJpaController implements Serializable {
             String sql = "SELECT t.ticket_id, b.booking_id, t.qr_code, t.qr_token, t.entry_time, t.check_out_time AS exit_time, "
                     + "t.status AS ticket_status, b.slot_id, b.status AS booking_status, "
                     + "b.payment_method AS booking_payment_method, b.vehicle_type_id, b.target_time, b.departure_time, "
-                    + "b.license_plate, b.customer_name, b.customer_phone, "
+                    + "b.license_plate, b.customer_name, "
                     + "s.slot_code, s.slot_type, s.status AS slot_status, vt.type_name AS booked_vehicle_type, "
                     + "GETDATE() AS database_now, "
                     + "CASE WHEN EXISTS (SELECT 1 FROM dbo.Payment p "
@@ -724,23 +724,22 @@ public class TicketJpaController implements Serializable {
             String ticketStatus = string(row[6]);
             String bookingStatus = string(row[8]);
             String paymentMethod = string(row[9]);
-            String slotStatus = string(row[18]);
-            String slotCode = string(row[16]);
-            String slotType = string(row[17]);
+            String slotStatus = string(row[17]);
+            String slotCode = string(row[15]);
+            String slotType = string(row[16]);
             String expectedPlate = string(row[13]);
-            String bookedVehicleType = string(row[19]);
+            String bookedVehicleType = string(row[18]);
             String customerName = string(row[14]);
-            String customerPhone = string(row[15]);
             java.sql.Timestamp entryTimestamp = (java.sql.Timestamp) row[4];
             boolean hasEntry = entryTimestamp != null;
             java.sql.Timestamp exitTimestamp = (java.sql.Timestamp) row[5];
             boolean hasExit = exitTimestamp != null;
-            boolean isPaid = toInt(row[21]) == 1;
-            BigDecimal settledAmount = row[22] != null ? new BigDecimal(row[22].toString()) : BigDecimal.ZERO;
+            boolean isPaid = toInt(row[20]) == 1;
+            BigDecimal settledAmount = row[21] != null ? new BigDecimal(row[21].toString()) : BigDecimal.ZERO;
             int vehicleTypeId = toInt(row[10]);
             java.sql.Timestamp targetTimestamp = (java.sql.Timestamp) row[11];
             java.sql.Timestamp departureTimestamp = (java.sql.Timestamp) row[12];
-            java.sql.Timestamp databaseNow = (java.sql.Timestamp) row[20];
+            java.sql.Timestamp databaseNow = (java.sql.Timestamp) row[19];
 
             boolean firstScan = "ACTIVE".equalsIgnoreCase(ticketStatus);
             int graceMinutes = 30;
@@ -944,7 +943,7 @@ public class TicketJpaController implements Serializable {
                 if (!isPaid && !decisionPaid) {
                     em.getTransaction().rollback();
                     return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                            entryTimestamp, checkoutFee, remainingDue, settledAmount, customerName, customerPhone, expectedPlate, bookedVehicleType, ticketStatus);
+                            entryTimestamp, checkoutFee, remainingDue, settledAmount, customerName, expectedPlate, bookedVehicleType, ticketStatus);
                 }
                 if (!isPaid && decisionPaid) {
                     markManualPaymentReceived(em, ticketId, remainingDue, staffId, paymentMethod);
@@ -995,7 +994,7 @@ public class TicketJpaController implements Serializable {
 
     private ScanResult loadScanResult(EntityManager em, int ticketId, String action, String message) {
         String sql = "SELECT t.ticket_id, b.booking_id, t.entry_time, t.check_out_time AS exit_time, t.status, "
-                + "b.customer_name, b.customer_phone, b.license_plate, b.target_time, "
+                + "b.customer_name, b.license_plate, b.target_time, "
                 + "v.type_name, s.slot_code "
                 + "FROM dbo.Ticket t "
                 + "JOIN dbo.Booking b ON t.booking_id = b.booking_id OR t.note = ? + CAST(b.booking_id AS varchar(20)) "
@@ -1006,13 +1005,12 @@ public class TicketJpaController implements Serializable {
                 .setParameter(1, "BOOKING_ID=").setParameter(2, ticketId).getResultList();
         if (rows.isEmpty()) return null;
         Object[] row = rows.get(0);
-        ScanResult result = ScanResult.success(action, message, toInt(row[0]), string(row[10]));
+        ScanResult result = ScanResult.success(action, message, toInt(row[0]), string(row[9]));
         result.bookingId = toInt(row[1]);
         result.customerName = string(row[5]);
-        result.customerPhone = string(row[6]);
-        result.licensePlate = string(row[7]);
-        result.vehicleType = string(row[9]);
-        result.targetTime = string(row[8]);
+        result.licensePlate = string(row[6]);
+        result.vehicleType = string(row[8]);
+        result.targetTime = string(row[7]);
         result.entryTime = string(row[2]);
         result.exitTime = string(row[3]);
         result.status = string(row[4]);
@@ -1022,7 +1020,7 @@ public class TicketJpaController implements Serializable {
     private ScanResult buildPaymentRequiredResult(int ticketId, int bookingId, String slotCode,
             java.sql.Timestamp targetTimestamp, java.sql.Timestamp entryTimestamp,
             PricingrulesJpaController.FeeBreakdown fee, java.math.BigDecimal remainingDue, java.math.BigDecimal settledAmount,
-            String customerName, String customerPhone, String licensePlate, String vehicleType, String ticketStatus) {
+            String customerName, String licensePlate, String vehicleType, String ticketStatus) {
         java.math.BigDecimal finalAmount = fee != null && fee.finalAmount != null ? fee.finalAmount : java.math.BigDecimal.ZERO;
         java.math.BigDecimal overdueAmount = fee != null && fee.overdueFee != null ? fee.overdueFee : java.math.BigDecimal.ZERO;
         String feeMsg;
@@ -1038,7 +1036,6 @@ public class TicketJpaController implements Serializable {
         result.bookingId = bookingId;
         result.slot = slotCode;
         result.customerName = customerName;
-        result.customerPhone = customerPhone;
         result.licensePlate = licensePlate;
         result.vehicleType = vehicleType;
         result.targetTime = targetTimestamp != null ? targetTimestamp.toString() : "";
@@ -1201,7 +1198,6 @@ public class TicketJpaController implements Serializable {
         private int bookingId;
         private String slot;
         private String customerName;
-        private String customerPhone;
         private String licensePlate;
         private String vehicleType;
         private String targetTime;
@@ -1236,7 +1232,6 @@ public class TicketJpaController implements Serializable {
         public int getBookingId() { return bookingId; }
         public String getSlot() { return slot; }
         public String getCustomerName() { return customerName; }
-        public String getCustomerPhone() { return customerPhone; }
         public String getLicensePlate() { return licensePlate; }
         public String getVehicleType() { return vehicleType; }
         public String getTargetTime() { return targetTime; }

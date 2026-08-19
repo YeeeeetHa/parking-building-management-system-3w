@@ -10,7 +10,6 @@ type DamageIncident = {
   ticketId: number | null
   staffId: number
   customerName: string
-  customerPhone: string
   licensePlate: string
   description: string
   estimatedCost: number | null
@@ -100,7 +99,6 @@ export default function DamageIncidentsTab() {
   const [createBookingId, setCreateBookingId] = useState('')
   const [createPlate, setCreatePlate] = useState('')
   const [createName, setCreateName] = useState('')
-  const [createPhone, setCreatePhone] = useState('')
   const [createDescription, setCreateDescription] = useState('')
   const [createSeverity, setCreateSeverity] = useState('medium')
   const [createCost, setCreateCost] = useState('')
@@ -162,7 +160,6 @@ export default function DamageIncidentsTab() {
         severity: createSeverity,
         estimatedCost: Number(createCost || 0),
         customerName: createName.trim() || null,
-        customerPhone: createPhone.trim() || null,
         licensePlate: createPlate.trim() || null,
       }
       if (createType === 'vehicle') {
@@ -266,7 +263,6 @@ export default function DamageIncidentsTab() {
             </p>
             <p className="mb-1">
               <strong>Customer:</strong> {selected.customerName || '-'}
-              {selected.customerPhone ? ` · ${selected.customerPhone}` : ''}
               {selected.licensePlate ? ` · ${selected.licensePlate}` : ''}
             </p>
             <p className="mb-1"><strong>Booking:</strong> {selected.bookingId ? `#${selected.bookingId}` : '-'}</p>
@@ -351,10 +347,6 @@ export default function DamageIncidentsTab() {
                 <div className="col-6">
                   <label className="form-label fw-semibold">Customer name (optional)</label>
                   <input className="form-control" value={createName} onChange={(e) => setCreateName(e.target.value)} />
-                </div>
-                <div className="col-6">
-                  <label className="form-label fw-semibold">Customer phone (optional)</label>
-                  <input className="form-control" value={createPhone} onChange={(e) => setCreatePhone(e.target.value)} />
                 </div>
                 <div className="col-6">
                   <label className="form-label fw-semibold">Estimated cost (VND)</label>

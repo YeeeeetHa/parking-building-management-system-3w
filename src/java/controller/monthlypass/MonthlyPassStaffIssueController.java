@@ -52,7 +52,6 @@ public class MonthlyPassStaffIssueController extends HttpServlet {
             cust = MonthlyPassSupport.customerDao().findCustomer(Integer.parseInt(customerIdStr.trim()));
         } else if (identifier != null && !identifier.trim().isEmpty()) {
             cust = MonthlyPassSupport.customerDao().findByEmail(identifier.trim().toLowerCase());
-            if (cust == null) cust = MonthlyPassSupport.customerDao().findByPhone(identifier.trim());
         }
         if (cust == null) {
             MonthlyPassSupport.writeError(response, HttpServletResponse.SC_NOT_FOUND,

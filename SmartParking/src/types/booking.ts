@@ -93,6 +93,5 @@ export type FieldErrorKey =
   | "targetTime"
   | "departureTime"
   | "customerName"
-  | "customerPhone"
   | "customerEmail"
   | "licensePlate";

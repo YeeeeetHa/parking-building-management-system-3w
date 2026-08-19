@@ -71,11 +71,9 @@ export interface UseBookingFlowReturn {
 
   // Customer details
   customerName: string;
-  customerPhone: string;
   customerEmail: string;
   licensePlate: string;
   setCustomerName: (v: string) => void;
-  setCustomerPhone: (v: string) => void;
   setCustomerEmail: (v: string) => void;
   setLicensePlate: (v: string) => void;
   validateDetailField: (field: FieldErrorKey) => boolean;
@@ -149,7 +147,7 @@ interface UseBookingFlowOptions {
   isStaffAuthenticated: boolean;
   isCustomerAuthenticated: boolean;
   customerToken: string | null;
-  customer: { name?: string; phone?: string; email?: string } | null;
+  customer: { name?: string; email?: string } | null;
   navigate: (path: string, opts?: { replace?: boolean; state?: unknown }) => void;
 }
 
@@ -271,14 +269,12 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
 
   // ── Customer details ────────────────────────────────────
   const [customerName, setCustomerName] = useState(customer?.name || "");
-  const [customerPhone, setCustomerPhone] = useState(customer?.phone || "");
   const [customerEmail, setCustomerEmail] = useState(customer?.email || "");
   const [licensePlate, setLicensePlate] = useState("");
 
   useEffect(() => {
     if (customer) {
       if (!customerName && customer.name) setCustomerName(customer.name);
-      if (!customerPhone && customer.phone) setCustomerPhone(customer.phone);
       if (!customerEmail && customer.email) setCustomerEmail(customer.email);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -817,10 +813,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         if (!v) msg = "Full name is required.";
         else if (v.length < 2 || !/^[\p{L}]+(?:[\s.'-][\p{L}]+)*$/u.test(v))
           msg = "Enter a valid name using letters only.";
-      } else if (field === "customerPhone") {
-        const v = customerPhone.trim();
-        if (!v) msg = "Phone number is required.";
-        else if (!/^\d{10}$/.test(v)) msg = "Enter a valid 10-digit phone number.";
       } else if (field === "customerEmail") {
         const v = customerEmail.trim();
         if (!v) msg = "Email address is required.";
@@ -837,7 +829,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       setFieldError(field, msg);
       return !msg;
     },
-    [customerName, customerPhone, customerEmail, licensePlate, vehicleType, setFieldError],
+    [customerName, customerEmail, licensePlate, vehicleType, setFieldError],
   );
 
   const validateCustomerDetails = useCallback((): boolean => {
@@ -1149,7 +1141,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
 
     const body = new URLSearchParams({
       customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
       customerEmail: customerEmail.trim(),
       licensePlate: normalizedLicensePlate,
       vehicleType,
@@ -1291,7 +1282,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     }
   }, [
     submitting, arrivalTime, departureTime, holdId, selectedSlotId,
-    customerName, customerPhone, customerEmail, licensePlate, vehicleType,
+    customerName, customerEmail, licensePlate, vehicleType,
     paymentMethod, monthlyPassEnabled, monthlyPassEligibility, customerToken,
     validateCustomerDetails, validateBookingWindow, checkVehicleScheduleConflict,
     checkCustomerBlacklist, setFieldError, refreshSlotsAfterConflict, releaseHold,
@@ -1377,8 +1368,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     selectedSlotId, selectedSlotCode, selectedAreaCode, selectedSlotType, selectSlot,
     autoPickSlot, pickAnotherSlot, autoPicking, autoPickCandidate, selectedSlotLocation,
     changeVehicleType,
-    customerName, customerPhone, customerEmail, licensePlate,
-    setCustomerName, setCustomerPhone, setCustomerEmail, setLicensePlate,
+    customerName, customerEmail, licensePlate,
+    setCustomerName, setCustomerEmail, setLicensePlate,
     validateDetailField, validateCustomerDetails,
     checkCustomerBlacklist, checkVehicleScheduleConflict,
     vehicleType, setVehicleType, vehicleTypeLocked, setFieldError,

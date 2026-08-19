@@ -296,25 +296,6 @@ public class CustomerJpaController implements Serializable {
     }
 
     /**
-     * Finds a customer by their phone number.
-     *
-     * @param phone phone number to search for
-     * @return matching Customer entity or null if not found
-     */
-    public Customer findByPhone(String phone) {
-        if (phone == null) return null;
-        EntityManager em = getEntityManager();
-        try {
-            List<Customer> list = em.createQuery("SELECT c FROM Customer c WHERE c.phone = :phone", Customer.class)
-                    .setParameter("phone", phone.trim())
-                    .getResultList();
-            return list.isEmpty() ? null : list.get(0);
-        } finally {
-            em.close();
-        }
-    }
-
-    /**
      * Finds a customer by their national ID or citizen identity card number.
      *
      * @param identityCard identity card number to search for
@@ -335,16 +316,16 @@ public class CustomerJpaController implements Serializable {
 
     private List<Customer> findLoginCandidates(EntityManager em, String identifier) {
         String clean = identifier.trim();
-        return em.createQuery("SELECT c FROM Customer c WHERE LOWER(c.email) = LOWER(:input) OR c.phone = :input", Customer.class)
+        return em.createQuery("SELECT c FROM Customer c WHERE LOWER(c.email) = LOWER(:input)", Customer.class)
                 .setParameter("input", clean)
                 .getResultList();
     }
 
     /**
-     * Verifies customer login credentials against email or phone number and plain-text password.
+     * Verifies customer login credentials against email and plain-text password.
      * Enforces temporary lockout timer and active account status.
      *
-     * @param identifier phone number or email entered by the customer
+     * @param identifier email entered by the customer
      * @param inputPlainPassword plain text password
      * @return the authenticated Customer entity if valid and active, or null
      */
@@ -376,7 +357,7 @@ public class CustomerJpaController implements Serializable {
      * Returns the account status string only when the supplied password matches a customer record.
      * Identifies locked, suspended, or inactive accounts explicitly upon successful password match.
      *
-     * @param identifier phone number or email
+     * @param identifier email
      * @param inputPlainPassword plain text password
      * @return account status string if password matches, or null
      */
@@ -406,7 +387,7 @@ public class CustomerJpaController implements Serializable {
      * Records a failed login attempt against the customer account matching the identifier.
      * Triggers a temporary account lockout if failed attempts reach threshold.
      *
-     * @param identifier email or phone used in the login attempt
+     * @param identifier email used in the login attempt
      */
     public void recordFailedLoginAttempt(String identifier) {
         if (identifier == null) return;

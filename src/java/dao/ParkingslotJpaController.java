@@ -227,7 +227,6 @@ public class ParkingslotJpaController implements Serializable {
                     + "COALESCE(c.customer_id, b.customer_id) AS customer_id, "
                     + "COALESCE(b.customer_name, c.full_name, 'Guest Customer') AS customer_name, "
                     + "COALESCE(b.customer_email, c.email, '') AS customer_email, "
-                    + "COALESCE(b.customer_phone, c.phone_number, '') AS customer_phone, "
                     + "COALESCE(b.license_plate, v.license_plate, t.license_plate_snapshot, 'N/A') AS license_plate, "
                     + "COALESCE(vt.type_name, s.slot_type, 'Standard') AS vehicle_type_name, "
                     + "s.slot_code, "
@@ -261,11 +260,10 @@ public class ParkingslotJpaController implements Serializable {
             map.put("customerId", r[8]);
             map.put("customerName", r[9] != null ? r[9].toString().trim() : "Unknown");
             map.put("customerEmail", r[10] != null ? r[10].toString().trim() : "");
-            map.put("customerPhone", r[11] != null ? r[11].toString().trim() : "");
-            map.put("licensePlate", r[12] != null ? r[12].toString().trim() : "N/A");
-            map.put("vehicleTypeName", r[13] != null ? r[13].toString().trim() : "Standard");
-            map.put("slotCode", r[14] != null ? r[14].toString().trim() : "");
-            map.put("slotStatus", r[15] != null ? r[15].toString().trim() : "");
+            map.put("licensePlate", r[11] != null ? r[11].toString().trim() : "N/A");
+            map.put("vehicleTypeName", r[12] != null ? r[12].toString().trim() : "Standard");
+            map.put("slotCode", r[13] != null ? r[13].toString().trim() : "");
+            map.put("slotStatus", r[14] != null ? r[14].toString().trim() : "");
             return map;
         } finally {
             em.close();

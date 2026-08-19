@@ -6,7 +6,6 @@ export interface Booking {
   isMonthlyPass?: boolean
   bookingType?: string
   customerName?: string
-  customerPhone?: string
   customerEmail?: string
   licensePlate: string
   vehicleTypeId?: string

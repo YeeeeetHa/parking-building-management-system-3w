@@ -216,7 +216,6 @@ public class VehicleService {
 
         Refundexception ex = new Refundexception();
         ex.setCustomerName(owner.getName());
-        ex.setCustomerPhone(owner.getPhone());
         ex.setCustomerEmail(owner.getEmail());
         ex.setLicensePlate(licensePlate);
         ex.setOriginalAmount(BigDecimal.ZERO);
@@ -271,7 +270,6 @@ public class VehicleService {
 
         Refundexception ex = new Refundexception();
         ex.setCustomerName(owner.getName());
-        ex.setCustomerPhone(owner.getPhone());
         ex.setCustomerEmail(owner.getEmail());
         ex.setLicensePlate(licensePlate);
         ex.setOriginalAmount(BigDecimal.ZERO);

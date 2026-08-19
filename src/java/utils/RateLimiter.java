@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Thread-safe sliding window rate limiter for booking and payment requests.
- * Evaluates request limits per IP address and customer identifiers (email/phone).
+ * Evaluates request limits per IP address and customer email.
  */
 public final class RateLimiter {
 
@@ -75,10 +75,9 @@ public final class RateLimiter {
      *
      * @param ip the client's IP address
      * @param email the customer's email address
-     * @param phone the customer's phone number
      * @return true if the rate limit is exceeded
      */
-    public boolean isRateLimited(String ip, String email, String phone) {
+    public boolean isRateLimited(String ip, String email) {
         refreshConfigIfNeeded();
         long now = System.currentTimeMillis();
 
@@ -89,14 +88,9 @@ public final class RateLimiter {
             }
         }
 
-        // 2. Validate customer identifiers (email and phone)
+        // 2. Validate customer email
         if (email != null && !email.trim().isEmpty()) {
             if (isKeyLimited(customerRequestTimestamps, "email:" + email.trim().toLowerCase(), customerMaxRequests, customerWindowMillis, now)) {
-                return true;
-            }
-        }
-        if (phone != null && !phone.trim().isEmpty()) {
-            if (isKeyLimited(customerRequestTimestamps, "phone:" + phone.trim(), customerMaxRequests, customerWindowMillis, now)) {
                 return true;
             }
         }

@@ -62,7 +62,7 @@
 | Method | Endpoint | Consuming Pages |
 |--------|----------|----------------|
 | `POST` | `/api/feedback` | `customer/feedback.html` |
-| `GET` | `/api/feedback?status=&type=&phone=&plate=&dateFrom=&dateTo=` | `admin/customer-feedback.html` |
+| `GET` | `/api/feedback?status=&type=&plate=&dateFrom=&dateTo=` | `admin/customer-feedback.html` |
 | `PUT` | `/api/feedback` | `admin/customer-feedback.html` |
 
 ---
