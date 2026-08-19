@@ -1429,13 +1429,15 @@ export default function CustomerDashboardPage() {
                                 {feedbacks.map((fb) => {
                                   const statusLower = (fb.status || '').toLowerCase()
                                   const statusClass =
-                                    statusLower === 'pending' || statusLower === 'new'
+                                    statusLower === 'open'
                                       ? 'badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill px-3 py-1'
-                                      : statusLower === 'in_progress' || statusLower === 'processing'
+                                      : statusLower === 'processing'
                                         ? 'badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill px-3 py-1'
-                                        : statusLower === 'resolved' || statusLower === 'closed' || statusLower === 'completed'
+                                        : statusLower === 'confirmed'
                                           ? 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1'
-                                          : 'badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-3 py-1'
+                                          : statusLower === 'rejected'
+                                            ? 'badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill px-3 py-1'
+                                            : 'badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 rounded-pill px-3 py-1'
                                   return (
                                     <tr key={fb.feedbackId}>
                                       <td className="ps-3 fw-bold text-dark">{fb.feedbackId}</td>

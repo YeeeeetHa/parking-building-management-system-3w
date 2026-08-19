@@ -467,7 +467,7 @@ CREATE TABLE [dbo].[Feedback](
 	[feedback_type] [varchar](50) NOT NULL,
 	[content] [nvarchar](max) NOT NULL,
 	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Feedback_created_at] DEFAULT (getdate()),
-	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Feedback_status] DEFAULT ('pending'),
+	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Feedback_status] DEFAULT ('Open'),
 	[staff_note] [nvarchar](max) NULL,
 	[severity] [nvarchar](20) NULL,
 	[handled_by_staff_id] [int] NULL,

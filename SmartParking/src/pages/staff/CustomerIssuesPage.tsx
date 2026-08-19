@@ -85,6 +85,15 @@ function priorityBadge(priority: string) {
   return <span className="badge" style={{ background: map[norm] || '#e5e7eb', color }}>{norm}</span>
 }
 
+const PRIORITY_RANK: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 }
+
+const STATUS_TABS = [
+  { value: '', label: 'All' },
+  { value: 'open', label: 'Open' },
+  { value: 'resolved', label: 'Resolved' },
+  { value: 'rejected', label: 'Rejected' },
+]
+
 const CHECKOUT_TONE_META: Record<'success' | 'warning' | 'danger', { icon: string; color: string; title: string }> = {
   success: { icon: 'bi-check-circle-fill', color: 'text-success', title: 'Checkout Successful' },
   warning: { icon: 'bi-exclamation-triangle-fill', color: 'text-warning', title: 'Checkout Completed' },
@@ -103,6 +112,7 @@ export default function CustomerIssuesPage() {
   const [filterType, setFilterType] = useState('')
   const [filterPriority, setFilterPriority] = useState('')
   const [filterQ, setFilterQ] = useState('')
+  const [sortByPriority, setSortByPriority] = useState(false)
 
   const [selected, setSelected] = useState<CustomerIssue | null>(null)
   const [previewAttachment, setPreviewAttachment] = useState<IssueAttachment | null>(null)
@@ -117,11 +127,12 @@ export default function CustomerIssuesPage() {
   const selectedStatus = (selected?.status || '').toLowerCase()
   const isFinal = selectedStatus === 'resolved' || selectedStatus === 'rejected'
 
-  const load = async () => {
+  const load = async (statusOverride?: string) => {
     setLoading(true)
     try {
       const params = new URLSearchParams()
-      if (filterStatus) params.append('status', filterStatus)
+      const status = statusOverride !== undefined ? statusOverride : filterStatus
+      if (status) params.append('status', status)
       if (filterType) params.append('type', filterType)
       if (filterPriority) params.append('priority', filterPriority)
       if (filterQ.trim()) params.append('q', filterQ.trim())
@@ -134,7 +145,16 @@ export default function CustomerIssuesPage() {
     }
   }
 
-  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const applyStatusTab = (status: string) => {
+    setFilterStatus(status)
+    void load(status)
+  }
+
+  const displayedIssues = sortByPriority
+    ? [...issues].sort((a, b) => (PRIORITY_RANK[(b.priority || '').toLowerCase()] || 0) - (PRIORITY_RANK[(a.priority || '').toLowerCase()] || 0))
+    : issues
 
   function openDetail(issue: CustomerIssue) {
     setSelected(issue)
@@ -236,7 +256,7 @@ export default function CustomerIssuesPage() {
   }
 
   const resetFilters = () => {
-    setFilterStatus(''); setFilterType(''); setFilterPriority(''); setFilterQ('')
+    setFilterStatus(''); setFilterType(''); setFilterPriority(''); setFilterQ(''); setSortByPriority(false)
     requestJson<{ success: boolean; items: CustomerIssue[] }>('/api/v1/staff/issues')
       .then((d) => setIssues(d.items || []))
       .catch(() => setGlobalAlert({ type: 'danger', message: 'Could not load issues.' }))
@@ -286,15 +306,39 @@ export default function CustomerIssuesPage() {
               <option value="critical">Critical</option>
             </select>
           </div>
+          <div className="col-6 col-md-3 col-lg-2">
+            <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>SORT BY</label>
+            <select className="form-select form-select-sm" value={sortByPriority ? 'priority-desc' : ''} onChange={(e) => setSortByPriority(e.target.value === 'priority-desc')}>
+              <option value="">Default (newest first)</option>
+              <option value="priority-desc">Priority: High → Low</option>
+            </select>
+          </div>
           <div className="col-6 col-md-3 col-lg-3">
             <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>SEARCH</label>
             <input className="form-control form-control-sm" placeholder="Plate, customer, text…" value={filterQ} onChange={(e) => setFilterQ(e.target.value)} />
           </div>
           <div className="col d-flex gap-2">
             <button className="btn btn-sm btn-outline-secondary" onClick={resetFilters}>Reset</button>
-            <button className="btn btn-sm sp-btn-teal" onClick={load}>Apply</button>
+            <button className="btn btn-sm sp-btn-teal" onClick={() => load()}>Apply</button>
           </div>
         </div>
+      </div>
+
+      <div className="d-flex flex-wrap gap-2 mb-3">
+        {STATUS_TABS.map((tab) => {
+          const isActive = filterStatus === tab.value
+          return (
+            <button
+              key={tab.value || 'all'}
+              type="button"
+              className={`btn btn-sm fw-semibold ${isActive ? 'text-white' : 'btn-outline-secondary'}`}
+              style={isActive ? { background: '#0f766e', borderColor: '#0f766e' } : undefined}
+              onClick={() => applyStatusTab(tab.value)}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
       </div>
 
       <div className="card border-0 shadow-sm">
@@ -308,9 +352,9 @@ export default function CustomerIssuesPage() {
             <tbody>
               {loading ? (
                 <tr><td colSpan={9} className="text-center text-muted py-4">Loading…</td></tr>
-              ) : issues.length === 0 ? (
+              ) : displayedIssues.length === 0 ? (
                 <tr><td colSpan={9} className="text-center text-muted py-4">No issues found.</td></tr>
-              ) : issues.map((i) => (
+              ) : displayedIssues.map((i) => (
                 <tr key={i.customerIssueId}>
                   <td className="ps-3 fw-semibold">#{i.customerIssueId}</td>
                   <td>{i.customerName || '-'}</td>
