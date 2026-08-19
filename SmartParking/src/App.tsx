@@ -30,6 +30,7 @@ import AdminMonthlyPassesPage from './pages/admin/AdminMonthlyPassesPage'
 import AdminCustomerManagementPage from './pages/admin/CustomerManagementPage'
 import AdminAuditLogPage from './pages/admin/AuditLogPage'
 import AdminRevenueAdjustmentLogPage from './pages/admin/RevenueAdjustmentLogPage'
+import AdminVehiclesPage from './pages/admin/AdminVehiclesPage'
 
 // Customer Pages
 import CustomerBookPage from './pages/customer/BookPage'
@@ -243,6 +244,14 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={['admin', 'manager']}>
               <AdminMonthlyPassesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/vehicles"
+          element={
+            <ProtectedRoute allowedRoles={['manager']}>
+              <AdminVehiclesPage />
             </ProtectedRoute>
           }
         />

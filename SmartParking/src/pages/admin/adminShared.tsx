@@ -12,6 +12,7 @@ const navItems = [
   ['/admin/monthly-passes', 'bi-card-checklist', 'Monthly Passes', ['admin', 'manager']],
   ['/admin/facility', 'bi-buildings-fill', 'Facility Management', ['admin']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['admin', 'manager']],
+  ['/admin/vehicles', 'bi-car-front-fill', 'Registered Vehicles', ['manager']],
   ['/admin/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['manager']],
   ['/admin/reports', 'bi-file-earmark-bar-graph-fill', 'Reports', ['admin', 'manager']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
