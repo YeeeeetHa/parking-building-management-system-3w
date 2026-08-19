@@ -34,8 +34,3 @@ GO
 IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Refund_exception') AND name = 'customer_phone')
     ALTER TABLE dbo.Refund_exception DROP COLUMN customer_phone;
 GO
-
--- Damage_incident.customer_phone
-IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Damage_incident') AND name = 'customer_phone')
-    ALTER TABLE dbo.Damage_incident DROP COLUMN customer_phone;
-GO

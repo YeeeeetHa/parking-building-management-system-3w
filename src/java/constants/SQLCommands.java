@@ -193,62 +193,6 @@ public final class SQLCommands {
         + "AND b.departureTime IS NOT NULL AND b.departureTime < :now";
 
     // =========================================================================
-    // DamageIncidentController  (/api/v1/damage-incidents/*)
-    // =========================================================================
-
-    /**
-     * <b>Controller:</b> {@code DamageIncidentController}
-     * <br><b>DAO method:</b> {@code DamageincidentJpaController.findIncidents(String)}
-     *
-     * <p>Returns every damage incident ordered by most recently created first.</p>
-     */
-    public static final String DAMAGE_INCIDENT_LIST =
-        "SELECT d FROM Damageincident d ORDER BY d.createdAt DESC";
-
-    /**
-     * <b>Controller:</b> {@code DamageIncidentController}
-     * <br><b>DAO method:</b> {@code DamageincidentJpaController.findIncidents(String)}
-     *
-     * <p>Returns damage incidents for a requested status, ordered by newest first.</p>
-     */
-    public static final String DAMAGE_INCIDENT_LIST_BY_STATUS =
-        "SELECT d FROM Damageincident d WHERE LOWER(d.status) = LOWER(:status) "
-        + "ORDER BY d.createdAt DESC";
-
-    /**
-     * <b>Controller:</b> {@code DamageIncidentController}
-     * <br><b>DAO method:</b> {@code DamageincidentJpaController.findIncidents(String, String)}
-     *
-     * <p>Returns damage incidents for one status and one damage type, ordered by
-     * newest first.</p>
-     */
-    public static final String DAMAGE_INCIDENT_LIST_BY_STATUS_TYPE =
-        "SELECT d FROM Damageincident d WHERE LOWER(d.status) = LOWER(:status) "
-        + "AND LOWER(d.damageType) = LOWER(:damageType) "
-        + "ORDER BY d.createdAt DESC";
-
-    /**
-     * <b>Controller:</b> {@code DamageIncidentController}
-     * <br><b>DAO method:</b> {@code DamageincidentJpaController.findIncidents(String, String)}
-     *
-     * <p>Returns damage incidents of one damage type across all statuses, ordered
-     * by newest first.</p>
-     */
-    public static final String DAMAGE_INCIDENT_LIST_BY_TYPE =
-        "SELECT d FROM Damageincident d WHERE LOWER(d.damageType) = LOWER(:damageType) "
-        + "ORDER BY d.createdAt DESC";
-
-    /**
-     * <b>Controller:</b> {@code DamageIncidentController}
-     * <br><b>DAO method:</b> {@code AuditlogJpaController.record(Integer, String, String, String, String)}
-     *
-     * <p>Creates an audit record for a damage-incident workflow transition.</p>
-     */
-    public static final String INSERT_DAMAGE_INCIDENT_AUDIT =
-        "INSERT INTO dbo.Audit_log (staff_id, action, target_type, target_id, detail) "
-        + "VALUES (?1, ?2, ?3, ?4, ?5)";
-
-    // =========================================================================
     // SlotStatusController  (GET/POST /api/v1/slots/status)
     // =========================================================================
 

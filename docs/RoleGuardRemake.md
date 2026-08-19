@@ -454,8 +454,6 @@ export default App
 | `/api/v1/feedback/*` (list) | ✅ | ✅ | ✅ | ❌ |
 | `/api/v1/feedback/*` (update) | ✅ | ✅ | ✅ | ❌ |
 | `/api/v1/refund/*` | ✅ | ✅ | ❌ | ❌ |
-| `/api/v1/damage-incidents/*` (create) | ✅ | ✅ | ✅ | ✅ |
-| `/api/v1/damage-incidents/*` (review) | ✅ | ✅ | ❌ | ❌ |
 | `/api/v1/vehicle-tracking/*` | ✅ | ✅ | ❌ | ❌ |
 
 > ★ The backend `BookingAPIController.requireManualOps()` only allows `admin, manager, staff`. Attendants cannot perform manual check-in/check-out via the API. The frontend must also hide these buttons for attendants.

@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { requestJson, readSession, formatDate } from '../admin/adminApi'
+import { requestJson, formatDate } from '../admin/adminApi'
 import { AdminLayout, Alert, Modal, ModalHeader, Toast } from '../admin/adminShared'
-import DamageIncidentsTab from './DamageIncidentsTab'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -103,12 +102,6 @@ export default function CustomerIssuesPage() {
   const [checkoutConfirm, setCheckoutConfirm] = useState(false)
   const [checkoutResult, setCheckoutResult] = useState<{ tone: 'success' | 'warning' | 'danger'; message: string } | null>(null)
 
-  const session = readSession()
-  const role = (session.role || '').toLowerCase()
-  const canEscalate = role === 'manager' || role === 'staff'
-  const canSeeIncidents = role === 'manager' || role === 'staff'
-  const [activeTab, setActiveTab] = useState<'issues' | 'incidents'>('issues')
-
   const selectedStatus = (selected?.status || '').toLowerCase()
   const isFinal = selectedStatus === 'resolved' || selectedStatus === 'rejected'
 
@@ -137,25 +130,6 @@ export default function CustomerIssuesPage() {
     setNoteText(issue.staffNote || '')
     setSuggestion(null)
     setStatusChoice('')
-  }
-
-  async function runAction(path: string, body: unknown, successMsg: string) {
-    if (!selected) return
-    setBusy(true)
-    try {
-      await requestJson(path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      setSelected(null)
-      setToast({ type: 'success', message: successMsg })
-      load()
-    } catch (e: unknown) {
-      setToast({ type: 'danger', message: (e as Error).message || 'Action failed.' })
-    } finally {
-      setBusy(false)
-    }
   }
 
   async function saveReply(e: FormEvent) {
@@ -265,25 +239,9 @@ export default function CustomerIssuesPage() {
         </div>
       </header>
 
-      <ul className="nav nav-tabs mb-4">
-        <li className="nav-item">
-          <button className={`nav-link ${activeTab === 'issues' ? 'active' : ''}`} onClick={() => setActiveTab('issues')}>
-            <i className="bi bi-list-ul me-1" />Issues
-          </button>
-        </li>
-        {canSeeIncidents && (
-          <li className="nav-item">
-            <button className={`nav-link ${activeTab === 'incidents' ? 'active' : ''}`} onClick={() => setActiveTab('incidents')}>
-              <i className="bi bi-exclamation-octagon me-1" />Damage Incidents
-            </button>
-          </li>
-        )}
-      </ul>
-
       {globalAlert && <Alert type={globalAlert.type} message={globalAlert.message} />}
       {toast && <Toast type={toast.type} message={toast.message} />}
 
-      {activeTab === 'issues' && (
       <>
       <div className="bg-card-custom p-4 mb-4 border rounded bg-white shadow-sm">
         <div className="row g-2 align-items-end">
@@ -436,13 +394,6 @@ export default function CustomerIssuesPage() {
               <textarea className="form-control mb-3" rows={2} value={noteText} onChange={(e) => setNoteText(e.target.value)} disabled={busy || isFinal} />
               <div className="d-flex gap-2 flex-wrap">
                 <button type="submit" className="btn sp-btn-teal" disabled={busy || isFinal}>Save reply / note</button>
-                {canEscalate && selected.session?.bookingId && (
-                  <button type="button" className="btn btn-outline-danger"
-                    onClick={() => runAction(`/api/v1/staff/issues/escalate/${selected.customerIssueId}`, { description: selected.description, severity: 'medium', estimatedCost: 0 }, `Issue #${selected.customerIssueId} escalated to a damage incident.`)}
-                    disabled={busy || isFinal}>
-                    <i className="bi bi-exclamation-octagon me-1" />Escalate to damage incident
-                  </button>
-                )}
               </div>
             </form>
           </div>
@@ -500,9 +451,6 @@ export default function CustomerIssuesPage() {
         </Modal>
       )}
       </>
-      )}
-
-      {activeTab === 'incidents' && <DamageIncidentsTab />}
     </AdminLayout>
   )
 }

@@ -607,42 +607,6 @@ CREATE TABLE [dbo].[Audit_log](
 GO
 
 -- =====================================================================
--- 17c. Damage_incident Table
--- =====================================================================
-CREATE TABLE [dbo].[Damage_incident](
-	[damage_incident_id] [int] IDENTITY(1,1) NOT NULL PRIMARY KEY,
-	[booking_id] [int] NULL,
-	[ticket_id] [int] NULL,
-	[staff_id] [int] NOT NULL,
-	[damage_type] [varchar](20) NOT NULL CONSTRAINT [DF_DamageIncident_damage_type] DEFAULT ('vehicle'),
-	[source_type] [varchar](20) NULL,
-	[source_id] [int] NULL,
-	[customer_name] [nvarchar](150) NULL,
-	[license_plate] [varchar](50) NULL,
-	[incident_description] [nvarchar](1000) NULL,
-	[estimated_cost] [decimal](12,2) NULL,
-	[damage_severity] [varchar](50) NULL,
-	[photo_urls] [nvarchar](2000) NULL,
-	[status] [varchar](50) NOT NULL CONSTRAINT [DF_DamageIncident_status] DEFAULT ('open'),
-	[reviewed_by] [int] NULL,
-	[review_note] [nvarchar](1000) NULL,
-	[final_charge_amount] [decimal](12,2) NULL,
-	[charge_method] [varchar](50) NULL,
-	[created_at] [datetime2] NOT NULL CONSTRAINT [DF_DamageIncident_created_at] DEFAULT SYSDATETIME(),
-	[updated_at] [datetime2] NOT NULL CONSTRAINT [DF_DamageIncident_updated_at] DEFAULT SYSDATETIME(),
-	[resolved_at] [datetime2] NULL
-) ON [PRIMARY]
-GO
-
-ALTER TABLE [dbo].[Damage_incident] WITH CHECK ADD CONSTRAINT [CK_DamageIncident_status]
-    CHECK ([status] IN ('open', 'resolved'));
-GO
-
-CREATE INDEX [IX_DamageIncident_damageType]
-    ON [dbo].[Damage_incident]([damage_type], [status], [created_at] DESC);
-GO
-
--- =====================================================================
 -- 17d. Payment_status_history Table
 -- =====================================================================
 CREATE TABLE [dbo].[Payment_status_history](
@@ -679,11 +643,6 @@ CREATE TABLE [dbo].[Payment_status_override](
 GO
 CREATE INDEX [IX_PaymentStatusOverride_payment_id] ON [dbo].[Payment_status_override]([payment_id]);
 CREATE INDEX [IX_PaymentStatusOverride_staff_id] ON [dbo].[Payment_status_override]([staff_id]);
-GO
-IF COL_LENGTH('dbo.Payment', 'damage_incident_id') IS NULL
-    ALTER TABLE [dbo].[Payment] ADD [damage_incident_id] [int] NULL;
-GO
-ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_DamageIncident] FOREIGN KEY([damage_incident_id]) REFERENCES [dbo].[Damage_incident] ([damage_incident_id]);
 GO
 
 -- =====================================================================

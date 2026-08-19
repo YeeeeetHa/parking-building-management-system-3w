@@ -31,8 +31,6 @@
     GO
     IF OBJECT_ID('dbo.Payment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Payment; DBCC CHECKIDENT ('dbo.Payment', RESEED, 0); END
     GO
-    IF OBJECT_ID('dbo.Damage_incident', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Damage_incident; DBCC CHECKIDENT ('dbo.Damage_incident', RESEED, 0); END
-    GO
     IF OBJECT_ID('dbo.Monthly_pass_renewal', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Monthly_pass_renewal; DBCC CHECKIDENT ('dbo.Monthly_pass_renewal', RESEED, 0); END
     GO
     IF OBJECT_ID('dbo.Monthly_pass', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Monthly_pass; DBCC CHECKIDENT ('dbo.Monthly_pass', RESEED, 0); END
