@@ -89,8 +89,7 @@ public final class PaymentSupport {
         }
         return utils.RateLimiter.getInstance().isRateLimited(
                 getClientIp(request),
-                request.getParameter("customerEmail"),
-                request.getParameter("customerPhone"));
+                request.getParameter("customerEmail"));
     }
 
     public static void prepareJson(HttpServletResponse response) {
@@ -115,11 +114,6 @@ public final class PaymentSupport {
     public static boolean blank(String value) { return value == null || value.trim().isEmpty(); }
     public static String trim(String value) { return value == null ? null : value.trim(); }
     public static String defaultValue(String value, String fallback) { return blank(value) ? fallback : value.trim(); }
-
-    public static boolean samePhone(String first, String second) {
-        if (blank(first) || blank(second)) return false;
-        return first.replaceAll("[^0-9]", "").equals(second.replaceAll("[^0-9]", ""));
-    }
 
     public static Integer parseInteger(String value) {
         try {

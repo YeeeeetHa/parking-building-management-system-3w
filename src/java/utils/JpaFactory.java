@@ -6,7 +6,6 @@ import dao.BookingJpaController;
 import dao.BuildingJpaController;
 import dao.CustomerIssueJpaController;
 import dao.CustomerJpaController;
-import dao.DamageincidentJpaController;
 import dao.FeedbackAttachmentJpaController;
 import dao.FeedbackJpaController;
 import dao.LicenseplateocrlogJpaController;
@@ -66,7 +65,6 @@ public class JpaFactory {
     private static volatile BuildingJpaController buildingController;
     private static volatile CustomerJpaController customerController;
     private static volatile CustomerIssueJpaController customerIssueController;
-    private static volatile DamageincidentJpaController damageincidentController;
     private static volatile FeedbackAttachmentJpaController feedbackAttachmentController;
     private static volatile FeedbackJpaController feedbackController;
     private static volatile MonthlyPassJpaController monthlyPassController;
@@ -135,7 +133,6 @@ public class JpaFactory {
             buildingController = null;
             customerController = null;
             customerIssueController = null;
-            damageincidentController = null;
             feedbackAttachmentController = null;
             feedbackController = null;
             monthlyPassController = null;
@@ -232,22 +229,6 @@ public class JpaFactory {
             }
         }
         return customerIssueController;
-    }
-
-    /**
-     * Returns the shared JPA controller for damage incident records.
-     *
-     * @return the lazily initialized damage-incident controller
-     */
-    public static DamageincidentJpaController getDamageincidentController() {
-        if (damageincidentController == null) {
-            synchronized (JpaFactory.class) {
-                if (damageincidentController == null) {
-                    damageincidentController = new DamageincidentJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return damageincidentController;
     }
 
     public static FeedbackAttachmentJpaController getFeedbackAttachmentController() {

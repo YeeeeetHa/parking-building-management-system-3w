@@ -8,7 +8,6 @@ type VehicleRecord = {
   ticket_id: number;
   booking_id: number;
   customer_name: string;
-  customer_phone: string;
   license_plate: string;
   vehicle_type: string;
   slot_code: string;
@@ -150,9 +149,9 @@ export default function VehicleTrackingPage() {
       return
     }
     
-    // Otherwise, filter by checking if the query exists in the license plate, customer name, phone, or slot code
+    // Otherwise, filter by checking if the query exists in the license plate, customer name, or slot code
     setFilteredVehicles(vehicles.filter(v => 
-      [v.license_plate, v.customer_name, v.customer_phone, v.slot_code].some(value => 
+      [v.license_plate, v.customer_name, v.slot_code].some(value => 
         (value || '').toLowerCase().includes(query)
       )
     ))
@@ -367,7 +366,6 @@ export default function VehicleTrackingPage() {
                     <tr key={v.booking_id || i}>
                       <td className="ps-4">
                         <div className="fw-semibold">{v.customer_name || 'N/A'}</div>
-                        <div className="small text-muted">{v.customer_phone || ''}</div>
                       </td>
                       <td className="fw-bold">{v.license_plate || 'N/A'}</td>
                       <td>

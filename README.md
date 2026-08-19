@@ -402,8 +402,6 @@ The main schema includes:
 
 `dbo.Customer` table creation DDL and seed data are archived under `database/outdated/Customer_outdated.sql` as customer details are tracked directly inside `dbo.Booking`.
 
-The main schema does not create `Damage_incident`, although the repository contains a controller, JPA entity, and an older migration for that experimental module under `database/outdated/`. Review that migration before enabling the module; it is not part of the standard installation.
-
 Seed data is for local development only. It includes shared/plain-text development passwords that are accepted for backward compatibility. New and reset passwords are stored with PBKDF2-HMAC-SHA256.
 
 ## Testing and verification

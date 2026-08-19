@@ -122,7 +122,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
         json.append('{');
         appendJsonNumber(json, "bookingId", booking.getBookingId()).append(',');
         appendJsonString(json, "customerName", booking.getCustomerName()).append(',');
-        appendJsonString(json, "customerPhone", booking.getCustomerPhone()).append(',');
         appendJsonString(json, "customerEmail", booking.getCustomerEmail()).append(',');
         appendJsonString(json, "licensePlate", booking.getLicensePlate()).append(',');
         appendJsonNumber(json, "vehicleTypeId", booking.getVehicleTypeId() == null ? null : booking.getVehicleTypeId().getVehicleTypeId()).append(',');
@@ -149,7 +148,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
         json.append('{');
         appendJsonNumber(json, "bookingId", booking.getBookingId()).append(',');
         appendJsonString(json, "customerName", booking.getCustomerName()).append(',');
-        appendJsonString(json, "customerPhone", booking.getCustomerPhone()).append(',');
         appendJsonString(json, "customerEmail", booking.getCustomerEmail()).append(',');
         appendJsonString(json, "licensePlate", booking.getLicensePlate()).append(',');
         appendJsonString(json, "vehicleTypeName", vehicleTypeName(booking)).append(',');
@@ -302,10 +300,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
         return trim(email).toLowerCase(Locale.ROOT);
     }
 
-    protected String normalizePhone(String phone) {
-        return trim(phone).replaceAll("[^0-9]", "");
-    }
-
     protected String normalizePlate(String plate) {
         return trim(plate).replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.ROOT);
     }
@@ -313,9 +307,7 @@ public abstract class BookingBaseServlet extends HttpServlet {
     protected boolean isAccountContact(String query, Customer customer) {
         boolean emailMatch = !normalizeEmail(query).isEmpty()
                 && normalizeEmail(query).equals(normalizeEmail(customer.getEmail()));
-        String queryPhone = normalizePhone(query);
-        boolean phoneMatch = !queryPhone.isEmpty() && queryPhone.equals(normalizePhone(customer.getPhone()));
-        return emailMatch || phoneMatch;
+        return emailMatch;
     }
 
     protected boolean hasBookingPlate(List<Booking> bookings, String plate) {

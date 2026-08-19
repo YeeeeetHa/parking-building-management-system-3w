@@ -433,15 +433,14 @@ public class BookingJpaController implements Serializable {
 
                 Date sinceDate = new Date(System.currentTimeMillis() - windowDays * 24L * 60L * 60L * 1000L);
                 
-                // Count no-shows by email or phone
+                // Count no-shows by email
                 String noShowSql = "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE "
-                        + "(LOWER(customer_email) = LOWER(?) OR customer_phone = ?) "
+                        + "LOWER(customer_email) = LOWER(?) "
                         + "AND LOWER(status) = 'expired' AND cancellation_reason LIKE 'No-show:%' "
                         + "AND target_time >= ?";
                 Number noShowCount = (Number) em.createNativeQuery(noShowSql)
                         .setParameter(1, booking.getCustomerEmail())
-                        .setParameter(2, booking.getCustomerPhone())
-                        .setParameter(3, sinceDate)
+                        .setParameter(2, sinceDate)
                         .getSingleResult();
                 if (noShowCount != null && noShowCount.intValue() >= noShowLimit) {
                     em.getTransaction().rollback();
@@ -461,11 +460,10 @@ public class BookingJpaController implements Serializable {
                 }
 
                 String countSql = "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE "
-                        + "(LOWER(customer_email) = LOWER(?) OR customer_phone = ?) "
+                        + "LOWER(customer_email) = LOWER(?) "
                         + "AND LOWER(status) IN ('active','occupied','pending-approval','needs-review')";
                 Number activeCount = (Number) em.createNativeQuery(countSql)
                         .setParameter(1, booking.getCustomerEmail())
-                        .setParameter(2, booking.getCustomerPhone())
                         .getSingleResult();
                 if (activeCount != null && activeCount.intValue() >= maxActive) {
                     em.getTransaction().rollback();
@@ -534,24 +532,23 @@ public class BookingJpaController implements Serializable {
 
             // 6. Insert the booking with its source and optional linked customer.
             Object idValue = em.createNativeQuery(
-                    "INSERT INTO dbo.Booking (customer_name, customer_phone, customer_email, license_plate, "
+                    "INSERT INTO dbo.Booking (customer_name, customer_email, license_plate, "
                     + "vehicle_type_id, slot_id, target_time, departure_time, payment_method, vnpay_txn_ref, "
                     + "source_type, created_by_staff_id, idempotency_key, customer_id, status, created_at) "
-                    + "OUTPUT INSERTED.booking_id VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', GETDATE())")
+                    + "OUTPUT INSERTED.booking_id VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', GETDATE())")
                     .setParameter(1, booking.getCustomerName())
-                    .setParameter(2, booking.getCustomerPhone())
-                    .setParameter(3, booking.getCustomerEmail())
-                    .setParameter(4, booking.getLicensePlate())
-                    .setParameter(5, booking.getVehicleTypeId().getVehicleTypeId())
-                    .setParameter(6, booking.getSlotId().getSlotId())
-                    .setParameter(7, booking.getTargetTime())
-                    .setParameter(8, booking.getDepartureTime())
-                    .setParameter(9, booking.getPaymentMethod())
-                    .setParameter(10, booking.getVnpayTxnRef())
-                    .setParameter(11, sourceType)
-                    .setParameter(12, booking.getCreatedByStaffId())
-                    .setParameter(13, booking.getIdempotencyKey())
-                    .setParameter(14, booking.getCustomer() != null ? booking.getCustomer().getCustomerId() : null)
+                    .setParameter(2, booking.getCustomerEmail())
+                    .setParameter(3, booking.getLicensePlate())
+                    .setParameter(4, booking.getVehicleTypeId().getVehicleTypeId())
+                    .setParameter(5, booking.getSlotId().getSlotId())
+                    .setParameter(6, booking.getTargetTime())
+                    .setParameter(7, booking.getDepartureTime())
+                    .setParameter(8, booking.getPaymentMethod())
+                    .setParameter(9, booking.getVnpayTxnRef())
+                    .setParameter(10, sourceType)
+                    .setParameter(11, booking.getCreatedByStaffId())
+                    .setParameter(12, booking.getIdempotencyKey())
+                    .setParameter(13, booking.getCustomer() != null ? booking.getCustomer().getCustomerId() : null)
                     .getSingleResult();
             Integer bookingId = idValue instanceof Number ? ((Number) idValue).intValue() : Integer.valueOf(idValue.toString());
 
@@ -706,7 +703,7 @@ public class BookingJpaController implements Serializable {
      * Finds bookings matching string searches identifying customers effortlessly.
      * Evaluates {@link SQLCommands#BOOKING_TRACKING}.
      *
-     * @param query an email address, phone number, or license plate
+     * @param query an email address or license plate
      * @return matching elements sorted logically
      */
     public List<Booking> findBookingsForTracking(String query) {
@@ -723,19 +720,18 @@ public class BookingJpaController implements Serializable {
     /**
      * Returns bookings owned by an authenticated customer account. Legacy
      * bookings created before customer_id was persisted are included only when
-     * they are still unlinked and their email or phone matches the account.
+     * they are still unlinked and their email matches the account.
      */
-    public List<Booking> findBookingsForCustomerAccount(Integer customerId, String email, String phone) {
+    public List<Booking> findBookingsForCustomerAccount(Integer customerId, String email) {
         EntityManager em = getEntityManager();
         try {
             List<Integer> ids = em.createNativeQuery(
                     "SELECT DISTINCT b.booking_id FROM Booking b "
                     + "WHERE b.customer_id = ?1 "
-                    + "OR (b.customer_id IS NULL AND (LOWER(b.customer_email) = LOWER(?2) OR b.customer_phone = ?3)) "
+                    + "OR (b.customer_id IS NULL AND LOWER(b.customer_email) = LOWER(?2)) "
                     + "OR (b.customer_id IS NULL AND EXISTS (SELECT 1 FROM Vehicle v WHERE v.customer_id = ?1 AND UPPER(REPLACE(REPLACE(REPLACE(v.license_plate, '-', ''), ' ', ''), '.', '')) = UPPER(REPLACE(REPLACE(REPLACE(b.license_plate, '-', ''), ' ', ''), '.', ''))))")
                     .setParameter(1, customerId)
                     .setParameter(2, email == null ? "" : email.trim())
-                    .setParameter(3, phone == null ? "" : phone.trim())
                     .getResultList();
             if (ids == null || ids.isEmpty()) {
                 return new java.util.ArrayList<Booking>();
@@ -1292,7 +1288,6 @@ public class BookingJpaController implements Serializable {
                     exception.setTicketId(ticket);
                     exception.setPaymentId(payment);
                     exception.setCustomerName(booking.getCustomerName());
-                    exception.setCustomerPhone(booking.getCustomerPhone());
                     exception.setCustomerEmail(booking.getCustomerEmail());
                     exception.setLicensePlate(booking.getLicensePlate());
                     exception.setPaymentMethod(booking.getPaymentMethod());
@@ -1640,7 +1635,6 @@ public class BookingJpaController implements Serializable {
             // 4. Create new booking linked to old
             Booking neu = new Booking();
             neu.setCustomerName(old.getCustomerName());
-            neu.setCustomerPhone(old.getCustomerPhone());
             neu.setCustomerEmail(old.getCustomerEmail());
             neu.setLicensePlate(old.getLicensePlate());
             neu.setVehicleTypeId(old.getVehicleTypeId());

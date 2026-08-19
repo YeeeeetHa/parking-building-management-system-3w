@@ -254,12 +254,6 @@ export default function PassesTable({
                     <td>
                       <div className="d-flex flex-column">
                         <span className="fw-semibold text-dark" style={{ fontSize: '0.78rem', lineHeight: 1.3 }}>{p.customerName || 'Walk-In Customer'}</span>
-                        {p.customerPhone && (
-                          <span className="text-muted" style={{ fontSize: '0.68rem' }}>
-                            <i className="bi bi-telephone me-1" style={{ fontSize: '0.65rem' }}></i>
-                            {p.customerPhone}
-                          </span>
-                        )}
                         {p.customerEmail && (
                           <span className="text-muted" style={{ fontSize: '0.68rem' }}>
                             <i className="bi bi-envelope me-1" style={{ fontSize: '0.65rem' }}></i>

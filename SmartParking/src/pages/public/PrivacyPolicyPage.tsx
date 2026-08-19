@@ -59,7 +59,7 @@ export default function PrivacyPolicyPage() {
               <h2>1. Information we collect</h2>
               <p>Depending on how you use SmartParking, we may process:</p>
               <ul>
-                <li>Contact and account details, such as your name, email address, phone number, and login information.</li>
+                <li>Contact and account details, such as your name, email address, and login information.</li>
                 <li>Vehicle and parking details, including license plate, vehicle type, selected parking slot, entry and exit times, ticket status, and booking history.</li>
                 <li>Transaction details, such as the amount, payment method, and payment status. Payment credentials may be handled directly by the applicable payment provider.</li>
                 <li>Support content, including feedback, issue reports, and related communications.</li>

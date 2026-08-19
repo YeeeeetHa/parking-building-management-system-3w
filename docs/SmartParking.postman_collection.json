@@ -230,7 +230,7 @@
                             "host": ["{{baseUrl}}"],
                             "path": ["api", "v1", "bookings", "track"]
                         },
-                        "description": "Public — returns bookings matched by customer phone/license plate."
+                        "description": "Public — returns bookings matched by customer email/license plate."
                     }
                 },
                 {
@@ -751,126 +751,6 @@
                             "path": ["api", "v1", "staff", "role"]
                         },
                         "description": "role: admin/manager/staff/attendant. Returns {success: true}. Auth: admin."
-                    }
-                }
-            ]
-        },
-        {
-            "name": "8. Damage Incidents",
-            "item": [
-                {
-                    "name": "GET List Incidents",
-                    "request": {
-                        "method": "GET",
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/damage-incidents/list",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "damage-incidents", "list"]
-                        },
-                        "description": "Returns all incidents. Optional query: ?status=submitted. Auth: staff+."
-                    }
-                },
-                {
-                    "name": "GET Incident by ID",
-                    "request": {
-                        "method": "GET",
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/damage-incidents/1",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "damage-incidents", "1"]
-                        },
-                        "description": "Returns one incident detail. Auth: staff+."
-                    }
-                },
-                {
-                    "name": "POST Create Incident",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
-                        ],
-                        "body": {
-                            "mode": "urlencoded",
-                            "urlencoded": [
-                                { "key": "bookingId", "value": "1", "type": "text" },
-                                { "key": "description", "value": "Scratch on left door", "type": "text" },
-                                { "key": "severity", "value": "medium", "type": "text" },
-                                { "key": "estimatedCost", "value": "500000", "type": "text" },
-                                { "key": "customerName", "value": "Nguyen Van A", "type": "text" },
-                                { "key": "customerPhone", "value": "0901234567", "type": "text" },
-                                { "key": "licensePlate", "value": "59A-12345", "type": "text" }
-                            ]
-                        },
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/damage-incidents/create",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "damage-incidents", "create"]
-                        },
-                        "description": "Creates incident. Returns {success, damageIncidentId}. Auth: staff+."
-                    }
-                },
-                {
-                    "name": "PUT Approve Incident",
-                    "request": {
-                        "method": "PUT",
-                        "header": [
-                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
-                        ],
-                        "body": {
-                            "mode": "urlencoded",
-                            "urlencoded": [
-                                { "key": "finalCost", "value": "450000", "type": "text" },
-                                { "key": "note", "value": "Approved after review", "type": "text" }
-                            ]
-                        },
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/damage-incidents/1/approve",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "damage-incidents", "1", "approve"]
-                        },
-                        "description": "Approves incident. Body: finalCost required. Auth: admin/manager."
-                    }
-                },
-                {
-                    "name": "PUT Reject Incident",
-                    "request": {
-                        "method": "PUT",
-                        "header": [
-                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
-                        ],
-                        "body": {
-                            "mode": "urlencoded",
-                            "urlencoded": [
-                                { "key": "note", "value": "Not enough evidence", "type": "text" }
-                            ]
-                        },
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/damage-incidents/1/reject",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "damage-incidents", "1", "reject"]
-                        },
-                        "description": "Rejects incident. Auth: admin/manager."
-                    }
-                },
-                {
-                    "name": "PUT Charge Incident",
-                    "request": {
-                        "method": "PUT",
-                        "header": [
-                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
-                        ],
-                        "body": {
-                            "mode": "urlencoded",
-                            "urlencoded": [
-                                { "key": "chargeMethod", "value": "manual_invoice", "type": "text" }
-                            ]
-                        },
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/damage-incidents/1/charge",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "damage-incidents", "1", "charge"]
-                        },
-                        "description": "Charges customer for damage. Auth: admin/manager."
                     }
                 }
             ]

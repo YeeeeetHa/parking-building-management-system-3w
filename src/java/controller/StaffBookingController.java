@@ -95,7 +95,6 @@ public class StaffBookingController extends HttpServlet {
         }
 
         String customerName = trim(request.getParameter("customerName"));
-        String customerPhone = trim(request.getParameter("customerPhone"));
         String customerEmail = trim(request.getParameter("customerEmail"));
         String licensePlate = trim(request.getParameter("licensePlate"));
         Integer vehicleType = parseInteger(request.getParameter("vehicleType"));
@@ -109,7 +108,7 @@ public class StaffBookingController extends HttpServlet {
             idempotencyKey = request.getParameter("idempotencyKey");
         }
 
-        if (blank(customerName) || blank(customerPhone) || blank(customerEmail) || blank(licensePlate)
+        if (blank(customerName) || blank(customerEmail) || blank(licensePlate)
                 || vehicleType == null || slotId == null || arrivalTime == null || departureTime == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS", "All fields are required.");
             return;
@@ -117,11 +116,6 @@ public class StaffBookingController extends HttpServlet {
 
         if (!InputValidator.isValidVietnameseName(customerName)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_NAME", "Customer Name contains invalid characters.");
-            return;
-        }
-
-        if (!customerPhone.matches("^[0-9]{10}$")) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_PHONE", "Enter a valid 10-digit phone number.");
             return;
         }
 
@@ -173,7 +167,6 @@ public class StaffBookingController extends HttpServlet {
 
             Booking booking = new Booking();
             booking.setCustomerName(customerName);
-            booking.setCustomerPhone(customerPhone);
             booking.setCustomerEmail(customerEmail);
             booking.setLicensePlate(licensePlate);
             

@@ -41,7 +41,6 @@ export default function StaffBookingPage() {
 
   // Form fields
   const [customerName, setCustomerName] = useState('')
-  const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [licensePlate, setLicensePlate] = useState('')
   const [vehicleTypeId, setVehicleTypeId] = useState('')
@@ -133,7 +132,6 @@ export default function StaffBookingPage() {
 
   const handleReset = () => {
     setCustomerName('')
-    setPhone('')
     setEmail('')
     setLicensePlate('')
     setVehicleTypeId('')
@@ -150,13 +148,9 @@ export default function StaffBookingPage() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!customerName.trim() || !phone.trim() || !email.trim() || !licensePlate.trim() 
+    if (!customerName.trim() || !email.trim() || !licensePlate.trim() 
         || !vehicleTypeId || !slotId || !arrivalTime || !departureTime) {
       setError('Please complete all form fields.')
-      return
-    }
-    if (!/^\d{10}$/.test(phone.trim())) {
-      setError('Phone number must be exactly 10 digits.')
       return
     }
 
@@ -170,7 +164,6 @@ export default function StaffBookingPage() {
     try {
       const payload = new URLSearchParams()
       payload.append('customerName', customerName.trim())
-      payload.append('customerPhone', phone.trim())
       payload.append('customerEmail', email.trim())
       payload.append('licensePlate', licensePlate.trim())
       payload.append('vehicleType', vehicleTypeId)
@@ -245,8 +238,8 @@ export default function StaffBookingPage() {
                     <dd>{customerName}</dd>
                   </div>
                   <div>
-                    <dt>Phone / Email</dt>
-                    <dd>{phone}<br /><span className="small text-muted">{email}</span></dd>
+                    <dt>Email</dt>
+                    <dd><span className="small text-muted">{email}</span></dd>
                   </div>
                   <div>
                     <dt>Vehicle Info</dt>
@@ -308,18 +301,6 @@ export default function StaffBookingPage() {
                     placeholder="Enter customer name"
                     value={customerName}
                     onChange={(e) => { setCustomerName(e.target.value); markRequestChanged(); }}
-                    required
-                  />
-                </div>
-                <div className="col-12 col-md-6">
-                  <label className="form-label fw-bold text-secondary">Phone Number</label>
-                  <input
-                    type="tel"
-                    className="form-control"
-                    placeholder="e.g. 0912345678"
-                    maxLength={10}
-                    value={phone}
-                    onChange={(e) => { setPhone(e.target.value.replace(/\D/g, '').slice(0, 10)); markRequestChanged(); }}
                     required
                   />
                 </div>

@@ -97,20 +97,6 @@ public class InputValidator {
     }
 
     /**
-     * Validates a Vietnamese phone number — must start with 0 and contain
-     * 9–11 digits total. Covers mobile (10 digits) and landline (10-11 digits).
-     *
-     * @param phone the phone string to validate
-     * @return true if the phone matches the expected format
-     */
-    public static boolean isValidPhone(String phone) {
-        if (phone == null) {
-            return false;
-        }
-        return phone.trim().matches("^0\\d{8,10}$");
-    }
-
-    /**
      * Validates an email address format. Accepts empty string (email is
      * optional); only checks format when a value is provided.
      *

@@ -84,7 +84,7 @@ public class LoginAPIController extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
 
         // IP-based rate limit to throttle brute-force login attempts
-        if (RateLimiter.getInstance().isRateLimited(getClientIp(request), null, null)) {
+        if (RateLimiter.getInstance().isRateLimited(getClientIp(request), null)) {
             response.setStatus(429); // HTTP 429 Too Many Requests
             response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many login attempts. Please wait a moment and try again.\"}");
             return;

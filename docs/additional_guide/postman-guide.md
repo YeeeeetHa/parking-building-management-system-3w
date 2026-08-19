@@ -37,7 +37,7 @@ Representative requests (copy into Postman if needed)
 
 - POST Create Booking (cash)
   - URL: {{baseUrl}}/api/v1/payment/create
-  - Body (form): customerName, customerPhone, licensePlate, vehicleType, slotId, targetTime, departureTime, paymentMethod=Cash
+  - Body (form): customerName, customerEmail, licensePlate, vehicleType, slotId, targetTime, departureTime, paymentMethod=Cash
 
 Curl examples
 - Login (curl form):

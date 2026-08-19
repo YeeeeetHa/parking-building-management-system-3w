@@ -37,7 +37,7 @@ public class AIChatboxContent {
     public static final String ANSWER_TRACKING =
             "To view your booking and parking slot:\n"
             + "1. Open Track Your Booking.\n"
-            + "2. Search with your phone number, email address, or license plate.\n"
+            + "2. Search with your email address or license plate.\n"
             + "3. Your booking status (Pending Arrival, Checked In, Cancelled, "
             + "Checked Out, or Overdue), assigned zone and floor, and payment "
             + "details will appear.";

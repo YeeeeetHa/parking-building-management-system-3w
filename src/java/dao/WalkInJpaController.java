@@ -69,10 +69,9 @@ public class WalkInJpaController implements Serializable {
         }
     }
 
-    public WalkInResult createAndCheckIn(String customerName, String phone, String email, String licensePlate,
+    public WalkInResult createAndCheckIn(String customerName, String email, String licensePlate,
             int vehicleTypeId, int slotId, int staffId, String idempotencyKey, String qrCardText) {
         String normalizedName = WalkInRequestValidator.normalizeCustomerName(customerName);
-        String normalizedPhone = WalkInRequestValidator.normalizePhone(phone);
         String normalizedEmail = WalkInRequestValidator.normalizeEmail(email);
         String normalizedPlate = WalkInRequestValidator.normalizeLicensePlate(licensePlate);
         String normalizedKey = idempotencyKey.trim();
@@ -88,20 +87,19 @@ public class WalkInJpaController implements Serializable {
             transaction.begin();
 
             List existingRows = em.createNativeQuery(
-                    "SELECT booking_id, customer_name, customer_phone, customer_email, license_plate, vehicle_type_id, slot_id, created_by_staff_id "
+                    "SELECT booking_id, customer_name, customer_email, license_plate, vehicle_type_id, slot_id, created_by_staff_id "
                     + "FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE idempotency_key = ?")
                     .setParameter(1, normalizedKey)
                     .getResultList();
             if (!existingRows.isEmpty()) {
                 Object[] existing = (Object[]) existingRows.get(0);
-                if (toInt(existing[7]) != staffId
+                if (toInt(existing[6]) != staffId
                         || !normalizedName.equals(string(existing[1]))
-                        || !normalizedPhone.equals(string(existing[2]))
-                        || !normalizedEmail.equals(WalkInRequestValidator.normalizeEmail(string(existing[3])))
+                        || !normalizedEmail.equals(WalkInRequestValidator.normalizeEmail(string(existing[2])))
                         || !WalkInRequestValidator.plateKey(normalizedPlate)
-                                .equals(WalkInRequestValidator.plateKey(string(existing[4])))
-                        || toInt(existing[5]) != vehicleTypeId
-                        || toInt(existing[6]) != slotId) {
+                                .equals(WalkInRequestValidator.plateKey(string(existing[3])))
+                        || toInt(existing[4]) != vehicleTypeId
+                        || toInt(existing[5]) != slotId) {
                     rollback(transaction);
                     throw new WalkInException(409, "IDEMPOTENCY_KEY_REUSED",
                             "This Idempotency-Key was already used for a different walk-in request.");
@@ -194,7 +192,7 @@ public class WalkInJpaController implements Serializable {
 
             QrCardAssignment card = lockAvailableQrCard(em, parsedCard);
 
-            int customerId = findOrCreateCustomer(em, normalizedName, normalizedPhone, normalizedEmail,
+            int customerId = findOrCreateCustomer(em, normalizedName, normalizedEmail,
                     customerName != null && !customerName.trim().isEmpty());
             int vehicleId = findOrUpdateVehicle(em, customerId, vehicleTypeId, normalizedPlate);
 
@@ -213,21 +211,20 @@ public class WalkInJpaController implements Serializable {
             }
 
             Object bookingValue = em.createNativeQuery(
-                    "INSERT INTO dbo.Booking (customer_name, customer_phone, customer_email, license_plate, "
+                    "INSERT INTO dbo.Booking (customer_name, customer_email, license_plate, "
                     + "vehicle_type_id, slot_id, target_time, departure_time, created_at, status, payment_method, "
                     + "source_type, created_by_staff_id, idempotency_key, customer_id) "
-                    + "OUTPUT INSERTED.booking_id VALUES (?, ?, ?, ?, ?, ?, GETDATE(), DATEADD(hour, 2, GETDATE()), "
+                    + "OUTPUT INSERTED.booking_id VALUES (?, ?, ?, ?, ?, GETDATE(), DATEADD(hour, 2, GETDATE()), "
                     + "GETDATE(), 'occupied', ?, 'WALK_IN', ?, ?, ?)")
                     .setParameter(1, normalizedName)
-                    .setParameter(2, normalizedPhone)
-                    .setParameter(3, normalizedEmail)
-                    .setParameter(4, normalizedPlate)
-                    .setParameter(5, vehicleTypeId)
-                    .setParameter(6, slotId)
-                    .setParameter(7, activePassId != null ? "MonthlyPass" : "Cash")
-                    .setParameter(8, staffId)
-                    .setParameter(9, normalizedKey)
-                    .setParameter(10, customerId > 0 ? customerId : null)
+                    .setParameter(2, normalizedEmail)
+                    .setParameter(3, normalizedPlate)
+                    .setParameter(4, vehicleTypeId)
+                    .setParameter(5, slotId)
+                    .setParameter(6, activePassId != null ? "MonthlyPass" : "Cash")
+                    .setParameter(7, staffId)
+                    .setParameter(8, normalizedKey)
+                    .setParameter(9, customerId > 0 ? customerId : null)
                     .getSingleResult();
             int bookingId = toInt(bookingValue);
 
@@ -346,14 +343,14 @@ public class WalkInJpaController implements Serializable {
                 .executeUpdate();
     }
 
-    private int findOrCreateCustomer(EntityManager em, String name, String phone, String email, boolean updateName) {
-        if (phone == null || phone.trim().isEmpty() || email == null || email.trim().isEmpty()) {
+    private int findOrCreateCustomer(EntityManager em, String name, String email, boolean updateName) {
+        if (email == null || email.trim().isEmpty()) {
             return -1;
         }
         List rows = em.createNativeQuery(
                 "SELECT TOP 1 customer_id FROM dbo.Customer WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE phone = ? ORDER BY customer_id")
-                .setParameter(1, phone)
+                + "WHERE LOWER(email) = LOWER(?) ORDER BY customer_id")
+                .setParameter(1, email)
                 .getResultList();
         if (!rows.isEmpty()) {
             int customerId = toInt(rows.get(0));
@@ -372,11 +369,10 @@ public class WalkInJpaController implements Serializable {
             return customerId;
         }
         return toInt(em.createNativeQuery(
-                "INSERT INTO dbo.Customer (name, phone, email, address, created_at) "
-                + "OUTPUT INSERTED.customer_id VALUES (?, ?, ?, NULL, GETDATE())")
+                "INSERT INTO dbo.Customer (name, email, address, created_at) "
+                + "OUTPUT INSERTED.customer_id VALUES (?, ?, NULL, GETDATE())")
                 .setParameter(1, name)
-                .setParameter(2, phone)
-                .setParameter(3, email)
+                .setParameter(2, email)
                 .getSingleResult());
     }
 
@@ -432,7 +428,7 @@ public class WalkInJpaController implements Serializable {
     private WalkInResult loadResult(EntityManager em, int bookingId, boolean replayed) {
         List rows = em.createNativeQuery(
                 "SELECT b.booking_id, t.ticket_id, t.qr_code, s.slot_code, b.license_plate, vt.type_name, "
-                + "b.customer_name, b.customer_phone, b.customer_email, t.entry_time, qc.card_code, qc.qr_token "
+                + "b.customer_name, b.customer_email, t.entry_time, qc.card_code, qc.qr_token "
                 + "FROM dbo.Booking b JOIN dbo.Ticket t ON t.booking_id = b.booking_id "
                 + "JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
                 + "JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = b.vehicle_type_id "
@@ -444,10 +440,10 @@ public class WalkInJpaController implements Serializable {
             return null;
         }
         Object[] row = (Object[]) rows.get(0);
-        String cardCode = string(row[10]);
-        String cardToken = string(row[11]);
+        String cardCode = string(row[9]);
+        String cardToken = string(row[10]);
         return new WalkInResult(toInt(row[0]), toInt(row[1]), string(row[2]), string(row[3]),
-                string(row[4]), string(row[5]), string(row[6]), string(row[7]), string(row[8]), string(row[9]),
+                string(row[4]), string(row[5]), string(row[6]), string(row[7]), string(row[8]),
                 cardCode, cardCode.isEmpty() ? "" : QRUtils.buildWalkInCardText(cardCode, cardToken), replayed);
     }
 
@@ -522,7 +518,6 @@ public class WalkInJpaController implements Serializable {
         private final String licensePlate;
         private final String vehicleType;
         private final String customerName;
-        private final String customerPhone;
         private final String customerEmail;
         private final String entryTime;
         private final String qrCardCode;
@@ -530,7 +525,7 @@ public class WalkInJpaController implements Serializable {
         private final boolean replayed;
 
         public WalkInResult(int bookingId, int ticketId, String qrText, String slotCode,
-                String licensePlate, String vehicleType, String customerName, String customerPhone,
+                String licensePlate, String vehicleType, String customerName,
                 String customerEmail, String entryTime, String qrCardCode, String qrCardText, boolean replayed) {
             this.bookingId = bookingId;
             this.ticketId = ticketId;
@@ -539,7 +534,6 @@ public class WalkInJpaController implements Serializable {
             this.licensePlate = licensePlate;
             this.vehicleType = vehicleType;
             this.customerName = customerName;
-            this.customerPhone = customerPhone;
             this.customerEmail = customerEmail;
             this.entryTime = entryTime;
             this.qrCardCode = qrCardCode;
@@ -554,7 +548,6 @@ public class WalkInJpaController implements Serializable {
         public String getLicensePlate() { return licensePlate; }
         public String getVehicleType() { return vehicleType; }
         public String getCustomerName() { return customerName; }
-        public String getCustomerPhone() { return customerPhone; }
         public String getCustomerEmail() { return customerEmail; }
         public String getEntryTime() { return entryTime; }
         public String getQrCardCode() { return qrCardCode; }

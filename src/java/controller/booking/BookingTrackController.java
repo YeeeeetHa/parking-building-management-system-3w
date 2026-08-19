@@ -89,7 +89,7 @@ public class BookingTrackController extends BookingBaseServlet {
             }
 
             List<Booking> accountBookings = bookingDao.findBookingsForCustomerAccount(
-                    customerId, customer.getEmail(), customer.getPhone());
+                    customerId, customer.getEmail());
             boolean contactMatch = isAccountContact(query, customer);
             String queryPlate = normalizePlate(query);
             boolean plateMatch = !queryPlate.isEmpty()
@@ -215,15 +215,12 @@ public class BookingTrackController extends BookingBaseServlet {
 
             boolean emailMatch = booking.getCustomerEmail() != null
                     && trim(booking.getCustomerEmail()).equalsIgnoreCase(verification);
-            String verificationDigits = verification.replaceAll("[^0-9]", "");
-            String bookingPhoneDigits = trim(booking.getCustomerPhone()).replaceAll("[^0-9]", "");
-            boolean phoneMatch = !verificationDigits.isEmpty() && verificationDigits.equals(bookingPhoneDigits);
             String verificationPlate = verification.replaceAll("[^A-Za-z0-9]", "").toUpperCase();
             String bookingPlate = trim(booking.getLicensePlate()).replaceAll("[^A-Za-z0-9]", "").toUpperCase();
             boolean plateMatch = !verificationPlate.isEmpty() && verificationPlate.equals(bookingPlate);
-            if (!emailMatch && !phoneMatch && !plateMatch) {
+            if (!emailMatch && !plateMatch) {
                 writeError(response, HttpServletResponse.SC_FORBIDDEN,
-                        "Provided email, phone number, or license plate does not match the booking record.");
+                        "Provided email or license plate does not match the booking record.");
                 return;
             }
 

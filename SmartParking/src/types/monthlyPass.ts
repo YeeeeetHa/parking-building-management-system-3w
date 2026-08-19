@@ -6,7 +6,6 @@ export interface MonthlyPassRecord {
   customerId?: number;
   customerName?: string;
   customerEmail?: string;
-  customerPhone?: string;
   licensePlate: string;
   vehicleType: string;
   status: string;

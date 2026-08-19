@@ -796,7 +796,6 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                                               <span className="badge bg-dark text-white font-monospace">{dropdownSessionData[s.slotId].licensePlate || 'N/A'}</span>
                                             </div>
                                             <div><strong>Customer:</strong> {dropdownSessionData[s.slotId].customerName || 'Guest'}</div>
-                                            <div><strong>Phone:</strong> {dropdownSessionData[s.slotId].customerPhone || 'N/A'}</div>
                                             <div><strong>Vehicle:</strong> {dropdownSessionData[s.slotId].vehicleTypeName || s.slotType || 'Car'}</div>
                                             {dropdownSessionData[s.slotId].entryTime && (
                                               <div className="text-muted" style={{ fontSize: '0.68rem' }}>
@@ -1334,7 +1333,6 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                   <h6 className="fw-bold mb-2 text-primary"><i className="bi bi-person me-1"></i>Customer Details</h6>
                   <div className="row g-2 small">
                     <div className="col-6"><span className="text-muted d-block">Full Name</span><strong>{sessionData.customerName || 'Guest'}</strong></div>
-                    <div className="col-6"><span className="text-muted d-block">Phone Number</span><strong>{sessionData.customerPhone || 'N/A'}</strong></div>
                     <div className="col-12"><span className="text-muted d-block">Email</span><span>{sessionData.customerEmail || 'N/A'}</span></div>
                   </div>
                 </div>

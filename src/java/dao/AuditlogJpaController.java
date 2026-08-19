@@ -207,21 +207,7 @@ public class AuditlogJpaController implements Serializable {
     }
 
     /**
-     * Records a damage-incident workflow action. Uses
-     * {@link SQLCommands#INSERT_DAMAGE_INCIDENT_AUDIT}.
-     *
-     * @param staffId the staff member that performed the action, or {@code null}
-     * @param action the audit action code
-     * @param targetType the affected entity type
-     * @param targetId the affected entity identifier
-     * @param detail optional human-readable context
-     */
-    public void recordDamageIncident(Integer staffId, String action, String targetType, String targetId,
-            String detail) {
-        recordWithQuery(SQLCommands.INSERT_DAMAGE_INCIDENT_AUDIT, staffId, action, targetType, targetId, detail);
-    }
 
-    /**
      * Inserts an audit record using a centralized native SQL constant.
      *
      * @param queryText the native insert query to execute

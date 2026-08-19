@@ -55,14 +55,6 @@ public class Booking implements Serializable {
     private String customerName;
 
     /**
-     * Phone number of the customer.
-     * Maps to the "customer_phone" column.
-     */
-    @Basic(optional = false)
-    @Column(name = "customer_phone")
-    private String customerPhone;
-
-    /**
      * Email address of the customer.
      * Maps to the "customer_email" column.
      */
@@ -255,20 +247,6 @@ public class Booking implements Serializable {
      * @param customerName The new customer name.
      */
     public void setCustomerName(String customerName) { this.customerName = customerName; }
-
-    /**
-     * Retrieves the customer phone number.
-     *
-     * @return The customer phone number.
-     */
-    public String getCustomerPhone() { return customerPhone; }
-
-    /**
-     * Sets the customer phone number.
-     *
-     * @param customerPhone The new customer phone number.
-     */
-    public void setCustomerPhone(String customerPhone) { this.customerPhone = customerPhone; }
 
     /**
      * Retrieves the customer email.
