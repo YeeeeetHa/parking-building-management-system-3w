@@ -31,6 +31,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import utils.AuthUtils;
+import utils.HelperUtils;
 import utils.JpaFactory;
 import utils.SessionManager;
 import dao.BuildingJpaController;
@@ -156,11 +157,13 @@ public class FacilityManagementController extends HttpServlet {
                     break;
                 default:
                     response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Endpoint not found: " + escapeJson(path) + "\"}");
             }
         } catch (Exception e) {
             e.printStackTrace();
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write("{\"success\":false,\"message\":\"Server error\"}");
+            String errMsg = e.getMessage() != null && !e.getMessage().trim().isEmpty() ? e.getMessage() : e.getClass().getSimpleName();
+            response.getWriter().write("{\"success\":false,\"message\":\"Server error: " + escapeJson(errMsg) + "\"}");
         }
     }
 
@@ -171,7 +174,11 @@ public class FacilityManagementController extends HttpServlet {
         if (token == null) return;
 
         String path = request.getPathInfo();
-        if (path == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+        if (path == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            response.getWriter().write("{\"success\":false,\"message\":\"Missing path info\"}");
+            return;
+        }
 
         Map<String, String> body = readFormBody(request);
 
@@ -194,11 +201,13 @@ public class FacilityManagementController extends HttpServlet {
                     break;
                 default:
                     response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Endpoint not found: " + escapeJson(path) + "\"}");
             }
         } catch (Exception e) {
             e.printStackTrace();
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write("{\"success\":false,\"message\":\"Server error\"}");
+            String errMsg = e.getMessage() != null && !e.getMessage().trim().isEmpty() ? e.getMessage() : e.getClass().getSimpleName();
+            response.getWriter().write("{\"success\":false,\"message\":\"Server error: " + escapeJson(errMsg) + "\"}");
         }
     }
 
@@ -209,7 +218,11 @@ public class FacilityManagementController extends HttpServlet {
         if (token == null) return;
 
         String path = request.getPathInfo();
-        if (path == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
+        if (path == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            response.getWriter().write("{\"success\":false,\"message\":\"Missing path info\"}");
+            return;
+        }
 
         Map<String, String> body = readFormBody(request);
 
@@ -232,11 +245,13 @@ public class FacilityManagementController extends HttpServlet {
                     break;
                 default:
                     response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Endpoint not found: " + escapeJson(path) + "\"}");
             }
         } catch (Exception e) {
             e.printStackTrace();
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write("{\"success\":false,\"message\":\"Server error\"}");
+            String errMsg = e.getMessage() != null && !e.getMessage().trim().isEmpty() ? e.getMessage() : e.getClass().getSimpleName();
+            response.getWriter().write("{\"success\":false,\"message\":\"Server error: " + escapeJson(errMsg) + "\"}");
         }
     }
 
@@ -310,7 +325,8 @@ public class FacilityManagementController extends HttpServlet {
               .append("\"totalSlots\":").append(totalSlots).append(',')
               .append("\"availableSlots\":").append(availableCount).append(',')
               .append("\"occupiedSlots\":").append(occupiedCount).append(',')
-              .append("\"status\":\"").append(escapeJson(b.getStatus() == null ? "ACTIVE" : b.getStatus())).append("\"")
+              .append("\"status\":\"").append(escapeJson(b.getStatus() == null ? "ACTIVE" : b.getStatus())).append("\",")
+              .append("\"createdAt\":").append(b.getCreatedAt() != null ? "\"" + HelperUtils.formatIso(b.getCreatedAt()) + "\"" : "null")
               .append('}');
         }
         sb.append(']');
@@ -544,7 +560,8 @@ public class FacilityManagementController extends HttpServlet {
               .append("\"availableSlots\":").append(availableCount).append(',')
               .append("\"occupiedSlots\":").append(occupiedCount).append(',')
               .append("\"status\":\"").append(escapeJson(f.getStatus())).append("\",")
-              .append("\"isActive\":").append("ACTIVE".equalsIgnoreCase(f.getStatus()))
+              .append("\"isActive\":").append("ACTIVE".equalsIgnoreCase(f.getStatus())).append(',')
+              .append("\"createdAt\":").append(f.getCreatedAt() != null ? "\"" + HelperUtils.formatIso(f.getCreatedAt()) + "\"" : "null")
               .append('}');
         }
         sb.append(']');
@@ -695,7 +712,17 @@ public class FacilityManagementController extends HttpServlet {
             if (desc != null) f.setDescription(desc);
             if (buildingIdStr != null && !buildingIdStr.trim().isEmpty()) {
                 Building b = buildingDao.findBuilding(Integer.valueOf(buildingIdStr.trim()));
-                if (b != null) f.setBuildingId(b);
+                if (b != null) {
+                    if (f.getCreatedAt() != null && b.getCreatedAt() != null && f.getCreatedAt().before(b.getCreatedAt())) {
+                        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                        response.getWriter().write("{\"success\":false,\"message\":\"Hierarchical constraint violation: Floor '" + escapeJson(f.getFloorCode()) 
+                                + "' was created at " + HelperUtils.formatIso(f.getCreatedAt()) 
+                                + ", which predates the parent building '" + escapeJson(b.getName()) 
+                                + "' (created at " + HelperUtils.formatIso(b.getCreatedAt()) + "). A child floor cannot predate its parent building.\"}");
+                        return;
+                    }
+                    f.setBuildingId(b);
+                }
             }
         }
 
@@ -797,7 +824,8 @@ public class FacilityManagementController extends HttpServlet {
               .append("},")
               .append("\"status\":\"").append(escapeJson(a.getStatus())).append("\",")
               .append("\"isActive\":").append("ACTIVE".equalsIgnoreCase(a.getStatus())).append(',')
-              .append("\"mapLayout\":\"").append(escapeJson(a.getMapLayout())).append("\"")
+              .append("\"mapLayout\":\"").append(escapeJson(a.getMapLayout())).append("\",")
+              .append("\"createdAt\":").append(a.getCreatedAt() != null ? "\"" + HelperUtils.formatIso(a.getCreatedAt()) + "\"" : "null")
               .append('}');
         }
         sb.append(']');
@@ -974,7 +1002,20 @@ public class FacilityManagementController extends HttpServlet {
         }
 
         String floorId = param(request, body, "floorId");
-        if (floorId != null && !floorId.isEmpty()) a.setFloorId(floorDao.findFloor(Integer.valueOf(floorId)));
+        if (floorId != null && !floorId.isEmpty()) {
+            Floor f = floorDao.findFloor(Integer.valueOf(floorId));
+            if (f != null) {
+                if (a.getCreatedAt() != null && f.getCreatedAt() != null && a.getCreatedAt().before(f.getCreatedAt())) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Hierarchical constraint violation: Zone '" + escapeJson(a.getAreaCode()) 
+                            + "' was created at " + HelperUtils.formatIso(a.getCreatedAt()) 
+                            + ", which predates the parent floor '" + escapeJson(f.getFloorCode()) 
+                            + "' (created at " + HelperUtils.formatIso(f.getCreatedAt()) + "). A child zone cannot predate its parent floor.\"}");
+                    return;
+                }
+                a.setFloorId(f);
+            }
+        }
 
         areaDao.edit(a);
         if (JpaFactory.getEntityManagerFactory() != null) {
@@ -1066,12 +1107,12 @@ public class FacilityManagementController extends HttpServlet {
         return null;
     }
 
-    // ---------- Slot Handlers ----------
-
-    /** Lists all parking slots in the facility (sorted newest first). */
+    /** Lists all parking slots in the facility (sorted newest first), enriched with dynamic Future Reservation Horizon. */
     private void listSlots(HttpServletResponse response) throws IOException {
         List<Parkingslot> slots = slotDao.findParkingslotEntities();
         slots.sort((a, b) -> Integer.compare(b.getSlotId(), a.getSlotId()));
+
+        java.util.Map<Integer, java.util.Map<String, Object>> radarMap = slotDao.findUpcomingBookingsRadar(48);
 
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Access-Control-Allow-Origin", "*");
@@ -1080,18 +1121,39 @@ public class FacilityManagementController extends HttpServlet {
         boolean first = true;
         for (Parkingslot s : slots) {
             if (!first) sb.append(','); first = false;
+            String rawStatus = s.getStatus() == null ? "AVAILABLE" : s.getStatus().trim().toUpperCase();
+            if ("EMPTY".equals(rawStatus)) {
+                rawStatus = "AVAILABLE";
+            }
+            java.util.Map<String, Object> future = radarMap.get(s.getSlotId());
+
             sb.append('{')
               .append("\"slotId\":").append(s.getSlotId()).append(',')
               .append("\"slotCode\":\"").append(escapeJson(s.getSlotCode())).append("\",")
               .append("\"slotType\":\"").append(escapeJson(s.getSlotType())).append("\",")
-              .append("\"status\":\"").append(escapeJson(s.getStatus() == null ? "AVAILABLE" : s.getStatus())).append("\",")
+              .append("\"status\":\"").append(escapeJson(rawStatus)).append("\",")
               .append("\"areaId\":").append(s.getAreaId() == null ? "null" : s.getAreaId().getAreaId()).append(',')
               .append("\"areaCode\":\"").append(escapeJson(s.getAreaId() == null ? "" : s.getAreaId().getAreaCode())).append("\",")
               .append("\"vehicleTypeId\":").append(s.getVehicleTypeId() == null ? "null" : s.getVehicleTypeId().getVehicleTypeId()).append(',')
               .append("\"vehicleTypeName\":\"").append(escapeJson(s.getVehicleTypeId() == null ? "" : s.getVehicleTypeId().getTypeName())).append("\",")
               .append("\"ratePlanId\":").append(s.getRatePlanId() == null ? "null" : s.getRatePlanId().getRuleId()).append(',')
-              .append("\"isActive\":").append(s.getIsActive() == null ? true : s.getIsActive())
-              .append('}');
+              .append("\"isActive\":").append(s.getIsActive() == null ? true : s.getIsActive()).append(',')
+              .append("\"createdAt\":").append(s.getCreatedAt() != null ? "\"" + HelperUtils.formatIso(s.getCreatedAt()) + "\"" : "null").append(',')
+              .append("\"hasFutureBooking\":").append(future != null);
+
+            if (future != null) {
+                sb.append(",\"futureBooking\":{")
+                  .append("\"bookingId\":").append(future.get("bookingId")).append(',')
+                  .append("\"startTime\":").append(future.get("startTime") != null ? "\"" + future.get("startTime") + "\"" : "null").append(',')
+                  .append("\"endTime\":").append(future.get("endTime") != null ? "\"" + future.get("endTime") + "\"" : "null").append(',')
+                  .append("\"customerName\":\"").append(escapeJson(String.valueOf(future.get("customerName")))).append("\",")
+                  .append("\"customerPhone\":\"").append(escapeJson(String.valueOf(future.get("customerPhone")))).append("\",")
+                  .append("\"licensePlate\":\"").append(escapeJson(String.valueOf(future.get("licensePlate")))).append("\",")
+                  .append("\"vehicleTypeName\":\"").append(escapeJson(String.valueOf(future.get("vehicleTypeName")))).append("\",")
+                  .append("\"minutesUntilStart\":").append(future.get("minutesUntilStart"))
+                  .append('}');
+            }
+            sb.append('}');
         }
         sb.append(']');
         out.write(sb.toString());
@@ -1333,6 +1395,23 @@ public class FacilityManagementController extends HttpServlet {
             return;
         }
 
+        if (targetArea != null && s.getCreatedAt() != null && targetArea.getCreatedAt() != null && s.getCreatedAt().before(targetArea.getCreatedAt())) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Hierarchical constraint violation: Slot '" + escapeJson(s.getSlotCode()) 
+                    + "' was created at " + HelperUtils.formatIso(s.getCreatedAt()) 
+                    + ", which predates the target zone '" + escapeJson(targetArea.getAreaCode()) 
+                    + "' (created at " + HelperUtils.formatIso(targetArea.getCreatedAt()) + "). A child slot cannot predate its parent zone.\"}");
+            return;
+        }
+
+        if (targetArea != null && s.getAreaId() != null && !targetArea.getAreaId().equals(s.getAreaId().getAreaId())) {
+            if ("OCCUPIED".equalsIgnoreCase(s.getStatus())) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                response.getWriter().write("{\"success\":false,\"message\":\"Cannot reassign slot '" + escapeJson(s.getSlotCode()) + "' to a different zone while a vehicle is actively parked in it.\"}");
+                return;
+            }
+        }
+
         String code = param(request, body, "slotCode"); if (code != null) s.setSlotCode(code.trim());
         String type = param(request, body, "slotType"); if (type != null) s.setSlotType(type);
         if (targetArea != null) s.setAreaId(targetArea);
@@ -1369,25 +1448,30 @@ public class FacilityManagementController extends HttpServlet {
 
         String status = param(request, body, "status");
         if (status != null && !status.trim().isEmpty()) {
-            String normStatus = status.trim();
-            if ("MAINTENANCE".equalsIgnoreCase(normStatus)) {
+            String normStatus = status.trim().toUpperCase();
+            if ("OCCUPIED".equals(normStatus) || "RESERVED".equals(normStatus)) {
+                // Setting to Occupied/Reserved manually without an active transaction is disallowed
+                if (!normStatus.equalsIgnoreCase(s.getStatus()) && slotDao.findLiveBookingBySlot(id) == null) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Manual setting to " + normStatus + " is not permitted. Slots become Occupied upon QR check-in and Reserved upon customer booking.\"}");
+                    return;
+                }
+            } else if ("MAINTENANCE".equals(normStatus)) {
                 if ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null) {
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
                     response.getWriter().write("{\"success\":false,\"message\":\"Cannot set an occupied or reserved slot to maintenance.\"}");
                     return;
                 }
                 s.setStatus("Maintenance");
-            } else if ("AVAILABLE".equalsIgnoreCase(normStatus)) {
-                if (!"OCCUPIED".equalsIgnoreCase(s.getStatus())) {
-                    String parentErr = checkParentHierarchyActive(targetArea);
-                    if (parentErr != null) {
-                        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                        response.getWriter().write("{\"success\":false,\"message\":\"" + parentErr + "\"}");
-                        return;
-                    }
-                    s.setStatus("Available");
-                    s.setIsActive(true);
+            } else if ("AVAILABLE".equals(normStatus) || "EMPTY".equals(normStatus)) {
+                String parentErr = checkParentHierarchyActive(targetArea);
+                if (parentErr != null) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    response.getWriter().write("{\"success\":false,\"message\":\"" + parentErr + "\"}");
+                    return;
                 }
+                s.setStatus("Available");
+                s.setIsActive(true);
             }
         }
 
@@ -1523,6 +1607,7 @@ public class FacilityManagementController extends HttpServlet {
         String[] parts = idsStr.split(",");
         int updatedCount = 0;
         int skippedCount = 0;
+        List<String> skipReasons = new ArrayList<>();
 
         for (String p : parts) {
             p = p.trim();
@@ -1530,21 +1615,29 @@ public class FacilityManagementController extends HttpServlet {
             try {
                 Integer id = Integer.valueOf(p);
                 Parkingslot s = slotDao.findParkingslot(id);
-                if (s == null) { skippedCount++; continue; }
+                if (s == null) {
+                    skippedCount++;
+                    skipReasons.add("Slot #" + p + " not found.");
+                    continue;
+                }
 
                 boolean isOccupied = "OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null;
 
                 switch (action.toLowerCase(Locale.ROOT)) {
                     case "maintenance":
-                        if (isOccupied) { skippedCount++; continue; }
+                        if (isOccupied) {
+                            skippedCount++;
+                            skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied or reserved.");
+                            continue;
+                        }
                         s.setStatus("Maintenance");
                         slotDao.editNative(s);
                         updatedCount++;
                         break;
                     case "available":
-                        if (isOccupied) { skippedCount++; continue; }
-                        if (checkParentHierarchyActive(s.getAreaId()) != null) {
+                        if (isOccupied) {
                             skippedCount++;
+                            skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied or reserved.");
                             continue;
                         }
                         s.setStatus("Available");
@@ -1553,15 +1646,21 @@ public class FacilityManagementController extends HttpServlet {
                         updatedCount++;
                         break;
                     case "disable":
-                        if (isOccupied) { skippedCount++; continue; }
+                        if (isOccupied) {
+                            skippedCount++;
+                            skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied or reserved.");
+                            continue;
+                        }
                         s.setIsActive(false);
                         slotDao.editNative(s);
                         updatedCount++;
                         break;
                     case "enable":
                         Parkingarea parentArea = s.getAreaId();
-                        if (checkParentHierarchyActive(parentArea) != null) {
+                        String parentErr = checkParentHierarchyActive(parentArea);
+                        if (parentErr != null) {
                             skippedCount++;
+                            skipReasons.add(parentErr);
                             break;
                         }
                         s.setIsActive(true);
@@ -1569,60 +1668,89 @@ public class FacilityManagementController extends HttpServlet {
                         updatedCount++;
                         break;
                     case "delete":
-                        if (isOccupied) { skippedCount++; continue; }
+                        if (isOccupied) {
+                            skippedCount++;
+                            skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied or reserved.");
+                            continue;
+                        }
                         try {
                             slotDao.destroy(id);
                             updatedCount++;
                         } catch (Exception ex) {
                             skippedCount++;
+                            skipReasons.add("Slot " + s.getSlotCode() + " has historical booking or ticket records and cannot be permanently deleted.");
                         }
                         break;
                     case "reassign-area":
-                        if (isOccupied) { skippedCount++; break; }
+                        if ("OCCUPIED".equalsIgnoreCase(s.getStatus())) {
+                            skippedCount++;
+                            skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied by an active parking session and cannot be moved.");
+                            break;
+                        }
                         if (targetValue != null && !targetValue.isEmpty()) {
                             Parkingarea newArea = areaDao.findParkingarea(Integer.valueOf(targetValue));
                             if (newArea != null) {
                                 List<Parkingslot> existingInTarget = slotDao.findParkingslotEntities();
                                 long countInTarget = existingInTarget.stream().filter(st -> st.getAreaId() != null && newArea.getAreaId().equals(st.getAreaId().getAreaId())).count();
-                                if (countInTarget >= 999) { skippedCount++; break; }
+                                if (countInTarget >= 999) {
+                                    skippedCount++;
+                                    skipReasons.add("Target zone '" + newArea.getAreaCode() + "' has reached its 999 slot capacity.");
+                                    break;
+                                }
                                 Integer slotVtId = s.getVehicleTypeId() != null ? s.getVehicleTypeId().getVehicleTypeId() : null;
                                 String err = validateZoneSlotVehicleTypeCompatibility(newArea, slotVtId);
-                                if (err == null) {
-                                    s.setAreaId(newArea);
-                                    String renumberMode = param(request, body, "codeRenumberMode");
-                                    String customPrefixParam = param(request, body, "customPrefix");
-                                    String updateCodesStr = param(request, body, "updateSlotCodes");
+                                if (err != null) {
+                                    skippedCount++;
+                                    skipReasons.add(err);
+                                    break;
+                                }
+                                if (s.getCreatedAt() != null && newArea.getCreatedAt() != null && s.getCreatedAt().before(newArea.getCreatedAt())) {
+                                    skippedCount++;
+                                    skipReasons.add("Hierarchical constraint violation: Slot '" + s.getSlotCode() + "' (created at " + HelperUtils.formatIso(s.getCreatedAt()) + ") predates target zone '" + newArea.getAreaCode() + "' (created at " + HelperUtils.formatIso(newArea.getCreatedAt()) + ").");
+                                    break;
+                                }
 
-                                    boolean shouldKeep = "keep".equalsIgnoreCase(renumberMode)
-                                            || ("false".equalsIgnoreCase(updateCodesStr) && (renumberMode == null || renumberMode.trim().isEmpty()));
+                                s.setAreaId(newArea);
+                                String renumberMode = param(request, body, "codeRenumberMode");
+                                String customPrefixParam = param(request, body, "customPrefix");
+                                String updateCodesStr = param(request, body, "updateSlotCodes");
 
-                                    if (!shouldKeep) {
-                                        String prefix;
-                                        if ("custom".equalsIgnoreCase(renumberMode) && customPrefixParam != null && !customPrefixParam.trim().isEmpty()) {
-                                            prefix = customPrefixParam.trim();
-                                        } else {
-                                            prefix = newArea.getAreaCode() + "-";
-                                        }
-                                        int maxIdx = 0;
-                                        List<Parkingslot> allSlotsForIndex = slotDao.findParkingslotEntities();
-                                        for (Parkingslot st : allSlotsForIndex) {
-                                            if (st.getSlotCode() != null && st.getSlotCode().startsWith(prefix)) {
-                                                try {
-                                                    int num = Integer.parseInt(st.getSlotCode().substring(prefix.length()));
-                                                    if (num > maxIdx) maxIdx = num;
-                                                } catch (NumberFormatException ignored) {}
-                                            }
-                                        }
-                                        s.setSlotCode(prefix + String.format("%03d", maxIdx + 1));
+                                boolean shouldKeep = "keep".equalsIgnoreCase(renumberMode)
+                                        || ("false".equalsIgnoreCase(updateCodesStr) && (renumberMode == null || renumberMode.trim().isEmpty()));
+
+                                if (!shouldKeep) {
+                                    String prefix;
+                                    if ("custom".equalsIgnoreCase(renumberMode) && customPrefixParam != null && !customPrefixParam.trim().isEmpty()) {
+                                        prefix = customPrefixParam.trim();
+                                    } else {
+                                        prefix = newArea.getAreaCode() + "-";
                                     }
-                                    slotDao.editNative(s);
-                                    updatedCount++;
-                                } else { skippedCount++; }
-                            } else { skippedCount++; }
+                                    int maxIdx = 0;
+                                    List<Parkingslot> allSlotsForIndex = slotDao.findParkingslotEntities();
+                                    for (Parkingslot st : allSlotsForIndex) {
+                                        if (st.getSlotCode() != null && st.getSlotCode().startsWith(prefix)) {
+                                            try {
+                                                int num = Integer.parseInt(st.getSlotCode().substring(prefix.length()));
+                                                if (num > maxIdx) maxIdx = num;
+                                            } catch (NumberFormatException ignored) {}
+                                        }
+                                    }
+                                    s.setSlotCode(prefix + String.format("%03d", maxIdx + 1));
+                                }
+                                slotDao.editNative(s);
+                                updatedCount++;
+                            } else {
+                                skippedCount++;
+                                skipReasons.add("Target zone ID " + targetValue + " not found.");
+                            }
                         }
                         break;
                     case "change-type":
-                        if (isOccupied) { skippedCount++; break; }
+                        if (isOccupied) {
+                            skippedCount++;
+                            skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied or reserved.");
+                            break;
+                        }
                         if (targetValue != null && !targetValue.isEmpty()) {
                             String newTypeName = targetValue.trim();
                             List<Vehicletype> vts = vehicleTypeDao.findVehicletypeEntities();
@@ -1640,7 +1768,11 @@ public class FacilityManagementController extends HttpServlet {
                             }
                             Integer reqVtId = matchedVt != null ? matchedVt.getVehicleTypeId() : null;
                             String compatErr = validateZoneSlotVehicleTypeCompatibility(s.getAreaId(), reqVtId);
-                            if (compatErr != null) { skippedCount++; break; }
+                            if (compatErr != null) {
+                                skippedCount++;
+                                skipReasons.add(compatErr);
+                                break;
+                            }
                             if (matchedVt != null) {
                                 s.setVehicleTypeId(matchedVt);
                                 s.setSlotType(matchedVt.getTypeName());
@@ -1659,9 +1791,11 @@ public class FacilityManagementController extends HttpServlet {
                         break;
                     default:
                         skippedCount++;
+                        skipReasons.add("Unknown batch action: " + action);
                 }
             } catch (Exception ex) {
                 skippedCount++;
+                skipReasons.add("Error processing slot #" + p + ": " + (ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName()));
             }
         }
         if (JpaFactory.getEntityManagerFactory() != null) {
@@ -1672,7 +1806,8 @@ public class FacilityManagementController extends HttpServlet {
                     "Parking_slot", null, "slotIds=" + idsStr + ", updated=" + updatedCount
                     + ", skipped=" + skippedCount);
         }
-        response.getWriter().write("{\"success\":true,\"updatedCount\":" + updatedCount + ",\"skippedCount\":" + skippedCount + "}");
+        String skipDetail = (skippedCount > 0 && !skipReasons.isEmpty()) ? ", \"message\": \"" + escapeJson(skipReasons.get(0)) + "\"" : "";
+        response.getWriter().write("{\"success\":true,\"updatedCount\":" + updatedCount + ",\"skippedCount\":" + skippedCount + skipDetail + "}");
     }
 
     private void recordFacilityActivity(HttpServletRequest request, String action,
@@ -1698,7 +1833,7 @@ public class FacilityManagementController extends HttpServlet {
         EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
             String sql = "SELECT vt.vehicle_type_id, vt.type_name, vt.price_per_hour, vt.price_per_day, vt.description, vt.is_active, "
-                       + "       pr.first_hour_price, pr.next_hour_price, pr.max_daily_price "
+                       + "       pr.first_hour_price, pr.next_hour_price, pr.max_daily_price, vt.created_at "
                        + "FROM dbo.Vehicle_type vt "
                        + "LEFT JOIN ( "
                        + "    SELECT vehicle_type_id, first_hour_price, next_hour_price, max_daily_price, "
@@ -1723,6 +1858,7 @@ public class FacilityManagementController extends HttpServlet {
                 BigDecimal firstHp = row[6] != null ? new BigDecimal(row[6].toString()) : pricePerHour;
                 BigDecimal nextHp = row[7] != null ? new BigDecimal(row[7].toString()) : pricePerHour;
                 BigDecimal maxDp = row[8] != null ? new BigDecimal(row[8].toString()) : pricePerDay;
+                String createdAtStr = row.length > 9 && row[9] != null ? row[9].toString() : null;
 
                 if (!first) sb.append(',');
                 first = false;
@@ -1736,7 +1872,8 @@ public class FacilityManagementController extends HttpServlet {
                   .append("\"nextHourPrice\":").append(nextHp).append(',')
                   .append("\"maxDailyPrice\":").append(maxDp).append(',')
                   .append("\"description\":\"").append(escapeJson(desc)).append("\",")
-                  .append("\"isActive\":").append(isActive)
+                  .append("\"isActive\":").append(isActive).append(',')
+                  .append("\"createdAt\":").append(createdAtStr != null ? "\"" + escapeJson(createdAtStr) + "\"" : "null")
                   .append('}');
             }
             sb.append(']');

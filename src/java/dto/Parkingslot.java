@@ -1,6 +1,7 @@
 package dto;
 
 import java.io.Serializable;
+import java.util.Date;
 import java.util.List;
 import javax.persistence.Basic;
 import javax.persistence.CascadeType;
@@ -15,6 +16,8 @@ import javax.persistence.NamedQueries;
 import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
+import javax.persistence.Temporal;
+import javax.persistence.TemporalType;
 import javax.xml.bind.annotation.XmlRootElement;
 import javax.xml.bind.annotation.XmlTransient;
 
@@ -78,6 +81,14 @@ public class Parkingslot implements Serializable {
     @Basic(optional = false)
     @Column(name = "status")
     private String status;
+
+    /**
+     * Timestamp when the slot record was created.
+     * Maps to the "created_at" column.
+     */
+    @Column(name = "created_at", insertable = false, updatable = false)
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date createdAt;
 
     /**
      * List of bookings associated with this slot.
@@ -302,6 +313,14 @@ public class Parkingslot implements Serializable {
      */
     public void setRatePlanId(Pricingrules ratePlanId) {
         this.ratePlanId = ratePlanId;
+    }
+
+    public Date getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Date createdAt) {
+        this.createdAt = createdAt;
     }
 
     /* ── Overrides ──────────────────────────────────── */

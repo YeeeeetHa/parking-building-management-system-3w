@@ -1,6 +1,7 @@
 package dto;
 
 import java.io.Serializable;
+import java.util.Date;
 import javax.persistence.Basic;
 import javax.persistence.Column;
 import javax.persistence.Entity;
@@ -10,6 +11,8 @@ import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
 import javax.persistence.Table;
+import javax.persistence.Temporal;
+import javax.persistence.TemporalType;
 import javax.xml.bind.annotation.XmlRootElement;
 
 /**
@@ -47,6 +50,14 @@ public class Floor implements Serializable {
     private Boolean isActive = true;
 
     /**
+     * Timestamp when the floor record was created.
+     * Maps to the "created_at" column.
+     */
+    @Column(name = "created_at", insertable = false, updatable = false)
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date createdAt;
+
+    /**
      * Parent building that this floor belongs to.
      * Maps to the "building_id" foreign key column.
      */
@@ -55,6 +66,9 @@ public class Floor implements Serializable {
     private Building buildingId;
 
     public Floor() { }
+
+    public Date getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
 
     public Building getBuildingId() { return buildingId; }
     public void setBuildingId(Building buildingId) { this.buildingId = buildingId; }

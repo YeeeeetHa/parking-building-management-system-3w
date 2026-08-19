@@ -143,7 +143,18 @@ public final class HelperUtils {
         }
     }
 
-    // ---------- Date parsing helpers ----------
+    /**
+     * Formats a {@link Date} to an ISO-8601 string representation (e.g. "2026-08-19T11:40:00").
+     *
+     * @param date the date to format, may be null
+     * @return the ISO-formatted date string, or null if input is null
+     */
+    public static String formatIso(Date date) {
+        if (date == null) {
+            return null;
+        }
+        return new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss").format(date);
+    }
 
     /**
      * Parses a date-time string into a {@link Date} using the system default

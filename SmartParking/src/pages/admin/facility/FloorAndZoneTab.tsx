@@ -285,6 +285,15 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
       },
     },
     {
+      header: 'Created At',
+      render: (r: Floor) => (
+        <span className="text-muted" style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+          <i className="bi bi-clock me-1 text-secondary"></i>
+          {r.createdAt ? new Date(r.createdAt).toLocaleString('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'}
+        </span>
+      ),
+    },
+    {
       header: 'Actions',
       render: (r: Floor) => {
         const st = (r.status || (r.isActive ? 'ACTIVE' : 'INACTIVE')).toUpperCase()
@@ -449,6 +458,15 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
             : 'bg-secondary text-decoration-line-through'
         return <span className={`badge ${badgeClass}`} style={{ fontSize: '0.72rem', padding: '0.18rem 0.4rem' }}>{st}</span>
       },
+    },
+    {
+      header: 'Created At',
+      render: (r: Area) => (
+        <span className="text-muted" style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+          <i className="bi bi-clock me-1 text-secondary"></i>
+          {r.createdAt ? new Date(r.createdAt).toLocaleString('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'}
+        </span>
+      ),
     },
     {
       header: 'Actions',

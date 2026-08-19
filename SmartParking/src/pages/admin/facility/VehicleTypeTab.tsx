@@ -20,61 +20,124 @@ function vtColumns(
   onRemove: (v: VehicleType) => void,
 ) {
   return [
-    { header: 'Type Name', render: (r: VehicleType) => <span className="fw-semibold text-primary" style={{ fontSize: '0.82rem' }}>{r.typeName}</span> },
-    { header: '1st Hour (VND)', render: (r: VehicleType) => <span style={{ fontSize: '0.8rem' }}>{(r.firstHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}</span> },
-    { header: 'Next Hour (VND)', render: (r: VehicleType) => <span style={{ fontSize: '0.8rem' }}>{(r.nextHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}</span> },
-    { header: 'Max/Day (VND)', render: (r: VehicleType) => <span style={{ fontSize: '0.8rem' }}>{(r.maxDailyPrice ?? r.pricePerDay ?? 0).toLocaleString()}</span> },
-    { header: 'Description', render: (r: VehicleType) => <span className="text-muted" style={{ fontSize: '0.78rem' }}>{r.description || '-'}</span> },
+    {
+      header: 'Type Name',
+      style: { width: '13%', minWidth: '95px' },
+      render: (r: VehicleType) => (
+        <span className="fw-semibold text-primary" style={{ fontSize: '0.78rem' }}>
+          {r.typeName}
+        </span>
+      ),
+    },
+    {
+      header: '1st Hr (VND)',
+      style: { width: '11%', minWidth: '85px', whiteSpace: 'nowrap' },
+      render: (r: VehicleType) => (
+        <span className="fw-medium text-dark" style={{ fontSize: '0.75rem' }}>
+          {(r.firstHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      header: 'Next Hr (VND)',
+      style: { width: '11%', minWidth: '85px', whiteSpace: 'nowrap' },
+      render: (r: VehicleType) => (
+        <span className="fw-medium text-dark" style={{ fontSize: '0.75rem' }}>
+          {(r.nextHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      header: 'Max/Day (VND)',
+      style: { width: '12%', minWidth: '90px', whiteSpace: 'nowrap' },
+      render: (r: VehicleType) => (
+        <span className="fw-medium text-dark" style={{ fontSize: '0.75rem' }}>
+          {(r.maxDailyPrice ?? r.pricePerDay ?? 0).toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      header: 'Description',
+      style: { minWidth: '170px' },
+      render: (r: VehicleType) => (
+        <span className="text-muted" style={{ fontSize: '0.72rem', lineHeight: '1.25' }}>
+          {r.description || '-'}
+        </span>
+      ),
+    },
     {
       header: 'Status',
+      style: { width: '8%', minWidth: '65px' },
       render: (r: VehicleType) => (
-        <span className={`badge ${r.isActive !== false ? 'bg-success' : 'bg-secondary'}`} style={{ fontSize: '0.72rem', padding: '0.18rem 0.4rem' }}>
+        <span
+          className={`badge ${r.isActive !== false ? 'bg-success' : 'bg-secondary'}`}
+          style={{ fontSize: '0.66rem', padding: '0.18rem 0.35rem' }}
+        >
           {r.isActive !== false ? 'Active' : 'Inactive'}
         </span>
       ),
     },
     {
+      header: 'Created At',
+      style: { width: '14%', minWidth: '110px', whiteSpace: 'nowrap' },
+      render: (r: VehicleType) => (
+        <span className="text-muted" style={{ fontSize: '0.7rem' }}>
+          <i className="bi bi-clock me-1 text-secondary"></i>
+          {r.createdAt
+            ? new Date(r.createdAt).toLocaleString('en-GB', {
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            : '-'}
+        </span>
+      ),
+    },
+    {
       header: 'Actions',
+      style: { width: '1%', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
         <div className="d-flex align-items-center gap-1 flex-nowrap">
           <button
             type="button"
-            className="btn btn-outline-secondary btn-xs py-0.5 px-2"
-            style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
+            className="btn btn-outline-secondary btn-xs py-0.5 px-1.5"
+            style={{ fontSize: '0.68rem', whiteSpace: 'nowrap' }}
             onClick={() => openEdit(r)}
             title="Edit vehicle type & pricing"
           >
-            <i className="bi bi-pencil me-1"></i>Edit
+            <i className="bi bi-pencil me-0.5"></i>Edit
           </button>
           {r.isActive !== false ? (
             <button
               type="button"
-              className="btn btn-outline-warning btn-xs py-0.5 px-2"
-              style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
+              className="btn btn-outline-warning btn-xs py-0.5 px-1.5"
+              style={{ fontSize: '0.68rem', whiteSpace: 'nowrap' }}
               onClick={() => onToggleStatus(r, false)}
               title="Deactivate vehicle type"
             >
-              <i className="bi bi-slash-circle me-1"></i>Deactivate
+              <i className="bi bi-slash-circle me-0.5"></i>Deactivate
             </button>
           ) : (
             <>
               <button
                 type="button"
-                className="btn btn-outline-success btn-xs py-0.5 px-2"
-                style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
+                className="btn btn-outline-success btn-xs py-0.5 px-1.5"
+                style={{ fontSize: '0.68rem', whiteSpace: 'nowrap' }}
                 onClick={() => onToggleStatus(r, true)}
                 title="Reactivate vehicle type"
               >
-                <i className="bi bi-check-circle me-1"></i>Activate
+                <i className="bi bi-check-circle me-0.5"></i>Activate
               </button>
               <button
                 type="button"
-                className="btn btn-outline-danger btn-xs py-0.5 px-2"
-                style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
+                className="btn btn-outline-danger btn-xs py-0.5 px-1.5"
+                style={{ fontSize: '0.68rem', whiteSpace: 'nowrap' }}
                 onClick={() => onRemove(r)}
                 title="Purge inactive vehicle type from database"
               >
-                <i className="bi bi-trash me-1"></i>Remove
+                <i className="bi bi-trash me-0.5"></i>Remove
               </button>
             </>
           )}

@@ -202,10 +202,70 @@ public class ParkingslotJpaController implements Serializable {
     }
 
     /**
-     * Retrieves live session and customer booking details associated with a parking slot.
-     * Used by the facility management UI to display active occupation or upcoming reservation data.
+     * Retrieves upcoming future reservations starting within the next specified hours window.
+     * Used by Facility Management to display the dynamic Future Reservation Horizon on available slots.
      *
-     * @param slotId the ID of the parking slot
+     * @param hoursAhead the look-ahead horizon window in hours (e.g., 24 or 48)
+     * @return a Map keyed by slotId containing the next scheduled booking details
+     */
+    public java.util.Map<Integer, java.util.Map<String, Object>> findUpcomingBookingsRadar(int hoursAhead) {
+        java.util.Map<Integer, java.util.Map<String, Object>> radarMap = new java.util.HashMap<Integer, java.util.Map<String, Object>>();
+        EntityManager em = getEntityManager();
+        try {
+            String sql = "SELECT "
+                    + "b.slot_id, "
+                    + "b.booking_id, "
+                    + "b.target_time, "
+                    + "b.departure_time, "
+                    + "COALESCE(b.customer_name, c.name, 'Guest Customer') AS customer_name, "
+                    + "COALESCE(b.customer_phone, c.phone, '') AS customer_phone, "
+                    + "COALESCE(b.license_plate, v.license_plate, 'N/A') AS license_plate, "
+                    + "COALESCE(vt.type_name, 'Standard') AS vehicle_type_name, "
+                    + "DATEDIFF(minute, GETDATE(), b.target_time) AS minutes_until_start "
+                    + "FROM dbo.Booking b "
+                    + "LEFT JOIN dbo.Customer c ON c.customer_id = b.customer_id "
+                    + "LEFT JOIN dbo.Vehicle v ON (v.license_plate = b.license_plate AND (b.customer_id IS NULL OR v.customer_id = b.customer_id)) "
+                    + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = COALESCE(b.vehicle_type_id, v.vehicle_type_id) "
+                    + "WHERE b.slot_id IS NOT NULL "
+                    + "  AND UPPER(LTRIM(RTRIM(b.status))) NOT IN ('COMPLETED', 'CANCELED', 'CANCELLED', 'EXPIRED', 'REJECTED', 'OCCUPIED') "
+                    + "  AND b.target_time >= GETDATE() "
+                    + "  AND b.target_time <= DATEADD(hour, ?, GETDATE()) "
+                    + "ORDER BY b.target_time ASC";
+
+            List<Object[]> rows = em.createNativeQuery(sql)
+                    .setParameter(1, hoursAhead)
+                    .getResultList();
+
+            for (Object[] r : rows) {
+                if (r[0] == null) continue;
+                Integer slotId = ((Number) r[0]).intValue();
+                if (!radarMap.containsKey(slotId)) {
+                    java.util.Map<String, Object> item = new java.util.LinkedHashMap<String, Object>();
+                    item.put("bookingId", r[1]);
+                    item.put("startTime", r[2] != null ? r[2].toString() : null);
+                    item.put("endTime", r[3] != null ? r[3].toString() : null);
+                    item.put("customerName", r[4] != null ? r[4].toString().trim() : "Guest Customer");
+                    item.put("customerPhone", r[5] != null ? r[5].toString().trim() : "");
+                    item.put("licensePlate", r[6] != null ? r[6].toString().trim() : "N/A");
+                    item.put("vehicleTypeName", r[7] != null ? r[7].toString().trim() : "Standard");
+                    item.put("minutesUntilStart", r[8] != null ? ((Number) r[8]).intValue() : 0);
+                    radarMap.put(slotId, item);
+                }
+            }
+            return radarMap;
+        } catch (Exception ex) {
+            return radarMap;
+        } finally {
+            if (em != null) {
+                em.close();
+            }
+        }
+    }
+
+    /**
+     * Finds active or historical session and customer information for an occupied or reserved slot.
+     *
+     * @param slotId the slot ID to inspect
      * @return a Map of session fields, or null if no active or scheduled session is present
      */
     @SuppressWarnings("unchecked")
@@ -215,35 +275,83 @@ public class ParkingslotJpaController implements Serializable {
         }
         EntityManager em = getEntityManager();
         try {
-            String sql = "SELECT TOP 1 "
+            // 1. First attempt: Query active/live booking or active checked-in ticket for this slot
+            String liveSql = "SELECT TOP 1 "
                     + "b.booking_id, "
-                    + "b.status AS booking_status, "
-                    + "b.target_time AS start_time, "
-                    + "b.departure_time AS end_time, "
+                    + "COALESCE(b.status, t.status, s.status) AS booking_status, "
+                    + "COALESCE(t.entry_time, b.target_time, b.created_at) AS start_time, "
+                    + "COALESCE(b.departure_time, t.check_out_time, t.expected_check_out_at) AS end_time, "
                     + "t.ticket_id, "
                     + "t.ticket_code, "
                     + "t.entry_time, "
                     + "t.status AS ticket_status, "
                     + "COALESCE(c.customer_id, b.customer_id) AS customer_id, "
-                    + "COALESCE(b.customer_name, c.full_name, 'Guest Customer') AS customer_name, "
+                    + "COALESCE(b.customer_name, c.name, 'Guest Customer') AS customer_name, "
                     + "COALESCE(b.customer_email, c.email, '') AS customer_email, "
-                    + "COALESCE(b.customer_phone, c.phone_number, '') AS customer_phone, "
-                    + "COALESCE(b.license_plate, v.license_plate, t.license_plate_snapshot, 'N/A') AS license_plate, "
+                    + "COALESCE(b.customer_phone, c.phone, '') AS customer_phone, "
+                    + "COALESCE(t.license_plate_snapshot, b.license_plate, v.license_plate, 'N/A') AS license_plate, "
                     + "COALESCE(vt.type_name, s.slot_type, 'Standard') AS vehicle_type_name, "
                     + "s.slot_code, "
-                    + "s.status AS slot_status "
+                    + "s.status AS slot_status, "
+                    + "COALESCE(b.source_type, t.ticket_type, 'STANDARD') AS source_type, "
+                    + "COALESCE(b.payment_method, 'Cash') AS payment_method, "
+                    + "CAST(0 AS bit) AS is_historical "
                     + "FROM dbo.Parking_slot s "
-                    + "LEFT JOIN dbo.Booking b ON b.slot_id = s.slot_id AND UPPER(LTRIM(RTRIM(b.status))) IN ('CONFIRMED', 'OCCUPIED', 'RESERVED', 'ACTIVE', 'PENDING') "
-                    + "LEFT JOIN dbo.Ticket t ON (t.booking_id = b.booking_id OR (t.booking_id IS NULL AND t.note = 'BOOKING_ID=' + CAST(b.booking_id AS varchar(20)))) AND t.check_out_time IS NULL "
+                    + "LEFT JOIN dbo.Booking b ON b.slot_id = s.slot_id "
+                    + "  AND UPPER(LTRIM(RTRIM(b.status))) NOT IN ('COMPLETED', 'CANCELED', 'CANCELLED', 'EXPIRED', 'REJECTED') "
+                    + "LEFT JOIN dbo.Ticket t ON (t.booking_id = b.booking_id OR (t.booking_id IS NULL AND t.note LIKE '%BOOKING_ID=' + CAST(b.booking_id AS varchar(20)) + '%')) "
+                    + "  AND t.check_out_time IS NULL "
                     + "LEFT JOIN dbo.Customer c ON c.customer_id = b.customer_id "
-                    + "LEFT JOIN dbo.Vehicle v ON v.vehicle_id = COALESCE(b.vehicle_id, t.vehicle_id) "
+                    + "LEFT JOIN dbo.Vehicle v ON (v.vehicle_id = t.vehicle_id OR (v.license_plate = b.license_plate AND (b.customer_id IS NULL OR v.customer_id = b.customer_id))) "
                     + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = COALESCE(b.vehicle_type_id, v.vehicle_type_id, s.vehicle_type_id) "
-                    + "WHERE s.slot_id = ? AND (t.ticket_id IS NOT NULL OR b.booking_id IS NOT NULL OR UPPER(LTRIM(RTRIM(s.status))) IN ('OCCUPIED', 'RESERVED')) "
-                    + "ORDER BY CASE WHEN t.entry_time IS NOT NULL THEN 1 WHEN b.target_time IS NOT NULL THEN 2 ELSE 3 END ASC";
+                    + "WHERE s.slot_id = ? AND (t.ticket_id IS NOT NULL OR b.booking_id IS NOT NULL) "
+                    + "ORDER BY "
+                    + "  CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(b.status, '')))) = 'OCCUPIED' THEN 1 "
+                    + "       WHEN UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) IN ('CHECKED_IN', 'ACTIVE') THEN 1 "
+                    + "       WHEN UPPER(LTRIM(RTRIM(COALESCE(b.status, '')))) IN ('ACTIVE', 'CONFIRMED', 'RESERVED', 'PENDING') THEN 2 "
+                    + "       ELSE 3 END, "
+                    + "  COALESCE(t.entry_time, b.target_time, b.created_at) DESC";
 
-            List<Object[]> rows = em.createNativeQuery(sql)
+            List<Object[]> rows = em.createNativeQuery(liveSql)
                     .setParameter(1, slotId)
                     .getResultList();
+
+            // 2. Fallback: If slot is marked Occupied/Reserved but no active booking is found,
+            // check the most recent booking history for this slot
+            if (rows == null || rows.isEmpty()) {
+                String fallbackSql = "SELECT TOP 1 "
+                        + "b.booking_id, "
+                        + "COALESCE(b.status, t.status, s.status) AS booking_status, "
+                        + "COALESCE(t.entry_time, b.target_time, b.created_at) AS start_time, "
+                        + "COALESCE(b.departure_time, t.check_out_time, t.expected_check_out_at) AS end_time, "
+                        + "t.ticket_id, "
+                        + "t.ticket_code, "
+                        + "t.entry_time, "
+                        + "t.status AS ticket_status, "
+                        + "COALESCE(c.customer_id, b.customer_id) AS customer_id, "
+                        + "COALESCE(b.customer_name, c.name, 'Guest Customer') AS customer_name, "
+                        + "COALESCE(b.customer_email, c.email, '') AS customer_email, "
+                        + "COALESCE(b.customer_phone, c.phone, '') AS customer_phone, "
+                        + "COALESCE(t.license_plate_snapshot, b.license_plate, v.license_plate, 'N/A') AS license_plate, "
+                        + "COALESCE(vt.type_name, s.slot_type, 'Standard') AS vehicle_type_name, "
+                        + "s.slot_code, "
+                        + "s.status AS slot_status, "
+                        + "COALESCE(b.source_type, t.ticket_type, 'STANDARD') AS source_type, "
+                        + "COALESCE(b.payment_method, 'Cash') AS payment_method, "
+                        + "CAST(1 AS bit) AS is_historical "
+                        + "FROM dbo.Parking_slot s "
+                        + "LEFT JOIN dbo.Booking b ON b.slot_id = s.slot_id "
+                        + "LEFT JOIN dbo.Ticket t ON (t.booking_id = b.booking_id OR (t.booking_id IS NULL AND t.note LIKE '%BOOKING_ID=' + CAST(b.booking_id AS varchar(20)) + '%')) "
+                        + "LEFT JOIN dbo.Customer c ON c.customer_id = b.customer_id "
+                        + "LEFT JOIN dbo.Vehicle v ON (v.vehicle_id = t.vehicle_id OR (v.license_plate = b.license_plate AND (b.customer_id IS NULL OR v.customer_id = b.customer_id))) "
+                        + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = COALESCE(b.vehicle_type_id, v.vehicle_type_id, s.vehicle_type_id) "
+                        + "WHERE s.slot_id = ? "
+                        + "ORDER BY COALESCE(t.entry_time, b.target_time, b.created_at) DESC";
+
+                rows = em.createNativeQuery(fallbackSql)
+                        .setParameter(1, slotId)
+                        .getResultList();
+            }
 
             if (rows == null || rows.isEmpty()) {
                 return null;
@@ -266,6 +374,9 @@ public class ParkingslotJpaController implements Serializable {
             map.put("vehicleTypeName", r[13] != null ? r[13].toString().trim() : "Standard");
             map.put("slotCode", r[14] != null ? r[14].toString().trim() : "");
             map.put("slotStatus", r[15] != null ? r[15].toString().trim() : "");
+            map.put("sourceType", r.length > 16 && r[16] != null ? r[16].toString().trim() : "STANDARD");
+            map.put("paymentMethod", r.length > 17 && r[17] != null ? r[17].toString().trim() : "Cash");
+            map.put("isHistorical", r.length > 18 && r[18] != null && Boolean.parseBoolean(r[18].toString()));
             return map;
         } finally {
             em.close();

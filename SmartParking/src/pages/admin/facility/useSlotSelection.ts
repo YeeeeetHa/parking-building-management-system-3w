@@ -93,7 +93,7 @@ export function useSlotSelection(
         if (customRenumberPrefix) params.append('customPrefix', customRenumberPrefix)
       }
 
-      const res = await requestJson<{ success: boolean; updatedCount: number; skippedCount: number }>(
+      const res = await requestJson<{ success: boolean; updatedCount: number; skippedCount: number; message?: string }>(
         `${BASE}/slots/batch`,
         {
           method: 'POST',
@@ -101,7 +101,11 @@ export function useSlotSelection(
           body: params,
         },
       )
-      showAlert(`Batch operation finished: ${res.updatedCount} slots updated, ${res.skippedCount} skipped.`)
+      const skipNote = res.skippedCount > 0 && res.message ? ` (${res.message})` : ''
+      showAlert(
+        `Batch operation finished: ${res.updatedCount} slots updated, ${res.skippedCount} skipped.${skipNote}`,
+        res.skippedCount > 0 && res.updatedCount === 0 ? 'warning' : 'success',
+      )
       setSelectedSlotIds(new Set())
       setBulkModalOpen(false)
       void onRefresh()

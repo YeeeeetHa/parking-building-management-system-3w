@@ -98,9 +98,16 @@ CREATE TABLE [dbo].[Building](
 	[name] [nvarchar](255) NOT NULL,
 	[address] [nvarchar](500) NULL,
 	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Building_status] DEFAULT ('ACTIVE'),
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Building_created_at] DEFAULT (getdate()),
  CONSTRAINT [PK_Building] PRIMARY KEY CLUSTERED ([building_id] ASC),
  CONSTRAINT [UQ_Building_Code] UNIQUE NONCLUSTERED ([code] ASC)
 ) ON [PRIMARY]
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Building') AND name = 'created_at')
+BEGIN
+    ALTER TABLE [dbo].[Building] ADD [created_at] [datetime] NOT NULL CONSTRAINT [DF_Building_created_at] DEFAULT (getdate());
+END
 GO
 
 -- =====================================================================
@@ -114,6 +121,7 @@ CREATE TABLE [dbo].[Floor](
 	[description] [nvarchar](1000) NULL,
 	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Floor_status] DEFAULT ('ACTIVE'),
 	[is_active] [bit] NOT NULL CONSTRAINT [DF_Floor_is_active] DEFAULT ((1)),
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Floor_created_at] DEFAULT (getdate()),
  CONSTRAINT [PK_Floor] PRIMARY KEY CLUSTERED ([floor_id] ASC)
 ) ON [PRIMARY]
 GO
@@ -121,6 +129,12 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Floor') AND name = 'status')
 BEGIN
     ALTER TABLE [dbo].[Floor] ADD [status] [varchar](20) NOT NULL CONSTRAINT [DF_Floor_status] DEFAULT ('ACTIVE');
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Floor') AND name = 'created_at')
+BEGIN
+    ALTER TABLE [dbo].[Floor] ADD [created_at] [datetime] NOT NULL CONSTRAINT [DF_Floor_created_at] DEFAULT (getdate());
 END
 GO
 
@@ -136,6 +150,7 @@ CREATE TABLE [dbo].[Parking_area](
 	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Parking_area_status] DEFAULT ('ACTIVE'),
 	[is_active] [bit] NOT NULL CONSTRAINT [DF_Parking_area_is_active] DEFAULT ((1)),
 	[map_layout] [nvarchar](50) NULL CONSTRAINT [DF_Parking_area_map_layout] DEFAULT ('STANDARD_CAR'),
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Parking_area_created_at] DEFAULT (getdate()),
  CONSTRAINT [PK_Parking_Area] PRIMARY KEY CLUSTERED ([area_id] ASC)
 ) ON [PRIMARY]
 GO
@@ -152,6 +167,12 @@ BEGIN
 END
 GO
 
+IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Parking_area') AND name = 'created_at')
+BEGIN
+    ALTER TABLE [dbo].[Parking_area] ADD [created_at] [datetime] NOT NULL CONSTRAINT [DF_Parking_area_created_at] DEFAULT (getdate());
+END
+GO
+
 -- =====================================================================
 -- 3. Parking_slot Table
 -- =====================================================================
@@ -164,8 +185,15 @@ CREATE TABLE [dbo].[Parking_slot](
 	[slot_type] [varchar](20) NOT NULL,
 	[status] [varchar](20) NOT NULL CONSTRAINT [DF_Parking_slot_status] DEFAULT ('Empty'),
 	[is_active] [bit] NOT NULL CONSTRAINT [DF_Parking_slot_is_active] DEFAULT ((1)),
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Parking_slot_created_at] DEFAULT (getdate()),
  CONSTRAINT [PK_Parking_Slot] PRIMARY KEY CLUSTERED ([slot_id] ASC)
 ) ON [PRIMARY]
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Parking_slot') AND name = 'created_at')
+BEGIN
+    ALTER TABLE [dbo].[Parking_slot] ADD [created_at] [datetime] NOT NULL CONSTRAINT [DF_Parking_slot_created_at] DEFAULT (getdate());
+END
 GO
 
 -- =====================================================================
@@ -178,6 +206,7 @@ CREATE TABLE [dbo].[Vehicle_type](
 	[price_per_day] [decimal](10, 2) NOT NULL,
 	[description] [nvarchar](255) NULL,
 	[is_active] [bit] NOT NULL CONSTRAINT [DF_VehicleType_is_active] DEFAULT (1),
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_VehicleType_created_at] DEFAULT (getdate()),
  CONSTRAINT [PK_Vehicle_Type] PRIMARY KEY CLUSTERED ([vehicle_type_id] ASC)
 ) ON [PRIMARY]
 GO
@@ -185,6 +214,12 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Vehicle_type') AND name = 'is_active')
 BEGIN
     ALTER TABLE [dbo].[Vehicle_type] ADD [is_active] [bit] NOT NULL CONSTRAINT [DF_VehicleType_is_active] DEFAULT (1);
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Vehicle_type') AND name = 'created_at')
+BEGIN
+    ALTER TABLE [dbo].[Vehicle_type] ADD [created_at] [datetime] NOT NULL CONSTRAINT [DF_VehicleType_created_at] DEFAULT (getdate());
 END
 GO
 

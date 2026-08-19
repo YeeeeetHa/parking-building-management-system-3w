@@ -1,6 +1,7 @@
 package dto;
 
 import java.io.Serializable;
+import java.util.Date;
 import java.util.List;
 import javax.persistence.Basic;
 import javax.persistence.CascadeType;
@@ -13,6 +14,8 @@ import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
+import javax.persistence.Temporal;
+import javax.persistence.TemporalType;
 import javax.xml.bind.annotation.XmlRootElement;
 import javax.xml.bind.annotation.XmlTransient;
 
@@ -84,6 +87,14 @@ public class Parkingarea implements Serializable {
     private String mapLayout = "STANDARD_CAR";
 
     /**
+     * Timestamp when the zone was created.
+     * Maps to the "created_at" column.
+     */
+    @Column(name = "created_at", insertable = false, updatable = false)
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date createdAt;
+
+    /**
      * List of parking slots contained within this area.
      * Mapped by the "areaId" field in the Parkingslot entity.
      */
@@ -95,6 +106,9 @@ public class Parkingarea implements Serializable {
     public Parkingarea() {}
 
     /* ── Getters and Setters ────────────────────────── */
+
+    public Date getCreatedAt() { return createdAt; }
+    public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
 
     /**
      * Retrieves the area identifier.

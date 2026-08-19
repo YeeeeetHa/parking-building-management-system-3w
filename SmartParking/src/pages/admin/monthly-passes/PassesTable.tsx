@@ -28,6 +28,7 @@ interface PassesTableProps {
 
 /**
  * PassesTable — Filterable table of issued monthly pass subscriptions with associated customer info.
+ * Row content is intentionally scaled down (0.78rem base) so the table fits the page without horizontal overflow.
  */
 export default function PassesTable({
   passes,
@@ -225,64 +226,86 @@ export default function PassesTable({
           </div>
         ) : passes.length > 0 ? (
           <div className="table-responsive">
-            <table className="table table-hover align-middle mb-0 sp-monthly-table">
-              <thead className="table-light text-uppercase small text-secondary">
+            {/*
+              Row font scaled to 0.78rem so all columns fit without a horizontal scrollbar.
+              Icons use bi-* at the same font size; badge sizes are explicitly constrained.
+            */}
+            <table className="table table-hover align-middle mb-0 sp-monthly-table" style={{ fontSize: '0.78rem' }}>
+              <thead className="table-light text-uppercase text-secondary" style={{ fontSize: '0.68rem' }}>
                 <tr>
-                  <th className="ps-4 py-3">Pass Code</th>
-                  <th className="py-3">Customer Details</th>
-                  <th className="py-3">License Plate</th>
-                  <th className="py-3">Vehicle Type</th>
-                  <th className="py-3">Validity Period</th>
-                  <th className="py-3">Amount Paid</th>
-                  <th className="py-3">Gateway</th>
-                  <th className="py-3">Status</th>
-                  <th className="text-end pe-4 py-3">Actions</th>
+                  <th className="ps-3 py-2">Pass Code</th>
+                  <th className="py-2">Customer Details</th>
+                  <th className="py-2">License Plate</th>
+                  <th className="py-2">Vehicle Type</th>
+                  <th className="py-2">Validity Period</th>
+                  <th className="py-2">Amount Paid</th>
+                  <th className="py-2">Gateway</th>
+                  <th className="py-2">Status</th>
+                  <th className="text-end pe-3 py-2">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {passes.map(p => (
                   <tr key={p.passId}>
-                    <td className="ps-4 font-monospace fw-bold">{p.passCode}</td>
+                    {/* Pass Code — monospace, compact */}
+                    <td className="ps-3 font-monospace fw-bold" style={{ fontSize: '0.73rem', whiteSpace: 'nowrap' }}>{p.passCode}</td>
+
+                    {/* Customer Details — two-line stacked layout */}
                     <td>
                       <div className="d-flex flex-column">
-                        <span className="fw-semibold text-dark fs-7">{p.customerName || 'Walk-In Customer'}</span>
+                        <span className="fw-semibold text-dark" style={{ fontSize: '0.78rem', lineHeight: 1.3 }}>{p.customerName || 'Walk-In Customer'}</span>
                         {p.customerPhone && (
-                          <span className="text-muted" style={{ fontSize: '11px' }}>
-                            <i className="bi bi-telephone me-1"></i>
+                          <span className="text-muted" style={{ fontSize: '0.68rem' }}>
+                            <i className="bi bi-telephone me-1" style={{ fontSize: '0.65rem' }}></i>
                             {p.customerPhone}
                           </span>
                         )}
                         {p.customerEmail && (
-                          <span className="text-muted" style={{ fontSize: '11px' }}>
-                            <i className="bi bi-envelope me-1"></i>
+                          <span className="text-muted" style={{ fontSize: '0.68rem' }}>
+                            <i className="bi bi-envelope me-1" style={{ fontSize: '0.65rem' }}></i>
                             {p.customerEmail}
                           </span>
                         )}
                       </div>
                     </td>
+
+                    {/* License Plate — dark badge, tighter sizing */}
                     <td>
-                      <span className="badge bg-dark font-monospace fs-6 text-warning px-2 py-1">
+                      <span
+                        className="badge bg-dark font-monospace text-warning px-2 py-1"
+                        style={{ fontSize: '0.72rem', letterSpacing: '0.03em' }}
+                      >
                         {p.licensePlate}
                       </span>
                       {(p.model || p.color) && (
-                        <div className="text-muted mt-1" style={{ fontSize: '11px' }}>
+                        <div className="text-muted mt-1" style={{ fontSize: '0.65rem' }}>
                           {p.model || ''}{p.model && p.color ? ' • ' : ''}{p.color || ''}
                         </div>
                       )}
                     </td>
-                    <td className="text-secondary">{translatePlanName('', p.vehicleType)}</td>
-                    <td className="small text-muted">
-                      {p.startDate ? p.startDate.split(' ')[0] : 'N/A'} ➔{' '}
-                      <strong>{p.endDate ? p.endDate.split(' ')[0] : 'N/A'}</strong>
+
+                    {/* Vehicle Type */}
+                    <td className="text-secondary" style={{ whiteSpace: 'nowrap' }}>{translatePlanName('', p.vehicleType)}</td>
+
+                    {/* Validity Period — compact two-date display */}
+                    <td className="text-muted" style={{ whiteSpace: 'nowrap' }}>
+                      <div>{p.startDate ? p.startDate.split(' ')[0] : 'N/A'}</div>
+                      <div className="text-muted" style={{ fontSize: '0.68rem' }}>➔ <strong>{p.endDate ? p.endDate.split(' ')[0] : 'N/A'}</strong></div>
                     </td>
-                    <td className="fw-bold text-success">
+
+                    {/* Amount Paid */}
+                    <td className="fw-bold text-success" style={{ whiteSpace: 'nowrap' }}>
                       {(p.amountPaid || 0).toLocaleString()} VND
                     </td>
+
+                    {/* Gateway */}
                     <td>
-                      <span className="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1">
+                      <span className="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1" style={{ fontSize: '0.68rem' }}>
                         {p.paymentMethod || 'DIRECT'}
                       </span>
                     </td>
+
+                    {/* Status */}
                     <td>
                       <span
                         className={`badge ${
@@ -293,24 +316,28 @@ export default function PassesTable({
                             : p.status.toUpperCase() === 'PENDING_PAYMENT'
                             ? 'bg-info bg-opacity-10 text-info border border-info border-opacity-25'
                             : 'bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25'
-                        } rounded-pill px-3 py-1`}
+                        } rounded-pill px-2 py-1`}
+                        style={{ fontSize: '0.68rem' }}
                       >
                         {p.status}
                       </span>
                     </td>
-                    <td className="text-end pe-4">
+
+                    {/* Actions */}
+                    <td className="text-end pe-3">
                       {p.status.toUpperCase() === 'ACTIVE' || p.status.toUpperCase() === 'PENDING_APPROVAL' || p.status.toUpperCase() === 'PENDING_PAYMENT' ? (
                         <button
                           onClick={() => onDeactivate(p)}
-                          className="btn btn-outline-danger btn-sm rounded-pill px-3"
+                          className="btn btn-outline-danger btn-sm rounded-pill"
+                          style={{ fontSize: '0.7rem', padding: '2px 10px' }}
                           disabled={processingId === p.passId}
                           title="Revoke subscription access"
                         >
-                          <i className="bi bi-x-circle me-1"></i>
+                          <i className="bi bi-x-circle me-1" style={{ fontSize: '0.68rem' }}></i>
                           {processingId === p.passId ? 'Revoking…' : 'Deactivate'}
                         </button>
                       ) : (
-                        <span className="badge bg-secondary text-white px-3 py-1 rounded-pill">
+                        <span className="badge bg-secondary text-white px-2 py-1 rounded-pill" style={{ fontSize: '0.68rem' }}>
                           Terminated
                         </span>
                       )}
@@ -330,3 +357,4 @@ export default function PassesTable({
     </div>
   )
 }
+

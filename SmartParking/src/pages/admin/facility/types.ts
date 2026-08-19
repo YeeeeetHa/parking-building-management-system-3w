@@ -11,6 +11,7 @@ export type Building = {
   totalSlots?: number
   availableSlots?: number
   occupiedSlots?: number
+  createdAt?: string
 }
 
 export type Floor = {
@@ -27,6 +28,7 @@ export type Floor = {
   totalSlots?: number
   availableSlots?: number
   occupiedSlots?: number
+  createdAt?: string
 }
 
 export type Area = {
@@ -50,6 +52,18 @@ export type Area = {
     Maintenance: number
     Inactive: number
   }
+  createdAt?: string
+}
+
+export type SlotFutureBooking = {
+  bookingId: number
+  startTime?: string
+  endTime?: string
+  customerName: string
+  customerPhone?: string
+  licensePlate: string
+  vehicleTypeName?: string
+  minutesUntilStart: number
 }
 
 export type Slot = {
@@ -63,6 +77,9 @@ export type Slot = {
   vehicleTypeName?: string
   ratePlanId?: number | null
   isActive?: boolean
+  createdAt?: string
+  hasFutureBooking?: boolean
+  futureBooking?: SlotFutureBooking
 }
 
 export type SystemNotification = {
@@ -87,6 +104,7 @@ export type VehicleType = {
   maxDailyPrice?: number
   description?: string
   isActive?: boolean
+  createdAt?: string
 }
 
 export const BASE = '/api/v1/admin/facility'

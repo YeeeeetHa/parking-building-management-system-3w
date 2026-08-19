@@ -206,6 +206,15 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
       },
     },
     {
+      header: 'Created At',
+      render: (b: Building) => (
+        <span className="text-muted" style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
+          <i className="bi bi-clock me-1 text-secondary"></i>
+          {b.createdAt ? new Date(b.createdAt).toLocaleString('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'}
+        </span>
+      ),
+    },
+    {
       header: 'Actions',
       render: (b: Building) => {
         const st = (b.status || 'ACTIVE').toUpperCase()
