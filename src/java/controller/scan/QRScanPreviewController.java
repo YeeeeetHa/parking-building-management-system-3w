@@ -58,7 +58,7 @@ public class QRScanPreviewController extends HttpServlet {
                 qrCardCode = cardTicket.cardCode;
             } catch (QrCardException ex) {
                 response.setStatus(ex.httpStatus);
-                response.getWriter().write(errorJson(ex.code, "Invalid QR code — security token does not match.", 0));
+                response.getWriter().write(errorJson(ex.code, ex.getMessage(), 0));
                 return;
             } catch (Exception ex) {
                 log("Unable to preview fixed QR card", ex);
@@ -76,6 +76,12 @@ public class QRScanPreviewController extends HttpServlet {
                 return;
             }
             if (!preview.validToken) {
+                if (preview.earlyArrival) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    response.getWriter().write(errorJson("EARLY_ARRIVAL",
+                            "Arrived too early — check-in is not open yet.", parsed.getTicketId()));
+                    return;
+                }
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.getWriter().write(errorJson("TOKEN_MISMATCH", "Invalid QR code — security token does not match.", parsed.getTicketId()));
                 return;

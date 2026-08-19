@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar from '../../components/NavBar'
@@ -110,6 +110,8 @@ function fmt(value: string): string {
 
 export default function MyBookingsPassesPage() {
   const { isAuthenticated, token } = useCustomerAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
 
   const [bookings, setBookings] = useState<BookingRecord[]>([])
   const [passes, setPasses] = useState<PassRecord[]>([])
@@ -139,6 +141,13 @@ export default function MyBookingsPassesPage() {
     if (isAuthenticated && token) headers.Authorization = `Bearer ${token}`
     return headers
   }, [isAuthenticated, token])
+
+  // Redirect guests to the customer login page instead of showing an inline prompt.
+  useEffect(() => {
+    if (!isAuthenticated) {
+      navigate('/customer/login', { replace: true, state: { from: location.pathname + location.search } })
+    }
+  }, [isAuthenticated, navigate, location.pathname, location.search])
 
   useEffect(() => {
     if (!isAuthenticated || !token) {
@@ -341,21 +350,7 @@ export default function MyBookingsPassesPage() {
   }, [useQr, useBookingId, loadUseQr])
 
   if (!isAuthenticated) {
-    return (
-      <div className={styles.page}>
-        <NavBar />
-        <ParkingAssistantChat />
-        <main className={styles.workspace}>
-          <div className={`sp-route-content ${styles.authPrompt}`}>
-            <h1>My Bookings &amp; Passes</h1>
-            <p>Sign in to your customer account to view your bookings and monthly passes.</p>
-            <Link to="/customer/login" className="btn btn-teal px-4 text-white" style={{ background: '#0f766e' }}>
-              Customer Login
-            </Link>
-          </div>
-        </main>
-      </div>
-    )
+    return null
   }
 
   return (

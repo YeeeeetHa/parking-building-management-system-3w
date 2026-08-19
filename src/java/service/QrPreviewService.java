@@ -5,6 +5,7 @@ import dto.Ticket;
 import utils.JpaFactory;
 import utils.QRUtils;
 import java.sql.Timestamp;
+import java.util.List;
 
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
@@ -23,6 +24,7 @@ public class QrPreviewService {
 
     public static class PreviewResult {
         public boolean validToken;
+        public boolean earlyArrival;
         public String action;
         public int ticketId;
         public int bookingId;
@@ -49,10 +51,12 @@ public class QrPreviewService {
                 return null;
             }
 
-            String storedToken = ticket.getQrToken();
-            if (storedToken == null || storedToken.trim().isEmpty()) {
-                storedToken = tokenFromQrText(ticket.getQrCode());
-            }
+            // Read the security token straight from the database. The QR token is
+            // rotated in-place by TicketJpaController.getQrDetails() using a native
+            // UPDATE, which bypasses the EclipseLink shared cache. em.find() can
+            // therefore return a stale cached qrToken and reject a freshly
+            // refreshed (still valid) QR as a TOKEN_MISMATCH.
+            String storedToken = readStoredToken(em, ticketId);
 
             PreviewResult result = new PreviewResult();
             result.validToken = storedToken != null && storedToken.equals(token);
@@ -67,8 +71,9 @@ public class QrPreviewService {
                 bookingId = resolveBookingIdFromNote(ticket.getNote());
             }
 
+            Booking booking = null;
             if (bookingId != null) {
-                Booking booking = em.find(Booking.class, bookingId);
+                booking = em.find(Booking.class, bookingId);
                 if (booking != null) {
                     result.bookingId = booking.getBookingId();
                     result.licensePlate = booking.getLicensePlate();
@@ -86,6 +91,27 @@ public class QrPreviewService {
             boolean hasExit = ticket.getCheckOutTime() != null;
             result.action = !hasEntry && !hasExit && "active".equalsIgnoreCase(result.status)
                     ? "CHECK_IN" : "CHECK_OUT";
+
+            // A stale/rotated token should not mask the more useful "too early"
+            // message when the customer is simply ahead of the check-in window.
+            if ("CHECK_IN".equals(result.action) && !result.validToken
+                    && booking != null && booking.getTargetTime() != null) {
+                int earlyCheckInMinutes = 30;
+                try {
+                    String configured = JpaFactory.getSystemConfigController()
+                            .getValue("EARLY_CHECK_IN_MINUTES");
+                    if (configured != null && !configured.trim().isEmpty()) {
+                        earlyCheckInMinutes = Integer.parseInt(configured.trim());
+                    }
+                } catch (Exception ignored) {
+                    // keep default
+                }
+                java.time.LocalDateTime now = java.time.LocalDateTime.now();
+                java.time.LocalDateTime target = new java.sql.Timestamp(
+                        booking.getTargetTime().getTime()).toLocalDateTime();
+                result.earlyArrival = now.isBefore(
+                        target.minusMinutes(Math.max(0, earlyCheckInMinutes)));
+            }
             return result;
         } finally {
             em.close();
@@ -106,6 +132,23 @@ public class QrPreviewService {
     private String tokenFromQrText(String qrText) {
         QRUtils.ParsedQRCode parsed = QRUtils.parse(qrText);
         return parsed != null ? parsed.getToken() : null;
+    }
+
+    private String readStoredToken(EntityManager em, int ticketId) {
+        List<?> rows = em.createNativeQuery(
+                "SELECT qr_token, qr_code FROM dbo.Ticket WHERE ticket_id = ?")
+                .setParameter(1, ticketId)
+                .getResultList();
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Object[] columns = (Object[]) rows.get(0);
+        String stored = columns[0] != null ? columns[0].toString().trim() : "";
+        if (!stored.isEmpty()) {
+            return stored;
+        }
+        return columns.length > 1 && columns[1] != null
+                ? tokenFromQrText(columns[1].toString()) : null;
     }
 
     private String ts(java.util.Date value) {
