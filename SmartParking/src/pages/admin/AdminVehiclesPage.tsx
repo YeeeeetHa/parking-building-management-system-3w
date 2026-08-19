@@ -74,7 +74,10 @@ export default function AdminVehiclesPage() {
   // Derived metrics
   const stats = useMemo(() => {
     const total = vehicles.length
-    const cars = vehicles.filter(v => v.vehicleTypeName?.toLowerCase().includes('car')).length
+    const cars = vehicles.filter(v => {
+      const name = v.vehicleTypeName?.toLowerCase() || ''
+      return name.includes('car') || name.includes('sedan') || name.includes('suv')
+    }).length
     const motorbikes = vehicles.filter(v => v.vehicleTypeName?.toLowerCase().includes('moto') || v.vehicleTypeName?.toLowerCase().includes('bike')).length
     const disputed = vehicles.filter(v => v.history && v.history.length > 0).length
     return { total, cars, motorbikes, disputed }
@@ -82,7 +85,7 @@ export default function AdminVehiclesPage() {
 
   // Filtered list
   const filteredVehicles = useMemo(() => {
-    return vehicles.filter(v => {
+    const list = vehicles.filter(v => {
       // 1. Search Query
       const query = searchQuery.trim().toLowerCase()
       const plateMatch = v.licensePlate?.toLowerCase().includes(query)
@@ -108,6 +111,12 @@ export default function AdminVehiclesPage() {
       }
 
       return matchesSearch && matchesType && matchesOwner
+    })
+
+    return list.sort((a, b) => {
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0
+      return dateB - dateA
     })
   }, [vehicles, searchQuery, typeFilter, ownerFilter])
 
