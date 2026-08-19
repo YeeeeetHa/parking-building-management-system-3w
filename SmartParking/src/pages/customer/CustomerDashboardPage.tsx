@@ -43,7 +43,6 @@ interface MonthlyPassRecord {
 interface FeedbackRecord {
   feedbackId: number;
   customerName: string;
-  phone: string;
   email: string;
   licensePlate: string;
   feedbackType: string;
@@ -209,7 +208,6 @@ export default function CustomerDashboardPage() {
   // Profile Settings & Password form state
   const [profileForm, setProfileForm] = useState({
     name: customer?.name || '',
-    phone: customer?.phone || '',
     email: customer?.email || '',
     identityCard: customer?.identityCard || '',
     address: customer?.address || '',
@@ -616,12 +614,6 @@ export default function CustomerDashboardPage() {
     return ''
   }
 
-  const validatePhone = (v: string) => {
-    if (!v.trim()) return '' // optional
-    if (!/^\d{10,11}$/.test(v.trim())) return 'Phone must be 10–11 digits, numbers only.'
-    return ''
-  }
-
   const validateIdentityCard = (v: string) => {
     if (!v.trim()) return '' // optional
     if (!/^\d+$/.test(v.trim())) return 'Citizen ID / Passport must contain numbers only.'
@@ -638,7 +630,6 @@ export default function CustomerDashboardPage() {
     if (customer) {
       setProfileForm({
         name: customer.name || '',
-        phone: customer.phone || '',
         email: customer.email || '',
         identityCard: customer.identityCard || '',
         address: customer.address || '',
@@ -654,13 +645,11 @@ export default function CustomerDashboardPage() {
     const errors: Record<string, string> = {}
     const nameErr = validateName(profileForm.name)
     const emailErr = validateEmail(profileForm.email)
-    const phoneErr = validatePhone(profileForm.phone)
     const idErr = validateIdentityCard(profileForm.identityCard)
     const addrErr = validateAddress(profileForm.address)
 
     if (nameErr) errors.name = nameErr
     if (emailErr) errors.email = emailErr
-    if (phoneErr) errors.phone = phoneErr
     if (idErr) errors.identityCard = idErr
     if (addrErr) errors.address = addrErr
 
@@ -1010,7 +999,6 @@ export default function CustomerDashboardPage() {
                 <h1>Welcome, {customer.name}!</h1>
                 <p>
                   <span><i className="bi bi-envelope me-1"></i> {customer.email}</span>
-                  {customer.phone && <span><i className="bi bi-telephone me-1"></i> {customer.phone}</span>}
                 </p>
               </div>
             </div>
@@ -1497,7 +1485,7 @@ export default function CustomerDashboardPage() {
                           Personal & Contact Details
                         </h3>
                         <p className={styles.sectionDescSm}>
-                          Update your display name, contact email, phone number, and vehicle billing address.
+                          Update your display name, contact email, and vehicle billing address.
                         </p>
                         <form onSubmit={handleSaveProfile}>
                           <div className="row g-3">
@@ -1527,20 +1515,6 @@ export default function CustomerDashboardPage() {
                                   onChange={(e) => { setProfileForm({ ...profileForm, email: e.target.value }); if (profileErrors.email) setProfileErrors(p => ({ ...p, email: '' })) }}
                                 />
                                 {profileErrors.email && <div className={styles.fieldError}>{profileErrors.email}</div>}
-                              </div>
-                            </div>
-                            <div className="col-md-6">
-                              <div className={styles.formGroup}>
-                                <label htmlFor="profPhone">Phone Number</label>
-                                <input
-                                  id="profPhone"
-                                  type="text"
-                                  className={`${styles.inputDark} ${profileErrors.phone ? styles.inputInvalid : ''}`}
-                                  placeholder="Optional contact number"
-                                  value={profileForm.phone}
-                                  onChange={(e) => { setProfileForm({ ...profileForm, phone: e.target.value }); if (profileErrors.phone) setProfileErrors(p => ({ ...p, phone: '' })) }}
-                                />
-                                {profileErrors.phone && <div className={styles.fieldError}>{profileErrors.phone}</div>}
                               </div>
                             </div>
                             <div className="col-md-6">

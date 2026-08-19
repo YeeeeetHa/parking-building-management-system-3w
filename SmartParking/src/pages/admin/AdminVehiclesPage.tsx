@@ -7,7 +7,6 @@ type VehicleOwner = {
   customerId: number
   name: string
   email: string
-  phone: string
 }
 
 type OwnershipHistoryItem = {
@@ -93,9 +92,8 @@ export default function AdminVehiclesPage() {
       const colorMatch = v.color?.toLowerCase().includes(query)
       const ownerNameMatch = v.owner?.name?.toLowerCase().includes(query)
       const ownerEmailMatch = v.owner?.email?.toLowerCase().includes(query)
-      const ownerPhoneMatch = v.owner?.phone?.includes(query)
 
-      const matchesSearch = !query || plateMatch || modelMatch || colorMatch || ownerNameMatch || ownerEmailMatch || ownerPhoneMatch
+      const matchesSearch = !query || plateMatch || modelMatch || colorMatch || ownerNameMatch || ownerEmailMatch
 
       // 2. Type Filter
       const matchesType = typeFilter === 'all' || v.vehicleTypeName === typeFilter
@@ -218,7 +216,7 @@ export default function AdminVehiclesPage() {
                 <input
                   type="text"
                   className="form-control bg-light border-0"
-                  placeholder="Search plate, owner name, email, phone..."
+                  placeholder="Search plate, owner name, email..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -305,7 +303,6 @@ export default function AdminVehiclesPage() {
                             <div>
                               <div className="fw-semibold text-dark small">{v.owner.name}</div>
                               <div className="text-muted small font-monospace" style={{ fontSize: '0.75rem' }}>{v.owner.email}</div>
-                              <div className="text-muted small" style={{ fontSize: '0.75rem' }}>{v.owner.phone}</div>
                             </div>
                           ) : (
                             <span className="badge bg-light text-secondary border px-2 py-1">Unowned / Walk-in</span>

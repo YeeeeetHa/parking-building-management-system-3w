@@ -266,7 +266,6 @@ public final class MonthlyPassSupport {
             sb.append(",\"customerId\":").append(m.getCustomer().getCustomerId());
             sb.append(",\"customerName\":\"").append(escape(m.getCustomer().getName())).append("\"");
             sb.append(",\"customerEmail\":\"").append(escape(m.getCustomer().getEmail())).append("\"");
-            sb.append(",\"customerPhone\":\"").append(escape(m.getCustomer().getPhone())).append("\"");
         }
         if (m.getPlan() != null) {
             sb.append(",\"planName\":\"").append(escape(m.getPlan().getPlanName())).append("\"");

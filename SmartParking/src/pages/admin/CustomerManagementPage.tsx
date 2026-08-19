@@ -9,7 +9,6 @@ type CustomerSummary = {
   customerId: number
   name: string
   email: string
-  phone: string
   status: string
   failedLoginAttempts: number
   accountLockoutTime: string
@@ -346,7 +345,7 @@ export default function CustomerManagementPage() {
     return customers.filter((c) => {
       const query = search.trim().toLowerCase()
       const matchesSearch = !query || c.name.toLowerCase().includes(query) ||
-        c.email.toLowerCase().includes(query) || (c.phone && c.phone.toLowerCase().includes(query))
+        c.email.toLowerCase().includes(query)
       const matchesStatus = statusFilter === 'all' || c.status.toLowerCase() === statusFilter.toLowerCase()
 
       let matchesDate = true
@@ -457,7 +456,7 @@ export default function CustomerManagementPage() {
                   <input
                     type="text"
                     className="form-control border-start-0 ps-0"
-                    placeholder="Search by customer name, email address, or phone..."
+                    placeholder="Search by customer name or email address..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
@@ -609,14 +608,6 @@ export default function CustomerManagementPage() {
                               <span className="text-dark small">{c.email}</span>
                             </a>
                           </div>
-                          {c.phone && (
-                            <div>
-                              <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()} className="text-decoration-none d-flex align-items-center gap-2 text-muted small">
-                                <i className="bi bi-telephone text-secondary"></i>
-                                <span>{c.phone}</span>
-                              </a>
-                            </div>
-                          )}
                         </td>
                         <td className="py-3 text-center">
                           <div className="d-inline-flex align-items-center gap-3 bg-light px-3 py-2 rounded-3 border">
@@ -779,7 +770,7 @@ export default function CustomerManagementPage() {
                         </td>
                         <td className="py-3">
                           <div className="fw-semibold text-dark">{item.customer_name}</div>
-                          <div className="small text-muted">{item.customer_email} &bull; {item.customer_phone}</div>
+                          <div className="small text-muted">{item.customer_email}</div>
                           {(() => {
                             const desc = item.description || '';
                             const fileMatch = desc.match(/\[File:\s*([^\]]+)\]/);
@@ -905,7 +896,6 @@ export default function CustomerManagementPage() {
                     <div className="p-3 border rounded-3 h-100 bg-white shadow-sm">
                       <h6 className="fw-bold mb-3 text-secondary text-uppercase small"><i className="bi bi-person-lines-fill me-2"></i>Primary Contact Attributes</h6>
                       <div className="mb-2"><span className="text-muted small d-block">Email Address:</span> <span className="fw-semibold text-dark">{selectedCustomer.email}</span></div>
-                      <div className="mb-2"><span className="text-muted small d-block">Phone Number:</span> <span className="fw-semibold text-dark">{selectedCustomer.phone || 'None Recorded'}</span></div>
                       <div className="mb-2"><span className="text-muted small d-block">National ID / Document:</span> <span className="fw-semibold text-dark">{selectedCustomer.identityCard || 'Unspecified'}</span></div>
                       <div><span className="text-muted small d-block">Physical Address:</span> <span className="fw-semibold text-dark">{selectedCustomer.address || 'Unspecified'}</span></div>
                     </div>

@@ -35,7 +35,6 @@ import javax.xml.bind.annotation.XmlTransient;
     @NamedQuery(name = "Customer.findAll", query = "SELECT c FROM Customer c"),
     @NamedQuery(name = "Customer.findByCustomerId", query = "SELECT c FROM Customer c WHERE c.customerId = :customerId"),
     @NamedQuery(name = "Customer.findByName", query = "SELECT c FROM Customer c WHERE c.name = :name"),
-    @NamedQuery(name = "Customer.findByPhone", query = "SELECT c FROM Customer c WHERE c.phone = :phone"),
     @NamedQuery(name = "Customer.findByEmail", query = "SELECT c FROM Customer c WHERE c.email = :email"),
     @NamedQuery(name = "Customer.findByIdentityCard", query = "SELECT c FROM Customer c WHERE c.identityCard = :identityCard"),
     @NamedQuery(name = "Customer.findByStatus", query = "SELECT c FROM Customer c WHERE c.status = :status"),
@@ -63,14 +62,6 @@ public class Customer implements Serializable {
     @Basic(optional = false)
     @Column(name = "name")
     private String name;
-
-    /**
-     * Primary phone number for contacting the customer.
-     * Maps to the "phone" column.
-     */
-    @Basic(optional = false)
-    @Column(name = "phone")
-    private String phone;
 
     /**
      * Email address for electronic communication and login.
@@ -185,15 +176,13 @@ public class Customer implements Serializable {
      *
      * @param customerId Unique identifier of the customer.
      * @param name Full name of the customer.
-     * @param phone Primary phone number.
      * @param email Email address.
      * @param passwordHash Hashed password.
      * @param createdAt Registration timestamp.
      */
-    public Customer(Integer customerId, String name, String phone, String email, String passwordHash, Date createdAt) {
+    public Customer(Integer customerId, String name, String email, String passwordHash, Date createdAt) {
         this.customerId = customerId;
         this.name = name;
-        this.phone = phone;
         this.email = email;
         this.passwordHash = passwordHash;
         this.createdAt = createdAt;
@@ -215,14 +204,6 @@ public class Customer implements Serializable {
 
     public void setName(String name) {
         this.name = name;
-    }
-
-    public String getPhone() {
-        return phone;
-    }
-
-    public void setPhone(String phone) {
-        this.phone = phone;
     }
 
     public String getEmail() {

@@ -58,9 +58,6 @@ export default function BookingRow({
         <td className="fw-medium">#{booking.bookingId}</td>
         <td className="fw-semibold text-dark" style={{ fontSize: '0.82rem' }}>
           {booking.customerName || '—'}
-          <div className="text-muted fw-normal" style={{ fontSize: '0.7rem' }}>
-            {booking.customerPhone || ''}
-          </div>
           {booking.customerEmail && (
             <div
               className="text-muted fw-normal text-truncate"

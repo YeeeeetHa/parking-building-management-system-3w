@@ -479,14 +479,6 @@ public class RefundexceptionJpaController implements Serializable {
                         newOwner = custs.get(0);
                     }
                 }
-                if (newOwner == null && current.getCustomerPhone() != null && !current.getCustomerPhone().trim().isEmpty()) {
-                    java.util.List<dto.Customer> custs = em.createQuery("SELECT c FROM Customer c WHERE c.phone = :phone", dto.Customer.class)
-                                              .setParameter("phone", current.getCustomerPhone().trim())
-                                              .getResultList();
-                    if (!custs.isEmpty()) {
-                        newOwner = custs.get(0);
-                    }
-                }
                 if (newOwner != null && current.getLicensePlate() != null) {
                     String normalizedPlate = utils.InputValidator.normalizePlate(current.getLicensePlate());
                     java.util.List<dto.Vehicle> vehs = em.createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
@@ -584,7 +576,7 @@ public class RefundexceptionJpaController implements Serializable {
         String q = query.trim().toLowerCase();
         return contains(item.getTitle(), q) || contains(item.getDescription(), q)
                 || contains(item.getReferenceId(), q) || contains(item.getCustomerName(), q)
-                || contains(item.getCustomerPhone(), q) || contains(item.getCustomerEmail(), q)
+                || contains(item.getCustomerEmail(), q)
                 || contains(item.getLicensePlate(), q)
                 || (item.getBookingId() != null && String.valueOf(item.getBookingId().getBookingId()).contains(q));
     }
@@ -640,7 +632,6 @@ public class RefundexceptionJpaController implements Serializable {
         if (item.getTicketId() == null) item.setTicketId(snapshot.ticket);
         if (item.getPaymentId() == null) item.setPaymentId(snapshot.payment);
         if (blank(item.getCustomerName())) item.setCustomerName(booking.getCustomerName());
-        if (blank(item.getCustomerPhone())) item.setCustomerPhone(booking.getCustomerPhone());
         if (blank(item.getCustomerEmail())) item.setCustomerEmail(booking.getCustomerEmail());
         if (blank(item.getLicensePlate())) item.setLicensePlate(booking.getLicensePlate());
         if (blank(item.getPaymentMethod())) item.setPaymentMethod(booking.getPaymentMethod());
@@ -682,33 +673,32 @@ public class RefundexceptionJpaController implements Serializable {
     private Integer insertNative(EntityManager em, Refundexception item) {
         Query query = em.createNativeQuery(
                 "INSERT INTO dbo.Refund_exception "
-                + "(booking_id, ticket_id, payment_id, customer_name, customer_phone, customer_email, license_plate, "
+                + "(booking_id, ticket_id, payment_id, customer_name, customer_email, license_plate, "
                 + "payment_method, original_amount, refund_amount, refund_reason, exception_type, status, retry_count, "
                 + "staff_note, created_by, handled_by, exception_category, title, description, reference_type, reference_id, priority) "
-                + "OUTPUT INSERTED.refund_exception_id VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                + "OUTPUT INSERTED.refund_exception_id VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         query.setParameter(1, item.getBookingId() != null ? item.getBookingId().getBookingId() : null);
         query.setParameter(2, item.getTicketId() != null ? item.getTicketId().getTicketId() : null);
         query.setParameter(3, item.getPaymentId() != null ? item.getPaymentId().getPaymentId() : null);
         query.setParameter(4, item.getCustomerName());
-        query.setParameter(5, item.getCustomerPhone());
-        query.setParameter(6, item.getCustomerEmail());
-        query.setParameter(7, item.getLicensePlate());
-        query.setParameter(8, item.getPaymentMethod());
-        query.setParameter(9, defaultAmount(item.getOriginalAmount()));
-        query.setParameter(10, defaultAmount(item.getRefundAmount()));
-        query.setParameter(11, item.getRefundReason());
-        query.setParameter(12, blank(item.getExceptionType()) ? "manual_staff_request" : item.getExceptionType());
-        query.setParameter(13, blank(item.getStatus()) ? "pending_review" : item.getStatus());
-        query.setParameter(14, Math.max(0, item.getRetryCount()));
-        query.setParameter(15, item.getStaffNote());
-        query.setParameter(16, item.getCreatedBy() != null ? item.getCreatedBy().getStaffId() : null);
-        query.setParameter(17, item.getHandledBy() != null ? item.getHandledBy().getStaffId() : null);
-        query.setParameter(18, blank(item.getExceptionCategory()) ? "general" : normalize(item.getExceptionCategory()));
-        query.setParameter(19, blank(item.getTitle()) ? "Operational exception" : item.getTitle().trim());
-        query.setParameter(20, blank(item.getDescription()) ? item.getRefundReason() : item.getDescription().trim());
-        query.setParameter(21, blank(item.getReferenceType()) ? null : normalize(item.getReferenceType()));
-        query.setParameter(22, blank(item.getReferenceId()) ? null : item.getReferenceId().trim());
-        query.setParameter(23, blank(item.getPriority()) ? "medium" : normalize(item.getPriority()));
+        query.setParameter(5, item.getCustomerEmail());
+        query.setParameter(6, item.getLicensePlate());
+        query.setParameter(7, item.getPaymentMethod());
+        query.setParameter(8, defaultAmount(item.getOriginalAmount()));
+        query.setParameter(9, defaultAmount(item.getRefundAmount()));
+        query.setParameter(10, item.getRefundReason());
+        query.setParameter(11, blank(item.getExceptionType()) ? "manual_staff_request" : item.getExceptionType());
+        query.setParameter(12, blank(item.getStatus()) ? "pending_review" : item.getStatus());
+        query.setParameter(13, Math.max(0, item.getRetryCount()));
+        query.setParameter(14, item.getStaffNote());
+        query.setParameter(15, item.getCreatedBy() != null ? item.getCreatedBy().getStaffId() : null);
+        query.setParameter(16, item.getHandledBy() != null ? item.getHandledBy().getStaffId() : null);
+        query.setParameter(17, blank(item.getExceptionCategory()) ? "general" : normalize(item.getExceptionCategory()));
+        query.setParameter(18, blank(item.getTitle()) ? "Operational exception" : item.getTitle().trim());
+        query.setParameter(19, blank(item.getDescription()) ? item.getRefundReason() : item.getDescription().trim());
+        query.setParameter(20, blank(item.getReferenceType()) ? null : normalize(item.getReferenceType()));
+        query.setParameter(21, blank(item.getReferenceId()) ? null : item.getReferenceId().trim());
+        query.setParameter(22, blank(item.getPriority()) ? "medium" : normalize(item.getPriority()));
         Object result = query.getSingleResult();
         return result instanceof Number ? ((Number) result).intValue() : Integer.valueOf(result.toString());
     }
@@ -874,7 +864,6 @@ public class RefundexceptionJpaController implements Serializable {
             Refundexception exception = new Refundexception();
             exception.setBookingId(booking);
             exception.setCustomerName(booking.getCustomerName());
-            exception.setCustomerPhone(booking.getCustomerPhone());
             exception.setCustomerEmail(booking.getCustomerEmail());
             exception.setLicensePlate(booking.getLicensePlate());
             exception.setPaymentMethod(booking.getPaymentMethod());

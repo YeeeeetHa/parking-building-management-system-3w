@@ -151,7 +151,7 @@ public class CustomerAuthAPIController extends HttpServlet {
 
         try {
             List<Booking> bookings = bookingDao.findBookingsForCustomerAccount(
-                    customerId, customer.getEmail(), customer.getPhone());
+                    customerId, customer.getEmail());
             StringBuilder json = new StringBuilder("{\"success\":true,\"bookings\":[");
             for (int index = 0; index < bookings.size(); index++) {
                 if (index > 0) json.append(',');
@@ -323,7 +323,7 @@ public class CustomerAuthAPIController extends HttpServlet {
 
     private void handleLogin(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
-        if (RateLimiter.getInstance().isRateLimited(clientIp, null, null)) {
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
             response.setStatus(429);
             response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many login attempts. Please wait 10 minutes and try again.\"}");
             return;
@@ -333,13 +333,10 @@ public class CustomerAuthAPIController extends HttpServlet {
         if (identifier == null || identifier.isEmpty()) {
             identifier = extractParam(request, body, "email");
         }
-        if (identifier == null || identifier.isEmpty()) {
-            identifier = extractParam(request, body, "phone");
-        }
         String password = extractParam(request, body, "password");
 
         if (identifier == null || password == null || identifier.trim().isEmpty() || password.isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Please enter both email/phone and password.");
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Please enter your email and password.");
             return;
         }
 
@@ -360,13 +357,13 @@ public class CustomerAuthAPIController extends HttpServlet {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Your customer account has been suspended or deactivated.");
         } else {
             customerDao.recordFailedLoginAttempt(identifier);
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid email/phone or password.");
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid email or password.");
         }
     }
 
     private void handleRegister(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
-        if (RateLimiter.getInstance().isRateLimited(clientIp, null, null)) {
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
             response.setStatus(429);
             response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many registration attempts. Please wait 10 minutes and try again.\"}");
             return;
@@ -374,7 +371,6 @@ public class CustomerAuthAPIController extends HttpServlet {
 
         String name = extractParam(request, body, "name");
         String email = extractParam(request, body, "email");
-        String phone = extractParam(request, body, "phone");
         String password = extractParam(request, body, "password");
         String identityCard = extractParam(request, body, "identityCard");
         String address = extractParam(request, body, "address");
@@ -390,16 +386,11 @@ public class CustomerAuthAPIController extends HttpServlet {
             writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
             return;
         }
-        if (phone != null && !phone.trim().isEmpty() && customerDao.findByPhone(phone.trim()) != null) {
-            writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this phone number already exists.");
-            return;
-        }
 
         try {
             Customer cust = new Customer();
             cust.setName(name.trim());
             cust.setEmail(email);
-            cust.setPhone(phone == null || phone.trim().isEmpty() ? null : phone.trim());
             cust.setPasswordHash(PasswordUtils.hash(password));
             cust.setIdentityCard(identityCard == null || identityCard.trim().isEmpty() ? null : identityCard.trim());
             cust.setAddress(address == null || address.trim().isEmpty() ? null : address.trim());
@@ -421,7 +412,7 @@ public class CustomerAuthAPIController extends HttpServlet {
 
     private void handleGoogleLogin(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
-        if (RateLimiter.getInstance().isRateLimited(clientIp, null, null)) {
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
             response.setStatus(429);
             response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many login attempts. Please wait 10 minutes and try again.\"}");
             return;
@@ -452,7 +443,6 @@ public class CustomerAuthAPIController extends HttpServlet {
                 cust = new Customer();
                 cust.setName(email.split("@")[0]);
                 cust.setEmail(email);
-                cust.setPhone(null);
                 cust.setPasswordHash(PasswordUtils.hash(TokenProvider.generateNewToken())); // Random secure hash for OAuth user
                 cust.setStatus("ACTIVE");
                 cust.setCreatedAt(new Date());
@@ -477,7 +467,7 @@ public class CustomerAuthAPIController extends HttpServlet {
 
     private void handleForgotPassword(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
-        if (RateLimiter.getInstance().isRateLimited(clientIp, null, null)) {
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
             response.setStatus(429);
             response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many password recovery requests. Please wait 10 minutes before retrying.\"}");
             return;
@@ -488,17 +478,14 @@ public class CustomerAuthAPIController extends HttpServlet {
             identifier = extractParam(request, body, "identifier");
         }
         if (identifier == null || identifier.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Email or phone number is required.");
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Email is required.");
             return;
         }
         identifier = identifier.trim().toLowerCase();
 
         Customer cust = customerDao.findByEmail(identifier);
-        if (cust == null) {
-            cust = customerDao.findByPhone(identifier);
-        }
         if (cust == null || cust.getEmail() == null || cust.getEmail().trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Customer account with specified email/phone not found.");
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Customer account with specified email not found.");
             return;
         }
 
@@ -519,7 +506,7 @@ public class CustomerAuthAPIController extends HttpServlet {
 
     private void handleVerifyOtp(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
-        if (RateLimiter.getInstance().isRateLimited(clientIp, null, null)) {
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
             response.setStatus(429);
             response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many verification attempts. Please wait 10 minutes.\"}");
             return;
@@ -604,7 +591,6 @@ public class CustomerAuthAPIController extends HttpServlet {
 
         String name = extractParam(request, body, "name");
         String email = extractParam(request, body, "email");
-        String phone = extractParam(request, body, "phone");
         String identityCard = extractParam(request, body, "identityCard");
         String address = extractParam(request, body, "address");
 
@@ -625,17 +611,6 @@ public class CustomerAuthAPIController extends HttpServlet {
                 return;
             }
             cust.setEmail(cleanEmail);
-        }
-        if (phone != null && !phone.trim().isEmpty()) {
-            String cleanPhone = phone.trim();
-            Customer existing = customerDao.findByPhone(cleanPhone);
-            if (existing != null && !existing.getCustomerId().equals(cust.getCustomerId())) {
-                writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this phone number already exists.");
-                return;
-            }
-            cust.setPhone(cleanPhone);
-        } else if (phone != null) {
-            cust.setPhone("");
         }
 
         if (name != null) cust.setName(name.trim());
@@ -786,7 +761,6 @@ public class CustomerAuthAPIController extends HttpServlet {
         sb.append("\"customerId\":").append(cust.getCustomerId());
         sb.append(",\"name\":\"").append(escape(cust.getName())).append("\"");
         sb.append(",\"email\":\"").append(escape(cust.getEmail())).append("\"");
-        sb.append(",\"phone\":\"").append(escape(cust.getPhone())).append("\"");
         sb.append(",\"identityCard\":\"").append(escape(cust.getIdentityCard())).append("\"");
         sb.append(",\"address\":\"").append(escape(cust.getAddress())).append("\"");
         sb.append(",\"status\":\"").append(escape(cust.getStatus())).append("\"");

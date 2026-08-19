@@ -117,7 +117,6 @@ public class QRScanPreviewController extends HttpServlet {
                 + "\"slot\":\"" + escapeJson(result.slot) + "\","
                 + "\"qrCardCode\":\"" + escapeJson(result.qrCardCode) + "\","
                 + "\"customerName\":\"" + escapeJson(result.customerName) + "\","
-                + "\"customerPhone\":\"" + escapeJson(result.customerPhone) + "\","
                 + "\"licensePlate\":\"" + escapeJson(result.licensePlate) + "\","
                 + "\"vehicleType\":\"" + escapeJson(result.vehicleType) + "\","
                 + "\"targetTime\":\"" + escapeJson(result.targetTime) + "\","

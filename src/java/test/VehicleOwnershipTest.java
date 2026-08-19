@@ -77,7 +77,6 @@ public class VehicleOwnershipTest {
             // Create test customers
             Customer c1 = new Customer();
             c1.setName("TEST-Customer 1");
-            c1.setPhone("0999999991");
             c1.setEmail("test1@example.com");
             c1.setStatus("ACTIVE");
             c1.setCreatedAt(new Date());
@@ -88,7 +87,6 @@ public class VehicleOwnershipTest {
 
             Customer c2 = new Customer();
             c2.setName("TEST-Customer 2");
-            c2.setPhone("0999999992");
             c2.setEmail("test2@example.com");
             c2.setStatus("ACTIVE");
             c2.setCreatedAt(new Date());

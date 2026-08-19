@@ -69,22 +69,6 @@
               tofile="${build.classes.dir}/dto/Refundexception_.class"
               overwrite="true"
               failonerror="false"/>
-        <move file="${build.classes.dir}/dto/DamageIncident.class"
-              tofile="${build.classes.dir}/dto/Damageincident.class.tmp"
-              overwrite="true"
-              failonerror="false"/>
-        <move file="${build.classes.dir}/dto/Damageincident.class.tmp"
-              tofile="${build.classes.dir}/dto/Damageincident.class"
-              overwrite="true"
-              failonerror="false"/>
-        <move file="${build.classes.dir}/dto/DamageIncident_.class"
-              tofile="${build.classes.dir}/dto/Damageincident_.class.tmp"
-              overwrite="true"
-              failonerror="false"/>
-        <move file="${build.classes.dir}/dto/Damageincident_.class.tmp"
-              tofile="${build.classes.dir}/dto/Damageincident_.class"
-              overwrite="true"
-              failonerror="false"/>
     </target>
     <!--
 

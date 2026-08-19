@@ -384,7 +384,6 @@ export default function AdminRefundExceptionsPage() {
         ['Ticket', detail.ticket_id],
         ['Payment', detail.payment_id],
         ['Customer', detail.customer_name],
-        ['Phone', detail.customer_phone],
         ['Email', detail.customer_email],
         ['Plate', detail.license_plate],
         ['Payment method', detail.payment_method],

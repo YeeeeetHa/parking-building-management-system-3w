@@ -121,8 +121,7 @@ export default function useBookingAdmin() {
       if (searchType === 'plate') return (b.licensePlate || '').toLowerCase().includes(query)
       if (searchType === 'name') {
         return (b.customerName || '').toLowerCase().includes(query) ||
-               (b.customerEmail || '').toLowerCase().includes(query) ||
-               (b.customerPhone || '').toLowerCase().includes(query)
+               (b.customerEmail || '').toLowerCase().includes(query)
       }
       if (searchType === 'slot') return (b.slotCode || '').toLowerCase().includes(query)
       if (searchType === 'status') {

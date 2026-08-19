@@ -4,7 +4,6 @@ export interface CustomerProfile {
   customerId: number;
   name: string;
   email: string;
-  phone?: string;
   identityCard?: string;
   address?: string;
   status?: string;

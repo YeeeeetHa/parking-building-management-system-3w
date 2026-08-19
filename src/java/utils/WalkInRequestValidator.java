@@ -5,23 +5,19 @@ package utils;
  */
 public final class WalkInRequestValidator {
 
-    private static final String PHONE_PATTERN = "0\\d{9}";
     private static final String EMAIL_PATTERN = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
     private static final String IDEMPOTENCY_KEY_PATTERN = "[A-Za-z0-9._:-]{8,100}";
 
     private WalkInRequestValidator() {
     }
 
-    public static ValidationResult validate(String customerName, String phone, String email, String licensePlate,
+    public static ValidationResult validate(String customerName, String email, String licensePlate,
             Integer vehicleTypeId, Integer slotId, String idempotencyKey) {
         if (vehicleTypeId == null || vehicleTypeId.intValue() <= 0) {
             return ValidationResult.invalid("INVALID_VEHICLE_TYPE", "Select a valid vehicle type.");
         }
         if (slotId == null || slotId.intValue() <= 0) {
             return ValidationResult.invalid("INVALID_SLOT", "Select an available parking slot.");
-        }
-        if (hasText(phone) && !isValidPhone(phone)) {
-            return ValidationResult.invalid("INVALID_PHONE", "Enter a valid 10-digit Vietnamese phone number.");
         }
         if (hasText(email) && !isValidEmail(email)) {
             return ValidationResult.invalid("INVALID_EMAIL", "Enter a valid customer email address.");
@@ -39,14 +35,6 @@ public final class WalkInRequestValidator {
                     "A valid Idempotency-Key header is required.");
         }
         return ValidationResult.valid();
-    }
-
-    public static boolean isValidPhone(String phone) {
-        return phone != null && phone.trim().matches(PHONE_PATTERN);
-    }
-
-    public static String normalizePhone(String phone) {
-        return phone == null ? "" : phone.trim();
     }
 
     public static boolean isValidEmail(String email) {

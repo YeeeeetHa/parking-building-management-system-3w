@@ -31,8 +31,6 @@
     GO
     IF OBJECT_ID('dbo.Payment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Payment; DBCC CHECKIDENT ('dbo.Payment', RESEED, 0); END
     GO
-    IF OBJECT_ID('dbo.Damage_incident', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Damage_incident; DBCC CHECKIDENT ('dbo.Damage_incident', RESEED, 0); END
-    GO
     IF OBJECT_ID('dbo.Monthly_pass_renewal', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Monthly_pass_renewal; DBCC CHECKIDENT ('dbo.Monthly_pass_renewal', RESEED, 0); END
     GO
     IF OBJECT_ID('dbo.Monthly_pass', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Monthly_pass; DBCC CHECKIDENT ('dbo.Monthly_pass', RESEED, 0); END
@@ -641,95 +639,95 @@
     -- =====================================================================
     SET IDENTITY_INSERT dbo.Booking ON;
     INSERT INTO dbo.Booking
-        (booking_id, customer_name, customer_phone, customer_email, license_plate,
+        (booking_id, customer_name, customer_email, license_plate,
         vehicle_type_id, slot_id, target_time, departure_time, created_at, status,
         payment_method, vnpay_txn_ref, cancellation_reason, edit_reason)
     VALUES
     -- Today Peak Block (10:30 - 14:00 today)
-    (1, N'Nguyen Minh Anh', '0901000001', 'baondq47@gmail.com', '51A-123.45', 1, 1, DATEADD(minute, 30, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (2, N'Tran Thu Ha', '0901000002', 'phamankhangcm@gmail.com', '30G-456.78', 1, 2, DATEADD(minute, 45, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (3, N'Le Quang Huy', '0901000003', 'quocbaophulong@gmail.com', '59P2-789.01', 1, 3, DATEADD(minute, 0, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'needs-review', 'Cash', NULL, NULL, N'Demo booking requires staff review.'),
-    (4, N'Pham Tung Duong', '0943158903', 'dphamtung123@gmail.com', '43A-234.56', 1, 4, DATEADD(minute, 15, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (5, N'Vo Ngoc Lan', '0901000005', 'ngoclan@gmail.com', '92F1-567.89', 1, 5, DATEADD(minute, 30, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'canceled', 'Cash', NULL, N'Customer requested cancellation.', NULL),
-    (6, N'Dang Thanh Nam', '0901000006', 'thanhnam@gmail.com', '60C-345.67', 1, 6, DATEADD(minute, 45, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (7, N'Bui Mai Phuong', '0901000007', 'maiphuong@gmail.com', '37K1-678.90', 1, 7, DATEADD(minute, 0, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'pending-approval', 'Cash', NULL, NULL, NULL),
-    (8, N'Hoang Duc Long', '0901000008', 'duclong@gmail.com', '29H-901.23', 1, 8, DATEADD(minute, 15, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (9, N'Nguyen Kim Oanh', '0901000009', 'kimoanh@gmail.com', '47T-234.56', 1, 9, DATEADD(minute, 30, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'occupied', 'Cash', NULL, NULL, NULL),
-    (10, N'Ta Minh Khoa', '0901000010', 'minhkhoa@gmail.com', '88A-567.89', 1, 10, DATEADD(minute, 45, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (11, N'Ho Hoang Phuong', '0900000011', 'hoangphuong@gmail.com', '15A-719.93', 1, 14, DATEADD(minute, 0, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (12, N'Ho Kim Linh', '0900000012', 'kimlinh@gmail.com', '70A-909.60', 1, 27, DATEADD(minute, 15, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (13, N'Ngo Van Phong', '0900000013', 'vanphong@gmail.com', '47C-230.76', 3, 313, DATEADD(minute, 30, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (14, N'Nguyen Duc Trang', '0900000014', 'ductrang@gmail.com', '94A-365.63', 3, 314, DATEADD(minute, 45, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (15, N'Ly Huu Bao', '0900000015', 'huubao@gmail.com', '23C-558.86', 2, 193, DATEADD(minute, 0, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (16, N'Ngo Minh Tuan', '0900000016', 'minhtuan@gmail.com', '69C-401.54', 2, 194, DATEADD(minute, 30, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (17, N'Pham Kim Nam', '0900000017', 'kimnam@gmail.com', '23C-773.33', 1, 20, DATEADD(minute, 45, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (18, N'Nguyen Mai Bao', '0900000018', 'maibao@gmail.com', '12C-493.49', 1, 26, DATEADD(minute, 15, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (19, N'Nguyen Minh Hien', '0900000019', 'minhhien@gmail.com', '69A-229.16', 1, 30, DATEADD(minute, 30, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (20, N'Nguyen Thi Bao', '0900000020', 'thibao@gmail.com', '41C-846.95', 2, 195, DATEADD(minute, 0, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (21, N'Do Xuan Kien', '0900000021', 'xuankien@gmail.com', '26C-306.79', 1, 5, DATEADD(minute, 15, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (22, N'Ho Gia Long', '0900000022', 'gialong@gmail.com', '73A-902.32', 2, 196, DATEADD(minute, 30, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (23, N'Ho Xuan Long', '0900000023', 'xuanlong@gmail.com', '27C-273.87', 1, 33, DATEADD(minute, 45, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (24, N'Bui Quang Lan', '0900000024', 'quanglan@gmail.com', '21C-435.21', 3, 315, DATEADD(minute, 0, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (25, N'Ly Gia Nam', '0900000025', 'gianam@gmail.com', '14C-840.60', 3, 316, DATEADD(minute, 15, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'canceled', 'Cash', NULL, N'Customer requested cancellation.', NULL),
-    (26, N'Dang Minh Huy', '0900000026', 'minhhuy@gmail.com', '54A-808.86', 1, 31, DATEADD(minute, 30, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (27, N'Phan Thanh Khoa', '0900000027', 'thanhkhoa@gmail.com', '30C-874.45', 2, 197, DATEADD(minute, 45, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (28, N'Le Minh Ha', '0900000028', 'minhha@gmail.com', '38C-579.69', 1, 43, DATEADD(minute, 0, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (29, N'Ho Thanh Oanh', '0900000029', 'thanhoanh@gmail.com', '39A-922.71', 1, 25, DATEADD(minute, 15, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (30, N'Ho Kim Huyen', '0900000030', 'kimhuyen@gmail.com', '35A-531.93', 2, 198, DATEADD(minute, 30, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (31, N'Ly Xuan Trang', '0900000031', 'xuantrang@gmail.com', '86A-974.77', 2, 199, DATEADD(minute, 30, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (32, N'Bui Minh Lan', '0900000032', 'minhlan@gmail.com', '70A-490.16', 1, 19, DATEADD(minute, 45, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (33, N'Ngo Thu Dat', '0900000033', 'thudat@gmail.com', '40C-793.25', 1, 31, DATEADD(minute, 15, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (34, N'Ly Thu Hien', '0900000034', 'thuhien@gmail.com', '41C-109.40', 1, 4, DATEADD(minute, 30, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (35, N'Ly Thu Ha', '0900000035', 'thuha@gmail.com', '24A-688.11', 3, 317, DATEADD(minute, 0, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (36, N'Phan Duc Phat', '0900000036', 'ducphat@gmail.com', '52A-410.16', 1, 7, DATEADD(minute, 15, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (37, N'Bui Minh Long', '0900000037', 'minhlong@gmail.com', '57C-463.65', 1, 41, DATEADD(minute, 30, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (38, N'Bui Van Khoa', '0900000038', 'vankhoa@gmail.com', '83A-866.12', 1, 40, DATEADD(minute, 45, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (39, N'Le Minh Trang', '0900000039', 'minhtrang@gmail.com', '25A-187.95', 3, 318, DATEADD(minute, 0, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (40, N'Dang Van Long', '0900000040', 'vanlong@gmail.com', '78C-741.17', 3, 319, DATEADD(minute, 15, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (41, N'Le Quang Huyen', '0900000041', 'quanghuyen@gmail.com', '97C-911.18', 2, 200, DATEADD(minute, 30, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (42, N'Tran Thu Linh', '0900000042', 'thulinh@gmail.com', '40C-206.12', 1, 19, DATEADD(minute, 45, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (43, N'Phan Thanh Huy', '0900000043', 'thanhhuy@gmail.com', '45C-696.60', 1, 28, DATEADD(minute, 0, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (44, N'Phan Minh Huyen', '0900000044', 'minhhuyen@gmail.com', '45A-202.72', 3, 320, DATEADD(minute, 15, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (45, N'Tran Duc Nam', '0900000045', 'ducnam@gmail.com', '42C-948.69', 3, 321, DATEADD(minute, 30, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'canceled', 'Cash', NULL, N'Customer requested cancellation.', NULL),
-    (46, N'Vu Thu Tuan', '0900000046', 'thutuan@gmail.com', '47A-278.63', 1, 47, DATEADD(minute, 30, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (47, N'Pham Duc Oanh', '0900000047', 'ducoanh@gmail.com', '68C-808.87', 2, 201, DATEADD(minute, 45, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (48, N'Pham Mai Hien', '0900000048', 'maihien@gmail.com', '57A-334.73', 3, 322, DATEADD(minute, 0, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (49, N'Pham Quang Nam', '0900000049', 'quangnam@gmail.com', '54C-454.78', 2, 202, DATEADD(minute, 15, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (50, N'Tran Thi Long', '0900000050', 'thilong@gmail.com', '10A-260.18', 3, 323, DATEADD(minute, 30, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (1, N'Nguyen Minh Anh', 'baondq47@gmail.com', '51A-123.45', 1, 1, DATEADD(minute, 30, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (2, N'Tran Thu Ha', 'phamankhangcm@gmail.com', '30G-456.78', 1, 2, DATEADD(minute, 45, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (3, N'Le Quang Huy', 'quocbaophulong@gmail.com', '59P2-789.01', 1, 3, DATEADD(minute, 0, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'needs-review', 'Cash', NULL, NULL, N'Demo booking requires staff review.'),
+    (4, N'Pham Tung Duong', 'dphamtung123@gmail.com', '43A-234.56', 1, 4, DATEADD(minute, 15, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (5, N'Vo Ngoc Lan', 'ngoclan@gmail.com', '92F1-567.89', 1, 5, DATEADD(minute, 30, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'canceled', 'Cash', NULL, N'Customer requested cancellation.', NULL),
+    (6, N'Dang Thanh Nam', 'thanhnam@gmail.com', '60C-345.67', 1, 6, DATEADD(minute, 45, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (7, N'Bui Mai Phuong', 'maiphuong@gmail.com', '37K1-678.90', 1, 7, DATEADD(minute, 0, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'pending-approval', 'Cash', NULL, NULL, NULL),
+    (8, N'Hoang Duc Long', 'duclong@gmail.com', '29H-901.23', 1, 8, DATEADD(minute, 15, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (9, N'Nguyen Kim Oanh', 'kimoanh@gmail.com', '47T-234.56', 1, 9, DATEADD(minute, 30, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'occupied', 'Cash', NULL, NULL, NULL),
+    (10, N'Ta Minh Khoa', 'minhkhoa@gmail.com', '88A-567.89', 1, 10, DATEADD(minute, 45, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (11, N'Ho Hoang Phuong', 'hoangphuong@gmail.com', '15A-719.93', 1, 14, DATEADD(minute, 0, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (12, N'Ho Kim Linh', 'kimlinh@gmail.com', '70A-909.60', 1, 27, DATEADD(minute, 15, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (13, N'Ngo Van Phong', 'vanphong@gmail.com', '47C-230.76', 3, 313, DATEADD(minute, 30, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (14, N'Nguyen Duc Trang', 'ductrang@gmail.com', '94A-365.63', 3, 314, DATEADD(minute, 45, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (15, N'Ly Huu Bao', 'huubao@gmail.com', '23C-558.86', 2, 193, DATEADD(minute, 0, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (16, N'Ngo Minh Tuan', 'minhtuan@gmail.com', '69C-401.54', 2, 194, DATEADD(minute, 30, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (17, N'Pham Kim Nam', 'kimnam@gmail.com', '23C-773.33', 1, 20, DATEADD(minute, 45, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (18, N'Nguyen Mai Bao', 'maibao@gmail.com', '12C-493.49', 1, 26, DATEADD(minute, 15, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (19, N'Nguyen Minh Hien', 'minhhien@gmail.com', '69A-229.16', 1, 30, DATEADD(minute, 30, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (20, N'Nguyen Thi Bao', 'thibao@gmail.com', '41C-846.95', 2, 195, DATEADD(minute, 0, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (21, N'Do Xuan Kien', 'xuankien@gmail.com', '26C-306.79', 1, 5, DATEADD(minute, 15, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (22, N'Ho Gia Long', 'gialong@gmail.com', '73A-902.32', 2, 196, DATEADD(minute, 30, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (23, N'Ho Xuan Long', 'xuanlong@gmail.com', '27C-273.87', 1, 33, DATEADD(minute, 45, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (24, N'Bui Quang Lan', 'quanglan@gmail.com', '21C-435.21', 3, 315, DATEADD(minute, 0, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (25, N'Ly Gia Nam', 'gianam@gmail.com', '14C-840.60', 3, 316, DATEADD(minute, 15, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'canceled', 'Cash', NULL, N'Customer requested cancellation.', NULL),
+    (26, N'Dang Minh Huy', 'minhhuy@gmail.com', '54A-808.86', 1, 31, DATEADD(minute, 30, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (27, N'Phan Thanh Khoa', 'thanhkhoa@gmail.com', '30C-874.45', 2, 197, DATEADD(minute, 45, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (28, N'Le Minh Ha', 'minhha@gmail.com', '38C-579.69', 1, 43, DATEADD(minute, 0, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (29, N'Ho Thanh Oanh', 'thanhoanh@gmail.com', '39A-922.71', 1, 25, DATEADD(minute, 15, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (30, N'Ho Kim Huyen', 'kimhuyen@gmail.com', '35A-531.93', 2, 198, DATEADD(minute, 30, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (31, N'Ly Xuan Trang', 'xuantrang@gmail.com', '86A-974.77', 2, 199, DATEADD(minute, 30, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (32, N'Bui Minh Lan', 'minhlan@gmail.com', '70A-490.16', 1, 19, DATEADD(minute, 45, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (33, N'Ngo Thu Dat', 'thudat@gmail.com', '40C-793.25', 1, 31, DATEADD(minute, 15, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (34, N'Ly Thu Hien', 'thuhien@gmail.com', '41C-109.40', 1, 4, DATEADD(minute, 30, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (35, N'Ly Thu Ha', 'thuha@gmail.com', '24A-688.11', 3, 317, DATEADD(minute, 0, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (36, N'Phan Duc Phat', 'ducphat@gmail.com', '52A-410.16', 1, 7, DATEADD(minute, 15, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (37, N'Bui Minh Long', 'minhlong@gmail.com', '57C-463.65', 1, 41, DATEADD(minute, 30, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (38, N'Bui Van Khoa', 'vankhoa@gmail.com', '83A-866.12', 1, 40, DATEADD(minute, 45, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (39, N'Le Minh Trang', 'minhtrang@gmail.com', '25A-187.95', 3, 318, DATEADD(minute, 0, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (40, N'Dang Van Long', 'vanlong@gmail.com', '78C-741.17', 3, 319, DATEADD(minute, 15, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (41, N'Le Quang Huyen', 'quanghuyen@gmail.com', '97C-911.18', 2, 200, DATEADD(minute, 30, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (42, N'Tran Thu Linh', 'thulinh@gmail.com', '40C-206.12', 1, 19, DATEADD(minute, 45, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (43, N'Phan Thanh Huy', 'thanhhuy@gmail.com', '45C-696.60', 1, 28, DATEADD(minute, 0, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (44, N'Phan Minh Huyen', 'minhhuyen@gmail.com', '45A-202.72', 3, 320, DATEADD(minute, 15, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (45, N'Tran Duc Nam', 'ducnam@gmail.com', '42C-948.69', 3, 321, DATEADD(minute, 30, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'canceled', 'Cash', NULL, N'Customer requested cancellation.', NULL),
+    (46, N'Vu Thu Tuan', 'thutuan@gmail.com', '47A-278.63', 1, 47, DATEADD(minute, 30, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (47, N'Pham Duc Oanh', 'ducoanh@gmail.com', '68C-808.87', 2, 201, DATEADD(minute, 45, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (48, N'Pham Mai Hien', 'maihien@gmail.com', '57A-334.73', 3, 322, DATEADD(minute, 0, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (49, N'Pham Quang Nam', 'quangnam@gmail.com', '54C-454.78', 2, 202, DATEADD(minute, 15, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (50, N'Tran Thi Long', 'thilong@gmail.com', '10A-260.18', 3, 323, DATEADD(minute, 30, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
 
     -- Historical Past Block (1 to 7 days ago)
-    (51, N'Tran Minh Lan', '0900000051', 'minhlan@gmail.com', '79C-508.97', 2, 203, DATEADD(day, -7, DATEADD(hour, 8, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'Cash', NULL, NULL, NULL),
-    (52, N'Tran Quang Linh', '0900000052', 'quanglinh@gmail.com', '66A-280.55', 3, 324, DATEADD(day, -6, DATEADD(hour, 9, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'Cash', NULL, NULL, NULL),
-    (53, N'Ho Ngoc Lan', '0900000053', 'ngoclan@gmail.com', '96C-316.41', 1, 49, DATEADD(day, -5, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'Cash', NULL, NULL, NULL),
-    (54, N'Tran Kim Huy', '0900000054', 'kimhuy@gmail.com', '56A-873.56', 2, 204, DATEADD(day, -4, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'VNPay', NULL, NULL, NULL),
-    (55, N'Pham Thanh Huyen', '0900000055', 'thanhhuyen@gmail.com', '39C-374.74', 1, 21, DATEADD(day, -3, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'Cash', NULL, NULL, NULL),
-    (56, N'Do Mai Huyen', '0900000056', 'maihuyen@gmail.com', '75A-931.60', 1, 22, DATEADD(day, -2, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'Cash', NULL, NULL, NULL),
-    (57, N'Bui Kim Kien', '0900000057', 'kimkien@gmail.com', '86C-190.55', 1, 43, DATEADD(day, -1, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'VNPay', NULL, NULL, NULL),
-    (58, N'Le Kim Ha', '0900000058', 'kimha@gmail.com', '34A-348.55', 2, 205, DATEADD(day, -1, DATEADD(hour, 15, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'VNPay', NULL, NULL, NULL),
-    (59, N'Ho Ngoc Lan', '0900000059', 'ngoclan@gmail.com', '71A-208.79', 3, 325, DATEADD(day, -1, DATEADD(hour, 16, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'VNPay', NULL, NULL, NULL),
-    (60, N'Ngo Duc Thao', '0900000060', 'ducthao@gmail.com', '34C-615.69', 1, 4, DATEADD(day, -1, DATEADD(hour, 17, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'VNPay', NULL, NULL, NULL),
+    (51, N'Tran Minh Lan', 'minhlan@gmail.com', '79C-508.97', 2, 203, DATEADD(day, -7, DATEADD(hour, 8, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'Cash', NULL, NULL, NULL),
+    (52, N'Tran Quang Linh', 'quanglinh@gmail.com', '66A-280.55', 3, 324, DATEADD(day, -6, DATEADD(hour, 9, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'Cash', NULL, NULL, NULL),
+    (53, N'Ho Ngoc Lan', 'ngoclan@gmail.com', '96C-316.41', 1, 49, DATEADD(day, -5, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'Cash', NULL, NULL, NULL),
+    (54, N'Tran Kim Huy', 'kimhuy@gmail.com', '56A-873.56', 2, 204, DATEADD(day, -4, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'VNPay', NULL, NULL, NULL),
+    (55, N'Pham Thanh Huyen', 'thanhhuyen@gmail.com', '39C-374.74', 1, 21, DATEADD(day, -3, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'Cash', NULL, NULL, NULL),
+    (56, N'Do Mai Huyen', 'maihuyen@gmail.com', '75A-931.60', 1, 22, DATEADD(day, -2, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'Cash', NULL, NULL, NULL),
+    (57, N'Bui Kim Kien', 'kimkien@gmail.com', '86C-190.55', 1, 43, DATEADD(day, -1, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'VNPay', NULL, NULL, NULL),
+    (58, N'Le Kim Ha', 'kimha@gmail.com', '34A-348.55', 2, 205, DATEADD(day, -1, DATEADD(hour, 15, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'VNPay', NULL, NULL, NULL),
+    (59, N'Ho Ngoc Lan', 'ngoclan@gmail.com', '71A-208.79', 3, 325, DATEADD(day, -1, DATEADD(hour, 16, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'VNPay', NULL, NULL, NULL),
+    (60, N'Ngo Duc Thao', 'ducthao@gmail.com', '34C-615.69', 1, 4, DATEADD(day, -1, DATEADD(hour, 17, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'completed', 'VNPay', NULL, NULL, NULL),
 
     -- Future Schedule Block (Tomorrow through Next Week)
-    (61, N'Phan Ngoc Kien', '0900000061', 'ngockien@gmail.com', '70A-294.84', 3, 326, DATEADD(day, 1, DATEADD(hour, 9, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (62, N'Tran Minh Bao', '0900000062', 'minhbao@gmail.com', '52A-462.13', 2, 206, DATEADD(day, 1, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'canceled', 'Cash', NULL, N'Customer requested cancellation.', NULL),
-    (63, N'Dang Minh Hien', '0900000063', 'minhhien@gmail.com', '25C-798.52', 1, 10, DATEADD(day, 1, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (64, N'Ngo Huu Oanh', '0900000064', 'huuoanh@gmail.com', '23A-899.68', 2, 207, DATEADD(day, 1, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (65, N'Bui Duc Tuan', '0900000065', 'ductuan@gmail.com', '31A-499.32', 3, 327, DATEADD(day, 2, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (66, N'Nguyen Ngoc Phat', '0900000066', 'ngocphat@gmail.com', '90A-207.77', 3, 328, DATEADD(day, 2, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (67, N'Nguyen Hoang Linh', '0900000067', 'hoanglinh@gmail.com', '78C-184.59', 2, 208, DATEADD(day, 3, DATEADD(hour, 8, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (68, N'Dang Kim Lan', '0900000068', 'kimlan@gmail.com', '40C-287.80', 2, 209, DATEADD(day, 3, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (69, N'Vu Hoang Oanh', '0900000069', 'hoangoanh@gmail.com', '43A-668.71', 2, 210, DATEADD(day, 4, DATEADD(hour, 9, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (70, N'Vu Quang Phuong', '0900000070', 'quangphuong@gmail.com', '58C-287.52', 2, 211, DATEADD(day, 4, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (71, N'Bui Quang Lan', '0900000071', 'quanglan@gmail.com', '62C-749.38', 3, 329, DATEADD(day, 5, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (72, N'Le Thi Phuong', '0900000072', 'thiphuong@gmail.com', '37C-271.20', 1, 7, DATEADD(day, 5, DATEADD(hour, 15, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (73, N'Tran Duc Phong', '0900000073', 'ducphong@gmail.com', '58A-780.34', 1, 36, DATEADD(day, 6, DATEADD(hour, 9, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (74, N'Vu Thanh Trang', '0900000074', 'thanhtrang@gmail.com', '18A-537.74', 3, 330, DATEADD(day, 6, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (75, N'Tran Thanh Khoa', '0900000075', 'thanhkhoa@gmail.com', '36C-956.26', 2, 212, DATEADD(day, 7, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (76, N'Ngo Gia Phat', '0900000076', 'giaphat@gmail.com', '32A-553.50', 2, 213, DATEADD(day, 7, DATEADD(hour, 15, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (77, N'Tran Mai Hien', '0900000077', 'maihien@gmail.com', '37C-529.40', 3, 331, DATEADD(day, 8, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (78, N'Le Kim Dat', '0900000078', 'kimdat@gmail.com', '69C-780.39', 1, 37, DATEADD(day, 8, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (79, N'Le Thu Long', '0900000079', 'thulong@gmail.com', '10C-805.11', 2, 214, DATEADD(day, 9, DATEADD(hour, 9, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
-    (80, N'Ho Hoang Bao', '0900000080', 'hoangbao@gmail.com', '70C-703.54', 3, 332, DATEADD(day, 10, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL);
+    (61, N'Phan Ngoc Kien', 'ngockien@gmail.com', '70A-294.84', 3, 326, DATEADD(day, 1, DATEADD(hour, 9, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (62, N'Tran Minh Bao', 'minhbao@gmail.com', '52A-462.13', 2, 206, DATEADD(day, 1, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'canceled', 'Cash', NULL, N'Customer requested cancellation.', NULL),
+    (63, N'Dang Minh Hien', 'minhhien@gmail.com', '25C-798.52', 1, 10, DATEADD(day, 1, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (64, N'Ngo Huu Oanh', 'huuoanh@gmail.com', '23A-899.68', 2, 207, DATEADD(day, 1, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (65, N'Bui Duc Tuan', 'ductuan@gmail.com', '31A-499.32', 3, 327, DATEADD(day, 2, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (66, N'Nguyen Ngoc Phat', 'ngocphat@gmail.com', '90A-207.77', 3, 328, DATEADD(day, 2, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (67, N'Nguyen Hoang Linh', 'hoanglinh@gmail.com', '78C-184.59', 2, 208, DATEADD(day, 3, DATEADD(hour, 8, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (68, N'Dang Kim Lan', 'kimlan@gmail.com', '40C-287.80', 2, 209, DATEADD(day, 3, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (69, N'Vu Hoang Oanh', 'hoangoanh@gmail.com', '43A-668.71', 2, 210, DATEADD(day, 4, DATEADD(hour, 9, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (70, N'Vu Quang Phuong', 'quangphuong@gmail.com', '58C-287.52', 2, 211, DATEADD(day, 4, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (71, N'Bui Quang Lan', 'quanglan@gmail.com', '62C-749.38', 3, 329, DATEADD(day, 5, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (72, N'Le Thi Phuong', 'thiphuong@gmail.com', '37C-271.20', 1, 7, DATEADD(day, 5, DATEADD(hour, 15, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (73, N'Tran Duc Phong', 'ducphong@gmail.com', '58A-780.34', 1, 36, DATEADD(day, 6, DATEADD(hour, 9, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (74, N'Vu Thanh Trang', 'thanhtrang@gmail.com', '18A-537.74', 3, 330, DATEADD(day, 6, DATEADD(hour, 13, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (75, N'Tran Thanh Khoa', 'thanhkhoa@gmail.com', '36C-956.26', 2, 212, DATEADD(day, 7, DATEADD(hour, 10, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (76, N'Ngo Gia Phat', 'giaphat@gmail.com', '32A-553.50', 2, 213, DATEADD(day, 7, DATEADD(hour, 15, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (77, N'Tran Mai Hien', 'maihien@gmail.com', '37C-529.40', 3, 331, DATEADD(day, 8, DATEADD(hour, 11, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (78, N'Le Kim Dat', 'kimdat@gmail.com', '69C-780.39', 1, 37, DATEADD(day, 8, DATEADD(hour, 14, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (79, N'Le Thu Long', 'thulong@gmail.com', '10C-805.11', 2, 214, DATEADD(day, 9, DATEADD(hour, 9, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
+    (80, N'Ho Hoang Bao', 'hoangbao@gmail.com', '70C-703.54', 3, 332, DATEADD(day, 10, DATEADD(hour, 12, CAST(CAST(GETDATE() AS DATE) AS DATETIME))), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL);
     SET IDENTITY_INSERT dbo.Booking OFF;
     UPDATE dbo.Booking SET departure_time = DATEADD(hour, 2, target_time) WHERE departure_time IS NULL;
     GO
@@ -745,26 +743,26 @@
     -- 9.5. Customers (Seed customer accounts matching vehicles and bookings)
     -- =====================================================================
     SET IDENTITY_INSERT dbo.Customer ON;
-    INSERT INTO dbo.Customer (customer_id, name, phone, email, password_hash, identity_card, address, status, failed_attempts) VALUES
-    (1, N'Nguyen Minh Anh', '0901000001', 'baondq47@gmail.com', '987654', '079090000001', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (2, N'Tran Thu Ha', '0901000002', 'phamankhangcm@gmail.com', '987654', '079090000002', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (3, N'Le Quang Huy', '0901000003', 'quocbaophulong@gmail.com', '987654', '079090000003', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (4, N'Pham Tung Duong', '0943158903', 'dphamtung123@gmail.com', '987654', '079090000004', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (5, N'Vo Ngoc Lan', '0901000005', 'ngoclan@gmail.com', '987654', '079090000005', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (6, N'Dang Thanh Nam', '0901000006', 'thanhnam@gmail.com', '987654', '079090000006', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (7, N'Bui Mai Phuong', '0901000007', 'maiphuong@gmail.com', '987654', '079090000007', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (8, N'Hoang Duc Long', '0901000008', 'duclong@gmail.com', '987654', '079090000008', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (9, N'Nguyen Kim Oanh', '0901000009', 'kimoanh@gmail.com', '987654', '079090000009', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (10, N'Ta Minh Khoa', '0901000010', 'minhkhoa@gmail.com', '987654', '079090000010', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (11, N'Ho Hoang Phuong', '0900000011', 'hoangphuong@gmail.com', '987654', '079090000011', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (12, N'Ho Kim Linh', '0900000012', 'kimlinh@gmail.com', '987654', '079090000012', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (13, N'Ngo Van Phong', '0900000013', 'vanphong@gmail.com', '987654', '079090000013', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (14, N'Nguyen Duc Trang', '0900000014', 'ductrang@gmail.com', '987654', '079090000014', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (15, N'Ly Huu Bao', '0900000015', 'huubao@gmail.com', '987654', '079090000015', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (16, N'Ngo Minh Tuan', '0900000016', 'minhtuan@gmail.com', '987654', '079090000016', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (17, N'Pham Kim Nam', '0900000017', 'kimnam@gmail.com', '987654', '079090000017', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (18, N'Nguyen Mai Bao', '0900000018', 'maibao@gmail.com', '987654', '079090000018', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (19, N'Nguyen Minh Hien', '0900000019', 'minhhien@gmail.com', '987654', '079090000019', N'Ho Chi Minh City', 'ACTIVE', 0);
+    INSERT INTO dbo.Customer (customer_id, name, email, password_hash, identity_card, address, status, failed_attempts) VALUES
+    (1, N'Nguyen Minh Anh', 'baondq47@gmail.com', '987654', '079090000001', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (2, N'Tran Thu Ha', 'phamankhangcm@gmail.com', '987654', '079090000002', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (3, N'Le Quang Huy', 'quocbaophulong@gmail.com', '987654', '079090000003', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (4, N'Pham Tung Duong', 'dphamtung123@gmail.com', '987654', '079090000004', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (5, N'Vo Ngoc Lan', 'ngoclan@gmail.com', '987654', '079090000005', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (6, N'Dang Thanh Nam', 'thanhnam@gmail.com', '987654', '079090000006', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (7, N'Bui Mai Phuong', 'maiphuong@gmail.com', '987654', '079090000007', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (8, N'Hoang Duc Long', 'duclong@gmail.com', '987654', '079090000008', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (9, N'Nguyen Kim Oanh', 'kimoanh@gmail.com', '987654', '079090000009', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (10, N'Ta Minh Khoa', 'minhkhoa@gmail.com', '987654', '079090000010', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (11, N'Ho Hoang Phuong', 'hoangphuong@gmail.com', '987654', '079090000011', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (12, N'Ho Kim Linh', 'kimlinh@gmail.com', '987654', '079090000012', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (13, N'Ngo Van Phong', 'vanphong@gmail.com', '987654', '079090000013', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (14, N'Nguyen Duc Trang', 'ductrang@gmail.com', '987654', '079090000014', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (15, N'Ly Huu Bao', 'huubao@gmail.com', '987654', '079090000015', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (16, N'Ngo Minh Tuan', 'minhtuan@gmail.com', '987654', '079090000016', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (17, N'Pham Kim Nam', 'kimnam@gmail.com', '987654', '079090000017', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (18, N'Nguyen Mai Bao', 'maibao@gmail.com', '987654', '079090000018', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (19, N'Nguyen Minh Hien', 'minhhien@gmail.com', '987654', '079090000019', N'Ho Chi Minh City', 'ACTIVE', 0);
     SET IDENTITY_INSERT dbo.Customer OFF;
 
     GO
@@ -840,41 +838,41 @@
     -- Using the same customer info as the bookings above so everything is consistent
     SET IDENTITY_INSERT dbo.Feedback ON;
     INSERT INTO dbo.Feedback
-        (feedback_id, customer_name, phone, email, license_plate, feedback_type, content, created_at, status, staff_note, severity)
+        (feedback_id, customer_name, email, license_plate, feedback_type, content, created_at, status, staff_note, severity)
     VALUES
-        (1, N'Tran Thu Ha', '0901000002', 'thuha@gmail.com', '30G-456.78',
+        (1, N'Tran Thu Ha', 'thuha@gmail.com', '30G-456.78',
         'Wrong Fee',
         N'Wrong fee charged for hours rate. Please re-check.',
         '2026-07-04 12:30:00', 'resolved',
         N'Checked the system logs. The charge is correct per current pricing rules. Explained to customer via phone.', 'Critical'),
 
-        (2, N'Nguyen Minh Anh', '0901000001', 'minhanh@gmail.com', '51A-123.45',
+        (2, N'Nguyen Minh Anh', 'minhanh@gmail.com', '51A-123.45',
         'Occupied Slot',
         N'I arrived at slot A1-001 at around 8am to find a motorbike already parked there. Finding another spot.',
         '2026-08-03 08:15:00', 'in_progress',
         N'Looking into the slot assignment logs. Will follow up.', 'Medium'),
 
-        (3, N'Ho Hoang Phuong', '0900000011', 'hoangphuong@gmail.com', '15A-719.93',
+        (3, N'Ho Hoang Phuong', 'hoangphuong@gmail.com', '15A-719.93',
         'Staff Conduct', N'Check-in was quick and the staff were helpful.',
         '2026-07-23 09:20:00', 'resolved', N'Thanked the customer for the feedback.', 'Low'),
 
-        (4, N'Ho Kim Linh', '0900000012', 'kimlinh@gmail.com', '70A-909.60',
+        (4, N'Ho Kim Linh', 'kimlinh@gmail.com', '70A-909.60',
         'Wrong Fee', N'VNPay showed pending even though the bank deducted the amount.',
         '2026-07-23 11:45:00', 'resolved', N'Payment reference has been reconciled.', 'High'),
 
-        (5, N'Ngo Van Phong', '0900000013', 'vanphong@gmail.com', '47C-230.76',
+        (5, N'Ngo Van Phong', 'vanphong@gmail.com', '47C-230.76',
         'Facility Condition', N'The assigned SUV slot had poor lighting at night.',
         '2026-07-22 21:10:00', 'pending', NULL, 'Low'),
 
-        (6, N'Nguyen Duc Trang', '0900000014', 'ductrang@gmail.com', '94A-365.63',
+        (6, N'Nguyen Duc Trang', 'ductrang@gmail.com', '94A-365.63',
         'Other', N'The scanner needed several attempts to read my booking QR code.',
         '2026-07-21 18:30:00', 'in_progress', N'Scanner logs forwarded to the technical team.', 'Low'),
 
-        (7, N'Ly Huu Bao', '0900000015', 'huubao@gmail.com', '23C-558.86',
+        (7, N'Ly Huu Bao', 'huubao@gmail.com', '23C-558.86',
         'Wrong Fee', N'The weekend rate was not clear before confirming my booking.',
         '2026-07-20 14:05:00', 'resolved', N'Pricing details were explained and the receipt was resent.', 'Medium'),
 
-        (8, N'Ngo Minh Tuan', '0900000016', 'minhtuan@gmail.com', '69C-401.54',
+        (8, N'Ngo Minh Tuan', 'minhtuan@gmail.com', '69C-401.54',
         'Other', N'Please add more directional signs near zone B2.',
         '2026-07-19 16:40:00', 'pending', NULL, 'Low');
     SET IDENTITY_INSERT dbo.Feedback OFF;
@@ -893,20 +891,20 @@
         SET IDENTITY_INSERT dbo.Refund_exception ON;
 
         INSERT INTO dbo.Refund_exception
-            (refund_exception_id, booking_id, ticket_id, payment_id, customer_name, customer_phone, customer_email, license_plate, payment_method,
+            (refund_exception_id, booking_id, ticket_id, payment_id, customer_name, customer_email, license_plate, payment_method,
             original_amount, refund_amount, refund_reason, exception_type, status, retry_count, staff_note,
             created_by, handled_by, created_at, updated_at, resolved_at)
         VALUES
             -- Tran Thu Ha paid via VNPay (booking_id 2, payment_id 2) but staff had to cancel
             -- her booking, so the system flagged the 80,000 VND for a pending refund review.
-            (1, 2, NULL, 2, N'Tran Thu Ha', '0901000002', NULL, NULL, 'VNPay',
+            (1, 2, NULL, 2, N'Tran Thu Ha', NULL, NULL, 'VNPay',
             80000.00, 80000.00, N'Customer requested cancellation', 'payment_paid_booking_cancelled', 'pending_review', 0,
             NULL, 1, NULL,
             DATEADD(hour, -3, SYSDATETIME()), DATEADD(hour, -3, SYSDATETIME()), NULL),
 
             -- Nguyen Minh Anh already checked in (booking_id 3, payment_id 3) but there was
             -- an issue with the slot. Manager flagged it for manual review.
-            (2, 3, NULL, 3, N'Nguyen Minh Anh', '0901000001', NULL, NULL, 'VNPay',
+            (2, 3, NULL, 3, N'Nguyen Minh Anh', NULL, NULL, 'VNPay',
             100000.00, 100000.00, N'Slot conflicted during check-in', 'checked_in_refund_review', 'manual_required', 0,
             N'Customer checked in but slot assignment conflicted. Holding for manager decision.',
             2, NULL,
@@ -1097,17 +1095,17 @@
     SET IDENTITY_INSERT dbo.Monthly_pass OFF;
     GO
 
-    -- Link existing Bookings and Feedbacks to Customer Accounts by matching Phone or Email
+    -- Link existing Bookings and Feedbacks to Customer Accounts by matching Email
     UPDATE b
     SET b.customer_id = c.customer_id
     FROM dbo.Booking b
-    JOIN dbo.Customer c ON b.customer_phone = c.phone OR b.customer_email = c.email
+    JOIN dbo.Customer c ON b.customer_email = c.email
     WHERE b.customer_id IS NULL;
 
     UPDATE f
     SET f.customer_id = c.customer_id
     FROM dbo.Feedback f
-    JOIN dbo.Customer c ON f.phone = c.phone OR f.email = c.email
+    JOIN dbo.Customer c ON f.email = c.email
     WHERE f.customer_id IS NULL;
     GO
 
@@ -1377,12 +1375,12 @@ BEGIN TRY
         IF @booking_id IS NULL
         BEGIN
             INSERT INTO dbo.Booking
-                (customer_name, customer_phone, customer_email, license_plate,
+                (customer_name, customer_email, license_plate,
                  vehicle_type_id, slot_id, target_time, departure_time, created_at,
                  status, payment_method, source_type, created_by_staff_id,
                  idempotency_key)
             VALUES
-                (N'Analytics Monthly Sample', '0900000000',
+                (N'Analytics Monthly Sample',
                  'analytics-seed@example.test', @plate,
                  @vehicle_type_id, @slot_id, @entry_time, @checkout_time, @month,
                  'completed', 'Cash', 'CUSTOMER', @staff_id, @marker);

@@ -31,7 +31,6 @@ public class QrPreviewService {
         public String slot;
         public String qrCardCode;
         public String customerName;
-        public String customerPhone;
         public String licensePlate;
         public String vehicleType;
         public String targetTime;
@@ -78,7 +77,6 @@ public class QrPreviewService {
                     result.bookingId = booking.getBookingId();
                     result.licensePlate = booking.getLicensePlate();
                     result.customerName = booking.getCustomerName();
-                    result.customerPhone = booking.getCustomerPhone();
                     result.targetTime = ts(booking.getTargetTime());
                     result.slot = booking.getSlotId() != null
                             ? booking.getSlotId().getSlotCode() : null;

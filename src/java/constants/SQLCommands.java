@@ -86,14 +86,14 @@ public final class SQLCommands {
      * <b>Controller:</b> {@code BookingAPIController}
      * <br><b>DAO method:</b> {@code BookingJpaController.findBookingsForTracking(String)}
      *
-     * <p>Returns customer bookings matching an email address, phone number, or
-     * license plate, with display relations initialized.</p>
+     * <p>Returns customer bookings matching an email address or license
+     * plate, with display relations initialized.</p>
      */
     public static final String BOOKING_TRACKING =
         "SELECT DISTINCT b FROM Booking b "
         + "JOIN FETCH b.slotId s JOIN FETCH s.areaId JOIN FETCH b.vehicleTypeId "
         + "WHERE LOWER(b.customerEmail) = LOWER(:query) "
-        + "OR b.customerPhone = :query OR LOWER(b.licensePlate) = LOWER(:query) "
+        + "OR LOWER(b.licensePlate) = LOWER(:query) "
         + "ORDER BY b.targetTime DESC";
 
     /**
@@ -191,62 +191,6 @@ public final class SQLCommands {
     public static final String BOOKING_OVERSTAY_CANDIDATES =
         "SELECT b FROM Booking b WHERE LOWER(b.status) = 'occupied' "
         + "AND b.departureTime IS NOT NULL AND b.departureTime < :now";
-
-    // =========================================================================
-    // DamageIncidentController  (/api/v1/damage-incidents/*)
-    // =========================================================================
-
-    /**
-     * <b>Controller:</b> {@code DamageIncidentController}
-     * <br><b>DAO method:</b> {@code DamageincidentJpaController.findIncidents(String)}
-     *
-     * <p>Returns every damage incident ordered by most recently created first.</p>
-     */
-    public static final String DAMAGE_INCIDENT_LIST =
-        "SELECT d FROM Damageincident d ORDER BY d.createdAt DESC";
-
-    /**
-     * <b>Controller:</b> {@code DamageIncidentController}
-     * <br><b>DAO method:</b> {@code DamageincidentJpaController.findIncidents(String)}
-     *
-     * <p>Returns damage incidents for a requested status, ordered by newest first.</p>
-     */
-    public static final String DAMAGE_INCIDENT_LIST_BY_STATUS =
-        "SELECT d FROM Damageincident d WHERE LOWER(d.status) = LOWER(:status) "
-        + "ORDER BY d.createdAt DESC";
-
-    /**
-     * <b>Controller:</b> {@code DamageIncidentController}
-     * <br><b>DAO method:</b> {@code DamageincidentJpaController.findIncidents(String, String)}
-     *
-     * <p>Returns damage incidents for one status and one damage type, ordered by
-     * newest first.</p>
-     */
-    public static final String DAMAGE_INCIDENT_LIST_BY_STATUS_TYPE =
-        "SELECT d FROM Damageincident d WHERE LOWER(d.status) = LOWER(:status) "
-        + "AND LOWER(d.damageType) = LOWER(:damageType) "
-        + "ORDER BY d.createdAt DESC";
-
-    /**
-     * <b>Controller:</b> {@code DamageIncidentController}
-     * <br><b>DAO method:</b> {@code DamageincidentJpaController.findIncidents(String, String)}
-     *
-     * <p>Returns damage incidents of one damage type across all statuses, ordered
-     * by newest first.</p>
-     */
-    public static final String DAMAGE_INCIDENT_LIST_BY_TYPE =
-        "SELECT d FROM Damageincident d WHERE LOWER(d.damageType) = LOWER(:damageType) "
-        + "ORDER BY d.createdAt DESC";
-
-    /**
-     * <b>Controller:</b> {@code DamageIncidentController}
-     * <br><b>DAO method:</b> {@code AuditlogJpaController.record(Integer, String, String, String, String)}
-     *
-     * <p>Creates an audit record for a damage-incident workflow transition.</p>
-     */
-    public static final String INSERT_DAMAGE_INCIDENT_AUDIT =
-        "INSERT INTO dbo.Audit_log (staff_id, action, target_type, target_id, detail) "
-        + "VALUES (?1, ?2, ?3, ?4, ?5)";
 
     // =========================================================================
     // SlotStatusController  (GET/POST /api/v1/slots/status)
@@ -571,7 +515,7 @@ public final class SQLCommands {
      * <p>Returns active vehicle tracking list for staff.</p>
      */
     public static final String VEHICLE_TRACKING_ACTIVE_LIST =
-        "SELECT TOP 100 t.ticket_id, b.booking_id, b.customer_name, b.customer_phone, "
+        "SELECT TOP 100 t.ticket_id, b.booking_id, b.customer_name, "
         + "b.license_plate, vt.type_name AS vehicle_type, s.slot_code, "
         + "t.entry_time, t.check_out_time, t.status AS ticket_status, b.status AS booking_status, "
         + "staff_in.name AS check_in_staff, staff_out.name AS check_out_staff, "

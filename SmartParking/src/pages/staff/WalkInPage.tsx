@@ -37,7 +37,6 @@ type WalkInResult = {
   licensePlate: string
   vehicleType: string
   customerName: string
-  customerPhone: string
   customerEmail: string
   entryTime: string
   status: string
@@ -171,7 +170,6 @@ function isValidWalkInQrCard(value: string) {
 export default function StaffWalkInPage() {
   const { data: vehicleTypes, error: vehicleTypeError, loading: loadingVehicleTypes } = useVehicleTypes()
   const [customerName, setCustomerName] = useState('')
-  const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [licensePlate, setLicensePlate] = useState('')
   const [vehicleTypeId, setVehicleTypeId] = useState('')
@@ -354,7 +352,6 @@ export default function StaffWalkInPage() {
 
     const body = new URLSearchParams({
       customerName: customerName.trim(),
-      phone: phone.trim(),
       email: email.trim().toLowerCase(),
       licensePlate: toBackendCompatibleLicensePlate(licensePlate, vehicleTypeId),
       vehicleTypeId,
@@ -409,7 +406,6 @@ export default function StaffWalkInPage() {
 
   function startAnother() {
     setCustomerName('')
-    setPhone('')
     setEmail('')
     setLicensePlate('')
     setQrCardText(FALLBACK_FIXED_QR_CARD)
@@ -457,19 +453,6 @@ export default function StaffWalkInPage() {
                     onChange={(event) => { markRequestChanged(); setCustomerName(event.target.value) }}
                     placeholder="Walk-in Customer"
                   />
-                </div>
-                <div className="col-md-6">
-                  <label className="form-label fw-semibold" htmlFor="walk-in-phone">Phone number <span className="text-muted fw-normal">(optional)</span></label>
-                  <input
-                    id="walk-in-phone"
-                    className="form-control"
-                    inputMode="numeric"
-                    maxLength={10}
-                    value={phone}
-                    onChange={(event) => { markRequestChanged(); setPhone(event.target.value.replace(/\D/g, '').slice(0, 10)) }}
-                    placeholder="09xxxxxxxx"
-                  />
-                  <div className="form-text">Use this only when staff need a contact number.</div>
                 </div>
                 <div className="col-md-6">
                   <label className="form-label fw-semibold" htmlFor="walk-in-email">Email address <span className="text-muted fw-normal">(optional)</span></label>
@@ -663,7 +646,6 @@ export default function StaffWalkInPage() {
                   <div><dt>QR card</dt><dd>{result.qrCardCode || '-'}</dd></div>
                   <div><dt>License plate</dt><dd>{result.licensePlate}</dd></div>
                   <div><dt>Vehicle type</dt><dd>{result.vehicleType}</dd></div>
-                  <div><dt>Phone</dt><dd>{result.customerPhone || '-'}</dd></div>
                   <div><dt>Email</dt><dd>{result.customerEmail || '-'}</dd></div>
                   <div><dt>Status</dt><dd><span className="badge text-bg-success">{result.status}</span></dd></div>
                 </dl>
