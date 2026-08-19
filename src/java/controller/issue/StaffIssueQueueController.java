@@ -2,6 +2,7 @@ package controller.issue;
 
 import controller.BaseHttpServlet;
 import dao.CustomerIssueJpaController;
+import dao.IssueAttachmentJpaController;
 import dto.Customerissue;
 import utils.AuthUtils;
 import utils.JpaFactory;
@@ -28,6 +29,7 @@ public class StaffIssueQueueController extends BaseHttpServlet {
     private static final long serialVersionUID = 1L;
 
     private final CustomerIssueJpaController issueDao = JpaFactory.getCustomerIssueController();
+    private final IssueAttachmentJpaController issueAttachmentDao = JpaFactory.getIssueAttachmentController();
     private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
 
     @Override
@@ -69,7 +71,9 @@ public class StaffIssueQueueController extends BaseHttpServlet {
                         CustomerIssueSupport.buildSessionJson(issue,
                                 issue.getBooking() != null
                                         ? issueDao.findLatestTicketByBookingId(issue.getBooking().getBookingId())
-                                        : null));
+                                        : null),
+                        issueAttachmentDao.findByIssueId(issue.getCustomerIssueId()),
+                        request.getContextPath());
                 count++;
             }
             json.append("]}");

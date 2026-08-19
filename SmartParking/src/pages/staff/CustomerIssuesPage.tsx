@@ -19,6 +19,14 @@ type SessionInfo = {
   endDate?: string
 }
 
+type IssueAttachment = {
+  attachmentId: number
+  fileName: string
+  filePath: string
+  fileType: string
+  fileSize: number
+}
+
 type CustomerIssue = {
   customerIssueId: number
   issueType: string
@@ -36,6 +44,7 @@ type CustomerIssue = {
   updatedAt: string
   resolvedAt: string
   session: SessionInfo
+  attachments: IssueAttachment[]
 }
 
 const ISSUE_LABELS: Record<string, string> = {
@@ -46,6 +55,8 @@ const ISSUE_LABELS: Record<string, string> = {
   occupied_slot: 'Booked slot occupied',
   facility_problem: 'Facility / safety problem',
   other: 'Other issue',
+  cannot_checkout: 'Cannot checkout using ticket',
+  slot_maintenance: 'Slot in maintenance',
 }
 
 function label(type: string): string {
@@ -326,6 +337,41 @@ export default function CustomerIssuesPage() {
             </div>
             <p className="mb-1"><strong>Customer:</strong> {selected.customerName || '-'} · <strong>Plate:</strong> {selected.licensePlate || '-'}</p>
             <p><strong>Description:</strong> {selected.description || <em className="text-muted">None</em>}</p>
+
+            {selected.attachments && selected.attachments.length > 0 && (
+              <div className="mb-3">
+                <div className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '10px', letterSpacing: '.06em' }}>
+                  📎 Attachments ({selected.attachments.length})
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                  {selected.attachments.map((att) => (
+                    <div key={att.attachmentId} style={{ border: '1px solid #e5e7eb', borderRadius: '8px', overflow: 'hidden', background: '#f9fafb', maxWidth: '200px' }}>
+                      {att.fileType.startsWith('image/') ? (
+                        <a href={att.filePath} target="_blank" rel="noopener noreferrer">
+                          <img src={att.filePath} alt={att.fileName} style={{ width: '100%', height: '140px', objectFit: 'cover', display: 'block' }} />
+                        </a>
+                      ) : att.fileType.startsWith('video/') ? (
+                        <a href={att.filePath} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '140px', background: '#1f2937', color: '#fff', fontSize: '2rem', textDecoration: 'none' }}>
+                          🎬
+                        </a>
+                      ) : (
+                        <a href={att.filePath} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '140px', background: '#f3f4f6', color: '#6b7280', fontSize: '2rem', textDecoration: 'none' }}>
+                          📄
+                        </a>
+                      )}
+                      <div style={{ padding: '6px 8px' }}>
+                        <div style={{ fontSize: '11px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={att.fileName}>
+                          {att.fileName}
+                        </div>
+                        <div style={{ fontSize: '10px', color: '#9ca3af' }}>
+                          {att.fileType} • {(att.fileSize / 1024).toFixed(1)} KB
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {selected.session && (selected.session.bookingId || selected.session.passId) && (
               <div className="p-3 mb-3 rounded border" style={{ background: '#f8fafc' }}>

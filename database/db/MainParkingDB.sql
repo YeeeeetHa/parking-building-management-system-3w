@@ -923,6 +923,28 @@ ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_a
 GO
 
 -- =====================================================================
+-- 20c. Issue_attachment Table
+-- =====================================================================
+CREATE TABLE [dbo].[Issue_attachment](
+	[attachment_id] [int] IDENTITY(1,1) NOT NULL,
+	[issue_id] [int] NOT NULL,
+	[file_name] [nvarchar](255) NOT NULL,
+	[file_path] [nvarchar](500) NOT NULL,
+	[file_type] [varchar](50) NOT NULL,
+	[file_size] [bigint] NOT NULL,
+	[uploaded_at] [datetime] NOT NULL CONSTRAINT [DF_Issue_attachment_uploaded_at] DEFAULT (GETDATE()),
+ CONSTRAINT [PK_Issue_attachment] PRIMARY KEY CLUSTERED ([attachment_id] ASC)
+) ON [PRIMARY]
+GO
+
+ALTER TABLE [dbo].[Issue_attachment] WITH CHECK ADD CONSTRAINT [FK_Issue_attachment_CustomerIssue]
+    FOREIGN KEY ([issue_id]) REFERENCES [dbo].[Customer_issue] ([customer_issue_id]) ON DELETE CASCADE
+GO
+
+CREATE INDEX [IX_Issue_attachment_issue] ON [dbo].[Issue_attachment]([issue_id]);
+GO
+
+-- =====================================================================
 -- 20b. System_notification Table
 -- =====================================================================
 IF OBJECT_ID(N'dbo.System_notification', N'U') IS NULL

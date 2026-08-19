@@ -45,13 +45,10 @@ type StatusMeta = { label: string; tone: Tone }
 /* ── Constants ─────────────────────────────────────────────────────────── */
 
 const ISSUE_TYPES = [
-  { value: 'forgot_slot', label: 'I forgot where I parked (need slot location)' },
-  { value: 'lost_ticket', label: 'Lost parking card / ticket' },
-  { value: 'vehicle_damage', label: 'Damage / incident on my vehicle' },
-  { value: 'wrong_fee', label: 'Wrong fee / billing dispute' },
   { value: 'occupied_slot', label: 'My booked slot was occupied' },
-  { value: 'facility_problem', label: 'Facility / safety problem' },
-  { value: 'other', label: 'Other issue' },
+  { value: 'cannot_checkout', label: 'I can not checkout using my ticket' },
+  { value: 'lost_ticket', label: 'I lost my ticket' },
+  { value: 'slot_maintenance', label: 'Slot is in maintenance' },
 ] as const
 
 const ACTIVE_BOOKING = ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied']
@@ -124,8 +121,10 @@ export default function MyBookingsPassesPage() {
   const [target, setTarget] = useState<ReportTarget | null>(null)
   const [issueType, setIssueType] = useState('')
   const [description, setDescription] = useState('')
+  const [files, setFiles] = useState<File[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [alert, setAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+  const reportFileInputRef = useRef<HTMLInputElement>(null)
 
   // "Use booking" QR modal state
   const [useBookingId, setUseBookingId] = useState<number | null>(null)
@@ -227,7 +226,20 @@ export default function MyBookingsPassesPage() {
     setTarget({ kind, id, label })
     setIssueType('')
     setDescription('')
+    setFiles([])
     setAlert(null)
+  }
+
+  function handleIssueFiles(selected: FileList | null) {
+    if (!selected) return
+    const incoming = Array.from(selected).filter(
+      (f) => f.type.startsWith('image/') || f.type.startsWith('video/'),
+    )
+    setFiles((prev) => [...prev, ...incoming].slice(0, 5))
+  }
+
+  function removeIssueFile(index: number) {
+    setFiles((prev) => prev.filter((_, i) => i !== index))
   }
 
   const handlePayPending = async (passId: number) => {
@@ -268,14 +280,17 @@ export default function MyBookingsPassesPage() {
     setSubmitting(true)
     setAlert(null)
     try {
-      const body: Record<string, unknown> = { issueType, description: description.trim() }
-      if (target.kind === 'booking') body.bookingId = target.id
-      else body.passId = target.id
+      const formData = new FormData()
+      formData.append('issueType', issueType)
+      formData.append('description', description.trim())
+      if (target.kind === 'booking') formData.append('bookingId', String(target.id))
+      else formData.append('passId', String(target.id))
+      files.forEach((file) => formData.append('attachments', file))
 
       const res = await fetch(apiUrl('/api/v1/customer/issues/create'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify(body),
+        headers: { ...authHeaders },
+        body: formData,
       })
       const data = await res.json()
       if (res.ok && data.success) {
@@ -500,6 +515,36 @@ export default function MyBookingsPassesPage() {
                     onChange={(e) => setDescription(e.target.value)}
                     required
                   />
+
+                  <label className="form-label fw-semibold mt-3">
+                    📎 Attachments <span className="text-muted fw-normal">(optional, max 5 images/videos)</span>
+                  </label>
+                  <div
+                    className="border rounded p-3 text-center"
+                    style={{ background: '#f8fafc', cursor: 'pointer' }}
+                    onClick={() => reportFileInputRef.current?.click()}
+                  >
+                    <span style={{ fontSize: '1.2rem' }}>📁</span>
+                    <span className="d-block mt-1 small">Click to choose images or videos</span>
+                  </div>
+                  <input
+                    ref={reportFileInputRef}
+                    type="file"
+                    multiple
+                    accept="image/*,video/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => { handleIssueFiles(e.target.files); e.target.value = '' }}
+                  />
+                  {files.length > 0 && (
+                    <div className="d-flex flex-wrap gap-2 mt-2">
+                      {files.map((file, idx) => (
+                        <span key={`${file.name}-${idx}`} className="badge bg-light text-dark border d-inline-flex align-items-center gap-2" style={{ fontSize: '0.75rem' }}>
+                          {file.name}
+                          <button type="button" className="btn-close" style={{ fontSize: '0.55rem' }} onClick={() => removeIssueFile(idx)} aria-label="Remove file" />
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="modal-footer">
                   <button type="button" className="btn btn-outline-secondary" onClick={() => setTarget(null)} disabled={submitting}>Cancel</button>

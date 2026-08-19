@@ -8,6 +8,7 @@ import dao.CustomerIssueJpaController;
 import dao.CustomerJpaController;
 import dao.FeedbackAttachmentJpaController;
 import dao.FeedbackJpaController;
+import dao.IssueAttachmentJpaController;
 import dao.LicenseplateocrlogJpaController;
 import dao.MonthlyPassJpaController;
 import dao.MonthlyPassPlanJpaController;
@@ -67,6 +68,7 @@ public class JpaFactory {
     private static volatile CustomerIssueJpaController customerIssueController;
     private static volatile FeedbackAttachmentJpaController feedbackAttachmentController;
     private static volatile FeedbackJpaController feedbackController;
+    private static volatile IssueAttachmentJpaController issueAttachmentController;
     private static volatile MonthlyPassJpaController monthlyPassController;
     private static volatile MonthlyPassPlanJpaController monthlyPassPlanController;
     private static volatile ParkingareaJpaController parkingareaController;
@@ -135,6 +137,7 @@ public class JpaFactory {
             customerIssueController = null;
             feedbackAttachmentController = null;
             feedbackController = null;
+            issueAttachmentController = null;
             monthlyPassController = null;
             monthlyPassPlanController = null;
             parkingareaController = null;
@@ -251,6 +254,17 @@ public class JpaFactory {
             }
         }
         return feedbackController;
+    }
+
+    public static IssueAttachmentJpaController getIssueAttachmentController() {
+        if (issueAttachmentController == null) {
+            synchronized (JpaFactory.class) {
+                if (issueAttachmentController == null) {
+                    issueAttachmentController = new IssueAttachmentJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return issueAttachmentController;
     }
 
     public static ParkingareaJpaController getParkingareaController() {
