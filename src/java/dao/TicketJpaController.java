@@ -754,7 +754,13 @@ public class TicketJpaController implements Serializable {
             if (firstScan) {
                 try {
                     graceMinutes = Integer.parseInt(JpaFactory.getSystemConfigController().getValue("GRACE_PERIOD_MINUTES"));
-                    earlyCheckInMinutes = Integer.parseInt(JpaFactory.getSystemConfigController().getValue("EARLY_CHECK_IN_MINUTES"));
+                    String earlyCfg = JpaFactory.getSystemConfigController().getValue("BOOKING_EARLY_ARRIVAL_MINUTES");
+                    if (earlyCfg == null || earlyCfg.trim().isEmpty()) {
+                        earlyCfg = JpaFactory.getSystemConfigController().getValue("EARLY_CHECK_IN_MINUTES");
+                    }
+                    if (earlyCfg != null && !earlyCfg.trim().isEmpty()) {
+                        earlyCheckInMinutes = Integer.parseInt(earlyCfg.trim());
+                    }
                 } catch (Exception ignored) {}
                 arrival = utils.ParkingExceptionPolicy.evaluateArrival(
                         databaseNow != null ? databaseNow.toLocalDateTime() : java.time.LocalDateTime.now(),
@@ -797,6 +803,19 @@ public class TicketJpaController implements Serializable {
             }
 
             if (firstScan) {
+                // Check blacklist on check-in entry scan
+                Number blMatch = (Number) em.createNativeQuery(
+                        "SELECT COUNT(1) FROM dbo.Blacklist WHERE "
+                        + "(license_plate_normalized IS NOT NULL AND license_plate_normalized = "
+                        + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(CAST(? AS varchar(20)))), '-', ''), ' ', ''), '.', '')))")
+                        .setParameter(1, expectedPlate)
+                        .getSingleResult();
+                if (blMatch != null && blMatch.longValue() > 0L) {
+                    em.getTransaction().rollback();
+                    return ScanResult.error(403, "BLACKLISTED_VEHICLE",
+                            "Vehicle plate " + expectedPlate + " is blacklisted; entry denied", ticketId);
+                }
+
                 String checkInMessage = "Check-in successful";
                 if (observedPlate != null && !observedPlate.trim().isEmpty()
                         && !utils.ParkingExceptionPolicy.plateMatches(expectedPlate, observedPlate)) {
@@ -892,6 +911,15 @@ public class TicketJpaController implements Serializable {
                 em.getTransaction().rollback();
                 return ScanResult.error(409, "BOOKING_NOT_OCCUPIED", "Booking is not occupied", ticketId);
             }
+
+            // Verify observed exit plate matches expected plate
+            if (observedPlate != null && !observedPlate.trim().isEmpty()
+                    && !utils.ParkingExceptionPolicy.plateMatches(expectedPlate, observedPlate)) {
+                em.getTransaction().rollback();
+                return ScanResult.error(409, "EXIT_PLATE_MISMATCH",
+                        "Observed license plate (" + observedPlate + ") does not match registered vehicle (" + expectedPlate + "); attendant verification required", ticketId);
+            }
+
             java.sql.Timestamp checkoutAt = new java.sql.Timestamp(System.currentTimeMillis());
             boolean nextBookingExists = hasNextBooking(em, bookingId, slotId, targetTimestamp);
             PricingrulesJpaController.FeeBreakdown checkoutFee;
@@ -910,13 +938,16 @@ public class TicketJpaController implements Serializable {
                     isPaid = false;
                 }
 
+                java.math.BigDecimal remainingDue = checkoutFee.finalAmount.subtract(settledAmount);
+                if (remainingDue.signum() < 0) remainingDue = java.math.BigDecimal.ZERO;
+
                 if (!isPaid && !decisionPaid) {
                     em.getTransaction().rollback();
                     return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                            entryTimestamp, checkoutFee, customerName, customerPhone, expectedPlate, bookedVehicleType, ticketStatus);
+                            entryTimestamp, checkoutFee, remainingDue, settledAmount, customerName, customerPhone, expectedPlate, bookedVehicleType, ticketStatus);
                 }
                 if (!isPaid && decisionPaid) {
-                    markManualPaymentReceived(em, ticketId, checkoutFee.finalAmount != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO, staffId, paymentMethod);
+                    markManualPaymentReceived(em, ticketId, remainingDue, staffId, paymentMethod);
                     isPaid = true;
                 }
             }
@@ -945,7 +976,7 @@ public class TicketJpaController implements Serializable {
             insertParkingLog(em, ticketId, staffId, "CHECK_OUT");
             ScanResult result = loadScanResult(em, ticketId, "CHECK_OUT", "Check-out successful");
             if (result != null && checkoutFee != null && checkoutFee.overdueFee != null && checkoutFee.overdueFee.signum() > 0) {
-                result.message = "Overstay conflict penalty: " + checkoutFee.overdueFee.setScale(0).toPlainString() + " VND";
+                result.message = "Overstay conflict penalty: " + checkoutFee.overdueFee.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND";
             }
             if (result != null) {
                 result.parkingFee = checkoutFee != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO;
@@ -990,14 +1021,19 @@ public class TicketJpaController implements Serializable {
 
     private ScanResult buildPaymentRequiredResult(int ticketId, int bookingId, String slotCode,
             java.sql.Timestamp targetTimestamp, java.sql.Timestamp entryTimestamp,
-            PricingrulesJpaController.FeeBreakdown fee, String customerName, String customerPhone,
-            String licensePlate, String vehicleType, String ticketStatus) {
+            PricingrulesJpaController.FeeBreakdown fee, java.math.BigDecimal remainingDue, java.math.BigDecimal settledAmount,
+            String customerName, String customerPhone, String licensePlate, String vehicleType, String ticketStatus) {
         java.math.BigDecimal finalAmount = fee != null && fee.finalAmount != null ? fee.finalAmount : java.math.BigDecimal.ZERO;
         java.math.BigDecimal overdueAmount = fee != null && fee.overdueFee != null ? fee.overdueFee : java.math.BigDecimal.ZERO;
-        ScanResult result = ScanResult.error(402, "PAYMENT_REQUIRED",
-                "Payment required at checkout. Parking fee: " + finalAmount.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND"
-                        + (overdueAmount.signum() > 0 ? ", overdue: " + overdueAmount.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND" : ""),
-                ticketId);
+        String feeMsg;
+        if (settledAmount != null && settledAmount.signum() > 0) {
+            feeMsg = "Payment required at checkout. Remaining due: " + remainingDue.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND"
+                    + " (Total: " + finalAmount.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND, Pre-paid: " + settledAmount.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND)";
+        } else {
+            feeMsg = "Payment required at checkout. Parking fee: " + finalAmount.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND"
+                    + (overdueAmount.signum() > 0 ? ", overdue: " + overdueAmount.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND" : "");
+        }
+        ScanResult result = ScanResult.error(402, "PAYMENT_REQUIRED", feeMsg, ticketId);
         result.action = "PAYMENT_REQUIRED";
         result.bookingId = bookingId;
         result.slot = slotCode;
@@ -1008,7 +1044,7 @@ public class TicketJpaController implements Serializable {
         result.targetTime = targetTimestamp != null ? targetTimestamp.toString() : "";
         result.entryTime = entryTimestamp != null ? entryTimestamp.toString() : "";
         result.status = ticketStatus;
-        result.parkingFee = finalAmount;
+        result.parkingFee = remainingDue != null ? remainingDue : finalAmount;
         result.overdueFee = overdueAmount;
         return result;
     }

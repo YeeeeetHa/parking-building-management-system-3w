@@ -1138,18 +1138,18 @@ public class FacilityManagementController extends HttpServlet {
         for (Parkingslot slotInZone : allSlots) {
             if (slotInZone.getAreaId() != null && targetAreaId.equals(slotInZone.getAreaId().getAreaId())) {
                 existingInArea++;
+                if (slotInZone.getSlotCode() != null && slotInZone.getSlotCode().startsWith(prefix)) {
+                    String suffix = slotInZone.getSlotCode().substring(prefix.length());
+                    try {
+                        int num = Integer.parseInt(suffix);
+                        if (num > maxIndex) maxIndex = num;
+                    } catch (NumberFormatException ignored) {}
+                }
             }
             if (code != null && !code.trim().isEmpty() && code.trim().equalsIgnoreCase(slotInZone.getSlotCode())) {
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 response.getWriter().write("{\"success\":false,\"message\":\"Slot code '" + escapeJson(code.trim()) + "' already exists.\"}");
                 return;
-            }
-            if (slotInZone.getSlotCode() != null && slotInZone.getSlotCode().startsWith(prefix)) {
-                String suffix = slotInZone.getSlotCode().substring(prefix.length());
-                try {
-                    int num = Integer.parseInt(suffix);
-                    if (num > maxIndex) maxIndex = num;
-                } catch (NumberFormatException ignored) {}
             }
         }
 
@@ -1264,13 +1264,13 @@ public class FacilityManagementController extends HttpServlet {
         for (Parkingslot s : existingSlots) {
             if (s.getAreaId() != null && areaId.equals(s.getAreaId().getAreaId())) {
                 existingInArea++;
-            }
-            if (s.getSlotCode() != null && s.getSlotCode().startsWith(prefix)) {
-                String suffix = s.getSlotCode().substring(prefix.length());
-                try {
-                    int num = Integer.parseInt(suffix);
-                    if (num > maxIndex) maxIndex = num;
-                } catch (NumberFormatException ignored) {}
+                if (s.getSlotCode() != null && s.getSlotCode().startsWith(prefix)) {
+                    String suffix = s.getSlotCode().substring(prefix.length());
+                    try {
+                        int num = Integer.parseInt(suffix);
+                        if (num > maxIndex) maxIndex = num;
+                    } catch (NumberFormatException ignored) {}
+                }
             }
         }
 

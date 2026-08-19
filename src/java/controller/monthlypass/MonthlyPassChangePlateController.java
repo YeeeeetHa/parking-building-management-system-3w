@@ -56,6 +56,35 @@ public class MonthlyPassChangePlateController extends HttpServlet {
                     "Vehicle plate (" + cleanPlate + ") is already registered to another active pass.");
             return;
         }
+
+        boolean isPlateBl = utils.JpaFactory.getBlacklistController().isLicensePlateBlacklisted(cleanPlate);
+        if (isPlateBl) {
+            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "The target license plate (" + cleanPlate + ") is blacklisted and cannot be registered to a pass.");
+            return;
+        }
+
+        // Check if the current vehicle is currently parked inside the facility
+        String currentPlate = pass.getLicensePlate();
+        if (currentPlate != null && !currentPlate.trim().isEmpty()) {
+            String normCurrent = currentPlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
+            javax.persistence.EntityManager em = MonthlyPassSupport.passDao().getEntityManager();
+            try {
+                Number insideCount = (Number) em.createNativeQuery(
+                        "SELECT COUNT(1) FROM dbo.Ticket t JOIN dbo.Booking b ON t.booking_id = b.booking_id "
+                        + "WHERE t.status = 'CHECKED_IN' AND UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(b.license_plate)),'-',''),' ',''),'.','')) = ?")
+                        .setParameter(1, normCurrent)
+                        .getSingleResult();
+                if (insideCount != null && insideCount.longValue() > 0L) {
+                    MonthlyPassSupport.writeError(response, HttpServletResponse.SC_CONFLICT,
+                            "Cannot change license plate while vehicle (" + currentPlate + ") is currently parked inside the facility.");
+                    return;
+                }
+            } finally {
+                em.close();
+            }
+        }
+
         try {
             pass.setLicensePlate(cleanPlate);
             MonthlyPassSupport.passDao().edit(pass);

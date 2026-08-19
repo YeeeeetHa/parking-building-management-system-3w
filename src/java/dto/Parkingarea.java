@@ -193,12 +193,8 @@ public class Parkingarea implements Serializable {
     }
 
     public String getMapLayout() {
-        if (mapLayout != null && !"STANDARD_CAR".equalsIgnoreCase(mapLayout)) {
+        if (mapLayout != null && !mapLayout.trim().isEmpty() && !"STANDARD_CAR".equalsIgnoreCase(mapLayout)) {
             return mapLayout;
-        }
-        if (vehicleTypeId != null) {
-            if (vehicleTypeId == 1) return "MOTORBIKE_COMPACT";
-            if (vehicleTypeId == 3) return "LARGE_SUV_TRUCK";
         }
         if (description != null) {
             String d = description.toLowerCase();

@@ -51,6 +51,16 @@ public class PaymentMonthlyPassEligibilityController extends HttpServlet {
                 response.getWriter().write("{\"success\":true,\"eligible\":false}");
                 return;
             }
+
+            Integer slotId = PaymentSupport.parseInteger(request.getParameter("slotId"));
+            if (slotId != null && pass.getPlan() != null && pass.getPlan().getArea() != null) {
+                dto.Parkingslot s = PaymentSupport.slotDao().findParkingslot(slotId);
+                if (s != null && s.getAreaId() != null && !pass.getPlan().getArea().getAreaId().equals(s.getAreaId().getAreaId())) {
+                    response.getWriter().write("{\"success\":true,\"eligible\":false,\"reason\":\"ZONE_MISMATCH\"}");
+                    return;
+                }
+            }
+
             response.getWriter().write("{\"success\":true,\"eligible\":true,\"passId\":"
                     + pass.getPassId() + ",\"passCode\":\"" + PaymentSupport.escapeJson(pass.getPassCode())
                     + "\",\"endDate\":" + pass.getEndDate().getTime() + "}");

@@ -113,7 +113,7 @@ public class CustomerIssueJpaController implements Serializable {
             CriteriaQuery<Customerissue> cq = em.getCriteriaBuilder().createQuery(Customerissue.class);
             Root<Customerissue> root = cq.from(Customerissue.class);
             cq.select(root)
-              .where(em.getCriteriaBuilder().equal(root.get("customer"), customerId))
+              .where(em.getCriteriaBuilder().equal(root.get("customer").get("customerId"), customerId))
               .orderBy(em.getCriteriaBuilder().desc(root.get("createdAt")),
                        em.getCriteriaBuilder().desc(root.get("customerIssueId")));
             return em.createQuery(cq).getResultList();

@@ -115,9 +115,10 @@ public class BookingExpirationScheduler implements ServletContextListener {
             String noShowReason = "No-show: arrival exceeded the " + graceMinutes + "-minute holding period";
             int expired = getBookingDao().expireNoShowBookings(noShowCutoff, noShowReason);
             int overstay = getBookingDao().markOverstayBookings(now);
-            if (expired > 0 || overstay > 0) {
-                LOGGER.log(Level.INFO, "Booking maintenance completed: expired={0}, overstay={1}.",
-                        new Object[] { Integer.valueOf(expired), Integer.valueOf(overstay) });
+            int abandoned = getBookingDao().expireAbandonedPayments(15);
+            if (expired > 0 || overstay > 0 || abandoned > 0) {
+                LOGGER.log(Level.INFO, "Booking maintenance completed: expired={0}, overstay={1}, abandonedPayments={2}.",
+                        new Object[] { Integer.valueOf(expired), Integer.valueOf(overstay), Integer.valueOf(abandoned) });
             }
         } catch (RuntimeException exception) {
             LOGGER.log(Level.SEVERE, "Booking expiration scheduler failed.", exception);

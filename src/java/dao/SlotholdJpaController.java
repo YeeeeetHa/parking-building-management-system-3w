@@ -178,6 +178,14 @@ public class SlotholdJpaController implements Serializable {
             String holdToken, int holdMinutes) {
         EntityManager em = getEntityManager();
         try {
+            int bufferMinutes = 5;
+            try {
+                String bufStr = utils.JpaFactory.getSystemConfigController().getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
+                if (bufStr != null && !bufStr.trim().isEmpty()) {
+                    bufferMinutes = Math.max(0, Integer.parseInt(bufStr.trim()));
+                }
+            } catch (Exception ignored) {}
+
             em.getTransaction().begin();
             expireSlotHoldsInTx(em);
             em.createNativeQuery(
@@ -190,23 +198,27 @@ public class SlotholdJpaController implements Serializable {
                     "INSERT INTO dbo.Slot_hold (slot_id, hold_token, arrival_time, departure_time, hold_until, status) "
                     + "OUTPUT INSERTED.slot_hold_id, INSERTED.hold_until "
                     + "SELECT ?, ?, ?, ?, DATEADD(minute, ?, GETDATE()), 'active' "
-                    + "WHERE NOT EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.slot_id = ? "
+                    + "WHERE NOT EXISTS (SELECT 1 FROM dbo.Booking b WITH (UPDLOCK, HOLDLOCK) WHERE b.slot_id = ? "
                     + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
-                    + "AND b.target_time < ? AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > ?) "
+                    + "AND b.target_time < DATEADD(minute, ?, ?) AND DATEADD(minute, -?, ?) < COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time))) "
                     + "AND NOT EXISTS (SELECT 1 FROM dbo.Slot_hold h WHERE h.slot_id = ? "
                     + "AND LOWER(LTRIM(RTRIM(h.status))) = 'active' AND h.hold_until > GETDATE() "
-                    + "AND h.arrival_time < ? AND h.departure_time > ?)")
+                    + "AND h.arrival_time < DATEADD(minute, ?, ?) AND DATEADD(minute, -?, ?) < h.departure_time)")
                     .setParameter(1, slotId)
                     .setParameter(2, holdToken)
                     .setParameter(3, arrivalTime)
                     .setParameter(4, departureTime)
                     .setParameter(5, holdMinutes > 0 ? holdMinutes : 10)
                     .setParameter(6, slotId)
-                    .setParameter(7, departureTime)
-                    .setParameter(8, arrivalTime)
-                    .setParameter(9, slotId)
-                    .setParameter(10, departureTime)
-                    .setParameter(11, arrivalTime)
+                    .setParameter(7, bufferMinutes)
+                    .setParameter(8, departureTime)
+                    .setParameter(9, bufferMinutes)
+                    .setParameter(10, arrivalTime)
+                    .setParameter(11, slotId)
+                    .setParameter(12, bufferMinutes)
+                    .setParameter(13, departureTime)
+                    .setParameter(14, bufferMinutes)
+                    .setParameter(15, arrivalTime)
                     .getResultList();
             if (rows.isEmpty()) {
                 em.getTransaction().rollback();

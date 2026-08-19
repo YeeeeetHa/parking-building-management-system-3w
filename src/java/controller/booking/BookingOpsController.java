@@ -128,8 +128,27 @@ public class BookingOpsController extends BookingBaseServlet {
                 return;
             }
             recordAudit(token, "BOOKING_CHECK_OUT", bookingId, result.getMessage());
-            response.getWriter().write("{\"success\":true,\"nextBookingExists\":false,\"overstayMinutes\":0,"
-                    + "\"penaltyAmount\":0,\"earlyCheckout\":false,\"message\":\""
+
+            dto.Booking booking = bookingDao.findBooking(bookingId);
+            Date now = new Date();
+            Date dep = booking != null ? booking.getDepartureTime() : null;
+            int overstayMinutes = (dep != null && now.after(dep)) ? (int) ((now.getTime() - dep.getTime()) / 60000L) : 0;
+            java.math.BigDecimal penaltyAmount = java.math.BigDecimal.ZERO;
+            if (overstayMinutes > 0 && booking != null && booking.getVehicleTypeId() != null) {
+                try {
+                    dao.PricingrulesJpaController pricing = JpaFactory.getPricingrulesController();
+                    int vtId = booking.getVehicleTypeId().getVehicleTypeId();
+                    Date entryDate = booking.getTargetTime() != null ? booking.getTargetTime() : booking.getCreatedAt();
+                    dao.PricingrulesJpaController.FeeBreakdown fb = pricing.calculateFee(vtId, entryDate, now, dep, JpaFactory.getSystemConfigController());
+                    if (fb != null && fb.overdueFee != null) {
+                        penaltyAmount = fb.overdueFee;
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            response.getWriter().write("{\"success\":true,\"nextBookingExists\":false,\"overstayMinutes\":" + overstayMinutes
+                    + ",\"penaltyAmount\":" + penaltyAmount.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString()
+                    + ",\"earlyCheckout\":false,\"message\":\""
                     + escapeJson(result.getMessage()) + "\"}");
         } catch (Exception exception) {
             handleServerError(response, "Unable to check out booking.", exception);

@@ -83,6 +83,14 @@ public class MonthlyPassPurchaseController extends HttpServlet {
             return;
         }
 
+        boolean isPlateBl = utils.JpaFactory.getBlacklistController().isLicensePlateBlacklisted(cleanPlate);
+        boolean isEmailBl = cust.getEmail() != null && utils.JpaFactory.getBlacklistController().isEmailBlacklisted(cust.getEmail());
+        if (isPlateBl || isEmailBl) {
+            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "This vehicle or customer account is currently blacklisted and cannot purchase a monthly pass.");
+            return;
+        }
+
         try {
             long nowMs = System.currentTimeMillis();
             long durationMs = 30L * 86400_000L;

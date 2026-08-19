@@ -198,6 +198,20 @@ public class WalkInJpaController implements Serializable {
                     customerName != null && !customerName.trim().isEmpty());
             int vehicleId = findOrUpdateVehicle(em, customerId, vehicleTypeId, normalizedPlate);
 
+            // Check if vehicle has an active monthly pass
+            Integer activePassId = null;
+            List passRows = em.createNativeQuery(
+                    "SELECT TOP 1 pass_id FROM dbo.Monthly_pass WHERE "
+                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(license_plate)),'-',''),' ',''),'.','')) = "
+                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(?)),'-',''),' ',''),'.','')) "
+                    + "AND status = 'ACTIVE' AND end_date >= GETDATE() "
+                    + "ORDER BY end_date DESC")
+                    .setParameter(1, normalizedPlate)
+                    .getResultList();
+            if (!passRows.isEmpty()) {
+                activePassId = ((Number) passRows.get(0)).intValue();
+            }
+
             Object bookingValue = em.createNativeQuery(
                     "INSERT INTO dbo.Booking (customer_name, customer_phone, customer_email, license_plate, "
                     + "vehicle_type_id, slot_id, target_time, departure_time, created_at, status, payment_method, "
@@ -210,7 +224,7 @@ public class WalkInJpaController implements Serializable {
                     .setParameter(4, normalizedPlate)
                     .setParameter(5, vehicleTypeId)
                     .setParameter(6, slotId)
-                    .setParameter(7, "Cash")
+                    .setParameter(7, activePassId != null ? "MonthlyPass" : "Cash")
                     .setParameter(8, staffId)
                     .setParameter(9, normalizedKey)
                     .setParameter(10, customerId > 0 ? customerId : null)
@@ -220,14 +234,17 @@ public class WalkInJpaController implements Serializable {
             String qrToken = QRUtils.generateToken();
             Object ticketValue = em.createNativeQuery(
                     "INSERT INTO dbo.Ticket (booking_id, vehicle_id, check_in_by, entry_time, license_plate_snapshot, "
-                    + "qr_code, qr_token, status, note, ticket_type) OUTPUT INSERTED.ticket_id "
-                    + "VALUES (?, ?, ?, GETDATE(), ?, ?, ?, 'CHECKED_IN', 'SOURCE=WALK_IN', 'WALK_IN')")
+                    + "qr_code, qr_token, status, note, ticket_type, monthly_pass_id) OUTPUT INSERTED.ticket_id "
+                    + "VALUES (?, ?, ?, GETDATE(), ?, ?, ?, 'CHECKED_IN', ?, ?, ?)")
                     .setParameter(1, bookingId)
                     .setParameter(2, vehicleId)
                     .setParameter(3, staffId)
                     .setParameter(4, normalizedPlate)
                     .setParameter(5, qrToken)
                     .setParameter(6, qrToken)
+                    .setParameter(7, activePassId != null ? "SOURCE=WALK_IN_MONTHLY_PASS" : "SOURCE=WALK_IN")
+                    .setParameter(8, activePassId != null ? "MONTHLY_PASS" : "WALK_IN")
+                    .setParameter(9, activePassId)
                     .getSingleResult();
             int ticketId = toInt(ticketValue);
             String qrText = QRUtils.buildQrText(ticketId, qrToken);

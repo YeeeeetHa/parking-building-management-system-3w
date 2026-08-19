@@ -142,6 +142,19 @@ public class PaymentCreateController extends HttpServlet {
                         + "\"message\":\"Use the email and phone number registered to this monthly pass.\"}");
                 return;
             }
+
+            if (coveringPass.getPlan() != null && coveringPass.getPlan().getArea() != null) {
+                dto.Parkingslot slotObj = PaymentSupport.slotDao().findParkingslot(slotId);
+                if (slotObj != null && slotObj.getAreaId() != null
+                        && !coveringPass.getPlan().getArea().getAreaId().equals(slotObj.getAreaId().getAreaId())) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    response.getWriter().write("{\"success\":false,\"errorCode\":\"MONTHLY_PASS_ZONE_MISMATCH\","
+                            + "\"message\":\"Your monthly pass is restricted to designated zone "
+                            + PaymentSupport.escapeJson(coveringPass.getPlan().getArea().getAreaCode())
+                            + " and cannot be used for this slot.\"}");
+                    return;
+                }
+            }
         }
 
         boolean emailBlacklisted = PaymentSupport.blacklistDao().isEmailBlacklisted(customerEmail);
