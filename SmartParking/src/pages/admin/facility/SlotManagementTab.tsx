@@ -130,19 +130,49 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
 
 function getStatusBadge(status?: string, isActive?: boolean) {
   if (isActive === false) {
-    return { label: 'Inactive', dotClass: 'bg-secondary', cardClass: 'border-secondary bg-light opacity-75' }
+    return {
+      label: 'Inactive',
+      dotClass: 'bg-secondary',
+      cardClass: 'border-secondary bg-light opacity-75',
+      dotStyle: { backgroundColor: '#6c757d' },
+      cardStyle: { borderColor: '#6c757d' },
+    }
   }
   const s = (status || 'AVAILABLE').toUpperCase()
   if (s === 'OCCUPIED') {
-    return { label: 'Occupied', dotClass: 'bg-danger', cardClass: 'border-danger bg-danger-subtle' }
+    return {
+      label: 'Occupied',
+      dotClass: 'bg-danger',
+      cardClass: 'border-danger bg-danger-subtle',
+      dotStyle: { backgroundColor: '#dc3545' },
+      cardStyle: { borderColor: '#dc3545' },
+    }
   }
   if (s === 'RESERVED') {
-    return { label: 'Reserved', dotClass: 'bg-warning', cardClass: 'border-warning bg-warning-subtle' }
+    return {
+      label: 'Reserved',
+      dotClass: 'bg-warning',
+      cardClass: 'border-warning bg-warning-subtle',
+      dotStyle: { backgroundColor: '#ffc107' },
+      cardStyle: { borderColor: '#ffc107' },
+    }
   }
   if (s === 'MAINTENANCE') {
-    return { label: 'Maintenance', dotClass: 'bg-purple', cardClass: 'border-info bg-info-subtle' }
+    return {
+      label: 'Maintenance',
+      dotClass: 'bg-purple',
+      cardClass: 'border-purple',
+      dotStyle: { backgroundColor: '#6f42c1' },
+      cardStyle: { borderColor: '#bca3f0', backgroundColor: '#f5f0fd' },
+    }
   }
-  return { label: 'Available', dotClass: 'bg-success', cardClass: 'border-success-subtle bg-white' }
+  return {
+    label: 'Available',
+    dotClass: 'bg-success',
+    cardClass: 'border-success-subtle bg-white',
+    dotStyle: { backgroundColor: '#198754' },
+    cardStyle: {},
+  }
 }
 
 /* ── Main Tab Component ──────────────────────────────────────────── */
@@ -165,10 +195,46 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
   const [, startTransition] = useTransition()
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date())
 
-  // Slot active session inspection state
+  // Slot active session inspection state (Full modal)
   const [sessionModalSlot, setSessionModalSlot] = useState<Slot | null>(null)
   const [sessionData, setSessionData] = useState<any | null>(null)
   const [loadingSession, setLoadingSession] = useState<boolean>(false)
+
+  // Interactive badge dropdown state
+  const [activeDropdownSlotId, setActiveDropdownSlotId] = useState<number | null>(null)
+  const [dropdownSessionData, setDropdownSessionData] = useState<Record<number, any>>({})
+  const [dropdownLoadingId, setDropdownLoadingId] = useState<number | null>(null)
+
+  useEffect(() => {
+    function handleClickOutside() {
+      setActiveDropdownSlotId(null)
+    }
+    window.addEventListener('click', handleClickOutside)
+    return () => window.removeEventListener('click', handleClickOutside)
+  }, [])
+
+  async function toggleSlotDropdown(s: Slot, e: React.MouseEvent) {
+    e.stopPropagation()
+    if (!s.slotId) return
+    if (activeDropdownSlotId === s.slotId) {
+      setActiveDropdownSlotId(null)
+      return
+    }
+    setActiveDropdownSlotId(s.slotId)
+    if ((s.status === 'OCCUPIED' || s.status === 'RESERVED') && !dropdownSessionData[s.slotId]) {
+      setDropdownLoadingId(s.slotId)
+      try {
+        const res = await requestJson<any>(`${BASE}/slots/session?slotId=${s.slotId}`)
+        if (res && res.session) {
+          setDropdownSessionData(prev => ({ ...prev, [s.slotId!]: res.session }))
+        }
+      } catch {
+        // ignore
+      } finally {
+        setDropdownLoadingId(null)
+      }
+    }
+  }
 
   async function openSessionModal(s: Slot) {
     if (!s.slotId) return
@@ -352,7 +418,7 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-success"> </span> Available</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-warning"> </span> Reserved</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-danger"> </span> Occupied</span>
-          <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-purple" style={{ backgroundColor: '#6f42c1' }}> </span> Maintenance</span>
+          <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1" style={{ backgroundColor: '#6f42c1' }}> </span> Maintenance</span>
           <span className="d-flex align-items-center gap-1"><span className="badge rounded-circle p-1 bg-secondary"> </span> Inactive</span>
         </div>
 
@@ -513,6 +579,8 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                         const statusInfo = getStatusBadge(s.status, s.isActive)
                         const typeDisplay = s.vehicleTypeName || s.slotType || 'Std'
 
+                        const isDropdownOpen = activeDropdownSlotId === s.slotId
+
                         return (
                           <div
                             key={s.slotId ?? Math.random()}
@@ -520,20 +588,22 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                               isSelected ? 'border-primary bg-primary-subtle shadow-sm ring-2 ring-primary' : statusInfo.cardClass
                             }`}
                             style={{
-                              width: '84px',
-                              height: '60px',
+                              width: '88px',
+                              height: '62px',
                               padding: '4px 6px',
                               cursor: 'pointer',
                               display: 'flex',
                               flexDirection: 'column',
                               justifyContent: 'space-between',
                               userSelect: 'none',
+                              zIndex: isDropdownOpen ? 1055 : (isSelected ? 2 : 1),
+                              ...(statusInfo.cardStyle || {}),
                             }}
                             onClick={() => s.slotId && sel.toggleSlotSelection(s.slotId)}
                             title={`${s.slotCode} • ${typeDisplay} • ${statusInfo.label}`}
                           >
-                            {/* Top row: Checkbox + Status Dot */}
-                            <div className="d-flex justify-content-between align-items-center">
+                            {/* Top row: Checkbox + Interactive Status Badge Dropdown */}
+                            <div className="d-flex justify-content-between align-items-center position-relative">
                               <input
                                 type="checkbox"
                                 className="form-check-input mt-0"
@@ -544,15 +614,161 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                                   if (s.slotId) sel.toggleSlotSelection(s.slotId)
                                 }}
                               />
-                              <span
-                                className={`rounded-circle ${statusInfo.dotClass}`}
-                                style={{
-                                  width: '8px',
-                                  height: '8px',
-                                  display: 'inline-block',
-                                  ...(statusInfo.dotClass === 'bg-purple' ? { backgroundColor: '#6f42c1' } : {}),
-                                }}
-                              ></span>
+                              <div className="position-relative" onClick={e => e.stopPropagation()}>
+                                <button
+                                  type="button"
+                                  className="btn btn-link p-0 d-flex align-items-center text-decoration-none"
+                                  style={{ lineHeight: 1 }}
+                                  onClick={e => void toggleSlotDropdown(s, e)}
+                                  title={`${statusInfo.label} — Click for details & options`}
+                                >
+                                  <span
+                                    className="rounded-circle"
+                                    style={{
+                                      width: '8px',
+                                      height: '8px',
+                                      display: 'inline-block',
+                                      ...statusInfo.dotStyle,
+                                    }}
+                                  ></span>
+                                  <i className="bi bi-chevron-down ms-1 text-muted" style={{ fontSize: '0.55rem' }}></i>
+                                </button>
+
+                                {/* Floating Informational / Action Dropdown Menu */}
+                                {activeDropdownSlotId === s.slotId && (
+                                  <div
+                                    className="card shadow border position-absolute bg-white py-2 px-2 text-start"
+                                    style={{
+                                      top: '100%',
+                                      right: 0,
+                                      zIndex: 1060,
+                                      width: (s.status === 'OCCUPIED' || s.status === 'RESERVED') ? '220px' : '150px',
+                                      fontSize: '0.72rem',
+                                      cursor: 'default',
+                                      borderRadius: '6px',
+                                    }}
+                                    onClick={e => e.stopPropagation()}
+                                  >
+                                    <div className="d-flex justify-content-between align-items-center border-bottom pb-1 mb-1">
+                                      <span className="fw-bold text-dark">{s.slotCode}</span>
+                                      <span
+                                        className="badge"
+                                        style={{
+                                          fontSize: '0.65rem',
+                                          backgroundColor: statusInfo.dotStyle.backgroundColor,
+                                          color: '#fff',
+                                        }}
+                                      >
+                                        {statusInfo.label}
+                                      </span>
+                                    </div>
+
+                                    {(s.status === 'OCCUPIED' || s.status === 'RESERVED') ? (
+                                      <div>
+                                        {dropdownLoadingId === s.slotId ? (
+                                          <div className="py-2 text-center text-muted small">
+                                            <span className="spinner-border spinner-border-sm me-1"></span>Loading...
+                                          </div>
+                                        ) : dropdownSessionData[s.slotId] ? (
+                                          <div className="space-y-1 mb-2">
+                                            <div><strong>Customer:</strong> {dropdownSessionData[s.slotId].customerName || 'Guest'}</div>
+                                            <div><strong>Phone:</strong> {dropdownSessionData[s.slotId].customerPhone || 'N/A'}</div>
+                                            <div><strong>Plate:</strong> <span className="badge bg-dark">{dropdownSessionData[s.slotId].licensePlate || 'N/A'}</span></div>
+                                            <div><strong>Type:</strong> {dropdownSessionData[s.slotId].vehicleTypeName || s.slotType || 'Car'}</div>
+                                            {dropdownSessionData[s.slotId].entryTime && (
+                                              <div className="text-muted" style={{ fontSize: '0.68rem' }}>
+                                                <strong>Entry:</strong> {new Date(dropdownSessionData[s.slotId].entryTime).toLocaleTimeString()}
+                                              </div>
+                                            )}
+                                            {dropdownSessionData[s.slotId].startTime && (
+                                              <div className="text-muted" style={{ fontSize: '0.68rem' }}>
+                                                <strong>Start:</strong> {new Date(dropdownSessionData[s.slotId].startTime).toLocaleTimeString()}
+                                              </div>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <div className="py-1 text-muted small">No session record found.</div>
+                                        )}
+                                        <div className="d-flex gap-1 border-top pt-1 mt-1">
+                                          <button
+                                            type="button"
+                                            className="btn btn-primary btn-xs flex-grow-1"
+                                            style={{ fontSize: '0.68rem', padding: '2px 4px' }}
+                                            onClick={() => {
+                                              setActiveDropdownSlotId(null)
+                                              void openSessionModal(s)
+                                            }}
+                                          >
+                                            <i className="bi bi-info-circle me-1"></i>Full Modal
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="btn btn-outline-secondary btn-xs"
+                                            style={{ fontSize: '0.68rem', padding: '2px 4px' }}
+                                            onClick={() => {
+                                              setActiveDropdownSlotId(null)
+                                              slotCrud.openEdit(s)
+                                            }}
+                                          >
+                                            <i className="bi bi-pencil"></i>
+                                          </button>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <div className="d-flex flex-column gap-1">
+                                        <button
+                                          type="button"
+                                          className="btn btn-link text-start text-dark p-0 text-decoration-none d-flex align-items-center gap-1"
+                                          style={{ fontSize: '0.72rem' }}
+                                          onClick={() => {
+                                            setActiveDropdownSlotId(null)
+                                            void slotCrud.quickSetStatus(s, 'Available')
+                                          }}
+                                        >
+                                          <span className="rounded-circle bg-success" style={{ width: '6px', height: '6px' }}></span>
+                                          <span>Set Available</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="btn btn-link text-start text-dark p-0 text-decoration-none d-flex align-items-center gap-1"
+                                          style={{ fontSize: '0.72rem' }}
+                                          onClick={() => {
+                                            setActiveDropdownSlotId(null)
+                                            void slotCrud.quickSetStatus(s, 'Maintenance')
+                                          }}
+                                        >
+                                          <span className="rounded-circle" style={{ width: '6px', height: '6px', backgroundColor: '#6f42c1' }}></span>
+                                          <span>Set Maintenance</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="btn btn-link text-start text-dark p-0 text-decoration-none d-flex align-items-center gap-1"
+                                          style={{ fontSize: '0.72rem' }}
+                                          onClick={() => {
+                                            setActiveDropdownSlotId(null)
+                                            void slotCrud.quickSetStatus(s, 'Disabled')
+                                          }}
+                                        >
+                                          <span className="rounded-circle bg-secondary" style={{ width: '6px', height: '6px' }}></span>
+                                          <span>Disable Slot</span>
+                                        </button>
+                                        <div className="border-top my-1"></div>
+                                        <button
+                                          type="button"
+                                          className="btn btn-link text-start text-primary p-0 text-decoration-none"
+                                          style={{ fontSize: '0.72rem' }}
+                                          onClick={() => {
+                                            setActiveDropdownSlotId(null)
+                                            slotCrud.openEdit(s)
+                                          }}
+                                        >
+                                          <i className="bi bi-pencil me-1"></i>Edit Details
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
                             </div>
 
                             {/* Middle: Slot Code */}
@@ -560,42 +776,12 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                               {s.slotCode}
                             </div>
 
-                            {/* Bottom: Type abbreviation + quick actions */}
+                            {/* Bottom: Type abbreviation + clean edit/delete actions */}
                             <div className="d-flex justify-content-between align-items-center text-muted" style={{ fontSize: '0.65rem' }}>
                               <span className="text-truncate" style={{ maxWidth: '36px' }} title={typeDisplay}>
                                 {typeDisplay.substring(0, 4)}
                               </span>
                               <div className="d-flex gap-1 align-items-center" onClick={e => e.stopPropagation()}>
-                                {/* Quick maintenance toggle */}
-                                {s.status === 'MAINTENANCE' ? (
-                                  <button
-                                    className="btn btn-link p-0 text-success"
-                                    style={{ fontSize: '0.7rem', lineHeight: 1 }}
-                                    title="Restore to Available"
-                                    onClick={() => void slotCrud.quickSetStatus(s, 'Available')}
-                                  >
-                                    <i className="bi bi-play-circle-fill"></i>
-                                  </button>
-                                ) : s.isActive === false ? (
-                                  <button
-                                    className="btn btn-link p-0 text-primary"
-                                    style={{ fontSize: '0.7rem', lineHeight: 1 }}
-                                    title="Enable Slot"
-                                    onClick={() => void slotCrud.quickSetStatus(s, 'Available')}
-                                  >
-                                    <i className="bi bi-power"></i>
-                                  </button>
-                                ) : s.status !== 'OCCUPIED' && s.status !== 'RESERVED' ? (
-                                  <button
-                                    className="btn btn-link p-0 text-info"
-                                    style={{ fontSize: '0.7rem', lineHeight: 1 }}
-                                    title="Put under Maintenance"
-                                    onClick={() => void slotCrud.quickSetStatus(s, 'Maintenance')}
-                                  >
-                                    <i className="bi bi-tools"></i>
-                                  </button>
-                                ) : null}
-
                                 {(s.status === 'OCCUPIED' || s.status === 'RESERVED') && (
                                   <button
                                     type="button"
