@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { requestJson, formatDate } from '../admin/adminApi'
-import { AdminLayout, Alert, Modal, ModalHeader, Toast } from '../admin/adminShared'
+import { AdminLayout, Alert, AttachmentLightbox, Modal, ModalHeader, Toast } from '../admin/adminShared'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -105,6 +105,7 @@ export default function CustomerIssuesPage() {
   const [filterQ, setFilterQ] = useState('')
 
   const [selected, setSelected] = useState<CustomerIssue | null>(null)
+  const [previewAttachment, setPreviewAttachment] = useState<IssueAttachment | null>(null)
   const [replyText, setReplyText] = useState('')
   const [noteText, setNoteText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -346,19 +347,19 @@ export default function CustomerIssuesPage() {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
                   {selected.attachments.map((att) => (
                     <div key={att.attachmentId} style={{ border: '1px solid #e5e7eb', borderRadius: '8px', overflow: 'hidden', background: '#f9fafb', maxWidth: '200px' }}>
-                      {att.fileType.startsWith('image/') ? (
-                        <a href={att.filePath} target="_blank" rel="noopener noreferrer">
+                      <button type="button" className="sp-attachment-trigger" onClick={() => setPreviewAttachment(att)} aria-label={`Preview ${att.fileName}`}>
+                        {att.fileType.startsWith('image/') ? (
                           <img src={att.filePath} alt={att.fileName} style={{ width: '100%', height: '140px', objectFit: 'cover', display: 'block' }} />
-                        </a>
-                      ) : att.fileType.startsWith('video/') ? (
-                        <a href={att.filePath} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '140px', background: '#1f2937', color: '#fff', fontSize: '2rem', textDecoration: 'none' }}>
-                          🎬
-                        </a>
-                      ) : (
-                        <a href={att.filePath} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '140px', background: '#f3f4f6', color: '#6b7280', fontSize: '2rem', textDecoration: 'none' }}>
-                          📄
-                        </a>
-                      )}
+                        ) : att.fileType.startsWith('video/') ? (
+                          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '140px', background: '#1f2937', color: '#fff', fontSize: '2rem' }}>
+                            🎬
+                          </span>
+                        ) : (
+                          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '140px', background: '#f3f4f6', color: '#6b7280', fontSize: '2rem' }}>
+                            📄
+                          </span>
+                        )}
+                      </button>
                       <div style={{ padding: '6px 8px' }}>
                         <div style={{ fontSize: '11px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={att.fileName}>
                           {att.fileName}
@@ -495,6 +496,15 @@ export default function CustomerIssuesPage() {
             <button className="btn sp-btn-teal fw-semibold px-4" onClick={() => setCheckoutResult(null)}>Close</button>
           </div>
         </Modal>
+      )}
+
+      {previewAttachment && (
+        <AttachmentLightbox
+          fileName={previewAttachment.fileName}
+          filePath={previewAttachment.filePath}
+          fileType={previewAttachment.fileType}
+          onClose={() => setPreviewAttachment(null)}
+        />
       )}
       </>
     </AdminLayout>

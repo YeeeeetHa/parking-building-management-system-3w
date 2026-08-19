@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { requestJson } from './adminApi'
-import { AdminLayout, Alert, Modal } from './adminShared'
+import { AdminLayout, Alert, AttachmentLightbox, Modal } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -64,6 +64,9 @@ export default function CustomerFeedbackPage() {
   // Selected feedback modal state
   // Holds the state for selectedFeedback and tracks its changes
   const [selectedFeedback, setSelectedFeedback] = useState<FeedbackRecord | null>(null)
+
+  // Attachment preview (lightbox) state
+  const [previewAttachment, setPreviewAttachment] = useState<FeedbackAttachment | null>(null)
 
   /* ── Data Fetching Hooks & Side Effects ─────────────────────────────────── */
 
@@ -413,8 +416,8 @@ export default function CustomerFeedbackPage() {
                         maxWidth: '200px',
                       }}
                     >
-                      {att.fileType.startsWith('image/') ? (
-                        <a href={att.filePath} target="_blank" rel="noopener noreferrer">
+                      <button type="button" className="sp-attachment-trigger" onClick={() => setPreviewAttachment(att)} aria-label={`Preview ${att.fileName}`}>
+                        {att.fileType.startsWith('image/') ? (
                           <img
                             src={att.filePath}
                             alt={att.fileName}
@@ -425,44 +428,36 @@ export default function CustomerFeedbackPage() {
                               display: 'block',
                             }}
                           />
-                        </a>
-                      ) : att.fileType.startsWith('video/') ? (
-                        <a
-                          href={att.filePath}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            height: '140px',
-                            background: '#1f2937',
-                            color: '#fff',
-                            fontSize: '2rem',
-                            textDecoration: 'none',
-                          }}
-                        >
-                          🎬
-                        </a>
-                      ) : (
-                        <a
-                          href={att.filePath}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            height: '140px',
-                            background: '#f3f4f6',
-                            color: '#6b7280',
-                            fontSize: '2rem',
-                            textDecoration: 'none',
-                          }}
-                        >
-                          📄
-                        </a>
-                      )}
+                        ) : att.fileType.startsWith('video/') ? (
+                          <span
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              height: '140px',
+                              background: '#1f2937',
+                              color: '#fff',
+                              fontSize: '2rem',
+                            }}
+                          >
+                            🎬
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              height: '140px',
+                              background: '#f3f4f6',
+                              color: '#6b7280',
+                              fontSize: '2rem',
+                            }}
+                          >
+                            📄
+                          </span>
+                        )}
+                      </button>
                       <div style={{ padding: '6px 8px' }}>
                         <div
                           style={{
@@ -497,6 +492,15 @@ export default function CustomerFeedbackPage() {
             </button>
           </div>
         </Modal>
+      )}
+
+      {previewAttachment && (
+        <AttachmentLightbox
+          fileName={previewAttachment.fileName}
+          filePath={previewAttachment.filePath}
+          fileType={previewAttachment.fileType}
+          onClose={() => setPreviewAttachment(null)}
+        />
       )}
     </AdminLayout>
   )

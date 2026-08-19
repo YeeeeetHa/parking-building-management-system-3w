@@ -2754,3 +2754,78 @@ body:has(.sp-admin-page) #root {
 .text-purple {
   color: #6f42c1 !important;
 }
+
+/* ── Attachment lightbox ─────────────────────────────────────── */
+.sp-attachment-lightbox {
+  position: fixed;
+  z-index: 2000;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem;
+  background: rgba(8, 10, 15, 0.82);
+  backdrop-filter: blur(6px);
+  animation: spFadeIn 0.2s ease-out;
+}
+
+.sp-attachment-lightbox-close {
+  position: absolute;
+  top: 1.25rem;
+  right: 1.25rem;
+  z-index: 2001;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 1.75rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.sp-attachment-lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.sp-attachment-lightbox-body {
+  max-width: min(1100px, 100%);
+  max-height: calc(100vh - 6rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sp-attachment-lightbox-body img,
+.sp-attachment-lightbox-body video {
+  max-width: 100%;
+  max-height: calc(100vh - 6rem);
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.sp-attachment-lightbox-file {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 2rem;
+  color: #fff;
+  text-align: center;
+}
+
+.sp-attachment-trigger {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}

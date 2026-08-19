@@ -169,13 +169,21 @@ public class FeedbackAPIController extends HttpServlet {
                 saveAttachments(request, id, attachmentParts);
             }
 
-            // ── 6. Send confirmation email (best-effort) ──
+            // ── 6. Send confirmation email (best-effort, async so the submit isn't blocked) ──
             if (feedback.getEmail() != null && !feedback.getEmail().trim().isEmpty()) {
-                try {
-                    GmailNotifier.sendFeedbackConfirmation(feedback);
-                } catch (Exception ignored) {
-                    log("Failed to send feedback confirmation email for #" + id);
-                }
+                final Feedback submittedFeedback = feedback;
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            GmailNotifier.sendFeedbackConfirmation(submittedFeedback);
+                        } catch (Exception ignored) {
+                            java.util.logging.Logger.getLogger(FeedbackAPIController.class.getName())
+                                    .log(java.util.logging.Level.SEVERE,
+                                            "Failed to send feedback confirmation email for #" + id, ignored);
+                        }
+                    }
+                }, "feedback-email-" + id).start();
             }
 
             // ── 7. Return success ──
