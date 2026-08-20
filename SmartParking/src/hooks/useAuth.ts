@@ -152,6 +152,7 @@ export function canAccess(userRole: StaffRole | null, featureKey: string): boole
     system_config:         ['admin'],
     pricing_rules:         ['admin', 'manager'],
     staff_management:      ['admin'],
+    shift_assignment:      ['manager'],
     refund_exceptions:     ['admin'],
     audit_log:             ['admin'],
     customer_management:   ['admin', 'manager', 'staff'],

@@ -5,6 +5,14 @@ import StatCard from '../../components/StatCard'
 import { useAuth } from '../../hooks/useAuth'
 import { requestJson } from '../admin/adminApi'
 import { AdminLayout } from '../admin/adminShared'
+import {
+  detectPreset,
+  effectiveOf,
+  listMyAssignments,
+  statusLabel,
+  toDateKey,
+  type StaffAssignment,
+} from '../admin/shiftAssignmentApi'
 
 /* ── Types & Interfaces ───────────────────────── */
 
@@ -25,6 +33,23 @@ interface SlotInfo {
 
 /* ── Main Component ───────────────────────── */
 
+function shiftPresetLabel(row: StaffAssignment): string {
+  const preset = detectPreset(row.startAt, row.endAt)
+  if (preset === 'morning') return 'Morning'
+  if (preset === 'afternoon') return 'Afternoon'
+  if (preset === 'night') return 'Night'
+  return 'Custom'
+}
+
+function statusClass(status: string): string {
+  const upper = (status || '').toUpperCase()
+  if (upper === 'WAITING' || upper === 'SCHEDULED') return 'status-scheduled'
+  if (upper === 'ON_DUTY' || upper === 'ACTIVE') return 'status-active'
+  if (upper === 'DONE' || upper === 'COMPLETED') return 'status-completed'
+  if (upper === 'REMOVED' || upper === 'CANCELLED') return 'status-cancelled'
+  return ''
+}
+
 export default function StaffDashboardPage() {
   /* ── State & Hooks ───────────────────────── */
 
@@ -41,6 +66,7 @@ export default function StaffDashboardPage() {
   const [allSlotData, setAllSlotData] = useState<SlotInfo[]>([])
   const [previewZones, setPreviewZones] = useState<string[]>([])
   const [previewCurrentZone, setPreviewCurrentZone] = useState<string>('')
+  const [todayShift, setTodayShift] = useState<StaffAssignment | null>(null)
 
   /* ── Effects ───────────────────────── */
 
@@ -85,6 +111,28 @@ export default function StaffDashboardPage() {
         console.error("Failed to load staff map preview", err)
       })
 
+    // Today's shift card (staff / attendant)
+    listMyAssignments(toDateKey(new Date()))
+      .then((rows) => {
+        if (!mounted) return
+        const live = rows.filter((row) => effectiveOf(row) !== 'REMOVED')
+        const todayKey = toDateKey(new Date())
+        const forToday = live.filter((row) => {
+          const startKey = String(row.startAt).slice(0, 10)
+          const endKey = String(row.endAt).slice(0, 10)
+          return startKey === todayKey || endKey === todayKey
+        })
+        const pool = forToday.length ? forToday : live
+        const picked = pool.find((row) => effectiveOf(row) === 'ON_DUTY')
+          || pool.find((row) => effectiveOf(row) === 'WAITING')
+          || pool.find((row) => effectiveOf(row) === 'DONE')
+          || null
+        setTodayShift(picked)
+      })
+      .catch(() => {
+        if (mounted) setTodayShift(null)
+      })
+
     return () => {
       mounted = false
     }
@@ -104,6 +152,39 @@ export default function StaffDashboardPage() {
         {error && (
           <div className="alert alert-danger rounded-4 p-3" role="alert">
             {error}
+          </div>
+        )}
+
+        {todayShift && (
+          <div className="sp-today-shift-card mb-4">
+            <div>
+              <div className="text-muted small text-uppercase fw-semibold mb-1">Your shift today</div>
+              <div className="fw-bold">
+                {shiftPresetLabel(todayShift)}
+                {' · '}
+                {todayShift.buildingName || todayShift.buildingCode}
+                {todayShift.buildingCode ? ` (${todayShift.buildingCode})` : ''}
+                {todayShift.floorCode ? ` · ${todayShift.floorCode}` : ''}
+              </div>
+              <div className="small mt-1">
+                <span className={`sp-badge ${statusClass(effectiveOf(todayShift))}`}>
+                  {statusLabel(effectiveOf(todayShift))}
+                </span>
+                <span className="text-muted ms-2">
+                  {String(todayShift.startAt).slice(11, 16)}–{String(todayShift.endAt).slice(11, 16)}
+                </span>
+              </div>
+            </div>
+            <div className="d-flex flex-wrap gap-2">
+              <Link to="/staff/walk-in" className="btn btn-sm btn-success">
+                Walk-in
+              </Link>
+              {(role === 'staff' || role === 'attendant') && (
+                <Link to="/staff/qr-scanner" className="btn btn-sm btn-outline-primary">
+                  QR Scanner
+                </Link>
+              )}
+            </div>
           </div>
         )}
 

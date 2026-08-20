@@ -614,6 +614,26 @@ public class StaffJpaController implements Serializable {
     }
 
     /**
+     * Active staff and attendants available for shift assignment dropdowns.
+     *
+     * @return assignable staff ordered by name
+     */
+    public List<Staff> listAssignableStaff() {
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(
+                    "SELECT s FROM Staff s "
+                    + "WHERE LOWER(s.status) = 'active' "
+                    + "AND LOWER(s.role) IN ('staff', 'attendant') "
+                    + "ORDER BY s.name",
+                    Staff.class)
+                    .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
      * Checks whether a staff member with the given name or email already exists.
      * Evaluates {@link SQLCommands#STAFF_COUNT_BY_NAME_OR_EMAIL}.
      * Helps enforce uniqueness before creating a new account.

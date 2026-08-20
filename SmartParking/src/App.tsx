@@ -17,6 +17,7 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import AdminDashboardPage from './pages/admin/DashboardPage'
 import AdminBookingPage from './pages/admin/BookingPage'
 import AdminStaffManagementPage from './pages/admin/StaffManagementPage'
+import ShiftAssignmentPage from './pages/admin/ShiftAssignmentPage'
 import AdminCustomerFeedbackPage from './pages/admin/CustomerFeedbackPage'
 import AdminRefundExceptionsPage from './pages/admin/RefundExceptionsPage'
 import AdminReportPage from './pages/admin/ReportPage'
@@ -98,6 +99,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/monthly-passes': 'Monthly Pass Management',
   '/admin/customers': 'Customer Accounts Management',
   '/admin/staff-management': 'Staff Management',
+  '/admin/shift-assignment': 'Shift Assignment',
   '/staff/blacklist': 'Customer Blacklist',
   '/admin/customer-feedback': 'Customer Feedback Management',
   '/admin/refund-exceptions': 'Refund Exceptions',
@@ -259,6 +261,16 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={['admin']}>
               <AdminStaffManagementPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* ── Shift Assignment (Manager) ───────────────────────── */}
+        <Route
+          path="/admin/shift-assignment"
+          element={
+            <ProtectedRoute allowedRoles={['manager']}>
+              <ShiftAssignmentPage />
             </ProtectedRoute>
           }
         />
