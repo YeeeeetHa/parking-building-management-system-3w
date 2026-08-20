@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import QRCode from 'qrcode'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
@@ -62,6 +62,8 @@ interface VehicleRecord {
   vehicleTypeName: string;
   model: string;
   color: string;
+  registrationCard?: string;
+  createdAt?: string;
   approved?: boolean;
 }
 
@@ -181,6 +183,14 @@ export default function CustomerDashboardPage() {
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
   const [bookingTypeFilter, setBookingTypeFilter] = useState<string>('all')
+
+  const sortedVehicles = useMemo(() => {
+    return [...vehicles].sort((a, b) => {
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0
+      return dateB - dateA
+    })
+  }, [vehicles])
 
   const filteredBookings = bookings.filter((b) => {
     if (bookingTypeFilter === 'all') return true
@@ -331,6 +341,7 @@ export default function CustomerDashboardPage() {
 
   const [modalError, setModalError] = useState<string | null>(null)
   const [tempDocFile, setTempDocFile] = useState<File | null>(null)
+  const [registrationCardFile, setRegistrationCardFile] = useState<File | null>(null)
   const [requireOwnershipProof, setRequireOwnershipProof] = useState(false)
   const [addVehicleForm, setAddVehicleForm] = useState({
     licensePlate: '',
@@ -349,6 +360,7 @@ export default function CustomerDashboardPage() {
       tempDocId: '',
     })
     setTempDocFile(null)
+    setRegistrationCardFile(null)
     setModalError(null)
     setRequireOwnershipProof(false)
     setShowAddVehicleModal(false)
@@ -379,6 +391,11 @@ export default function CustomerDashboardPage() {
       return
     }
 
+    if (!registrationCardFile) {
+      setModalError("Vehicle registration card (cà vẹt xe) file is required.")
+      return
+    }
+
     if (isTempPlate && !tempDocFile) {
       setModalError("An attachment of your temporary registration document is required.")
       return
@@ -395,6 +412,7 @@ export default function CustomerDashboardPage() {
     formData.append('model', model)
     formData.append('color', color)
     if (tempDocFile) formData.append('tempDocFile', tempDocFile)
+    if (registrationCardFile) formData.append('registrationCardFile', registrationCardFile)
 
     setSubmittingVehicle(true)
     try {
@@ -1358,11 +1376,13 @@ export default function CustomerDashboardPage() {
                                   <th>Vehicle Type</th>
                                   <th>Model</th>
                                   <th>Color</th>
+                                  <th>Registration Card</th>
+                                  <th>Registered On</th>
                                   <th className="text-end">Actions</th>
                                 </tr>
                               </thead>
                               <tbody>
-                                {vehicles.map((v) => (
+                                {sortedVehicles.map((v) => (
                                   <tr key={v.vehicleId}>
                                     <td className="fw-bold text-dark font-monospace">
                                       {v.licensePlate}
@@ -1393,6 +1413,24 @@ export default function CustomerDashboardPage() {
                                     <td>{v.vehicleTypeName}</td>
                                     <td>{v.model || '-'}</td>
                                     <td>{v.color || '-'}</td>
+                                    <td>
+                                      {v.registrationCard ? (
+                                        <a
+                                          href={apiUrl(v.registrationCard)}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5"
+                                          style={{ fontSize: '11px' }}
+                                        >
+                                          <i className={`bi ${v.registrationCard.toLowerCase().endsWith('.pdf') ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-image'} me-1`}></i>View Card
+                                        </a>
+                                      ) : (
+                                        <span className="text-muted small">—</span>
+                                      )}
+                                    </td>
+                                    <td className="small text-muted text-nowrap">
+                                      {v.createdAt ? new Date(v.createdAt).toLocaleDateString() : '—'}
+                                    </td>
                                     <td className="text-end">
                                       <button
                                         className="btn btn-outline-primary btn-sm rounded-pill px-3 me-2"
@@ -1754,6 +1792,25 @@ export default function CustomerDashboardPage() {
                       />
                     </div>
                   </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-semibold">Vehicle Registration Certificate (Cà vẹt xe) <span className="text-danger">*</span></label>
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf"
+                      className="form-control"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files.length > 0) {
+                          setRegistrationCardFile(e.target.files[0])
+                        } else {
+                          setRegistrationCardFile(null)
+                        }
+                      }}
+                      required
+                    />
+                    <div className="form-text text-muted small mt-1">
+                      Upload an image or PDF of your vehicle's registration card.
+                    </div>
+                  </div>
                   {(isTemporaryPlate(addVehicleForm.licensePlate) || requireOwnershipProof) && (
                     <div className="alert alert-warning p-3 small mb-0">
                       <strong>
@@ -1770,7 +1827,7 @@ export default function CustomerDashboardPage() {
                         </label>
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/*,application/pdf"
                           className="form-control form-control-sm"
                           onChange={(e) => {
                             if (e.target.files && e.target.files.length > 0) {

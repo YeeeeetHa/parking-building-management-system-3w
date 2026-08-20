@@ -174,8 +174,15 @@ export function Modal({ children, onClose, size = '', className = '' }: {
 
 /* ── Component Definition ───────────────────────────────────── */
 // Defines the Alert component, managing its local state and rendering
-export function Alert({ message, type = 'danger' }: { message: string; type?: 'danger' | 'success' | 'warning' }) {
-  return message ? <div className={`alert alert-${type} rounded-4 p-3`} role="alert">{message}</div> : null
+export function Alert({ message, type = 'danger', onClose }: { message: string; type?: 'danger' | 'success' | 'warning'; onClose?: () => void }) {
+  return message ? (
+    <div className={`alert alert-${type} alert-dismissible fade show rounded-4 p-3`} role="alert">
+      {message}
+      {onClose && (
+        <button type="button" className="btn-close" onClick={onClose} aria-label="Close" />
+      )}
+    </div>
+  ) : null
 }
 
 /** Floating toast notification — always visible regardless of scroll position. */

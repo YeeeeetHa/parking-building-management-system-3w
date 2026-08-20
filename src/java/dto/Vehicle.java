@@ -52,6 +52,8 @@ public class Vehicle implements Serializable {
     private String model;
     @Column(name = "color")
     private String color;
+    @Column(name = "registration_card")
+    private String registrationCard;
     @Basic(optional = false)
     @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
@@ -108,6 +110,14 @@ public class Vehicle implements Serializable {
 
     public void setColor(String color) {
         this.color = color;
+    }
+
+    public String getRegistrationCard() {
+        return registrationCard;
+    }
+
+    public void setRegistrationCard(String registrationCard) {
+        this.registrationCard = registrationCard;
     }
 
     public Date getCreatedAt() {

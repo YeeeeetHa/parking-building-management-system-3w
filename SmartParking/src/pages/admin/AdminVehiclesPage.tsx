@@ -1,6 +1,5 @@
 import { useEffect, useState, useMemo } from 'react'
-import { useAuth } from '../../hooks/useAuth'
-import { formatDate, requestJson } from './adminApi'
+import { formatDate, requestJson, apiUrl } from './adminApi'
 import { AdminLayout, Alert, Modal } from './adminShared'
 
 type VehicleOwner = {
@@ -25,6 +24,7 @@ type VehicleRecord = {
   vehicleTypeName: string
   model: string
   color: string
+  registrationCard?: string
   createdAt: string
   owner: VehicleOwner | null
   history: OwnershipHistoryItem[]
@@ -36,7 +36,6 @@ type AlertState = {
 }
 
 export default function AdminVehiclesPage() {
-  const { role } = useAuth()
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
@@ -54,7 +53,7 @@ export default function AdminVehiclesPage() {
   const fetchVehicles = async () => {
     setLoading(true)
     try {
-      const data = await requestJson('/api/v1/admin/vehicles', { method: 'GET' })
+      const data = await requestJson<{ success: boolean; vehicles?: VehicleRecord[]; message?: string }>('/api/v1/admin/vehicles', { method: 'GET' })
       if (data?.success && data?.vehicles) {
         setVehicles(data.vehicles)
       } else {
@@ -277,6 +276,7 @@ export default function AdminVehiclesPage() {
                     <th className="py-3 border-0 text-muted small fw-bold text-uppercase">Type</th>
                     <th className="py-3 border-0 text-muted small fw-bold text-uppercase">Model & Color</th>
                     <th className="py-3 border-0 text-muted small fw-bold text-uppercase">Current Owner</th>
+                    <th className="py-3 border-0 text-muted small fw-bold text-uppercase">Registration Card</th>
                     <th className="py-3 border-0 text-muted small fw-bold text-uppercase">Registered On</th>
                     <th className="py-3 border-0 text-muted small fw-bold text-uppercase text-center">Ownership History</th>
                   </tr>
@@ -309,6 +309,21 @@ export default function AdminVehiclesPage() {
                             </div>
                           ) : (
                             <span className="badge bg-light text-secondary border px-2 py-1">Unowned / Walk-in</span>
+                          )}
+                        </td>
+                        <td className="py-3">
+                          {v.registrationCard ? (
+                            <a
+                              href={apiUrl(v.registrationCard)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="btn btn-sm btn-outline-info rounded-pill px-2.5 py-0.5"
+                              style={{ fontSize: '12px' }}
+                            >
+                              <i className={`bi ${v.registrationCard.toLowerCase().endsWith('.pdf') ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-file-image'} me-1`}></i>View Card
+                            </a>
+                          ) : (
+                            <span className="text-muted small">—</span>
                           )}
                         </td>
                         <td className="py-3 small text-muted">

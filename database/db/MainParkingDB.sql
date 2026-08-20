@@ -221,6 +221,7 @@ CREATE TABLE [dbo].[Vehicle](
 	[license_plate] [varchar](20) NOT NULL,
 	[model] [nvarchar](50) NULL,
 	[color] [nvarchar](30) NULL,
+	[registration_card] [varchar](255) NULL,
 	[created_at] [datetime] NOT NULL CONSTRAINT [DF_Vehicle_created_at] DEFAULT (getdate()),
  CONSTRAINT [PK_Vehicle] PRIMARY KEY CLUSTERED ([vehicle_id] ASC),
  CONSTRAINT [UQ_Vehicle_Plate] UNIQUE NONCLUSTERED ([license_plate] ASC)
