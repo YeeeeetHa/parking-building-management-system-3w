@@ -498,13 +498,22 @@ public class RefundexceptionJpaController implements Serializable {
                         hist.setNotes("Claim resolved by manager approval of Refundexception ID " + id);
                         em.persist(hist);
 
-                        // Transfer old owner's active/pending monthly passes for this plate to the new owner
-                        if (oldOwner != null && newOwner != null) {
-                            em.createNativeQuery("UPDATE Monthly_pass SET customer_id = ?1 WHERE customer_id = ?2 AND UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?3 AND status IN ('ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED')")
-                              .setParameter(1, newOwner.getCustomerId())
-                              .setParameter(2, oldOwner.getCustomerId())
-                              .setParameter(3, normalizedPlate)
-                              .executeUpdate();
+                        // Cancel old owner's active/pending monthly passes for this plate (instead of transferring)
+                        if (oldOwner != null) {
+                            java.util.List<dto.MonthlyPass> oldPasses = em.createQuery(
+                                "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL')", 
+                                dto.MonthlyPass.class)
+                                .setParameter("cId", oldOwner.getCustomerId())
+                                .getResultList();
+                            
+                            for (dto.MonthlyPass pass : oldPasses) {
+                                String normPassPlate = utils.InputValidator.normalizePlate(pass.getLicensePlate());
+                                if (normPassPlate.equals(normalizedPlate)) {
+                                    pass.setStatus("CANCELLED");
+                                    pass.setDeactivationReason("Vehicle ownership transferred to another user");
+                                    em.merge(pass);
+                                }
+                            }
                         }
 
                         // Activate new owner's pending monthly pass

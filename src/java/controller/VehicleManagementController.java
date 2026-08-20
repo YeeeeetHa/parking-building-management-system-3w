@@ -73,6 +73,7 @@ public class VehicleManagementController extends HttpServlet {
                     .append("\"vehicleTypeName\":\"").append(escapeJson(v.getVehicleTypeId().getTypeName())).append("\",")
                     .append("\"model\":\"").append(v.getModel() != null ? escapeJson(v.getModel()) : "").append("\",")
                     .append("\"color\":\"").append(v.getColor() != null ? escapeJson(v.getColor()) : "").append("\",")
+                    .append("\"registrationCard\":\"").append(v.getRegistrationCard() != null ? escapeJson(v.getRegistrationCard()) : "").append("\",")
                     .append("\"createdAt\":\"").append(formatTimestamp(v.getCreatedAt())).append("\",");
 
                 // Owner details

@@ -818,6 +818,8 @@ public class CustomerAuthAPIController extends HttpServlet {
                      .append(",\"vehicleTypeName\":\"").append(escape(v.getVehicleTypeId().getTypeName()))
                      .append("\",\"model\":\"").append(escape(v.getModel()))
                      .append("\",\"color\":\"").append(escape(v.getColor()))
+                     .append("\",\"registrationCard\":\"").append(v.getRegistrationCard() != null ? escape(v.getRegistrationCard()) : "")
+                     .append("\",\"createdAt\":\"").append(escape(formatBookingDate(v.getCreatedAt())))
                      .append("\",\"approved\":").append(approved)
                      .append("}");
             }
@@ -897,8 +899,33 @@ public class CustomerAuthAPIController extends HttpServlet {
         } catch (Exception ignored) {}
 
         String fileRelativePath = null;
+        String regCardPath = null;
         String contentType = request.getContentType();
         boolean isMultipart = contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("multipart/");
+
+        // Parse required registration card file
+        Part regCardPart = null;
+        if (isMultipart) {
+            try {
+                regCardPart = request.getPart("registrationCardFile");
+            } catch (Exception ignored) {}
+        }
+        if (regCardPart == null || regCardPart.getSize() == 0) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Vehicle registration card (cà vẹt xe) file is required.");
+            return;
+        }
+        try {
+            regCardPath = saveRegistrationCardFile(request, regCardPart, customerId);
+        } catch (Exception e) {
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to upload registration card: " + e.getMessage());
+            return;
+        }
+        if (regCardPath == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid registration card file format. Only images and videos are allowed.");
+            return;
+        }
+
+        // Process temporary doc file if applicable
         if (isTempPlate || isConflict) {
             Part filePart = null;
             if (isMultipart) {
@@ -950,6 +977,7 @@ public class CustomerAuthAPIController extends HttpServlet {
                 dto.Vehicle mergedVehicle = em.find(dto.Vehicle.class, vehicle.getVehicleId());
                 if (model != null) mergedVehicle.setModel(model.trim());
                 if (color != null) mergedVehicle.setColor(color.trim());
+                if (regCardPath != null) mergedVehicle.setRegistrationCard(regCardPath);
                 em.merge(mergedVehicle);
                 
                 // If plate is approved, activate any pending monthly passes
@@ -1362,7 +1390,7 @@ public class CustomerAuthAPIController extends HttpServlet {
 
         // Validate MIME type
         String mimeType = part.getContentType();
-        if (mimeType == null || (!mimeType.startsWith("image/") && !mimeType.startsWith("video/"))) {
+        if (mimeType == null || (!mimeType.startsWith("image/") && !mimeType.startsWith("video/") && !mimeType.equalsIgnoreCase("application/pdf"))) {
             return null;
         }
 
@@ -1380,6 +1408,51 @@ public class CustomerAuthAPIController extends HttpServlet {
         if (dotIdx >= 0) ext = submittedFileName.substring(dotIdx);
         String prefix = isConflict ? "transfer_" : "temp_";
         String uniqueName = prefix + java.util.UUID.randomUUID().toString() + ext;
+
+        // Copy file
+        java.io.File destFile = new java.io.File(dir, uniqueName);
+        java.nio.file.Path destPath = destFile.toPath();
+        java.nio.file.Files.copy(part.getInputStream(), destPath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+
+        return relativeDir + "/" + uniqueName;
+    }
+
+    private String saveRegistrationCardFile(HttpServletRequest request, Part part, int customerId) throws IOException {
+        String disposition = part.getHeader("content-disposition");
+        String submittedFileName = null;
+        if (disposition != null) {
+            for (String token : disposition.split(";")) {
+                token = token.trim();
+                if (token.startsWith("filename")) {
+                    String name = token.substring(token.indexOf('=') + 1).trim();
+                    submittedFileName = name.replaceAll("^\"|\"$", "");
+                    break;
+                }
+            }
+        }
+        if (submittedFileName == null || submittedFileName.isEmpty()) {
+            return null;
+        }
+
+        // Validate MIME type
+        String mimeType = part.getContentType();
+        if (mimeType == null || (!mimeType.startsWith("image/") && !mimeType.startsWith("video/") && !mimeType.equalsIgnoreCase("application/pdf"))) {
+            return null;
+        }
+
+        // Ensure directories exist
+        String relativeDir = "/uploads/registration_cards/" + customerId;
+        String uploadRoot = request.getServletContext().getRealPath(relativeDir);
+        java.io.File dir = new java.io.File(uploadRoot);
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+
+        // Generate unique filename
+        String ext = "";
+        int dotIdx = submittedFileName.lastIndexOf('.');
+        if (dotIdx >= 0) ext = submittedFileName.substring(dotIdx);
+        String uniqueName = "cavat_" + java.util.UUID.randomUUID().toString() + ext;
 
         // Copy file
         java.io.File destFile = new java.io.File(dir, uniqueName);
