@@ -11,7 +11,7 @@ import utils.AuthUtils;
 import utils.JpaFactory;
 import utils.SessionManager;
 
-/** Supplies filterable manager/admin analytics and historical reports. */
+/** Supplies filterable manager analytics and historical reports. */
 @WebServlet(name = "ReportController", urlPatterns = {
     "/ReportController", "/api/v1/admin/reports"
 })
@@ -33,7 +33,7 @@ public class ReportController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         prepareJson(response);
-        if (AuthUtils.requireRole(request, response, sessions, "admin", "manager") == null) {
+        if (AuthUtils.requireRole(request, response, sessions, "manager") == null) {
             return;
         }
         try {

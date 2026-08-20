@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import javax.servlet.ServletException;
-import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -18,10 +17,9 @@ import utils.JpaFactory;
 import utils.SessionManager;
 
 /**
- * Handles revenue adjustment log listing for administrators.
- * Endpoint: GET /api/v1/admin/revenue-adjustments
+ * Retained revenue adjustment log implementation. It is intentionally not
+ * exposed as a servlet because no staff role currently has access to it.
  */
-@WebServlet(name = "RevenueAdjustmentLogController", urlPatterns = { "/api/v1/admin/revenue-adjustments" })
 public class RevenueAdjustmentLogController extends HttpServlet {
 
     private static final long serialVersionUID = 1L;

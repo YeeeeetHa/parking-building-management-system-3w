@@ -1439,17 +1439,87 @@ body:has(.sp-admin-page) #root {
 
 .sp-report-summary-grid {
   display: grid;
-  grid-template-columns: minmax(250px, 0.7fr) minmax(560px, 2.3fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 1rem;
   margin-bottom: 1.25rem;
 }
 
-.sp-report-summary-grid > .sp-visual-stat {
+.sp-report-summary-grid > .sp-analytics-card {
   height: 100%;
+}
+
+.sp-report-summary-revenue .sp-report-total-revenue-body {
+  grid-template-columns: 1fr;
+  align-items: stretch;
+}
+
+.sp-report-summary-grid .sp-report-summary-revenue .sp-revenue-breakdown {
+  grid-template-columns: 1fr;
+}
+
+.sp-report-summary-grid .sp-report-summary-revenue .sp-revenue-breakdown > div + div {
+  padding-left: 0;
+  border-top: 1px solid rgba(255,255,255,0.14);
+  border-left: 0;
 }
 
 .sp-transaction-history-card {
   min-height: 172px;
+}
+
+.sp-transaction-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.7rem;
+  padding: 0.65rem 0.75rem;
+  background: #f0fdfa;
+  border: 1px solid #ccfbf1;
+  border-radius: 12px;
+}
+
+.sp-transaction-summary > span {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: #0f766e;
+  font-size: 1.05rem;
+  background: #ccfbf1;
+  border-radius: 11px;
+}
+
+.sp-transaction-summary > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  min-width: 0;
+  column-gap: 0.6rem;
+}
+
+.sp-transaction-summary small {
+  color: #64748b;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sp-transaction-summary strong {
+  color: #172033;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.sp-transaction-summary p {
+  grid-column: 1 / -1;
+  margin: 0.18rem 0 0;
+  overflow: hidden;
+  color: #64748b;
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sp-transaction-history {
@@ -2603,6 +2673,10 @@ body:has(.sp-admin-page) #root {
 
   .sp-revenue-spotlight {
     grid-column: 1 / -1;
+  }
+
+  .sp-report-summary-grid > .sp-report-summary-revenue {
+    grid-column: auto;
   }
 
   .sp-dashboard-stat-grid {

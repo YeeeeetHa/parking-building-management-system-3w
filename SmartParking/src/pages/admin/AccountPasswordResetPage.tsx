@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState, useRef } from "react"
 import { Link } from "react-router-dom"
-import { requestJson } from "./adminApi"
+import { readSession, requestJson } from "./adminApi"
 import StepProgress from "../../components/StepProgress"
 import SecurityInfoPanel from "./account-reset/SecurityInfoPanel"
 import SendOtpStep from "./account-reset/SendOtpStep"
@@ -20,6 +20,12 @@ interface ProfileData {
 
 /* Component */
 export default function AccountPasswordResetPage() {
+  const session = readSession()
+  const role = (session.role || session.staffRole || "").trim().toLowerCase()
+  const homePath = role === "admin"
+    ? "/admin/facility"
+    : role === "manager" ? "/admin/dashboard" : "/staff/dashboard"
+
   /* State */
   const [currentStep, setCurrentStep] = useState<ResetStep>("send")
   const [accountEmail, setAccountEmail] = useState("")
@@ -214,7 +220,7 @@ export default function AccountPasswordResetPage() {
     }}>
       {/* Top Header */}
       <header className="d-flex align-items-center justify-content-between px-4 border-bottom" style={{ height: "72px", background: "rgba(255, 255, 255, .9)", backdropFilter: "blur(12px)" }}>
-        <Link to="/admin/dashboard" className="d-flex align-items-center gap-2 fw-bold text-dark text-decoration-none">
+        <Link to={homePath} className="d-flex align-items-center gap-2 fw-bold text-dark text-decoration-none">
           <div className="d-flex align-items-center justify-content-center rounded text-white" style={{ width: "38px", height: "38px", background: "#0f766e", boxShadow: "0 8px 20px rgba(15, 118, 110, .24)" }}>
             <i className="bi bi-p-square-fill" />
           </div>

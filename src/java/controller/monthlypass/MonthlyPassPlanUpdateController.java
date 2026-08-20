@@ -12,7 +12,7 @@ import javax.servlet.http.HttpServletResponse;
 import dto.MonthlyPassPlan;
 
 /**
- * Updates an existing monthly-pass pricing plan (admin only).
+ * Updates an existing monthly-pass pricing plan (manager only).
  */
 @WebServlet(name = "MonthlyPassPlanUpdateController", urlPatterns = { "/api/v1/monthly-pass/plan/update" })
 public class MonthlyPassPlanUpdateController extends HttpServlet {
@@ -29,9 +29,9 @@ public class MonthlyPassPlanUpdateController extends HttpServlet {
         }
 
         String role = MonthlyPassSupport.getStaffRole(request);
-        if (!"admin".equals(role)) {
+        if (!"manager".equals(role)) {
             MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
-                    "Plan tier creation and modification is restricted to System Administrators.");
+                    "Plan tier creation and modification is restricted to managers.");
             return;
         }
         String planIdStr = MonthlyPassSupport.extractParam(request, body, "planId");

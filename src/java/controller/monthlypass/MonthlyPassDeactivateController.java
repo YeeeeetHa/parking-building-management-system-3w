@@ -11,7 +11,7 @@ import javax.servlet.http.HttpServletResponse;
 import dto.MonthlyPass;
 
 /**
- * Deactivates an active monthly pass (owner or staff).
+ * Deactivates an active monthly pass (owner or manager).
  */
 @WebServlet(name = "MonthlyPassDeactivateController", urlPatterns = { "/api/v1/monthly-pass/deactivate" })
 public class MonthlyPassDeactivateController extends HttpServlet {
@@ -48,12 +48,12 @@ public class MonthlyPassDeactivateController extends HttpServlet {
             return;
         }
 
-        boolean isStaff = MonthlyPassSupport.isStaffAuthenticated(request);
+        boolean isManager = "manager".equals(MonthlyPassSupport.getStaffRole(request));
         Integer custId = MonthlyPassSupport.resolveCustomerId(request);
         boolean isOwner = custId != null && pass.getCustomer() != null
                 && pass.getCustomer().getCustomerId().equals(custId);
 
-        if (!isStaff && !isOwner) {
+        if (!isManager && !isOwner) {
             MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
                     "Unauthorized to deactivate this monthly pass.");
             return;

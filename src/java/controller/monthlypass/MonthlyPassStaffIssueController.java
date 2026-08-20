@@ -15,7 +15,7 @@ import dto.MonthlyPassPlan;
 import dto.Paymentmethod;
 
 /**
- * Issues a monthly pass on behalf of a customer (admin/manager).
+ * Issues a monthly pass on behalf of a customer (manager only).
  */
 @WebServlet(name = "MonthlyPassStaffIssueController", urlPatterns = { "/api/v1/monthly-pass/staff-issue" })
 public class MonthlyPassStaffIssueController extends HttpServlet {
@@ -32,9 +32,9 @@ public class MonthlyPassStaffIssueController extends HttpServlet {
         }
 
         String role = MonthlyPassSupport.getStaffRole(request);
-        if (!"admin".equals(role) && !"manager".equals(role)) {
+        if (!"manager".equals(role)) {
             MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
-                    "Direct pass issuance is restricted to Administrators and Managers.");
+                    "Direct pass issuance is restricted to Managers.");
             return;
         }
         String customerIdStr = MonthlyPassSupport.extractParam(request, body, "customerId");

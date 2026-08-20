@@ -29,7 +29,6 @@ import AdminFacilityManagementPage from './pages/admin/AdminFacilityManagementPa
 import AdminMonthlyPassesPage from './pages/admin/AdminMonthlyPassesPage'
 import AdminCustomerManagementPage from './pages/admin/CustomerManagementPage'
 import AdminAuditLogPage from './pages/admin/AuditLogPage'
-import AdminRevenueAdjustmentLogPage from './pages/admin/RevenueAdjustmentLogPage'
 import AdminVehiclesPage from './pages/admin/AdminVehiclesPage'
 
 // Customer Pages
@@ -209,7 +208,7 @@ function App() {
         <Route
           path="/admin/dashboard"
           element={
-            <ProtectedRoute allowedRoles={['admin', 'manager']}>
+            <ProtectedRoute allowedRoles={['manager']}>
               <AdminDashboardPage />
             </ProtectedRoute>
           }
@@ -237,7 +236,7 @@ function App() {
         <Route
           path="/admin/monthly-passes"
           element={
-            <ProtectedRoute allowedRoles={['admin', 'manager']}>
+            <ProtectedRoute allowedRoles={['manager']}>
               <AdminMonthlyPassesPage />
             </ProtectedRoute>
           }
@@ -313,7 +312,7 @@ function App() {
         <Route
           path="/admin/reports"
           element={
-            <ProtectedRoute allowedRoles={['admin', 'manager']}>
+            <ProtectedRoute allowedRoles={['manager']}>
               <AdminReportPage />
             </ProtectedRoute>
           }
@@ -323,7 +322,7 @@ function App() {
         <Route
           path="/admin/vehicle-tracking"
           element={
-            <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
+            <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
               <AdminVehicleTrackingPage />
             </ProtectedRoute>
           }
@@ -345,16 +344,6 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={['admin']}>
               <AdminAuditLogPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected Revenue Adjustments (Admin Only) ───────────────────────── */}
-        <Route
-          path="/admin/revenue-adjustments"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <AdminRevenueAdjustmentLogPage />
             </ProtectedRoute>
           }
         />

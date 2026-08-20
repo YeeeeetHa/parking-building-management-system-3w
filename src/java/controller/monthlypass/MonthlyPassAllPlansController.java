@@ -11,7 +11,7 @@ import javax.servlet.http.HttpServletResponse;
 import dto.MonthlyPassPlan;
 
 /**
- * Lists all monthly-pass plans including inactive tiers (staff).
+ * Lists all monthly-pass plans including inactive tiers for parking managers.
  */
 @WebServlet(name = "MonthlyPassAllPlansController", urlPatterns = { "/api/v1/monthly-pass/all-plans" })
 public class MonthlyPassAllPlansController extends HttpServlet {
@@ -22,9 +22,9 @@ public class MonthlyPassAllPlansController extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         MonthlyPassSupport.prepareJson(response);
         MonthlyPassSupport.passDao().updateStatusForExpiredPasses();
-        if (!MonthlyPassSupport.isStaffAuthenticated(request)) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
-                    "Staff authentication required.");
+        if (!"manager".equals(MonthlyPassSupport.getStaffRole(request))) {
+            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Manager access required.");
             return;
         }
         List<MonthlyPassPlan> allPlans = MonthlyPassSupport.planDao().findMonthlyPassPlanEntities();
