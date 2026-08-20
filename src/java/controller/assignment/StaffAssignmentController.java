@@ -33,6 +33,7 @@ import utils.SessionManager;
  *   <li>GET /my — current user's assignments</li>
  *   <li>GET /on-duty — ACTIVE assignments (manager, admin)</li>
  *   <li>GET /assignable-staff — dropdown (manager, admin)</li>
+ *   <li>GET /buildings — ACTIVE buildings dropdown (manager, admin)</li>
  *   <li>POST / — create SCHEDULED (manager, admin)</li>
  *   <li>PUT /{id} — update SCHEDULED (manager, admin)</li>
  *   <li>POST /{id}/start|complete|cancel — status transitions</li>
@@ -79,6 +80,10 @@ public class StaffAssignmentController extends BaseHttpServlet {
             }
             if ("assignable-staff".equals(first)) {
                 handleAssignableStaff(request, response);
+                return;
+            }
+            if ("buildings".equals(first)) {
+                handleBuildings(request, response);
                 return;
             }
             Integer id = StaffAssignmentSupport.positiveInteger(segments[0]);
@@ -234,6 +239,39 @@ public class StaffAssignmentController extends BaseHttpServlet {
                     .append("\"name\":").append(StaffAssignmentSupport.jsonString(s.getName())).append(',')
                     .append("\"role\":").append(StaffAssignmentSupport.jsonString(s.getRole())).append(',')
                     .append("\"email\":").append(StaffAssignmentSupport.jsonString(s.getEmail()))
+                    .append('}');
+        }
+        json.append(']');
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.getWriter().write(json.toString());
+    }
+
+    private void handleBuildings(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao, "manager", "admin");
+        if (token == null) {
+            return;
+        }
+        List<Building> buildings = buildingDao.findBuildingEntities();
+        StringBuilder json = new StringBuilder("[");
+        boolean first = true;
+        for (Building b : buildings) {
+            if (b == null) {
+                continue;
+            }
+            String status = b.getStatus() == null ? "ACTIVE" : b.getStatus().trim();
+            if (!"ACTIVE".equalsIgnoreCase(status)) {
+                continue;
+            }
+            if (!first) {
+                json.append(',');
+            }
+            first = false;
+            json.append('{')
+                    .append("\"buildingId\":").append(b.getBuildingId() == null ? "null" : b.getBuildingId()).append(',')
+                    .append("\"code\":").append(StaffAssignmentSupport.jsonString(b.getCode())).append(',')
+                    .append("\"name\":").append(StaffAssignmentSupport.jsonString(b.getName())).append(',')
+                    .append("\"status\":").append(StaffAssignmentSupport.jsonString(status))
                     .append('}');
         }
         json.append(']');

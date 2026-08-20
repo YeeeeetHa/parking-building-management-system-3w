@@ -5,6 +5,13 @@ import StatCard from '../../components/StatCard'
 import { useAuth } from '../../hooks/useAuth'
 import { requestJson } from '../admin/adminApi'
 import { AdminLayout } from '../admin/adminShared'
+import {
+  detectPreset,
+  listMyAssignments,
+  statusLabel,
+  toDateKey,
+  type StaffAssignment,
+} from '../admin/shiftAssignmentApi'
 
 /* ── Types & Interfaces ───────────────────────── */
 
@@ -41,6 +48,7 @@ export default function StaffDashboardPage() {
   const [allSlotData, setAllSlotData] = useState<SlotInfo[]>([])
   const [previewZones, setPreviewZones] = useState<string[]>([])
   const [previewCurrentZone, setPreviewCurrentZone] = useState<string>('')
+  const [todayShift, setTodayShift] = useState<StaffAssignment | null>(null)
 
   /* ── Effects ───────────────────────── */
 
@@ -85,6 +93,18 @@ export default function StaffDashboardPage() {
         console.error("Failed to load staff map preview", err)
       })
 
+    // Today's shift card (staff / attendant)
+    listMyAssignments(toDateKey(new Date()))
+      .then((rows) => {
+        if (!mounted) return
+        const active = rows.find((r) => (r.status || '').toUpperCase() === 'ACTIVE')
+        const waiting = rows.find((r) => (r.status || '').toUpperCase() === 'SCHEDULED')
+        setTodayShift(active || waiting || null)
+      })
+      .catch(() => {
+        if (mounted) setTodayShift(null)
+      })
+
     return () => {
       mounted = false
     }
@@ -104,6 +124,42 @@ export default function StaffDashboardPage() {
         {error && (
           <div className="alert alert-danger rounded-4 p-3" role="alert">
             {error}
+          </div>
+        )}
+
+        {todayShift && (
+          <div className="sp-today-shift-card mb-4">
+            <div>
+              <div className="text-muted small text-uppercase fw-semibold mb-1">Your shift today</div>
+              <div className="fw-bold">
+                {(detectPreset(todayShift.startAt) === 'morning' && 'Morning')
+                  || (detectPreset(todayShift.startAt) === 'afternoon' && 'Afternoon')
+                  || 'Shift'}
+                {' · '}
+                {todayShift.buildingName || todayShift.buildingCode}
+                {todayShift.buildingCode ? ` (${todayShift.buildingCode})` : ''}
+              </div>
+              <div className="small mt-1">
+                <span className={`sp-badge ${
+                  (todayShift.status || '').toUpperCase() === 'ACTIVE' ? 'status-active' : 'status-scheduled'
+                }`}>
+                  {statusLabel(todayShift.status)}
+                </span>
+                <span className="text-muted ms-2">
+                  until {String(todayShift.endAt).slice(11, 16)}
+                </span>
+              </div>
+            </div>
+            <div className="d-flex flex-wrap gap-2">
+              <Link to="/staff/walk-in" className="btn btn-sm btn-success">
+                Walk-in
+              </Link>
+              {(role === 'staff' || role === 'attendant') && (
+                <Link to="/staff/qr-scanner" className="btn btn-sm btn-outline-primary">
+                  QR Scanner
+                </Link>
+              )}
+            </div>
           </div>
         )}
 

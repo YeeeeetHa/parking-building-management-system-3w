@@ -17,6 +17,7 @@ const navItems = [
   ['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager']],
   ['/admin/refund-exceptions', 'bi-exclamation-diamond-fill', 'Exception Center', ['manager']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
+  ['/admin/shift-assignment', 'bi-calendar2-week-fill', 'Shift Assignment', ['manager']],
   ['/admin/staff-management', 'bi-people-fill', 'Staff Management', ['admin']],
   ['/admin/system-config', 'bi-gear-fill', 'System Config', ['admin', 'manager']],
   ['/admin/audit-logs', 'bi-journal-text', 'System Audit Logs', ['admin']],
