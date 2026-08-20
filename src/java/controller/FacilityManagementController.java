@@ -1304,11 +1304,16 @@ public class FacilityManagementController extends HttpServlet {
         s.setCreatedAt(new Date());
 
         Vehicletype vt = resolveConcreteVehicleType(reqVtId, targetArea, type);
+        if (targetArea != null && targetArea.getVehicleTypeId() == null && vt == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Zone '" + escapeJson(targetArea.getAreaCode()) + "' is a Hybrid Zone. Please select a specific Vehicle Type for the slot.\"}");
+            return;
+        }
         if (vt != null) {
             s.setVehicleTypeId(vt);
             s.setSlotType(vt.getTypeName());
         } else {
-            s.setSlotType(type == null || type.trim().isEmpty() ? "Motorbike" : type.trim());
+            s.setSlotType(type == null || type.trim().isEmpty() ? "Standard" : type.trim());
         }
 
         if (ratePlanIdStr != null && !ratePlanIdStr.trim().isEmpty()) {
@@ -1375,6 +1380,11 @@ public class FacilityManagementController extends HttpServlet {
         if (count > 100) count = 100;
 
         Vehicletype vt = resolveConcreteVehicleType(reqVtId, area, slotType);
+        if (area.getVehicleTypeId() == null && vt == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Zone '" + escapeJson(area.getAreaCode()) + "' is a Hybrid Zone. Please select a specific Vehicle Type from the dropdown for bulk creation.\"}");
+            return;
+        }
 
         Pricingrules pr = null;
         if (ratePlanIdStr != null && !ratePlanIdStr.trim().isEmpty()) {
@@ -1507,6 +1517,11 @@ public class FacilityManagementController extends HttpServlet {
         }
 
         Vehicletype vt = resolveConcreteVehicleType(reqVtId, targetArea, type);
+        if (targetArea != null && targetArea.getVehicleTypeId() == null && vt == null && (vehicleTypeIdStr != null || type != null)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Zone '" + escapeJson(targetArea.getAreaCode()) + "' is a Hybrid Zone. Please select a specific Vehicle Type for the slot.\"}");
+            return;
+        }
         if (vt != null) {
             s.setVehicleTypeId(vt);
             s.setSlotType(vt.getTypeName());

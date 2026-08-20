@@ -42,6 +42,9 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
       values.slotType = matchedVt.typeName
     }
 
+    const targetAreaId = values.areaId ? Number(values.areaId) : (editing?.areaId ?? null)
+    const targetArea = targetAreaId ? vehicleTypes /* not used */ : null
+    // If vehicleTypeId is not selected and zone is hybrid (no dedicated vehicle type in zone), require it
     if (values.status === 'Disabled') {
       values.isActive = 'false'
       values.status = 'Available'
@@ -369,6 +372,11 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
     const matchedVt = vehicleTypes.find(v => v.vehicleTypeId === chosenVtId)
     if (matchedVt) {
       values.slotType = matchedVt.typeName
+    }
+
+    if (!bulkDedicatedVt && !chosenVtId) {
+      showAlert('Please select a specific vehicle type for slots in this hybrid zone', 'danger')
+      return
     }
 
     try {
@@ -1053,13 +1061,14 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                   name="vehicleTypeId"
                   className="form-select"
                   defaultValue=""
+                  required={!bulkDedicatedVt}
                   key={`bulk-vt-${selectedBulkAreaId}`}
                 >
                   {bulkDedicatedVt ? (
                     <option value="">-- Use zone default ({bulkDedicatedVt.typeName}) --</option>
                   ) : (
                     <>
-                      <option value="">-- Select vehicle type --</option>
+                      <option value="">-- Select vehicle type (Required) --</option>
                       {concreteVehicleTypes.map(v => (
                         <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                       ))}
@@ -1069,7 +1078,7 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                 <div className="form-text text-muted small mt-1">
                   {bulkDedicatedVt
                     ? `This zone is dedicated to ${bulkDedicatedVt.typeName}. Slots will inherit this type.`
-                    : 'Hybrid zone: Select the vehicle type for these slots.'}
+                    : 'Hybrid zone: You must select the vehicle type for these slots.'}
                 </div>
               </div>
 
@@ -1119,13 +1128,14 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                   name="vehicleTypeId"
                   className="form-select"
                   defaultValue={slotCrud.editing?.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : ''}
+                  required={!singleDedicatedVt}
                   key={`single-vt-${selectedSingleAreaId}-${slotCrud.editing?.slotId ?? 'new'}`}
                 >
                   {singleDedicatedVt ? (
                     <option value="">-- Use zone default ({singleDedicatedVt.typeName}) --</option>
                   ) : (
                     <>
-                      <option value="">-- Select vehicle type --</option>
+                      <option value="">-- Select vehicle type (Required) --</option>
                       {concreteVehicleTypes.map(v => (
                         <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                       ))}
