@@ -22,7 +22,7 @@ type ScanResult = {
   overdueFee?: number
   overstayMinutes?: number
   accountCustomer?: boolean
-  payLater?: boolean
+  debtCreated?: boolean
   debtId?: number | null
   dueAt?: string
   debtAmount?: number | null
@@ -535,9 +535,7 @@ export default function QrScanner() {
       if (isPaymentRequired) {
         setAwaitingDecision(true)
         setPendingDecisionQr(qrText)
-        const options = errorData?.accountCustomer && Number(errorData?.overdueFee || 0) > 0
-          ? 'Choose Cash Paid, VNPay Pay Later, or keep the vehicle parked.'
-          : 'Guest checkout is cash-only. Confirm cash payment or keep the vehicle parked.'
+        const options = 'Choose Cash Paid or Unpaid. Unpaid checkout creates a debt and financial blacklist immediately.'
         showError('Payment required', options, errorData || { action: 'PAYMENT_REQUIRED' })
         if (errorData?.ticketId) {
           await loadStoredFace(String(errorData.ticketId))
@@ -589,35 +587,7 @@ export default function QrScanner() {
     await submitScan(faceOverride.qrText, undefined, true)
   }
 
-  const handleUnpaid = () => {
-    if (processingScan) return
-
-    if (pendingDecisionQr) {
-      lastProcessedQrRef.current = pendingDecisionQr.trim()
-      lastProcessedAtRef.current = Date.now()
-    }
-    if (resumeScanTimeoutIdRef.current) {
-      clearTimeout(resumeScanTimeoutIdRef.current)
-      resumeScanTimeoutIdRef.current = null
-    }
-
-    awaitingDecisionRef.current = false
-    faceOverrideRef.current = false
-    processingRef.current = false
-    setAwaitingDecision(false)
-    setPendingDecisionQr(null)
-    setFaceOverride(null)
-    setProcessingScan(false)
-    setDecodedText('-')
-    setManualQrText('')
-    setObservedVehicleType('')
-    showNeutral('Ready', scanningRef.current ? 'Camera is scanning.' : 'Camera is not running.')
-
-    if (html5QrCodeRef.current && scanningRef.current) {
-      try { html5QrCodeRef.current.resume() } catch {}
-      setCameraStatus('Scanning')
-    }
-  }
+  const handleUnpaid = async () => handleDecision('unpaid')
 
   const suggestRelocate = async () => {
     const bookingId = scanData?.bookingId
@@ -747,12 +717,7 @@ export default function QrScanner() {
                     <button className="btn btn-success fw-bold flex-grow-1" onClick={() => handleDecision('paid')}>
                       Cash Paid
                     </button>
-                    {scanData?.accountCustomer && Number(scanData?.overdueFee || 0) > 0 && (
-                      <button className="btn btn-primary fw-bold flex-grow-1" onClick={() => handleDecision('vnpay')}>
-                        VNPay — Pay Later
-                      </button>
-                    )}
-                    <button className="btn btn-outline-warning fw-bold flex-grow-1" onClick={handleUnpaid}>
+                    <button className="btn btn-outline-warning fw-bold flex-grow-1" onClick={() => void handleUnpaid()}>
                       Unpaid
                     </button>
                   </div>

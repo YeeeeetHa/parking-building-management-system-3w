@@ -50,6 +50,13 @@ type RestrictionRow = {
   debt?: OutstandingDebt
 }
 
+type FaceEvidence = {
+  success: boolean
+  ticketId?: number | null
+  checkInFace?: string | null
+  checkOutExit?: string | null
+}
+
 type ReportStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 type BlacklistReport = {
@@ -120,6 +127,10 @@ export default function BlacklistPage() {
   const [reportOpen, setReportOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [editing, setEditing] = useState<BlacklistEntry | null>(null)
+  const [detailsRow, setDetailsRow] = useState<RestrictionRow | null>(null)
+  const [faceEvidence, setFaceEvidence] = useState<FaceEvidence | null>(null)
+  const [faceLoading, setFaceLoading] = useState(false)
+  const [faceError, setFaceError] = useState('')
   const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null)
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
 
@@ -319,19 +330,67 @@ export default function BlacklistPage() {
     }
   }
 
-  async function removeEntry(entry: BlacklistEntry) {
-    if (!window.confirm(`Remove ${entry.customerName} from the blacklist? They will be allowed to book and check in again.`)) return
+  async function removeRestriction(row: RestrictionRow) {
+    const isDebt = row.kind === 'DEBT' && Boolean(row.debt?.debtId)
+    const confirmation = isDebt
+      ? `Delete debt #${row.debt?.debtId} for ${row.customerName}? The debt will be cancelled and its financial blacklist restriction removed.`
+      : `Remove ${row.customerName} from the blacklist? They will be allowed to book and check in again.`
+    if (!window.confirm(confirmation)) return
+
+    setSubmitting(true)
     try {
-      await requestJson(`${BLACKLIST_API}/delete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body: new URLSearchParams({ blacklistId: String(entry.blacklistId) }),
-      })
+      if (isDebt) {
+        await requestJson(`${BLACKLIST_API}/debt/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: new URLSearchParams({ debtId: String(row.debt!.debtId) }),
+        })
+        showAlert('Debt cancelled and financial blacklist removed.', 'success')
+      } else if (row.blacklistEntry) {
+        await requestJson(`${BLACKLIST_API}/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: new URLSearchParams({ blacklistId: String(row.blacklistEntry.blacklistId) }),
+        })
+        showAlert('Customer removed from the blacklist.', 'success')
+      } else {
+        throw new Error('This restriction cannot be deleted because its source record is unavailable.')
+      }
+      if (detailsRow?.key === row.key) closeDetails()
       await loadData(true)
-      showAlert('Customer removed from the blacklist.', 'success')
     } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Unable to remove this entry.', 'danger')
+      showAlert(error instanceof Error ? error.message : 'Unable to delete this restriction.', 'danger')
+    } finally {
+      setSubmitting(false)
     }
+  }
+
+  async function openDetails(row: RestrictionRow) {
+    setDetailsRow(row)
+    setFaceEvidence(null)
+    setFaceError('')
+    setFaceLoading(true)
+    const parameters = new URLSearchParams()
+    if (row.debt?.ticketId) {
+      parameters.set('ticketId', String(row.debt.ticketId))
+    } else {
+      if (row.email) parameters.set('email', row.email)
+      if (row.licensePlate) parameters.set('licensePlate', row.licensePlate)
+    }
+    try {
+      setFaceEvidence(await requestJson<FaceEvidence>(`/api/v1/scan/face?${parameters}`))
+    } catch (error) {
+      setFaceError(error instanceof Error ? error.message : 'Unable to load gate face evidence.')
+    } finally {
+      setFaceLoading(false)
+    }
+  }
+
+  function closeDetails() {
+    setDetailsRow(null)
+    setFaceEvidence(null)
+    setFaceError('')
+    setFaceLoading(false)
   }
 
   const pendingCount = reports.filter((report) => report.status === 'PENDING').length
@@ -483,11 +542,11 @@ export default function BlacklistPage() {
           <table className="table table-hover align-middle">
             <thead className="table-light"><tr>
               <th>Customer</th><th>Type</th><th>Plate / Email</th><th>Details</th><th>Status / Date</th><th>Staff</th>
-              {canReview && <th className="text-end">Actions</th>}
+              <th className="text-end">Actions</th>
             </tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">Loading restrictions and debts...</td></tr>}
-              {!loading && filteredRows.length === 0 && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">No restrictions or outstanding debts found.</td></tr>}
+              {loading && <tr><td colSpan={7} className="text-center text-muted py-4">Loading restrictions and debts...</td></tr>}
+              {!loading && filteredRows.length === 0 && <tr><td colSpan={7} className="text-center text-muted py-4">No restrictions or outstanding debts found.</td></tr>}
               {!loading && filteredRows.map((row) => (
                 <tr key={row.key}>
                   <td>
@@ -513,12 +572,17 @@ export default function BlacklistPage() {
                     <div className="small text-muted mt-1">{row.kind === 'DEBT' ? `Due ${formatDate(row.dueAt)}` : formatDate(row.updatedAt)}</div>
                   </td>
                   <td>{row.kind === 'DEBT' ? 'System' : (row.staffName || '-')}</td>
-                  {canReview && <td className="text-end text-nowrap">
-                    {row.kind === 'VIOLATION' && row.blacklistEntry ? <>
-                      <button type="button" className="btn btn-sm btn-light border me-1" onClick={() => setEditing(row.blacklistEntry!)}><i className="bi bi-pencil-square me-1" />Edit</button>
-                      <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => void removeEntry(row.blacklistEntry!)}><i className="bi bi-trash3 me-1" />Remove</button>
-                    </> : <span className="small text-muted"><i className="bi bi-lock-fill me-1" />Settle debt to remove</span>}
-                  </td>}
+                  <td className="text-end text-nowrap">
+                    <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => void openDetails(row)}>
+                      <i className="bi bi-eye-fill me-1" />Details
+                    </button>
+                    {canReview && row.kind === 'VIOLATION' && row.blacklistEntry && (
+                      <button type="button" className="btn btn-sm btn-light border me-1" onClick={() => setEditing(row.blacklistEntry!)} disabled={submitting}><i className="bi bi-pencil-square me-1" />Edit</button>
+                    )}
+                    {canReview && (
+                      <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => void removeRestriction(row)} disabled={submitting}><i className="bi bi-trash3 me-1" />Delete</button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -530,6 +594,7 @@ export default function BlacklistPage() {
       {reviewTarget && <ReviewModal target={reviewTarget} busy={submitting} close={() => setReviewTarget(null)} submit={reviewReport} />}
       {addOpen && <EntryModal title="Add customer directly to blacklist" busy={submitting} close={() => setAddOpen(false)} submit={submitEntry} />}
       {editing && <EntryModal title="Edit blacklist entry" busy={submitting} close={() => setEditing(null)} submit={(event) => submitEntry(event, editing)} entry={editing} />}
+      {detailsRow && <RestrictionDetailsModal row={detailsRow} evidence={faceEvidence} loading={faceLoading} error={faceError} close={closeDetails} />}
     </AdminLayout>
   )
 }
@@ -556,6 +621,95 @@ function RestrictionStatusBadge({ status }: { status: RestrictionRow['status'] }
   if (status === 'PENDING') return <span className="badge text-bg-warning">Pending</span>
   if (status === 'BLACKLISTED') return <span className="badge text-bg-danger">Overdue · Blocked</span>
   return <span className="badge text-bg-danger">Blocked</span>
+}
+
+function RestrictionDetailsModal({
+  row,
+  evidence,
+  loading,
+  error,
+  close,
+}: {
+  row: RestrictionRow
+  evidence: FaceEvidence | null
+  loading: boolean
+  error: string
+  close: () => void
+}) {
+  const entry = row.blacklistEntry
+  const debt = row.debt
+  return <Modal onClose={close} size="lg" className={styles.detailsModal}>
+    <ModalHeader close={close} title={`${row.kind === 'DEBT' ? 'Debt' : 'Blacklist'} details · ${row.customerName}`} />
+    <div className="sp-modal-body">
+      <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <RestrictionTypeBadge kind={row.kind} />
+        <RestrictionStatusBadge status={row.status} />
+        <code className={styles.identifierValue}>{formatIdentifiers(row.licensePlate, row.email)}</code>
+      </div>
+
+      <section className={styles.detailSection} aria-label="Restriction information">
+        <h3>Restriction information</h3>
+        <div className={styles.detailGrid}>
+          <DetailItem label="Customer" value={row.customerName} />
+          <DetailItem label="Plate / Email" value={formatIdentifiers(row.licensePlate, row.email)} />
+          {row.kind === 'VIOLATION' ? <>
+            <DetailItem label="Blacklist ID" value={entry?.blacklistId ? `#${entry.blacklistId}` : '-'} />
+            <DetailItem label="Entry type" value={entry?.entryType || 'MANUAL'} />
+            <DetailItem label="Reason" value={row.reason || 'No reason provided'} wide />
+            <DetailItem label="Created by" value={entry?.createdByName || '-'} />
+            <DetailItem label="Created at" value={formatDate(entry?.createdAt)} />
+            <DetailItem label="Updated by" value={entry?.updatedByName || entry?.createdByName || '-'} />
+            <DetailItem label="Last updated" value={formatDate(entry?.updatedAt || entry?.createdAt)} />
+          </> : <>
+            <DetailItem label="Debt ID" value={debt?.debtId ? `#${debt.debtId}` : (entry?.sourceDebtId ? `#${entry.sourceDebtId}` : '-')} />
+            <DetailItem label="Amount" value={debt ? `${Number(debt.amount).toLocaleString('vi-VN')} VND` : '-'} />
+            <DetailItem label="Booking ID" value={debt?.bookingId ? `#${debt.bookingId}` : '-'} />
+            <DetailItem label="Ticket ID" value={debt?.ticketId ? `#${debt.ticketId}` : '-'} />
+            <DetailItem label="Financial blacklist ID" value={debt?.blacklistId ? `#${debt.blacklistId}` : (entry?.blacklistId ? `#${entry.blacklistId}` : 'Not blocked yet')} />
+            <DetailItem label="Payment deadline" value={formatDate(debt?.dueAt)} />
+            <DetailItem label="Debt created" value={formatDate(debt?.createdAt || row.updatedAt)} />
+            <DetailItem label="Restriction owner" value="System" />
+            {row.reason && <DetailItem label="Reason" value={row.reason} wide />}
+          </>}
+        </div>
+      </section>
+
+      <section className={styles.detailSection} aria-label="Gate face evidence">
+        <div className={styles.evidenceHeading}>
+          <div>
+            <h3>Gate face evidence</h3>
+            <p>Photo captured by the Face camera during the matching parking session.</p>
+          </div>
+          {evidence?.ticketId && <span className="badge text-bg-light border">Ticket #{evidence.ticketId}</span>}
+        </div>
+        {loading && <div className={styles.evidenceState}><span className="spinner-border spinner-border-sm" /> Loading face photos...</div>}
+        {!loading && error && <div className="alert alert-warning mb-0">{error}</div>}
+        {!loading && !error && <div className={styles.photoGrid}>
+          <FacePhoto label="Check-in face" image={evidence?.checkInFace} icon="bi-person-bounding-box" />
+          <FacePhoto label="Check-out exit" image={evidence?.checkOutExit} icon="bi-box-arrow-right" />
+        </div>}
+      </section>
+    </div>
+    <div className="sp-modal-footer">
+      <button type="button" className="btn btn-light border" onClick={close}>Close</button>
+    </div>
+  </Modal>
+}
+
+function DetailItem({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
+  return <div className={wide ? styles.detailWide : undefined}>
+    <small>{label}</small>
+    <strong>{value}</strong>
+  </div>
+}
+
+function FacePhoto({ label, image, icon }: { label: string; image?: string | null; icon: string }) {
+  return <figure className={styles.photoCard}>
+    <figcaption><i className={`bi ${icon}`} />{label}</figcaption>
+    {image
+      ? <img src={image} alt={`${label} captured at the parking gate`} />
+      : <div className={styles.photoEmpty}><i className="bi bi-image" /><span>No retained photo</span></div>}
+  </figure>
 }
 
 function validateIdentity(values: Record<string, string>) {

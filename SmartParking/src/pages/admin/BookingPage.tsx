@@ -162,8 +162,8 @@ export default function AdminBookingPage() {
         booking={checkoutPaymentBooking}
         submitting={submitting}
         onClose={closeCheckoutPaymentModal}
-        onConfirmCash={() => void confirmCheckoutPayment('cash')}
-        onConfirmVnpay={() => void confirmCheckoutPayment('vnpay')}
+        onConfirmCash={() => void confirmCheckoutPayment('paid')}
+        onConfirmUnpaid={() => void confirmCheckoutPayment('unpaid')}
       />
 
       {/* ── Checkout result modal ────────────────────────────────────── */}

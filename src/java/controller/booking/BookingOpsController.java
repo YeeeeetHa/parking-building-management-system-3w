@@ -107,16 +107,17 @@ public class BookingOpsController extends BookingBaseServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
             return;
         }
-        String payMethod = trim(request.getParameter("payMethod"));
-        if (payMethod.isEmpty()) payMethod = "cash";
-        boolean isVnpay = "vnpay".equalsIgnoreCase(payMethod)
-                || "vnpay_sandbox".equalsIgnoreCase(payMethod);
-        if (!isVnpay && !"cash".equalsIgnoreCase(payMethod)) {
+        String paymentDecision = trim(request.getParameter("paymentDecision")).toLowerCase();
+        if (paymentDecision.isEmpty()
+                && "true".equalsIgnoreCase(trim(request.getParameter("markPaid")))) {
+            paymentDecision = "paid";
+        }
+        if (!paymentDecision.isEmpty()
+                && !"paid".equals(paymentDecision) && !"unpaid".equals(paymentDecision)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "payMethod must be cash or vnpay.");
+                    "paymentDecision must be paid or unpaid.");
             return;
         }
-        boolean markPaid = "true".equalsIgnoreCase(trim(request.getParameter("markPaid")));
         try {
             String staffIdStr = sessionDao.getStaffIdByToken(token);
             Integer staffId = null;
@@ -131,7 +132,7 @@ public class BookingOpsController extends BookingBaseServlet {
                 return;
             }
 
-            String decision = isVnpay ? "vnpay" : (markPaid ? "paid" : null);
+            String decision = paymentDecision.isEmpty() ? null : paymentDecision;
             ScanResult result = ticketDao.processBookingCheckout(
                     bookingId.intValue(), staffId.intValue(), decision);
             if (!result.isSuccess()) {
@@ -149,7 +150,7 @@ public class BookingOpsController extends BookingBaseServlet {
                     + result.isNextBookingExists() + ",\"overstayMinutes\":"
                     + result.getOverstayMinutes() + ",\"penaltyAmount\":"
                     + jsonNumber(result.getOverdueFee()) + ",\"earlyCheckout\":false"
-                    + ",\"payLater\":" + result.isPayLater()
+                    + ",\"debtCreated\":" + result.isDebtCreated()
                     + ",\"debtId\":" + nullableNumber(result.getDebtId())
                     + ",\"dueAt\":\"" + escapeJson(result.getDueAt()) + "\""
                     + ",\"amount\":" + jsonNumber(result.getDebtAmount())

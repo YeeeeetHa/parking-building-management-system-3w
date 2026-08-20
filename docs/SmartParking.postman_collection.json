@@ -1236,8 +1236,7 @@
                             "mode": "urlencoded",
                             "urlencoded": [
                                 { "key": "bookingId", "value": "{{bookingId}}", "type": "text" },
-                                { "key": "payMethod", "value": "cash", "type": "text" },
-                                { "key": "markPaid", "value": "true", "type": "text" }
+                                { "key": "paymentDecision", "value": "paid", "type": "text" }
                             ]
                         },
                         "url": {
@@ -1245,11 +1244,11 @@
                             "host": ["{{baseUrl}}"],
                             "path": ["api", "v1", "bookings", "checkout"]
                         },
-                        "description": "Cash checkout. Guests must use this branch. Auth: staff/manager/attendant."
+                        "description": "Cash-paid checkout for either a guest or account customer. Auth: staff/manager/attendant."
                     }
                 },
                 {
-                    "name": "POST Staff Checkout — VNPay Pay Later",
+                    "name": "POST Staff Checkout — Cash Unpaid",
                     "event": [
                         {
                             "listen": "test",
@@ -1257,7 +1256,7 @@
                                 "exec": [
                                     "var json = pm.response.json();",
                                     "if (json.debtId) { pm.collectionVariables.set('debtId', String(json.debtId)); }",
-                                    "pm.test('Debt or policy error returned', function () { pm.expect(json.payLater === true || json.error === 'GUEST_CASH_ONLY' || json.error === 'PAYMENT_REQUIRED').to.eql(true); });"
+                                    "pm.test('Debt and financial blacklist created', function () { pm.expect(json.debtCreated).to.eql(true); pm.expect(json.debtId).to.be.a('number'); });"
                                 ],
                                 "type": "text/javascript"
                             }
@@ -1270,7 +1269,7 @@
                             "mode": "urlencoded",
                             "urlencoded": [
                                 { "key": "bookingId", "value": "{{bookingId}}", "type": "text" },
-                                { "key": "payMethod", "value": "vnpay", "type": "text" }
+                                { "key": "paymentDecision", "value": "unpaid", "type": "text" }
                             ]
                         },
                         "url": {
@@ -1278,7 +1277,38 @@
                             "host": ["{{baseUrl}}"],
                             "path": ["api", "v1", "bookings", "checkout"]
                         },
-                        "description": "Account checkout creates a PENDING debt and returns payLater/debtId/dueAt. Guest returns GUEST_CASH_ONLY."
+                        "description": "Cash-unpaid checkout for either a guest or account customer. Checkout completes and immediately creates a BLACKLISTED debt plus a FINANCIAL blacklist row; response returns debtCreated/debtId/amount."
+                    }
+                },
+                {
+                    "name": "POST Manager Delete Debt",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "var json = pm.response.json();",
+                                    "pm.test('Debt cancelled and restriction removed', function () { pm.expect(json.success).to.eql(true); pm.expect(json.status).to.eql('CANCELLED'); });"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "debtId", "value": "{{debtId}}", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/blacklist/debt/delete",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "blacklist", "debt", "delete"]
+                        },
+                        "description": "Manager/admin only. Cancels the active debt, removes its linked FINANCIAL blacklist restriction, and preserves the cancelled debt for audit history."
                     }
                 },
                 {

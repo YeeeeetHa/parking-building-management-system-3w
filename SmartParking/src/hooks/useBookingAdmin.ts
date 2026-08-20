@@ -423,15 +423,14 @@ export default function useBookingAdmin() {
 
   const closeCheckoutResult = () => setCheckoutResult(null)
 
-  const confirmCheckoutPayment = async (payMethod: 'cash' | 'vnpay') => {
+  const confirmCheckoutPayment = async (paymentDecision: 'paid' | 'unpaid') => {
     const booking = checkoutPaymentBooking
     if (!booking) return
     setSubmitting(true)
     try {
       const body = new URLSearchParams()
       body.append('bookingId', String(booking.bookingId))
-      body.append('payMethod', payMethod)
-      if (payMethod === 'cash') body.append('markPaid', 'true')
+      body.append('paymentDecision', paymentDecision)
 
       const res = await requestJson<any>('/api/v1/bookings/checkout', {
         method: 'POST',
@@ -439,10 +438,10 @@ export default function useBookingAdmin() {
         body: body.toString(),
       })
 
-      if (res.payLater) {
+      if (res.debtCreated) {
         setCheckoutResult({
           tone: 'warning',
-          message: `Vehicle checked out with ${Number(res.amount || res.penaltyAmount || 0).toLocaleString('vi-VN')} VND outstanding. Due by ${res.dueAt ? new Date(res.dueAt).toLocaleString('vi-VN') : 'the configured deadline'} (debt #${res.debtId ?? '-'}).`,
+          message: `Vehicle checked out with ${Number(res.amount || res.penaltyAmount || 0).toLocaleString('vi-VN')} VND unpaid. Debt #${res.debtId ?? '-'} and a financial blacklist restriction were created immediately.`,
         })
       } else if (Number(res.penaltyAmount || 0) > 0) {
         setCheckoutResult({

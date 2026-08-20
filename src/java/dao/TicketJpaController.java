@@ -777,8 +777,8 @@ public class TicketJpaController implements Serializable {
             java.sql.Timestamp targetTimestamp = (java.sql.Timestamp) row[11];
             java.sql.Timestamp departureTimestamp = (java.sql.Timestamp) row[12];
             java.sql.Timestamp databaseNow = (java.sql.Timestamp) row[19];
-            Integer customerId = row[25] == null ? null : Integer.valueOf(toInt(row[25]));
-            String customerEmail = string(row[26]);
+            Integer customerId = row[24] == null ? null : Integer.valueOf(toInt(row[24]));
+            String customerEmail = string(row[25]);
 
             boolean firstScan = "ACTIVE".equalsIgnoreCase(ticketStatus);
             int graceMinutes = 30;
@@ -815,9 +815,9 @@ public class TicketJpaController implements Serializable {
                 return ScanResult.error(403, "TOKEN_MISMATCH", "Invalid QR token", ticketId);
             }
             // Rotating-token enforcement: a captured/old QR stops working once expired.
-            java.sql.Timestamp qrExpiresAt = row.length > 23 && row[23] != null
-                    ? (java.sql.Timestamp) row[23] : null;
-            boolean isMonthlyPass = row.length > 24 && row[24] != null;
+            java.sql.Timestamp qrExpiresAt = row.length > 22 && row[22] != null
+                    ? (java.sql.Timestamp) row[22] : null;
+            boolean isMonthlyPass = row.length > 23 && row[23] != null;
             if (!trustedStaffCheckout && qrExpiresAt != null
                     && qrExpiresAt.getTime() < System.currentTimeMillis()) {
                 em.getTransaction().rollback();
@@ -826,9 +826,7 @@ public class TicketJpaController implements Serializable {
             }
             String normalizedDecision = scanDecision != null ? scanDecision.trim().toLowerCase() : "";
             boolean decisionPaid = "paid".equals(normalizedDecision);
-            boolean decisionPayLater = "vnpay".equals(normalizedDecision)
-                    || "pay_later".equals(normalizedDecision)
-                    || "paylater".equals(normalizedDecision);
+            boolean decisionUnpaid = "unpaid".equals(normalizedDecision);
             if (isExpired(bookingStatus)) {
                 em.getTransaction().rollback();
                 return ScanResult.error(409, "BOOKING_EXPIRED",
@@ -971,7 +969,7 @@ public class TicketJpaController implements Serializable {
             java.sql.Timestamp checkoutAt = new java.sql.Timestamp(System.currentTimeMillis());
             boolean nextBookingExists = hasNextBooking(em, bookingId, slotId, targetTimestamp);
             PricingrulesJpaController.FeeBreakdown checkoutFee;
-            OverstayDebt payLaterDebt = null;
+            OverstayDebt unpaidDebt = null;
             String checkoutPaymentMethod = paymentMethod;
 
             if (isMonthlyPass) {
@@ -992,7 +990,7 @@ public class TicketJpaController implements Serializable {
                 if (remainingDue.signum() < 0) remainingDue = java.math.BigDecimal.ZERO;
                 if (remainingDue.signum() == 0) isPaid = true;
 
-                if (!isPaid && !decisionPaid && !decisionPayLater) {
+                if (!isPaid && !decisionPaid && !decisionUnpaid) {
                     em.getTransaction().rollback();
                     return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
                             entryTimestamp, checkoutFee, remainingDue, settledAmount, customerName,
@@ -1003,27 +1001,17 @@ public class TicketJpaController implements Serializable {
                     markManualPaymentReceived(em, ticketId, remainingDue, staffId, checkoutPaymentMethod);
                     isPaid = true;
                 }
-                if (!isPaid && decisionPayLater) {
-                    if (!OverstayDebtPolicy.canDeferToVnpay(customerId, checkoutFee.overdueFee)
-                            && customerId == null) {
-                        em.getTransaction().rollback();
-                        ScanResult cashOnly = ScanResult.error(400, "GUEST_CASH_ONLY",
-                                "Guest overstay fees must be paid in cash before exit", ticketId);
-                        cashOnly.bookingId = bookingId;
-                        cashOnly.parkingFee = remainingDue;
-                        cashOnly.overdueFee = checkoutFee.overdueFee;
-                        return cashOnly;
-                    }
-                    if (!OverstayDebtPolicy.canDeferToVnpay(customerId, checkoutFee.overdueFee)) {
+                if (!isPaid && decisionUnpaid) {
+                    if (!OverstayDebtPolicy.canCreateCashDebt(remainingDue)) {
                         em.getTransaction().rollback();
                         return buildPaymentRequiredResult(ticketId, bookingId, slotCode,
                                 targetTimestamp, entryTimestamp, checkoutFee, remainingDue,
                                 settledAmount, customerName, expectedPlate, bookedVehicleType,
                                 ticketStatus, customerId);
                     }
-                    checkoutPaymentMethod = "VNPay";
-                    payLaterDebt = createOverstayDebt(em, bookingId, ticketId, customerId,
-                            customerName, customerEmail, expectedPlate, remainingDue, checkoutAt);
+                    checkoutPaymentMethod = "Cash";
+                    unpaidDebt = createCashDebtAndBlacklist(em, bookingId, ticketId, customerId,
+                            customerName, customerEmail, expectedPlate, remainingDue, checkoutAt, staffId);
                 }
             }
 
@@ -1063,12 +1051,12 @@ public class TicketJpaController implements Serializable {
                 result.overdueFee = checkoutFee != null ? checkoutFee.overdueFee : java.math.BigDecimal.ZERO;
                 result.overstayMinutes = overstayMinutes;
                 result.nextBookingExists = nextBookingExists;
-                if (payLaterDebt != null) {
-                    result.payLater = true;
-                    result.debtId = payLaterDebt.getOverstayDebtId();
-                    result.dueAt = formatDateTime(payLaterDebt.getDueAt());
-                    result.debtAmount = payLaterDebt.getAmount();
-                    result.message = "Checkout completed; VNPay overstay fee is due by " + result.dueAt;
+                if (unpaidDebt != null) {
+                    result.debtCreated = true;
+                    result.debtId = unpaidDebt.getOverstayDebtId();
+                    result.dueAt = formatDateTime(unpaidDebt.getDueAt());
+                    result.debtAmount = unpaidDebt.getAmount();
+                    result.message = "Checkout completed; unpaid balance was added to financial blacklist";
                 }
             }
             em.getTransaction().commit();
@@ -1107,9 +1095,9 @@ public class TicketJpaController implements Serializable {
         return result;
     }
 
-    private OverstayDebt createOverstayDebt(EntityManager em, int bookingId, int ticketId,
-            int customerId, String customerName, String customerEmail, String licensePlate,
-            BigDecimal amount, java.sql.Timestamp checkoutAt) {
+    private OverstayDebt createCashDebtAndBlacklist(EntityManager em, int bookingId, int ticketId,
+            Integer customerId, String customerName, String customerEmail, String licensePlate,
+            BigDecimal amount, java.sql.Timestamp checkoutAt, int staffId) {
         List<OverstayDebt> existing = em.createQuery(
                 "SELECT d FROM OverstayDebt d WHERE d.bookingId = :bookingId",
                 OverstayDebt.class)
@@ -1120,41 +1108,64 @@ public class TicketJpaController implements Serializable {
             OverstayDebt debt = existing.get(0);
             if ("PENDING".equalsIgnoreCase(debt.getStatus())
                     || "BLACKLISTED".equalsIgnoreCase(debt.getStatus())) {
+                ensureFinancialBlacklist(em, debt, bookingId, staffId);
                 return debt;
             }
             throw new IllegalStateException("This booking already has a settled overstay debt.");
         }
 
-        int deadlineDays = readOverstayDeadlineDays();
-        long dueMillis = checkoutAt.getTime() + deadlineDays * 24L * 60L * 60L * 1000L;
         OverstayDebt debt = new OverstayDebt();
         debt.setBookingId(Integer.valueOf(bookingId));
         debt.setTicketId(Integer.valueOf(ticketId));
-        debt.setCustomerId(Integer.valueOf(customerId));
+        debt.setCustomerId(customerId);
         debt.setCustomerName(customerName == null || customerName.trim().isEmpty()
                 ? "Customer" : customerName.trim());
         debt.setCustomerEmail(BlacklistJpaController.normalizeEmail(customerEmail));
         debt.setLicensePlate(BlacklistJpaController.normalizePlate(licensePlate));
         debt.setAmount(amount);
-        debt.setDueAt(new java.util.Date(dueMillis));
-        debt.setStatus("PENDING");
+        debt.setDueAt(new java.util.Date(checkoutAt.getTime()));
+        debt.setStatus("BLACKLISTED");
         debt.setCreatedAt(new java.util.Date(checkoutAt.getTime()));
         em.persist(debt);
         em.flush();
+        ensureFinancialBlacklist(em, debt, bookingId, staffId);
         return debt;
     }
 
-    private int readOverstayDeadlineDays() {
-        try {
-            String value = JpaFactory.getSystemConfigController()
-                    .getValue("OVERSTAY_PAYMENT_DEADLINE_DAYS");
-            if (value != null && !value.trim().isEmpty()) {
-                return Math.min(3650, Math.max(0, Integer.parseInt(value.trim())));
-            }
-        } catch (Exception ignored) {
-            // Use the documented default below.
+    private void ensureFinancialBlacklist(EntityManager em, OverstayDebt debt,
+            int bookingId, int staffId) {
+        List existing = em.createNativeQuery(
+                "SELECT TOP 1 blacklist_id FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) "
+                + "WHERE entry_type='FINANCIAL' AND source_debt_id=?")
+                .setParameter(1, debt.getOverstayDebtId())
+                .getResultList();
+        int blacklistId;
+        if (!existing.isEmpty()) {
+            blacklistId = toInt(existing.get(0));
+        } else {
+            Object inserted = em.createNativeQuery(
+                    "INSERT INTO dbo.Blacklist (customer_name, email, license_plate, reason, "
+                    + "entry_type, source_debt_id, created_by_staff_id, updated_by_staff_id) "
+                    + "OUTPUT INSERTED.blacklist_id VALUES (?, ?, ?, ?, 'FINANCIAL', ?, NULL, NULL)")
+                    .setParameter(1, debt.getCustomerName())
+                    .setParameter(2, debt.getCustomerEmail())
+                    .setParameter(3, debt.getLicensePlate())
+                    .setParameter(4, OverstayDebtPolicy.blacklistReason(debt.getAmount(), Integer.valueOf(bookingId)))
+                    .setParameter(5, debt.getOverstayDebtId())
+                    .getSingleResult();
+            blacklistId = toInt(inserted);
+            em.createNativeQuery(
+                    "INSERT INTO dbo.Audit_log (staff_id, action, target_type, target_id, detail, created_at) "
+                    + "VALUES (?, 'BLACKLIST_FINANCIAL_CREATED', 'Blacklist', ?, ?, SYSDATETIME())")
+                    .setParameter(1, staffId)
+                    .setParameter(2, String.valueOf(blacklistId))
+                    .setParameter(3, "source_debt_id=" + debt.getOverstayDebtId()
+                            + "; booking_id=" + bookingId)
+                    .executeUpdate();
         }
-        return 7;
+        debt.setBlacklistId(Integer.valueOf(blacklistId));
+        debt.setStatus("BLACKLISTED");
+        em.flush();
     }
 
     private String formatDateTime(java.util.Date value) {
@@ -1358,7 +1369,7 @@ public class TicketJpaController implements Serializable {
         private int refundPercent;
         private int overstayMinutes;
         private boolean nextBookingExists;
-        private boolean payLater;
+        private boolean debtCreated;
         private Integer debtId;
         private String dueAt;
         private Object debtAmount;
@@ -1399,7 +1410,7 @@ public class TicketJpaController implements Serializable {
         public String getErrorCode() { return errorCode; }
         public int getOverstayMinutes() { return overstayMinutes; }
         public boolean isNextBookingExists() { return nextBookingExists; }
-        public boolean isPayLater() { return payLater; }
+        public boolean isDebtCreated() { return debtCreated; }
         public Integer getDebtId() { return debtId; }
         public String getDueAt() { return dueAt; }
         public Object getDebtAmount() { return debtAmount; }
