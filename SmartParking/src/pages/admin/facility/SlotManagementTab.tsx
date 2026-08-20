@@ -371,6 +371,11 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
       values.slotType = matchedVt.typeName
     }
 
+    if (!bulkDedicatedVt && !chosenVtId) {
+      showAlert('Please select a specific vehicle type for slots in this hybrid zone', 'danger')
+      return
+    }
+
     try {
       const res = await requestJson<{ success: boolean; createdCount: number; startCode: string; endCode: string }>(
         `${BASE}/slots/bulk-create`,
@@ -952,6 +957,11 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                                         >
                                           <i className="bi bi-pencil me-1"></i>Edit Details
                                         </button>
+                                        {s.createdAt && (
+                                          <div className="text-muted border-top pt-1 mt-1" style={{ fontSize: '0.62rem' }}>
+                                            <i className="bi bi-calendar3 me-1"></i>Created: {new Date(s.createdAt).toLocaleDateString()}
+                                          </div>
+                                        )}
                                       </div>
                                     )}
                                   </div>
@@ -1048,13 +1058,14 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                   name="vehicleTypeId"
                   className="form-select"
                   defaultValue=""
+                  required={!bulkDedicatedVt}
                   key={`bulk-vt-${selectedBulkAreaId}`}
                 >
                   {bulkDedicatedVt ? (
                     <option value="">-- Use zone default ({bulkDedicatedVt.typeName}) --</option>
                   ) : (
                     <>
-                      <option value="">-- Select vehicle type --</option>
+                      <option value="">-- Select vehicle type (Required) --</option>
                       {concreteVehicleTypes.map(v => (
                         <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                       ))}
@@ -1064,7 +1075,7 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                 <div className="form-text text-muted small mt-1">
                   {bulkDedicatedVt
                     ? `This zone is dedicated to ${bulkDedicatedVt.typeName}. Slots will inherit this type.`
-                    : 'Hybrid zone: Select the vehicle type for these slots.'}
+                    : 'Hybrid zone: You must select the vehicle type for these slots.'}
                 </div>
               </div>
 
@@ -1114,13 +1125,14 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                   name="vehicleTypeId"
                   className="form-select"
                   defaultValue={slotCrud.editing?.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : ''}
+                  required={!singleDedicatedVt}
                   key={`single-vt-${selectedSingleAreaId}-${slotCrud.editing?.slotId ?? 'new'}`}
                 >
                   {singleDedicatedVt ? (
                     <option value="">-- Use zone default ({singleDedicatedVt.typeName}) --</option>
                   ) : (
                     <>
-                      <option value="">-- Select vehicle type --</option>
+                      <option value="">-- Select vehicle type (Required) --</option>
                       {concreteVehicleTypes.map(v => (
                         <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
                       ))}
@@ -1259,6 +1271,14 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                   <input name="prefix" className="form-control" placeholder="Defaults to Zone Code prefix (e.g. A-)" />
                 </div>
               )}
+
+              {slotCrud.editing?.createdAt && (
+                <div className="mb-3">
+                  <span className="text-muted small">
+                    <i className="bi bi-calendar3 me-1"></i>Created At: {new Date(slotCrud.editing.createdAt).toLocaleString()}
+                  </span>
+                </div>
+              )}
             </div>
             <ModalFooter busy={false} close={slotCrud.close} label={slotCrud.editing ? 'Save Changes' : 'Create Slot'} />
           </form>
@@ -1324,9 +1344,16 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                 <span className="fw-bold fs-6">{sessionModalSlot.slotCode}</span>
                 <span className="badge bg-light text-dark border ms-2">{sessionModalSlot.vehicleTypeName || sessionModalSlot.slotType || 'Car'}</span>
               </div>
-              <span className={`badge ${(sessionModalSlot.status || '').trim().toUpperCase() === 'OCCUPIED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
-                {sessionModalSlot.status}
-              </span>
+              <div className="d-flex align-items-center gap-2">
+                {sessionModalSlot.createdAt && (
+                  <span className="text-muted small" style={{ fontSize: '0.72rem' }}>
+                    <i className="bi bi-calendar3 me-1"></i>{new Date(sessionModalSlot.createdAt).toLocaleDateString()}
+                  </span>
+                )}
+                <span className={`badge ${(sessionModalSlot.status || '').trim().toUpperCase() === 'OCCUPIED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
+                  {sessionModalSlot.status}
+                </span>
+              </div>
             </div>
 
             {loadingSession ? (

@@ -104,7 +104,7 @@ export function useSlotSelection(
       const skipNote = res.skippedCount > 0 && res.message ? ` (${res.message})` : ''
       showAlert(
         `Batch operation finished: ${res.updatedCount} slots updated, ${res.skippedCount} skipped.${skipNote}`,
-        res.skippedCount > 0 && res.updatedCount === 0 ? 'warning' : 'success',
+        res.skippedCount > 0 && res.updatedCount === 0 ? 'danger' : 'success',
       )
       setSelectedSlotIds(new Set())
       setBulkModalOpen(false)

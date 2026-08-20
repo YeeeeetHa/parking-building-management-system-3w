@@ -590,20 +590,24 @@ public class FacilityManagementController extends HttpServlet {
             return;
         }
 
-        for (Floor existingFloor : floorDao.findFloorEntities()) {
-            if (code.trim().equalsIgnoreCase(existingFloor.getFloorCode())) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                response.getWriter().write("{\"success\":false,\"message\":\"Floor code '" + escapeJson(code.trim()) + "' already exists.\"}");
-                return;
-            }
-        }
-
         Building b = null;
         if (buildingIdStr != null && !buildingIdStr.trim().isEmpty()) {
             b = buildingDao.findBuilding(Integer.valueOf(buildingIdStr.trim()));
             if (b != null && !"ACTIVE".equalsIgnoreCase(b.getStatus())) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 response.getWriter().write("{\"success\":false,\"message\":\"Cannot add floor under an inactive or removed building ('" + escapeJson(b.getName()) + "'). Reactivate the building first.\"}");
+                return;
+            }
+        }
+
+        // Uniqueness check: scoped to the same building only
+        final Integer buildingIdForCheck = (b != null) ? b.getBuildingId() : null;
+        for (Floor existingFloor : floorDao.findFloorEntities()) {
+            boolean sameBuildingScope = (buildingIdForCheck == null)
+                    || (existingFloor.getBuildingId() != null && buildingIdForCheck.equals(existingFloor.getBuildingId().getBuildingId()));
+            if (sameBuildingScope && code.trim().equalsIgnoreCase(existingFloor.getFloorCode())) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                response.getWriter().write("{\"success\":false,\"message\":\"Floor code '" + escapeJson(code.trim()) + "' already exists in this building.\"}");
                 return;
             }
         }
@@ -727,10 +731,13 @@ public class FacilityManagementController extends HttpServlet {
                 return;
             }
             if (code != null && !code.trim().isEmpty() && !code.trim().equalsIgnoreCase(f.getFloorCode())) {
+                Integer ownerBuildingId = (f.getBuildingId() != null) ? f.getBuildingId().getBuildingId() : null;
                 for (Floor existingFloor : floorDao.findFloorEntities()) {
-                    if (!existingFloor.getFloorId().equals(id) && code.trim().equalsIgnoreCase(existingFloor.getFloorCode())) {
+                    boolean sameBuildingScope = (ownerBuildingId == null)
+                            || (existingFloor.getBuildingId() != null && ownerBuildingId.equals(existingFloor.getBuildingId().getBuildingId()));
+                    if (!existingFloor.getFloorId().equals(id) && sameBuildingScope && code.trim().equalsIgnoreCase(existingFloor.getFloorCode())) {
                         response.setStatus(HttpServletResponse.SC_CONFLICT);
-                        response.getWriter().write("{\"success\":false,\"message\":\"Floor code '" + escapeJson(code.trim()) + "' already exists.\"}");
+                        response.getWriter().write("{\"success\":false,\"message\":\"Floor code '" + escapeJson(code.trim()) + "' already exists in this building.\"}");
                         return;
                     }
                 }
@@ -869,14 +876,6 @@ public class FacilityManagementController extends HttpServlet {
             return;
         }
 
-        for (Parkingarea existingArea : areaDao.findParkingareaEntities()) {
-            if (code.trim().equalsIgnoreCase(existingArea.getAreaCode())) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                response.getWriter().write("{\"success\":false,\"message\":\"Zone code '" + escapeJson(code.trim()) + "' already exists.\"}");
-                return;
-            }
-        }
-
         String floorId = param(request, body, "floorId");
         Floor f = null;
         if (floorId != null && !floorId.isEmpty()) {
@@ -884,6 +883,18 @@ public class FacilityManagementController extends HttpServlet {
             if (f != null && (!"ACTIVE".equalsIgnoreCase(f.getStatus()) || (f.getBuildingId() != null && !"ACTIVE".equalsIgnoreCase(f.getBuildingId().getStatus())))) {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 response.getWriter().write("{\"success\":false,\"message\":\"Cannot add zone under an inactive floor or building. Reactivate parent floor/building first.\"}");
+                return;
+            }
+        }
+
+        // Uniqueness check: scoped to the same floor only
+        final Integer floorIdForCheck = (f != null) ? f.getFloorId() : null;
+        for (Parkingarea existingArea : areaDao.findParkingareaEntities()) {
+            boolean sameFloorScope = (floorIdForCheck == null)
+                    || (existingArea.getFloorId() != null && floorIdForCheck.equals(existingArea.getFloorId().getFloorId()));
+            if (sameFloorScope && code.trim().equalsIgnoreCase(existingArea.getAreaCode())) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                response.getWriter().write("{\"success\":false,\"message\":\"Zone code '" + escapeJson(code.trim()) + "' already exists on this floor.\"}");
                 return;
             }
         }
@@ -1034,10 +1045,13 @@ public class FacilityManagementController extends HttpServlet {
                 return;
             }
             if (code != null && !code.trim().isEmpty() && !code.trim().equalsIgnoreCase(a.getAreaCode())) {
+                Integer ownerFloorId = (a.getFloorId() != null) ? a.getFloorId().getFloorId() : null;
                 for (Parkingarea existingArea : areaDao.findParkingareaEntities()) {
-                    if (!existingArea.getAreaId().equals(id) && code.trim().equalsIgnoreCase(existingArea.getAreaCode())) {
+                    boolean sameFloorScope = (ownerFloorId == null)
+                            || (existingArea.getFloorId() != null && ownerFloorId.equals(existingArea.getFloorId().getFloorId()));
+                    if (!existingArea.getAreaId().equals(id) && sameFloorScope && code.trim().equalsIgnoreCase(existingArea.getAreaCode())) {
                         response.setStatus(HttpServletResponse.SC_CONFLICT);
-                        response.getWriter().write("{\"success\":false,\"message\":\"Zone code '" + escapeJson(code.trim()) + "' already exists.\"}");
+                        response.getWriter().write("{\"success\":false,\"message\":\"Zone code '" + escapeJson(code.trim()) + "' already exists on this floor.\"}");
                         return;
                     }
                 }
@@ -1259,11 +1273,12 @@ public class FacilityManagementController extends HttpServlet {
                         if (num > maxIndex) maxIndex = num;
                     } catch (NumberFormatException ignored) {}
                 }
-            }
-            if (code != null && !code.trim().isEmpty() && code.trim().equalsIgnoreCase(slotInZone.getSlotCode())) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                response.getWriter().write("{\"success\":false,\"message\":\"Slot code '" + escapeJson(code.trim()) + "' already exists.\"}");
-                return;
+                // Uniqueness check scoped to this zone only
+                if (code != null && !code.trim().isEmpty() && code.trim().equalsIgnoreCase(slotInZone.getSlotCode())) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Slot code '" + escapeJson(code.trim()) + "' already exists in this zone.\"}");
+                    return;
+                }
             }
         }
 
@@ -1289,11 +1304,16 @@ public class FacilityManagementController extends HttpServlet {
         s.setCreatedAt(new Date());
 
         Vehicletype vt = resolveConcreteVehicleType(reqVtId, targetArea, type);
+        if (targetArea != null && targetArea.getVehicleTypeId() == null && vt == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Zone '" + escapeJson(targetArea.getAreaCode()) + "' is a Hybrid Zone. Please select a specific Vehicle Type for the slot.\"}");
+            return;
+        }
         if (vt != null) {
             s.setVehicleTypeId(vt);
             s.setSlotType(vt.getTypeName());
         } else {
-            s.setSlotType(type == null || type.trim().isEmpty() ? "Motorbike" : type.trim());
+            s.setSlotType(type == null || type.trim().isEmpty() ? "Standard" : type.trim());
         }
 
         if (ratePlanIdStr != null && !ratePlanIdStr.trim().isEmpty()) {
@@ -1353,11 +1373,18 @@ public class FacilityManagementController extends HttpServlet {
             response.getWriter().write("{\"success\":false,\"message\":\"" + compatErr + "\"}");
             return;
         }
-        int count = Integer.parseInt(countStr);
+        int requestedCount = Integer.parseInt(countStr);
+        boolean wasCapped = requestedCount > 100;
+        int count = requestedCount;
         if (count <= 0) count = 1;
         if (count > 100) count = 100;
 
         Vehicletype vt = resolveConcreteVehicleType(reqVtId, area, slotType);
+        if (area.getVehicleTypeId() == null && vt == null) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Zone '" + escapeJson(area.getAreaCode()) + "' is a Hybrid Zone. Please select a specific Vehicle Type from the dropdown for bulk creation.\"}");
+            return;
+        }
 
         Pricingrules pr = null;
         if (ratePlanIdStr != null && !ratePlanIdStr.trim().isEmpty()) {
@@ -1427,9 +1454,11 @@ public class FacilityManagementController extends HttpServlet {
         }
 
         response.setStatus(HttpServletResponse.SC_CREATED);
+        String warningField = wasCapped ? ",\"warning\":\"Batch limit reached: max 100 slots per bulk creation. 100 slots were created.\"" : "";
         response.getWriter().write("{\"success\":true,\"createdCount\":" + createdCount
                 + ",\"startCode\":\"" + escapeJson(startCode)
-                + "\",\"endCode\":\"" + escapeJson(endCode) + "\"}");
+                + "\",\"endCode\":\"" + escapeJson(endCode) + "\""
+                + warningField + "}");
     }
 
     /** Updates an existing parking slot. */
@@ -1488,6 +1517,11 @@ public class FacilityManagementController extends HttpServlet {
         }
 
         Vehicletype vt = resolveConcreteVehicleType(reqVtId, targetArea, type);
+        if (targetArea != null && targetArea.getVehicleTypeId() == null && vt == null && (vehicleTypeIdStr != null || type != null)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.getWriter().write("{\"success\":false,\"message\":\"Zone '" + escapeJson(targetArea.getAreaCode()) + "' is a Hybrid Zone. Please select a specific Vehicle Type for the slot.\"}");
+            return;
+        }
         if (vt != null) {
             s.setVehicleTypeId(vt);
             s.setSlotType(vt.getTypeName());
@@ -1525,6 +1559,14 @@ public class FacilityManagementController extends HttpServlet {
                 }
                 s.setStatus("Maintenance");
             } else if ("AVAILABLE".equals(normStatus) || "EMPTY".equals(normStatus)) {
+                // Guard: cannot release a slot that has a live booking or active session
+                if (slotDao.findLiveBookingBySlot(id) != null) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Cannot release slot '"
+                            + escapeJson(s.getSlotCode())
+                            + "' to Available while a live booking or active session is attached. Check out the customer first.\"}");
+                    return;
+                }
                 String parentErr = checkParentHierarchyActive(targetArea);
                 if (parentErr != null) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -1782,7 +1824,21 @@ public class FacilityManagementController extends HttpServlet {
                                 boolean shouldKeep = "keep".equalsIgnoreCase(renumberMode)
                                         || ("false".equalsIgnoreCase(updateCodesStr) && (renumberMode == null || renumberMode.trim().isEmpty()));
 
-                                if (!shouldKeep) {
+                                if (shouldKeep) {
+                                    // Check that original code doesn't already exist in target zone
+                                    final String keptCode = s.getSlotCode();
+                                    boolean codeClash = existingInTarget.stream().anyMatch(st ->
+                                            st.getAreaId() != null
+                                            && newArea.getAreaId().equals(st.getAreaId().getAreaId())
+                                            && keptCode.equalsIgnoreCase(st.getSlotCode())
+                                            && !st.getSlotId().equals(s.getSlotId()));
+                                    if (codeClash) {
+                                        skippedCount++;
+                                        skipReasons.add("Slot '" + keptCode + "' code already exists in target zone '"
+                                                + newArea.getAreaCode() + "'. Use renumber mode to assign a new code.");
+                                        break;
+                                    }
+                                } else {
                                     String prefix;
                                     if ("custom".equalsIgnoreCase(renumberMode) && customPrefixParam != null && !customPrefixParam.trim().isEmpty()) {
                                         prefix = customPrefixParam.trim();

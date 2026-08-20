@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { requestJson } from '../pages/admin/adminApi'
 import type { MonthlyPassRecord, PassPlanRecord, VehicleTypeOption } from '../types/monthlyPass'
 
@@ -9,6 +10,9 @@ const DEFAULT_VEHICLE_TYPES: VehicleTypeOption[] = [
   { vehicleTypeId: 3, typeName: 'SUV' },
 ]
 
+type MonthlyPassTab = 'passes' | 'plans'
+const VALID_MONTHLY_TABS: MonthlyPassTab[] = ['passes', 'plans']
+
 /* ── Hook ─────────────────────────────────────────────────────────────────── */
 
 /**
@@ -17,7 +21,42 @@ const DEFAULT_VEHICLE_TYPES: VehicleTypeOption[] = [
  */
 export default function useMonthlyPassAdmin() {
   // ── Tab ────────────────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<'passes' | 'plans'>('passes')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabFromUrl = searchParams.get('tab') as MonthlyPassTab | null
+
+  const [activeTab, setActiveTabState] = useState<MonthlyPassTab>(() => {
+    if (tabFromUrl && VALID_MONTHLY_TABS.includes(tabFromUrl)) {
+      return tabFromUrl
+    }
+    try {
+      const saved = localStorage.getItem('admin_monthly_passes_tab') as MonthlyPassTab | null
+      if (saved && VALID_MONTHLY_TABS.includes(saved)) {
+        return saved
+      }
+    } catch {}
+    return 'passes'
+  })
+
+  const setActiveTab = (tab: MonthlyPassTab) => {
+    setActiveTabState(tab)
+    try {
+      localStorage.setItem('admin_monthly_passes_tab', tab)
+    } catch {}
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', tab)
+      return next
+    }, { replace: true })
+  }
+
+  useEffect(() => {
+    if (tabFromUrl && VALID_MONTHLY_TABS.includes(tabFromUrl) && tabFromUrl !== activeTab) {
+      setActiveTabState(tabFromUrl)
+      try {
+        localStorage.setItem('admin_monthly_passes_tab', tabFromUrl)
+      } catch {}
+    }
+  }, [tabFromUrl])
 
   // ── Repository state ───────────────────────────────────────────────────
   const [passes, setPasses] = useState<MonthlyPassRecord[]>([])

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { AdminLayout, Alert } from './adminShared'
 import { useFacilityData } from './facility/useFacilityData'
 import BuildingTab from './facility/BuildingTab'
@@ -6,8 +7,45 @@ import FloorAndZoneTab from './facility/FloorAndZoneTab'
 import SlotManagementTab from './facility/SlotManagementTab'
 import VehicleTypeTab from './facility/VehicleTypeTab'
 
+type FacilityTab = 'buildings' | 'floors' | 'slots' | 'vehicle-types'
+const VALID_TABS: FacilityTab[] = ['buildings', 'floors', 'slots', 'vehicle-types']
+
 export default function AdminFacilityManagementPage() {
-  const [activeTab, setActiveTab] = useState<'buildings' | 'floors' | 'slots' | 'vehicle-types'>('buildings')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabFromUrl = searchParams.get('tab') as FacilityTab | null
+
+  const [activeTab, setActiveTabState] = useState<FacilityTab>(() => {
+    if (tabFromUrl && VALID_TABS.includes(tabFromUrl)) {
+      return tabFromUrl
+    }
+    const saved = localStorage.getItem('admin_facility_active_tab') as FacilityTab | null
+    if (saved && VALID_TABS.includes(saved)) {
+      return saved
+    }
+    return 'buildings'
+  })
+
+  const setActiveTab = (tab: FacilityTab) => {
+    setActiveTabState(tab)
+    try {
+      localStorage.setItem('admin_facility_active_tab', tab)
+    } catch {}
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', tab)
+      return next
+    }, { replace: true })
+  }
+
+  useEffect(() => {
+    if (tabFromUrl && VALID_TABS.includes(tabFromUrl) && tabFromUrl !== activeTab) {
+      setActiveTabState(tabFromUrl)
+      try {
+        localStorage.setItem('admin_facility_active_tab', tabFromUrl)
+      } catch {}
+    }
+  }, [tabFromUrl])
+
   const { buildings, floors, areas, slots, vehicleTypes, loading, alert, loadAll, showAlert } = useFacilityData()
 
   return (

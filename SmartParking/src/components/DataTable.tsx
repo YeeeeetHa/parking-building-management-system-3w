@@ -82,10 +82,10 @@ export default function DataTable<T>({
                 <th
                   key={i}
                   style={{
-                    padding: '0.55rem 0.65rem',
-                    fontSize: '0.72rem',
+                    padding: '0.42rem 0.55rem',
+                    fontSize: '0.67rem',
                     fontWeight: 700,
-                    letterSpacing: '0.03em',
+                    letterSpacing: '0.02em',
                     color: '#64748b',
                     whiteSpace: 'nowrap',
                     ...col.style,

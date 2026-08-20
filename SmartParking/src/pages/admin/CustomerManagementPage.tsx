@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { formatDate, requestJson, titleCase, apiUrl } from './adminApi'
 import { AdminLayout, Alert, Modal, ModalHeader } from './adminShared'
@@ -81,7 +82,44 @@ export default function CustomerManagementPage() {
   const [detailModalOpen, setDetailModalOpen] = useState(false)
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  const [activeSubTab, setActiveSubTab] = useState<'accounts' | 'approvals'>('accounts')
+  // Subtab state with persistence
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabFromUrl = searchParams.get('tab') as 'accounts' | 'approvals' | null
+  const VALID_CUSTOMER_TABS: Array<'accounts' | 'approvals'> = ['accounts', 'approvals']
+
+  const [activeSubTab, setActiveSubTabState] = useState<'accounts' | 'approvals'>(() => {
+    if (tabFromUrl && VALID_CUSTOMER_TABS.includes(tabFromUrl)) {
+      return tabFromUrl
+    }
+    try {
+      const saved = localStorage.getItem('admin_customers_subtab') as 'accounts' | 'approvals' | null
+      if (saved && VALID_CUSTOMER_TABS.includes(saved)) {
+        return saved
+      }
+    } catch {}
+    return 'accounts'
+  })
+
+  const setActiveSubTab = (tab: 'accounts' | 'approvals') => {
+    setActiveSubTabState(tab)
+    try {
+      localStorage.setItem('admin_customers_subtab', tab)
+    } catch {}
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', tab)
+      return next
+    }, { replace: true })
+  }
+
+  useEffect(() => {
+    if (tabFromUrl && VALID_CUSTOMER_TABS.includes(tabFromUrl) && tabFromUrl !== activeSubTab) {
+      setActiveSubTabState(tabFromUrl)
+      try {
+        localStorage.setItem('admin_customers_subtab', tabFromUrl)
+      } catch {}
+    }
+  }, [tabFromUrl])
   const [plateApprovals, setPlateApprovals] = useState<any[]>([])
   const [approvalsLoading, setApprovalsLoading] = useState(false)
   const [approvalsSortKey, setApprovalsSortKey] = useState<'date' | 'plate' | 'status' | 'type'>('date')
