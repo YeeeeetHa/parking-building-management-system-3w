@@ -32,7 +32,6 @@ import {
 } from './shiftAssignmentApi'
 
 type AlertState = { message: string; type: 'danger' | 'success' }
-type CellTarget = { dateKey: string; preset: ShiftPreset }
 
 const PRESET_ROWS: Array<{ key: ShiftPreset; title: string; time: string }> = [
   { key: 'morning', title: 'Morning', time: '06:00–14:00' },
@@ -210,13 +209,15 @@ export default function ShiftAssignmentPage() {
       return key === dateKey && detected === rowPreset
     })
 
-  const hasOther = visibleRows.some((row) => detectPreset(row.startAt, row.endAt) === 'other')
-
-  const openCell = (target: CellTarget) => {
-    setAssignDate(target.dateKey)
-    setPreset(target.preset)
+  const openCell = (dateKey: string, rowPreset: ShiftPreset | 'other') => {
+    setAssignDate(dateKey)
+    setPreset(rowPreset === 'other' ? 'custom' : rowPreset)
     setAssignOpen(true)
   }
+
+  const lockedPreset = PRESET_ROWS.find((row) => row.key === preset)
+  const assignDayLabel = `${formatDayShort(assignDate).weekday} ${formatDayShort(assignDate).date}`
+  const assignTitle = preset === 'custom' ? 'Assign custom hours' : `Assign ${lockedPreset?.title ?? 'shift'}`
 
   const handleAssign = async (event: FormEvent) => {
     event.preventDefault()
@@ -329,20 +330,17 @@ export default function ShiftAssignmentPage() {
 
   const renderCell = (dateKey: string, rowPreset: ShiftPreset | 'other', cellKey: string) => {
     const items = cellItems(dateKey, rowPreset)
-    const canAdd = rowPreset !== 'other'
     return (
       <div key={cellKey} className="sp-week-cell">
         {items.map(renderChip)}
-        {canAdd ? (
-          <button
-            type="button"
-            className="sp-week-add"
-            aria-label={`Assign ${rowPreset} on ${dateKey}`}
-            onClick={() => openCell({ dateKey, preset: rowPreset })}
-          >
-            +
-          </button>
-        ) : null}
+        <button
+          type="button"
+          className="sp-week-add"
+          aria-label={`Assign ${rowPreset} on ${dateKey}`}
+          onClick={() => openCell(dateKey, rowPreset)}
+        >
+          +
+        </button>
       </div>
     )
   }
@@ -356,21 +354,25 @@ export default function ShiftAssignmentPage() {
               <strong>{row.title}</strong>
               <div className="text-muted small">{row.time}</div>
             </div>
-            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => openCell({ dateKey, preset: row.key })}>
+            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => openCell(dateKey, row.key)}>
               +
             </button>
           </div>
           <div className="sp-week-cell">{cellItems(dateKey, row.key).map(renderChip)}</div>
         </div>
       ))}
-      {hasOther ? (
-        <div className="sp-shift-column">
-          <div className="sp-shift-column-header">
+      <div className="sp-shift-column">
+        <div className="sp-shift-column-header">
+          <div>
             <strong>Other</strong>
+            <div className="text-muted small">Custom hours</div>
           </div>
-          <div className="sp-week-cell">{cellItems(dateKey, 'other').map(renderChip)}</div>
+          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => openCell(dateKey, 'other')}>
+            +
+          </button>
         </div>
-      ) : null}
+        <div className="sp-week-cell">{cellItems(dateKey, 'other').map(renderChip)}</div>
+      </div>
     </div>
   )
 
@@ -428,7 +430,7 @@ export default function ShiftAssignmentPage() {
       ) : (
         <>
           <div className="sp-week-grid-wrap d-none d-lg-block">
-            <div className={`sp-week-grid${hasOther ? ' has-other' : ''}`}>
+            <div className="sp-week-grid">
               <div className="sp-week-corner" />
               {days.map((key) => {
                 const label = formatDayShort(key)
@@ -448,15 +450,13 @@ export default function ShiftAssignmentPage() {
                   {days.map((key) => renderCell(key, row.key, `${row.key}-${key}`))}
                 </Fragment>
               ))}
-              {hasOther ? (
-                <Fragment key="other">
-                  <div className="sp-week-rowhead">
-                    <strong>Other</strong>
-                    <div className="text-muted small">Custom hours</div>
-                  </div>
-                  {days.map((key) => renderCell(key, 'other', `other-${key}`))}
-                </Fragment>
-              ) : null}
+              <Fragment key="other">
+                <div className="sp-week-rowhead">
+                  <strong>Other</strong>
+                  <div className="text-muted small">Custom hours</div>
+                </div>
+                {days.map((key) => renderCell(key, 'other', `other-${key}`))}
+              </Fragment>
             </div>
           </div>
 
@@ -484,9 +484,27 @@ export default function ShiftAssignmentPage() {
       {assignOpen && (
         <Modal onClose={() => !submitting && setAssignOpen(false)}>
           <form onSubmit={(e) => void handleAssign(e)}>
-            <ModalHeader title="Assign shift" close={() => !submitting && setAssignOpen(false)} />
+            <ModalHeader title={assignTitle} close={() => !submitting && setAssignOpen(false)} />
             <div className="sp-modal-body">
-              <p className="text-muted small mb-3">{formatDayShort(assignDate).weekday} {formatDayShort(assignDate).date}</p>
+              <div className="sp-shift-locked mb-3">
+                <strong>{preset === 'custom' ? 'Custom hours' : lockedPreset?.title}</strong>
+                <span>
+                  {assignDayLabel}
+                  {preset !== 'custom' && lockedPreset ? ` · ${lockedPreset.time}` : ''}
+                </span>
+              </div>
+              {preset === 'custom' ? (
+                <div className="d-flex gap-2 mb-3">
+                  <div className="flex-grow-1">
+                    <label className="form-label small" htmlFor="custom-start">Start</label>
+                    <input id="custom-start" type="time" className="form-control" value={customStart} onChange={(e) => setCustomStart(e.target.value)} required />
+                  </div>
+                  <div className="flex-grow-1">
+                    <label className="form-label small" htmlFor="custom-end">End</label>
+                    <input id="custom-end" type="time" className="form-control" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} required />
+                  </div>
+                </div>
+              ) : null}
               {renderWhoWhereFloor(
                 staffId, setStaffId, staffOptions,
                 buildingId, setBuildingId, buildingOptions,
@@ -494,40 +512,6 @@ export default function ShiftAssignmentPage() {
                 areaId, setAreaId, areaOptions,
                 { idPrefix: 'assign' },
               )}
-              <div className="form-label fw-semibold">When</div>
-              <div className="sp-shift-preset-row mb-2">
-                {PRESET_ROWS.map((row) => (
-                  <button
-                    key={row.key}
-                    type="button"
-                    className={`btn ${preset === row.key ? 'sp-btn-teal' : 'btn-outline-secondary'}`}
-                    onClick={() => setPreset(row.key)}
-                  >
-                    {row.title}
-                    <span className="d-block small fw-normal">{row.time}</span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className={`btn ${preset === 'custom' ? 'sp-btn-teal' : 'btn-outline-secondary'}`}
-                  onClick={() => setPreset('custom')}
-                >
-                  Custom
-                  <span className="d-block small fw-normal">Pick hours</span>
-                </button>
-              </div>
-              {preset === 'custom' ? (
-                <div className="d-flex gap-2">
-                  <div className="flex-grow-1">
-                    <label className="form-label small" htmlFor="custom-start">Start</label>
-                    <input id="custom-start" type="time" className="form-control" value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
-                  </div>
-                  <div className="flex-grow-1">
-                    <label className="form-label small" htmlFor="custom-end">End</label>
-                    <input id="custom-end" type="time" className="form-control" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
-                  </div>
-                </div>
-              ) : null}
             </div>
             <ModalFooter busy={submitting} close={() => setAssignOpen(false)} label="Assign" />
           </form>

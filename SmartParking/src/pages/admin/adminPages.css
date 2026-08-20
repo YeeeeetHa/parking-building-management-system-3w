@@ -3365,6 +3365,25 @@ body:has(.sp-admin-page) #root {
   margin: 0;
 }
 
+.sp-shift-locked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+}
+
+.sp-shift-locked strong {
+  font-size: 0.95rem;
+}
+
+.sp-shift-locked span {
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
 @media (max-width: 900px) {
   .sp-shift-board {
     grid-template-columns: 1fr;
