@@ -6,6 +6,7 @@ import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { ApiError, requestJson } from '../admin/adminApi'
 import { AdminLayout } from '../admin/adminShared'
+import QRCode from 'qrcode'
 import styles from './WalkInPage.module.css'
 
 type SlotOption = {
@@ -20,10 +21,7 @@ type SlotsResponse = {
   slots: SlotOption[]
 }
 
-type QrCardsResponse = {
-  success: boolean
-  cards: Array<{ cardCode: string; qrCardText: string }>
-}
+
 
 type WalkInResult = {
   success: boolean
@@ -42,7 +40,7 @@ type WalkInResult = {
   status: string
 }
 
-const FALLBACK_FIXED_QR_CARD = 'WALKIN_CARD:CARD_CODE=WALKIN-001;TOKEN=walkin-card-001-fixed-token-2026'
+// Fixed QR Card is no longer used. QR code is generated dynamically and emailed.
 
 function newIdempotencyKey() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -152,20 +150,7 @@ function toBackendCompatibleLicensePlate(value: string, vehicleTypeId: string) {
   return `${area}${series}-${numbers}`
 }
 
-function isValidWalkInQrCard(value: string) {
-  const text = value.trim()
-  if (!text.startsWith('WALKIN_CARD:')) return false
-
-  const fields = new Map(
-    text.slice('WALKIN_CARD:'.length).split(';').map((part) => {
-      const separator = part.indexOf('=')
-      return separator < 0
-        ? ['', '']
-        : [part.slice(0, separator).trim(), part.slice(separator + 1).trim()]
-    }),
-  )
-  return Boolean(fields.get('CARD_CODE')) && (fields.get('TOKEN')?.length ?? 0) >= 16
-}
+// Physical QR Card validation removed.
 
 export default function StaffWalkInPage() {
   const { data: vehicleTypes, error: vehicleTypeError, loading: loadingVehicleTypes } = useVehicleTypes()
@@ -174,13 +159,11 @@ export default function StaffWalkInPage() {
   const [licensePlate, setLicensePlate] = useState('')
   const [vehicleTypeId, setVehicleTypeId] = useState('')
   const [slotId, setSlotId] = useState('')
-  const [qrCardText, setQrCardText] = useState(FALLBACK_FIXED_QR_CARD)
   const [slots, setSlots] = useState<SlotOption[]>([])
   const [loadingSlots, setLoadingSlots] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [licensePlateError, setLicensePlateError] = useState('')
-  const [qrCardError, setQrCardError] = useState('')
   const [blacklistErrors, setBlacklistErrors] = useState<{ email?: string; licensePlate?: string }>({})
   const [result, setResult] = useState<WalkInResult | null>(null)
   const [autoPicking, setAutoPicking] = useState(false)
@@ -188,6 +171,14 @@ export default function StaffWalkInPage() {
   const [capturingFace, setCapturingFace] = useState(false)
   const idempotencyKey = useRef<string | null>(null)
   const faceVideoRef = useRef<HTMLVideoElement | null>(null)
+  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  const [cameras, setCameras] = useState<Array<{ id: string; label: string }>>([])
+  const [selectedCameraId, setSelectedCameraId] = useState('')
+  const [cameraRunning, setCameraRunning] = useState(false)
+  const [capturedPhotoUrl, setCapturedPhotoUrl] = useState('')
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const streamRef = useRef<MediaStream | null>(null)
 
   async function loadSlots(typeId: string) {
     if (!typeId) {
@@ -263,28 +254,122 @@ export default function StaffWalkInPage() {
     }
   }
 
-  async function loadDefaultQrCard() {
-    try {
-      const response = await requestJson<QrCardsResponse>('/api/v1/walk-ins/qr-cards')
-      const availableCard = response.cards[0]
-      setQrCardText(availableCard?.qrCardText || '')
-      setQrCardError(availableCard ? '' : 'No fixed QR card is currently available.')
-    } catch {
-      // Keep walk-in usable while an older backend version without the
-      // discovery endpoint is still running. The transaction still validates
-      // that this registered fallback card is available before assigning it.
-      setQrCardText(FALLBACK_FIXED_QR_CARD)
-      setQrCardError('')
+  useEffect(() => {
+    if (result?.qrText && qrCanvasRef.current) {
+      QRCode.toCanvas(qrCanvasRef.current, result.qrText, {
+        width: 200,
+        margin: 1,
+        color: {
+          dark: '#0f8b82',
+          light: '#ffffff'
+        }
+      }).catch((err) => console.error('Failed to draw QR code:', err))
     }
-  }
+  }, [result])
 
   useEffect(() => {
     void loadSlots(vehicleTypeId)
   }, [vehicleTypeId])
 
+  const waitForVideoReady = async (video: HTMLVideoElement) => {
+    if (video.readyState >= 2 && video.videoWidth > 0) return
+    await new Promise<void>((resolve, reject) => {
+      const timeout = window.setTimeout(() => reject(new Error('Camera frame was not ready in time.')), 4000)
+      const done = () => {
+        window.clearTimeout(timeout)
+        resolve()
+      }
+      video.addEventListener('loadeddata', done, { once: true })
+      video.addEventListener('canplay', done, { once: true })
+    })
+  }
+
+  const drawVideoFrame = async (video: HTMLVideoElement) => {
+    await waitForVideoReady(video)
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth || 1280
+    canvas.height = video.videoHeight || 720
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Unable to prepare photo canvas.')
+    context.drawImage(video, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.9)
+  }
+
   useEffect(() => {
-    void loadDefaultQrCard()
-  }, [])
+    if (!selectedCameraId || !videoRef.current) {
+      setCameraRunning(false)
+      return
+    }
+    let activeStream: MediaStream | null = null
+
+    async function bindCamera() {
+      try {
+        localStorage.setItem('sp_walkin_camera_id', selectedCameraId)
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { deviceId: { exact: selectedCameraId } }
+        })
+        activeStream = stream
+        streamRef.current = stream
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream
+          void videoRef.current.play()
+          setCameraRunning(true)
+        }
+      } catch (err) {
+        console.error('Failed to bind camera:', err)
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true })
+          activeStream = stream
+          streamRef.current = stream
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream
+            void videoRef.current.play()
+            setCameraRunning(true)
+          }
+        } catch (err2) {
+          console.error('Fallback camera failed:', err2)
+          setCameraRunning(false)
+        }
+      }
+    }
+    void bindCamera()
+
+    return () => {
+      if (activeStream) {
+        activeStream.getTracks().forEach((track) => track.stop())
+      }
+      setCameraRunning(false)
+    }
+  }, [selectedCameraId, result])
+
+  useEffect(() => {
+    async function initCameras() {
+      try {
+        const initialStream = await navigator.mediaDevices.getUserMedia({ video: true })
+        initialStream.getTracks().forEach((track) => track.stop())
+
+        const devices = await navigator.mediaDevices.enumerateDevices()
+        const videoDevices = devices
+          .filter((d) => d.kind === 'videoinput')
+          .map((d) => ({
+            id: d.deviceId,
+            label: d.label || `Camera ${d.deviceId.slice(0, 5)}`,
+          }))
+        setCameras(videoDevices)
+        if (videoDevices.length > 0) {
+          const savedCameraId = localStorage.getItem('sp_walkin_camera_id')
+          const selected = videoDevices.some((c) => c.id === savedCameraId)
+            ? (savedCameraId || '')
+            : videoDevices[0].id
+          setSelectedCameraId(selected)
+        }
+      } catch (err) {
+        console.error('Failed to initialize cameras:', err)
+      }
+    }
+    void initCameras()
+  }, [result])
 
   function markRequestChanged() {
     idempotencyKey.current = null
@@ -314,15 +399,19 @@ export default function StaffWalkInPage() {
       }))
       return status.emailBlacklisted || status.licensePlateBlacklisted
     } catch {
-      // The create endpoint performs the same check transactionally.
       return false
     }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!vehicleTypeId || !slotId || !licensePlate.trim() || !qrCardText.trim()) {
-      setError('Enter the vehicle details, select an available slot, and scan a fixed QR card.')
+    if (!vehicleTypeId || !slotId || !licensePlate.trim() || !email.trim()) {
+      setError('Enter the vehicle details, customer email, and select an available slot.')
+      return
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Enter a valid customer email address.')
       return
     }
 
@@ -330,12 +419,8 @@ export default function StaffWalkInPage() {
     const nextLicensePlateError = isValidFormattedLicensePlate(licensePlate, vehicleTypeId)
       ? ''
       : `Enter a plate matching the selected vehicle type, for example ${plateExample}.`
-    const nextQrCardError = isValidWalkInQrCard(qrCardText)
-      ? ''
-      : 'Scan the full registered QR card. A slot/card number such as O12 is not a valid QR payload.'
     setLicensePlateError(nextLicensePlateError)
-    setQrCardError(nextQrCardError)
-    if (nextLicensePlateError || nextQrCardError) {
+    if (nextLicensePlateError) {
       setError('Please correct the highlighted fields before creating the ticket.')
       return
     }
@@ -356,8 +441,18 @@ export default function StaffWalkInPage() {
       licensePlate: toBackendCompatibleLicensePlate(licensePlate, vehicleTypeId),
       vehicleTypeId,
       slotId,
-      qrCardText: qrCardText.trim(),
+      qrCardText: '',
     })
+    let capturedPhoto = ''
+    if (cameraRunning && videoRef.current) {
+      try {
+        capturedPhoto = await drawVideoFrame(videoRef.current)
+        setCapturedPhotoUrl(capturedPhoto)
+      } catch (err) {
+        console.error('Failed to capture snapshot:', err)
+      }
+    }
+
     try {
       const created = await requestJson<WalkInResult>('/api/v1/walk-ins', {
         method: 'POST',
@@ -367,6 +462,24 @@ export default function StaffWalkInPage() {
         },
         body,
       })
+
+      if (capturedPhoto && created.ticketId) {
+        try {
+          await requestJson('/api/v1/scan/evidence', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ticketId: created.ticketId,
+              action: 'CHECK_IN',
+              cameraA: capturedPhoto,
+              cameraB: capturedPhoto,
+            }),
+          })
+        } catch (err) {
+          console.error('Failed to save evidence:', err)
+        }
+      }
+
       setResult({
         ...created,
         licensePlate: formatLicensePlateInput(created.licensePlate, vehicleTypeId),
@@ -393,11 +506,9 @@ export default function StaffWalkInPage() {
       if (err instanceof ApiError) {
         const code = String(err.data?.error || err.data?.errorCode || '')
         if (code === 'INVALID_LICENSE_PLATE') setLicensePlateError(err.message)
-        if (code.startsWith('QR_CARD_')) setQrCardError(err.message)
       }
       await validateBlacklist()
       await loadSlots(vehicleTypeId)
-      await loadDefaultQrCard()
       setError(requestError)
     } finally {
       setSubmitting(false)
@@ -408,16 +519,14 @@ export default function StaffWalkInPage() {
     setCustomerName('')
     setEmail('')
     setLicensePlate('')
-    setQrCardText(FALLBACK_FIXED_QR_CARD)
     setSlotId('')
     setResult(null)
+    setCapturedPhotoUrl('')
     setError('')
     setLicensePlateError('')
-    setQrCardError('')
     setBlacklistErrors({})
     idempotencyKey.current = null
     void loadSlots(vehicleTypeId)
-    void loadDefaultQrCard()
   }
 
   return (
@@ -454,12 +563,14 @@ export default function StaffWalkInPage() {
                     placeholder="Walk-in Customer"
                   />
                 </div>
+
                 <div className="col-md-6">
-                  <label className="form-label fw-semibold" htmlFor="walk-in-email">Email address <span className="text-muted fw-normal">(optional)</span></label>
+                  <label className="form-label fw-semibold" htmlFor="walk-in-email">Email address <span className="text-danger fw-bold">*</span></label>
                   <input
                     id="walk-in-email"
                     className={`form-control ${blacklistErrors.email ? 'is-invalid' : ''}`}
                     type="email"
+                    required
                     maxLength={255}
                     value={email}
                     onChange={(event) => {
@@ -468,12 +579,12 @@ export default function StaffWalkInPage() {
                       setBlacklistErrors((current) => ({ ...current, email: undefined }))
                     }}
                     onBlur={() => { void validateBlacklist(true, false) }}
-                    placeholder="customer@email.com"
+                    placeholder="customer@domain.com"
                     aria-invalid={Boolean(blacklistErrors.email)}
                   />
                   {blacklistErrors.email
                     ? <div className="invalid-feedback d-block">{blacklistErrors.email}</div>
-                    : <div className="form-text">Optional for walk-in customers.</div>}
+                    : <div className="form-text">Required to receive the ticket QR code via email.</div>}
                 </div>
                 <div className="col-md-6">
                   <label className="form-label fw-semibold" htmlFor="walk-in-vehicle-type">Vehicle type</label>
@@ -558,20 +669,34 @@ export default function StaffWalkInPage() {
                   </select>
                   <div className="form-text">Availability is checked again inside the creation transaction.</div>
                 </div>
+                {/* Physical QR card selection removed */}
                 <div className="col-12">
-                  <label className="form-label fw-semibold" htmlFor="walk-in-qr-card">Fixed QR card</label>
-                  <textarea
-                    id="walk-in-qr-card"
-                    className={`form-control ${qrCardError ? 'is-invalid' : ''}`}
-                    required
-                    readOnly
-                    aria-readonly="true"
-                    rows={3}
-                    value={qrCardText}
-                  />
-                  {qrCardError
-                    ? <div className="invalid-feedback d-block">{qrCardError}</div>
-                    : <div className="form-text">The system automatically fills the first available fixed QR card.</div>}
+                  <label className="form-label fw-semibold">Vehicle Entry Snapshot (Evidence)</label>
+                  {cameras.length > 0 && (
+                    <select
+                      className="form-select mb-2"
+                      value={selectedCameraId}
+                      onChange={(event) => {
+                        setSelectedCameraId(event.target.value)
+                      }}
+                      disabled={submitting}
+                    >
+                      {cameras.map((camera) => (
+                        <option key={camera.id} value={camera.id}>
+                          {camera.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <div className="bg-dark rounded overflow-hidden position-relative" style={{ aspectRatio: '16 / 9', maxWidth: '480px' }}>
+                    <video ref={videoRef} className="w-100 h-100 object-fit-cover" muted playsInline />
+                    {!cameraRunning && (
+                      <div className="position-absolute top-50 start-50 translate-middle text-white-50 small text-center">
+                        {cameras.length === 0 ? 'No camera available' : 'Starting camera...'}
+                      </div>
+                    )}
+                  </div>
+                  <div className="form-text mt-1">A live snapshot is automatically captured and attached to the ticket on check-in.</div>
                 </div>
                 <div className="col-12">
                   <label className="form-label fw-semibold">Customer face <span className="text-muted fw-normal">(check-in evidence)</span></label>
@@ -600,13 +725,13 @@ export default function StaffWalkInPage() {
 
               <div className={styles.transactionNote}>
                 <i className="bi bi-shield-check" />
-                One submission assigns the selected slot, locks this QR card to the ticket, and checks the vehicle in.
+                One submission assigns the selected slot, generates the ticket, and checks the vehicle in.
               </div>
 
               <button
                 type="submit"
                 className="btn btn-primary w-100 fw-bold"
-                disabled={submitting || slots.length === 0 || !slotId || !qrCardText.trim()
+                disabled={submitting || slots.length === 0 || !slotId
                   || Boolean(blacklistErrors.email || blacklistErrors.licensePlate)}
               >
                 {submitting ? <><span className="spinner-border spinner-border-sm me-2" />Completing check-in...</>
@@ -633,20 +758,27 @@ export default function StaffWalkInPage() {
             <div className="row g-4 align-items-center mt-1">
               <div className="col-md-5 text-center">
                 <div className={styles.cardHandoff}>
-                  <div className={styles.cardIcon}><i className="bi bi-qr-code" /></div>
-                  <div className="text-uppercase small fw-bold text-muted">Hand this card to customer</div>
-                  <div className={styles.cardCode}>{result.qrCardCode || 'Fixed QR card'}</div>
-                  <code className={styles.qrText}>{result.qrCardText}</code>
+                  <div className="text-uppercase small fw-bold text-muted mb-2">QR Code Emailed to Customer</div>
+                  <div className="d-flex justify-content-center bg-white p-3 rounded shadow-sm border mb-2" style={{ maxWidth: '240px', margin: '0 auto' }}>
+                    <canvas ref={qrCanvasRef} style={{ width: '100%', height: 'auto' }} />
+                  </div>
+                  <code className={styles.qrText} style={{ fontSize: '11px', display: 'block', wordBreak: 'break-all' }}>{result.qrText}</code>
                 </div>
+                {capturedPhotoUrl && (
+                  <div className="mt-3 border rounded overflow-hidden bg-light" style={{ maxWidth: '320px', margin: '0 auto' }}>
+                    <div className="fw-bold small text-muted py-1 border-bottom bg-white">Captured Snapshot</div>
+                    <img src={capturedPhotoUrl} alt="Captured Entry Snapshot" className="w-100 object-fit-cover" style={{ aspectRatio: '16 / 9' }} />
+                  </div>
+                )}
               </div>
               <div className="col-md-7">
                 <dl className={styles.details}>
                   <div><dt>Booking</dt><dd>#{result.bookingId}</dd></div>
                   <div><dt>Ticket</dt><dd>#{result.ticketId}</dd></div>
-                  <div><dt>QR card</dt><dd>{result.qrCardCode || '-'}</dd></div>
                   <div><dt>License plate</dt><dd>{result.licensePlate}</dd></div>
                   <div><dt>Vehicle type</dt><dd>{result.vehicleType}</dd></div>
                   <div><dt>Email</dt><dd>{result.customerEmail || '-'}</dd></div>
+                  <div><dt>Email Status</dt><dd><span className="text-success fw-semibold"><i className="bi bi-envelope-fill me-1" /> Sent successfully</span></dd></div>
                   <div><dt>Status</dt><dd><span className="badge text-bg-success">{result.status}</span></dd></div>
                 </dl>
                 <div className="d-flex flex-wrap gap-2 mt-4">

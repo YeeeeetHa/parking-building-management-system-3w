@@ -75,10 +75,14 @@ public class WalkInJpaController implements Serializable {
         String normalizedEmail = WalkInRequestValidator.normalizeEmail(email);
         String normalizedPlate = WalkInRequestValidator.normalizeLicensePlate(licensePlate);
         String normalizedKey = idempotencyKey.trim();
-        QRUtils.ParsedWalkInCard parsedCard = QRUtils.parseWalkInCard(qrCardText);
-        if (parsedCard == null) {
-            throw new WalkInException(400, "QR_CARD_INVALID",
-                    "Scan a valid fixed walk-in QR card before creating the ticket.");
+        boolean usePhysicalCard = qrCardText != null && !qrCardText.trim().isEmpty();
+        QRUtils.ParsedWalkInCard parsedCard = null;
+        if (usePhysicalCard) {
+            parsedCard = QRUtils.parseWalkInCard(qrCardText);
+            if (parsedCard == null) {
+                throw new WalkInException(400, "QR_CARD_INVALID",
+                        "Scan a valid fixed walk-in QR card before creating the ticket.");
+            }
         }
 
         EntityManager em = emf.createEntityManager();
@@ -190,7 +194,7 @@ public class WalkInJpaController implements Serializable {
                         "This vehicle already has an active or occupied booking.");
             }
 
-            QrCardAssignment card = lockAvailableQrCard(em, parsedCard);
+            QrCardAssignment card = usePhysicalCard ? lockAvailableQrCard(em, parsedCard) : null;
 
             int customerId = findOrCreateCustomer(em, normalizedName, normalizedEmail,
                     customerName != null && !customerName.trim().isEmpty());
@@ -228,11 +232,13 @@ public class WalkInJpaController implements Serializable {
                     .getSingleResult();
             int bookingId = toInt(bookingValue);
 
+            String ticketCode = QRUtils.generateTicketCode();
+            String claimToken = QRUtils.generateToken();
             String qrToken = QRUtils.generateToken();
             Object ticketValue = em.createNativeQuery(
                     "INSERT INTO dbo.Ticket (booking_id, vehicle_id, check_in_by, entry_time, license_plate_snapshot, "
-                    + "qr_code, qr_token, status, note, ticket_type, monthly_pass_id) OUTPUT INSERTED.ticket_id "
-                    + "VALUES (?, ?, ?, GETDATE(), ?, ?, ?, 'CHECKED_IN', ?, ?, ?)")
+                    + "qr_code, qr_token, status, note, ticket_type, monthly_pass_id, ticket_code, guest_claim_token) OUTPUT INSERTED.ticket_id "
+                    + "VALUES (?, ?, ?, GETDATE(), ?, ?, ?, 'CHECKED_IN', ?, ?, ?, ?, ?)")
                     .setParameter(1, bookingId)
                     .setParameter(2, vehicleId)
                     .setParameter(3, staffId)
@@ -242,6 +248,8 @@ public class WalkInJpaController implements Serializable {
                     .setParameter(7, activePassId != null ? "SOURCE=WALK_IN_MONTHLY_PASS" : "SOURCE=WALK_IN")
                     .setParameter(8, activePassId != null ? "MONTHLY_PASS" : "WALK_IN")
                     .setParameter(9, activePassId)
+                    .setParameter(10, ticketCode)
+                    .setParameter(11, claimToken)
                     .getSingleResult();
             int ticketId = toInt(ticketValue);
             String qrText = QRUtils.buildQrText(ticketId, qrToken);
@@ -250,7 +258,9 @@ public class WalkInJpaController implements Serializable {
                     .setParameter(2, ticketId)
                     .executeUpdate();
 
-            assignQrCard(em, card, ticketId, staffId);
+            if (usePhysicalCard && card != null) {
+                assignQrCard(em, card, ticketId, staffId);
+            }
 
             int occupied = em.createNativeQuery(
                     "UPDATE dbo.Parking_slot SET status = 'Occupied' WHERE slot_id = ? "
@@ -273,8 +283,10 @@ public class WalkInJpaController implements Serializable {
                     "source=WALK_IN; ticket_id=" + ticketId + "; slot_id=" + slotId);
             recordAudit(em, staffId, "WALK_IN_TICKET_ISSUED", "Ticket", ticketId,
                     "booking_id=" + bookingId + "; vehicle_id=" + vehicleId);
-            recordAudit(em, staffId, "WALK_IN_QR_CARD_ASSIGNED", "QR_card", card.getCardId(),
-                    "card_code=" + card.getCardCode() + "; ticket_id=" + ticketId);
+            if (usePhysicalCard && card != null) {
+                recordAudit(em, staffId, "WALK_IN_QR_CARD_ASSIGNED", "QR_card", card.getCardId(),
+                        "card_code=" + card.getCardCode() + "; ticket_id=" + ticketId);
+            }
             recordAudit(em, staffId, "WALK_IN_CHECK_IN", "ParkingSlot", slotId,
                     "booking_id=" + bookingId + "; ticket_id=" + ticketId + "; status=Occupied");
 
@@ -355,14 +367,8 @@ public class WalkInJpaController implements Serializable {
         if (!rows.isEmpty()) {
             int customerId = toInt(rows.get(0));
             if (updateName) {
-                em.createNativeQuery("UPDATE dbo.Customer SET name = ?, email = ? WHERE customer_id = ?")
+                em.createNativeQuery("UPDATE dbo.Customer SET name = ? WHERE customer_id = ?")
                         .setParameter(1, name)
-                        .setParameter(2, email)
-                        .setParameter(3, customerId)
-                        .executeUpdate();
-            } else {
-                em.createNativeQuery("UPDATE dbo.Customer SET email = ? WHERE customer_id = ?")
-                        .setParameter(1, email)
                         .setParameter(2, customerId)
                         .executeUpdate();
             }

@@ -19,7 +19,10 @@ public final class WalkInRequestValidator {
         if (slotId == null || slotId.intValue() <= 0) {
             return ValidationResult.invalid("INVALID_SLOT", "Select an available parking slot.");
         }
-        if (hasText(email) && !isValidEmail(email)) {
+        if (!hasText(email)) {
+            return ValidationResult.invalid("INVALID_EMAIL", "Customer email address is required.");
+        }
+        if (!isValidEmail(email)) {
             return ValidationResult.invalid("INVALID_EMAIL", "Enter a valid customer email address.");
         }
         if (!InputValidator.isValidLicensePlate(licensePlate, vehicleTypeId.intValue())) {
