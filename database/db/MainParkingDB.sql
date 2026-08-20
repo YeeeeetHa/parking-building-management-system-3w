@@ -303,6 +303,35 @@ CREATE TABLE [dbo].[Staff](
 GO
 
 -- =====================================================================
+-- 7b. Staff_assignment Table (shift roster)
+-- =====================================================================
+CREATE TABLE [dbo].[Staff_assignment](
+	[assignment_id] [int] IDENTITY(1,1) NOT NULL,
+	[staff_id] [int] NOT NULL,
+	[assigned_by_staff_id] [int] NOT NULL,
+	[building_id] [int] NOT NULL,
+	[floor_id] [int] NULL,
+	[area_id] [int] NULL,
+	[duty_type] [varchar](20) NOT NULL CONSTRAINT [DF_StaffAssignment_duty_type] DEFAULT ('BOTH'),
+	[start_at] [datetime] NOT NULL,
+	[end_at] [datetime] NOT NULL,
+	[status] [varchar](20) NOT NULL CONSTRAINT [DF_StaffAssignment_status] DEFAULT ('SCHEDULED'),
+	[note] [nvarchar](500) NULL,
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_StaffAssignment_created_at] DEFAULT (getdate()),
+	[updated_at] [datetime] NOT NULL CONSTRAINT [DF_StaffAssignment_updated_at] DEFAULT (getdate()),
+ CONSTRAINT [PK_Staff_assignment] PRIMARY KEY CLUSTERED ([assignment_id] ASC),
+ CONSTRAINT [CK_StaffAssignment_time_range] CHECK ([end_at] > [start_at]),
+ CONSTRAINT [CK_StaffAssignment_duty_type] CHECK ([duty_type] IN ('ENTRY', 'EXIT', 'BOTH')),
+ CONSTRAINT [CK_StaffAssignment_status] CHECK ([status] IN ('SCHEDULED', 'ACTIVE', 'COMPLETED', 'CANCELLED'))
+) ON [PRIMARY]
+GO
+
+CREATE INDEX [IX_StaffAssignment_staff_time] ON [dbo].[Staff_assignment]([staff_id], [start_at], [end_at]);
+CREATE INDEX [IX_StaffAssignment_building_start] ON [dbo].[Staff_assignment]([building_id], [start_at]);
+CREATE INDEX [IX_StaffAssignment_status_start] ON [dbo].[Staff_assignment]([status], [start_at]);
+GO
+
+-- =====================================================================
 -- 8. Booking Table
 -- =====================================================================
 CREATE TABLE [dbo].[Booking](
@@ -910,6 +939,11 @@ GO
 -- =====================================================================
 ALTER TABLE [dbo].[Floor] WITH CHECK ADD CONSTRAINT [FK_Floor_Building] FOREIGN KEY([building_id]) REFERENCES [dbo].[Building] ([building_id]);
 ALTER TABLE [dbo].[Parking_area] WITH CHECK ADD CONSTRAINT [FK_ParkingArea_Floor] FOREIGN KEY([floor_id]) REFERENCES [dbo].[Floor] ([floor_id]);
+ALTER TABLE [dbo].[Staff_assignment] WITH CHECK ADD CONSTRAINT [FK_StaffAssignment_Staff] FOREIGN KEY([staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
+ALTER TABLE [dbo].[Staff_assignment] WITH CHECK ADD CONSTRAINT [FK_StaffAssignment_AssignedBy] FOREIGN KEY([assigned_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
+ALTER TABLE [dbo].[Staff_assignment] WITH CHECK ADD CONSTRAINT [FK_StaffAssignment_Building] FOREIGN KEY([building_id]) REFERENCES [dbo].[Building] ([building_id]);
+ALTER TABLE [dbo].[Staff_assignment] WITH CHECK ADD CONSTRAINT [FK_StaffAssignment_Floor] FOREIGN KEY([floor_id]) REFERENCES [dbo].[Floor] ([floor_id]);
+ALTER TABLE [dbo].[Staff_assignment] WITH CHECK ADD CONSTRAINT [FK_StaffAssignment_Area] FOREIGN KEY([area_id]) REFERENCES [dbo].[Parking_area] ([area_id]);
 ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_Area] FOREIGN KEY([area_id]) REFERENCES [dbo].[Parking_area] ([area_id]);
 ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_VehicleType] FOREIGN KEY([vehicle_type_id]) REFERENCES [dbo].[Vehicle_type] ([vehicle_type_id]);
 ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_RatePlan] FOREIGN KEY([rate_plan_id]) REFERENCES [dbo].[Pricing_rules] ([rule_id]);

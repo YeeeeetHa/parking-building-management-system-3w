@@ -25,6 +25,7 @@ import dao.RefundexceptionJpaController;
 import dao.RevenueadjustmentJpaController;
 import dao.SlotholdJpaController;
 import dao.StaffJpaController;
+import dao.StaffassignmentJpaController;
 import dao.SystemConfigJpaController;
 import dao.SystemNotificationJpaController;
 import dao.TicketJpaController;
@@ -84,6 +85,7 @@ public class JpaFactory {
     private static volatile RevenueadjustmentJpaController revenueadjustmentController;
     private static volatile SlotholdJpaController slotholdController;
     private static volatile StaffJpaController staffController;
+    private static volatile StaffassignmentJpaController staffAssignmentController;
     private static volatile SystemConfigJpaController systemConfigController;
     private static volatile SystemNotificationJpaController systemNotificationController;
     private static volatile TicketJpaController ticketController;
@@ -389,6 +391,17 @@ public class JpaFactory {
             }
         }
         return staffController;
+    }
+
+    public static StaffassignmentJpaController getStaffAssignmentController() {
+        if (staffAssignmentController == null) {
+            synchronized (JpaFactory.class) {
+                if (staffAssignmentController == null) {
+                    staffAssignmentController = new StaffassignmentJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return staffAssignmentController;
     }
 
     public static SystemConfigJpaController getSystemConfigController() {
