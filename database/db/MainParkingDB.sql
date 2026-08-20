@@ -773,24 +773,64 @@ CREATE TABLE [dbo].[Blacklist](
 	[reason] [nvarchar](1000) NULL,
 	[email_normalized] AS (LOWER(NULLIF(LTRIM(RTRIM([email])), ''))) PERSISTED,
 	[license_plate_normalized] AS (CAST(UPPER(REPLACE(REPLACE(REPLACE(NULLIF(LTRIM(RTRIM([license_plate])), ''), '-', ''), ' ', ''), '.', '')) AS varchar(20))) PERSISTED,
-	[created_by_staff_id] [int] NOT NULL,
+	[entry_type] [varchar](20) NOT NULL CONSTRAINT [DF_Blacklist_entry_type] DEFAULT ('MANUAL'),
+	[source_debt_id] [int] NULL,
+	[created_by_staff_id] [int] NULL,
 	[created_at] [datetime2](7) NOT NULL CONSTRAINT [DF_Blacklist_created_at] DEFAULT (SYSDATETIME()),
 	[updated_by_staff_id] [int] NULL,
 	[updated_at] [datetime2](7) NOT NULL CONSTRAINT [DF_Blacklist_updated_at] DEFAULT (SYSDATETIME()),
  CONSTRAINT [PK_Blacklist] PRIMARY KEY CLUSTERED ([blacklist_id] ASC),
- CONSTRAINT [CK_Blacklist_identifier] CHECK (NULLIF(LTRIM(RTRIM([email])), '') IS NOT NULL OR NULLIF(LTRIM(RTRIM([license_plate])), '') IS NOT NULL)
+	CONSTRAINT [CK_Blacklist_identifier] CHECK (NULLIF(LTRIM(RTRIM([email])), '') IS NOT NULL OR NULLIF(LTRIM(RTRIM([license_plate])), '') IS NOT NULL),
+	CONSTRAINT [CK_Blacklist_entry_type] CHECK ([entry_type] IN ('MANUAL', 'FINANCIAL')),
+	CONSTRAINT [CK_Blacklist_entry_source] CHECK (([entry_type] = 'MANUAL' AND [source_debt_id] IS NULL AND [created_by_staff_id] IS NOT NULL) OR ([entry_type] = 'FINANCIAL' AND [source_debt_id] IS NOT NULL))
 ) ON [PRIMARY]
 GO
 ALTER TABLE [dbo].[Blacklist] WITH CHECK ADD CONSTRAINT [FK_Blacklist_CreatedBy] FOREIGN KEY([created_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[Blacklist] WITH CHECK ADD CONSTRAINT [FK_Blacklist_UpdatedBy] FOREIGN KEY([updated_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 GO
-CREATE UNIQUE INDEX [UQ_Blacklist_Email] ON [dbo].[Blacklist]([email_normalized]) WHERE [email] IS NOT NULL;
-CREATE UNIQUE INDEX [UQ_Blacklist_LicensePlate] ON [dbo].[Blacklist]([license_plate_normalized]) WHERE [license_plate] IS NOT NULL;
+CREATE UNIQUE INDEX [UQ_Blacklist_Email] ON [dbo].[Blacklist]([email_normalized]) WHERE [email] IS NOT NULL AND [entry_type] = 'MANUAL';
+CREATE UNIQUE INDEX [UQ_Blacklist_LicensePlate] ON [dbo].[Blacklist]([license_plate_normalized]) WHERE [license_plate] IS NOT NULL AND [entry_type] = 'MANUAL';
 CREATE INDEX [IX_Blacklist_updated_at] ON [dbo].[Blacklist]([updated_at] DESC);
 GO
 
 -- =====================================================================
--- 17i. Blacklist Report Review Workflow
+-- 17i. Overstay Debt Table
+-- =====================================================================
+CREATE TABLE [dbo].[Overstay_debt](
+	[overstay_debt_id] [int] IDENTITY(1,1) NOT NULL,
+	[booking_id] [int] NOT NULL,
+	[ticket_id] [int] NULL,
+	[customer_id] [int] NULL,
+	[customer_name] [nvarchar](100) NOT NULL,
+	[customer_email] [varchar](100) NULL,
+	[license_plate] [varchar](20) NOT NULL,
+	[amount] [decimal](10,2) NOT NULL,
+	[due_at] [datetime] NOT NULL,
+	[status] [varchar](20) NOT NULL CONSTRAINT [DF_OverstayDebt_status] DEFAULT ('PENDING'),
+	[vnpay_txn_ref] [varchar](100) NULL,
+	[blacklist_id] [int] NULL,
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_OverstayDebt_created_at] DEFAULT (GETDATE()),
+	[paid_at] [datetime] NULL,
+ CONSTRAINT [PK_Overstay_debt] PRIMARY KEY CLUSTERED ([overstay_debt_id] ASC),
+	CONSTRAINT [CK_OverstayDebt_status] CHECK ([status] IN ('PENDING', 'PAID', 'BLACKLISTED', 'CANCELLED')),
+	CONSTRAINT [CK_OverstayDebt_amount] CHECK ([amount] > 0),
+	CONSTRAINT [FK_OverstayDebt_Booking] FOREIGN KEY ([booking_id]) REFERENCES [dbo].[Booking]([booking_id]),
+	CONSTRAINT [FK_OverstayDebt_Ticket] FOREIGN KEY ([ticket_id]) REFERENCES [dbo].[Ticket]([ticket_id]),
+	CONSTRAINT [FK_OverstayDebt_Customer] FOREIGN KEY ([customer_id]) REFERENCES [dbo].[Customer]([customer_id]),
+	CONSTRAINT [FK_OverstayDebt_Blacklist] FOREIGN KEY ([blacklist_id]) REFERENCES [dbo].[Blacklist]([blacklist_id]) ON DELETE SET NULL
+) ON [PRIMARY]
+GO
+ALTER TABLE [dbo].[Blacklist] WITH CHECK ADD CONSTRAINT [FK_Blacklist_SourceDebt] FOREIGN KEY([source_debt_id]) REFERENCES [dbo].[Overstay_debt]([overstay_debt_id]);
+GO
+CREATE UNIQUE INDEX [UQ_OverstayDebt_booking] ON [dbo].[Overstay_debt]([booking_id]);
+CREATE UNIQUE INDEX [UQ_OverstayDebt_vnpay_txn_ref] ON [dbo].[Overstay_debt]([vnpay_txn_ref]) WHERE [vnpay_txn_ref] IS NOT NULL;
+CREATE INDEX [IX_OverstayDebt_status_due] ON [dbo].[Overstay_debt]([status], [due_at]);
+CREATE INDEX [IX_OverstayDebt_identifiers] ON [dbo].[Overstay_debt]([customer_email], [license_plate]);
+CREATE UNIQUE INDEX [UQ_Blacklist_source_debt] ON [dbo].[Blacklist]([source_debt_id]) WHERE [source_debt_id] IS NOT NULL;
+GO
+
+-- =====================================================================
+-- 17j. Blacklist Report Review Workflow
 -- =====================================================================
 CREATE TABLE [dbo].[Blacklist_report](
 	[report_id] [int] IDENTITY(1,1) NOT NULL,
