@@ -18,8 +18,11 @@ interface SlotSelectionStepProps {
   vehicleType: string;
   changeVehicleType: (v: string) => Promise<void>;
   autoPickSlot: () => Promise<void>;
-  pickAnotherSlot: () => Promise<void>;
+  pickNextSlot: () => Promise<void>;
+  pickPreviousSlot: () => Promise<void>;
   autoPicking: boolean;
+  autoPickPosition: { index: number; total: number };
+  autoPickExhausted: boolean;
   selectedSlotId: number | null;
   selectedSlotCode: string | null;
   selectedSlotType: string | null;
@@ -54,8 +57,11 @@ export default function SlotSelectionStep({
   vehicleType,
   changeVehicleType,
   autoPickSlot,
-  pickAnotherSlot,
+  pickNextSlot,
+  pickPreviousSlot,
   autoPicking,
+  autoPickPosition,
+  autoPickExhausted,
   selectedSlotId,
   selectedSlotCode,
   selectedSlotType,
@@ -242,7 +248,7 @@ export default function SlotSelectionStep({
         </div>
 
         {/* Auto-pick controls */}
-        <div className="d-flex gap-2 flex-wrap mb-3">
+        <div className="d-flex gap-2 flex-wrap align-items-center mb-3">
           <button
             type="button"
             className="btn text-white fw-semibold"
@@ -262,16 +268,37 @@ export default function SlotSelectionStep({
               </>
             )}
           </button>
-          {selectedSlotId != null && (
-            <button
-              type="button"
-              className="btn btn-outline-secondary fw-semibold"
-              onClick={() => void pickAnotherSlot()}
-              disabled={autoPicking}
-            >
-              <i className="bi bi-arrow-repeat me-1" />
-              Pick another slot
-            </button>
+          {autoPickPosition.total > 0 && (
+            <div className="btn-group" role="group" aria-label="Auto-pick slot navigation">
+              <button
+                type="button"
+                className="btn btn-outline-secondary fw-semibold"
+                onClick={() => void pickPreviousSlot()}
+                disabled={autoPicking || autoPickPosition.index <= 0}
+                aria-label="Previous slot"
+              >
+                <i className="bi bi-chevron-left" />
+                <span className="d-none d-sm-inline ms-1">Previous</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-secondary fw-semibold"
+                onClick={() => void pickNextSlot()}
+                disabled={
+                  autoPicking ||
+                  (autoPickPosition.index >= autoPickPosition.total - 1 && autoPickExhausted)
+                }
+                aria-label="Next slot"
+              >
+                <span className="d-none d-sm-inline me-1">Next</span>
+                <i className="bi bi-chevron-right" />
+              </button>
+            </div>
+          )}
+          {autoPickPosition.total > 0 && (
+            <span className="small text-muted">
+              Slot {autoPickPosition.index + 1} of {autoPickPosition.total}
+            </span>
           )}
         </div>
 

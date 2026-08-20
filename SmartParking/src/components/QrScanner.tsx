@@ -94,7 +94,6 @@ const SCAN_ERROR_MESSAGES: Record<string, string> = {
   LATE_NO_SHOW: 'Customer arrived after the holding period — the booking/ticket was cancelled.',
   BOOKING_WINDOW_ENDED: 'The booking window has ended.',
   BOOKING_NOT_ACTIVE: 'Booking is not in an active state.',
-  VEHICLE_TYPE_CHANGE_APPROVAL_REQUIRED: 'Actual vehicle type differs from the booking — manager approval required.',
   INVALID_TICKET_STATE: 'Ticket has not been checked in yet.',
   BOOKING_NOT_OCCUPIED: 'Booking has no vehicle checked in.',
   PAYMENT_REQUIRED: 'Customer has an outstanding balance — choose Paid / Unpaid.',

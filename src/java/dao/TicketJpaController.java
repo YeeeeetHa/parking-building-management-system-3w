@@ -863,17 +863,6 @@ public class TicketJpaController implements Serializable {
                 }
 
                 String checkInMessage = "Check-in successful";
-                if (observedPlate != null && !observedPlate.trim().isEmpty()
-                        && !utils.ParkingExceptionPolicy.plateMatches(expectedPlate, observedPlate)) {
-                    em.getTransaction().rollback();
-                    return ScanResult.error(409, "VEHICLE_CHANGE_APPROVAL_REQUIRED",
-                            "Scanned plate differs from the booking; manager approval required", ticketId);
-                }
-                if (observedSlot != null && !observedSlot.trim().isEmpty()
-                        && !utils.ParkingExceptionPolicy.slotMatches(slotCode, observedSlot)) {
-                    em.getTransaction().rollback();
-                    return ScanResult.error(409, "WRONG_SLOT", "Vehicle is at a different slot", ticketId);
-                }
                 if (arrival == utils.ParkingExceptionPolicy.ArrivalDecision.NO_SHOW) {
                     boolean bookingWindowEnded = departureTimestamp != null && databaseNow != null
                             && databaseNow.after(departureTimestamp);
@@ -894,12 +883,6 @@ public class TicketJpaController implements Serializable {
                     return ScanResult.error(409, "BOOKING_NOT_ACTIVE", "Booking is not active", ticketId);
                 }
                 String actualVehicleType = observedVehicleType != null ? observedVehicleType.trim() : "";
-                if (!actualVehicleType.isEmpty()
-                        && !utils.ParkingExceptionPolicy.vehicleTypeMatches(bookedVehicleType, actualVehicleType)) {
-                    em.getTransaction().rollback();
-                    return ScanResult.error(409, "VEHICLE_TYPE_CHANGE_APPROVAL_REQUIRED",
-                            "Actual vehicle type differs; manager approval required", ticketId);
-                }
                 if (!utils.ParkingExceptionPolicy.slotFitsVehicle(slotType,
                         actualVehicleType.isEmpty() ? bookedVehicleType : actualVehicleType)) {
                     em.getTransaction().rollback();
@@ -956,14 +939,6 @@ public class TicketJpaController implements Serializable {
             if (!"occupied".equalsIgnoreCase(bookingStatus)) {
                 em.getTransaction().rollback();
                 return ScanResult.error(409, "BOOKING_NOT_OCCUPIED", "Booking is not occupied", ticketId);
-            }
-
-            // Verify observed exit plate matches expected plate
-            if (observedPlate != null && !observedPlate.trim().isEmpty()
-                    && !utils.ParkingExceptionPolicy.plateMatches(expectedPlate, observedPlate)) {
-                em.getTransaction().rollback();
-                return ScanResult.error(409, "EXIT_PLATE_MISMATCH",
-                        "Observed license plate (" + observedPlate + ") does not match registered vehicle (" + expectedPlate + "); attendant verification required", ticketId);
             }
 
             java.sql.Timestamp checkoutAt = new java.sql.Timestamp(System.currentTimeMillis());

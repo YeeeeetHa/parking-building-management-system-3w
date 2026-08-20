@@ -104,6 +104,7 @@ Per the plan, the gate/payment/monthly-pass controllers were moved into subpacka
 | Plan item | Decision / deviation |
 |---|---|
 | Delete/deprecate `LicensePlateOcrController` / `LicensePlateOcrService` | **Not deleted.** They remain in the codebase but are **no longer called by the gate scanner** (the frontend no longer invokes `/api/v1/ocr/license-plate`). |
+| Remove `observedPlate`-based scan checks (`VEHICLE_CHANGE_APPROVAL_REQUIRED`, `EXIT_PLATE_MISMATCH`) | **Removed** — dead code: the scanner no longer sends `observedPlate` (OCR removed), so these checks could never fire. |
 | Slim `QRScanEvidenceController` to a single-image contract | **Left as-is.** It still works for backward compatibility, but the new scanner uses `/api/v1/scan/face` for both the check-in face and the check-out exit photo. |
 | `SystemConfigController` public `PUBLIC_KEYS` | **Not changed** — the three face keys stay admin-only (per plan's default). |
 
@@ -204,8 +205,6 @@ In `TicketJpaController.processQrScan`:
 | 409 | `LATE_NO_SHOW` | Arrival = `NO_SHOW` (booking expired + ticket cancelled + slot released) | "Customer arrived after the holding period — the booking/ticket was cancelled." |
 | 409 | `BOOKING_WINDOW_ENDED` | Arrival = `NO_SHOW` and `now > departure_time` | "The booking window has ended." |
 | 409 | `BOOKING_NOT_ACTIVE` | Booking status ≠ `active` at check-in | "Booking is not in an active state." |
-| 409 | `VEHICLE_TYPE_CHANGE_APPROVAL_REQUIRED` | `observedVehicleType` ≠ booked type (plate variant is now dormant since the scanner no longer sends `observedPlate`) | "Actual vehicle type differs from the booking — manager approval required." |
-| 409 | `WRONG_SLOT` | `observedSlot` ≠ booked slot code (manual input only) | "Vehicle is at a different slot than booked." |
 | 409 | `WRONG_VEHICLE_SIZE` | Vehicle type does not fit the slot | "Vehicle type does not fit the slot." |
 | 409 | `LATE_EXIT_SLOT_OVERLAP` | Slot not free and no alternative slot found | "Slot is occupied by a vehicle that has not left yet." |
 | 409 | `SLOT_UNAVAILABLE` | Slot update affected 0 rows (locked/reserved race) | "Slot is unavailable." |

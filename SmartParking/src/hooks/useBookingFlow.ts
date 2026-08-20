@@ -63,9 +63,12 @@ export interface UseBookingFlowReturn {
   selectedSlotType: string | null;
   selectSlot: (slot: BookingSlot) => Promise<void>;
   autoPickSlot: () => Promise<void>;
-  pickAnotherSlot: () => Promise<void>;
+  pickNextSlot: () => Promise<void>;
+  pickPreviousSlot: () => Promise<void>;
   autoPicking: boolean;
   autoPickCandidate: AutoPickCandidate | null;
+  autoPickPosition: { index: number; total: number };
+  autoPickExhausted: boolean;
   selectedSlotLocation: { slotCode: string; areaCode: string; floorName: string; buildingName: string } | null;
   changeVehicleType: (v: string) => Promise<void>;
 
@@ -586,6 +589,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   // ── Auto-pick ───────────────────────────────────────────
   const [autoPicking, setAutoPicking] = useState(false);
   const [autoPickCandidate, setAutoPickCandidate] = useState<AutoPickCandidate | null>(null);
+  const [autoPickPosition, setAutoPickPosition] = useState({ index: 0, total: 0 });
+  const [autoPickExhausted, setAutoPickExhausted] = useState(false);
   const [selectedSlotLocation, setSelectedSlotLocation] = useState<{
     slotCode: string;
     areaCode: string;
@@ -594,7 +599,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   } | null>(null);
   const autoPickCandidatesRef = useRef<AutoPickCandidate[]>([]);
   const autoPickCursorRef = useRef(0);
-  const rejectedSlotIdsRef = useRef<number[]>([]);
 
   const applyAutoPickCandidate = useCallback(
     async (candidate: AutoPickCandidate): Promise<boolean> => {
@@ -629,18 +633,35 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     [acquireSlotHold, refreshSlotsAfterConflict, startHoldRenewal, setCurrentZone],
   );
 
-  const fetchAutoPickBatch = useCallback(async (): Promise<AutoPickCandidate[]> => {
-    const query = new URLSearchParams({ vehicleTypeId: vehicleType, arrivalTime, departureTime });
-    if (rejectedSlotIdsRef.current.length > 0) {
-      query.set("exclude", rejectedSlotIdsRef.current.join(","));
-    }
-    const res = await fetch(apiUrl("/api/v1/payment/slots/auto-pick?" + query.toString()));
-    const data = (await res.json()) as AutoPickResult;
-    if (!res.ok || !data.success) {
-      throw new Error((data as { message?: string }).message || "Unable to auto-pick a slot.");
-    }
-    return data.candidates || [];
-  }, [vehicleType, arrivalTime, departureTime]);
+  const fetchAutoPickBatch = useCallback(
+    async (excludeIds: number[]): Promise<{ candidates: AutoPickCandidate[]; exhausted: boolean }> => {
+      const query = new URLSearchParams({ vehicleTypeId: vehicleType, arrivalTime, departureTime });
+      if (excludeIds.length > 0) {
+        query.set("exclude", excludeIds.join(","));
+      }
+      const res = await fetch(apiUrl("/api/v1/payment/slots/auto-pick?" + query.toString()));
+      const data = (await res.json()) as AutoPickResult;
+      if (!res.ok || !data.success) {
+        throw new Error((data as { message?: string }).message || "Unable to auto-pick a slot.");
+      }
+      return { candidates: data.candidates || [], exhausted: !!data.exhausted };
+    },
+    [vehicleType, arrivalTime, departureTime],
+  );
+
+  const showAutoPickCandidateAt = useCallback(
+    async (index: number): Promise<boolean> => {
+      const candidates = autoPickCandidatesRef.current;
+      if (index < 0 || index >= candidates.length) return false;
+      const applied = await applyAutoPickCandidate(candidates[index]);
+      if (applied) {
+        autoPickCursorRef.current = index;
+        setAutoPickPosition({ index, total: candidates.length });
+      }
+      return applied;
+    },
+    [applyAutoPickCandidate],
+  );
 
   const autoPickSlot = useCallback(async () => {
     if (!vehicleType) {
@@ -654,53 +675,65 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     setAutoPicking(true);
     slotSelectionErrRef.current = "";
     try {
-      const batch = await fetchAutoPickBatch();
-      if (batch.length === 0) {
+      const { candidates, exhausted } = await fetchAutoPickBatch([]);
+      if (candidates.length === 0) {
         slotSelectionErrRef.current = "No available slots for this vehicle type in the selected window.";
         return;
       }
-      autoPickCandidatesRef.current = batch;
+      autoPickCandidatesRef.current = candidates;
       autoPickCursorRef.current = 0;
-      rejectedSlotIdsRef.current = [];
-      await applyAutoPickCandidate(batch[0]);
+      setAutoPickExhausted(exhausted);
+      await showAutoPickCandidateAt(0);
     } catch (err) {
       slotSelectionErrRef.current = err instanceof Error ? err.message : "Unable to auto-pick a slot.";
     } finally {
       setAutoPicking(false);
     }
-  }, [vehicleType, arrivalTime, departureTime, fetchAutoPickBatch, applyAutoPickCandidate]);
+  }, [vehicleType, arrivalTime, departureTime, fetchAutoPickBatch, showAutoPickCandidateAt]);
 
-  const pickAnotherSlot = useCallback(async () => {
+  const pickNextSlot = useCallback(async () => {
     setAutoPicking(true);
     slotSelectionErrRef.current = "";
     try {
       const candidates = autoPickCandidatesRef.current;
       const cursor = autoPickCursorRef.current;
-      if (cursor >= 0 && cursor < candidates.length) {
-        const rejected = candidates[cursor];
-        if (rejected && !rejectedSlotIdsRef.current.includes(rejected.slotId)) {
-          rejectedSlotIdsRef.current.push(rejected.slotId);
-        }
-      }
       if (cursor + 1 < candidates.length) {
-        autoPickCursorRef.current = cursor + 1;
-        await applyAutoPickCandidate(candidates[cursor + 1]);
+        await showAutoPickCandidateAt(cursor + 1);
         return;
       }
-      const batch = await fetchAutoPickBatch();
+      // Reached the end of the current list — fetch the next batch,
+      // excluding every slot the customer has already been shown.
+      const seenIds = candidates.map((c) => c.slotId);
+      const { candidates: batch, exhausted } = await fetchAutoPickBatch(seenIds);
       if (batch.length === 0) {
+        setAutoPickExhausted(true);
         slotSelectionErrRef.current = "No more available slots for this vehicle type in the selected window.";
         return;
       }
-      autoPickCandidatesRef.current = batch;
-      autoPickCursorRef.current = 0;
-      await applyAutoPickCandidate(batch[0]);
+      const combined = [...candidates, ...batch];
+      autoPickCandidatesRef.current = combined;
+      setAutoPickExhausted(exhausted);
+      await showAutoPickCandidateAt(candidates.length);
     } catch (err) {
       slotSelectionErrRef.current = err instanceof Error ? err.message : "Unable to pick another slot.";
     } finally {
       setAutoPicking(false);
     }
-  }, [fetchAutoPickBatch, applyAutoPickCandidate]);
+  }, [fetchAutoPickBatch, showAutoPickCandidateAt]);
+
+  const pickPreviousSlot = useCallback(async () => {
+    const cursor = autoPickCursorRef.current;
+    if (cursor <= 0) return;
+    setAutoPicking(true);
+    slotSelectionErrRef.current = "";
+    try {
+      await showAutoPickCandidateAt(cursor - 1);
+    } catch (err) {
+      slotSelectionErrRef.current = err instanceof Error ? err.message : "Unable to pick the previous slot.";
+    } finally {
+      setAutoPicking(false);
+    }
+  }, [showAutoPickCandidateAt]);
 
   const changeVehicleType = useCallback(async (v: string) => {
     if (holdId) {
@@ -715,7 +748,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     setVehicleTypeLocked(false);
     autoPickCandidatesRef.current = [];
     autoPickCursorRef.current = 0;
-    rejectedSlotIdsRef.current = [];
+    setAutoPickPosition({ index: 0, total: 0 });
+    setAutoPickExhausted(false);
     setAutoPickCandidate(null);
     setVehicleType(v);
   }, [holdId, releaseHold]);
@@ -724,7 +758,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   useEffect(() => {
     autoPickCandidatesRef.current = [];
     autoPickCursorRef.current = 0;
-    rejectedSlotIdsRef.current = [];
+    setAutoPickPosition({ index: 0, total: 0 });
+    setAutoPickExhausted(false);
     setAutoPickCandidate(null);
   }, [vehicleType, arrivalTime, departureTime]);
 
@@ -1368,7 +1403,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     validateBookingWindow, defaultArrival,
     allSlots, zones, currentZone, setCurrentZone, loadingSlots,
     selectedSlotId, selectedSlotCode, selectedAreaCode, selectedSlotType, selectSlot,
-    autoPickSlot, pickAnotherSlot, autoPicking, autoPickCandidate, selectedSlotLocation,
+    autoPickSlot, pickNextSlot, pickPreviousSlot, autoPicking, autoPickCandidate,
+    autoPickPosition, autoPickExhausted, selectedSlotLocation,
     changeVehicleType,
     customerName, customerEmail, licensePlate,
     setCustomerName, setCustomerEmail, setLicensePlate,
