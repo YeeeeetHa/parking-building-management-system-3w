@@ -126,6 +126,7 @@
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BILLING_ROUNDING_MINUTES', '60');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('FREE_CANCELLATION_MINUTES', '60');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MAX_OVERDUE_DAYS', '7');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('OVERSTAY_PAYMENT_DEADLINE_DAYS', '7');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MAX_OVERNIGHT_CHARGE', '100000');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MAINTENANCE_MODE', 'FALSE');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MAX_ACTIVE_BOOKINGS_PER_USER', '5');

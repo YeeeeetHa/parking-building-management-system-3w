@@ -15,6 +15,39 @@ type BlacklistEntry = {
   createdAt?: string | null
   updatedByName?: string | null
   updatedAt?: string | null
+  entryType?: 'MANUAL' | 'FINANCIAL' | null
+  sourceDebtId?: number | null
+}
+
+type OutstandingDebt = {
+  debtId: number
+  bookingId: number
+  ticketId?: number | null
+  customerId?: number | null
+  customerName: string
+  email?: string | null
+  licensePlate?: string | null
+  amount: number
+  dueAt: string
+  status: 'PENDING' | 'BLACKLISTED'
+  blacklistId?: number | null
+  createdAt?: string | null
+}
+
+type RestrictionRow = {
+  key: string
+  kind: 'VIOLATION' | 'DEBT'
+  customerName: string
+  email?: string | null
+  licensePlate?: string | null
+  status: 'BLOCKED' | 'PENDING' | 'BLACKLISTED'
+  reason?: string | null
+  amount?: number
+  dueAt?: string | null
+  updatedAt?: string | null
+  staffName?: string | null
+  blacklistEntry?: BlacklistEntry
+  debt?: OutstandingDebt
 }
 
 type ReportStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
@@ -36,11 +69,11 @@ type BlacklistReport = {
   blacklistId?: number | null
 }
 
-type BlacklistResponse = { success: boolean; entries: BlacklistEntry[] }
+type BlacklistResponse = { success: boolean; entries: BlacklistEntry[]; debts: OutstandingDebt[] }
 type ReportsResponse = { success: boolean; reports: BlacklistReport[] }
 type AlertState = { message: string; type: 'danger' | 'success' }
 type ReviewTarget = { report: BlacklistReport; decision: 'APPROVE' | 'REJECT' }
-type IdentifierFilter = 'all' | 'email' | 'plate' | 'both'
+type RestrictionTypeFilter = 'all' | 'violation' | 'debt'
 
 const BLACKLIST_API = '/api/v1/blacklist'
 
@@ -61,15 +94,27 @@ function formatBlacklistLicensePlate(rawValue: string) {
   return area + (series ? `-${series}` : '') + (numbers ? ` ${numbers}` : '')
 }
 
+function formatIdentifierPlate(rawValue?: string | null) {
+  if (!rawValue) return 'NONE'
+  const compact = rawValue.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const match = compact.match(/^(\d{2})([A-Z][A-Z0-9]?)(\d{4,5})$/)
+  return match ? `${match[1]}.${match[2]}-${match[3]}` : rawValue.toUpperCase().trim()
+}
+
+function formatIdentifiers(licensePlate?: string | null, email?: string | null) {
+  return `${formatIdentifierPlate(licensePlate)} / ${email?.trim() || 'NONE'}`
+}
+
 export default function BlacklistPage() {
   const { role } = useAuth()
   const canReview = role === 'admin' || role === 'manager'
   const [entries, setEntries] = useState<BlacklistEntry[]>([])
+  const [debts, setDebts] = useState<OutstandingDebt[]>([])
   const [reports, setReports] = useState<BlacklistReport[]>([])
   const [reportSearch, setReportSearch] = useState('')
   const [reportStatusFilter, setReportStatusFilter] = useState<'all' | ReportStatus>('all')
   const [blacklistSearch, setBlacklistSearch] = useState('')
-  const [identifierFilter, setIdentifierFilter] = useState<IdentifierFilter>('all')
+  const [restrictionTypeFilter, setRestrictionTypeFilter] = useState<RestrictionTypeFilter>('all')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
@@ -83,18 +128,20 @@ export default function BlacklistPage() {
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      const [blacklistResponse, reportsResponse] = await Promise.all([
-        requestJson<BlacklistResponse>(BLACKLIST_API),
-        requestJson<ReportsResponse>(`${BLACKLIST_API}/reports`),
-      ])
+      const blacklistRequest = requestJson<BlacklistResponse>(BLACKLIST_API)
+      const reportsRequest = canReview
+        ? requestJson<ReportsResponse>(`${BLACKLIST_API}/reports`)
+        : Promise.resolve<ReportsResponse>({ success: true, reports: [] })
+      const [blacklistResponse, reportsResponse] = await Promise.all([blacklistRequest, reportsRequest])
       setEntries(Array.isArray(blacklistResponse.entries) ? blacklistResponse.entries : [])
+      setDebts(Array.isArray(blacklistResponse.debts) ? blacklistResponse.debts : [])
       setReports(Array.isArray(reportsResponse.reports) ? reportsResponse.reports : [])
     } catch (error) {
       showAlert(error instanceof Error ? error.message : 'Unable to load blacklist data.', 'danger')
     } finally {
       setLoading(false)
     }
-  }, [showAlert])
+  }, [canReview, showAlert])
 
   useEffect(() => { void loadData() }, [loadData])
 
@@ -104,26 +151,71 @@ export default function BlacklistPage() {
     return () => window.clearTimeout(timer)
   }, [alert.message])
 
-  const filteredEntries = useMemo(() => {
+  const restrictionRows = useMemo<RestrictionRow[]>(() => {
+    const debtIds = new Set(debts.map((debt) => debt.debtId))
+    const manualRows: RestrictionRow[] = entries
+      .filter((entry) => entry.entryType !== 'FINANCIAL')
+      .map((entry) => ({
+        key: `blacklist-${entry.blacklistId}`,
+        kind: 'VIOLATION',
+        customerName: entry.customerName,
+        email: entry.email,
+        licensePlate: entry.licensePlate,
+        status: 'BLOCKED',
+        reason: entry.reason,
+        updatedAt: entry.updatedAt || entry.createdAt,
+        staffName: entry.updatedByName || entry.createdByName,
+        blacklistEntry: entry,
+      }))
+    const debtRows: RestrictionRow[] = debts.map((debt) => ({
+      key: `debt-${debt.debtId}`,
+      kind: 'DEBT',
+      customerName: debt.customerName,
+      email: debt.email,
+      licensePlate: debt.licensePlate,
+      status: debt.status,
+      amount: debt.amount,
+      dueAt: debt.dueAt,
+      updatedAt: debt.createdAt,
+      debt,
+    }))
+    const orphanedFinancialRows: RestrictionRow[] = entries
+      .filter((entry) => entry.entryType === 'FINANCIAL'
+        && (!entry.sourceDebtId || !debtIds.has(entry.sourceDebtId)))
+      .map((entry) => ({
+        key: `financial-${entry.blacklistId}`,
+        kind: 'DEBT',
+        customerName: entry.customerName,
+        email: entry.email,
+        licensePlate: entry.licensePlate,
+        status: 'BLACKLISTED',
+        reason: entry.reason,
+        updatedAt: entry.updatedAt || entry.createdAt,
+        blacklistEntry: entry,
+      }))
+    return [...manualRows, ...debtRows, ...orphanedFinancialRows]
+      .sort((left, right) => new Date(right.updatedAt || 0).getTime() - new Date(left.updatedAt || 0).getTime())
+  }, [debts, entries])
+
+  const filteredRows = useMemo(() => {
     const query = blacklistSearch.trim().toLowerCase()
-    return entries.filter((entry) => {
-      const hasEmail = Boolean(entry.email)
-      const hasPlate = Boolean(entry.licensePlate)
-      const matchesIdentifier = identifierFilter === 'all'
-        || (identifierFilter === 'email' && hasEmail)
-        || (identifierFilter === 'plate' && hasPlate)
-        || (identifierFilter === 'both' && hasEmail && hasPlate)
+    return restrictionRows.filter((row) => {
+      const matchesType = restrictionTypeFilter === 'all'
+        || (restrictionTypeFilter === 'violation' && row.kind === 'VIOLATION')
+        || (restrictionTypeFilter === 'debt' && row.kind === 'DEBT')
       const matchesQuery = !query || [
-        entry.customerName,
-        entry.email,
-        entry.licensePlate,
-        entry.reason,
-        entry.createdByName,
-        entry.updatedByName,
+        row.customerName,
+        row.email,
+        row.licensePlate,
+        row.reason,
+        row.staffName,
+        row.status,
+        row.debt?.debtId,
+        row.debt?.bookingId,
       ].some((value) => String(value || '').toLowerCase().includes(query))
-      return matchesIdentifier && matchesQuery
+      return matchesType && matchesQuery
     })
-  }, [blacklistSearch, entries, identifierFilter])
+  }, [blacklistSearch, restrictionRows, restrictionTypeFilter])
 
   const filteredReports = useMemo(() => {
     const query = reportSearch.trim().toLowerCase()
@@ -248,7 +340,7 @@ export default function BlacklistPage() {
     <AdminLayout>
       <PageHeader
         title="Customer Blacklist"
-        description="Report suspected violations, review evidence, and block confirmed offenders from booking or check-in."
+        description="Review violations, outstanding debts, and every active customer restriction in one place."
         action={
           <div className="d-flex gap-2">
             <button type="button" className="btn sp-btn-teal" onClick={() => setReportOpen(true)}>
@@ -269,13 +361,15 @@ export default function BlacklistPage() {
         <Summary label="Blocked Customers" value={entries.length} icon="bi-shield-fill-x" />
         <Summary label="Blocked Emails" value={entries.filter((entry) => entry.email).length} icon="bi-envelope-x-fill" />
         <Summary label="Blocked Plates" value={entries.filter((entry) => entry.licensePlate).length} icon="bi-car-front-fill" />
-        <Summary label="Pending Reports" value={pendingCount} icon="bi-hourglass-split" />
+        {canReview
+          ? <Summary label="Pending Reports" value={pendingCount} icon="bi-hourglass-split" />
+          : <Summary label="Outstanding Debts" value={debts.length} icon="bi-cash-coin" />}
       </section>
 
-      <section className="sp-card p-4 mb-4">
+      {canReview && <section className="sp-card p-4 mb-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
           <div>
-            <h2 className="h5 m-0 fw-bold text-dark">Violation reports</h2>
+            <h2 className="h5 m-0 fw-bold text-dark">Violation requests</h2>
             <small className="text-muted">
               {canReview ? 'Review evidence before an offender is officially blocked.' : 'You can follow the status of reports submitted by you.'}
             </small>
@@ -340,13 +434,13 @@ export default function BlacklistPage() {
             </tbody>
           </table>
         </div>
-      </section>
+      </section>}
 
       <section className="sp-card p-4">
         <div className={`${styles.filterHeader} mb-3`}>
           <div>
-            <h2 className="h5 m-0 fw-bold text-dark">Official blocked customer list</h2>
-            <small className="text-muted">An email or plate match is enough to reject a booking or check-in.</small>
+            <h2 className="h5 m-0 fw-bold text-dark">Customer restrictions &amp; debts</h2>
+            <small className="text-muted">Violation blocks and outstanding debts are combined without duplicating financial blacklist rows.</small>
           </div>
           <div className={styles.filterControls}>
             <div className={styles.searchField}>
@@ -354,60 +448,76 @@ export default function BlacklistPage() {
               <input
                 className="form-control form-control-sm"
                 type="search"
-                aria-label="Search official blacklist"
+                aria-label="Search customer restrictions and debts"
                 value={blacklistSearch}
                 onChange={(event) => setBlacklistSearch(event.target.value)}
-                placeholder="Search customer, email, plate, reason, staff"
+                placeholder="Search customer, identifier, debt, reason"
               />
             </div>
             <select
               className={`form-select form-select-sm ${styles.identifierSelect}`}
-              aria-label="Filter blacklist by blocked identifier"
-              value={identifierFilter}
-              onChange={(event) => setIdentifierFilter(event.target.value as IdentifierFilter)}
+              aria-label="Filter restrictions by type"
+              value={restrictionTypeFilter}
+              onChange={(event) => setRestrictionTypeFilter(event.target.value as RestrictionTypeFilter)}
             >
-              <option value="all">All identifiers</option>
-              <option value="email">Has email</option>
-              <option value="plate">Has plate</option>
-              <option value="both">Has email &amp; plate</option>
+              <option value="all">All types</option>
+              <option value="violation">Violations</option>
+              <option value="debt">Customer debts</option>
             </select>
-            {(blacklistSearch || identifierFilter !== 'all') && (
+            {(blacklistSearch || restrictionTypeFilter !== 'all') && (
               <button
                 type="button"
                 className="btn btn-light border btn-sm"
                 onClick={() => {
                   setBlacklistSearch('')
-                  setIdentifierFilter('all')
+                  setRestrictionTypeFilter('all')
                 }}
               >
                 <i className="bi bi-x-lg me-1" />Clear
               </button>
             )}
-            <span className={styles.resultCount}>{filteredEntries.length} / {entries.length}</span>
+            <span className={styles.resultCount}>{filteredRows.length} / {restrictionRows.length}</span>
           </div>
         </div>
         <div className="sp-table-wrap">
           <table className="table table-hover align-middle">
             <thead className="table-light"><tr>
-              <th>Customer</th><th>Blocked identifiers</th><th>Reason</th><th>Last updated</th><th>Staff</th>
+              <th>Customer</th><th>Type</th><th>Plate / Email</th><th>Details</th><th>Status / Date</th><th>Staff</th>
               {canReview && <th className="text-end">Actions</th>}
             </tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={canReview ? 6 : 5} className="text-center text-muted py-4">Loading blacklist...</td></tr>}
-              {!loading && filteredEntries.length === 0 && <tr><td colSpan={canReview ? 6 : 5} className="text-center text-muted py-4">No blacklist entries found.</td></tr>}
-              {!loading && filteredEntries.map((entry) => (
-                <tr key={entry.blacklistId}>
-                  <td><strong>{entry.customerName}</strong><div className="small text-muted">#{entry.blacklistId}</div></td>
+              {loading && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">Loading restrictions and debts...</td></tr>}
+              {!loading && filteredRows.length === 0 && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">No restrictions or outstanding debts found.</td></tr>}
+              {!loading && filteredRows.map((row) => (
+                <tr key={row.key}>
                   <td>
-                    {entry.email && <div><i className="bi bi-envelope me-2 text-danger" />{entry.email}</div>}
-                    {entry.licensePlate && <div className="mt-1"><i className="bi bi-car-front me-2 text-danger" /><code>{entry.licensePlate}</code></div>}
+                    <strong>{row.customerName}</strong>
+                    <div className="small text-muted">
+                      {row.kind === 'DEBT'
+                        ? `Debt #${row.debt?.debtId || row.blacklistEntry?.sourceDebtId || '-'}`
+                        : `Blacklist #${row.blacklistEntry?.blacklistId || '-'}`}
+                    </div>
                   </td>
-                  <td style={{ maxWidth: '320px' }}>{entry.reason || '-'}</td>
-                  <td>{formatDate(entry.updatedAt || entry.createdAt)}</td>
-                  <td>{entry.updatedByName || entry.createdByName || '-'}</td>
+                  <td><RestrictionTypeBadge kind={row.kind} /></td>
+                  <td className="text-nowrap"><code>{formatIdentifiers(row.licensePlate, row.email)}</code></td>
+                  <td style={{ maxWidth: '320px' }}>
+                    {row.kind === 'DEBT'
+                      ? (row.debt ? <>
+                        <strong className="text-danger">{Number(row.amount).toLocaleString('vi-VN')} VND</strong>
+                        <div className="small text-muted">Booking #{row.debt.bookingId}{row.debt.ticketId ? ` · Ticket #${row.debt.ticketId}` : ''}</div>
+                      </> : <span className="text-muted">{row.reason || 'Debt details unavailable'}</span>)
+                      : (row.reason || '-')}
+                  </td>
+                  <td>
+                    <RestrictionStatusBadge status={row.status} />
+                    <div className="small text-muted mt-1">{row.kind === 'DEBT' ? `Due ${formatDate(row.dueAt)}` : formatDate(row.updatedAt)}</div>
+                  </td>
+                  <td>{row.kind === 'DEBT' ? 'System' : (row.staffName || '-')}</td>
                   {canReview && <td className="text-end text-nowrap">
-                    <button type="button" className="btn btn-sm btn-light border me-1" onClick={() => setEditing(entry)}><i className="bi bi-pencil-square me-1" />Edit</button>
-                    <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => void removeEntry(entry)}><i className="bi bi-trash3 me-1" />Remove</button>
+                    {row.kind === 'VIOLATION' && row.blacklistEntry ? <>
+                      <button type="button" className="btn btn-sm btn-light border me-1" onClick={() => setEditing(row.blacklistEntry!)}><i className="bi bi-pencil-square me-1" />Edit</button>
+                      <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => void removeEntry(row.blacklistEntry!)}><i className="bi bi-trash3 me-1" />Remove</button>
+                    </> : <span className="small text-muted"><i className="bi bi-lock-fill me-1" />Settle debt to remove</span>}
                   </td>}
                 </tr>
               ))}
@@ -434,6 +544,18 @@ function Summary({ label, value, icon }: { label: string; value: number; icon: s
 function StatusBadge({ status }: { status: ReportStatus }) {
   const badge = status === 'APPROVED' ? 'text-bg-success' : status === 'REJECTED' ? 'text-bg-secondary' : 'text-bg-warning'
   return <span className={`badge ${badge}`}>{status}</span>
+}
+
+function RestrictionTypeBadge({ kind }: { kind: RestrictionRow['kind'] }) {
+  return kind === 'DEBT'
+    ? <span className="badge text-bg-warning"><i className="bi bi-cash-coin me-1" />Debt</span>
+    : <span className="badge text-bg-danger"><i className="bi bi-shield-fill-x me-1" />Violation</span>
+}
+
+function RestrictionStatusBadge({ status }: { status: RestrictionRow['status'] }) {
+  if (status === 'PENDING') return <span className="badge text-bg-warning">Pending</span>
+  if (status === 'BLACKLISTED') return <span className="badge text-bg-danger">Overdue · Blocked</span>
+  return <span className="badge text-bg-danger">Blocked</span>
 }
 
 function validateIdentity(values: Record<string, string>) {

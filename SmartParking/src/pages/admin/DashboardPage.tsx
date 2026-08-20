@@ -33,6 +33,7 @@ type DashboardData = {
     visitedVehicles: number
     refundedCustomers: number
     blacklistedAccounts: number
+    customerDebts: number
     issues: number
     feedbacks: number
   }
@@ -187,7 +188,7 @@ export default function DashboardPage() {
             <AnalyticsCard
               className="sp-operational-counts-card"
               title="Operational counts"
-              subtitle="Filtered visits, refunds, issues and feedbacks, plus current blacklist total."
+              subtitle="Filtered visits, refunds, issues and feedbacks, plus current blacklist and debt totals."
             >
               <div className="sp-operational-count-grid">
                 <OperationalCount icon="bi-car-front-fill" label="Vehicles visited" value={data.operationalSignals.visitedVehicles} tone="teal" />
@@ -195,6 +196,7 @@ export default function DashboardPage() {
                 <OperationalCount icon="bi-shield-fill-x" label="Blacklisted accounts" value={data.operationalSignals.blacklistedAccounts} tone="rose" />
                 <OperationalCount icon="bi-exclamation-diamond-fill" label="Issues" value={data.operationalSignals.issues} tone="violet" />
                 <OperationalCount icon="bi-chat-left-text-fill" label="Feedbacks" value={data.operationalSignals.feedbacks} tone="blue" />
+                <OperationalCount icon="bi-cash-coin" label="Customer debts" value={data.operationalSignals.customerDebts} tone="cyan" />
               </div>
             </AnalyticsCard>
 

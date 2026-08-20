@@ -2,7 +2,7 @@
 
 export interface Booking {
   bookingId: number
-  customerId?: number
+  customerId?: number | null
   isMonthlyPass?: boolean
   bookingType?: string
   customerName?: string

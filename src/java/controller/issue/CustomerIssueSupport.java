@@ -120,6 +120,10 @@ public final class CustomerIssueSupport {
             Booking booking = issue.getBooking();
             Ticket ticket = issue.getTicket() != null ? issue.getTicket() : latestTicket;
             session.append("\"bookingId\":").append(bookingId).append(',');
+            session.append("\"customerId\":")
+                    .append(booking.getCustomer() == null ? "null" : booking.getCustomer().getCustomerId())
+                    .append(',');
+            session.append("\"accountCustomer\":").append(booking.getCustomer() != null).append(',');
             session.append("\"ticketId\":").append(ticket != null ? ticket.getTicketId() : null).append(',');
             session.append("\"licensePlate\":\"").append(escape(booking.getLicensePlate())).append("\",");
             Parkingslot slot = booking.getSlotId();

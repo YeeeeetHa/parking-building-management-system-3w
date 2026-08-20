@@ -194,6 +194,10 @@ public class AnalyticsJpaController implements Serializable {
 
         signals.blacklistedAccounts = intValue(scalar(em,
                 "SELECT COUNT(*) FROM dbo.Blacklist", new ArrayList<Object>()));
+        signals.customerDebts = intValue(scalar(em,
+                "SELECT COUNT(*) FROM dbo.Overstay_debt "
+                + "WHERE UPPER(LTRIM(RTRIM(status))) IN ('PENDING','BLACKLISTED')",
+                new ArrayList<Object>()));
         signals.issues = intValue(scalar(em,
                 "SELECT COUNT(*) FROM dbo.Customer_issue WHERE created_at >= ? AND created_at < ?",
                 dateParams(filter)));
@@ -1291,6 +1295,7 @@ public class AnalyticsJpaController implements Serializable {
         public int visitedVehicles;
         public int refundedCustomers;
         public int blacklistedAccounts;
+        public int customerDebts;
         public int issues;
         public int feedbacks;
     }

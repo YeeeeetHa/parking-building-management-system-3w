@@ -11,6 +11,7 @@ import dao.FeedbackJpaController;
 import dao.LicenseplateocrlogJpaController;
 import dao.MonthlyPassJpaController;
 import dao.MonthlyPassPlanJpaController;
+import dao.OverstayDebtJpaController;
 import dao.ParkingareaJpaController;
 import dao.FloorJpaController;
 import dao.ParkinglogJpaController;
@@ -69,6 +70,7 @@ public class JpaFactory {
     private static volatile FeedbackJpaController feedbackController;
     private static volatile MonthlyPassJpaController monthlyPassController;
     private static volatile MonthlyPassPlanJpaController monthlyPassPlanController;
+    private static volatile OverstayDebtJpaController overstayDebtController;
     private static volatile ParkingareaJpaController parkingareaController;
     private static volatile FloorJpaController floorController;
     private static volatile ParkinglogJpaController parkinglogController;
@@ -137,6 +139,7 @@ public class JpaFactory {
             feedbackController = null;
             monthlyPassController = null;
             monthlyPassPlanController = null;
+            overstayDebtController = null;
             parkingareaController = null;
             parkinglogController = null;
             parkingslotController = null;
@@ -180,6 +183,17 @@ public class JpaFactory {
             }
         }
         return blacklistController;
+    }
+
+    public static OverstayDebtJpaController getOverstayDebtController() {
+        if (overstayDebtController == null) {
+            synchronized (JpaFactory.class) {
+                if (overstayDebtController == null) {
+                    overstayDebtController = new OverstayDebtJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return overstayDebtController;
     }
 
     public static BookingJpaController getBookingController() {

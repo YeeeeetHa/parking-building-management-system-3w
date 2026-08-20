@@ -6,6 +6,8 @@ package controller;
 
 import dao.CustomerJpaController;
 import dao.BookingJpaController;
+import dao.BlacklistJpaController;
+import dao.BlacklistJpaController.BlacklistRecord;
 import dto.Booking;
 import dto.Building;
 import dto.Customer;
@@ -71,6 +73,7 @@ public class CustomerAuthAPIController extends HttpServlet {
 
     private final CustomerJpaController customerDao = JpaFactory.getCustomerController();
     private final BookingJpaController bookingDao = JpaFactory.getBookingController();
+    private final BlacklistJpaController blacklistDao = JpaFactory.getBlacklistController();
     private final CustomerSessionManager sessionStore = CustomerSessionManager.getInstance();
 
     @Override
@@ -404,7 +407,7 @@ public class CustomerAuthAPIController extends HttpServlet {
             sessionStore.saveToken(cust.getCustomerId(), token);
             setAuthCookie(request, response, token, ParkingConstants.AUTH_COOKIE_MAX_AGE_SECONDS);
             response.setStatus(HttpServletResponse.SC_CREATED);
-            response.getWriter().write("{\"success\":true,\"message\":\"Account registered successfully.\",\"token\":\"" + escape(token) + "\",\"access_token\":\"" + escape(token) + "\",\"customer\":" + customerToJson(cust) + "}");
+            response.getWriter().write("{\"success\":true,\"message\":\"Account registered successfully.\",\"token\":\"" + escape(token) + "\",\"access_token\":\"" + escape(token) + "\",\"customer\":" + customerToJson(cust) + financialRestrictionJson(email, null) + "}");
         } catch (Exception ex) {
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Registration failed: " + ex.getMessage());
         }
@@ -457,7 +460,7 @@ public class CustomerAuthAPIController extends HttpServlet {
             String token = TokenProvider.generateNewToken();
             sessionStore.saveToken(cust.getCustomerId(), token);
             setAuthCookie(request, response, token, ParkingConstants.AUTH_COOKIE_MAX_AGE_SECONDS);
-            response.getWriter().write("{\"success\":true,\"token\":\"" + escape(token) + "\",\"access_token\":\"" + escape(token) + "\",\"customer\":" + customerToJson(cust) + "}");
+            response.getWriter().write("{\"success\":true,\"token\":\"" + escape(token) + "\",\"access_token\":\"" + escape(token) + "\",\"customer\":" + customerToJson(cust) + financialRestrictionJson(email, null) + "}");
         } catch (Exception exception) {
             writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Google verification failed: " + exception.getMessage());
         }
@@ -768,6 +771,25 @@ public class CustomerAuthAPIController extends HttpServlet {
         return sb.toString();
     }
 
+    /** Appends the friendly registration warning without blocking account creation. */
+    private String financialRestrictionJson(String email, String licensePlate) {
+        BlacklistRecord match;
+        try {
+            match = blacklistDao.findFinancialMatch(email, licensePlate);
+        } catch (RuntimeException exception) {
+            // The account has already been persisted at this point; a warning
+            // lookup failure must not turn a successful registration into 500.
+            log("Unable to check financial restriction after registration", exception);
+            return ",\"outstandingFeeBlocked\":false";
+        }
+        if (match == null) return ",\"outstandingFeeBlocked\":false";
+        return ",\"outstandingFeeBlocked\":true"
+                + ",\"warningCode\":\"OUTSTANDING_PARKING_FEE\""
+                + ",\"warning\":\"You have an outstanding unpaid parking fee - "
+                + "please settle it to continue booking.\""
+                + ",\"debtId\":" + match.getSourceDebtId();
+    }
+
     private String getClientIp(HttpServletRequest request) {
         String xf = request.getHeader("X-Forwarded-For");
         if (xf != null && !xf.isEmpty()) {
@@ -857,6 +879,15 @@ public class CustomerAuthAPIController extends HttpServlet {
         }
 
         String upperPlate = licensePlate.trim().toUpperCase();
+        BlacklistRecord financialRestriction = blacklistDao.findFinancialMatch(
+                owner.getEmail(), licensePlate);
+        if (financialRestriction != null) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.getWriter().write("{\"success\":false,\"errorCode\":\"OUTSTANDING_PARKING_FEE\","
+                    + "\"message\":\"You have an outstanding unpaid parking fee — please settle it to continue booking.\","
+                    + "\"debtId\":" + financialRestriction.getSourceDebtId() + "}");
+            return;
+        }
         boolean isTempPlate = upperPlate.startsWith("T") || upperPlate.startsWith("TEMP");
         // Prevent duplicate registration for the same customer
         String normalizedPlate = utils.InputValidator.normalizePlate(licensePlate);

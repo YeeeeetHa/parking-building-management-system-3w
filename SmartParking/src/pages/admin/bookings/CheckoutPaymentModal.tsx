@@ -7,7 +7,8 @@ interface CheckoutPaymentModalProps {
   booking: Booking | null
   submitting: boolean
   onClose: () => void
-  onConfirm: () => void
+  onConfirmCash: () => void
+  onConfirmVnpay: () => void
 }
 
 function InfoRow({ label, value }: { label: string; value: string }) {
@@ -26,16 +27,15 @@ function formatTime(value?: string) {
 }
 
 /**
- * CheckoutPaymentModal — Read-only booking summary shown before a cash
- * checkout so staff can confirm payment, mirroring the QR scanner's
- * Paid/Unpaid decision buttons.
+ * CheckoutPaymentModal — booking summary and allowed checkout payment choices.
  */
 export default function CheckoutPaymentModal({
   open,
   booking,
   submitting,
   onClose,
-  onConfirm,
+  onConfirmCash,
+  onConfirmVnpay,
 }: CheckoutPaymentModalProps) {
   if (!open || !booking) return null
 
@@ -44,9 +44,11 @@ export default function CheckoutPaymentModal({
   return (
     <Modal onClose={() => !submitting && onClose()}>
       <div className="p-4">
-        <h5 className="fw-bold mb-1">Confirm Cash Payment</h5>
+        <h5 className="fw-bold mb-1">Choose Checkout Payment</h5>
         <p className="small text-muted mb-3">
-          Review the booking below and confirm the cash has been collected before checking the vehicle out.
+          {booking.customerId
+            ? 'Account customers can settle in cash or leave an overstay fee for VNPay before its deadline.'
+            : 'Guest checkout is cash-only. Confirm collection before opening the exit gate.'}
         </p>
 
         <div className="border rounded-3 p-3 mb-3 bg-light">
@@ -69,7 +71,7 @@ export default function CheckoutPaymentModal({
           </div>
         </div>
 
-        <div className="d-flex gap-2">
+        <div className="d-flex gap-2 flex-wrap">
           <button
             className="btn btn-outline-warning fw-semibold flex-grow-1"
             onClick={onClose}
@@ -79,11 +81,20 @@ export default function CheckoutPaymentModal({
           </button>
           <button
             className="btn btn-success fw-semibold flex-grow-1"
-            onClick={onConfirm}
+            onClick={onConfirmCash}
             disabled={submitting}
           >
-            {submitting ? 'Processing...' : 'Paid'}
+            {submitting ? 'Processing...' : 'Cash Paid'}
           </button>
+          {booking.customerId && (
+            <button
+              className="btn btn-primary fw-semibold flex-grow-1"
+              onClick={onConfirmVnpay}
+              disabled={submitting}
+            >
+              {submitting ? 'Processing...' : 'VNPay — Pay Later'}
+            </button>
+          )}
         </div>
       </div>
     </Modal>

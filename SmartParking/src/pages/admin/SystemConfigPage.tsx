@@ -44,6 +44,7 @@ const PARAMETERS = [
   { key: 'MAX_OVERNIGHT_CHARGE', label: 'Maximum Capped Overnight Flat Fee', description: 'Ceiling on overnight charges — customers are never billed more than this for a single overnight stay.', type: 'money' },
   { key: 'MIN_PARKING_FEE', label: 'Minimum Parking Fee', description: 'Floor price — if the calculated fee is lower, this minimum is charged instead.', type: 'money' },
   { key: 'OVERDUE_FEE_PER_HOUR', label: 'Overdue Fee Per Hour', description: 'Penalty rate per hour added on top of normal pricing after the grace window expires.', type: 'money' },
+  { key: 'OVERSTAY_PAYMENT_DEADLINE_DAYS', label: 'Overstay Payment Deadline (Days)', description: 'Days an account customer has to settle a deferred overstay fee before automatic financial blacklisting.', type: 'number', min: 0, max: 365 },
   { key: 'MAINTENANCE_MODE', label: 'Global Booking Gate Maintenance Lock', description: 'When TRUE, disables all customer-facing booking and shows a maintenance page.', type: 'select' },
   { key: 'FEEDBACK_ATTACHMENT_MAX_SIZE_MB', label: 'Feedback Attachment Max Size (MB)', description: 'Maximum file size for each image/video uploaded with customer feedback.', type: 'number', min: 1, max: 100 },
   { key: 'FEEDBACK_ATTACHMENT_MAX_COUNT', label: 'Feedback Attachment Max Count', description: 'Maximum number of files a customer can attach to a single feedback submission.', type: 'number', min: 1, max: 20 },

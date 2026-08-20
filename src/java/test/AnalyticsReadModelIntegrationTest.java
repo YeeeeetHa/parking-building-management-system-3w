@@ -37,6 +37,8 @@ public class AnalyticsReadModelIntegrationTest {
                     "refunded customer count");
             require(dashboard.operationalSignals.blacklistedAccounts >= 0,
                     "blacklisted account count");
+            require(dashboard.operationalSignals.customerDebts >= 0,
+                    "outstanding customer debt count");
             require(dashboard.operationalSignals.issues >= 0,
                     "issue count");
             require(dashboard.operationalSignals.feedbacks >= 0,

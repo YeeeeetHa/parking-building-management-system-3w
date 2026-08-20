@@ -28,6 +28,7 @@ export default function CustomerRegisterPage() {
   const [emailErr, setEmailErr] = useState('')
   const [passErr, setPassErr] = useState('')
   const [overlayShow, setOverlayShow] = useState(false)
+  const [overlaySubtitle, setOverlaySubtitle] = useState('Redirecting you to sign in with your new account…')
 
   // Auto-redirect if already logged in
   useEffect(() => {
@@ -87,6 +88,10 @@ export default function CustomerRegisterPage() {
 
       const data = await res.json()
       if (res.ok && data.success) {
+        const hasOutstandingFee = data.outstandingFeeBlocked === true
+        setOverlaySubtitle(hasOutstandingFee
+          ? (data.warning || 'You have an outstanding unpaid parking fee. Sign in and settle it before booking.')
+          : 'Redirecting you to sign in with your new account…')
         setOverlayShow(true)
         setTimeout(() => {
           navigate('/customer/login', {
@@ -96,7 +101,7 @@ export default function CustomerRegisterPage() {
               identifier: email.trim().toLowerCase(),
             },
           })
-        }, 1500)
+        }, hasOutstandingFee ? 4500 : 1500)
       } else {
         setErrorMsg(data.message || 'Registration failed. Email may already be in use.')
       }
@@ -112,7 +117,7 @@ export default function CustomerRegisterPage() {
       <SuccessOverlay
         show={overlayShow}
         message="Account Created!"
-        subtitle="Redirecting you to sign in with your new account…"
+        subtitle={overlaySubtitle}
       />
 
       <div className={styles.authCard} style={{ maxWidth: '520px' }}>

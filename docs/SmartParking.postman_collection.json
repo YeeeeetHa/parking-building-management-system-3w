@@ -14,6 +14,21 @@
             "key": "authToken",
             "value": "",
             "type": "string"
+        },
+        {
+            "key": "customerToken",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "bookingId",
+            "value": "1",
+            "type": "string"
+        },
+        {
+            "key": "debtId",
+            "value": "1",
+            "type": "string"
         }
     ],
     "auth": {
@@ -1174,6 +1189,144 @@
                             "path": ["api", "v1", "assistant", "chat"]
                         },
                         "description": "Public (POST only). Sends question to AI assistant. Returns {success, reply}."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "21. Overstay Debt & Penalty",
+            "item": [
+                {
+                    "name": "POST Customer Login (capture token)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "var json = pm.response.json();",
+                                    "if (json.success) { pm.collectionVariables.set('customerToken', json.access_token || json.token); }",
+                                    "pm.test('Customer login succeeds', function () { pm.expect(json.success).to.eql(true); });"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "auth": { "type": "noauth" },
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Content-Type", "value": "application/json" }],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"identifier\":\"customer@example.com\",\"password\":\"123456\"}"
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/customer/auth/login",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "customer", "auth", "login"]
+                        },
+                        "description": "Authenticates an account customer and stores customerToken for debt endpoints."
+                    }
+                },
+                {
+                    "name": "POST Staff Checkout — Cash",
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "{{bookingId}}", "type": "text" },
+                                { "key": "payMethod", "value": "cash", "type": "text" },
+                                { "key": "markPaid", "value": "true", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/checkout",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "checkout"]
+                        },
+                        "description": "Cash checkout. Guests must use this branch. Auth: staff/manager/attendant."
+                    }
+                },
+                {
+                    "name": "POST Staff Checkout — VNPay Pay Later",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "var json = pm.response.json();",
+                                    "if (json.debtId) { pm.collectionVariables.set('debtId', String(json.debtId)); }",
+                                    "pm.test('Debt or policy error returned', function () { pm.expect(json.payLater === true || json.error === 'GUEST_CASH_ONLY' || json.error === 'PAYMENT_REQUIRED').to.eql(true); });"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "bookingId", "value": "{{bookingId}}", "type": "text" },
+                                { "key": "payMethod", "value": "vnpay", "type": "text" }
+                            ]
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/bookings/checkout",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "bookings", "checkout"]
+                        },
+                        "description": "Account checkout creates a PENDING debt and returns payLater/debtId/dueAt. Guest returns GUEST_CASH_ONLY."
+                    }
+                },
+                {
+                    "name": "GET My Outstanding Debts",
+                    "auth": {
+                        "type": "bearer",
+                        "bearer": [{ "key": "token", "value": "{{customerToken}}", "type": "string" }]
+                    },
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/overstay/debts",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "overstay", "debts"]
+                        },
+                        "description": "Lists the authenticated customer's PENDING and BLACKLISTED overstay debts."
+                    }
+                },
+                {
+                    "name": "POST Start Debt VNPay Payment",
+                    "auth": {
+                        "type": "bearer",
+                        "bearer": [{ "key": "token", "value": "{{customerToken}}", "type": "string" }]
+                    },
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Content-Type", "value": "application/json" }],
+                        "body": { "mode": "raw", "raw": "{\"debtId\":{{debtId}}}" },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/overstay/pay",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "overstay", "pay"]
+                        },
+                        "description": "Returns a VNPay paymentUrl for a debt owned by the authenticated customer."
+                    }
+                },
+                {
+                    "name": "POST Staff Mark Debt Paid",
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Content-Type", "value": "application/json" }],
+                        "body": { "mode": "raw", "raw": "{\"debtId\":{{debtId}}}" },
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/overstay/mark-paid",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "overstay", "mark-paid"]
+                        },
+                        "description": "Staff cash-settlement path. Marks PAID and removes only the linked FINANCIAL blacklist row."
                     }
                 }
             ]

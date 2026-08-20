@@ -66,6 +66,17 @@ interface VehicleRecord {
   approved?: boolean;
 }
 
+interface OverstayDebtRecord {
+  debtId: number;
+  bookingId: number;
+  ticketId?: number | null;
+  amount: number;
+  dueAt: string;
+  status: 'PENDING' | 'BLACKLISTED';
+  createdAt: string;
+  payable: boolean;
+}
+
 type AccountBlacklistStatus = {
   emailBlacklisted: boolean;
   emailReason?: string;
@@ -201,6 +212,8 @@ export default function CustomerDashboardPage() {
   }, [tabParam])
 
   const [bookings, setBookings] = useState<BookingRecord[]>([])
+  const [overstayDebts, setOverstayDebts] = useState<OverstayDebtRecord[]>([])
+  const [payingDebtId, setPayingDebtId] = useState<number | null>(null)
   const [passes, setPasses] = useState<MonthlyPassRecord[]>([])
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
@@ -260,6 +273,45 @@ export default function CustomerDashboardPage() {
       return () => window.clearTimeout(timer)
     }
   }, [toast])
+
+  useEffect(() => {
+    const paymentResult = searchParams.get('overstayPayment')
+    if (!paymentResult) return
+    setToast(paymentResult === 'success'
+      ? { type: 'success', message: 'Outstanding parking fee paid successfully. Any financial restriction has been lifted.' }
+      : { type: 'danger', message: 'VNPay payment was not completed. The outstanding fee remains payable.' })
+    navigate('/customer/dashboard', { replace: true })
+  }, [navigate, searchParams])
+
+  const payOverstayDebt = async (debtId: number) => {
+    setPayingDebtId(debtId)
+    try {
+      const response = await fetch(apiUrl('/api/v1/overstay/pay'), {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token || ''}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ debtId }),
+      })
+      const data = await response.json()
+      if (response.status === 401) {
+        clearCustomerAuth()
+        navigate('/customer/login', { replace: true })
+        return
+      }
+      if (!response.ok || !data.success || !data.paymentUrl) {
+        throw new Error(data.message || 'Unable to start VNPay payment.')
+      }
+      window.location.assign(data.paymentUrl)
+    } catch (error) {
+      setToast({
+        type: 'danger',
+        message: error instanceof Error ? error.message : 'Unable to start VNPay payment.',
+      })
+      setPayingDebtId(null)
+    }
+  }
 
   // Per-field validation errors for the profile form
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
@@ -467,7 +519,9 @@ export default function CustomerDashboardPage() {
         resetAddVehicleForm()
         await fetchVehicles()
       } else {
-        if (data.errorCode === 'OWNERSHIP_CONFLICT_PROOF_REQUIRED') {
+        if (data.errorCode === 'OUTSTANDING_PARKING_FEE') {
+          setModalError(data.message || 'Please settle your outstanding parking fee before registering a vehicle.')
+        } else if (data.errorCode === 'OWNERSHIP_CONFLICT_PROOF_REQUIRED') {
           setRequireOwnershipProof(true)
           setModalError(data.message)
         } else if (data.errorCode === 'VERIFICATION_ALREADY_PENDING') {
@@ -812,6 +866,18 @@ export default function CustomerDashboardPage() {
           }
         }
 
+        const resDebts = await fetch(apiUrl('/api/v1/overstay/debts'), { headers })
+        if (resDebts.status === 401) {
+          clearCustomerAuth()
+          return
+        }
+        if (resDebts.ok) {
+          const debtData = await resDebts.json()
+          if (debtData.success && Array.isArray(debtData.debts)) {
+            if (isMounted) setOverstayDebts(debtData.debts)
+          }
+        }
+
         // Fetch user monthly pass list
         const resPass = await fetch(apiUrl('/api/v1/monthly-pass/my-passes'), { headers })
         if (resPass.status === 401) {
@@ -1091,8 +1157,79 @@ export default function CustomerDashboardPage() {
                 <i className="bi bi-upc-scan"></i>
               </div>
             </div>
+
+            <div className={styles.statCard}>
+              <div className={styles.statInfo}>
+                <h3>Outstanding Fees</h3>
+                <p>{overstayDebts.length}</p>
+              </div>
+              <div className={`${styles.statIcon} ${styles.iconOrange}`}>
+                <i className="bi bi-receipt-cutoff"></i>
+              </div>
+            </div>
           </div>
         </section>
+
+        {overstayDebts.length > 0 && (
+          <section className="mb-4" aria-labelledby="outstanding-fees-heading">
+            <div className="card border-warning shadow-sm overflow-hidden">
+              <div className="card-header bg-warning bg-opacity-10 border-warning d-flex align-items-center gap-2 py-3">
+                <i className="bi bi-exclamation-triangle-fill text-warning fs-5" />
+                <div>
+                  <h2 id="outstanding-fees-heading" className="h5 fw-bold mb-0">Outstanding parking fees</h2>
+                  <div className="small text-muted">Pay before the deadline to avoid or lift a financial booking restriction.</div>
+                </div>
+              </div>
+              <div className="table-responsive">
+                <table className="table align-middle mb-0">
+                  <thead className="table-light">
+                    <tr>
+                      <th>Debt</th>
+                      <th>Booking</th>
+                      <th>Amount</th>
+                      <th>Deadline</th>
+                      <th>Status</th>
+                      <th className="text-end">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {overstayDebts.map((debt) => {
+                      const overdue = new Date(debt.dueAt).getTime() < now
+                      return (
+                        <tr key={debt.debtId}>
+                          <td className="fw-bold">#{debt.debtId}</td>
+                          <td>#{debt.bookingId}</td>
+                          <td className="fw-bold text-danger">{Number(debt.amount).toLocaleString('vi-VN')} VND</td>
+                          <td>
+                            {new Date(debt.dueAt).toLocaleString('vi-VN')}
+                            {overdue && <div className="small text-danger fw-semibold">Deadline passed</div>}
+                          </td>
+                          <td>
+                            <span className={`badge ${debt.status === 'BLACKLISTED' ? 'bg-danger' : overdue ? 'bg-warning text-dark' : 'bg-info text-dark'}`}>
+                              {debt.status === 'BLACKLISTED' ? 'Restricted' : overdue ? 'Overdue' : 'Pending'}
+                            </span>
+                          </td>
+                          <td className="text-end">
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm fw-semibold"
+                              disabled={!debt.payable || payingDebtId !== null}
+                              onClick={() => void payOverstayDebt(debt.debtId)}
+                            >
+                              {payingDebtId === debt.debtId
+                                ? <><span className="spinner-border spinner-border-sm me-1" />Redirecting…</>
+                                : <><i className="bi bi-credit-card me-1" />Pay now (VNPay)</>}
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
 
         <section aria-labelledby="quick-actions-heading">
           <h2 id="quick-actions-heading" className={styles.sectionTitle}>

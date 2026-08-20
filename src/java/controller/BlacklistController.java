@@ -4,6 +4,8 @@ import dao.BlacklistJpaController;
 import dao.BlacklistJpaController.BlacklistException;
 import dao.BlacklistJpaController.BlacklistRecord;
 import dao.BlacklistJpaController.BlacklistReportRecord;
+import dao.OverstayDebtJpaController;
+import dto.OverstayDebt;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.List;
@@ -28,6 +30,7 @@ public class BlacklistController extends HttpServlet {
     private static final String DATE_PATTERN = "yyyy-MM-dd'T'HH:mm:ss";
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
     private final BlacklistJpaController blacklist = JpaFactory.getBlacklistController();
+    private final OverstayDebtJpaController debts = JpaFactory.getOverstayDebtController();
 
     @Override
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
@@ -47,8 +50,8 @@ public class BlacklistController extends HttpServlet {
         }
         try {
             if ("/reports".equals(request.getPathInfo())) {
-                Integer reporterFilter = auth.canReview() ? null : Integer.valueOf(auth.staffId);
-                List<BlacklistReportRecord> reports = blacklist.findReports(reporterFilter);
+                if (!requireReviewer(auth, response)) return;
+                List<BlacklistReportRecord> reports = blacklist.findReports(null);
                 StringBuilder reportJson = new StringBuilder("{\"success\":true,\"reports\":[");
                 for (int index = 0; index < reports.size(); index++) {
                     if (index > 0) reportJson.append(',');
@@ -58,10 +61,16 @@ public class BlacklistController extends HttpServlet {
                 return;
             }
             List<BlacklistRecord> records = blacklist.findAll();
+            List<OverstayDebt> outstandingDebts = debts.findOutstanding();
             StringBuilder json = new StringBuilder("{\"success\":true,\"entries\":[");
             for (int index = 0; index < records.size(); index++) {
                 if (index > 0) json.append(',');
                 appendRecord(json, records.get(index));
+            }
+            json.append("],\"debts\":[");
+            for (int index = 0; index < outstandingDebts.size(); index++) {
+                if (index > 0) json.append(',');
+                appendDebt(json, outstandingDebts.get(index));
             }
             response.getWriter().write(json.append("]}").toString());
         } catch (RuntimeException exception) {
@@ -319,7 +328,7 @@ public class BlacklistController extends HttpServlet {
             return true;
         }
         writeError(response, HttpServletResponse.SC_FORBIDDEN, "REVIEWER_REQUIRED",
-                "Only managers or administrators may change the effective blacklist.");
+                "Only managers or administrators may view violation requests or change the effective blacklist.");
         return false;
     }
 
@@ -334,7 +343,26 @@ public class BlacklistController extends HttpServlet {
         appendString(json, "createdAt", formatDate(record.getCreatedAt())).append(',');
         json.append("\"updatedByStaffId\":").append(nullableNumber(record.getUpdatedByStaffId())).append(',');
         appendString(json, "updatedByName", record.getUpdatedByName()).append(',');
-        appendString(json, "updatedAt", formatDate(record.getUpdatedAt()));
+        appendString(json, "updatedAt", formatDate(record.getUpdatedAt())).append(',');
+        appendString(json, "entryType", record.getEntryType()).append(',');
+        json.append("\"sourceDebtId\":").append(nullableNumber(record.getSourceDebtId()));
+        json.append('}');
+    }
+
+    private void appendDebt(StringBuilder json, OverstayDebt debt) {
+        json.append('{')
+                .append("\"debtId\":").append(debt.getOverstayDebtId()).append(',')
+                .append("\"bookingId\":").append(debt.getBookingId()).append(',')
+                .append("\"ticketId\":").append(nullableNumber(debt.getTicketId())).append(',')
+                .append("\"customerId\":").append(nullableNumber(debt.getCustomerId())).append(',');
+        appendString(json, "customerName", debt.getCustomerName()).append(',');
+        appendString(json, "email", debt.getCustomerEmail()).append(',');
+        appendString(json, "licensePlate", debt.getLicensePlate()).append(',');
+        json.append("\"amount\":").append(debt.getAmount().toPlainString()).append(',');
+        appendString(json, "dueAt", formatDate(debt.getDueAt())).append(',');
+        appendString(json, "status", debt.getStatus()).append(',');
+        json.append("\"blacklistId\":").append(nullableNumber(debt.getBlacklistId())).append(',');
+        appendString(json, "createdAt", formatDate(debt.getCreatedAt()));
         json.append('}');
     }
 

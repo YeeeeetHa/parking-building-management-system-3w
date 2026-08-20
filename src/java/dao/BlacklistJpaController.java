@@ -27,7 +27,8 @@ public class BlacklistJpaController implements Serializable {
         try {
             List rows = em.createNativeQuery(
                     "SELECT b.blacklist_id, b.customer_name, b.email, b.license_plate, b.reason, "
-                    + "b.created_by_staff_id, creator.name, b.created_at, b.updated_by_staff_id, updater.name, b.updated_at "
+                    + "b.created_by_staff_id, creator.name, b.created_at, b.updated_by_staff_id, updater.name, b.updated_at, "
+                    + "b.entry_type, b.source_debt_id "
                     + "FROM dbo.Blacklist b "
                     + "LEFT JOIN dbo.Staff creator ON creator.staff_id = b.created_by_staff_id "
                     + "LEFT JOIN dbo.Staff updater ON updater.staff_id = b.updated_by_staff_id "
@@ -165,7 +166,154 @@ public class BlacklistJpaController implements Serializable {
         }
     }
 
+    /**
+     * Creates the system-owned blacklist row for an expired overstay debt.
+     * Repeated calls for the same debt return the existing row.
+     */
+    public BlacklistRecord createFinancial(String customerName, String email,
+            String licensePlate, String reason, int sourceDebtId) {
+        String name = requiredName(customerName);
+        String normalizedEmail = normalizeEmail(email);
+        String normalizedPlate = normalizePlate(licensePlate);
+        String normalizedReason = normalizeOptional(reason);
+        requireIdentifier(normalizedEmail, normalizedPlate);
+        if (sourceDebtId <= 0) {
+            throw new BlacklistException("INVALID_DEBT_ID", "A valid overstay debt is required.");
+        }
+
+        EntityManager em = emf.createEntityManager();
+        EntityTransaction transaction = em.getTransaction();
+        try {
+            transaction.begin();
+            List existing = em.createNativeQuery(
+                    "SELECT TOP 1 blacklist_id FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) "
+                    + "WHERE entry_type = 'FINANCIAL' AND source_debt_id = ?")
+                    .setParameter(1, sourceDebtId)
+                    .getResultList();
+            if (!existing.isEmpty()) {
+                int existingId = toInt(existing.get(0));
+                transaction.commit();
+                return findById(existingId);
+            }
+
+            Number payable = (Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Overstay_debt WITH (UPDLOCK, HOLDLOCK) "
+                    + "WHERE overstay_debt_id = ? AND status IN ('PENDING', 'BLACKLISTED')")
+                    .setParameter(1, sourceDebtId)
+                    .getSingleResult();
+            if (payable == null || payable.longValue() == 0L) {
+                throw new BlacklistException("DEBT_NOT_PAYABLE",
+                        "The overstay debt does not exist or is no longer payable.");
+            }
+
+            Object inserted = em.createNativeQuery(
+                    "INSERT INTO dbo.Blacklist (customer_name, email, license_plate, reason, "
+                    + "entry_type, source_debt_id, created_by_staff_id, updated_by_staff_id) "
+                    + "OUTPUT INSERTED.blacklist_id VALUES (?, ?, ?, ?, 'FINANCIAL', ?, NULL, NULL)")
+                    .setParameter(1, name)
+                    .setParameter(2, normalizedEmail)
+                    .setParameter(3, normalizedPlate)
+                    .setParameter(4, normalizedReason)
+                    .setParameter(5, sourceDebtId)
+                    .getSingleResult();
+            int blacklistId = toInt(inserted);
+            recordAudit(em, null, "BLACKLIST_AUTO_CREATED", blacklistId,
+                    "source_debt_id=" + sourceDebtId + "; email=" + safe(normalizedEmail)
+                    + "; license_plate=" + safe(normalizedPlate));
+            transaction.commit();
+            return findById(blacklistId);
+        } catch (BlacklistException exception) {
+            rollback(transaction);
+            throw exception;
+        } catch (RuntimeException exception) {
+            rollback(transaction);
+            if (isUniqueViolation(exception)) {
+                BlacklistRecord existing = findFinancialByDebt(sourceDebtId);
+                if (existing != null) return existing;
+                throw new BlacklistException("DUPLICATE_IDENTIFIER",
+                        "A financial blacklist row already exists for this debt.");
+            }
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /** Removes only the FINANCIAL row associated with the supplied debt. */
+    public boolean removeFinancialByDebt(int sourceDebtId) {
+        if (sourceDebtId <= 0) {
+            throw new BlacklistException("INVALID_DEBT_ID", "A valid overstay debt is required.");
+        }
+        EntityManager em = emf.createEntityManager();
+        EntityTransaction transaction = em.getTransaction();
+        try {
+            transaction.begin();
+            List rows = em.createNativeQuery(
+                    "SELECT TOP 1 blacklist_id, email, license_plate FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) "
+                    + "WHERE entry_type = 'FINANCIAL' AND source_debt_id = ?")
+                    .setParameter(1, sourceDebtId)
+                    .getResultList();
+            if (rows.isEmpty()) {
+                transaction.rollback();
+                return false;
+            }
+
+            Object[] row = (Object[]) rows.get(0);
+            int blacklistId = toInt(row[0]);
+            int deleted = em.createNativeQuery(
+                    "DELETE FROM dbo.Blacklist WHERE blacklist_id = ? "
+                    + "AND entry_type = 'FINANCIAL' AND source_debt_id = ?")
+                    .setParameter(1, blacklistId)
+                    .setParameter(2, sourceDebtId)
+                    .executeUpdate();
+            if (deleted != 1) {
+                transaction.rollback();
+                return false;
+            }
+
+            recordAudit(em, null, "BLACKLIST_AUTO_REMOVED", blacklistId,
+                    "source_debt_id=" + sourceDebtId + "; email=" + safe(string(row[1]))
+                    + "; license_plate=" + safe(string(row[2])));
+            transaction.commit();
+            return true;
+        } catch (RuntimeException exception) {
+            rollback(transaction);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    public BlacklistRecord findFinancialByDebt(int sourceDebtId) {
+        if (sourceDebtId <= 0) return null;
+        EntityManager em = emf.createEntityManager();
+        try {
+            List rows = em.createNativeQuery(
+                    "SELECT TOP 1 b.blacklist_id, b.customer_name, b.email, b.license_plate, b.reason, "
+                    + "b.created_by_staff_id, creator.name, b.created_at, b.updated_by_staff_id, updater.name, b.updated_at, "
+                    + "b.entry_type, b.source_debt_id "
+                    + "FROM dbo.Blacklist b "
+                    + "LEFT JOIN dbo.Staff creator ON creator.staff_id = b.created_by_staff_id "
+                    + "LEFT JOIN dbo.Staff updater ON updater.staff_id = b.updated_by_staff_id "
+                    + "WHERE b.entry_type = 'FINANCIAL' AND b.source_debt_id = ?")
+                    .setParameter(1, sourceDebtId)
+                    .getResultList();
+            return rows.isEmpty() ? null : toRecord((Object[]) rows.get(0));
+        } finally {
+            em.close();
+        }
+    }
+
     public BlacklistRecord findMatch(String email, String licensePlate) {
+        return findMatch(email, licensePlate, null);
+    }
+
+    /** Finds only an auto-created unpaid-fee restriction for the identifiers. */
+    public BlacklistRecord findFinancialMatch(String email, String licensePlate) {
+        return findMatch(email, licensePlate, "FINANCIAL");
+    }
+
+    private BlacklistRecord findMatch(String email, String licensePlate, String entryType) {
         String normalizedEmail = normalizeEmail(email);
         String normalizedPlate = normalizePlate(licensePlate);
         if (normalizedEmail == null && normalizedPlate == null) {
@@ -175,17 +323,21 @@ public class BlacklistJpaController implements Serializable {
         try {
             List rows = em.createNativeQuery(
                     "SELECT TOP 1 b.blacklist_id, b.customer_name, b.email, b.license_plate, b.reason, "
-                    + "b.created_by_staff_id, creator.name, b.created_at, b.updated_by_staff_id, updater.name, b.updated_at "
+                    + "b.created_by_staff_id, creator.name, b.created_at, b.updated_by_staff_id, updater.name, b.updated_at, "
+                    + "b.entry_type, b.source_debt_id "
                     + "FROM dbo.Blacklist b "
                     + "LEFT JOIN dbo.Staff creator ON creator.staff_id = b.created_by_staff_id "
                     + "LEFT JOIN dbo.Staff updater ON updater.staff_id = b.updated_by_staff_id "
-                    + "WHERE (? IS NOT NULL AND b.email_normalized = ?) "
-                    + "OR (? IS NOT NULL AND b.license_plate_normalized = ?) "
+                    + "WHERE ((? IS NOT NULL AND b.email_normalized = ?) "
+                    + "OR (? IS NOT NULL AND b.license_plate_normalized = ?)) "
+                    + "AND (? IS NULL OR b.entry_type = ?) "
                     + "ORDER BY b.blacklist_id")
                     .setParameter(1, normalizedEmail)
                     .setParameter(2, normalizedEmail)
                     .setParameter(3, normalizedPlate == null ? null : plateKey(normalizedPlate))
                     .setParameter(4, normalizedPlate == null ? null : plateKey(normalizedPlate))
+                    .setParameter(5, entryType)
+                    .setParameter(6, entryType)
                     .getResultList();
             return rows.isEmpty() ? null : toRecord((Object[]) rows.get(0));
         } finally {
@@ -270,7 +422,8 @@ public class BlacklistJpaController implements Serializable {
         try {
             List rows = em.createNativeQuery(
                     "SELECT b.blacklist_id, b.customer_name, b.email, b.license_plate, b.reason, "
-                    + "b.created_by_staff_id, creator.name, b.created_at, b.updated_by_staff_id, updater.name, b.updated_at "
+                    + "b.created_by_staff_id, creator.name, b.created_at, b.updated_by_staff_id, updater.name, b.updated_at, "
+                    + "b.entry_type, b.source_debt_id "
                     + "FROM dbo.Blacklist b "
                     + "LEFT JOIN dbo.Staff creator ON creator.staff_id = b.created_by_staff_id "
                     + "LEFT JOIN dbo.Staff updater ON updater.staff_id = b.updated_by_staff_id "
@@ -523,7 +676,7 @@ public class BlacklistJpaController implements Serializable {
         }
     }
 
-    private void recordAudit(EntityManager em, int staffId, String action, int blacklistId, String detail) {
+    private void recordAudit(EntityManager em, Integer staffId, String action, int blacklistId, String detail) {
         em.createNativeQuery(
                 "INSERT INTO dbo.Audit_log (staff_id, action, target_type, target_id, detail, created_at) "
                 + "VALUES (?, ?, 'Blacklist', ?, ?, SYSDATETIME())")
@@ -548,7 +701,8 @@ public class BlacklistJpaController implements Serializable {
     private BlacklistRecord toRecord(Object[] row) {
         return new BlacklistRecord(toInt(row[0]), string(row[1]), string(row[2]), string(row[3]),
                 string(row[4]), nullableInt(row[5]), string(row[6]), date(row[7]),
-                nullableInt(row[8]), string(row[9]), date(row[10]));
+                nullableInt(row[8]), string(row[9]), date(row[10]), string(row[11]),
+                nullableInt(row[12]));
     }
 
     private BlacklistReportRecord toReportRecord(Object[] row) {
@@ -660,10 +814,13 @@ public class BlacklistJpaController implements Serializable {
         private final Integer updatedByStaffId;
         private final String updatedByName;
         private final Date updatedAt;
+        private final String entryType;
+        private final Integer sourceDebtId;
 
         public BlacklistRecord(int blacklistId, String customerName, String email, String licensePlate,
                 String reason, Integer createdByStaffId, String createdByName, Date createdAt,
-                Integer updatedByStaffId, String updatedByName, Date updatedAt) {
+                Integer updatedByStaffId, String updatedByName, Date updatedAt,
+                String entryType, Integer sourceDebtId) {
             this.blacklistId = blacklistId;
             this.customerName = customerName;
             this.email = email;
@@ -675,6 +832,8 @@ public class BlacklistJpaController implements Serializable {
             this.updatedByStaffId = updatedByStaffId;
             this.updatedByName = updatedByName;
             this.updatedAt = updatedAt;
+            this.entryType = entryType;
+            this.sourceDebtId = sourceDebtId;
         }
 
         public int getBlacklistId() { return blacklistId; }
@@ -688,6 +847,8 @@ public class BlacklistJpaController implements Serializable {
         public Integer getUpdatedByStaffId() { return updatedByStaffId; }
         public String getUpdatedByName() { return updatedByName; }
         public Date getUpdatedAt() { return updatedAt; }
+        public String getEntryType() { return entryType; }
+        public Integer getSourceDebtId() { return sourceDebtId; }
     }
 
     public static final class BlacklistReportRecord {
