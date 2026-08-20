@@ -121,6 +121,8 @@ public abstract class BookingBaseServlet extends HttpServlet {
     protected void appendFullBookingJson(StringBuilder json, Booking booking) {
         json.append('{');
         appendJsonNumber(json, "bookingId", booking.getBookingId()).append(',');
+        appendJsonNumber(json, "customerId", booking.getCustomer() == null
+                ? null : booking.getCustomer().getCustomerId()).append(',');
         appendJsonString(json, "customerName", booking.getCustomerName()).append(',');
         appendJsonString(json, "customerEmail", booking.getCustomerEmail()).append(',');
         appendJsonString(json, "licensePlate", booking.getLicensePlate()).append(',');

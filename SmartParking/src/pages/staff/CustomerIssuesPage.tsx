@@ -6,6 +6,8 @@ import { AdminLayout, Alert, Modal, ModalHeader, Toast } from '../admin/adminSha
 
 type SessionInfo = {
   bookingId?: number | null
+  customerId?: number | null
+  accountCustomer?: boolean
   ticketId?: number | null
   passId?: number | null
   licensePlate?: string
@@ -156,16 +158,22 @@ export default function CustomerIssuesPage() {
     }
   }
 
-  async function checkout(markPaid = false) {
+  async function checkout(payMethod: 'cash' | 'vnpay') {
     if (!selected?.session?.bookingId) return
     setBusy(true)
     try {
       const params = new URLSearchParams({ bookingId: String(selected.session.bookingId) })
-      if (markPaid) params.append('markPaid', 'true')
-      const res = await requestJson<{ overstayMinutes?: number; penaltyAmount?: number }>(
+      params.append('payMethod', payMethod)
+      if (payMethod === 'cash') params.append('markPaid', 'true')
+      const res = await requestJson<{ overstayMinutes?: number; penaltyAmount?: number; payLater?: boolean; debtId?: number; dueAt?: string; amount?: number }>(
         `/api/v1/bookings/checkout?${params.toString()}`, { method: 'POST' })
       setCheckoutConfirm(false)
-      if (Number(res.penaltyAmount || 0) > 0) {
+      if (res.payLater) {
+        setCheckoutResult({
+          tone: 'warning',
+          message: `Vehicle checked out with an outstanding fee of ${Number(res.amount || res.penaltyAmount || 0).toLocaleString('vi-VN')} VND. Payment is due by ${res.dueAt ? new Date(res.dueAt).toLocaleString('vi-VN') : 'the configured deadline'} (debt #${res.debtId ?? '-'}).`,
+        })
+      } else if (Number(res.penaltyAmount || 0) > 0) {
         setCheckoutResult({
           tone: 'warning',
           message: `Overstay detected. Penalty: ${Number(res.penaltyAmount).toLocaleString('vi-VN')} VND (${res.overstayMinutes ?? 0} minutes late).`,
@@ -183,12 +191,7 @@ export default function CustomerIssuesPage() {
   }
 
   function handleCheckoutClick() {
-    const method = (selected?.session?.paymentMethod || '').trim().toLowerCase()
-    if (method === 'cash') {
-      setCheckoutConfirm(true)
-    } else {
-      void checkout(false)
-    }
+    setCheckoutConfirm(true)
   }
 
   async function suggestRelocate() {
@@ -406,9 +409,11 @@ export default function CustomerIssuesPage() {
       {checkoutConfirm && selected && (
         <Modal onClose={() => !busy && setCheckoutConfirm(false)}>
           <div className="p-4" style={{ minWidth: 360 }}>
-            <h5 className="fw-bold mb-1">Confirm Cash Payment</h5>
+            <h5 className="fw-bold mb-1">Choose Checkout Payment</h5>
             <p className="small text-muted mb-3">
-              Confirm the cash has been collected before checking the vehicle out.
+              {selected.session?.accountCustomer
+                ? 'Confirm cash collection, or defer an overstay fee to VNPay with a payment deadline.'
+                : 'Guest checkout is cash-only. Confirm collection before opening the exit gate.'}
             </p>
             <div className="border rounded-3 p-3 mb-3 bg-light small">
               <div className="d-flex justify-content-between py-1">
@@ -428,13 +433,18 @@ export default function CustomerIssuesPage() {
                 <strong>{selected.session?.paymentMethod || 'Cash'}</strong>
               </div>
             </div>
-            <div className="d-flex gap-2">
+            <div className="d-flex gap-2 flex-wrap">
               <button className="btn btn-outline-warning fw-semibold flex-grow-1" onClick={() => setCheckoutConfirm(false)} disabled={busy}>
                 Unpaid
               </button>
-              <button className="btn btn-success fw-semibold flex-grow-1" onClick={() => void checkout(true)} disabled={busy}>
-                {busy ? 'Processing...' : 'Paid'}
+              <button className="btn btn-success fw-semibold flex-grow-1" onClick={() => void checkout('cash')} disabled={busy}>
+                {busy ? 'Processing...' : 'Cash Paid'}
               </button>
+              {selected.session?.accountCustomer && (
+                <button className="btn btn-primary fw-semibold flex-grow-1" onClick={() => void checkout('vnpay')} disabled={busy}>
+                  {busy ? 'Processing...' : 'VNPay — Pay Later'}
+                </button>
+              )}
             </div>
           </div>
         </Modal>

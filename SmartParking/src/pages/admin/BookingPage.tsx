@@ -36,7 +36,7 @@ export default function AdminBookingPage() {
     editReason, setEditReason,
     editError,
     availableSlots,
-    checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCashCheckout,
+    checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCheckoutPayment,
     checkoutResult, closeCheckoutResult,
     initiateEdit, submitEdit,
     submitting,
@@ -162,7 +162,8 @@ export default function AdminBookingPage() {
         booking={checkoutPaymentBooking}
         submitting={submitting}
         onClose={closeCheckoutPaymentModal}
-        onConfirm={confirmCashCheckout}
+        onConfirmCash={() => void confirmCheckoutPayment('cash')}
+        onConfirmVnpay={() => void confirmCheckoutPayment('vnpay')}
       />
 
       {/* ── Checkout result modal ────────────────────────────────────── */}

@@ -2324,6 +2324,7 @@ body:has(.sp-admin-page) #root {
 .sp-operational-count-rose { --count-color: #e11d48; --count-soft: #ffe4e6; }
 .sp-operational-count-violet { --count-color: #7c3aed; --count-soft: #ede9fe; }
 .sp-operational-count-blue { --count-color: #2563eb; --count-soft: #dbeafe; }
+.sp-operational-count-cyan { --count-color: #0891b2; --count-soft: #cffafe; }
 
 .sp-chart-tabs {
   display: flex;

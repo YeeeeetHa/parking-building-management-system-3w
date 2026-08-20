@@ -145,6 +145,21 @@ public class OverstayDebtJpaController implements Serializable {
         }
     }
 
+    /** Returns every currently payable debt for the staff restriction view. */
+    public List<OverstayDebt> findOutstanding() {
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(
+                    "SELECT d FROM OverstayDebt d "
+                    + "WHERE d.status = 'PENDING' OR d.status = 'BLACKLISTED' "
+                    + "ORDER BY d.dueAt, d.overstayDebtId",
+                    OverstayDebt.class)
+                    .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
     /** Stores the VNPay reference while the debt remains payable. */
     public boolean assignVnpayTxnRef(int debtId, String txnRef) {
         requirePositiveId(debtId, "debtId");

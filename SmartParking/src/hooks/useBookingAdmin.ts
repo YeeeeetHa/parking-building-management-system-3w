@@ -182,7 +182,7 @@ export default function useBookingAdmin() {
   const executeAction = async (id: number, action: string, suppliedReason = '') => {
     if (action === 'checkout') {
       const booking = bookings.find(b => b.bookingId === id)
-      if (booking && (booking.paymentMethod || '').trim().toLowerCase() === 'cash') {
+      if (booking && !booking.isMonthlyPass && booking.bookingType !== 'MONTHLY_PASS') {
         setCheckoutPaymentBooking(booking)
         return
       }
@@ -423,14 +423,15 @@ export default function useBookingAdmin() {
 
   const closeCheckoutResult = () => setCheckoutResult(null)
 
-  const confirmCashCheckout = async () => {
+  const confirmCheckoutPayment = async (payMethod: 'cash' | 'vnpay') => {
     const booking = checkoutPaymentBooking
     if (!booking) return
     setSubmitting(true)
     try {
       const body = new URLSearchParams()
       body.append('bookingId', String(booking.bookingId))
-      body.append('markPaid', 'true')
+      body.append('payMethod', payMethod)
+      if (payMethod === 'cash') body.append('markPaid', 'true')
 
       const res = await requestJson<any>('/api/v1/bookings/checkout', {
         method: 'POST',
@@ -438,7 +439,12 @@ export default function useBookingAdmin() {
         body: body.toString(),
       })
 
-      if (Number(res.penaltyAmount || 0) > 0) {
+      if (res.payLater) {
+        setCheckoutResult({
+          tone: 'warning',
+          message: `Vehicle checked out with ${Number(res.amount || res.penaltyAmount || 0).toLocaleString('vi-VN')} VND outstanding. Due by ${res.dueAt ? new Date(res.dueAt).toLocaleString('vi-VN') : 'the configured deadline'} (debt #${res.debtId ?? '-'}).`,
+        })
+      } else if (Number(res.penaltyAmount || 0) > 0) {
         setCheckoutResult({
           tone: 'warning',
           message: `Overstay detected. Penalty: ${Number(res.penaltyAmount).toLocaleString('vi-VN')} VND (${res.overstayMinutes} minutes late).`,
@@ -487,7 +493,7 @@ export default function useBookingAdmin() {
     availableSlots,
     initiateEdit, submitEdit,
     // Checkout payment modal
-    checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCashCheckout,
+    checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCheckoutPayment,
     checkoutResult, closeCheckoutResult,
     // Global
     submitting,

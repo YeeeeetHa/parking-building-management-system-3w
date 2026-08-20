@@ -116,6 +116,7 @@ final class AnalyticsSupport {
                 .append("\"visitedVehicles\":").append(data.operationalSignals.visitedVehicles).append(',')
                 .append("\"refundedCustomers\":").append(data.operationalSignals.refundedCustomers).append(',')
                 .append("\"blacklistedAccounts\":").append(data.operationalSignals.blacklistedAccounts).append(',')
+                .append("\"customerDebts\":").append(data.operationalSignals.customerDebts).append(',')
                 .append("\"issues\":").append(data.operationalSignals.issues).append(',')
                 .append("\"feedbacks\":").append(data.operationalSignals.feedbacks).append("},");
         json.append("\"slots\":{")

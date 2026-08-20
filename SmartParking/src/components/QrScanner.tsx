@@ -20,6 +20,12 @@ type ScanResult = {
   exitTime?: string
   parkingFee?: number
   overdueFee?: number
+  overstayMinutes?: number
+  accountCustomer?: boolean
+  payLater?: boolean
+  debtId?: number | null
+  dueAt?: string
+  debtAmount?: number | null
   refundAmount?: number
   refundPercent?: number
 }
@@ -529,7 +535,10 @@ export default function QrScanner() {
       if (isPaymentRequired) {
         setAwaitingDecision(true)
         setPendingDecisionQr(qrText)
-        showError('Payment required', 'Customer has an outstanding balance.', errorData || { action: 'PAYMENT_REQUIRED' })
+        const options = errorData?.accountCustomer && Number(errorData?.overdueFee || 0) > 0
+          ? 'Choose Cash Paid, VNPay Pay Later, or keep the vehicle parked.'
+          : 'Guest checkout is cash-only. Confirm cash payment or keep the vehicle parked.'
+        showError('Payment required', options, errorData || { action: 'PAYMENT_REQUIRED' })
         if (errorData?.ticketId) {
           await loadStoredFace(String(errorData.ticketId))
         }
@@ -734,10 +743,15 @@ export default function QrScanner() {
                 </div>
 
                 {awaitingDecision && (
-                  <div className="d-flex gap-2 mt-3">
+                  <div className="d-flex gap-2 mt-3 flex-wrap">
                     <button className="btn btn-success fw-bold flex-grow-1" onClick={() => handleDecision('paid')}>
-                      Paid
+                      Cash Paid
                     </button>
+                    {scanData?.accountCustomer && Number(scanData?.overdueFee || 0) > 0 && (
+                      <button className="btn btn-primary fw-bold flex-grow-1" onClick={() => handleDecision('vnpay')}>
+                        VNPay — Pay Later
+                      </button>
+                    )}
                     <button className="btn btn-outline-warning fw-bold flex-grow-1" onClick={handleUnpaid}>
                       Unpaid
                     </button>
@@ -769,6 +783,9 @@ export default function QrScanner() {
                   ['Vehicle', scanData?.vehicleType],
                   ['Time', (scanData?.action === 'CHECK_OUT' ? scanData?.exitTime : scanData?.entryTime) ? formatDate((scanData?.action === 'CHECK_OUT' ? scanData?.exitTime : scanData?.entryTime)) : null],
                   ['Fee', formatMoney(scanData?.parkingFee)],
+                  ['Overstay fee', formatMoney(scanData?.overdueFee)],
+                  ['Payment deadline', scanData?.dueAt ? formatDate(scanData.dueAt) : null],
+                  ['Debt ID', scanData?.debtId ? `#${scanData.debtId}` : null],
                 ].map(([label, value]) => (
                   <div key={label} className="col-6 col-md-4">
                     <div className="border rounded p-2 bg-white h-100">

@@ -11,6 +11,7 @@ import javax.servlet.http.HttpServletResponse;
 
 import dao.BookingJpaController.BookingOperationResult;
 import dao.ParkingslotJpaController;
+import dao.TicketJpaController.ScanResult;
 import dto.Booking;
 import dto.Parkingslot;
 import dto.Ticket;
@@ -106,53 +107,64 @@ public class BookingOpsController extends BookingBaseServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
             return;
         }
+        String payMethod = trim(request.getParameter("payMethod"));
+        if (payMethod.isEmpty()) payMethod = "cash";
+        boolean isVnpay = "vnpay".equalsIgnoreCase(payMethod)
+                || "vnpay_sandbox".equalsIgnoreCase(payMethod);
+        if (!isVnpay && !"cash".equalsIgnoreCase(payMethod)) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "payMethod must be cash or vnpay.");
+            return;
+        }
         boolean markPaid = "true".equalsIgnoreCase(trim(request.getParameter("markPaid")));
         try {
-            if (markPaid) {
-                Integer staffId = null;
-                String staffIdStr = sessionDao.getStaffIdByToken(token);
-                if (staffIdStr != null && !staffIdStr.trim().isEmpty()) {
-                    try {
-                        staffId = Integer.valueOf(staffIdStr.trim());
-                    } catch (NumberFormatException ignored) { }
-                }
-                BookingOperationResult markResult = bookingDao.markCashPaymentReceived(bookingId, staffId);
-                if (!markResult.isSuccess()) {
-                    writeOperationError(response, markResult);
-                    return;
-                }
+            String staffIdStr = sessionDao.getStaffIdByToken(token);
+            Integer staffId = null;
+            if (staffIdStr != null && !staffIdStr.trim().isEmpty()) {
+                try {
+                    staffId = Integer.valueOf(staffIdStr.trim());
+                } catch (NumberFormatException ignored) { }
             }
-            BookingOperationResult result = bookingDao.checkOut(bookingId);
+            if (staffId == null || staffId.intValue() <= 0) {
+                writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                        "Authenticated staff ID is invalid.");
+                return;
+            }
+
+            String decision = isVnpay ? "vnpay" : (markPaid ? "paid" : null);
+            ScanResult result = ticketDao.processBookingCheckout(
+                    bookingId.intValue(), staffId.intValue(), decision);
             if (!result.isSuccess()) {
-                writeOperationError(response, result);
+                response.setStatus(result.getHttpStatus());
+                response.getWriter().write("{\"success\":false,\"error\":\""
+                        + escapeJson(result.getErrorCode()) + "\",\"message\":\""
+                        + escapeJson(result.getMessage()) + "\",\"bookingId\":"
+                        + bookingId + ",\"ticketId\":" + result.getTicketId()
+                        + ",\"penaltyAmount\":" + jsonNumber(result.getOverdueFee())
+                        + ",\"amountDue\":" + jsonNumber(result.getParkingFee()) + "}");
                 return;
             }
             recordAudit(token, "BOOKING_CHECK_OUT", bookingId, result.getMessage());
-
-            dto.Booking booking = bookingDao.findBooking(bookingId);
-            Date now = new Date();
-            Date dep = booking != null ? booking.getDepartureTime() : null;
-            int overstayMinutes = (dep != null && now.after(dep)) ? (int) ((now.getTime() - dep.getTime()) / 60000L) : 0;
-            java.math.BigDecimal penaltyAmount = java.math.BigDecimal.ZERO;
-            if (overstayMinutes > 0 && booking != null && booking.getVehicleTypeId() != null) {
-                try {
-                    dao.PricingrulesJpaController pricing = JpaFactory.getPricingrulesController();
-                    int vtId = booking.getVehicleTypeId().getVehicleTypeId();
-                    Date entryDate = booking.getTargetTime() != null ? booking.getTargetTime() : booking.getCreatedAt();
-                    dao.PricingrulesJpaController.FeeBreakdown fb = pricing.calculateFee(vtId, entryDate, now, dep, JpaFactory.getSystemConfigController());
-                    if (fb != null && fb.overdueFee != null) {
-                        penaltyAmount = fb.overdueFee;
-                    }
-                } catch (Exception ignored) {}
-            }
-
-            response.getWriter().write("{\"success\":true,\"nextBookingExists\":false,\"overstayMinutes\":" + overstayMinutes
-                    + ",\"penaltyAmount\":" + penaltyAmount.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString()
-                    + ",\"earlyCheckout\":false,\"message\":\""
-                    + escapeJson(result.getMessage()) + "\"}");
+            response.getWriter().write("{\"success\":true,\"nextBookingExists\":"
+                    + result.isNextBookingExists() + ",\"overstayMinutes\":"
+                    + result.getOverstayMinutes() + ",\"penaltyAmount\":"
+                    + jsonNumber(result.getOverdueFee()) + ",\"earlyCheckout\":false"
+                    + ",\"payLater\":" + result.isPayLater()
+                    + ",\"debtId\":" + nullableNumber(result.getDebtId())
+                    + ",\"dueAt\":\"" + escapeJson(result.getDueAt()) + "\""
+                    + ",\"amount\":" + jsonNumber(result.getDebtAmount())
+                    + ",\"message\":\"" + escapeJson(result.getMessage()) + "\"}");
         } catch (Exception exception) {
             handleServerError(response, "Unable to check out booking.", exception);
         }
+    }
+
+    private String jsonNumber(Object value) {
+        return value == null ? "null" : value.toString();
+    }
+
+    private String nullableNumber(Integer value) {
+        return value == null ? "null" : value.toString();
     }
 
     private void handleRelocate(HttpServletRequest request, HttpServletResponse response, String token) throws IOException {

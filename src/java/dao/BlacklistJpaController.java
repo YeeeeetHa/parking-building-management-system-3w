@@ -305,6 +305,15 @@ public class BlacklistJpaController implements Serializable {
     }
 
     public BlacklistRecord findMatch(String email, String licensePlate) {
+        return findMatch(email, licensePlate, null);
+    }
+
+    /** Finds only an auto-created unpaid-fee restriction for the identifiers. */
+    public BlacklistRecord findFinancialMatch(String email, String licensePlate) {
+        return findMatch(email, licensePlate, "FINANCIAL");
+    }
+
+    private BlacklistRecord findMatch(String email, String licensePlate, String entryType) {
         String normalizedEmail = normalizeEmail(email);
         String normalizedPlate = normalizePlate(licensePlate);
         if (normalizedEmail == null && normalizedPlate == null) {
@@ -319,13 +328,16 @@ public class BlacklistJpaController implements Serializable {
                     + "FROM dbo.Blacklist b "
                     + "LEFT JOIN dbo.Staff creator ON creator.staff_id = b.created_by_staff_id "
                     + "LEFT JOIN dbo.Staff updater ON updater.staff_id = b.updated_by_staff_id "
-                    + "WHERE (? IS NOT NULL AND b.email_normalized = ?) "
-                    + "OR (? IS NOT NULL AND b.license_plate_normalized = ?) "
+                    + "WHERE ((? IS NOT NULL AND b.email_normalized = ?) "
+                    + "OR (? IS NOT NULL AND b.license_plate_normalized = ?)) "
+                    + "AND (? IS NULL OR b.entry_type = ?) "
                     + "ORDER BY b.blacklist_id")
                     .setParameter(1, normalizedEmail)
                     .setParameter(2, normalizedEmail)
                     .setParameter(3, normalizedPlate == null ? null : plateKey(normalizedPlate))
                     .setParameter(4, normalizedPlate == null ? null : plateKey(normalizedPlate))
+                    .setParameter(5, entryType)
+                    .setParameter(6, entryType)
                     .getResultList();
             return rows.isEmpty() ? null : toRecord((Object[]) rows.get(0));
         } finally {

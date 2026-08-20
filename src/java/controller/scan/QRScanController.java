@@ -116,6 +116,13 @@ public class QRScanController extends HttpServlet {
                         + "\"status\":\"" + escapeJson(result.getStatus()) + "\","
                         + "\"parkingFee\":" + (result.getParkingFee() != null ? result.getParkingFee() : "null") + ","
                         + "\"overdueFee\":" + (result.getOverdueFee() != null ? result.getOverdueFee() : "null") + ","
+                        + "\"overstayMinutes\":" + result.getOverstayMinutes() + ","
+                        + "\"nextBookingExists\":" + result.isNextBookingExists() + ","
+                        + "\"payLater\":" + result.isPayLater() + ","
+                        + "\"debtId\":" + (result.getDebtId() != null ? result.getDebtId() : "null") + ","
+                        + "\"dueAt\":\"" + escapeJson(result.getDueAt()) + "\","
+                        + "\"debtAmount\":" + (result.getDebtAmount() != null ? result.getDebtAmount() : "null") + ","
+                        + "\"accountCustomer\":" + result.isAccountCustomer() + ","
                         + "\"refundAmount\":" + (result.getRefundAmount() != null ? result.getRefundAmount() : "null")
                         + ","
                         + "\"refundPercent\":" + result.getRefundPercent() + "}");
@@ -137,6 +144,7 @@ public class QRScanController extends HttpServlet {
                         + "\"status\":\"" + escapeJson(result.getStatus()) + "\","
                         + "\"parkingFee\":" + (result.getParkingFee() != null ? result.getParkingFee() : "null") + ","
                         + "\"overdueFee\":" + (result.getOverdueFee() != null ? result.getOverdueFee() : "null") + ","
+                        + "\"accountCustomer\":" + result.isAccountCustomer() + ","
                         + "\"refundAmount\":" + (result.getRefundAmount() != null ? result.getRefundAmount() : "null")
                         + ","
                         + "\"refundPercent\":" + result.getRefundPercent() + "}");

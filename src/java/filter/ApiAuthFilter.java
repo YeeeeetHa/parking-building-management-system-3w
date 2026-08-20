@@ -92,6 +92,8 @@ public class ApiAuthFilter implements Filter {
                 || path.contains("/api/v1/public/")
                 || path.contains("/api/v1/config/public")
                 || (path.contains("/api/v1/payment/") && !path.contains("/api/v1/payments/"))
+                // Customer debt endpoints self-authenticate; VNPay return is public.
+                || path.contains("/api/v1/overstay/")
                 || path.contains("/api/v1/ticket/")
                 || path.contains("/api/v1/assistant/");
     }
