@@ -402,6 +402,21 @@ export default function ShiftAssignmentPage() {
 
       {alert.message ? <Alert message={alert.message} type={alert.type} /> : null}
 
+      <div className="sp-shift-legend" aria-label="Shift status colors">
+        <span className="sp-shift-legend-item">
+          <span className={`sp-shift-legend-swatch ${statusClass('WAITING')}`} />
+          Waiting — before start
+        </span>
+        <span className="sp-shift-legend-item">
+          <span className={`sp-shift-legend-swatch ${statusClass('ON_DUTY')}`} />
+          On duty — during the shift
+        </span>
+        <span className="sp-shift-legend-item">
+          <span className={`sp-shift-legend-swatch ${statusClass('DONE')}`} />
+          Done — after end
+        </span>
+      </div>
+
       <div className="sp-shift-day-nav">
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setWeekStart((w) => addDays(w, -7))}>
           <i className="bi bi-chevron-left" /> Prev week
