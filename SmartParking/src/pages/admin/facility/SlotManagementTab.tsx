@@ -952,6 +952,11 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                                         >
                                           <i className="bi bi-pencil me-1"></i>Edit Details
                                         </button>
+                                        {s.createdAt && (
+                                          <div className="text-muted border-top pt-1 mt-1" style={{ fontSize: '0.62rem' }}>
+                                            <i className="bi bi-calendar3 me-1"></i>Created: {new Date(s.createdAt).toLocaleDateString()}
+                                          </div>
+                                        )}
                                       </div>
                                     )}
                                   </div>
@@ -1259,6 +1264,14 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                   <input name="prefix" className="form-control" placeholder="Defaults to Zone Code prefix (e.g. A-)" />
                 </div>
               )}
+
+              {slotCrud.editing?.createdAt && (
+                <div className="mb-3">
+                  <span className="text-muted small">
+                    <i className="bi bi-calendar3 me-1"></i>Created At: {new Date(slotCrud.editing.createdAt).toLocaleString()}
+                  </span>
+                </div>
+              )}
             </div>
             <ModalFooter busy={false} close={slotCrud.close} label={slotCrud.editing ? 'Save Changes' : 'Create Slot'} />
           </form>
@@ -1324,9 +1337,16 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                 <span className="fw-bold fs-6">{sessionModalSlot.slotCode}</span>
                 <span className="badge bg-light text-dark border ms-2">{sessionModalSlot.vehicleTypeName || sessionModalSlot.slotType || 'Car'}</span>
               </div>
-              <span className={`badge ${(sessionModalSlot.status || '').trim().toUpperCase() === 'OCCUPIED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
-                {sessionModalSlot.status}
-              </span>
+              <div className="d-flex align-items-center gap-2">
+                {sessionModalSlot.createdAt && (
+                  <span className="text-muted small" style={{ fontSize: '0.72rem' }}>
+                    <i className="bi bi-calendar3 me-1"></i>{new Date(sessionModalSlot.createdAt).toLocaleDateString()}
+                  </span>
+                )}
+                <span className={`badge ${(sessionModalSlot.status || '').trim().toUpperCase() === 'OCCUPIED' ? 'bg-danger' : 'bg-warning text-dark'}`}>
+                  {sessionModalSlot.status}
+                </span>
+              </div>
             </div>
 
             {loadingSession ? (
