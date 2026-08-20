@@ -2,8 +2,7 @@ import { useState, useMemo, type FormEvent } from 'react'
 import { requestJson } from '../adminApi'
 import { Modal, ModalHeader, ModalFooter } from '../adminShared'
 import DataTable from '../../../components/DataTable'
-import { BASE, MAP_LAYOUT_OPTIONS } from './types'
-import { resolveEffectiveLayout } from './facilityHelpers'
+import { BASE } from './types'
 import type { Building, Floor, Area, VehicleType } from './types'
 
 interface Props {
@@ -395,10 +394,10 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
       header: 'Vehicle Type',
       render: (r: Area) => {
         if (r.vehicleTypeId == null) {
-          return <span className="badge bg-secondary" style={{ fontSize: '0.7rem' }}><i className="bi bi-shuffle me-1"></i>Hybrid / Mixed</span>
+          return <span className="fw-semibold text-primary" style={{ fontSize: '0.8rem' }}>Hybrid / Mixed</span>
         }
         const vt = vehicleTypes.find(v => v.vehicleTypeId === r.vehicleTypeId)
-        return vt ? <span className="fw-semibold text-primary" style={{ fontSize: '0.8rem' }}>{vt.typeName}</span> : <span className="badge bg-secondary" style={{ fontSize: '0.7rem' }}>Hybrid</span>
+        return <span className="fw-semibold text-primary" style={{ fontSize: '0.8rem' }}>{vt ? vt.typeName : 'Hybrid / Mixed'}</span>
       },
     },
     {

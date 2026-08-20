@@ -160,22 +160,45 @@ function isTemporaryPlate(value: string): boolean {
 export default function CustomerDashboardPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab') as 'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings' | null
+  const VALID_CUSTOMER_DASHBOARD_TABS = ['bookings', 'passes', 'vehicles', 'feedback', 'settings'] as const
+  type CustomerDashboardTab = typeof VALID_CUSTOMER_DASHBOARD_TABS[number]
   const { isAuthenticated, customer, token } = useCustomerAuth()
-  const [activeTab, setActiveTabState] = useState<'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings'>(
-    tabParam && ['bookings', 'passes', 'vehicles', 'feedback', 'settings'].includes(tabParam) ? tabParam : 'bookings'
-  )
+
+  const [activeTab, setActiveTabState] = useState<CustomerDashboardTab>(() => {
+    if (tabParam && VALID_CUSTOMER_DASHBOARD_TABS.includes(tabParam)) {
+      return tabParam
+    }
+    try {
+      const saved = localStorage.getItem('customer_dashboard_tab') as CustomerDashboardTab | null
+      if (saved && VALID_CUSTOMER_DASHBOARD_TABS.includes(saved)) {
+        return saved
+      }
+    } catch {}
+    return 'bookings'
+  })
+
+  const setActiveTab = (tab: CustomerDashboardTab) => {
+    setActiveTabState(tab)
+    try {
+      localStorage.setItem('customer_dashboard_tab', tab)
+    } catch {}
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', tab)
+      return next
+    }, { replace: true })
+  }
 
   useEffect(() => {
-    if (tabParam && ['bookings', 'passes', 'vehicles', 'feedback', 'settings'].includes(tabParam)) {
+    if (tabParam && VALID_CUSTOMER_DASHBOARD_TABS.includes(tabParam) && tabParam !== activeTab) {
       setActiveTabState(tabParam)
+      try {
+        localStorage.setItem('customer_dashboard_tab', tabParam)
+      } catch {}
     }
   }, [tabParam])
-
-  const setActiveTab = (tab: 'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings') => {
-    setActiveTabState(tab)
-  }
 
   const [bookings, setBookings] = useState<BookingRecord[]>([])
   const [passes, setPasses] = useState<MonthlyPassRecord[]>([])

@@ -42,9 +42,6 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
       values.slotType = matchedVt.typeName
     }
 
-    const targetAreaId = values.areaId ? Number(values.areaId) : (editing?.areaId ?? null)
-    const targetArea = targetAreaId ? vehicleTypes /* not used */ : null
-    // If vehicleTypeId is not selected and zone is hybrid (no dedicated vehicle type in zone), require it
     if (values.status === 'Disabled') {
       values.isActive = 'false'
       values.status = 'Available'

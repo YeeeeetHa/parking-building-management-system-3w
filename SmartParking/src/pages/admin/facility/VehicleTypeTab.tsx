@@ -22,56 +22,56 @@ function vtColumns(
   return [
     {
       header: 'Type Name',
-      style: { width: '13%', minWidth: '95px' },
+      style: { width: '12%', minWidth: '75px' },
       render: (r: VehicleType) => (
-        <span className="fw-semibold text-primary" style={{ fontSize: '0.78rem' }}>
+        <span className="fw-semibold text-primary" style={{ fontSize: '0.76rem' }}>
           {r.typeName}
         </span>
       ),
     },
     {
-      header: '1st Hr (VND)',
-      style: { width: '11%', minWidth: '85px', whiteSpace: 'nowrap' },
+      header: '1st Hour',
+      style: { width: '9%', minWidth: '55px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
-        <span className="fw-medium text-dark" style={{ fontSize: '0.75rem' }}>
+        <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
           {(r.firstHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}
         </span>
       ),
     },
     {
-      header: 'Next Hr (VND)',
-      style: { width: '11%', minWidth: '85px', whiteSpace: 'nowrap' },
+      header: 'Next Hour',
+      style: { width: '9%', minWidth: '55px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
-        <span className="fw-medium text-dark" style={{ fontSize: '0.75rem' }}>
+        <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
           {(r.nextHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}
         </span>
       ),
     },
     {
-      header: 'Max/Day (VND)',
-      style: { width: '12%', minWidth: '90px', whiteSpace: 'nowrap' },
+      header: 'Max/Day',
+      style: { width: '10%', minWidth: '60px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
-        <span className="fw-medium text-dark" style={{ fontSize: '0.75rem' }}>
+        <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
           {(r.maxDailyPrice ?? r.pricePerDay ?? 0).toLocaleString()}
         </span>
       ),
     },
     {
       header: 'Description',
-      style: { minWidth: '170px' },
+      style: { minWidth: '95px', maxWidth: '140px' },
       render: (r: VehicleType) => (
-        <span className="text-muted" style={{ fontSize: '0.72rem', lineHeight: '1.25' }}>
+        <span className="text-muted text-truncate d-inline-block" style={{ fontSize: '0.7rem', maxWidth: '140px', verticalAlign: 'middle' }} title={r.description || ''}>
           {r.description || '-'}
         </span>
       ),
     },
     {
       header: 'Status',
-      style: { width: '8%', minWidth: '65px' },
+      style: { width: '6%', minWidth: '50px' },
       render: (r: VehicleType) => (
         <span
           className={`badge ${r.isActive !== false ? 'bg-success' : 'bg-secondary'}`}
-          style={{ fontSize: '0.66rem', padding: '0.18rem 0.35rem' }}
+          style={{ fontSize: '0.64rem', padding: '0.15rem 0.3rem' }}
         >
           {r.isActive !== false ? 'Active' : 'Inactive'}
         </span>
@@ -79,9 +79,9 @@ function vtColumns(
     },
     {
       header: 'Created At',
-      style: { width: '14%', minWidth: '110px', whiteSpace: 'nowrap' },
+      style: { width: '12%', minWidth: '85px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
-        <span className="text-muted" style={{ fontSize: '0.7rem' }}>
+        <span className="text-muted" style={{ fontSize: '0.68rem' }}>
           <i className="bi bi-clock me-1 text-secondary"></i>
           {r.createdAt
             ? new Date(r.createdAt).toLocaleString('en-GB', {
@@ -102,42 +102,42 @@ function vtColumns(
         <div className="d-flex align-items-center gap-1 flex-nowrap">
           <button
             type="button"
-            className="btn btn-outline-secondary btn-xs py-0.5 px-1.5"
-            style={{ fontSize: '0.68rem', whiteSpace: 'nowrap' }}
+            className="btn btn-outline-primary btn-xs py-0.5 px-1.5"
+            style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}
             onClick={() => openEdit(r)}
             title="Edit vehicle type & pricing"
           >
-            <i className="bi bi-pencil me-0.5"></i>Edit
+            <i className="bi bi-pencil me-1"></i>Edit
           </button>
           {r.isActive !== false ? (
             <button
               type="button"
               className="btn btn-outline-warning btn-xs py-0.5 px-1.5"
-              style={{ fontSize: '0.68rem', whiteSpace: 'nowrap' }}
+              style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}
               onClick={() => onToggleStatus(r, false)}
               title="Deactivate vehicle type"
             >
-              <i className="bi bi-slash-circle me-0.5"></i>Deactivate
+              <i className="bi bi-pause-circle me-1"></i>Deactivate
             </button>
           ) : (
             <>
               <button
                 type="button"
                 className="btn btn-outline-success btn-xs py-0.5 px-1.5"
-                style={{ fontSize: '0.68rem', whiteSpace: 'nowrap' }}
+                style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}
                 onClick={() => onToggleStatus(r, true)}
                 title="Reactivate vehicle type"
               >
-                <i className="bi bi-check-circle me-0.5"></i>Activate
+                <i className="bi bi-play-circle me-1"></i>Activate
               </button>
               <button
                 type="button"
                 className="btn btn-outline-danger btn-xs py-0.5 px-1.5"
-                style={{ fontSize: '0.68rem', whiteSpace: 'nowrap' }}
+                style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}
                 onClick={() => onRemove(r)}
                 title="Purge inactive vehicle type from database"
               >
-                <i className="bi bi-trash me-0.5"></i>Remove
+                <i className="bi bi-trash me-1"></i>Remove
               </button>
             </>
           )}
@@ -363,7 +363,7 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
           <form
             onSubmit={e => {
               e.preventDefault()
-              void confirmDelete()
+              void handleExecuteDelete()
             }}
           >
             <ModalHeader close={() => setDeleteModalOpen(false)} title={`Remove Vehicle Type: ${deleting.typeName}`} />
