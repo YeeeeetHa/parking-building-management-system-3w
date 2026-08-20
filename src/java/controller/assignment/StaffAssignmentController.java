@@ -11,6 +11,7 @@ import dto.Parkingarea;
 import dto.Staff;
 import dto.Staffassignment;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -86,6 +87,14 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 handleBuildings(request, response);
                 return;
             }
+            if ("floors".equals(first)) {
+                handleFloors(request, response);
+                return;
+            }
+            if ("areas".equals(first)) {
+                handleAreas(request, response);
+                return;
+            }
             Integer id = StaffAssignmentSupport.positiveInteger(segments[0]);
             if (id != null && segments.length == 1) {
                 handleDetail(request, response, id);
@@ -108,6 +117,14 @@ public class StaffAssignmentController extends BaseHttpServlet {
             String[] segments = StaffAssignmentSupport.pathSegments(request.getPathInfo());
             if (segments.length == 0) {
                 handleCreate(request, response);
+                return;
+            }
+            if (segments.length == 1 && "bulk".equalsIgnoreCase(segments[0])) {
+                handleBulk(request, response);
+                return;
+            }
+            if (segments.length == 1 && "copy-week".equalsIgnoreCase(segments[0])) {
+                handleCopyWeek(request, response);
                 return;
             }
             if (segments.length == 2) {
@@ -277,6 +294,264 @@ public class StaffAssignmentController extends BaseHttpServlet {
         json.append(']');
         response.setStatus(HttpServletResponse.SC_OK);
         response.getWriter().write(json.toString());
+    }
+
+    private void handleFloors(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao, "manager", "admin");
+        if (token == null) {
+            return;
+        }
+        Integer buildingId = StaffAssignmentSupport.positiveInteger(request.getParameter("buildingId"));
+        if (buildingId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "buildingId is required.");
+            return;
+        }
+        List<Floor> floors = assignmentDao.listActiveFloorsByBuilding(buildingId);
+        StringBuilder json = new StringBuilder("[");
+        boolean first = true;
+        for (Floor f : floors) {
+            if (!first) {
+                json.append(',');
+            }
+            first = false;
+            json.append('{')
+                    .append("\"floorId\":").append(f.getFloorId()).append(',')
+                    .append("\"floorCode\":").append(StaffAssignmentSupport.jsonString(f.getFloorCode())).append(',')
+                    .append("\"name\":").append(StaffAssignmentSupport.jsonString(f.getName())).append(',')
+                    .append("\"buildingId\":")
+                    .append(f.getBuildingId() == null ? "null" : String.valueOf(f.getBuildingId().getBuildingId()))
+                    .append('}');
+        }
+        json.append(']');
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.getWriter().write(json.toString());
+    }
+
+    private void handleAreas(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao, "manager", "admin");
+        if (token == null) {
+            return;
+        }
+        Integer floorId = StaffAssignmentSupport.positiveInteger(request.getParameter("floorId"));
+        if (floorId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "floorId is required.");
+            return;
+        }
+        List<Parkingarea> areas = assignmentDao.listActiveAreasByFloor(floorId);
+        StringBuilder json = new StringBuilder("[");
+        boolean first = true;
+        for (Parkingarea area : areas) {
+            if (!first) {
+                json.append(',');
+            }
+            first = false;
+            json.append('{')
+                    .append("\"areaId\":").append(area.getAreaId()).append(',')
+                    .append("\"areaCode\":").append(StaffAssignmentSupport.jsonString(area.getAreaCode())).append(',')
+                    .append("\"description\":").append(StaffAssignmentSupport.jsonString(area.getDescription())).append(',')
+                    .append("\"floorId\":")
+                    .append(area.getFloorId() == null ? "null" : String.valueOf(area.getFloorId().getFloorId()))
+                    .append('}');
+        }
+        json.append(']');
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.getWriter().write(json.toString());
+    }
+
+    private void handleBulk(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao, "manager", "admin");
+        if (token == null) {
+            return;
+        }
+        Staff actor = StaffAssignmentSupport.resolveStaff(sessionDao, token);
+        if (actor == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unable to resolve staff session.");
+            return;
+        }
+        String body = StaffAssignmentSupport.readBody(request);
+        List<Integer> staffIds = StaffAssignmentSupport.extractJsonIntArray(body, "staffIds");
+        if (staffIds.isEmpty()) {
+            Integer one = StaffAssignmentSupport.positiveInteger(StaffAssignmentSupport.value(request, body, "staffId"));
+            if (one != null) {
+                staffIds.add(one);
+            }
+        }
+        List<String> dates = StaffAssignmentSupport.extractJsonStringArray(body, "dates");
+        if (dates.isEmpty()) {
+            String oneDate = StaffAssignmentSupport.trim(StaffAssignmentSupport.value(request, body, "date"));
+            if (!oneDate.isEmpty()) {
+                dates.add(oneDate);
+            }
+        }
+        Integer buildingId = StaffAssignmentSupport.positiveInteger(
+                StaffAssignmentSupport.value(request, body, "buildingId"));
+        Integer floorId = StaffAssignmentSupport.positiveInteger(
+                StaffAssignmentSupport.value(request, body, "floorId"));
+        Integer areaId = StaffAssignmentSupport.positiveInteger(
+                StaffAssignmentSupport.value(request, body, "areaId"));
+        String preset = StaffAssignmentSupport.trim(
+                StaffAssignmentSupport.value(request, body, "preset")).toLowerCase(Locale.ROOT);
+        String startTime = StaffAssignmentSupport.trim(StaffAssignmentSupport.value(request, body, "startTime"));
+        String endTime = StaffAssignmentSupport.trim(StaffAssignmentSupport.value(request, body, "endTime"));
+        if (staffIds.isEmpty() || dates.isEmpty() || buildingId == null || floorId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "staffIds, dates, buildingId and floorId are required.");
+            return;
+        }
+
+        BulkResult result = new BulkResult();
+        for (int s = 0; s < staffIds.size(); s++) {
+            for (int d = 0; d < dates.size(); d++) {
+                Date[] range = resolveShiftRange(dates.get(d), preset, startTime, endTime);
+                if (range == null) {
+                    result.skipped++;
+                    result.addError(staffIds.get(s), dates.get(d), "INVALID_TIME");
+                    continue;
+                }
+                AssignmentPayload payload = new AssignmentPayload();
+                payload.staffId = staffIds.get(s);
+                payload.buildingId = buildingId;
+                payload.floorId = floorId;
+                payload.areaId = areaId;
+                payload.dutyType = "BOTH";
+                payload.startAt = range[0];
+                payload.endAt = range[1];
+                String validationError = validateReferences(payload, null);
+                if (validationError != null) {
+                    result.skipped++;
+                    String reason = validationError.startsWith("OVERLAP:") ? "OVERLAP" : "INVALID";
+                    result.addError(staffIds.get(s), dates.get(d), reason);
+                    continue;
+                }
+                assignmentDao.create(payload.staff, actor, payload.building, payload.floor, payload.area,
+                        payload.dutyType, payload.startAt, payload.endAt, null);
+                result.created++;
+            }
+        }
+        try {
+            auditDao.record(actor.getStaffId(), "STAFF_ASSIGNMENT_BULK", "Staff_assignment",
+                    null, "created=" + result.created + "; skipped=" + result.skipped);
+        } catch (RuntimeException exception) {
+            log("Bulk assign succeeded but audit logging failed", exception);
+        }
+        writeBulkResult(response, result);
+    }
+
+    private void handleCopyWeek(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao, "manager", "admin");
+        if (token == null) {
+            return;
+        }
+        Staff actor = StaffAssignmentSupport.resolveStaff(sessionDao, token);
+        if (actor == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unable to resolve staff session.");
+            return;
+        }
+        String body = StaffAssignmentSupport.readBody(request);
+        Date fromWeekStart = StaffAssignmentSupport.parseDate(
+                StaffAssignmentSupport.value(request, body, "fromWeekStart"));
+        Date toWeekStart = StaffAssignmentSupport.parseDate(
+                StaffAssignmentSupport.value(request, body, "toWeekStart"));
+        if (fromWeekStart == null || toWeekStart == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "fromWeekStart and toWeekStart are required (yyyy-MM-dd).");
+            return;
+        }
+        fromWeekStart = StaffAssignmentSupport.startOfDay(fromWeekStart);
+        toWeekStart = StaffAssignmentSupport.startOfDay(toWeekStart);
+        Date fromEnd = StaffAssignmentSupport.addDays(fromWeekStart, 7);
+        List<Staffassignment> source = assignmentDao.list(fromWeekStart, fromEnd, null, null, null);
+        int shiftDays = (int) ((toWeekStart.getTime() - fromWeekStart.getTime()) / (24L * 60L * 60L * 1000L));
+        BulkResult result = new BulkResult();
+        for (int i = 0; i < source.size(); i++) {
+            Staffassignment row = source.get(i);
+            if (row.getStatus() != null && "CANCELLED".equalsIgnoreCase(row.getStatus().trim())) {
+                continue;
+            }
+            Date startAt = StaffAssignmentSupport.addDays(row.getStartAt(), shiftDays);
+            Date endAt = StaffAssignmentSupport.addDays(row.getEndAt(), shiftDays);
+            AssignmentPayload payload = new AssignmentPayload();
+            payload.staffId = row.getStaffId() == null ? null : row.getStaffId().getStaffId();
+            payload.buildingId = row.getBuildingId() == null ? null : row.getBuildingId().getBuildingId();
+            payload.floorId = row.getFloorId() == null ? null : row.getFloorId().getFloorId();
+            payload.areaId = row.getAreaId() == null ? null : row.getAreaId().getAreaId();
+            payload.dutyType = row.getDutyType() == null ? "BOTH" : row.getDutyType();
+            payload.startAt = startAt;
+            payload.endAt = endAt;
+            if (payload.floorId == null) {
+                result.skipped++;
+                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "MISSING_FLOOR");
+                continue;
+            }
+            String validationError = validateReferences(payload, null);
+            if (validationError != null) {
+                result.skipped++;
+                String reason = validationError.startsWith("OVERLAP:") ? "OVERLAP" : "INVALID";
+                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), reason);
+                continue;
+            }
+            assignmentDao.create(payload.staff, actor, payload.building, payload.floor, payload.area,
+                    payload.dutyType, payload.startAt, payload.endAt, row.getNote());
+            result.created++;
+        }
+        try {
+            auditDao.record(actor.getStaffId(), "STAFF_ASSIGNMENT_COPY_WEEK", "Staff_assignment",
+                    null, "created=" + result.created + "; skipped=" + result.skipped);
+        } catch (RuntimeException exception) {
+            log("Copy-week succeeded but audit logging failed", exception);
+        }
+        writeBulkResult(response, result);
+    }
+
+    private Date[] resolveShiftRange(String dateKey, String preset, String startTime, String endTime) {
+        Date day = StaffAssignmentSupport.parseDate(dateKey);
+        if (day == null) {
+            return null;
+        }
+        day = StaffAssignmentSupport.startOfDay(day);
+        if ("morning".equals(preset) || preset == null || preset.isEmpty()) {
+            return new Date[] {
+                    StaffAssignmentSupport.combineDateAndTime(day, "06:00:00"),
+                    StaffAssignmentSupport.combineDateAndTime(day, "14:00:00")
+            };
+        }
+        if ("afternoon".equals(preset)) {
+            return new Date[] {
+                    StaffAssignmentSupport.combineDateAndTime(day, "14:00:00"),
+                    StaffAssignmentSupport.combineDateAndTime(day, "22:00:00")
+            };
+        }
+        if ("night".equals(preset)) {
+            return new Date[] {
+                    StaffAssignmentSupport.combineDateAndTime(day, "22:00:00"),
+                    StaffAssignmentSupport.combineDateAndTime(StaffAssignmentSupport.addDays(day, 1), "06:00:00")
+            };
+        }
+        if ("custom".equals(preset)) {
+            if (startTime.isEmpty() || endTime.isEmpty()) {
+                return null;
+            }
+            if (startTime.length() == 5) {
+                startTime = startTime + ":00";
+            }
+            if (endTime.length() == 5) {
+                endTime = endTime + ":00";
+            }
+            Date startAt = StaffAssignmentSupport.combineDateAndTime(day, startTime);
+            Date endAt = StaffAssignmentSupport.combineDateAndTime(day, endTime);
+            if (!endAt.after(startAt)) {
+                endAt = StaffAssignmentSupport.addDays(endAt, 1);
+            }
+            return new Date[] { startAt, endAt };
+        }
+        return null;
+    }
+
+    private void writeBulkResult(HttpServletResponse response, BulkResult result) throws IOException {
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.getWriter().write("{\"created\":" + result.created
+                + ",\"skipped\":" + result.skipped
+                + ",\"errors\":" + result.errorsJson() + "}");
     }
 
     private void handleCreate(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -476,6 +751,10 @@ public class StaffAssignmentController extends BaseHttpServlet {
             payload.errorMessage = "buildingId is required.";
             return payload;
         }
+        if (floorId == null) {
+            payload.errorMessage = "floorId is required.";
+            return payload;
+        }
         if (startAt == null || endAt == null) {
             payload.errorMessage = "startAt and endAt are required (yyyy-MM-dd'T'HH:mm:ss).";
             return payload;
@@ -535,6 +814,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
                     || !floor.getBuildingId().getBuildingId().equals(payload.buildingId)) {
                 return "Floor does not belong to the selected building.";
             }
+        } else {
+            return "floorId is required.";
         }
 
         Parkingarea area = null;
@@ -603,5 +884,27 @@ public class StaffAssignmentController extends BaseHttpServlet {
         Building building;
         Floor floor;
         Parkingarea area;
+    }
+
+    private static final class BulkResult {
+        int created;
+        int skipped;
+        private final StringBuilder errors = new StringBuilder("[");
+        private boolean firstError = true;
+
+        void addError(Integer staffId, String date, String reason) {
+            if (!firstError) {
+                errors.append(',');
+            }
+            firstError = false;
+            errors.append("{\"staffId\":").append(staffId == null ? "null" : staffId)
+                    .append(",\"date\":").append(StaffAssignmentSupport.jsonString(date))
+                    .append(",\"reason\":").append(StaffAssignmentSupport.jsonString(reason))
+                    .append('}');
+        }
+
+        String errorsJson() {
+            return errors.append(']').toString();
+        }
     }
 }

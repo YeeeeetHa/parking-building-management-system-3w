@@ -3246,6 +3246,125 @@ body:has(.sp-admin-page) #root {
   background: linear-gradient(135deg, #f0fdf4 0%, #ecfeff 100%);
 }
 
+.sp-week-grid-wrap {
+  overflow-x: auto;
+}
+
+.sp-week-grid {
+  display: grid;
+  grid-template-columns: 118px repeat(7, minmax(108px, 1fr));
+  min-width: 920px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.sp-week-corner,
+.sp-week-dayhead,
+.sp-week-rowhead {
+  background: #f8fafc;
+  border-right: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.sp-week-dayhead {
+  padding: 0.65rem 0.45rem;
+  text-align: center;
+  font-size: 0.82rem;
+}
+
+.sp-week-dayhead.is-today {
+  background: #ecfeff;
+  color: #0f766e;
+}
+
+.sp-week-rowhead {
+  padding: 0.7rem 0.75rem;
+}
+
+.sp-week-cell {
+  min-height: 92px;
+  padding: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border-right: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+}
+
+.sp-week-add {
+  margin-top: auto;
+  border: 1px dashed #cbd5e1;
+  background: transparent;
+  color: #94a3b8;
+  border-radius: 8px;
+  min-height: 28px;
+  line-height: 1;
+  font-size: 1.15rem;
+}
+
+.sp-week-add:hover {
+  border-color: #0d9488;
+  color: #0d9488;
+  background: #f0fdfa;
+}
+
+.sp-shift-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  padding: 0.32rem 0.45rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sp-shift-chip-name {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sp-shift-chip-floor {
+  opacity: 0.85;
+  flex-shrink: 0;
+  font-size: 0.72rem;
+}
+
+.sp-week-mobile-tabs {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+}
+
+.sp-week-mobile-tabs .btn {
+  min-width: 4.2rem;
+  line-height: 1.15;
+}
+
+.sp-quick-staff-list {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.45rem 0.75rem;
+}
+
+.sp-quick-staff-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  margin: 0;
+}
+
 @media (max-width: 900px) {
   .sp-shift-board {
     grid-template-columns: 1fr;

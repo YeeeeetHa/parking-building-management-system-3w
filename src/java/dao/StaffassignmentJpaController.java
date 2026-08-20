@@ -159,7 +159,7 @@ public class StaffassignmentJpaController implements Serializable {
                     throw new IllegalStateException("COMPLETE_REQUIRES_ACTIVE");
                 }
             } else if (STATUS_CANCELLED.equals(target)) {
-                if (!STATUS_SCHEDULED.equals(current) && !STATUS_ACTIVE.equals(current)) {
+                if (STATUS_CANCELLED.equals(current)) {
                     em.getTransaction().rollback();
                     throw new IllegalStateException("CANCEL_REQUIRES_SCHEDULED_OR_ACTIVE");
                 }
@@ -310,6 +310,46 @@ public class StaffassignmentJpaController implements Serializable {
             query.setParameter("id", areaId);
             List<Parkingarea> rows = query.getResultList();
             return rows.isEmpty() ? null : rows.get(0);
+        } finally {
+            em.close();
+        }
+    }
+
+    /** Active floors of a building, ordered by floor code. */
+    public List<Floor> listActiveFloorsByBuilding(Integer buildingId) {
+        if (buildingId == null) {
+            return java.util.Collections.emptyList();
+        }
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(
+                    "SELECT f FROM Floor f LEFT JOIN FETCH f.buildingId "
+                    + "WHERE f.buildingId.buildingId = :buildingId "
+                    + "AND (f.isActive = true OR UPPER(f.status) = 'ACTIVE') "
+                    + "ORDER BY f.floorCode",
+                    Floor.class)
+                    .setParameter("buildingId", buildingId)
+                    .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /** Active parking areas of a floor, ordered by area code. */
+    public List<Parkingarea> listActiveAreasByFloor(Integer floorId) {
+        if (floorId == null) {
+            return java.util.Collections.emptyList();
+        }
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(
+                    "SELECT a FROM Parkingarea a LEFT JOIN FETCH a.floorId "
+                    + "WHERE a.floorId.floorId = :floorId "
+                    + "AND (a.isActive = true OR UPPER(a.status) = 'ACTIVE') "
+                    + "ORDER BY a.areaCode",
+                    Parkingarea.class)
+                    .setParameter("floorId", floorId)
+                    .getResultList();
         } finally {
             em.close();
         }

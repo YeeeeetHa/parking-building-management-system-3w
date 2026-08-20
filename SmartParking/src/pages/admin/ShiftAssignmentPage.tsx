@@ -1,52 +1,94 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ApiError } from './adminApi'
 import { AdminLayout, Alert, Modal, ModalFooter, ModalHeader } from './adminShared'
 import {
   addDays,
+  bulkAssign,
   cancelAssignment,
-  completeAssignment,
+  copyWeek,
   createAssignment,
-  formatDayLabel,
+  detectPreset,
+  effectiveOf,
+  formatDayShort,
+  parseDateKey,
+  formatWeekLabel,
   listAssignableStaff,
+  listAssignmentAreas,
   listAssignmentBuildings,
-  listAssignmentsForDay,
+  listAssignmentFloors,
+  listAssignmentsForRange,
   shiftRange,
-  splitByPreset,
-  startAssignment,
+  startOfWeek,
   statusLabel,
   toDateKey,
+  weekDays,
   type AssignableStaff,
+  type AssignmentArea,
   type AssignmentBuilding,
+  type AssignmentFloor,
+  type EffectiveStatus,
   type ShiftPreset,
   type StaffAssignment,
 } from './shiftAssignmentApi'
 
 type AlertState = { message: string; type: 'danger' | 'success' }
+type CellTarget = { dateKey: string; preset: ShiftPreset }
 
-function statusClass(status: string): string {
+const PRESET_ROWS: Array<{ key: ShiftPreset; title: string; time: string }> = [
+  { key: 'morning', title: 'Morning', time: '06:00–14:00' },
+  { key: 'afternoon', title: 'Afternoon', time: '14:00–22:00' },
+  { key: 'night', title: 'Night', time: '22:00–06:00' },
+]
+
+function statusClass(status: EffectiveStatus | string): string {
   const upper = (status || '').toUpperCase()
-  if (upper === 'SCHEDULED') return 'status-scheduled'
-  if (upper === 'ACTIVE') return 'status-active'
-  if (upper === 'COMPLETED') return 'status-completed'
-  if (upper === 'CANCELLED') return 'status-cancelled'
+  if (upper === 'WAITING' || upper === 'SCHEDULED') return 'status-scheduled'
+  if (upper === 'ON_DUTY' || upper === 'ACTIVE') return 'status-active'
+  if (upper === 'DONE' || upper === 'COMPLETED') return 'status-completed'
+  if (upper === 'REMOVED' || upper === 'CANCELLED') return 'status-cancelled'
   return ''
 }
 
 export default function ShiftAssignmentPage() {
-  const [dayKey, setDayKey] = useState(() => toDateKey(new Date()))
+  const today = toDateKey(new Date())
+  const [weekStart, setWeekStart] = useState(() => startOfWeek(today))
+  const [buildingFilter, setBuildingFilter] = useState('')
   const [rows, setRows] = useState<StaffAssignment[]>([])
   const [loading, setLoading] = useState(true)
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
-  const [assignOpen, setAssignOpen] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [actionId, setActionId] = useState<number | null>(null)
+  const [mobileDay, setMobileDay] = useState(today)
 
   const [staffOptions, setStaffOptions] = useState<AssignableStaff[]>([])
   const [buildingOptions, setBuildingOptions] = useState<AssignmentBuilding[]>([])
+  const [floorOptions, setFloorOptions] = useState<AssignmentFloor[]>([])
+  const [areaOptions, setAreaOptions] = useState<AssignmentArea[]>([])
+
+  const [assignOpen, setAssignOpen] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
+  const [removeTarget, setRemoveTarget] = useState<StaffAssignment | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+
   const [staffId, setStaffId] = useState('')
   const [buildingId, setBuildingId] = useState('')
+  const [floorId, setFloorId] = useState('')
+  const [areaId, setAreaId] = useState('')
   const [preset, setPreset] = useState<ShiftPreset>('morning')
-  const [removeTarget, setRemoveTarget] = useState<StaffAssignment | null>(null)
+  const [assignDate, setAssignDate] = useState(today)
+  const [customStart, setCustomStart] = useState('08:00')
+  const [customEnd, setCustomEnd] = useState('16:00')
+
+  const [quickStaffIds, setQuickStaffIds] = useState<number[]>([])
+  const [quickDates, setQuickDates] = useState<string[]>([])
+  const [quickPreset, setQuickPreset] = useState<ShiftPreset>('morning')
+  const [quickBuildingId, setQuickBuildingId] = useState('')
+  const [quickFloorId, setQuickFloorId] = useState('')
+  const [quickAreaId, setQuickAreaId] = useState('')
+  const [quickFloors, setQuickFloors] = useState<AssignmentFloor[]>([])
+  const [quickAreas, setQuickAreas] = useState<AssignmentArea[]>([])
+
+  const days = useMemo(() => weekDays(weekStart), [weekStart])
+  const weekEnd = days[6]
 
   const showAlert = useCallback((message: string, type: AlertState['type']) => {
     setAlert({ message, type })
@@ -54,15 +96,15 @@ export default function ShiftAssignmentPage() {
 
   useEffect(() => {
     if (!alert.message) return
-    const timer = window.setTimeout(() => setAlert((v) => ({ ...v, message: '' })), 3600)
+    const timer = window.setTimeout(() => setAlert((v) => ({ ...v, message: '' })), 4000)
     return () => window.clearTimeout(timer)
   }, [alert.message])
 
-  const loadDay = useCallback(
+  const loadWeek = useCallback(
     async (silent = false) => {
       if (!silent) setLoading(true)
       try {
-        const data = await listAssignmentsForDay(dayKey)
+        const data = await listAssignmentsForRange(weekStart, weekEnd)
         setRows(data)
       } catch (error) {
         showAlert(error instanceof Error ? error.message : 'Could not load shifts.', 'danger')
@@ -70,46 +112,109 @@ export default function ShiftAssignmentPage() {
         if (!silent) setLoading(false)
       }
     },
-    [dayKey, showAlert]
+    [weekStart, weekEnd, showAlert]
   )
 
   useEffect(() => {
-    void loadDay()
-  }, [loadDay])
+    void loadWeek()
+  }, [loadWeek])
+
+  useEffect(() => {
+    if (!days.includes(mobileDay)) {
+      setMobileDay(days.includes(today) ? today : days[0])
+    }
+  }, [days, mobileDay, today])
 
   useEffect(() => {
     let mounted = true
-    async function loadOptions() {
-      try {
-        const [staff, buildings] = await Promise.all([
-          listAssignableStaff(),
-          listAssignmentBuildings(),
-        ])
+    Promise.all([listAssignableStaff(), listAssignmentBuildings()])
+      .then(([staff, buildings]) => {
         if (!mounted) return
         setStaffOptions(staff)
         setBuildingOptions(buildings)
-        if (staff.length && !staffId) setStaffId(String(staff[0].staffId))
-        if (buildings.length && !buildingId) setBuildingId(String(buildings[0].buildingId))
-      } catch (error) {
-        if (mounted) {
-          showAlert(
-            error instanceof Error ? error.message : 'Could not load assign options.',
-            'danger'
-          )
+        if (staff.length) setStaffId(String(staff[0].staffId))
+        if (buildings.length) {
+          setBuildingId(String(buildings[0].buildingId))
+          setQuickBuildingId(String(buildings[0].buildingId))
         }
-      }
-    }
-    void loadOptions()
+      })
+      .catch((error) => {
+        if (mounted) showAlert(error instanceof Error ? error.message : 'Could not load options.', 'danger')
+      })
     return () => {
       mounted = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showAlert])
 
-  const { morning, afternoon } = useMemo(() => splitByPreset(rows), [rows])
+  useEffect(() => {
+    if (!buildingId) {
+      setFloorOptions([])
+      setFloorId('')
+      return
+    }
+    void listAssignmentFloors(Number(buildingId)).then((floors) => {
+      setFloorOptions(floors)
+      setFloorId(floors[0] ? String(floors[0].floorId) : '')
+    })
+  }, [buildingId])
 
-  const openAssign = (preferred?: ShiftPreset) => {
-    if (preferred) setPreset(preferred)
+  useEffect(() => {
+    if (!floorId) {
+      setAreaOptions([])
+      setAreaId('')
+      return
+    }
+    void listAssignmentAreas(Number(floorId)).then((areas) => {
+      setAreaOptions(areas)
+      setAreaId('')
+    })
+  }, [floorId])
+
+  useEffect(() => {
+    if (!quickBuildingId) {
+      setQuickFloors([])
+      setQuickFloorId('')
+      return
+    }
+    void listAssignmentFloors(Number(quickBuildingId)).then((floors) => {
+      setQuickFloors(floors)
+      setQuickFloorId(floors[0] ? String(floors[0].floorId) : '')
+    })
+  }, [quickBuildingId])
+
+  useEffect(() => {
+    if (!quickFloorId) {
+      setQuickAreas([])
+      setQuickAreaId('')
+      return
+    }
+    void listAssignmentAreas(Number(quickFloorId)).then((areas) => {
+      setQuickAreas(areas)
+      setQuickAreaId('')
+    })
+  }, [quickFloorId])
+
+  const visibleRows = useMemo(() => {
+    return rows.filter((row) => {
+      if (effectiveOf(row) === 'REMOVED') return false
+      if (buildingFilter && String(row.buildingId) !== buildingFilter) return false
+      return true
+    })
+  }, [rows, buildingFilter])
+
+  const cellItems = (dateKey: string, rowPreset: ShiftPreset | 'other') =>
+    visibleRows.filter((row) => {
+      const key = row.startAt.slice(0, 10)
+      const detected = detectPreset(row.startAt, row.endAt)
+      if (rowPreset === 'other') return key === dateKey && detected === 'other'
+      return key === dateKey && detected === rowPreset
+    })
+
+  const hasOther = visibleRows.some((row) => detectPreset(row.startAt, row.endAt) === 'other')
+
+  const openCell = (target: CellTarget) => {
+    setAssignDate(target.dateKey)
+    setPreset(target.preset)
     setAssignOpen(true)
   }
 
@@ -117,132 +222,155 @@ export default function ShiftAssignmentPage() {
     event.preventDefault()
     const sid = Number(staffId)
     const bid = Number(buildingId)
-    if (!sid || !bid) {
-      showAlert('Choose a staff member and a building.', 'danger')
+    const fid = Number(floorId)
+    if (!sid || !bid || !fid) {
+      showAlert('Choose staff, building, and floor.', 'danger')
       return
     }
     setSubmitting(true)
     try {
-      const range = shiftRange(dayKey, preset)
+      const range = shiftRange(assignDate, preset, { startTime: customStart, endTime: customEnd })
       await createAssignment({
         staffId: sid,
         buildingId: bid,
-        dutyType: 'BOTH',
+        floorId: fid,
+        areaId: areaId ? Number(areaId) : null,
         startAt: range.startAt,
         endAt: range.endAt,
       })
       setAssignOpen(false)
       showAlert('Shift assigned.', 'success')
-      await loadDay(true)
+      await loadWeek(true)
     } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : error instanceof Error
-            ? error.message
-            : 'Could not assign shift.'
-      showAlert(message, 'danger')
+      showAlert(error instanceof ApiError ? error.message : error instanceof Error ? error.message : 'Could not assign.', 'danger')
     } finally {
       setSubmitting(false)
     }
   }
 
-  const runAction = async (id: number, action: 'start' | 'complete') => {
-    setActionId(id)
+  const handleQuick = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!quickStaffIds.length || !quickDates.length || !quickBuildingId || !quickFloorId) {
+      showAlert('Pick at least one person, one day, a building, and a floor.', 'danger')
+      return
+    }
+    setSubmitting(true)
     try {
-      if (action === 'start') await startAssignment(id)
-      else await completeAssignment(id)
-      showAlert(action === 'start' ? 'Shift started.' : 'Shift ended.', 'success')
-      await loadDay(true)
+      const result = await bulkAssign({
+        staffIds: quickStaffIds,
+        dates: quickDates,
+        preset: quickPreset,
+        buildingId: Number(quickBuildingId),
+        floorId: Number(quickFloorId),
+        areaId: quickAreaId ? Number(quickAreaId) : null,
+      })
+      setQuickOpen(false)
+      showAlert(`Assigned ${result.created} shift${result.created === 1 ? '' : 's'}${result.skipped ? `, skipped ${result.skipped}` : ''}.`, result.created ? 'success' : 'danger')
+      await loadWeek(true)
     } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Action failed.', 'danger')
+      showAlert(error instanceof Error ? error.message : 'Quick assign failed.', 'danger')
     } finally {
-      setActionId(null)
+      setSubmitting(false)
+    }
+  }
+
+  const handleCopyWeek = async () => {
+    setSubmitting(true)
+    try {
+      const result = await copyWeek(addDays(weekStart, -7), weekStart)
+      setCopyOpen(false)
+      showAlert(`Copied ${result.created} shift${result.created === 1 ? '' : 's'}${result.skipped ? `, skipped ${result.skipped}` : ''}.`, result.created ? 'success' : 'danger')
+      await loadWeek(true)
+    } catch (error) {
+      showAlert(error instanceof Error ? error.message : 'Copy week failed.', 'danger')
+    } finally {
+      setSubmitting(false)
     }
   }
 
   const confirmRemove = async () => {
     if (!removeTarget) return
-    setActionId(removeTarget.assignmentId)
+    setSubmitting(true)
     try {
       await cancelAssignment(removeTarget.assignmentId)
       setRemoveTarget(null)
       showAlert('Shift removed.', 'success')
-      await loadDay(true)
+      await loadWeek(true)
     } catch (error) {
       showAlert(error instanceof Error ? error.message : 'Could not remove shift.', 'danger')
     } finally {
-      setActionId(null)
+      setSubmitting(false)
     }
   }
 
-  const renderColumn = (title: string, timeLabel: string, items: StaffAssignment[], columnPreset: ShiftPreset) => (
-    <div className="sp-shift-column">
-      <div className="sp-shift-column-header">
-        <div>
-          <strong>{title}</strong>
-          <div className="text-muted small">{timeLabel}</div>
-        </div>
-        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => openAssign(columnPreset)}>
-          + Assign
-        </button>
+  const toggleQuickStaff = (id: number) => {
+    setQuickStaffIds((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]))
+  }
+
+  const toggleQuickDate = (key: string) => {
+    setQuickDates((current) => (current.includes(key) ? current.filter((x) => x !== key) : [...current, key]))
+  }
+
+  const renderChip = (item: StaffAssignment) => {
+    const effective = effectiveOf(item)
+    return (
+      <button
+        key={item.assignmentId}
+        type="button"
+        className={`sp-shift-chip ${statusClass(effective)}`}
+        title={`${item.staffName} · ${item.buildingCode}${item.floorCode ? ` · ${item.floorCode}` : ''} · ${statusLabel(effective)}`}
+        onClick={() => setRemoveTarget(item)}
+      >
+        <span className="sp-shift-chip-name">{item.staffName.split(' ').slice(-1)[0] || item.staffName}</span>
+        <span className="sp-shift-chip-floor">{item.floorCode || item.buildingCode}</span>
+      </button>
+    )
+  }
+
+  const renderCell = (dateKey: string, rowPreset: ShiftPreset | 'other', cellKey: string) => {
+    const items = cellItems(dateKey, rowPreset)
+    const canAdd = rowPreset !== 'other'
+    return (
+      <div key={cellKey} className="sp-week-cell">
+        {items.map(renderChip)}
+        {canAdd ? (
+          <button
+            type="button"
+            className="sp-week-add"
+            aria-label={`Assign ${rowPreset} on ${dateKey}`}
+            onClick={() => openCell({ dateKey, preset: rowPreset })}
+          >
+            +
+          </button>
+        ) : null}
       </div>
-      {items.length === 0 ? (
-        <button type="button" className="sp-shift-empty" onClick={() => openAssign(columnPreset)}>
-          No one assigned — tap to assign
-        </button>
-      ) : (
-        <div className="sp-shift-cards">
-          {items.map((item) => {
-            const status = (item.status || '').toUpperCase()
-            const busy = actionId === item.assignmentId
-            return (
-              <div key={item.assignmentId} className="sp-shift-card">
-                <div className="sp-shift-card-main">
-                  <div className="fw-semibold">{item.staffName}</div>
-                  <div className="text-muted small">
-                    {item.buildingCode}
-                    {item.buildingName ? ` · ${item.buildingName}` : ''}
-                  </div>
-                  <span className={`sp-badge ${statusClass(status)}`}>{statusLabel(status)}</span>
-                </div>
-                <div className="sp-shift-card-actions">
-                  {status === 'SCHEDULED' && (
-                    <button
-                      type="button"
-                      className="btn btn-sm sp-btn-teal"
-                      disabled={busy}
-                      onClick={() => void runAction(item.assignmentId, 'start')}
-                    >
-                      {busy ? '…' : 'Start'}
-                    </button>
-                  )}
-                  {status === 'ACTIVE' && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      disabled={busy}
-                      onClick={() => void runAction(item.assignmentId, 'complete')}
-                    >
-                      {busy ? '…' : 'End'}
-                    </button>
-                  )}
-                  {(status === 'SCHEDULED' || status === 'ACTIVE') && (
-                    <button
-                      type="button"
-                      className="btn btn-link btn-sm text-danger px-0"
-                      disabled={busy}
-                      onClick={() => setRemoveTarget(item)}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              </div>
-            )
-          })}
+    )
+  }
+
+  const renderMobileDay = (dateKey: string) => (
+    <div className="sp-week-mobile-day">
+      {PRESET_ROWS.map((row) => (
+        <div key={row.key} className="sp-shift-column mb-3">
+          <div className="sp-shift-column-header">
+            <div>
+              <strong>{row.title}</strong>
+              <div className="text-muted small">{row.time}</div>
+            </div>
+            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => openCell({ dateKey, preset: row.key })}>
+              +
+            </button>
+          </div>
+          <div className="sp-week-cell">{cellItems(dateKey, row.key).map(renderChip)}</div>
         </div>
-      )}
+      ))}
+      {hasOther ? (
+        <div className="sp-shift-column">
+          <div className="sp-shift-column-header">
+            <strong>Other</strong>
+          </div>
+          <div className="sp-week-cell">{cellItems(dateKey, 'other').map(renderChip)}</div>
+        </div>
+      ) : null}
     </div>
   )
 
@@ -250,12 +378,22 @@ export default function ShiftAssignmentPage() {
     <AdminLayout>
       <div className="sp-page-header">
         <div>
-          <h1>Today&apos;s shifts</h1>
-          <p>Assign who works Morning or Afternoon — three taps.</p>
+          <h1>Shift schedule</h1>
+          <p>See the whole week. Click + to assign, click a name to remove.</p>
         </div>
-        <div className="sp-page-header-action">
-          <button type="button" className="btn sp-btn-teal" onClick={() => openAssign()}>
-            + Assign
+        <div className="sp-page-header-action d-flex gap-2">
+          <button type="button" className="btn btn-outline-secondary" onClick={() => {
+            setQuickDates(days.filter((d) => {
+              const weekday = parseDateKey(d).getDay()
+              return weekday !== 0 && weekday !== 6
+            }))
+            setQuickStaffIds([])
+            setQuickOpen(true)
+          }}>
+            Quick assign
+          </button>
+          <button type="button" className="btn sp-btn-teal" onClick={() => setCopyOpen(true)}>
+            Copy previous week
           </button>
         </div>
       </div>
@@ -263,35 +401,84 @@ export default function ShiftAssignmentPage() {
       {alert.message ? <Alert message={alert.message} type={alert.type} /> : null}
 
       <div className="sp-shift-day-nav">
-        <button
-          type="button"
-          className="btn btn-outline-secondary btn-sm"
-          onClick={() => setDayKey((k) => addDays(k, -1))}
-          aria-label="Previous day"
-        >
-          <i className="bi bi-chevron-left" /> Yesterday
+        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setWeekStart((w) => addDays(w, -7))}>
+          <i className="bi bi-chevron-left" /> Prev week
         </button>
         <div className="sp-shift-day-label">
-          <strong>{formatDayLabel(dayKey)}</strong>
-          {dayKey === toDateKey(new Date()) ? <span className="sp-badge status-active ms-2">Today</span> : null}
+          <strong>Week of {formatWeekLabel(weekStart)}</strong>
         </div>
-        <button
-          type="button"
-          className="btn btn-outline-secondary btn-sm"
-          onClick={() => setDayKey((k) => addDays(k, 1))}
-          aria-label="Next day"
-        >
-          Tomorrow <i className="bi bi-chevron-right" />
+        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setWeekStart((w) => addDays(w, 7))}>
+          Next week <i className="bi bi-chevron-right" />
         </button>
+        <select
+          className="form-select form-select-sm"
+          style={{ maxWidth: 220 }}
+          value={buildingFilter}
+          onChange={(e) => setBuildingFilter(e.target.value)}
+        >
+          <option value="">All buildings</option>
+          {buildingOptions.map((b) => (
+            <option key={b.buildingId} value={b.buildingId}>{b.code} — {b.name}</option>
+          ))}
+        </select>
       </div>
 
       {loading ? (
-        <div className="text-muted py-4">Loading shifts…</div>
+        <div className="text-muted py-4">Loading week…</div>
       ) : (
-        <div className="sp-shift-board">
-          {renderColumn('Morning', '06:00 – 14:00', morning, 'morning')}
-          {renderColumn('Afternoon', '14:00 – 22:00', afternoon, 'afternoon')}
-        </div>
+        <>
+          <div className="sp-week-grid-wrap d-none d-lg-block">
+            <div className={`sp-week-grid${hasOther ? ' has-other' : ''}`}>
+              <div className="sp-week-corner" />
+              {days.map((key) => {
+                const label = formatDayShort(key)
+                return (
+                  <div key={key} className={`sp-week-dayhead${key === today ? ' is-today' : ''}`}>
+                    <div>{label.weekday}</div>
+                    <strong>{label.date}</strong>
+                  </div>
+                )
+              })}
+              {PRESET_ROWS.map((row) => (
+                <Fragment key={row.key}>
+                  <div className="sp-week-rowhead">
+                    <strong>{row.title}</strong>
+                    <div className="text-muted small">{row.time}</div>
+                  </div>
+                  {days.map((key) => renderCell(key, row.key, `${row.key}-${key}`))}
+                </Fragment>
+              ))}
+              {hasOther ? (
+                <Fragment key="other">
+                  <div className="sp-week-rowhead">
+                    <strong>Other</strong>
+                    <div className="text-muted small">Custom hours</div>
+                  </div>
+                  {days.map((key) => renderCell(key, 'other', `other-${key}`))}
+                </Fragment>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="d-lg-none">
+            <div className="sp-week-mobile-tabs mb-3">
+              {days.map((key) => {
+                const label = formatDayShort(key)
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`btn btn-sm ${mobileDay === key ? 'sp-btn-teal' : 'btn-outline-secondary'}`}
+                    onClick={() => setMobileDay(key)}
+                  >
+                    {label.weekday}<br />{label.date}
+                  </button>
+                )
+              })}
+            </div>
+            {renderMobileDay(mobileDay)}
+          </div>
+        </>
       )}
 
       {assignOpen && (
@@ -299,66 +486,121 @@ export default function ShiftAssignmentPage() {
           <form onSubmit={(e) => void handleAssign(e)}>
             <ModalHeader title="Assign shift" close={() => !submitting && setAssignOpen(false)} />
             <div className="sp-modal-body">
-              <p className="text-muted small mb-3">For {formatDayLabel(dayKey)}</p>
-
-              <label className="form-label fw-semibold" htmlFor="shift-who">
-                Who
-              </label>
-              <select
-                id="shift-who"
-                className="form-select mb-3"
-                value={staffId}
-                onChange={(e) => setStaffId(e.target.value)}
-                required
-              >
-                {staffOptions.length === 0 ? <option value="">No staff available</option> : null}
-                {staffOptions.map((s) => (
-                  <option key={s.staffId} value={s.staffId}>
-                    {s.name} ({s.role})
-                  </option>
-                ))}
-              </select>
-
-              <label className="form-label fw-semibold" htmlFor="shift-where">
-                Where
-              </label>
-              <select
-                id="shift-where"
-                className="form-select mb-3"
-                value={buildingId}
-                onChange={(e) => setBuildingId(e.target.value)}
-                required
-              >
-                {buildingOptions.length === 0 ? <option value="">No buildings</option> : null}
-                {buildingOptions.map((b) => (
-                  <option key={b.buildingId} value={b.buildingId}>
-                    {b.code} — {b.name}
-                  </option>
-                ))}
-              </select>
-
+              <p className="text-muted small mb-3">{formatDayShort(assignDate).weekday} {formatDayShort(assignDate).date}</p>
+              {renderWhoWhereFloor(
+                staffId, setStaffId, staffOptions,
+                buildingId, setBuildingId, buildingOptions,
+                floorId, setFloorId, floorOptions,
+                areaId, setAreaId, areaOptions,
+                { idPrefix: 'assign' },
+              )}
               <div className="form-label fw-semibold">When</div>
               <div className="sp-shift-preset-row mb-2">
+                {PRESET_ROWS.map((row) => (
+                  <button
+                    key={row.key}
+                    type="button"
+                    className={`btn ${preset === row.key ? 'sp-btn-teal' : 'btn-outline-secondary'}`}
+                    onClick={() => setPreset(row.key)}
+                  >
+                    {row.title}
+                    <span className="d-block small fw-normal">{row.time}</span>
+                  </button>
+                ))}
                 <button
                   type="button"
-                  className={`btn ${preset === 'morning' ? 'sp-btn-teal' : 'btn-outline-secondary'}`}
-                  onClick={() => setPreset('morning')}
+                  className={`btn ${preset === 'custom' ? 'sp-btn-teal' : 'btn-outline-secondary'}`}
+                  onClick={() => setPreset('custom')}
                 >
-                  Morning
-                  <span className="d-block small fw-normal">06:00 – 14:00</span>
-                </button>
-                <button
-                  type="button"
-                  className={`btn ${preset === 'afternoon' ? 'sp-btn-teal' : 'btn-outline-secondary'}`}
-                  onClick={() => setPreset('afternoon')}
-                >
-                  Afternoon
-                  <span className="d-block small fw-normal">14:00 – 22:00</span>
+                  Custom
+                  <span className="d-block small fw-normal">Pick hours</span>
                 </button>
               </div>
+              {preset === 'custom' ? (
+                <div className="d-flex gap-2">
+                  <div className="flex-grow-1">
+                    <label className="form-label small" htmlFor="custom-start">Start</label>
+                    <input id="custom-start" type="time" className="form-control" value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
+                  </div>
+                  <div className="flex-grow-1">
+                    <label className="form-label small" htmlFor="custom-end">End</label>
+                    <input id="custom-end" type="time" className="form-control" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
+                  </div>
+                </div>
+              ) : null}
             </div>
             <ModalFooter busy={submitting} close={() => setAssignOpen(false)} label="Assign" />
           </form>
+        </Modal>
+      )}
+
+      {quickOpen && (
+        <Modal onClose={() => !submitting && setQuickOpen(false)}>
+          <form onSubmit={(e) => void handleQuick(e)}>
+            <ModalHeader title="Quick assign" close={() => !submitting && setQuickOpen(false)} />
+            <div className="sp-modal-body">
+              <div className="form-label fw-semibold">Days this week</div>
+              <div className="d-flex flex-wrap gap-2 mb-3">
+                {days.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`btn btn-sm ${quickDates.includes(key) ? 'sp-btn-teal' : 'btn-outline-secondary'}`}
+                    onClick={() => toggleQuickDate(key)}
+                  >
+                    {formatDayShort(key).weekday}
+                  </button>
+                ))}
+              </div>
+              <div className="form-label fw-semibold">Shift</div>
+              <div className="sp-shift-preset-row mb-3">
+                {PRESET_ROWS.map((row) => (
+                  <button key={row.key} type="button" className={`btn ${quickPreset === row.key ? 'sp-btn-teal' : 'btn-outline-secondary'}`} onClick={() => setQuickPreset(row.key)}>
+                    {row.title}
+                  </button>
+                ))}
+              </div>
+              {renderWhoWhereFloor(
+                '', () => undefined, staffOptions,
+                quickBuildingId, setQuickBuildingId, buildingOptions,
+                quickFloorId, setQuickFloorId, quickFloors,
+                quickAreaId, setQuickAreaId, quickAreas,
+                { hideWho: true, idPrefix: 'quick' },
+              )}
+              <div className="form-label fw-semibold">Who</div>
+              <div className="sp-quick-staff-list">
+                {staffOptions.map((s) => (
+                  <label key={s.staffId} className="sp-quick-staff-item">
+                    <input
+                      type="checkbox"
+                      checked={quickStaffIds.includes(s.staffId)}
+                      onChange={() => toggleQuickStaff(s.staffId)}
+                    />
+                    {s.name} <span className="text-muted">({s.role})</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <ModalFooter busy={submitting} close={() => setQuickOpen(false)} label="Assign all" />
+          </form>
+        </Modal>
+      )}
+
+      {copyOpen && (
+        <Modal onClose={() => !submitting && setCopyOpen(false)}>
+          <ModalHeader title="Copy previous week" close={() => setCopyOpen(false)} />
+          <div className="sp-modal-body">
+            <p>
+              Copy shifts from <strong>{formatWeekLabel(addDays(weekStart, -7))}</strong> into{' '}
+              <strong>{formatWeekLabel(weekStart)}</strong>? Overlapping people will be skipped.
+            </p>
+          </div>
+          <div className="sp-modal-footer">
+            <button type="button" className="btn btn-outline-secondary" onClick={() => setCopyOpen(false)}>Cancel</button>
+            <button type="button" className="btn sp-btn-teal" disabled={submitting} onClick={() => void handleCopyWeek()}>
+              {submitting ? 'Copying…' : 'Copy week'}
+            </button>
+          </div>
         </Modal>
       )}
 
@@ -367,24 +609,68 @@ export default function ShiftAssignmentPage() {
           <ModalHeader title="Remove shift" close={() => setRemoveTarget(null)} />
           <div className="sp-modal-body">
             <p>
-              Remove <strong>{removeTarget.staffName}</strong> from this shift?
+              Remove <strong>{removeTarget.staffName}</strong> from {removeTarget.buildingCode}
+              {removeTarget.floorCode ? ` / ${removeTarget.floorCode}` : ''}?
             </p>
           </div>
           <div className="sp-modal-footer">
-            <button type="button" className="btn btn-outline-secondary" onClick={() => setRemoveTarget(null)}>
-              Keep
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger"
-              disabled={actionId === removeTarget.assignmentId}
-              onClick={() => void confirmRemove()}
-            >
-              Remove
-            </button>
+            <button type="button" className="btn btn-outline-secondary" onClick={() => setRemoveTarget(null)}>Keep</button>
+            <button type="button" className="btn btn-danger" disabled={submitting} onClick={() => void confirmRemove()}>Remove</button>
           </div>
         </Modal>
       )}
     </AdminLayout>
+  )
+}
+
+function renderWhoWhereFloor(
+  staffId: string,
+  setStaffId: (v: string) => void,
+  staffOptions: AssignableStaff[],
+  buildingId: string,
+  setBuildingId: (v: string) => void,
+  buildingOptions: AssignmentBuilding[],
+  floorId: string,
+  setFloorId: (v: string) => void,
+  floorOptions: AssignmentFloor[],
+  areaId: string,
+  setAreaId: (v: string) => void,
+  areaOptions: AssignmentArea[],
+  options?: { hideWho?: boolean; idPrefix?: string },
+) {
+  const prefix = options?.idPrefix || 'shift'
+  return (
+    <>
+      {!options?.hideWho ? (
+        <>
+          <label className="form-label fw-semibold" htmlFor={`${prefix}-who`}>Who</label>
+          <select id={`${prefix}-who`} className="form-select mb-3" value={staffId} onChange={(e) => setStaffId(e.target.value)} required>
+            {staffOptions.map((s) => (
+              <option key={s.staffId} value={s.staffId}>{s.name} ({s.role})</option>
+            ))}
+          </select>
+        </>
+      ) : null}
+      <label className="form-label fw-semibold" htmlFor={`${prefix}-where`}>Building</label>
+      <select id={`${prefix}-where`} className="form-select mb-3" value={buildingId} onChange={(e) => setBuildingId(e.target.value)} required>
+        {buildingOptions.map((b) => (
+          <option key={b.buildingId} value={b.buildingId}>{b.code} — {b.name}</option>
+        ))}
+      </select>
+      <label className="form-label fw-semibold" htmlFor={`${prefix}-floor`}>Floor</label>
+      <select id={`${prefix}-floor`} className="form-select mb-3" value={floorId} onChange={(e) => setFloorId(e.target.value)} required>
+        {floorOptions.length === 0 ? <option value="">No floors</option> : null}
+        {floorOptions.map((f) => (
+          <option key={f.floorId} value={f.floorId}>{f.floorCode}{f.name ? ` — ${f.name}` : ''}</option>
+        ))}
+      </select>
+      <label className="form-label fw-semibold" htmlFor={`${prefix}-area`}>Area <span className="text-muted fw-normal">(optional)</span></label>
+      <select id={`${prefix}-area`} className="form-select mb-3" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+        <option value="">Any area</option>
+        {areaOptions.map((a) => (
+          <option key={a.areaId} value={a.areaId}>{a.areaCode}</option>
+        ))}
+      </select>
+    </>
   )
 }
