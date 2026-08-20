@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { requestJson, formatDate, ApiError } from '../pages/admin/adminApi'
+import { useVehicleTypes } from '../hooks/useVehicleTypes'
 
 type ScanResult = {
   success?: boolean
@@ -66,19 +67,19 @@ const CAMERA_STORAGE_KEY = 'sp_selected_camera_id'
 const FACE_CAMERA_STORAGE_KEY = 'sp_face_camera_id'
 const PREFERRED_CAMERA_LABELS = ['iriun webcam', 'iriun', 'droidcam', 'droid cam']
 const POST_SCAN_COOLDOWN_MS = 3000
+// Relocate is only allowed within this many minutes after the customer checks in.
+const RELOCATE_WINDOW_MINUTES = 15
 
 const RELOCATE_REASONS = [
   'Incorrect Vehicle Type',
-  'Slot is in maintenance',
-  'Slot is blocked',
-  'Slot is unavailable',
   'Previous vehicle has not left',
-  'Wrong slot',
   'Vehicle does not fit the slot',
-  'Equipment / sensor issue',
   'Customer request',
-  'Safety / obstruction',
-  'Other',
+]
+
+const VEHICLE_TYPE_RELOCATE_REASONS = [
+  'Incorrect Vehicle Type',
+  'Vehicle does not fit the slot',
 ]
 
 const SCAN_ERROR_MESSAGES: Record<string, string> = {
@@ -125,9 +126,12 @@ export default function QrScanner() {
   const [checkOutFace, setCheckOutFace] = useState<string | null>(null)
   const [faceOverride, setFaceOverride] = useState<FaceOverride | null>(null)
   const [relocateReason, setRelocateReason] = useState('')
+  const [relocateVehicleTypeId, setRelocateVehicleTypeId] = useState('')
   const [relocateSuggestions, setRelocateSuggestions] = useState<RelocateSuggestion[]>([])
+  const [relocateIndex, setRelocateIndex] = useState(0)
   const [relocating, setRelocating] = useState(false)
   const [relocateMessage, setRelocateMessage] = useState('')
+  const { data: vehicleTypes } = useVehicleTypes()
 
   const html5QrCodeRef = useRef<any>(null)
   const lastProcessedQrRef = useRef('')
@@ -590,21 +594,42 @@ export default function QrScanner() {
 
   const handleUnpaid = async () => handleDecision('unpaid')
 
+  const handleRelocateReasonChange = (value: string) => {
+    setRelocateReason(value)
+    setRelocateSuggestions([])
+    setRelocateIndex(0)
+    setRelocateMessage('')
+    if (!VEHICLE_TYPE_RELOCATE_REASONS.includes(value)) {
+      setRelocateVehicleTypeId('')
+    }
+  }
+
   const suggestRelocate = async () => {
     const bookingId = scanData?.bookingId
     if (!bookingId || !relocateReason) {
       setRelocateMessage('Select a relocate reason first.')
       return
     }
+    if (!relocateAvailable) {
+      setRelocateMessage(relocateHint || 'Relocation is not available right now.')
+      return
+    }
+    if (VEHICLE_TYPE_RELOCATE_REASONS.includes(relocateReason) && !relocateVehicleTypeId) {
+      setRelocateMessage('Select the actual vehicle type first.')
+      return
+    }
     setRelocating(true)
     setRelocateMessage('')
     try {
-      const data = await requestJson<{ success?: boolean; suggestions?: RelocateSuggestion[]; message?: string }>(
-        `/api/v1/bookings/relocate/suggest?bookingId=${encodeURIComponent(bookingId)}`
-      )
+      let url = `/api/v1/bookings/relocate/suggest?bookingId=${encodeURIComponent(bookingId)}`
+      if (relocateVehicleTypeId) url += `&vehicleTypeId=${encodeURIComponent(relocateVehicleTypeId)}`
+      const data = await requestJson<{ success?: boolean; suggestions?: RelocateSuggestion[]; message?: string }>(url)
       setRelocateSuggestions(data?.suggestions || [])
+      setRelocateIndex(0)
       setRelocateMessage(data?.message || (data?.suggestions?.length ? '' : 'No compatible slot found.'))
     } catch (err: any) {
+      setRelocateSuggestions([])
+      setRelocateIndex(0)
       setRelocateMessage(err?.message || 'Unable to suggest a slot.')
     } finally {
       setRelocating(false)
@@ -617,14 +642,17 @@ export default function QrScanner() {
     setRelocating(true)
     setRelocateMessage('')
     try {
-      const query = `bookingId=${encodeURIComponent(bookingId)}&newSlotId=${encodeURIComponent(String(newSlotId))}&reason=${encodeURIComponent(relocateReason)}`
+      let query = `bookingId=${encodeURIComponent(bookingId)}&newSlotId=${encodeURIComponent(String(newSlotId))}&reason=${encodeURIComponent(relocateReason)}`
+      if (relocateVehicleTypeId) query += `&vehicleTypeId=${encodeURIComponent(relocateVehicleTypeId)}`
       const result = await requestJson<{ success?: boolean; message?: string }>(
         `/api/v1/bookings/relocate?${query}`,
         { method: 'POST' }
       )
       setRelocateSuggestions([])
+      setRelocateIndex(0)
       setRelocateMessage(result?.message || 'Vehicle relocated successfully.')
       setRelocateReason('')
+      setRelocateVehicleTypeId('')
     } catch (err: any) {
       setRelocateMessage(err?.message || 'Unable to relocate the vehicle.')
     } finally {
@@ -645,6 +673,31 @@ export default function QrScanner() {
   const cameraOptions = cameras.map((camera) => (
     <option key={camera.id} value={camera.id}>{camera.label || camera.id}</option>
   ))
+
+  const needsRelocateVehicleType = VEHICLE_TYPE_RELOCATE_REASONS.includes(relocateReason)
+  const currentRelocateSuggestion = relocateSuggestions[relocateIndex] || null
+
+  const entryTimeMs = scanData?.entryTime
+    ? new Date(String(scanData.entryTime).replace(' ', 'T')).getTime()
+    : NaN
+  const isCheckedIn = (scanData?.status || '').toUpperCase() === 'CHECKED_IN'
+    || (!Number.isNaN(entryTimeMs) && scanData?.action === 'CHECK_OUT')
+  const minutesSinceCheckIn = !Number.isNaN(entryTimeMs)
+    ? Math.floor((Date.now() - entryTimeMs) / 60000)
+    : null
+  const relocateWindowExpired = minutesSinceCheckIn !== null
+    && minutesSinceCheckIn >= RELOCATE_WINDOW_MINUTES
+  const relocateAvailable = Boolean(scanData?.bookingId) && isCheckedIn
+    && minutesSinceCheckIn !== null && !relocateWindowExpired
+  const relocateHint = !scanData?.bookingId
+    ? 'Scan a ticket to enable relocation.'
+    : !isCheckedIn
+      ? 'Relocation is available only after the customer has checked in.'
+      : minutesSinceCheckIn === null
+        ? 'Waiting for check-in time…'
+        : relocateWindowExpired
+          ? `Relocation window (${RELOCATE_WINDOW_MINUTES} min after check-in) has passed.`
+          : ''
 
   return (
     <>
@@ -896,35 +949,98 @@ export default function QrScanner() {
                 <select
                   className="form-select mb-2"
                   value={relocateReason}
-                  onChange={(event) => setRelocateReason(event.target.value)}
+                  onChange={(event) => handleRelocateReasonChange(event.target.value)}
+                  disabled={!relocateAvailable}
                 >
                   <option value="">Select reason…</option>
                   {RELOCATE_REASONS.map((reason) => (
                     <option key={reason} value={reason}>{reason}</option>
                   ))}
                 </select>
+
+                {!relocateAvailable && (
+                  <div className="form-text text-muted mb-2">{relocateHint}</div>
+                )}
+
+                {needsRelocateVehicleType && (
+                  <div className="border rounded bg-white p-2 mb-2">
+                    <label className="form-label fw-bold small mb-1">Actual vehicle type</label>
+                    <select
+                      className="form-select"
+                      value={relocateVehicleTypeId}
+                      disabled={!relocateAvailable}
+                      onChange={(event) => {
+                        setRelocateVehicleTypeId(event.target.value)
+                        setRelocateSuggestions([])
+                        setRelocateIndex(0)
+                        setRelocateMessage('')
+                      }}
+                    >
+                      <option value="">Select vehicle type…</option>
+                      {(vehicleTypes || []).map((vt) => (
+                        <option key={vt.typeId} value={vt.typeId}>{vt.typeName}</option>
+                      ))}
+                    </select>
+                    <div className="small text-muted mt-1">
+                      The booking's vehicle type will be corrected to the selected type.
+                    </div>
+                  </div>
+                )}
+
                 <button
                   className="btn btn-outline-primary fw-bold w-100 mb-2"
                   onClick={suggestRelocate}
-                  disabled={!scanData?.bookingId || !relocateReason || relocating}
+                  disabled={!relocateAvailable || !relocateReason || relocating || (needsRelocateVehicleType && !relocateVehicleTypeId)}
                 >
                   {relocating ? <span className="spinner-border spinner-border-sm me-1" /> : <i className="bi bi-arrow-left-right me-1" />}
                   Relocate
                 </button>
-                {relocateSuggestions.length > 0 && (
-                  <div className="list-group">
-                    {relocateSuggestions.map((slot) => (
+
+                {relocateSuggestions.length > 0 && currentRelocateSuggestion && (
+                  <div className="border rounded bg-white p-2">
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
                       <button
-                        key={slot.slotId}
                         type="button"
-                        className="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
-                        onClick={() => executeRelocate(slot.slotId)}
-                        disabled={relocating}
+                        className="btn btn-sm btn-outline-secondary fw-bold"
+                        onClick={() => setRelocateIndex((prev) => Math.max(0, prev - 1))}
+                        disabled={relocateIndex <= 0 || relocating}
                       >
-                        <span><strong>{slot.slotCode}</strong> <span className="text-muted small">({slot.areaCode})</span></span>
-                        <span className="badge bg-primary">Use</span>
+                        <i className="bi bi-chevron-left me-1" />
+                        Previous
                       </button>
-                    ))}
+                      <span className="small text-muted">
+                        Slot {relocateIndex + 1} of {relocateSuggestions.length}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-secondary fw-bold"
+                        onClick={() => setRelocateIndex((prev) => Math.min(relocateSuggestions.length - 1, prev + 1))}
+                        disabled={relocateIndex >= relocateSuggestions.length - 1 || relocating}
+                      >
+                        Next
+                        <i className="bi bi-chevron-right ms-1" />
+                      </button>
+                    </div>
+
+                    <div className="d-flex justify-content-between align-items-center mb-2">
+                      <span>
+                        <strong>{currentRelocateSuggestion.slotCode}</strong>{' '}
+                        <span className="text-muted small">
+                          ({currentRelocateSuggestion.areaCode}
+                          {currentRelocateSuggestion.sameFloor ? ' · same floor' : ' · other floor'})
+                        </span>
+                      </span>
+                      <span className="badge bg-primary">Use</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-primary fw-bold w-100"
+                      onClick={() => executeRelocate(currentRelocateSuggestion.slotId)}
+                      disabled={relocating}
+                    >
+                      {relocating ? <span className="spinner-border spinner-border-sm me-1" /> : <i className="bi bi-check2-circle me-1" />}
+                      Relocate here
+                    </button>
                   </div>
                 )}
                 {relocateMessage && <div className="small text-muted mt-2">{relocateMessage}</div>}

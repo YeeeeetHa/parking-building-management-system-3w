@@ -172,6 +172,7 @@ public class BookingOpsController extends BookingBaseServlet {
         Integer bookingId = parsePositiveId(request.getParameter("bookingId"));
         Integer slotId = parsePositiveId(request.getParameter("newSlotId"));
         String reason = trim(request.getParameter("reason"));
+        Integer vehicleTypeId = parsePositiveId(request.getParameter("vehicleTypeId"));
         if (bookingId == null || slotId == null || reason.isEmpty()) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Booking ID, destination slot, and reason are required.");
             return;
@@ -184,7 +185,7 @@ public class BookingOpsController extends BookingBaseServlet {
                     staffId = Integer.valueOf(staffIdStr.trim());
                 }
             } catch (NumberFormatException ignored) { }
-            BookingOperationResult result = bookingDao.relocate(bookingId, slotId, reason, staffId);
+            BookingOperationResult result = bookingDao.relocate(bookingId, slotId, reason, staffId, vehicleTypeId);
             if (!result.isSuccess()) {
                 writeOperationError(response, result);
                 return;
@@ -206,6 +207,7 @@ public class BookingOpsController extends BookingBaseServlet {
      */
     private void handleRelocateSuggest(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Integer bookingId = parsePositiveId(request.getParameter("bookingId"));
+        Integer requestedVehicleTypeId = parsePositiveId(request.getParameter("vehicleTypeId"));
         if (bookingId == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
             return;
@@ -226,8 +228,10 @@ public class BookingOpsController extends BookingBaseServlet {
             Integer floorId = currentSlot.getAreaId() != null
                     && currentSlot.getAreaId().getFloorId() != null
                     ? currentSlot.getAreaId().getFloorId().getFloorId() : null;
-            Integer vehicleTypeId = booking.getVehicleTypeId() != null
-                    ? booking.getVehicleTypeId().getVehicleTypeId() : null;
+            Integer vehicleTypeId = requestedVehicleTypeId != null
+                    ? requestedVehicleTypeId
+                    : (booking.getVehicleTypeId() != null
+                            ? booking.getVehicleTypeId().getVehicleTypeId() : null);
 
             Ticket ticket = findLatestTicket(bookingId);
             Date windowStart = ticket != null && ticket.getEntryTime() != null
