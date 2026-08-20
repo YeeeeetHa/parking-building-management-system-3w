@@ -9,6 +9,7 @@ type Props = {
   loading: boolean
   options: AnalyticsFilterOptions | null
   onChange: (filters: AnalyticsFilters) => void
+  onReset: () => void
   onSubmit: (filters?: AnalyticsFilters) => void
   showRevenueSource?: boolean
 }
@@ -18,6 +19,7 @@ export default function AnalyticsFilterBar({
   loading,
   options,
   onChange,
+  onReset,
   onSubmit,
   showRevenueSource = true,
 }: Props) {
@@ -52,9 +54,7 @@ export default function AnalyticsFilterBar({
 
   return (
     <section className="sp-card sp-filter-panel">
-      <div className="sp-filter-grid">
-        {/* ── Row 1: Dropdown Selectors ──────────────────── */}
-        <div className={`sp-filter-selector-grid ${showRevenueSource ? 'with-source' : 'without-source'}`}>
+      <div className={`sp-filter-single-row ${showRevenueSource ? 'with-source' : 'without-source'}`}>
           <FilterSelect
             className="sp-filter-field"
             label="Building"
@@ -116,10 +116,6 @@ export default function AnalyticsFilterBar({
               ))}
             </FilterSelect>
           )}
-        </div>
-
-        {/* ── Row 2: Date Filters & Action Button ───────── */}
-        <div className="sp-filter-action-grid">
           <FilterInput
             className="sp-filter-field"
             disabled={filters.allTimes}
@@ -151,7 +147,18 @@ export default function AnalyticsFilterBar({
               {loading ? 'Loading...' : 'Apply Filters'}
             </button>
           </div>
-        </div>
+          <div className="sp-filter-field sp-filter-button-field">
+            <button
+              type="button"
+              className="btn sp-filter-reset"
+              disabled={loading}
+              onClick={onReset}
+              aria-label="Reset filters"
+              title="Reset filters"
+            >
+              <i className="bi bi-arrow-counterclockwise" />
+            </button>
+          </div>
       </div>
 
       {!options?.buildingSupported && options?.buildingNote && (

@@ -105,7 +105,7 @@ public class QRScanPreviewController extends HttpServlet {
 
     private String authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return AuthUtils.requireRole(request, response, staffDao,
-                "manager", "staff", "parking_staff", "attendant");
+                "staff", "parking_staff", "attendant");
     }
 
     private String previewJson(PreviewResult result) {

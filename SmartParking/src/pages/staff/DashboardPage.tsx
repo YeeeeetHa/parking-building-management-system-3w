@@ -201,9 +201,11 @@ export default function StaffDashboardPage() {
                   <Link to="/staff/book" className="btn btn-info text-white fw-bold text-start">
                     <i className="bi bi-calendar-plus-fill me-2" /> Create Customer Booking (Advance)
                   </Link>
-                  <Link to="/staff/qr-scanner" className="btn btn-primary fw-bold text-start">
-                    <i className="bi bi-qr-code-scan me-2" /> Open QR Scanner
-                  </Link>
+                  {(role === 'staff' || role === 'attendant') && (
+                    <Link to="/staff/qr-scanner" className="btn btn-primary fw-bold text-start">
+                      <i className="bi bi-qr-code-scan me-2" /> Open QR Scanner
+                    </Link>
+                  )}
                   {(role === 'staff' || role === 'admin' || role === 'manager') && (
                     <Link to="/staff/blacklist" className="btn btn-outline-danger fw-bold text-start">
                       <i className="bi bi-person-fill-slash me-2" /> Manage Customer Blacklist
@@ -211,7 +213,7 @@ export default function StaffDashboardPage() {
                   )}
                 </div>
                 <p className="text-muted small mb-0">
-                  Create an immediate walk-in ticket or use the scanner for existing ticket entry and exit.
+                  Create an immediate walk-in ticket or manage an advance customer booking.
                 </p>
               </div>
             </div>

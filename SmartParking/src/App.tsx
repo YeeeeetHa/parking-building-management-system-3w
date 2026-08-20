@@ -16,7 +16,6 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 // Admin Pages
 import AdminDashboardPage from './pages/admin/DashboardPage'
 import AdminBookingPage from './pages/admin/BookingPage'
-import AdminParkingManagementPage from './pages/admin/ParkingManagementPage'
 import AdminStaffManagementPage from './pages/admin/StaffManagementPage'
 import AdminCustomerFeedbackPage from './pages/admin/CustomerFeedbackPage'
 import AdminRefundExceptionsPage from './pages/admin/RefundExceptionsPage'
@@ -53,9 +52,6 @@ import StaffWalkInPage from './pages/staff/WalkInPage'
 import StaffBookingPage from './pages/staff/StaffBookingPage'
 import StaffBlacklistPage from './pages/staff/BlacklistPage'
 import CustomerIssuesPage from './pages/staff/CustomerIssuesPage'
-
-// Admin QR Scanner
-import AdminQrScannerPage from './pages/admin/QrScannerPage'
 
 // Public Pages
 import HomePage from './pages/public/HomePage'
@@ -99,7 +95,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/customer/index': 'Customer Portal',
   '/admin/dashboard': 'System Overview',
   '/admin/bookings': 'Booking Management',
-  '/admin/parking-management': 'Parking Management',
   '/admin/monthly-passes': 'Monthly Pass Management',
   '/admin/customers': 'Customer Accounts Management',
   '/admin/staff-management': 'Staff Management',
@@ -115,7 +110,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/staff/qr-scanner': 'Staff QR Scanner',
   '/staff/walk-in': 'Walk-in Check-in',
   '/staff/book': 'Create Advance Booking',
-  '/admin/qr-scanner': 'Admin QR Scanner',
 }
 
 function PageTitle() {
@@ -224,15 +218,6 @@ function App() {
           }
         />
 
-        {/* ── Protected Parking Operations (Admin, Manager) ───────────────────────── */}
-        <Route
-          path="/admin/parking-management"
-          element={
-            <ProtectedRoute allowedRoles={['manager']}>
-              <AdminParkingManagementPage />
-            </ProtectedRoute>
-          }
-        />
         <Route
           path="/admin/monthly-passes"
           element={
@@ -378,7 +363,7 @@ function App() {
         <Route
           path="/staff/qr-scanner"
           element={
-            <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
+            <ProtectedRoute allowedRoles={['staff', 'attendant']}>
               <StaffQrScannerPage />
             </ProtectedRoute>
           }
@@ -415,15 +400,6 @@ function App() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/admin/qr-scanner"
-          element={
-            <ProtectedRoute allowedRoles={['manager']}>
-              <AdminQrScannerPage />
-            </ProtectedRoute>
-          }
-        />
-
         {/* ── Fallback Route ───────────────────────── */}
         {/* Catches any unknown URLs and redirects backwards to the public homepage */}
         <Route path="*" element={<Navigate to="/" replace />} />
