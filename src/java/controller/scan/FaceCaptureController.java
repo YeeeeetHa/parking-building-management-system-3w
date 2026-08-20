@@ -23,12 +23,12 @@ import javax.servlet.http.HttpServletResponse;
  *
  * <p>Endpoints:
  * <ul>
- *   <li>POST /api/v1/scan/face — save a face (CHECK_IN) or exit (CHECK_OUT) photo</li>
+ *   <li>POST /api/v1/scan/face — save the customer face at CHECK_IN or CHECK_OUT</li>
  *   <li>GET  /api/v1/scan/face?ticketId= — return the stored face photo</li>
  * </ul>
  * Images are written to disk under the scan-evidence directory; only the disk
  * path is persisted to {@code Ticket.face_image_path} (check-in) or
- * {@code Ticket.entry_image_url} (exit).</p>
+ * {@code Ticket.entry_image_url} (check-out face).</p>
  */
 @WebServlet(name = "FaceCaptureController", urlPatterns = { "/api/v1/scan/face" })
 public class FaceCaptureController extends HttpServlet {
@@ -57,7 +57,7 @@ public class FaceCaptureController extends HttpServlet {
         }
         if (ticketId <= 0) {
             response.getWriter().write("{\"success\":true,\"ticketId\":null,"
-                    + "\"checkInFace\":null,\"checkOutExit\":null}");
+                    + "\"checkInFace\":null,\"checkOutFace\":null,\"checkOutExit\":null}");
             return;
         }
 
@@ -111,9 +111,10 @@ public class FaceCaptureController extends HttpServlet {
             updateTicketImagePath(ticketId, action, target.getAbsolutePath());
             insertParkingLog(ticketId, auth.staffId, "FACE_CAPTURED",
                     "CHECK_IN".equals(action) ? "Check-in face photo saved"
-                            : "Check-out exit photo saved");
+                            : "Check-out face photo saved");
             auditLogDAO.record(auth.staffId, "FACE_CAPTURED_" + action, "Ticket",
-                    String.valueOf(ticketId), "Saved " + ("CHECK_IN".equals(action) ? "face" : "exit") + " photo");
+                    String.valueOf(ticketId), "Saved customer face photo at "
+                            + ("CHECK_IN".equals(action) ? "check-in" : "check-out"));
 
             response.getWriter().write(faceJson(ticketId));
         } catch (IllegalArgumentException ex) {
@@ -179,9 +180,14 @@ public class FaceCaptureController extends HttpServlet {
     private String faceJson(int ticketId) throws IOException {
         File checkIn = new File(ticketEvidenceDir(ticketId), fileName("CHECK_IN"));
         File checkOut = new File(ticketEvidenceDir(ticketId), fileName("CHECK_OUT"));
+        if (!checkOut.exists()) {
+            checkOut = new File(ticketEvidenceDir(ticketId), "check-out-exit.jpg");
+        }
+        String checkOutJson = imageDataJson(checkOut);
         return "{\"success\":true,\"ticketId\":" + ticketId
                 + ",\"checkInFace\":" + imageDataJson(checkIn)
-                + ",\"checkOutExit\":" + imageDataJson(checkOut) + "}";
+                + ",\"checkOutFace\":" + checkOutJson
+                + ",\"checkOutExit\":" + checkOutJson + "}";
     }
 
     /** Resolves the newest matching gate session, preferring one with retained imagery. */
@@ -273,7 +279,7 @@ public class FaceCaptureController extends HttpServlet {
     }
 
     private String fileName(String action) {
-        return "CHECK_OUT".equals(action) ? "check-out-exit.jpg" : "check-in-face.jpg";
+        return "CHECK_OUT".equals(action) ? "check-out-face.jpg" : "check-in-face.jpg";
     }
 
     private String normalizeAction(String action) {

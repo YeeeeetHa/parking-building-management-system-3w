@@ -51,9 +51,7 @@ public final class PaymentSupport {
         try {
             int lead = Integer.parseInt(
                     JpaFactory.getSystemConfigController().getValue("BOOKING_LEAD_MINUTES"));
-            int buffer = Integer.parseInt(
-                    JpaFactory.getSystemConfigController().getValue("BOOKING_UI_BUFFER_MINUTES"));
-            return Math.max(1, lead + buffer);
+            return Math.max(1, lead);
         } catch (Exception e) {
             return 15;
         }

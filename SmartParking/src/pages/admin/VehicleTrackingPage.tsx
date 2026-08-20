@@ -29,20 +29,35 @@ type Slot = {
   slotType: string;
 }
 
-type EvidenceCapture = {
-  cameraA?: string;
-  cameraB?: string;
-  capturedAt?: string;
-  action?: string;
-  ticketId?: string;
-  error?: string;
-}
-
-type EvidenceResponse = {
+type FaceEvidenceResponse = {
   success?: boolean;
   ticketId?: number | string;
-  checkIn?: EvidenceCapture | null;
-  checkOut?: EvidenceCapture | null;
+  checkInFace?: string | null;
+  checkOutFace?: string | null;
+  checkOutExit?: string | null;
+}
+
+type FaceEvidenceImages = {
+  checkInFace: string | null;
+  checkOutFace: string | null;
+}
+
+function createFaceImageUrl(source?: string | null): string | null {
+  if (!source) return null
+  const value = source.trim()
+  const match = /^data:([^;,]+);base64,([\s\S]+)$/i.exec(value)
+  if (!match) return value
+
+  try {
+    const binary = window.atob(match[2].replace(/\s/g, ''))
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index)
+    }
+    return URL.createObjectURL(new Blob([bytes], { type: match[1] || 'image/jpeg' }))
+  } catch {
+    return value
+  }
 }
 
 /* ── Component Definition ───────────────────────── */
@@ -105,7 +120,22 @@ export default function VehicleTrackingPage() {
   const [evidenceLoading, setEvidenceLoading] = useState(false)
   const [evidenceError, setEvidenceError] = useState('')
   const [evidenceVehicle, setEvidenceVehicle] = useState<VehicleRecord | null>(null)
-  const [evidenceData, setEvidenceData] = useState<EvidenceResponse | null>(null)
+  const [evidenceData, setEvidenceData] = useState<FaceEvidenceResponse | null>(null)
+  const [evidenceImages, setEvidenceImages] = useState<FaceEvidenceImages>({ checkInFace: null, checkOutFace: null })
+
+  useEffect(() => {
+    const images: FaceEvidenceImages = {
+      checkInFace: createFaceImageUrl(evidenceData?.checkInFace),
+      checkOutFace: createFaceImageUrl(evidenceData?.checkOutFace || evidenceData?.checkOutExit),
+    }
+    setEvidenceImages(images)
+
+    return () => {
+      Object.values(images).forEach((imageUrl) => {
+        if (imageUrl?.startsWith('blob:')) URL.revokeObjectURL(imageUrl)
+      })
+    }
+  }, [evidenceData])
 
   // This function fetches the active vehicle scan history from the backend
   /* ── Event Handler ───────────────────────── */
@@ -227,6 +257,7 @@ export default function VehicleTrackingPage() {
   const openEvidence = async (vehicle: VehicleRecord) => {
     setEvidenceVehicle(vehicle)
     setEvidenceData(null)
+    setEvidenceImages({ checkInFace: null, checkOutFace: null })
     setEvidenceError('')
     setEvidenceModalOpen(true)
 
@@ -237,10 +268,10 @@ export default function VehicleTrackingPage() {
 
     setEvidenceLoading(true)
     try {
-      const data = await requestJson<EvidenceResponse>(`/api/v1/scan/evidence?ticketId=${encodeURIComponent(String(vehicle.ticket_id))}`)
+      const data = await requestJson<FaceEvidenceResponse>(`/api/v1/scan/face?ticketId=${encodeURIComponent(String(vehicle.ticket_id))}`)
       setEvidenceData(data)
-      if (!data.checkIn && !data.checkOut) {
-        setEvidenceError('No evidence photos have been saved for this ticket yet.')
+      if (!data.checkInFace && !data.checkOutFace && !data.checkOutExit) {
+        setEvidenceError('No face photos have been saved for this ticket yet.')
       }
     } catch (e: any) {
       setEvidenceError(e.message || 'Unable to load evidence photos.')
@@ -271,10 +302,20 @@ export default function VehicleTrackingPage() {
   }
 
   const evidenceTiles = [
-    { key: 'check-in-a', title: 'Check-in', camera: 'Camera 1', image: evidenceData?.checkIn?.cameraA, capture: evidenceData?.checkIn },
-    { key: 'check-in-b', title: 'Check-in', camera: 'Camera 2', image: evidenceData?.checkIn?.cameraB, capture: evidenceData?.checkIn },
-    { key: 'check-out-a', title: 'Check-out', camera: 'Camera 1', image: evidenceData?.checkOut?.cameraA, capture: evidenceData?.checkOut },
-    { key: 'check-out-b', title: 'Check-out', camera: 'Camera 2', image: evidenceData?.checkOut?.cameraB, capture: evidenceData?.checkOut },
+    {
+      key: 'check-in-face',
+      title: 'Check-in face',
+      image: evidenceImages.checkInFace,
+      capturedAt: evidenceVehicle?.entry_time,
+      action: 'CHECK_IN',
+    },
+    {
+      key: 'check-out-face',
+      title: 'Check-out face',
+      image: evidenceImages.checkOutFace,
+      capturedAt: evidenceVehicle?.check_out_time,
+      action: 'CHECK_OUT',
+    },
   ]
 
   /* ── Render ───────────────────────── */
@@ -423,10 +464,10 @@ export default function VehicleTrackingPage() {
       </section>
 
       {evidenceModalOpen && (
-        <Modal onClose={() => !evidenceLoading && setEvidenceModalOpen(false)}>
+        <Modal size="lg" onClose={() => !evidenceLoading && setEvidenceModalOpen(false)}>
           <div className="modal-header">
             <div>
-              <h5 className="modal-title">Scan evidence</h5>
+              <h5 className="modal-title">Face evidence</h5>
               <div className="small text-muted">
                 Ticket #{evidenceVehicle?.ticket_id || '-'} · {evidenceVehicle?.license_plate || 'N/A'} · {evidenceVehicle?.slot_code || 'No slot'}
               </div>
@@ -458,18 +499,24 @@ export default function VehicleTrackingPage() {
                           <span className={`badge ${tile.image ? 'bg-success' : 'bg-secondary'} bg-opacity-75`}>
                             {tile.title}
                           </span>
-                          <strong className="small">{tile.camera}</strong>
+                          <strong className="small">{tile.image ? 'Photo saved' : 'Not captured'}</strong>
                         </div>
-                        <div className="bg-light d-flex align-items-center justify-content-center position-relative" style={{ aspectRatio: '16 / 9' }}>
+                        <div className="bg-dark d-flex align-items-center justify-content-center" style={{ height: '260px' }}>
                           {tile.image ? (
-                            <img src={tile.image} alt={`${tile.title} ${tile.camera}`} className="w-100 h-100 object-fit-cover" />
+                            <img
+                              src={tile.image}
+                              alt={`${tile.title} captured at the parking gate`}
+                              decoding="sync"
+                              loading="eager"
+                              style={{ display: 'block', width: '100%', height: '260px', objectFit: 'contain', background: '#1f2429' }}
+                            />
                           ) : (
-                            <span className="text-muted small">No photo saved</span>
+                            <span className="text-white-50 small">No face photo saved</span>
                           )}
                         </div>
                         <div className="px-3 py-2 small text-secondary">
-                          <div>Captured: <strong className="text-dark">{formatDate(tile.capture?.capturedAt)}</strong></div>
-                          <div>Action: <strong className="text-dark">{tile.capture?.action || '-'}</strong></div>
+                          <div>Captured: <strong className="text-dark">{tile.image ? formatDate(tile.capturedAt) : '-'}</strong></div>
+                          <div>Action: <strong className="text-dark">{tile.action}</strong></div>
                         </div>
                       </div>
                     </div>

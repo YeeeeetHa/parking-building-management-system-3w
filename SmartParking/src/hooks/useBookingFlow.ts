@@ -198,7 +198,9 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       .catch(() => { /* use fallbacks */ });
   }, []);
 
-  const bookingUiLeadMinutes = bookingLeadMinutes + bookingUiBufferMinutes;
+  // BOOKING_LEAD_MINUTES is the total minimum and already includes the
+  // completion buffer displayed to the customer.
+  const bookingUiLeadMinutes = bookingLeadMinutes;
   const bookingUiBufferText = `${bookingUiBufferMinutes}-minute`;
 
   // ── AI / URL param prefills ─────────────────────────────
@@ -787,7 +789,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     } else if (new Date(arrivalTime).getTime() < Date.now() + bookingUiLeadMinutes * 60 * 1000) {
       setFieldError(
         "targetTime",
-        `Please start your booking at least ${bookingUiLeadMinutes} minutes before arrival. This includes a ${bookingUiBufferText} completion buffer.`,
+        `Please start your booking at least ${bookingUiLeadMinutes} minutes before arrival.`,
       );
       valid = false;
     } else {
@@ -803,7 +805,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       setFieldError("departureTime", "");
     }
     return valid;
-  }, [arrivalTime, departureTime, setFieldError, bookingUiLeadMinutes, bookingUiBufferText]);
+  }, [arrivalTime, departureTime, setFieldError, bookingUiLeadMinutes]);
 
   const validateDetailField = useCallback(
     (field: FieldErrorKey): boolean => {

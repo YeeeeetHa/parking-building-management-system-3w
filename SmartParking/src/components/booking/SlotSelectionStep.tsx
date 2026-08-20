@@ -14,8 +14,6 @@ interface SlotSelectionStepProps {
   fieldErrors: Partial<Record<FieldErrorKey, string>>;
   validateBookingWindow: () => boolean;
   bookingUiLeadMinutes: number;
-  bookingUiBufferText: string;
-  bookingLeadMinutes: number;
   allSlots: BookingSlot[];
   vehicleType: string;
   changeVehicleType: (v: string) => Promise<void>;
@@ -52,8 +50,6 @@ export default function SlotSelectionStep({
   fieldErrors,
   validateBookingWindow,
   bookingUiLeadMinutes,
-  bookingUiBufferText,
-  bookingLeadMinutes,
   allSlots,
   vehicleType,
   changeVehicleType,
@@ -223,8 +219,7 @@ export default function SlotSelectionStep({
             Pick a date, then set the time in the same panel — no second step. Use a quick
             duration button to auto-fill departure.{" "}
             <br />
-            Start at least {bookingUiLeadMinutes} minutes before arrival: the{" "}
-            {bookingLeadMinutes}-minute booking rule plus a {bookingUiBufferText} completion buffer.
+            Start at least {bookingUiLeadMinutes} minutes before arrival.
           </div>
         </div>
 
