@@ -33,19 +33,97 @@ public final class GmailNotifier {
 
     /**
      * Sends an immediate confirmation email after a customer submits feedback,
-     * letting them know their feedback will help improve the service.
+     * echoing their submitted information and listing any attachments.
+     *
+     * @param feedback    the submitted feedback
+     * @param attachments the saved file attachments (may be null or empty)
+     * @return true if the email was delivered
      */
-    public static boolean sendFeedbackConfirmation(dto.Feedback feedback) {
+    public static boolean sendFeedbackConfirmation(dto.Feedback feedback,
+            java.util.List<dto.FeedbackAttachment> attachments, String webRoot) {
         if (feedback == null) return false;
+        StringBuilder body = new StringBuilder();
+        body.append("Hello ").append(safe(feedback.getCustomerName())).append(",\r\n\r\n")
+            .append("Thank you for your feedback #").append(feedback.getFeedbackId())
+            .append(". We have received it and our team will review it shortly.\r\n\r\n")
+            .append("Your submitted information:\r\n")
+            .append("- Feedback type: ").append(safe(feedback.getFeedbackType())).append("\r\n")
+            .append("- Message: ").append(safe(feedback.getContent())).append("\r\n");
+
+        java.util.List<EmailService.Attachment> fileAttachments = new java.util.ArrayList<>();
+        if (attachments != null && !attachments.isEmpty()) {
+            body.append("- Attachments:\r\n");
+            for (dto.FeedbackAttachment att : attachments) {
+                long kb = (att.getFileSize() == null ? 0L : att.getFileSize()) / 1024;
+                body.append("    * ").append(safe(att.getFileName()))
+                    .append(" (").append(kb).append(" KB)\r\n");
+
+                if (webRoot != null && !blank(att.getFilePath())) {
+                    try {
+                        String relative = att.getFilePath();
+                        while (relative.startsWith("/")) relative = relative.substring(1);
+                        java.io.File file = new java.io.File(webRoot, relative);
+                        if (file.isFile()) {
+                            byte[] data = java.nio.file.Files.readAllBytes(file.toPath());
+                            fileAttachments.add(new EmailService.Attachment(
+                                    att.getFileName(), att.getFileType(), data));
+                        }
+                    } catch (Exception ignored) {
+                        // Skip an unreadable attachment; the name is still listed above.
+                    }
+                }
+            }
+        }
+
+        body.append("\r\nWe will get back to you after our team reviews your feedback.\r\n\r\n")
+            .append("Thank you for helping us improve SmartParking.\r\n\r\n")
+            .append("SmartParking");
+
         String subject = "SmartParking - Feedback #" + feedback.getFeedbackId() + " received";
+        return EMAIL_SERVICE.sendPlainTextWithAttachments(feedback.getEmail(), subject,
+                body.toString(), fileAttachments);
+    }
+
+    /**
+     * Sends an email to the customer confirming their feedback has been
+     * received by staff and is now being processed.
+     */
+    public static boolean sendFeedbackProcessing(dto.Feedback feedback) {
+        if (feedback == null) return false;
+        String subject = "SmartParking - Feedback #" + feedback.getFeedbackId() + " is being processed";
         String body = "Hello " + safe(feedback.getCustomerName()) + ",\r\n\r\n"
-                + "Thank you for your feedback #" + feedback.getFeedbackId()
-                + ". Your feedback will help us improve our services for customers.\r\n\r\n"
-                + "Feedback type: " + safe(feedback.getFeedbackType()) + "\r\n"
-                + "Your message: " + safe(feedback.getContent()) + "\r\n\r\n"
+                + "We have received your feedback #" + feedback.getFeedbackId()
+                + " and our team is now working on it.\r\n\r\n"
+                + "We will get back to you with the outcome as soon as possible.\r\n\r\n"
                 + "Thank you for helping us improve SmartParking.\r\n\r\n"
                 + "SmartParking";
         return send(feedback.getEmail(), subject, body);
+    }
+
+    /**
+     * Sends the resolution email to the customer (Confirmed or Rejected),
+     * including the manager's reply and encouraging further feedback.
+     */
+    public static boolean sendFeedbackResolution(dto.Feedback feedback, String decision, String reply) {
+        if (feedback == null) return false;
+        boolean confirmed = "Confirmed".equalsIgnoreCase(decision);
+        String subject = "SmartParking - Feedback #" + feedback.getFeedbackId()
+                + (confirmed ? " confirmed" : " review result");
+        StringBuilder body = new StringBuilder();
+        body.append("Hello ").append(safe(feedback.getCustomerName())).append(",\r\n\r\n");
+        if (confirmed) {
+            body.append("Good news - after review, your feedback #").append(feedback.getFeedbackId())
+                .append(" has been confirmed and we are acting on it.\r\n\r\n");
+        } else {
+            body.append("Thank you for your feedback #").append(feedback.getFeedbackId())
+                .append(". After careful review, the issue you reported could not be confirmed this time.\r\n\r\n")
+                .append("Your feedback still helps us improve our service, and we really appreciate it.\r\n\r\n");
+        }
+        body.append("Our reply:\r\n")
+            .append(safe(reply)).append("\r\n\r\n")
+            .append("Please keep sending us feedback - every suggestion helps us serve you better.\r\n\r\n")
+            .append("SmartParking");
+        return send(feedback.getEmail(), subject, body.toString());
     }
 
     /**

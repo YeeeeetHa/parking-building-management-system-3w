@@ -306,6 +306,73 @@ public final class EmailService {
         }
     }
 
+    /**
+     * Constructs and sends a plain-text email with one or more file attachments.
+     *
+     * @param toEmail     recipient email address
+     * @param subject     email subject header
+     * @param body        plain-text email body
+     * @param attachments attachments to include (may be null or empty)
+     * @return true if sent successfully, false otherwise
+     */
+    public boolean sendPlainTextWithAttachments(String toEmail, String subject, String body,
+            java.util.List<Attachment> attachments) {
+        if (!validContent(toEmail, subject, body)) return false;
+        if (mockAccepted()) return true;
+        if (!configured()) return false;
+
+        Session session = smtpSession(smtpProperties());
+        try {
+            MimeMessage message = new MimeMessage(session);
+            message.setFrom(new InternetAddress(settings.getFromEmail(),
+                    settings.getFromName(), StandardCharsets.UTF_8.name()));
+            message.setRecipient(Message.RecipientType.TO, new InternetAddress(toEmail, true));
+            message.setSubject(sanitizeLine(subject), StandardCharsets.UTF_8.name());
+            message.setSentDate(new Date());
+
+            Multipart multipart = new MimeMultipart();
+
+            MimeBodyPart textPart = new MimeBodyPart();
+            textPart.setText(body, StandardCharsets.UTF_8.name());
+            multipart.addBodyPart(textPart);
+
+            if (attachments != null) {
+                for (Attachment attachment : attachments) {
+                    if (attachment == null || attachment.data == null || attachment.data.length == 0) continue;
+                    String mime = blank(attachment.mimeType) ? "application/octet-stream" : attachment.mimeType;
+                    MimeBodyPart attPart = new MimeBodyPart();
+                    attPart.setDataHandler(new DataHandler(new ByteArrayDataSource(attachment.data, mime)));
+                    attPart.setFileName(blank(attachment.fileName) ? "attachment" : sanitizeLine(attachment.fileName));
+                    multipart.addBodyPart(attPart);
+                }
+            }
+
+            message.setContent(multipart);
+            return deliver(session, message);
+        } catch (Exception exception) {
+            LOGGER.log(Level.SEVERE,
+                    "SMTP email with attachments could not be sent: " + safeError(exception), exception);
+            return false;
+        }
+    }
+
+    /** A lightweight file attachment descriptor for multipart emails. */
+    public static final class Attachment {
+        private final String fileName;
+        private final String mimeType;
+        private final byte[] data;
+
+        public Attachment(String fileName, String mimeType, byte[] data) {
+            this.fileName = fileName;
+            this.mimeType = mimeType;
+            this.data = data;
+        }
+
+        public String getFileName() { return fileName; }
+        public String getMimeType() { return mimeType; }
+        public byte[] getData() { return data; }
+    }
+
     /* ── Internal Helper Methods ─────────────────────────────────────────────── */
 
     private boolean validContent(String toEmail, String subject, String body) {

@@ -94,11 +94,20 @@ public class StaffIssueUpdateController extends BaseHttpServlet {
             log("Issue action succeeded but audit logging failed", exception);
         }
 
-        try {
-            GmailNotifier.sendIssueResponse(updated, status);
-        } catch (Exception ignored) {
-            log("Failed to send issue response email for #" + issueId);
-        }
+        // Send the response email asynchronously so the staff UI isn't blocked
+        // by SMTP delivery (same pattern as the booking confirmation flow).
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    GmailNotifier.sendIssueResponse(updated, status);
+                } catch (Exception ignored) {
+                    java.util.logging.Logger.getLogger(StaffIssueUpdateController.class.getName())
+                            .log(java.util.logging.Level.SEVERE,
+                                    "Failed to send issue response email for #" + issueId, ignored);
+                }
+            }
+        }, "issue-response-email-" + issueId).start();
 
         response.getWriter().write("{\"success\":true}");
     }

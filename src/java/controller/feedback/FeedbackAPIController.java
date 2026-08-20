@@ -62,6 +62,11 @@ public class FeedbackAPIController extends HttpServlet {
 
     private static final String UPLOAD_DIR_RELATIVE = "/uploads/feedback";
 
+    private static final String STATUS_OPEN       = "Open";
+    private static final String STATUS_PROCESSING = "Processing";
+    private static final String STATUS_CONFIRMED  = "Confirmed";
+    private static final String STATUS_REJECTED   = "Rejected";
+
     /* ── HTTP Method Handlers ───────────────── */
 
     /**
@@ -112,7 +117,7 @@ public class FeedbackAPIController extends HttpServlet {
             Date now = new Date();
             feedback.setCreatedAt(now);
             feedback.setUpdatedAt(now);
-            feedback.setStatus("pending");
+            feedback.setStatus(STATUS_OPEN);
             feedback.setFeedbackType(feedbackType);
             feedback.setContent(content);
 
@@ -169,13 +174,23 @@ public class FeedbackAPIController extends HttpServlet {
                 saveAttachments(request, id, attachmentParts);
             }
 
-            // ── 6. Send confirmation email (best-effort) ──
+            // ── 6. Send confirmation email (best-effort, async so the submit isn't blocked) ──
             if (feedback.getEmail() != null && !feedback.getEmail().trim().isEmpty()) {
-                try {
-                    GmailNotifier.sendFeedbackConfirmation(feedback);
-                } catch (Exception ignored) {
-                    log("Failed to send feedback confirmation email for #" + id);
-                }
+                final Feedback submittedFeedback = feedback;
+                final List<FeedbackAttachment> savedAttachments = attachmentDao.findByFeedbackId(id);
+                final String webRoot = resolveWebRoot(request);
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            GmailNotifier.sendFeedbackConfirmation(submittedFeedback, savedAttachments, webRoot);
+                        } catch (Exception ignored) {
+                            java.util.logging.Logger.getLogger(FeedbackAPIController.class.getName())
+                                    .log(java.util.logging.Level.SEVERE,
+                                            "Failed to send feedback confirmation email for #" + id, ignored);
+                        }
+                    }
+                }, "feedback-email-" + id).start();
             }
 
             // ── 7. Return success ──
@@ -183,6 +198,104 @@ public class FeedbackAPIController extends HttpServlet {
             response.getWriter().write("{\"success\":true,\"feedbackId\":" + id + "}");
         } catch (RuntimeException exception) {
             handleError(response, "Unable to save feedback.", exception);
+        }
+    }
+
+    /**
+     * Updates a feedback item's workflow status (manager/staff only).
+     *
+     * <p>Actions:
+     * "received" -> Open to Processing;
+     * "resolve"  -> Processing to Confirmed or Rejected (reply required).</p>
+     */
+    @Override
+    protected void doPut(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        prepareJson(response);
+        request.setCharacterEncoding("UTF-8");
+
+        try {
+            String token = requireFeedbackStaff(request, response);
+            if (token == null) return;
+
+            String body = readRequestBody(request);
+            String feedbackIdStr = parseJsonAttribute(body, "feedbackId");
+            String action = parseJsonAttribute(body, "action");
+
+            if (feedbackIdStr == null || feedbackIdStr.trim().isEmpty()) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "feedbackId is required.");
+                return;
+            }
+            if (action == null || action.trim().isEmpty()) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "action is required (received | resolve).");
+                return;
+            }
+
+            Integer feedbackId;
+            try {
+                feedbackId = Integer.parseInt(feedbackIdStr.trim());
+            } catch (NumberFormatException ex) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid feedbackId.");
+                return;
+            }
+
+            Feedback feedback = feedbackDao.findFeedback(feedbackId);
+            if (feedback == null) {
+                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Feedback not found.");
+                return;
+            }
+
+            dto.Staff staff = resolveStaff(token);
+            String currentStatus = feedback.getStatus() == null ? "" : feedback.getStatus().trim();
+
+            if ("received".equalsIgnoreCase(action.trim())) {
+                if (!isOpenStatus(currentStatus)) {
+                    writeError(response, HttpServletResponse.SC_CONFLICT,
+                            "Only Open feedback can be marked as received.");
+                    return;
+                }
+                feedbackDao.updateFeedbackStatus(feedbackId, STATUS_PROCESSING,
+                        feedback.getStaffNote(), feedback.getSeverity(), staff);
+                feedback = feedbackDao.findFeedback(feedbackId);
+                sendProcessingEmail(feedbackId, feedback);
+                writeSuccess(response, feedbackId, STATUS_PROCESSING);
+                return;
+            }
+
+            if ("resolve".equalsIgnoreCase(action.trim())) {
+                String decision = parseJsonAttribute(body, "decision");
+                String reply = parseJsonAttribute(body, "reply");
+
+                if (!isProcessingStatus(currentStatus)) {
+                    writeError(response, HttpServletResponse.SC_CONFLICT,
+                            "Only Processing feedback can be resolved.");
+                    return;
+                }
+                if (decision == null || (!STATUS_CONFIRMED.equalsIgnoreCase(decision.trim())
+                        && !STATUS_REJECTED.equalsIgnoreCase(decision.trim()))) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "decision must be Confirmed or Rejected.");
+                    return;
+                }
+                if (reply == null || reply.trim().isEmpty()) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Reply to customer is required.");
+                    return;
+                }
+
+                String targetStatus = STATUS_CONFIRMED.equalsIgnoreCase(decision.trim())
+                        ? STATUS_CONFIRMED : STATUS_REJECTED;
+                feedbackDao.updateFeedbackStatus(feedbackId, targetStatus,
+                        reply.trim(), feedback.getSeverity(), staff);
+                feedback = feedbackDao.findFeedback(feedbackId);
+                sendResolutionEmail(feedbackId, feedback, targetStatus, reply.trim());
+                writeSuccess(response, feedbackId, targetStatus);
+                return;
+            }
+
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown action. Use received | resolve.");
+        } catch (RuntimeException exception) {
+            handleError(response, "Unable to update feedback.", exception);
         }
     }
 
@@ -259,9 +372,14 @@ public class FeedbackAPIController extends HttpServlet {
                             .toLowerCase(Locale.ROOT).replace('-', '_');
                     String targetStatus = statusFilter.replace('-', '_');
                     if (!s.equals(targetStatus)) {
-                        boolean match = (targetStatus.equals("pending") && (s.equals("new") || s.equals("open")))
-                                || (targetStatus.equals("in_progress") && s.equals("processing"))
-                                || (targetStatus.equals("resolved") && (s.equals("closed") || s.equals("completed")));
+                        boolean match =
+                               (targetStatus.equals("open")       && (s.equals("open") || s.equals("new") || s.equals("pending")))
+                            || (targetStatus.equals("pending")    && (s.equals("new") || s.equals("open")))
+                            || (targetStatus.equals("processing") && (s.equals("processing") || s.equals("in_progress")))
+                            || (targetStatus.equals("in_progress") && s.equals("processing"))
+                            || (targetStatus.equals("confirmed")  && (s.equals("confirmed") || s.equals("resolved") || s.equals("closed") || s.equals("completed")))
+                            || (targetStatus.equals("resolved")   && (s.equals("closed") || s.equals("completed")))
+                            || (targetStatus.equals("rejected")   && s.equals("rejected"));
                         if (!match) continue;
                     }
                 }
@@ -284,7 +402,7 @@ public class FeedbackAPIController extends HttpServlet {
     @Override
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
         response.setStatus(HttpServletResponse.SC_OK);
     }
@@ -432,6 +550,119 @@ public class FeedbackAPIController extends HttpServlet {
 
     private String requireFeedbackStaff(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return AuthUtils.requireRole(request, response, sessionDao, "manager", "staff");
+    }
+
+    /** Resolves the currently authenticated staff member, or null. */
+    private dto.Staff resolveStaff(String token) {
+        if (token == null) return null;
+        try {
+            String staffId = sessionDao.getStaffIdByToken(token);
+            if (staffId == null || staffId.trim().isEmpty()) return null;
+            return JpaFactory.getStaffController().findStaff(Integer.parseInt(staffId.trim()));
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /** Resolves the absolute web root path used to locate uploaded files. */
+    private String resolveWebRoot(HttpServletRequest request) {
+        try {
+            String root = request.getServletContext().getRealPath("/");
+            if (root != null && !root.trim().isEmpty()) return root;
+        } catch (Exception ignored) { /* fall back below */ }
+        return new File("web").getAbsolutePath();
+    }
+
+    /** Returns true for Open-like statuses (including legacy pending/new). */
+    private boolean isOpenStatus(String status) {
+        String s = status == null ? "" : status.trim().toLowerCase();
+        return "open".equals(s) || "pending".equals(s) || "new".equals(s);
+    }
+
+    /** Returns true for Processing-like statuses (including legacy in_progress). */
+    private boolean isProcessingStatus(String status) {
+        String s = status == null ? "" : status.trim().toLowerCase();
+        return "processing".equals(s) || "in_progress".equals(s);
+    }
+
+    /** Sends the processing email to the customer in the background. */
+    private void sendProcessingEmail(Integer feedbackId, Feedback feedback) {
+        if (feedback == null || feedback.getEmail() == null || feedback.getEmail().trim().isEmpty()) return;
+        final Feedback toNotify = feedback;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    GmailNotifier.sendFeedbackProcessing(toNotify);
+                } catch (Exception ignored) {
+                    java.util.logging.Logger.getLogger(FeedbackAPIController.class.getName())
+                            .log(java.util.logging.Level.SEVERE,
+                                    "Failed to send feedback processing email for #" + feedbackId, ignored);
+                }
+            }
+        }, "feedback-processing-email-" + feedbackId).start();
+    }
+
+    /** Sends the resolution email to the customer in the background. */
+    private void sendResolutionEmail(Integer feedbackId, Feedback feedback, String decision, String reply) {
+        if (feedback == null || feedback.getEmail() == null || feedback.getEmail().trim().isEmpty()) return;
+        final Feedback toNotify = feedback;
+        final String finalDecision = decision;
+        final String finalReply = reply;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    GmailNotifier.sendFeedbackResolution(toNotify, finalDecision, finalReply);
+                } catch (Exception ignored) {
+                    java.util.logging.Logger.getLogger(FeedbackAPIController.class.getName())
+                            .log(java.util.logging.Level.SEVERE,
+                                    "Failed to send feedback resolution email for #" + feedbackId, ignored);
+                }
+            }
+        }, "feedback-resolution-email-" + feedbackId).start();
+    }
+
+    /** Writes a success JSON payload with the new status. */
+    private void writeSuccess(HttpServletResponse response, Integer feedbackId, String status) throws IOException {
+        response.setStatus(HttpServletResponse.SC_OK);
+        char dq = 34;
+        response.getWriter().write(dq + "success" + dq + ":true," + dq + "feedbackId" + dq + ":" + feedbackId
+                + "," + dq + "status" + dq + ":" + dq + escape(status) + dq + "}");
+    }
+
+    /** Reads the raw request body as a UTF-8 string. */
+    private String readRequestBody(HttpServletRequest request) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        try (java.io.BufferedReader reader = request.getReader()) {
+            char[] buffer = new char[1024];
+            int n;
+            while ((n = reader.read(buffer)) != -1) {
+                sb.append(buffer, 0, n);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Extracts a string or number JSON attribute value without a JSON library. */
+    private String parseJsonAttribute(String jsonBody, String attributeName) {
+        if (jsonBody == null || jsonBody.isEmpty()) return null;
+        char dq = 34; // double quote
+        String key = dq + attributeName + dq;
+        int keyIdx = jsonBody.indexOf(key);
+        if (keyIdx < 0) return null;
+        int colonIdx = jsonBody.indexOf(58, keyIdx + key.length());
+        if (colonIdx < 0) return null;
+        int start = colonIdx + 1;
+        while (start < jsonBody.length() && Character.isWhitespace(jsonBody.charAt(start))) start++;
+        if (start >= jsonBody.length()) return null;
+        if (jsonBody.charAt(start) == dq) {
+            int end = jsonBody.indexOf(dq, start + 1);
+            if (end < 0) return null;
+            return jsonBody.substring(start + 1, end);
+        }
+        int end = start;
+        while (end < jsonBody.length() && (Character.isLetterOrDigit(jsonBody.charAt(end))
+                || jsonBody.charAt(end) == 46 || jsonBody.charAt(end) == 95 || jsonBody.charAt(end) == 45)) end++;
+        return jsonBody.substring(start, end);
     }
 
     private String value(HttpServletRequest request, String name) { return trim(request.getParameter(name)); }

@@ -255,3 +255,59 @@ export function ModalFooter({ busy, close, label }: { busy: boolean; close: () =
     </div>
   )
 }
+
+/**
+ * Full-screen lightbox that previews an attachment in place (no new tab).
+ * Supports images, videos, and a fallback for other file types.
+ */
+export function AttachmentLightbox({ fileName, filePath, fileType, onClose }: {
+  fileName: string
+  filePath: string
+  fileType: string
+  onClose: () => void
+}) {
+  /* ── Effect Hook ───────────────────────────────────────────── */
+  // Triggers on dependency changes to perform component side effects
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [onClose])
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [])
+
+  const isImage = fileType.startsWith('image/')
+  const isVideo = fileType.startsWith('video/')
+
+  return createPortal(
+    <div
+      className="sp-attachment-lightbox"
+      role="presentation"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
+    >
+      <button type="button" className="sp-attachment-lightbox-close" onClick={onClose} aria-label="Close preview">
+        &times;
+      </button>
+      <div className="sp-attachment-lightbox-body">
+        {isImage && <img src={filePath} alt={fileName} />}
+        {isVideo && <video src={filePath} controls autoPlay />}
+        {!isImage && !isVideo && (
+          <div className="sp-attachment-lightbox-file">
+            <i className="bi bi-file-earmark-text" style={{ fontSize: '3rem' }} />
+            <p className="mb-0">{fileName}</p>
+            <a href={filePath} target="_blank" rel="noopener noreferrer" className="btn btn-outline-light">
+              Open file
+            </a>
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body,
+  )
+}
