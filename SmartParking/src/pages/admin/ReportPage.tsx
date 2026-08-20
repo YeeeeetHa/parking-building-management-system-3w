@@ -5,7 +5,6 @@ import AnalyticsFilterBar from './AnalyticsFilterBar'
 import {
   AnalyticsCard,
   MultiLineChart,
-  VisualStat,
   type ChartDatum,
 } from './AnalyticsCharts'
 import {
@@ -182,18 +181,44 @@ export default function AdminReportPage() {
       {report && (
         <>
           <section className="sp-report-summary-grid">
-            <VisualStat
-              icon="bi-receipt-cutoff"
-              label="Total transactions"
-              value={report.revenue.settledTransactions}
-              sub={`${report.revenue.bookingTransactions} booking payments · ${report.revenue.monthlyPassTransactions} subscriptions`}
-              tone="teal"
-            />
+            <AnalyticsCard
+              className="sp-revenue-spotlight sp-report-total-revenue sp-report-summary-revenue"
+              title="Total revenue"
+              subtitle="Verified booking and monthly-pass payments."
+            >
+              <div className="sp-report-total-revenue-body">
+                <div className="sp-revenue-main">
+                  <span><i className="bi bi-wallet2" /></span>
+                  <div><strong>{formatVnd(report.revenue.settledAmount)}</strong></div>
+                </div>
+                <div className="sp-revenue-breakdown">
+                  <div>
+                    <span className="sp-exception-icon"><i className="bi bi-ticket-perforated-fill" /></span>
+                    <span>Booking revenue<small>{report.revenue.bookingTransactions} payments</small></span>
+                    <strong>{formatVnd(report.revenue.bookingAmount)}</strong>
+                  </div>
+                  <div>
+                    <span className="sp-exception-icon"><i className="bi bi-calendar2-check-fill" /></span>
+                    <span>Monthly-pass revenue<small>{report.revenue.monthlyPassTransactions} purchases / renewals</small></span>
+                    <strong>{formatVnd(report.revenue.monthlyPassAmount)}</strong>
+                  </div>
+                </div>
+              </div>
+            </AnalyticsCard>
+
             <AnalyticsCard
               className="sp-transaction-history-card"
               title="Payment & subscription history"
               subtitle="Filtered payment, pass purchase and renewal details."
             >
+              <div className="sp-transaction-summary">
+                <span><i className="bi bi-receipt-cutoff" /></span>
+                <div>
+                  <small>Total transactions</small>
+                  <strong>{report.revenue.settledTransactions}</strong>
+                  <p>{report.revenue.bookingTransactions} booking payments · {report.revenue.monthlyPassTransactions} subscriptions</p>
+                </div>
+              </div>
               <div className="sp-transaction-history">
                 {report.transactionHistory.length ? report.transactionHistory.map((item) => (
                   <article key={item.id} className="sp-transaction-history-item">
@@ -213,27 +238,6 @@ export default function AdminReportPage() {
               </div>
             </AnalyticsCard>
           </section>
-
-          <AnalyticsCard className="sp-revenue-spotlight sp-report-total-revenue sp-report-revenue-full" title="Total revenue" subtitle="Verified booking and monthly-pass payments.">
-            <div className="sp-report-total-revenue-body">
-              <div className="sp-revenue-main">
-                <span><i className="bi bi-wallet2" /></span>
-                <div><strong>{formatVnd(report.revenue.settledAmount)}</strong></div>
-              </div>
-              <div className="sp-revenue-breakdown">
-                <div>
-                  <span className="sp-exception-icon"><i className="bi bi-ticket-perforated-fill" /></span>
-                  <span>Booking revenue<small>{report.revenue.bookingTransactions} payments</small></span>
-                  <strong>{formatVnd(report.revenue.bookingAmount)}</strong>
-                </div>
-                <div>
-                  <span className="sp-exception-icon"><i className="bi bi-calendar2-check-fill" /></span>
-                  <span>Monthly-pass revenue<small>{report.revenue.monthlyPassTransactions} purchases / renewals</small></span>
-                  <strong>{formatVnd(report.revenue.monthlyPassAmount)}</strong>
-                </div>
-              </div>
-            </div>
-          </AnalyticsCard>
 
           <section className="sp-report-chart-grid">
             <AnalyticsCard

@@ -165,9 +165,11 @@ export default function NavBar({ rightContent, layout = "standard", notification
     navigate("/login");
   };
 
-  const staffDashboardPath = staffRole === "staff" || staffRole === "attendant"
-    ? "/staff/dashboard"
-    : "/admin/dashboard";
+  const staffDashboardPath = staffRole === "admin"
+    ? "/admin/facility"
+    : staffRole === "staff" || staffRole === "attendant"
+      ? "/staff/dashboard"
+      : "/admin/dashboard";
 
   /* ── Render ─────────────────────────────────────────────────────────── */
   return (

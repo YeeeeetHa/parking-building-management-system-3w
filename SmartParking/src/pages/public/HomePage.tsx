@@ -98,9 +98,11 @@ export default function HomePage() {
   // Fetches customer authentication state, real-time parking slot summary, and dynamic vehicle pricing data.
   const { customer, isAuthenticated: isCustomerAuthenticated } = useCustomerAuth()
   const { role: staffRole, isAuthenticated: isStaffAuthenticated } = useAuth()
-  const dashboardPath = staffRole === 'staff' || staffRole === 'attendant'
-    ? '/staff/dashboard'
-    : '/admin/dashboard'
+  const dashboardPath = staffRole === 'admin'
+    ? '/admin/facility'
+    : staffRole === 'staff' || staffRole === 'attendant'
+      ? '/staff/dashboard'
+      : '/admin/dashboard'
   const { data: slotData, error: slotError, loading: slotLoading, lastUpdated } = useSlotSummary()
   const { data: pricingData, error: pricingError, loading: pricingLoading } = usePricingRules()
 

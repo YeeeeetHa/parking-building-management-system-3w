@@ -136,7 +136,7 @@ export function canAccess(userRole: StaffRole | null, featureKey: string): boole
   // Static permission mapping matrix linking feature flags to required user tier definitions
   // Matches internal documentation mapping logic overriding where backend enforcement presides
   const permissions: Record<string, StaffRole[]> = {
-    admin_dashboard:       ['admin', 'manager'],
+    admin_dashboard:       ['manager'],
     staff_dashboard:       ['admin', 'manager', 'staff', 'attendant'],
     qr_scan:               ['manager', 'staff', 'attendant'],
     booking_list:          ['admin', 'manager', 'staff', 'attendant'],
@@ -147,10 +147,10 @@ export function canAccess(userRole: StaffRole | null, featureKey: string): boole
     cancel_booking:        ['admin', 'manager'],
     parking_management:    ['admin'],
     slot_maintenance:      ['admin'],
-    vehicle_tracking:      ['admin', 'manager', 'staff', 'attendant'],
+    vehicle_tracking:      ['manager', 'staff', 'attendant'],
     feedback_view:         ['admin', 'manager'],
     feedback_update:       ['admin', 'manager'],
-    reports:               ['admin', 'manager'],
+    reports:               ['manager'],
     system_config:         ['admin'],
     pricing_rules:         ['admin', 'manager'],
     staff_management:      ['admin'],

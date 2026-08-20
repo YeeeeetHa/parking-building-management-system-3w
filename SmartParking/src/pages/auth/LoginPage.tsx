@@ -104,7 +104,8 @@ export default function LoginPage() {
   // Determines the appropriate dashboard redirect URL based on the authenticated user's role.
   function getDashUrl(role?: string): string {
     const r = String(role || '').trim().toLowerCase()
-    if (r === 'admin' || r === 'manager') return '/admin/dashboard'
+    if (r === 'admin') return '/admin/facility'
+    if (r === 'manager') return '/admin/dashboard'
     if (r === 'staff') return '/staff/dashboard'
     if (r === 'attendant') return '/staff/qr-scanner'
     return '/login'

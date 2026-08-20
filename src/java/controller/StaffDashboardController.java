@@ -37,7 +37,7 @@ public class StaffDashboardController extends HttpServlet {
             throws ServletException, IOException {
         prepareJson(response);
         if (AuthUtils.requireRole(request, response, sessions,
-                "admin", "manager", "staff", "attendant") == null) {
+                "manager", "staff", "attendant") == null) {
             return;
         }
         try {

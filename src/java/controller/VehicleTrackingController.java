@@ -43,7 +43,7 @@ public class VehicleTrackingController extends HttpServlet {
 
         // Validates request authorization using configured security tiers.
         String token = AuthUtils.requireRole(request, response, staffService,
-                "admin", "manager", "staff", "parking_staff", "attendant");
+                "manager", "staff", "parking_staff", "attendant");
         
         // Terminates request processing if authentication requirements are unmet.
         if (token == null) {

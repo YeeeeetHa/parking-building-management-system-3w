@@ -6,15 +6,15 @@ import NotificationBell from '../../components/NotificationBell'
 import './adminPages.css'
 
 const navItems = [
-  ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['admin', 'manager']],
+  ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['manager']],
   ['/admin/bookings', 'bi-calendar-check-fill', 'Bookings', ['manager', 'staff', 'attendant']],
   ['/admin/parking-management', 'bi-car-front-fill', 'Parking Management', ['manager']],
-  ['/admin/monthly-passes', 'bi-card-checklist', 'Monthly Passes', ['admin', 'manager']],
+  ['/admin/monthly-passes', 'bi-card-checklist', 'Monthly Passes', ['manager']],
   ['/admin/facility', 'bi-buildings-fill', 'Facility Management', ['admin']],
-  ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['admin', 'manager']],
+  ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager']],
   ['/admin/vehicles', 'bi-car-front-fill', 'Registered Vehicles', ['manager']],
   ['/admin/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['manager']],
-  ['/admin/reports', 'bi-file-earmark-bar-graph-fill', 'Reports', ['admin', 'manager']],
+  ['/admin/reports', 'bi-file-earmark-bar-graph-fill', 'Reports', ['manager']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
   ['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager']],
   ['/admin/refund-exceptions', 'bi-exclamation-diamond-fill', 'Exception Center', ['manager']],
@@ -22,7 +22,6 @@ const navItems = [
   ['/admin/staff-management', 'bi-people-fill', 'Staff Management', ['admin']],
   ['/admin/system-config', 'bi-gear-fill', 'System Config', ['admin', 'manager']],
   ['/admin/audit-logs', 'bi-journal-text', 'System Audit Logs', ['admin']],
-  ['/admin/revenue-adjustments', 'bi-cash-coin', 'Revenue Adjustments', ['admin']],
   ['/staff/blacklist', 'bi-person-fill-slash', 'Blacklist & Reports', ['admin', 'manager']],
 ] as const
 
