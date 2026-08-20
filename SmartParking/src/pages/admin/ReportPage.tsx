@@ -30,7 +30,6 @@ type TransactionHistoryItem = {
   id: string
   type: 'PAYMENT' | 'SUBSCRIPTION' | 'RENEWAL'
   createdAt: string
-  status: string
   amount: number
   customer: string
   licensePlate: string
@@ -47,6 +46,8 @@ type ReportData = {
     bookingTransactions: number
     bookingAmount: number
     monthlyPassTransactions: number
+    monthlyPassPurchases: number
+    monthlyPassRenewals: number
     monthlyPassAmount: number
     settledTransactions: number
     settledAmount: number
@@ -68,7 +69,10 @@ type ReportData = {
 }
 
 export default function AdminReportPage() {
-  const [filters, setFilters] = useState<AnalyticsFilters>(() => defaultAnalyticsFilters())
+  const [filters, setFilters] = useState<AnalyticsFilters>(() => {
+    const defaults = defaultAnalyticsFilters()
+    return { ...defaults, startDate: defaults.endDate }
+  })
   const [options, setOptions] = useState<AnalyticsFilterOptions | null>(null)
   const [report, setReport] = useState<ReportData | null>(null)
   const [trendMode, setTrendMode] = useState<TrendMode>('day')
@@ -134,8 +138,8 @@ export default function AdminReportPage() {
       meta: `${row.count} transactions`,
     }))
     return [
-      { label: 'Parking revenue', color: '#0f766e', data: toChartData(nonMonthlyRows) },
-      { label: 'Monthly-pass revenue', color: '#7c3aed', data: toChartData(monthlyRows) },
+      { label: 'Parking', color: '#0f766e', data: toChartData(nonMonthlyRows) },
+      { label: 'Subscriptions', color: '#7c3aed', data: toChartData(monthlyRows) },
     ]
   }, [report, trendMode])
 
@@ -158,6 +162,13 @@ export default function AdminReportPage() {
     setComparisonSecond(defaults.second)
   }
 
+  function resetFilters() {
+    const defaults = defaultAnalyticsFilters()
+    const reset = { ...defaults, startDate: defaults.endDate }
+    setFilters(reset)
+    void runReport(reset)
+  }
+
   return (
     <AdminLayout>
       <header className="sp-page-header">
@@ -173,6 +184,7 @@ export default function AdminReportPage() {
         loading={loading}
         options={options}
         onChange={setFilters}
+        onReset={resetFilters}
         onSubmit={(selectedFilters) => void runReport(selectedFilters)}
       />
 
@@ -184,7 +196,7 @@ export default function AdminReportPage() {
             <AnalyticsCard
               className="sp-revenue-spotlight sp-report-total-revenue sp-report-summary-revenue"
               title="Total revenue"
-              subtitle="Verified booking and monthly-pass payments."
+              subtitle="Verified booking and subscriptions payments."
             >
               <div className="sp-report-total-revenue-body">
                 <div className="sp-revenue-main">
@@ -199,7 +211,7 @@ export default function AdminReportPage() {
                   </div>
                   <div>
                     <span className="sp-exception-icon"><i className="bi bi-calendar2-check-fill" /></span>
-                    <span>Monthly-pass revenue<small>{report.revenue.monthlyPassTransactions} purchases / renewals</small></span>
+                    <span>Monthly-pass revenue<small>{report.revenue.monthlyPassPurchases} subscriptions · {report.revenue.monthlyPassRenewals} renewals</small></span>
                     <strong>{formatVnd(report.revenue.monthlyPassAmount)}</strong>
                   </div>
                 </div>
@@ -209,14 +221,14 @@ export default function AdminReportPage() {
             <AnalyticsCard
               className="sp-transaction-history-card"
               title="Payment & subscription history"
-              subtitle="Filtered payment, pass purchase and renewal details."
+              subtitle="Filtered payment, pass subscriptions and renewal details."
             >
               <div className="sp-transaction-summary">
                 <span><i className="bi bi-receipt-cutoff" /></span>
                 <div>
                   <small>Total transactions</small>
                   <strong>{report.revenue.settledTransactions}</strong>
-                  <p>{report.revenue.bookingTransactions} booking payments · {report.revenue.monthlyPassTransactions} subscriptions</p>
+                  <p>{report.revenue.bookingTransactions} booking payments · {report.revenue.monthlyPassPurchases} subscriptions · {report.revenue.monthlyPassRenewals} renewals</p>
                 </div>
               </div>
               <div className="sp-transaction-history">
@@ -230,7 +242,6 @@ export default function AdminReportPage() {
                       <p>{item.detail}</p>
                       <small>{item.type} · {item.licensePlate} · {item.createdAt}</small>
                     </div>
-                    <em>{item.status}</em>
                   </article>
                 )) : (
                   <div className="sp-transaction-history-empty"><i className="bi bi-receipt" />No payment or subscription history for these filters.</div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AdminLayout, Alert } from './adminShared'
 import { requestJson } from './adminApi'
 import AnalyticsFilterBar from './AnalyticsFilterBar'
@@ -10,6 +11,7 @@ import {
 import {
   analyticsQuery,
   defaultAnalyticsFilters,
+  formatVnd,
   type AnalyticsFilterOptions,
   type AnalyticsFilters,
 } from './analytics'
@@ -30,13 +32,13 @@ type DashboardData = {
     staffAccounts: number
   }
   operationalSignals: {
-    visitedVehicles: number
     refundedCustomers: number
     blacklistedAccounts: number
     customerDebts: number
     issues: number
     feedbacks: number
   }
+  revenue: { settledTransactions: number; settledAmount: number }
   slots: {
     total: number
     available: number
@@ -46,38 +48,25 @@ type DashboardData = {
     inactive: number
   }
   sessions: { total: number; active: number; completed: number }
-  activities: ActivityItem[]
+  activeVehicles: ActiveVehicleItem[]
 }
 
-type ActivityCategory = 'ALL' | 'CUSTOMER' | 'STAFF' | 'SLOT' | 'SYSTEM' | 'OPERATIONS'
-
-type ActivityItem = {
-  id: string
-  category: Exclude<ActivityCategory, 'ALL'>
-  action: string
-  targetType: string
-  targetId: string
-  title: string
-  detail: string
-  actor: string
-  createdAt: string
-}
-
-const activityIcons: Record<Exclude<ActivityCategory, 'ALL'>, string> = {
-  CUSTOMER: 'bi-person-fill',
-  STAFF: 'bi-person-badge-fill',
-  SLOT: 'bi-p-square-fill',
-  SYSTEM: 'bi-gear-fill',
-  OPERATIONS: 'bi-lightning-charge-fill',
+type ActiveVehicleItem = {
+  ticketId: number
+  licensePlate: string
+  slotCode: string
+  checkInTime: string
 }
 
 export default function DashboardPage() {
-  const [filters, setFilters] = useState<AnalyticsFilters>(() => defaultAnalyticsFilters())
+  const [filters, setFilters] = useState<AnalyticsFilters>(() => {
+    const defaults = defaultAnalyticsFilters()
+    return { ...defaults, startDate: defaults.endDate }
+  })
   const [options, setOptions] = useState<AnalyticsFilterOptions | null>(null)
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [activityFilter, setActivityFilter] = useState<ActivityCategory>('ALL')
 
   const loadDashboard = useCallback(async (selectedFilters = filters) => {
     setError('')
@@ -114,13 +103,12 @@ export default function DashboardPage() {
     return Math.round((data.slots.occupied / data.slots.total) * 1000) / 10
   }, [data])
 
-  const filteredActivities = useMemo(() => {
-    if (!data) return []
-    const activities = data.activities || []
-    return activityFilter === 'ALL'
-      ? activities
-      : activities.filter((item) => item.category === activityFilter)
-  }, [activityFilter, data])
+  function resetFilters() {
+    const defaults = defaultAnalyticsFilters()
+    const reset = { ...defaults, startDate: defaults.endDate }
+    setFilters(reset)
+    void loadDashboard(reset)
+  }
 
   return (
     <AdminLayout>
@@ -133,14 +121,22 @@ export default function DashboardPage() {
 
       <Alert message={error} />
 
-      <section className="sp-system-total-grid" aria-label="System totals">
-        <SystemTotal icon="bi-buildings-fill" label="Buildings" value={data?.systemTotals.buildings} tone="teal" />
-        <SystemTotal icon="bi-layers-fill" label="Floors" value={data?.systemTotals.floors} tone="violet" />
-        <SystemTotal icon="bi-grid-3x3-gap-fill" label="Zones" value={data?.systemTotals.zones} tone="blue" />
-        <SystemTotal icon="bi-card-checklist" label="Pass types" value={data?.systemTotals.passTypes} tone="amber" />
-        <SystemTotal icon="bi-car-front-fill" label="Vehicle types" value={data?.systemTotals.vehicleTypes} tone="cyan" />
-        <SystemTotal icon="bi-people-fill" label="Customers" value={data?.systemTotals.customerAccounts} tone="rose" />
-        <SystemTotal icon="bi-person-vcard-fill" label="Staff accounts" value={data?.systemTotals.staffAccounts} tone="slate" />
+      <section className="sp-general-overview" aria-labelledby="general-overview-title">
+        <div className="sp-section-heading">
+          <div>
+            <h2 id="general-overview-title">General</h2>
+            <p>Current totals across the entire parking system, independent of the selected date range.</p>
+          </div>
+          <span><i className="bi bi-globe2" /> System-wide</span>
+        </div>
+        <div className="sp-system-total-grid" aria-label="System totals">
+          <SystemTotal icon="bi-buildings-fill" label="Buildings" value={data?.systemTotals.buildings} tone="teal" to="/admin/facility?tab=buildings" />
+          <SystemTotal icon="bi-layers-fill" label="Floors" value={data?.systemTotals.floors} tone="violet" to="/admin/facility?tab=floors" />
+          <SystemTotal icon="bi-grid-3x3-gap-fill" label="Zones" value={data?.systemTotals.zones} tone="blue" to="/admin/facility?tab=floors" />
+          <SystemTotal icon="bi-card-checklist" label="Pass types" value={data?.systemTotals.passTypes} tone="amber" to="/admin/monthly-passes?tab=plans" />
+          <SystemTotal icon="bi-car-front-fill" label="Vehicle types" value={data?.systemTotals.vehicleTypes} tone="cyan" to="/admin/facility?tab=vehicle-types" />
+          <SystemTotal icon="bi-person-vcard-fill" label="Staff accounts" value={data?.systemTotals.staffAccounts} tone="slate" to="/admin/staff-management" />
+        </div>
       </section>
 
       <AnalyticsFilterBar
@@ -148,6 +144,7 @@ export default function DashboardPage() {
         loading={loading}
         options={options}
         onChange={setFilters}
+        onReset={resetFilters}
         onSubmit={(selectedFilters) => void loadDashboard(selectedFilters)}
         showRevenueSource={false}
       />
@@ -157,16 +154,17 @@ export default function DashboardPage() {
       {data && (
         <>
           <section className="sp-visual-stat-grid sp-dashboard-stat-grid">
-            <VisualStat icon="bi-people-fill" label="New customers" value={data.customers} sub="Accounts created in this period" tone="blue" />
-            <VisualStat icon="bi-car-front-fill" label="New registered vehicles" value={data.vehicles} sub="Vehicles added in this period" tone="violet" />
-            <VisualStat
-              icon="bi-signpost-split-fill"
-              label="Parking sessions"
-              value={data.sessions.total}
-              sub={`${data.sessions.completed} completed · ${data.sessions.active} active`}
-              tone="teal"
-              progress={data.sessions.total ? (data.sessions.completed / data.sessions.total) * 100 : 0}
-            />
+            <Link className="sp-dashboard-card-link" to="/admin/reports"><VisualStat icon="bi-wallet2" label="Total revenue" value={formatVnd(data.revenue.settledAmount)} sub="Verified revenue in this period" tone="amber" /></Link>
+            <Link className="sp-dashboard-card-link" to="/admin/vehicles"><VisualStat icon="bi-car-front-fill" label="New registered vehicles" value={data.vehicles} sub="Vehicles added in this period" tone="violet" /></Link>
+            <Link className="sp-dashboard-card-link" to="/admin/vehicle-tracking">
+              <VisualStat
+                icon="bi-signpost-split-fill"
+                label="Parking sessions"
+                value={data.sessions.total}
+                sub="Vehicles checked in in this period"
+                tone="teal"
+              />
+            </Link>
           </section>
 
           <section className="sp-dashboard-overview sp-dashboard-overview-compact">
@@ -188,58 +186,38 @@ export default function DashboardPage() {
             <AnalyticsCard
               className="sp-operational-counts-card"
               title="Operational counts"
-              subtitle="Filtered visits, refunds, issues and feedbacks, plus current blacklist and debt totals."
+              subtitle="Filtered customers, refunds, issues and feedbacks, plus current blacklist and debt totals."
             >
               <div className="sp-operational-count-grid">
-                <OperationalCount icon="bi-car-front-fill" label="Vehicles visited" value={data.operationalSignals.visitedVehicles} tone="teal" />
-                <OperationalCount icon="bi-arrow-counterclockwise" label="Refunded customers" value={data.operationalSignals.refundedCustomers} tone="amber" />
-                <OperationalCount icon="bi-shield-fill-x" label="Blacklisted accounts" value={data.operationalSignals.blacklistedAccounts} tone="rose" />
-                <OperationalCount icon="bi-exclamation-diamond-fill" label="Issues" value={data.operationalSignals.issues} tone="violet" />
-                <OperationalCount icon="bi-chat-left-text-fill" label="Feedbacks" value={data.operationalSignals.feedbacks} tone="blue" />
-                <OperationalCount icon="bi-cash-coin" label="Customer debts" value={data.operationalSignals.customerDebts} tone="cyan" />
+                <OperationalCount icon="bi-people-fill" label="New customers" value={data.customers} tone="teal" to="/admin/customers" />
+                <OperationalCount icon="bi-arrow-counterclockwise" label="Refunded customers" value={data.operationalSignals.refundedCustomers} tone="amber" to="/admin/refund-exceptions" />
+                <OperationalCount icon="bi-shield-fill-x" label="Blacklisted accounts" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
+                <OperationalCount icon="bi-exclamation-diamond-fill" label="Issues" value={data.operationalSignals.issues} tone="violet" to="/staff/issues" />
+                <OperationalCount icon="bi-chat-left-text-fill" label="Feedbacks" value={data.operationalSignals.feedbacks} tone="blue" to="/admin/customer-feedback" />
+                <OperationalCount icon="bi-cash-coin" label="Customer debts" value={data.operationalSignals.customerDebts} tone="cyan" to="/staff/blacklist" />
               </div>
             </AnalyticsCard>
 
             <AnalyticsCard
-              className="sp-activity-card"
-              title="System activity"
-              subtitle="Latest audited user, slot, system and operational changes."
-              action={(
-                <select
-                  className="form-select form-select-sm sp-activity-filter"
-                  aria-label="Filter system activity"
-                  value={activityFilter}
-                  onChange={(event) => setActivityFilter(event.target.value as ActivityCategory)}
-                >
-                  <option value="ALL">All activity</option>
-                  <option value="CUSTOMER">Customer</option>
-                  <option value="STAFF">Staff / managers</option>
-                  <option value="SLOT">Slot</option>
-                  <option value="SYSTEM">System</option>
-                  <option value="OPERATIONS">Operations</option>
-                </select>
-              )}
+              className="sp-active-vehicles-card"
+              title="Active vehicles"
+              subtitle="All vehicles currently parked, with their assigned slot and check-in time."
+              action={<Link className="sp-card-action-link" to="/admin/vehicle-tracking">View tracking <i className="bi bi-arrow-right" /></Link>}
             >
-              <div className="sp-activity-list">
-                {filteredActivities.length ? filteredActivities.map((item) => (
-                  <article key={item.id} className={`sp-activity-item sp-activity-${item.category.toLowerCase()}`}>
-                    <span className="sp-activity-icon"><i className={`bi ${activityIcons[item.category]}`} /></span>
-                    <div className="sp-activity-copy">
+              <div className="sp-active-vehicle-list">
+                {data.activeVehicles.length ? data.activeVehicles.map((item) => (
+                  <Link key={item.ticketId} className="sp-active-vehicle-item" to="/admin/vehicle-tracking">
+                    <span className="sp-active-vehicle-icon"><i className="bi bi-car-front-fill" /></span>
+                    <div className="sp-active-vehicle-copy">
                       <div>
-                        <strong>{item.title}</strong>
-                        <span>{item.category}</span>
+                        <strong>{item.licensePlate}</strong>
+                        <span><i className="bi bi-p-square-fill" /> {item.slotCode}</span>
                       </div>
-                      {item.detail && <p>{item.detail}</p>}
-                      <small>
-                        <i className="bi bi-person-circle" /> {item.actor || 'System'}
-                        <b>·</b>
-                        <i className="bi bi-clock" /> {item.createdAt}
-                        {item.targetType && <><b>·</b>{item.targetType}{item.targetId ? ` #${item.targetId}` : ''}</>}
-                      </small>
+                      <small><i className="bi bi-clock" /> Checked in {item.checkInTime}</small>
                     </div>
-                  </article>
+                  </Link>
                 )) : (
-                  <div className="sp-activity-empty"><i className="bi bi-inbox" />No activity in this category.</div>
+                  <div className="sp-activity-empty"><i className="bi bi-car-front" />No vehicles are currently parked.</div>
                 )}
               </div>
             </AnalyticsCard>
@@ -254,18 +232,20 @@ function SystemTotal({
   icon,
   label,
   tone,
+  to,
   value,
 }: {
   icon: string
   label: string
   tone: string
+  to: string
   value?: number
 }) {
   return (
-    <article className={`sp-system-total sp-system-total-${tone}`}>
+    <Link className={`sp-system-total sp-system-total-${tone}`} to={to}>
       <span><i className={`bi ${icon}`} /></span>
       <div><strong>{value ?? '—'}</strong><small>{label}</small></div>
-    </article>
+    </Link>
   )
 }
 
@@ -273,17 +253,19 @@ function OperationalCount({
   icon,
   label,
   tone,
+  to,
   value,
 }: {
   icon: string
   label: string
   tone: string
+  to: string
   value: number
 }) {
   return (
-    <article className={`sp-operational-count sp-operational-count-${tone}`}>
+    <Link className={`sp-operational-count sp-operational-count-${tone}`} to={to}>
       <span><i className={`bi ${icon}`} /></span>
       <div><strong>{value}</strong><small>{label}</small></div>
-    </article>
+    </Link>
   )
 }

@@ -104,6 +104,7 @@ public class AnalyticsJpaController implements Serializable {
             loadSlotSnapshot(em, filter, data);
             loadPeopleMetrics(em, filter, data);
             loadSessionMetrics(em, filter, data);
+            loadActiveVehicles(em, filter, data.activeVehicles);
             loadOperationalSignals(em, filter, data.operationalSignals);
             loadRevenueMetrics(em, filter, data);
             loadMonthlyPassMetrics(em, filter, data);
@@ -275,6 +276,25 @@ public class AnalyticsJpaController implements Serializable {
         data.sessions.averageDurationMinutes = decimal(row[3]);
     }
 
+    private void loadActiveVehicles(EntityManager em, AnalyticsFilter filter,
+            List<ActiveVehicleRow> target) {
+        List<Object> params = new ArrayList<Object>();
+        StringBuilder sql = new StringBuilder(
+                "SELECT t.ticket_id, "
+                + "COALESCE(NULLIF(t.license_plate_snapshot,''),NULLIF(b.license_plate,''),'-'), "
+                + "COALESCE(NULLIF(s.slot_code,''),'-'), "
+                + "CONVERT(varchar(19),t.entry_time,120) "
+                + "FROM dbo.Ticket t" + TICKET_RELATIONS
+                + " WHERE t.entry_time IS NOT NULL AND t.check_out_time IS NULL");
+        appendFacilityFilters(sql, params, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        sql.append(" ORDER BY t.entry_time DESC");
+        for (Object[] row : listRows(em, sql.toString(), params)) {
+            target.add(new ActiveVehicleRow(intValue(row[0]), text(row[1]),
+                    text(row[2]), text(row[3])));
+        }
+    }
+
     private void loadRevenueMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
         loadRevenueMetrics(em, filter, data.revenue);
     }
@@ -292,6 +312,8 @@ public class AnalyticsJpaController implements Serializable {
             Object[] monthlyPass = monthlyPassRevenue(em, filter);
             revenue.monthlyPassTransactions = intValue(monthlyPass[0]);
             revenue.monthlyPassAmount = decimal(monthlyPass[1]);
+            revenue.monthlyPassPurchases = intValue(monthlyPass[2]);
+            revenue.monthlyPassRenewals = intValue(monthlyPass[3]);
         }
 
         revenue.settledTransactions = revenue.bookingTransactions + revenue.monthlyPassTransactions;
@@ -370,7 +392,9 @@ public class AnalyticsJpaController implements Serializable {
         Object[] renewals = singleRow(em, renewalSql.toString(), renewalParams);
         return new Object[] {
             Integer.valueOf(intValue(purchases[0]) + intValue(renewals[0])),
-            decimal(purchases[1]).add(decimal(renewals[1]))
+            decimal(purchases[1]).add(decimal(renewals[1])),
+            Integer.valueOf(intValue(purchases[0])),
+            Integer.valueOf(intValue(renewals[0]))
         };
     }
 
@@ -540,7 +564,8 @@ public class AnalyticsJpaController implements Serializable {
                 + "CONCAT('Payment #',p.payment_id,', ',p.revenue_source,', ticket ',"
                 + "COALESCE(t.ticket_code,CAST(t.ticket_id AS varchar(20)))) "
                 + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id=p.ticket_id" + TICKET_RELATIONS
-                + " WHERE p.payment_time>=? AND p.payment_time<?" + paymentFilters,
+                + " WHERE p.payment_time>=? AND p.payment_time<? AND "
+                + SETTLED_PAYMENT_PREDICATE + paymentFilters,
                 paymentParams);
         addTransactionHistoryRows(target, paymentRows);
 
@@ -559,7 +584,8 @@ public class AnalyticsJpaController implements Serializable {
                     + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
                     + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
                     + "WHERE " + MONTHLY_PASS_PURCHASE_DATE
-                    + ">=? AND " + MONTHLY_PASS_PURCHASE_DATE + "<?");
+                    + ">=? AND " + MONTHLY_PASS_PURCHASE_DATE
+                    + "<? AND COALESCE(mp.total_paid,0)>0");
             appendFacilityFilters(purchaseSql, purchaseParams, filter,
                     "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
             addTransactionHistoryRows(target, listRows(em, purchaseSql.toString(), purchaseParams));
@@ -579,7 +605,8 @@ public class AnalyticsJpaController implements Serializable {
                     + "LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id "
                     + "LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id "
                     + "WHERE " + MONTHLY_PASS_RENEWAL_DATE
-                    + ">=? AND " + MONTHLY_PASS_RENEWAL_DATE + "<?");
+                    + ">=? AND " + MONTHLY_PASS_RENEWAL_DATE
+                    + "<? AND UPPER(mpr.status)='VERIFIED'");
             appendFacilityFilters(renewalSql, renewalParams, filter,
                     "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
             addTransactionHistoryRows(target, listRows(em, renewalSql.toString(), renewalParams));
@@ -1316,6 +1343,8 @@ public class AnalyticsJpaController implements Serializable {
         public int bookingTransactions;
         public BigDecimal bookingAmount = BigDecimal.ZERO;
         public int monthlyPassTransactions;
+        public int monthlyPassPurchases;
+        public int monthlyPassRenewals;
         public BigDecimal monthlyPassAmount = BigDecimal.ZERO;
         public int settledTransactions;
         public BigDecimal settledAmount = BigDecimal.ZERO;
@@ -1338,6 +1367,7 @@ public class AnalyticsJpaController implements Serializable {
         public final MonthlyPassMetrics monthlyPasses = new MonthlyPassMetrics();
         public final List<ZoneRow> zones = new ArrayList<ZoneRow>();
         public final List<NamedMetricRow> vehicleTypes = new ArrayList<NamedMetricRow>();
+        public final List<ActiveVehicleRow> activeVehicles = new ArrayList<ActiveVehicleRow>();
         public final List<ActivityRow> activities = new ArrayList<ActivityRow>();
         public DashboardData(AnalyticsFilter filter) {
             startDate = filter.getStartDate().toString();
@@ -1428,6 +1458,21 @@ public class AnalyticsJpaController implements Serializable {
             this.detail = detail;
             this.actor = actor;
             this.createdAt = createdAt;
+        }
+    }
+
+    public static final class ActiveVehicleRow {
+        public final int ticketId;
+        public final String licensePlate;
+        public final String slotCode;
+        public final String checkInTime;
+
+        public ActiveVehicleRow(int ticketId, String licensePlate, String slotCode,
+                String checkInTime) {
+            this.ticketId = ticketId;
+            this.licensePlate = licensePlate;
+            this.slotCode = slotCode;
+            this.checkInTime = checkInTime;
         }
     }
 

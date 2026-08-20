@@ -3,10 +3,7 @@ package controller;
 // Java standard library
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 // Jakarta / Servlet API
 import javax.servlet.ServletException;
@@ -16,32 +13,25 @@ import javax.servlet.http.HttpServletResponse;
 
 // Project DAO / DTO
 import dao.ParkingslotJpaController;
-import dao.ParkingslotJpaController.SlotStateChangeResult;
-import dao.RefundexceptionJpaController;
 import utils.SessionManager;
 
 // Project utilities
 import utils.AuthUtils;
-import utils.GmailNotifier;
 import utils.HelperUtils;
 import utils.JpaFactory;
 
 /**
- * Protected parking-slot operational-state API for the staff dashboard.
+ * Read-only parking-slot operational-state API used by vehicle tracking.
  *
  * <p>Endpoints:
  * <ul>
- *   <li>GET  /api/v1/admin/slots/list  — returns every slot with current state,
+ *   <li>GET /api/v1/admin/slots/list — returns every slot with current state,
  *       live-booking status, and customer email</li>
- *   <li>POST /api/v1/admin/slots/state — updates a slot's operational state;
- *       when placing a slot into Maintenance, active bookings are relocated
- *       or cancelled automatically</li>
  * </ul></p>
  *
  * <p>Role requirements:
  * <ul>
- *   <li>List:  admin, manager, or staff</li>
- *   <li>State: admin or manager only</li>
+ *   <li>List: manager or staff</li>
  * </ul></p>
  *
  * @author SmartParking Team
@@ -51,18 +41,13 @@ public class SlotOperationalStateController extends BaseHttpServlet {
 
     // DAO fields
     private final ParkingslotJpaController slotDao = JpaFactory.getParkingslotController();
-    private final RefundexceptionJpaController refundDao = JpaFactory.getRefundexceptionController();
     private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
-
-    // Constants
-    private static final Set<String> ALLOWED_STATES = new HashSet<>(
-            Arrays.asList("Empty", "Reserved", "Occupied", "Maintenance", "Blocked"));
 
     // ---------- CORS configuration ----------
 
     @Override
     protected String getAllowedMethods() {
-        return "GET, POST, PUT, OPTIONS";
+        return "GET, OPTIONS";
     }
 
     // ---------- HTTP method handlers ----------
@@ -92,53 +77,11 @@ public class SlotOperationalStateController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Handles POST requests for slot state updates.
-     * Authenticates the caller as admin or manager, validates parameters,
-     * delegates to the DAO layer for the transactional update, and sends
-     * email notifications for affected bookings.
-     *
-     * @param request  the HTTP request containing slotId, state, and reason
-     * @param response the HTTP response used to write the JSON result
-     * @throws ServletException if a servlet-specific error occurs
-     * @throws IOException      if an I/O error occurs
-     */
-    @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        String token = authenticateMutation(request, response);
-        if (token == null) {
-            return;
-        }
-
-        String pathInfo = request.getPathInfo();
-        if ("/state".equals(pathInfo)) {
-            handleStateUpdate(request, response, token);
-        } else {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-        }
-    }
-
-    /**
-     * Forwards PUT requests to {@link #doPost} for compatibility with
-     * clients that use PUT for state changes.
-     *
-     * @param request  the HTTP request
-     * @param response the HTTP response
-     * @throws ServletException if a servlet-specific error occurs
-     * @throws IOException      if an I/O error occurs
-     */
-    @Override
-    protected void doPut(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        doPost(request, response);
-    }
-
     // ---------- Authentication helpers ----------
 
     /**
      * Authenticates the caller for read-only list access.
-     * Admin, manager, and staff roles are permitted.
+     * Manager and staff roles are permitted.
      *
      * @param request  the HTTP request containing the auth token
      * @param response the HTTP response used to send auth errors
@@ -148,20 +91,6 @@ public class SlotOperationalStateController extends BaseHttpServlet {
     private String authenticateList(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
         return AuthUtils.requireRole(request, response, staffDao, "manager", "staff");
-    }
-
-    /**
-     * Authenticates the caller for mutation operations.
-     * Only manager role is permitted.
-     *
-     * @param request  the HTTP request containing the auth token
-     * @param response the HTTP response used to send auth errors
-     * @return the validated token string, or {@code null} if unauthorized
-     * @throws IOException if an I/O error occurs writing the error response
-     */
-    private String authenticateMutation(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        return AuthUtils.requireRole(request, response, staffDao, "manager");
     }
 
     // ---------- Request handlers ----------
@@ -212,98 +141,10 @@ public class SlotOperationalStateController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Processes a slot operational-state change request.
-     * Validates input, delegates to the DAO layer, creates refund exceptions
-     * when a booking is cancelled, and sends email notifications.
-     *
-     * @param request  the HTTP request containing slotId, state, and reason
-     * @param response the HTTP response to write the JSON result to
-     * @param token    the authenticated staff token
-     * @throws ServletException if a servlet-specific error occurs
-     * @throws IOException      if an I/O error occurs
-     */
-    private void handleStateUpdate(HttpServletRequest request, HttpServletResponse response,
-            String token) throws ServletException, IOException {
-        String slotIdRaw = request.getParameter("slotId");
-        String state = normalizeState(request.getParameter("state"));
-        String reason = request.getParameter("reason");
-
-        // Validate input
-        if (slotIdRaw == null || state == null || !ALLOWED_STATES.contains(state)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Invalid slot or state.");
-            return;
-        }
-        if (reason == null || reason.trim().isEmpty() || reason.trim().length() > 500) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "A reason (up to 500 characters) is required for a slot state change.");
-            return;
-        }
-
-        int slotId;
-        try {
-            slotId = Integer.parseInt(slotIdRaw);
-        } catch (NumberFormatException e) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid slot id.");
-            return;
-        }
-
-        try {
-            String staffIdStr = staffDao.getStaffIdByToken(token);
-            Integer staffId = staffIdStr != null ? Integer.valueOf(staffIdStr) : null;
-
-            // Delegate the transactional update to the DAO layer
-            SlotStateChangeResult result = slotDao.updateSlotOperationalState(
-                    slotId, state, reason.trim(), staffId);
-
-            if (!result.isSuccess()) {
-                int httpStatus = "SLOT_OCCUPIED".equals(result.getCode())
-                        ? HttpServletResponse.SC_CONFLICT
-                        : "SLOT_NOT_FOUND".equals(result.getCode())
-                                ? HttpServletResponse.SC_NOT_FOUND
-                                : HttpServletResponse.SC_BAD_REQUEST;
-                writeError(response, httpStatus, result.getMessage());
-                return;
-            }
-
-            // Side-effects: refund exception + email notifications
-            String bookingAction = result.getBookingAction();
-
-            if ("cancelled".equals(bookingAction) && result.getAffectedBookingId() != null) {
-                // Create refund exception for system-maintenance cancellation
-                refundDao.createFromBooking(result.getAffectedBookingId(),
-                        "system_maintenance_cancellation",
-                        result.getCancellationReason(),
-                        "pending_review", staffId);
-
-                // Send cancellation email
-                sendCancellationEmail(result);
-            } else if ("relocated".equals(bookingAction) && result.getAffectedBookingId() != null) {
-                // Send relocation notification
-                sendRelocationEmail(result);
-            }
-
-            // Write success response
-            response.setContentType("application/json;charset=UTF-8");
-            response.setHeader("Access-Control-Allow-Origin", "*");
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write("{\"success\":true,\"state\":\""
-                    + HelperUtils.escapeJson(state) + "\",\"bookingAction\":\""
-                    + HelperUtils.escapeJson(bookingAction) + "\"}");
-        } catch (Exception e) {
-            e.printStackTrace();
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.setContentType("application/json;charset=UTF-8");
-            response.setHeader("Access-Control-Allow-Origin", "*");
-            response.getWriter().write("{\"success\":false,\"message\":\"Server error.\"}");
-        }
-    }
-
     // ---------- JSON builders ----------
 
     /**
-     * Appends a full slot JSON object (for admin/manager view) to the
+     * Appends a full slot JSON object (for manager view) to the
      * string builder, including customer email.
      *
      * @param json the accumulating JSON string builder
@@ -341,35 +182,6 @@ public class SlotOperationalStateController extends BaseHttpServlet {
                 .append('}');
     }
 
-    // ---------- Email notification helpers ----------
-
-    /**
-     * Sends a cancellation notification email to the affected customer.
-     *
-     * @param result the state-change result with cancellation details
-     */
-    private void sendCancellationEmail(SlotStateChangeResult result) {
-        if (result.getCustomerEmail() == null) {
-            return;
-        }
-        GmailNotifier.sendCancellation(result.getAffectedBookingId(), result.getCustomerName(),
-                result.getCustomerEmail(), result.getCancellationReason());
-    }
-
-    /**
-     * Sends a relocation notification email to the affected customer.
-     *
-     * @param result the state-change result with relocation details
-     */
-    private void sendRelocationEmail(SlotStateChangeResult result) {
-        if (result.getCustomerEmail() == null) {
-            return;
-        }
-        GmailNotifier.sendBookingEdited(result.getAffectedBookingId(), result.getCustomerName(),
-                result.getCustomerEmail(), result.getReplacementSlotCode(), "", "", "", "",
-                result.getEditReason());
-    }
-
     // ---------- Utility methods ----------
 
     /**
@@ -388,36 +200,6 @@ public class SlotOperationalStateController extends BaseHttpServlet {
         response.setHeader("Access-Control-Allow-Origin", "*");
         response.getWriter().write("{\"success\":false,\"message\":\""
                 + HelperUtils.escapeJson(message) + "\"}");
-    }
-
-    /**
-     * Normalizes a raw state string to a canonical display value.
-     *
-     * @param raw the raw input string, may be null
-     * @return the canonical state ("Empty", "Reserved", "Occupied",
-     *         "Maintenance", or "Blocked"), or {@code null} if unrecognized
-     */
-    private String normalizeState(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String value = raw.trim().toLowerCase();
-        if ("empty".equals(value) || "available".equals(value)) {
-            return "Empty";
-        }
-        if ("reserved".equals(value)) {
-            return "Reserved";
-        }
-        if ("occupied".equals(value)) {
-            return "Occupied";
-        }
-        if ("maintenance".equals(value)) {
-            return "Maintenance";
-        }
-        if ("blocked".equals(value) || "locked".equals(value)) {
-            return "Blocked";
-        }
-        return null;
     }
 
     /**

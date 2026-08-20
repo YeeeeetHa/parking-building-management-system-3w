@@ -14,7 +14,7 @@ interface StatCardProps {
 /**
  * Reusable KPI / stat card.
  * Standardizes the 3 competing stat-card implementations found in:
- * DashboardPage, ParkingManagementPage, StaffManagementPage,
+ * DashboardPage, StaffManagementPage,
  * StaffDashboardPage, ReportPage.
  */
 export default function StatCard({

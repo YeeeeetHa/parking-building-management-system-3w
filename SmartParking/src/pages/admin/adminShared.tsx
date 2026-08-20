@@ -8,12 +8,10 @@ import './adminPages.css'
 const navItems = [
   ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['manager']],
   ['/admin/bookings', 'bi-calendar-check-fill', 'Bookings', ['manager', 'staff', 'attendant']],
-  ['/admin/parking-management', 'bi-car-front-fill', 'Parking Management', ['manager']],
   ['/admin/monthly-passes', 'bi-card-checklist', 'Monthly Passes', ['manager']],
   ['/admin/facility', 'bi-buildings-fill', 'Facility Management', ['admin']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager']],
   ['/admin/vehicles', 'bi-car-front-fill', 'Registered Vehicles', ['manager']],
-  ['/admin/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['manager']],
   ['/admin/reports', 'bi-file-earmark-bar-graph-fill', 'Reports', ['manager']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
   ['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager']],
@@ -29,7 +27,7 @@ const staffNavItems = [
   ['/staff/dashboard', 'bi-grid-1x2-fill', 'Dashboard', ['manager', 'staff', 'attendant']],
   ['/staff/walk-in', 'bi-car-front-fill', 'Walk-in Check-in', ['manager', 'staff', 'attendant']],
   ['/staff/book', 'bi-calendar-plus-fill', 'Create Booking', ['manager', 'staff']],
-  ['/staff/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['manager', 'staff', 'attendant']],
+  ['/staff/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['staff', 'attendant']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager', 'staff', 'attendant']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
   ['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager', 'staff', 'attendant']],
@@ -44,6 +42,13 @@ export function AdminLayout({ children, headerAction }: { children: ReactNode; h
   const location = useLocation()
   // Holds the state for accountOpen and tracks its changes
   const [accountOpen, setAccountOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('sp_sidebar_collapsed') === 'true'
+    } catch {
+      return false
+    }
+  })
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const session = readSession()
   const name = session.name || session.fullName || session.username || session.email || 'Parking User'
@@ -107,14 +112,24 @@ export function AdminLayout({ children, headerAction }: { children: ReactNode; h
     navigate('/login', { replace: true })
   }
 
+  function toggleSidebar() {
+    setSidebarCollapsed((collapsed) => {
+      const next = !collapsed
+      try {
+        localStorage.setItem('sp_sidebar_collapsed', String(next))
+      } catch {}
+      return next
+    })
+  }
+
   /* ── Render ────────────────────────────────────────────────── */
   // Renders the user interface and passes down props
-  return <div className="sp-admin-page">
+  return <div className={`sp-admin-page ${sidebarCollapsed ? 'sp-sidebar-collapsed' : ''}`}>
     <aside className="sp-admin-sidebar">
-      <div><div className="sp-brand"><div className="sp-brand-icon">P</div><div><strong>SmartParking</strong><small>Management System</small></div></div>
-        <nav className="sp-admin-nav" aria-label={usesStaffNavigation ? 'Staff navigation' : 'Admin navigation'}>{visibleNavItems.map(([to, icon, label]) => <NavLink key={to} to={to} className={({ isActive }) => isActive ? 'active' : ''}><i className={`bi ${icon}`} /><span>{label}</span></NavLink>)}</nav>
+      <div><div className="sp-brand"><div className="sp-brand-main"><div className="sp-brand-icon">P</div><div className="sp-brand-copy"><strong>SmartParking</strong><small>Management System</small></div></div><button type="button" className="sp-sidebar-toggle" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-pressed={sidebarCollapsed} onClick={toggleSidebar}><i className={`bi ${sidebarCollapsed ? 'bi-chevron-right' : 'bi-chevron-left'}`} /></button></div>
+        <nav className="sp-admin-nav" aria-label={usesStaffNavigation ? 'Staff navigation' : 'Admin navigation'}>{visibleNavItems.map(([to, icon, label]) => <NavLink key={to} to={to} title={sidebarCollapsed ? label : undefined} className={({ isActive }) => isActive ? 'active' : ''}><i className={`bi ${icon}`} /><span>{label}</span></NavLink>)}</nav>
       </div>
-      <NavLink className="sp-account-link" to="/admin/profile"><i className="bi bi-person-circle" /> Account</NavLink>
+      <NavLink className="sp-account-link" to="/admin/profile" title={sidebarCollapsed ? 'Account' : undefined}><i className="bi bi-person-circle" /><span>Account</span></NavLink>
     </aside>
     <main className="sp-admin-content">
       <div className={`sp-account-host ${headerAction ? 'has-action' : ''}`}>

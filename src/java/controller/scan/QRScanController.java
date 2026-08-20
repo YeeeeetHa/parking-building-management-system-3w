@@ -177,7 +177,7 @@ public class QRScanController extends HttpServlet {
     /**
      * Authenticates the request by checking for a valid staff token in the
      * Authorization header.
-     * Requires the user to be a staff member (admin, manager, staff, parking_staff,
+     * Requires the user to be an operational staff member (staff, parking_staff,
      * or attendant).
      * 
      * @param request  the HTTP request
@@ -188,7 +188,7 @@ public class QRScanController extends HttpServlet {
      */
     private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String token = AuthUtils.requireRole(request, response, staffDao,
-                "manager", "staff", "parking_staff", "attendant");
+                "staff", "parking_staff", "attendant");
         if (token == null) {
             return null;
         }

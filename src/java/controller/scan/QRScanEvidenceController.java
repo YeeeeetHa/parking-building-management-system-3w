@@ -110,7 +110,7 @@ public class QRScanEvidenceController extends HttpServlet {
 
     private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String token = AuthUtils.requireRole(request, response, staffDao,
-                "admin", "manager", "staff", "parking_staff", "attendant");
+                "admin", "staff", "parking_staff", "attendant");
         if (token == null) {
             return null;
         }

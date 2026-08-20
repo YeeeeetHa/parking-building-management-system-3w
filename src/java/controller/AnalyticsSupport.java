@@ -3,6 +3,7 @@ package controller;
 import dao.AnalyticsFilter;
 import dao.AnalyticsJpaController.AreaOption;
 import dao.AnalyticsJpaController.ActivityRow;
+import dao.AnalyticsJpaController.ActiveVehicleRow;
 import dao.AnalyticsJpaController.DashboardData;
 import dao.AnalyticsJpaController.FilterOptions;
 import dao.AnalyticsJpaController.NamedMetricRow;
@@ -148,6 +149,15 @@ final class AnalyticsSupport {
             json.append("\"total\":").append(row.total).append(',')
                     .append("\"occupied\":").append(row.occupied).append('}');
         }
+        json.append("],\"activeVehicles\":[");
+        for (int i = 0; i < data.activeVehicles.size(); i++) {
+            if (i > 0) json.append(',');
+            ActiveVehicleRow row = data.activeVehicles.get(i);
+            json.append('{').append("\"ticketId\":").append(row.ticketId).append(',');
+            field(json, "licensePlate", row.licensePlate).append(',');
+            field(json, "slotCode", row.slotCode).append(',');
+            field(json, "checkInTime", row.checkInTime).append('}');
+        }
         json.append("],\"activities\":[");
         for (int i = 0; i < data.activities.size(); i++) {
             if (i > 0) json.append(',');
@@ -229,6 +239,8 @@ final class AnalyticsSupport {
                 .append("\"bookingTransactions\":").append(revenue.bookingTransactions).append(',')
                 .append("\"bookingAmount\":").append(money(revenue.bookingAmount)).append(',')
                 .append("\"monthlyPassTransactions\":").append(revenue.monthlyPassTransactions).append(',')
+                .append("\"monthlyPassPurchases\":").append(revenue.monthlyPassPurchases).append(',')
+                .append("\"monthlyPassRenewals\":").append(revenue.monthlyPassRenewals).append(',')
                 .append("\"monthlyPassAmount\":").append(money(revenue.monthlyPassAmount)).append(',')
                 .append("\"settledTransactions\":").append(revenue.settledTransactions).append(',')
                 .append("\"settledAmount\":").append(money(revenue.settledAmount)).append(',')
