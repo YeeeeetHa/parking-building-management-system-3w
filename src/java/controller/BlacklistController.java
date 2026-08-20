@@ -15,6 +15,8 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import service.OverstayDebtService;
+import service.OverstayDebtService.SettlementResult;
 import utils.AuthUtils;
 import utils.InputValidator;
 import utils.JpaFactory;
@@ -31,6 +33,8 @@ public class BlacklistController extends HttpServlet {
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
     private final BlacklistJpaController blacklist = JpaFactory.getBlacklistController();
     private final OverstayDebtJpaController debts = JpaFactory.getOverstayDebtController();
+    private final OverstayDebtService debtService = new OverstayDebtService(
+            debts, JpaFactory.getBlacklistController());
 
     @Override
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
@@ -100,6 +104,9 @@ public class BlacklistController extends HttpServlet {
         } else if ("/delete".equals(action)) {
             if (!requireReviewer(auth, response)) return;
             handleDelete(request, response, auth.staffId);
+        } else if ("/debt/delete".equals(action)) {
+            if (!requireReviewer(auth, response)) return;
+            handleDeleteDebt(request, response, auth.staffId);
         } else if ("/reports".equals(action)) {
             handleCreateReport(request, response, auth.staffId);
         } else if ("/reports/review".equals(action)) {
@@ -330,6 +337,39 @@ public class BlacklistController extends HttpServlet {
         writeError(response, HttpServletResponse.SC_FORBIDDEN, "REVIEWER_REQUIRED",
                 "Only managers or administrators may view violation requests or change the effective blacklist.");
         return false;
+    }
+
+    private void handleDeleteDebt(HttpServletRequest request, HttpServletResponse response, int staffId)
+            throws IOException {
+        Integer debtId = parsePositiveId(request.getParameter("debtId"));
+        if (debtId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_DEBT_ID",
+                    "Invalid debt ID.");
+            return;
+        }
+        try {
+            SettlementResult result = debtService.cancel(debtId.intValue());
+            if (!result.isSettled()) {
+                writeError(response, HttpServletResponse.SC_CONFLICT, "DEBT_NOT_PAYABLE",
+                        "This debt was not found or is no longer active.");
+                return;
+            }
+            try {
+                JpaFactory.getAuditlogController().record(Integer.valueOf(staffId),
+                        "OVERSTAY_DEBT_CANCELLED_BY_STAFF", "OverstayDebt",
+                        String.valueOf(debtId), "Financial blacklist removed="
+                                + result.isBlacklistRemoved());
+            } catch (RuntimeException auditException) {
+                log("Unable to record debt cancellation audit", auditException);
+            }
+            response.getWriter().write("{\"success\":true,\"message\":\"Debt cancelled and financial blacklist removed.\","
+                    + "\"debtId\":" + debtId + ",\"status\":\"CANCELLED\",\"blacklistRemoved\":"
+                    + result.isBlacklistRemoved() + "}");
+        } catch (RuntimeException exception) {
+            log("Unable to delete financial debt", exception);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "SYSTEM_UNAVAILABLE", "Unable to cancel this debt and remove its blacklist restriction.");
+        }
     }
 
     private void appendRecord(StringBuilder json, BlacklistRecord record) {

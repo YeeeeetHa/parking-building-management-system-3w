@@ -158,20 +158,19 @@ export default function CustomerIssuesPage() {
     }
   }
 
-  async function checkout(payMethod: 'cash' | 'vnpay') {
+  async function checkout(paymentDecision: 'paid' | 'unpaid') {
     if (!selected?.session?.bookingId) return
     setBusy(true)
     try {
       const params = new URLSearchParams({ bookingId: String(selected.session.bookingId) })
-      params.append('payMethod', payMethod)
-      if (payMethod === 'cash') params.append('markPaid', 'true')
-      const res = await requestJson<{ overstayMinutes?: number; penaltyAmount?: number; payLater?: boolean; debtId?: number; dueAt?: string; amount?: number }>(
+      params.append('paymentDecision', paymentDecision)
+      const res = await requestJson<{ overstayMinutes?: number; penaltyAmount?: number; debtCreated?: boolean; debtId?: number; amount?: number }>(
         `/api/v1/bookings/checkout?${params.toString()}`, { method: 'POST' })
       setCheckoutConfirm(false)
-      if (res.payLater) {
+      if (res.debtCreated) {
         setCheckoutResult({
           tone: 'warning',
-          message: `Vehicle checked out with an outstanding fee of ${Number(res.amount || res.penaltyAmount || 0).toLocaleString('vi-VN')} VND. Payment is due by ${res.dueAt ? new Date(res.dueAt).toLocaleString('vi-VN') : 'the configured deadline'} (debt #${res.debtId ?? '-'}).`,
+          message: `Vehicle checked out with ${Number(res.amount || res.penaltyAmount || 0).toLocaleString('vi-VN')} VND unpaid. Debt #${res.debtId ?? '-'} and a financial blacklist restriction were created immediately.`,
         })
       } else if (Number(res.penaltyAmount || 0) > 0) {
         setCheckoutResult({
@@ -411,9 +410,7 @@ export default function CustomerIssuesPage() {
           <div className="p-4" style={{ minWidth: 360 }}>
             <h5 className="fw-bold mb-1">Choose Checkout Payment</h5>
             <p className="small text-muted mb-3">
-              {selected.session?.accountCustomer
-                ? 'Confirm cash collection, or defer an overstay fee to VNPay with a payment deadline.'
-                : 'Guest checkout is cash-only. Confirm collection before opening the exit gate.'}
+              Confirm cash collection or record the balance as unpaid. Unpaid creates an immediate debt and financial blacklist for either a guest or account customer.
             </p>
             <div className="border rounded-3 p-3 mb-3 bg-light small">
               <div className="d-flex justify-content-between py-1">
@@ -434,17 +431,12 @@ export default function CustomerIssuesPage() {
               </div>
             </div>
             <div className="d-flex gap-2 flex-wrap">
-              <button className="btn btn-outline-warning fw-semibold flex-grow-1" onClick={() => setCheckoutConfirm(false)} disabled={busy}>
+              <button className="btn btn-outline-warning fw-semibold flex-grow-1" onClick={() => void checkout('unpaid')} disabled={busy}>
                 Unpaid
               </button>
-              <button className="btn btn-success fw-semibold flex-grow-1" onClick={() => void checkout('cash')} disabled={busy}>
+              <button className="btn btn-success fw-semibold flex-grow-1" onClick={() => void checkout('paid')} disabled={busy}>
                 {busy ? 'Processing...' : 'Cash Paid'}
               </button>
-              {selected.session?.accountCustomer && (
-                <button className="btn btn-primary fw-semibold flex-grow-1" onClick={() => void checkout('vnpay')} disabled={busy}>
-                  {busy ? 'Processing...' : 'VNPay — Pay Later'}
-                </button>
-              )}
             </div>
           </div>
         </Modal>

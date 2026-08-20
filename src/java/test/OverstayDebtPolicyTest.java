@@ -13,14 +13,11 @@ public class OverstayDebtPolicyTest {
         expect(false, OverstayDebtPolicy.isPayableStatus("CANCELLED"));
         expect(false, OverstayDebtPolicy.isPayableStatus(null));
 
-        expect(true, OverstayDebtPolicy.canDeferToVnpay(
-                Integer.valueOf(12), new BigDecimal("50000")));
-        expect(false, OverstayDebtPolicy.canDeferToVnpay(
-                null, new BigDecimal("50000")));
-        expect(false, OverstayDebtPolicy.canDeferToVnpay(
-                Integer.valueOf(12), BigDecimal.ZERO));
+        expect(true, OverstayDebtPolicy.canCreateCashDebt(new BigDecimal("50000")));
+        expect(false, OverstayDebtPolicy.canCreateCashDebt(BigDecimal.ZERO));
+        expect(false, OverstayDebtPolicy.canCreateCashDebt(null));
 
-        expect("Unpaid overstay fee of 50000 VND (booking #42)",
+        expect("Unpaid parking balance of 50000 VND (booking #42)",
                 OverstayDebtPolicy.blacklistReason(new BigDecimal("50000.00"), Integer.valueOf(42)));
         System.out.println("OverstayDebtPolicyTest: PASS");
     }

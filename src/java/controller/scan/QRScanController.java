@@ -118,7 +118,7 @@ public class QRScanController extends HttpServlet {
                         + "\"overdueFee\":" + (result.getOverdueFee() != null ? result.getOverdueFee() : "null") + ","
                         + "\"overstayMinutes\":" + result.getOverstayMinutes() + ","
                         + "\"nextBookingExists\":" + result.isNextBookingExists() + ","
-                        + "\"payLater\":" + result.isPayLater() + ","
+                        + "\"debtCreated\":" + result.isDebtCreated() + ","
                         + "\"debtId\":" + (result.getDebtId() != null ? result.getDebtId() : "null") + ","
                         + "\"dueAt\":\"" + escapeJson(result.getDueAt()) + "\","
                         + "\"debtAmount\":" + (result.getDebtAmount() != null ? result.getDebtAmount() : "null") + ","

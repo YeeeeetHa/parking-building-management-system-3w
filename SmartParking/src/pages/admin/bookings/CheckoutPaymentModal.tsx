@@ -8,7 +8,7 @@ interface CheckoutPaymentModalProps {
   submitting: boolean
   onClose: () => void
   onConfirmCash: () => void
-  onConfirmVnpay: () => void
+  onConfirmUnpaid: () => void
 }
 
 function InfoRow({ label, value }: { label: string; value: string }) {
@@ -35,7 +35,7 @@ export default function CheckoutPaymentModal({
   submitting,
   onClose,
   onConfirmCash,
-  onConfirmVnpay,
+  onConfirmUnpaid,
 }: CheckoutPaymentModalProps) {
   if (!open || !booking) return null
 
@@ -46,9 +46,7 @@ export default function CheckoutPaymentModal({
       <div className="p-4">
         <h5 className="fw-bold mb-1">Choose Checkout Payment</h5>
         <p className="small text-muted mb-3">
-          {booking.customerId
-            ? 'Account customers can settle in cash or leave an overstay fee for VNPay before its deadline.'
-            : 'Guest checkout is cash-only. Confirm collection before opening the exit gate.'}
+          Confirm cash collection or record the balance as unpaid. Unpaid checkout immediately creates a debt and financial blacklist for either a guest or account customer.
         </p>
 
         <div className="border rounded-3 p-3 mb-3 bg-light">
@@ -74,7 +72,7 @@ export default function CheckoutPaymentModal({
         <div className="d-flex gap-2 flex-wrap">
           <button
             className="btn btn-outline-warning fw-semibold flex-grow-1"
-            onClick={onClose}
+            onClick={onConfirmUnpaid}
             disabled={submitting}
           >
             Unpaid
@@ -86,15 +84,6 @@ export default function CheckoutPaymentModal({
           >
             {submitting ? 'Processing...' : 'Cash Paid'}
           </button>
-          {booking.customerId && (
-            <button
-              className="btn btn-primary fw-semibold flex-grow-1"
-              onClick={onConfirmVnpay}
-              disabled={submitting}
-            >
-              {submitting ? 'Processing...' : 'VNPay — Pay Later'}
-            </button>
-          )}
         </div>
       </div>
     </Modal>

@@ -52,8 +52,12 @@ public class FaceCaptureController extends HttpServlet {
 
         int ticketId = parsePositiveInt(request.getParameter("ticketId"));
         if (ticketId <= 0) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write(errorJson("INVALID_TICKET", "A valid ticketId is required."));
+            ticketId = findLatestTicketId(request.getParameter("email"),
+                    request.getParameter("licensePlate"));
+        }
+        if (ticketId <= 0) {
+            response.getWriter().write("{\"success\":true,\"ticketId\":null,"
+                    + "\"checkInFace\":null,\"checkOutExit\":null}");
             return;
         }
 
@@ -180,6 +184,53 @@ public class FaceCaptureController extends HttpServlet {
                 + ",\"checkOutExit\":" + imageDataJson(checkOut) + "}";
     }
 
+    /** Resolves the newest matching gate session, preferring one with retained imagery. */
+    private int findLatestTicketId(String email, String licensePlate) {
+        String normalizedEmail = trimToNull(email);
+        if (normalizedEmail != null) {
+            normalizedEmail = normalizedEmail.toLowerCase(java.util.Locale.ROOT);
+        }
+        String normalizedPlate = trimToNull(licensePlate);
+        if (normalizedPlate != null) {
+            normalizedPlate = normalizedPlate.toUpperCase(java.util.Locale.ROOT)
+                    .replaceAll("[^A-Z0-9]", "");
+        }
+        if (normalizedEmail == null && normalizedPlate == null) return 0;
+
+        StringBuilder where = new StringBuilder();
+        java.util.List<Object> parameters = new java.util.ArrayList<Object>();
+        if (normalizedEmail != null) {
+            where.append("LOWER(COALESCE(NULLIF(LTRIM(RTRIM(b.customer_email)),''), "
+                    + "NULLIF(LTRIM(RTRIM(c.email)),''))) = ?");
+            parameters.add(normalizedEmail);
+        }
+        if (normalizedPlate != null) {
+            if (where.length() > 0) where.append(" OR ");
+            where.append("UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(COALESCE("
+                    + "t.license_plate_snapshot,b.license_plate,v.license_plate,''))),'-',''),' ',''),'.','')) = ?");
+            parameters.add(normalizedPlate);
+        }
+
+        EntityManager em = ticketDao.getEntityManager();
+        try {
+            javax.persistence.Query query = em.createNativeQuery(
+                    "SELECT TOP 1 t.ticket_id FROM dbo.Ticket t "
+                    + "LEFT JOIN dbo.Booking b ON b.booking_id = t.booking_id "
+                    + "LEFT JOIN dbo.Vehicle v ON v.vehicle_id = t.vehicle_id "
+                    + "LEFT JOIN dbo.Customer c ON c.customer_id = COALESCE(b.customer_id,v.customer_id) "
+                    + "WHERE (" + where + ") "
+                    + "ORDER BY CASE WHEN t.face_image_path IS NOT NULL OR t.entry_image_url IS NOT NULL "
+                    + "THEN 0 ELSE 1 END, COALESCE(t.check_out_time,t.entry_time) DESC, t.ticket_id DESC");
+            for (int index = 0; index < parameters.size(); index++) {
+                query.setParameter(index + 1, parameters.get(index));
+            }
+            java.util.List rows = query.setMaxResults(1).getResultList();
+            return rows.isEmpty() ? 0 : ((Number) rows.get(0)).intValue();
+        } finally {
+            em.close();
+        }
+    }
+
     private String imageDataJson(File file) throws IOException {
         if (file == null || !file.exists()) {
             return "null";
@@ -235,7 +286,7 @@ public class FaceCaptureController extends HttpServlet {
 
     private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String token = AuthUtils.requireRole(request, response, staffDao,
-                "manager", "staff", "parking_staff", "attendant");
+                "admin", "manager", "staff", "parking_staff", "attendant");
         if (token == null) {
             return null;
         }
@@ -254,6 +305,10 @@ public class FaceCaptureController extends HttpServlet {
         } catch (Exception ex) {
             return 0;
         }
+    }
+
+    private String trimToNull(String value) {
+        return value == null || value.trim().isEmpty() ? null : value.trim();
     }
 
     private String extractJsonValue(String json, String key) {

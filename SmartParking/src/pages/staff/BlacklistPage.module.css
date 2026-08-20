@@ -4,6 +4,155 @@
   overflow: hidden;
 }
 
+.detailsModal {
+  width: min(980px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+}
+
+.detailsModal > div:nth-child(2) {
+  max-height: calc(100dvh - 10rem);
+  overflow-y: auto;
+}
+
+.identifierValue {
+  padding: 0.32rem 0.55rem;
+  color: #334155;
+  background: #f1f5f9;
+  border-radius: 7px;
+}
+
+.detailSection {
+  padding: 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.detailSection + .detailSection {
+  margin-top: 1rem;
+}
+
+.detailSection h3 {
+  margin: 0 0 0.75rem;
+  color: #1e293b;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.detailGrid > div {
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  background: #f8fafc;
+  border-radius: 10px;
+}
+
+.detailGrid small,
+.detailGrid strong {
+  display: block;
+}
+
+.detailGrid small {
+  margin-bottom: 0.2rem;
+  color: #64748b;
+  font-size: 0.68rem;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.detailGrid strong {
+  overflow-wrap: anywhere;
+  color: #1e293b;
+  font-size: 0.86rem;
+}
+
+.detailWide {
+  grid-column: 1 / -1;
+}
+
+.evidenceHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.evidenceHeading h3 {
+  margin-bottom: 0.15rem;
+}
+
+.evidenceHeading p {
+  margin: 0 0 0.8rem;
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.evidenceState {
+  display: flex;
+  min-height: 180px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  color: #64748b;
+}
+
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.photoCard {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid #dbe3ed;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.photoCard figcaption {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 800;
+  border-bottom: 1px solid #dbe3ed;
+}
+
+.photoCard img,
+.photoEmpty {
+  width: 100%;
+  height: 260px;
+}
+
+.photoCard img {
+  display: block;
+  object-fit: contain;
+  background: #1f2429;
+}
+
+.photoEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 0.45rem;
+  color: #94a3b8;
+}
+
+.photoEmpty i {
+  font-size: 1.5rem;
+}
+
 .entryModal > form {
   display: flex;
   flex-direction: column;
@@ -106,6 +255,25 @@
     width: calc(100vw - 1rem);
     max-height: calc(100dvh - 1rem);
     border-radius: 14px;
+  }
+
+  .detailsModal {
+    width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .detailGrid,
+  .photoGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .detailWide {
+    grid-column: auto;
+  }
+
+  .photoCard img,
+  .photoEmpty {
+    height: 220px;
   }
 
   .entryModal :global(.sp-modal-body) {
