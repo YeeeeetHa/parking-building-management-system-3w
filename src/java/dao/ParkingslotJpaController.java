@@ -283,20 +283,34 @@ public class ParkingslotJpaController implements Serializable {
                     + "s.status AS slot_status, "
                     + "COALESCE(b.source_type, t.ticket_type, 'STANDARD') AS source_type, "
                     + "COALESCE(b.payment_method, 'Cash') AS payment_method, "
-                    + "CAST(0 AS bit) AS is_historical "
+                    + "CASE "
+                    + "  WHEN (t.ticket_id IS NOT NULL AND t.check_out_time IS NULL AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED', 'EXPIRED')) THEN CAST(0 AS bit) "
+                    + "  WHEN (b.booking_id IS NOT NULL AND UPPER(LTRIM(RTRIM(COALESCE(b.status, '')))) IN ('OCCUPIED', 'ACTIVE', 'CONFIRMED', 'PENDING') AND (b.departure_time IS NULL OR b.departure_time >= DATEADD(minute, -15, GETDATE()))) THEN CAST(0 AS bit) "
+                    + "  ELSE CAST(1 AS bit) "
+                    + "END AS is_historical, "
+                    + "CASE WHEN mp.pass_id IS NOT NULL THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS has_monthly_pass, "
+                    + "mp.pass_code AS monthly_pass_code, "
+                    + "mpp.plan_name AS monthly_pass_plan "
                     + "FROM dbo.Parking_slot s "
                     + "LEFT JOIN dbo.Booking b ON b.slot_id = s.slot_id "
-                    + "LEFT JOIN dbo.Ticket t ON t.booking_id = b.booking_id "
-                    + "LEFT JOIN dbo.Customer c ON c.customer_id = b.customer_id "
-                    + "LEFT JOIN dbo.Vehicle v ON v.license_plate = b.license_plate "
+                    + "LEFT JOIN dbo.Ticket t ON (t.booking_id = b.booking_id OR (t.slot_id = s.slot_id AND t.check_out_time IS NULL)) "
+                    + "LEFT JOIN dbo.Customer c ON c.customer_id = COALESCE(b.customer_id, t.customer_id) "
+                    + "LEFT JOIN dbo.Vehicle v ON v.license_plate = COALESCE(t.license_plate_snapshot, b.license_plate) "
                     + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = s.vehicle_type_id "
+                    + "LEFT JOIN dbo.Monthly_pass mp ON mp.status = 'ACTIVE' "
+                    + "  AND GETDATE() BETWEEN mp.start_date AND mp.end_date "
+                    + "  AND (mp.license_plate = COALESCE(t.license_plate_snapshot, b.license_plate, v.license_plate) OR (c.customer_id IS NOT NULL AND mp.customer_id = c.customer_id)) "
+                    + "LEFT JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id "
                     + "WHERE s.slot_id = ? "
-                    + "ORDER BY COALESCE(t.entry_time, b.target_time) DESC";
+                    + "ORDER BY is_historical ASC, COALESCE(t.entry_time, b.target_time, b.created_at) DESC";
 
             List<Object[]> rows = em.createNativeQuery(liveSql).setParameter(1, slotId).getResultList();
 
             if (rows == null || rows.isEmpty()) return null;
             Object[] r = rows.get(0);
+            if (r[0] == null && r[4] == null && (r[11] == null || "N/A".equals(r[11]))) {
+                return null;
+            }
             java.util.Map<String, Object> map = new java.util.LinkedHashMap<String, Object>();
             map.put("bookingId", r[0]);
             map.put("bookingStatus", r[1] != null ? r[1].toString().trim() : null);
@@ -316,6 +330,9 @@ public class ParkingslotJpaController implements Serializable {
             map.put("sourceType", r.length > 15 && r[15] != null ? r[15].toString().trim() : "STANDARD");
             map.put("paymentMethod", r.length > 16 && r[16] != null ? r[16].toString().trim() : "Cash");
             map.put("isHistorical", r.length > 17 && r[17] != null && Boolean.parseBoolean(r[17].toString()));
+            map.put("hasMonthlyPass", r.length > 18 && r[18] != null && Boolean.parseBoolean(r[18].toString()));
+            map.put("monthlyPassCode", r.length > 19 && r[19] != null ? r[19].toString().trim() : null);
+            map.put("monthlyPassPlan", r.length > 20 && r[20] != null ? r[20].toString().trim() : null);
             return map;
         } finally {
             em.close();

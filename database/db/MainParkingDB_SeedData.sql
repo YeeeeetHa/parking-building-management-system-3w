@@ -1487,3 +1487,13 @@ GO
     END;
     GO
 
+    -- =====================================================================
+    -- 23. Facility Timestamp Fallback Sync (ensures non-null created_at)
+    -- =====================================================================
+    UPDATE dbo.Building SET created_at = GETDATE() WHERE created_at IS NULL;
+    UPDATE dbo.Floor SET created_at = GETDATE() WHERE created_at IS NULL;
+    UPDATE dbo.Parking_area SET created_at = GETDATE() WHERE created_at IS NULL;
+    UPDATE dbo.Parking_slot SET created_at = GETDATE() WHERE created_at IS NULL;
+    GO
+
+

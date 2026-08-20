@@ -115,6 +115,13 @@ function useAreaCrud(onRefresh: () => Promise<void>, showAlert: Props['showAlert
     const values = Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement).entries()) as any
     try {
       if (editing?.areaId) {
+        const oldVt = editing.vehicleTypeId != null ? String(editing.vehicleTypeId) : ''
+        const newVt = values.vehicleTypeId ? String(values.vehicleTypeId) : ''
+        if (oldVt !== newVt) {
+          if (!confirm(`Warning: Changing this zone's designated vehicle type will overwrite the vehicle type and rate plan on all slots in this zone. Are you sure you want to proceed?`)) {
+            return
+          }
+        }
         values.areaId = editing.areaId
         await requestJson(`${BASE}/areas`, {
           method: 'PUT',

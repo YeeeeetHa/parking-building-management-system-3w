@@ -224,6 +224,11 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
     return () => window.removeEventListener('click', handleClickOutside)
   }, [])
 
+  // Clear cached dropdown session data whenever slots list updates or refreshes
+  useEffect(() => {
+    setDropdownSessionData({})
+  }, [slots])
+
   async function toggleSlotDropdown(s: Slot, e: React.MouseEvent) {
     e.stopPropagation()
     if (!s.slotId) return
@@ -236,13 +241,15 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
     const card = btn.closest('.rounded.border.position-relative') as HTMLElement | null
     const container = (card?.closest('.d-flex.flex-wrap') || card?.closest('.card-body')) as HTMLElement | null
 
+    const rawSt = (s.status || '').trim().toUpperCase()
+    const isOccupiedOrReserved = rawSt === 'OCCUPIED' || rawSt === 'RESERVED'
+    const isLargePopover = isOccupiedOrReserved || !!s.hasFutureBooking
+    const popoverReach = isLargePopover ? 285 : 210
+    const popoverHeight = isLargePopover ? 240 : 180
+
     if (card && container) {
       const cardRect = card.getBoundingClientRect()
       const containerRect = container.getBoundingClientRect()
-      const rawSt = (s.status || '').trim().toUpperCase()
-      const isLargePopover = rawSt === 'OCCUPIED' || rawSt === 'RESERVED'
-      // Account for badge offset (~45px) + popover width (240px) + margin
-      const popoverReach = isLargePopover ? 285 : 210
 
       const rightBoundary = Math.min(containerRect.right, window.innerWidth)
       const spaceOnRight = rightBoundary - cardRect.left
@@ -250,19 +257,22 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
 
       const bottomBoundary = Math.min(containerRect.bottom, window.innerHeight)
       const spaceOnBottom = bottomBoundary - cardRect.bottom
-      const vertical = (spaceOnBottom < 220 && cardRect.top > 230) ? 'top' : 'bottom'
+      const spaceAboveInContainer = cardRect.top - containerRect.top
+      const spaceAboveInWindow = cardRect.top
+
+      // Only flip upwards if there is plenty of visible room above INSIDE the container to prevent clipping top-row slots
+      const vertical = (spaceOnBottom < 200 && spaceAboveInContainer >= popoverHeight && spaceAboveInWindow >= popoverHeight) ? 'top' : 'bottom'
 
       setDropdownPlacement({ horizontal, vertical })
     } else if (card) {
       const rect = card.getBoundingClientRect()
       const horizontal = (window.innerWidth - rect.left < 285) ? 'right' : 'left'
-      const vertical = (window.innerHeight - rect.bottom < 220) ? 'top' : 'bottom'
+      const vertical = (window.innerHeight - rect.bottom < 220 && rect.top >= popoverHeight) ? 'top' : 'bottom'
       setDropdownPlacement({ horizontal, vertical })
     }
 
     setActiveDropdownSlotId(s.slotId)
-    const st = (s.status || '').trim().toUpperCase()
-    if ((st === 'OCCUPIED' || st === 'RESERVED') && !dropdownSessionData[s.slotId]) {
+    if (isOccupiedOrReserved || s.hasFutureBooking) {
       setDropdownLoadingId(s.slotId)
       try {
         const res = await requestJson<any>(`${BASE}/slots/session?slotId=${s.slotId}`)
@@ -791,6 +801,11 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                                                 <i className="bi bi-clock-history me-1"></i>Past / Ended Session
                                               </div>
                                             )}
+                                            {dropdownSessionData[s.slotId].hasMonthlyPass && (
+                                              <div className="badge bg-success text-white w-100 mb-1" style={{ fontSize: '0.62rem' }}>
+                                                <i className="bi bi-patch-check-fill me-1"></i>Active Monthly Pass Holder
+                                              </div>
+                                            )}
                                             <div className="d-flex justify-content-between align-items-center mb-1">
                                               <span className="text-muted">Plate:</span>
                                               <span className="badge bg-dark text-white font-monospace">{dropdownSessionData[s.slotId].licensePlate || 'N/A'}</span>
@@ -876,6 +891,17 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                                               <span className="text-muted">Starts:</span>
                                               <span>{s.futureBooking.startTime ? new Date(s.futureBooking.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Soon'}</span>
                                             </div>
+                                            <button
+                                              type="button"
+                                              className="btn btn-outline-warning btn-xs w-100 mt-1"
+                                              style={{ fontSize: '0.64rem', padding: '1px 3px' }}
+                                              onClick={() => {
+                                                setActiveDropdownSlotId(null)
+                                                void openSessionModal(s)
+                                              }}
+                                            >
+                                              <i className="bi bi-eye me-1"></i>Full Details
+                                            </button>
                                           </div>
                                         )}
                                         <button
@@ -948,12 +974,12 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                                 {formatSlotVehicleType(typeDisplay)}
                               </span>
                               <div className="d-flex gap-1 align-items-center" onClick={e => e.stopPropagation()}>
-                                {isOccupiedOrReserved && (
+                                {(isOccupiedOrReserved || s.hasFutureBooking) && (
                                   <button
                                     type="button"
-                                    className="btn btn-link p-0 text-primary"
+                                    className={`btn btn-link p-0 ${isOccupiedOrReserved ? 'text-primary' : 'text-warning'}`}
                                     style={{ fontSize: '0.75rem', lineHeight: 1 }}
-                                    title="View Live Customer & Vehicle Info"
+                                    title={isOccupiedOrReserved ? 'View Live Customer & Vehicle Info' : 'View Upcoming Customer & Vehicle Info'}
                                     onClick={() => void openSessionModal(s)}
                                   >
                                     <i className="bi bi-eye-fill"></i>
@@ -1334,6 +1360,15 @@ export default function SlotManagementTab({ buildings, floors, areas, slots, veh
                   <div className="row g-2 small">
                     <div className="col-6"><span className="text-muted d-block">Full Name</span><strong>{sessionData.customerName || 'Guest'}</strong></div>
                     <div className="col-12"><span className="text-muted d-block">Email</span><span>{sessionData.customerEmail || 'N/A'}</span></div>
+                    {sessionData.hasMonthlyPass && (
+                      <div className="col-12 mt-1">
+                        <div className="badge bg-success-subtle text-success border border-success px-2 py-1" style={{ fontSize: '0.72rem' }}>
+                          <i className="bi bi-patch-check-fill me-1"></i>
+                          Active Monthly Pass Holder {sessionData.monthlyPassCode ? `(${sessionData.monthlyPassCode})` : ''}
+                          {sessionData.monthlyPassPlan ? ` • ${sessionData.monthlyPassPlan}` : ''}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
