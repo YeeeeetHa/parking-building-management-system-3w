@@ -201,7 +201,7 @@ export default function CustomerFeedbackPage() {
           }
           setAlert({
             type: 'success',
-            message: `✓ Your feedback has been submitted (ID #${data.feedbackId}). Our staff will review it shortly.`,
+            message: `✓ Your feedback has been submitted (ID #${data.feedbackId}). A confirmation email is on its way. Our staff will review it shortly.`,
           })
         } else {
           setAlert({

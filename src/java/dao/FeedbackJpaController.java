@@ -247,7 +247,7 @@ public class FeedbackJpaController implements Serializable {
     /* ── Business Logic Operations ───────────────────────── */
 
     /**
-     * Creates a feedback item with the workflow's initial pending state.
+     * Creates a feedback item with the workflow's initial Open state.
      * Initializes creation date and status before persisting the entity.
      *
      * @param feedback the feedback to persist
@@ -258,7 +258,7 @@ public class FeedbackJpaController implements Serializable {
         try {
             // Set initial workflow variables
             feedback.setCreatedAt(new Date());
-            feedback.setStatus("pending");
+            feedback.setStatus("Open");
             
             // Execute insertion
             em.getTransaction().begin();
@@ -305,7 +305,8 @@ public class FeedbackJpaController implements Serializable {
                 feedback.setHandledBy(handledBy);
             }
             feedback.setUpdatedAt(new Date());
-            if ("resolved".equalsIgnoreCase(status) && feedback.getResolvedAt() == null) {
+            if (("Confirmed".equalsIgnoreCase(status) || "Rejected".equalsIgnoreCase(status))
+                    && feedback.getResolvedAt() == null) {
                 feedback.setResolvedAt(new Date());
             }
             em.getTransaction().commit();

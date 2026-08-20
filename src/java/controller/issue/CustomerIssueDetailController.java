@@ -2,6 +2,7 @@ package controller.issue;
 
 import controller.BaseHttpServlet;
 import dao.CustomerIssueJpaController;
+import dao.IssueAttachmentJpaController;
 import dto.Customerissue;
 import utils.JpaFactory;
 
@@ -23,6 +24,7 @@ public class CustomerIssueDetailController extends BaseHttpServlet {
     private static final long serialVersionUID = 1L;
 
     private final CustomerIssueJpaController issueDao = JpaFactory.getCustomerIssueController();
+    private final IssueAttachmentJpaController issueAttachmentDao = JpaFactory.getIssueAttachmentController();
 
     @Override
     protected String getAllowedMethods() {
@@ -51,7 +53,9 @@ public class CustomerIssueDetailController extends BaseHttpServlet {
                 return;
             }
             StringBuilder json = new StringBuilder("{\"success\":true,\"issue\":");
-            CustomerIssueSupport.appendIssueJson(json, issue, null);
+            CustomerIssueSupport.appendIssueJson(json, issue, null,
+                    issueAttachmentDao.findByIssueId(issue.getCustomerIssueId()),
+                    request.getContextPath());
             json.append('}');
             response.getWriter().write(json.toString());
         } catch (RuntimeException exception) {

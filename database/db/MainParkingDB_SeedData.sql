@@ -862,43 +862,44 @@
         (1, N'Tran Thu Ha', 'thuha@gmail.com', '30G-456.78',
         'Wrong Fee',
         N'Wrong fee charged for hours rate. Please re-check.',
-        '2026-07-04 12:30:00', 'resolved',
+        '2026-07-04 12:30:00', 'Confirmed',
         N'Checked the system logs. The charge is correct per current pricing rules. Explained to customer via phone.', 'Critical'),
 
         (2, N'Nguyen Minh Anh', 'minhanh@gmail.com', '51A-123.45',
         'Occupied Slot',
         N'I arrived at slot A1-001 at around 8am to find a motorbike already parked there. Finding another spot.',
-        '2026-08-03 08:15:00', 'in_progress',
+        '2026-08-03 08:15:00', 'Processing',
         N'Looking into the slot assignment logs. Will follow up.', 'Medium'),
 
         (3, N'Ho Hoang Phuong', 'hoangphuong@gmail.com', '15A-719.93',
         'Staff Conduct', N'Check-in was quick and the staff were helpful.',
-        '2026-07-23 09:20:00', 'resolved', N'Thanked the customer for the feedback.', 'Low'),
+        '2026-07-23 09:20:00', 'Confirmed', N'Thanked the customer for the feedback.', 'Low'),
 
         (4, N'Ho Kim Linh', 'kimlinh@gmail.com', '70A-909.60',
         'Wrong Fee', N'VNPay showed pending even though the bank deducted the amount.',
-        '2026-07-23 11:45:00', 'resolved', N'Payment reference has been reconciled.', 'High'),
+        '2026-07-23 11:45:00', 'Confirmed', N'Payment reference has been reconciled.', 'High'),
 
         (5, N'Ngo Van Phong', 'vanphong@gmail.com', '47C-230.76',
         'Facility Condition', N'The assigned SUV slot had poor lighting at night.',
-        '2026-07-22 21:10:00', 'pending', NULL, 'Low'),
+        '2026-07-22 21:10:00', 'Open', NULL, 'Low'),
 
         (6, N'Nguyen Duc Trang', 'ductrang@gmail.com', '94A-365.63',
         'Other', N'The scanner needed several attempts to read my booking QR code.',
-        '2026-07-21 18:30:00', 'in_progress', N'Scanner logs forwarded to the technical team.', 'Low'),
+        '2026-07-21 18:30:00', 'Processing', N'Scanner logs forwarded to the technical team.', 'Low'),
 
         (7, N'Ly Huu Bao', 'huubao@gmail.com', '23C-558.86',
         'Wrong Fee', N'The weekend rate was not clear before confirming my booking.',
-        '2026-07-20 14:05:00', 'resolved', N'Pricing details were explained and the receipt was resent.', 'Medium'),
+        '2026-07-20 14:05:00', 'Confirmed', N'Pricing details were explained and the receipt was resent.', 'Medium'),
 
         (8, N'Ngo Minh Tuan', 'minhtuan@gmail.com', '69C-401.54',
         'Other', N'Please add more directional signs near zone B2.',
-        '2026-07-19 16:40:00', 'pending', NULL, 'Low');
+        '2026-07-19 16:40:00', 'Open', NULL, 'Low');
     SET IDENTITY_INSERT dbo.Feedback OFF;
     GO
 
-    UPDATE dbo.Feedback SET status = 'pending' WHERE LOWER(status) IN ('new', 'open');
-    UPDATE dbo.Feedback SET status = 'in_progress' WHERE LOWER(status) IN ('processing', 'in-progress');
+    UPDATE dbo.Feedback SET status = 'Open' WHERE LOWER(status) IN ('pending', 'new', 'open');
+    UPDATE dbo.Feedback SET status = 'Processing' WHERE LOWER(status) IN ('in_progress', 'processing', 'in-progress');
+    UPDATE dbo.Feedback SET status = 'Confirmed' WHERE LOWER(status) IN ('resolved', 'closed', 'completed');
     GO
 
     -- =====================================================================

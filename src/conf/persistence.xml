@@ -9,6 +9,7 @@
     <class>dto.Customerissue</class>
     <class>dto.Feedback</class>
     <class>dto.FeedbackAttachment</class>
+    <class>dto.IssueAttachment</class>
     <class>dto.Floor</class>
     <class>dto.Licenseplateocrlog</class>
     <class>dto.MonthlyPass</class>

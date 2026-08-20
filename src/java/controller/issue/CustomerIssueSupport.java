@@ -2,6 +2,7 @@ package controller.issue;
 
 import dto.Booking;
 import dto.Customerissue;
+import dto.IssueAttachment;
 import dto.MonthlyPass;
 import dto.Parkingslot;
 import dto.Staff;
@@ -13,6 +14,7 @@ import utils.SessionManager;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.Scanner;
 
@@ -34,7 +36,8 @@ public final class CustomerIssueSupport {
     /** Allowed operational issue types. */
     public static final String[] ISSUE_TYPES = {
         "forgot_slot", "lost_ticket", "vehicle_damage", "wrong_fee",
-        "occupied_slot", "facility_problem", "other"
+        "occupied_slot", "facility_problem", "other",
+        "cannot_checkout", "slot_maintenance"
     };
 
     private CustomerIssueSupport() {
@@ -87,6 +90,11 @@ public final class CustomerIssueSupport {
     /* ── JSON serialization ─────────────────────────── */
 
     public static void appendIssueJson(StringBuilder json, Customerissue issue, String sessionJson) {
+        appendIssueJson(json, issue, sessionJson, null, "");
+    }
+
+    public static void appendIssueJson(StringBuilder json, Customerissue issue, String sessionJson,
+                                       List<IssueAttachment> attachments, String contextPath) {
         json.append('{');
         json.append("\"customerIssueId\":").append(n(issue.getCustomerIssueId())).append(',');
         json.append("\"issueType\":\"").append(escape(issue.getIssueType())).append("\",");
@@ -106,6 +114,21 @@ public final class CustomerIssueSupport {
         if (sessionJson != null) {
             json.append(",\"session\":").append(sessionJson);
         }
+        json.append(",\"attachments\":[");
+        if (attachments != null) {
+            boolean first = true;
+            for (IssueAttachment attachment : attachments) {
+                if (!first) json.append(',');
+                first = false;
+                json.append("{\"attachmentId\":").append(n(attachment.getAttachmentId()))
+                    .append(",\"fileName\":\"").append(escape(attachment.getFileName()))
+                    .append("\",\"filePath\":\"").append(escape(contextPath + attachment.getFilePath()))
+                    .append("\",\"fileType\":\"").append(escape(attachment.getFileType()))
+                    .append("\",\"fileSize\":").append(attachment.getFileSize())
+                    .append('}');
+            }
+        }
+        json.append(']');
         json.append('}');
     }
 
@@ -169,9 +192,11 @@ public final class CustomerIssueSupport {
             case "vehicle_damage": return "critical";
             case "forgot_slot":
             case "lost_ticket":
-            case "occupied_slot":   return "high";
+            case "occupied_slot":
+            case "cannot_checkout": return "high";
             case "wrong_fee":
-            case "facility_problem": return "medium";
+            case "facility_problem":
+            case "slot_maintenance": return "medium";
             default:                 return "low";
         }
     }

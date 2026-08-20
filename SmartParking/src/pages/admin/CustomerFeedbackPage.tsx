@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { requestJson } from './adminApi'
-import { AdminLayout, Alert, Modal } from './adminShared'
+import { AdminLayout, Alert, AttachmentLightbox, MessageModal, Modal, ModalHeader } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -30,6 +30,14 @@ type FeedbackRecord = {
   attachments?: FeedbackAttachment[]
 }
 
+const STATUS_TABS = [
+  { value: '', label: 'All' },
+  { value: 'open', label: 'Open' },
+  { value: 'processing', label: 'Processing' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'rejected', label: 'Rejected' },
+]
+
 /* ── Component Definition ───────────────────────────────────────────────── */
 
 /* ── Component Definition ───────────────────────── */
@@ -52,7 +60,9 @@ export default function CustomerFeedbackPage() {
   // Holds the state for filterDateTo and tracks its changes
   const [filterDateTo, setFilterDateTo] = useState('')
   // Holds the state for sortOrder and tracks its changes
-  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest')
+  const [sortOrder, setSortOrder] = useState<'id' | 'newest' | 'oldest'>('id')
+  // Holds the active status tab filter
+  const [filterStatus, setFilterStatus] = useState('')
 
   // Global notification banner state displayed above the page filters
   // Holds the state for globalAlert and tracks its changes
@@ -65,15 +75,26 @@ export default function CustomerFeedbackPage() {
   // Holds the state for selectedFeedback and tracks its changes
   const [selectedFeedback, setSelectedFeedback] = useState<FeedbackRecord | null>(null)
 
+  // Attachment preview (lightbox) state
+  const [previewAttachment, setPreviewAttachment] = useState<FeedbackAttachment | null>(null)
+
+  // Workflow form state (decision + reply + save in-flight)
+  const [decision, setDecision] = useState<'Confirmed' | 'Rejected' | ''>('')
+  const [reply, setReply] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [dialog, setDialog] = useState<{ message: string; type: 'success' | 'danger' } | null>(null)
+
   /* ── Data Fetching Hooks & Side Effects ─────────────────────────────────── */
 
   // Fetches customer feedback items matching active filter criteria
   /* ── Event Handler ───────────────────────── */
   // Manages the loadFeedbacks execution logic
-  const loadFeedbacks = async () => {
+  const loadFeedbacks = async (statusOverride?: string) => {
     setLoading(true)
     try {
       const params = new URLSearchParams()
+      const status = statusOverride !== undefined ? statusOverride : filterStatus
+      if (status) params.append('status', status)
       if (filterType) params.append('type', filterType)
       if (filterDateFrom) params.append('dateFrom', filterDateFrom)
       if (filterDateTo) params.append('dateTo', filterDateTo)
@@ -99,6 +120,12 @@ export default function CustomerFeedbackPage() {
 
   /* ── Helper Functions & Event Handlers ──────────────────────────────────── */
 
+  // Applies a status tab and reloads the list
+  const applyStatusTab = (status: string) => {
+    setFilterStatus(status)
+    loadFeedbacks(status)
+  }
+
   // Resets all filter state fields to default empty values and refetches unfiltered list
   /* ── Event Handler ───────────────────────── */
   // Manages the resetFilters execution logic
@@ -106,7 +133,8 @@ export default function CustomerFeedbackPage() {
     setFilterType('')
     setFilterDateFrom('')
     setFilterDateTo('')
-    setSortOrder('newest')
+    setSortOrder('id')
+    setFilterStatus('')
 
     setLoading(true)
     requestJson<FeedbackRecord[]>('/api/feedback')
@@ -122,10 +150,81 @@ export default function CustomerFeedbackPage() {
   // Manages the openModal execution logic
   const openModal = (fb: FeedbackRecord) => {
     setSelectedFeedback(fb)
+    setDecision('')
+    setReply('')
+  }
+
+  // Normalizes a status value to its canonical capitalized form
+  const normalizeStatus = (status: string) => {
+    const s = (status || '').trim().toLowerCase()
+    if (s === 'open' || s === 'pending' || s === 'new') return 'Open'
+    if (s === 'processing' || s === 'in_progress') return 'Processing'
+    if (s === 'confirmed' || s === 'resolved' || s === 'closed' || s === 'completed') return 'Confirmed'
+    if (s === 'rejected') return 'Rejected'
+    return status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Unknown'
+  }
+
+  // Renders a colored badge for the feedback workflow status
+  const statusBadge = (status: string) => {
+    const normalized = normalizeStatus(status)
+    if (normalized === 'Open') return <span className="badge bg-warning text-dark">Open</span>
+    if (normalized === 'Processing') return <span className="badge bg-info text-dark">Processing</span>
+    if (normalized === 'Confirmed') return <span className="badge bg-success">Confirmed</span>
+    if (normalized === 'Rejected') return <span className="badge bg-danger">Rejected</span>
+    return <span className="badge bg-secondary">{normalized}</span>
+  }
+
+  // Marks an Open feedback as Processing and emails the customer
+  const markReceived = async (fb: FeedbackRecord) => {
+    setSaving(true)
+    try {
+      await requestJson('/api/feedback', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feedbackId: fb.feedbackId, action: 'received' }),
+      })
+      setSelectedFeedback({ ...fb, status: 'Processing' })
+      setDialog({ type: 'success', message: 'Feedback marked as Processing and the customer has been emailed.' })
+      loadFeedbacks()
+    } catch (e: unknown) {
+      setDialog({ type: 'danger', message: e instanceof Error ? e.message : 'Could not update feedback.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Resolves a Processing feedback as Confirmed or Rejected and emails the customer
+  const saveResolution = async (fb: FeedbackRecord) => {
+    if (!decision) {
+      setDialog({ type: 'danger', message: 'Choose Confirmed or Rejected before saving.' })
+      return
+    }
+    if (!reply.trim()) {
+      setDialog({ type: 'danger', message: 'Reply to customer is required.' })
+      return
+    }
+    setSaving(true)
+    try {
+      await requestJson('/api/feedback', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feedbackId: fb.feedbackId, action: 'resolve', decision, reply: reply.trim() }),
+      })
+      setSelectedFeedback({ ...fb, status: decision, staffNote: reply.trim() })
+      setDecision('')
+      setReply('')
+      setDialog({ type: 'success', message: 'Feedback resolved and the customer has been emailed.' })
+      loadFeedbacks()
+    } catch (e: unknown) {
+      setDialog({ type: 'danger', message: e instanceof Error ? e.message : 'Could not resolve feedback.' })
+    } finally {
+      setSaving(false)
+    }
   }
 
   // Derives the sorted feedback list based on the selected sort order
   const sortedFeedbacks = [...feedbacks].sort((a, b) => {
+    if (sortOrder === 'id') return (a.feedbackId || 0) - (b.feedbackId || 0)
     const dateA = a.createdAt || a.submittedAt || ''
     const dateB = b.createdAt || b.submittedAt || ''
     if (sortOrder === 'newest') return dateB.localeCompare(dateA)
@@ -161,8 +260,9 @@ export default function CustomerFeedbackPage() {
             <select
               className="form-select form-select-sm"
               value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value as 'newest' | 'oldest')}
+              onChange={(e) => setSortOrder(e.target.value as 'id' | 'newest' | 'oldest')}
             >
+              <option value="id">Feedback # (1 → n)</option>
               <option value="newest">Newest first</option>
               <option value="oldest">Oldest first</option>
             </select>
@@ -233,6 +333,23 @@ export default function CustomerFeedbackPage() {
         </div>
       </div>
 
+      <div className="d-flex flex-wrap gap-2 mb-3">
+        {STATUS_TABS.map((tab) => {
+          const isActive = filterStatus === tab.value
+          return (
+            <button
+              key={tab.value || 'all'}
+              type="button"
+              className={`btn btn-sm fw-semibold ${isActive ? 'text-white' : 'btn-outline-secondary'}`}
+              style={isActive ? { background: '#0f766e', borderColor: '#0f766e' } : undefined}
+              onClick={() => applyStatusTab(tab.value)}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
+      </div>
+
       <div className="bg-card-custom p-4 border rounded bg-white shadow-sm">
         <div className="d-flex justify-content-between align-items-center mb-3">
           <span className="fw-semibold" style={{ fontSize: '13px' }}>
@@ -272,6 +389,12 @@ export default function CustomerFeedbackPage() {
                   className="text-muted fw-semibold"
                   style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
                 >
+                  Status
+                </th>
+                <th
+                  className="text-muted fw-semibold"
+                  style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
+                >
                   Submitted
                 </th>
               </tr>
@@ -279,13 +402,13 @@ export default function CustomerFeedbackPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-4">
+                  <td colSpan={6} className="text-center py-4">
                     Loading feedbacks...
                   </td>
                 </tr>
               ) : sortedFeedbacks.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center text-muted py-4">
+                  <td colSpan={6} className="text-center text-muted py-4">
                     <i className="bi bi-chat-square-dots fs-3 d-block mb-2" />
                     No feedbacks found. Try adjusting your filters.
                   </td>
@@ -299,6 +422,7 @@ export default function CustomerFeedbackPage() {
                     </td>
                     <td className="text-muted">{fb.email || 'N/A'}</td>
                     <td>{fb.feedbackType || 'N/A'}</td>
+                    <td>{statusBadge(fb.status)}</td>
                     <td className="text-muted">
                       {fb.createdAt ? fb.createdAt.substring(0, 16) : fb.submittedAt ? fb.submittedAt.substring(0, 16) : '—'}
                     </td>
@@ -311,85 +435,22 @@ export default function CustomerFeedbackPage() {
       </div>
 
       {selectedFeedback && (
-        <Modal
-          size="lg"
-          className="sp-modal-xl"
-          onClose={() => setSelectedFeedback(null)}
-        >
-          <div className="modal-header border-bottom">
-            <h5 className="modal-title fw-bold" style={{ fontSize: '1.3rem' }}>
-              Feedback #{selectedFeedback.feedbackId}
-            </h5>
-            <button
-              type="button"
-              className="btn-close"
-              onClick={() => setSelectedFeedback(null)}
-            />
-          </div>
-          <div className="modal-body p-4">
-            <div className="rounded-4 border p-4 mb-4" style={{ background: '#f8fafc' }}>
-              <div
-                className="text-muted fw-bold text-uppercase mb-3"
-                style={{ fontSize: '11px', letterSpacing: '.07em' }}
-              >
-                Customer Details
-              </div>
-              <div className="row g-4">
-                <div className="col-sm-6 col-lg-3">
-                  <div className="text-muted mb-1" style={{ fontSize: '12px', fontWeight: 600 }}>
-                    Customer Name
-                  </div>
-                  <div style={{ fontSize: '15px', fontWeight: 600, color: '#0f172a', wordBreak: 'break-word' }}>
-                    {selectedFeedback.customerName || '—'}
-                  </div>
-                </div>
-                <div className="col-sm-6 col-lg-3">
-                  <div className="text-muted mb-1" style={{ fontSize: '12px', fontWeight: 600 }}>
-                    Email
-                  </div>
-                  <div style={{ fontSize: '15px', color: '#0f172a', wordBreak: 'break-word' }}>
-                    {selectedFeedback.email || '—'}
-                  </div>
-                </div>
-                <div className="col-sm-6 col-lg-3">
-                  <div className="text-muted mb-1" style={{ fontSize: '12px', fontWeight: 600 }}>
-                    Feedback Type
-                  </div>
-                  <div style={{ fontSize: '15px', color: '#0f172a' }}>
-                    {selectedFeedback.feedbackType || '—'}
-                  </div>
-                </div>
-                <div className="col-sm-6 col-lg-3">
-                  <div className="text-muted mb-1" style={{ fontSize: '12px', fontWeight: 600 }}>
-                    Submitted At
-                  </div>
-                  <div style={{ fontSize: '15px', color: '#0f172a' }}>
-                    {selectedFeedback.createdAt || '—'}
-                  </div>
-                </div>
-              </div>
+        <Modal onClose={() => setSelectedFeedback(null)} size="lg">
+          <ModalHeader close={() => setSelectedFeedback(null)} title={`Feedback #${selectedFeedback.feedbackId}`} />
+          <div className="p-4">
+            <div className="d-flex gap-2 mb-3 flex-wrap">
+              {statusBadge(selectedFeedback.status)}
+              <span className="badge bg-light text-dark border">{selectedFeedback.feedbackType || 'N/A'}</span>
             </div>
 
-            <div className="mb-4">
-              <div
-                className="text-muted fw-bold text-uppercase mb-2"
-                style={{ fontSize: '11px', letterSpacing: '.07em' }}
-              >
-                Customer Message
-              </div>
-              <div
-                className="rounded-4 p-4"
-                style={{
-                  fontSize: '15px',
-                  lineHeight: 1.7,
-                  background: '#f1f5f9',
-                  color: '#0f172a',
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                }}
-              >
-                {selectedFeedback.content || <em className="text-muted">No content provided.</em>}
-              </div>
+            <p className="mb-1">
+              <strong>Customer:</strong> {selectedFeedback.customerName || '—'}
+              {selectedFeedback.email ? <> · <strong>Email:</strong> {selectedFeedback.email}</> : null}
+            </p>
+            <p className="mb-3"><strong>Submitted:</strong> {selectedFeedback.createdAt || '—'}</p>
+            <label className="form-label fw-semibold mb-2">Message</label>
+            <div className="p-3 rounded border mb-3" style={{ background: '#f8fafc', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+              {selectedFeedback.content || <em className="text-muted">No content provided.</em>}
             </div>
 
             {/* Attachments */}
@@ -413,8 +474,8 @@ export default function CustomerFeedbackPage() {
                         maxWidth: '200px',
                       }}
                     >
-                      {att.fileType.startsWith('image/') ? (
-                        <a href={att.filePath} target="_blank" rel="noopener noreferrer">
+                      <button type="button" className="sp-attachment-trigger" onClick={() => setPreviewAttachment(att)} aria-label={`Preview ${att.fileName}`}>
+                        {att.fileType.startsWith('image/') ? (
                           <img
                             src={att.filePath}
                             alt={att.fileName}
@@ -425,44 +486,36 @@ export default function CustomerFeedbackPage() {
                               display: 'block',
                             }}
                           />
-                        </a>
-                      ) : att.fileType.startsWith('video/') ? (
-                        <a
-                          href={att.filePath}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            height: '140px',
-                            background: '#1f2937',
-                            color: '#fff',
-                            fontSize: '2rem',
-                            textDecoration: 'none',
-                          }}
-                        >
-                          🎬
-                        </a>
-                      ) : (
-                        <a
-                          href={att.filePath}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            height: '140px',
-                            background: '#f3f4f6',
-                            color: '#6b7280',
-                            fontSize: '2rem',
-                            textDecoration: 'none',
-                          }}
-                        >
-                          📄
-                        </a>
-                      )}
+                        ) : att.fileType.startsWith('video/') ? (
+                          <span
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              height: '140px',
+                              background: '#1f2937',
+                              color: '#fff',
+                              fontSize: '2rem',
+                            }}
+                          >
+                            🎬
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              height: '140px',
+                              background: '#f3f4f6',
+                              color: '#6b7280',
+                              fontSize: '2rem',
+                            }}
+                          >
+                            📄
+                          </span>
+                        )}
+                      </button>
                       <div style={{ padding: '6px 8px' }}>
                         <div
                           style={{
@@ -486,17 +539,110 @@ export default function CustomerFeedbackPage() {
               </div>
             )}
 
+            {/* ── Status-dependent action area ─────────────────────── */}
+            {normalizeStatus(selectedFeedback.status) === 'Open' && (
+              <div className="p-3 mb-3 rounded border" style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+                <div className="small text-muted mb-2">
+                  This feedback has not been reviewed yet. Press Received to start working on it.
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm text-white"
+                  style={{ background: '#0f766e' }}
+                  onClick={() => markReceived(selectedFeedback)}
+                  disabled={saving}
+                >
+                  <i className="bi bi-inbox me-1" />
+                  {saving ? 'Saving…' : 'Received'}
+                </button>
+              </div>
+            )}
+
+            {normalizeStatus(selectedFeedback.status) === 'Processing' && (
+              <div className="p-3 mb-3 rounded border" style={{ background: '#f8fafc' }}>
+                <div className="fw-semibold mb-2">Review Decision</div>
+                <div className="mb-2 d-flex gap-3">
+                  <div className="form-check">
+                    <input
+                      className="form-check-input"
+                      type="radio"
+                      name="feedbackDecision"
+                      id="decisionConfirmed"
+                      checked={decision === 'Confirmed'}
+                      onChange={() => setDecision('Confirmed')}
+                    />
+                    <label className="form-check-label" htmlFor="decisionConfirmed">Confirmed</label>
+                  </div>
+                  <div className="form-check">
+                    <input
+                      className="form-check-input"
+                      type="radio"
+                      name="feedbackDecision"
+                      id="decisionRejected"
+                      checked={decision === 'Rejected'}
+                      onChange={() => setDecision('Rejected')}
+                    />
+                    <label className="form-check-label" htmlFor="decisionRejected">Rejected</label>
+                  </div>
+                </div>
+                <label className="form-label fw-semibold mb-2">Reply to customer *</label>
+                <textarea
+                  className="form-control mb-3"
+                  rows={4}
+                  value={reply}
+                  onChange={(e) => setReply(e.target.value)}
+                  placeholder="Type your response to the customer…"
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm text-white"
+                  style={{ background: '#0f766e' }}
+                  onClick={() => saveResolution(selectedFeedback)}
+                  disabled={saving}
+                >
+                  {saving ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            )}
+
+            {(normalizeStatus(selectedFeedback.status) === 'Confirmed' || normalizeStatus(selectedFeedback.status) === 'Rejected') && (
+              <div
+                className="p-3 mb-3 rounded border"
+                style={{ background: normalizeStatus(selectedFeedback.status) === 'Confirmed' ? '#f0fdf4' : '#fef2f2' }}
+              >
+                <div className="fw-semibold mb-2">
+                  {normalizeStatus(selectedFeedback.status) === 'Confirmed' ? '✓ Confirmed' : '✗ Rejected'}
+                </div>
+                <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  {selectedFeedback.staffNote || <em className="text-muted">No reply provided.</em>}
+                </div>
+              </div>
+            )}
+
           </div>
-          <div className="modal-footer border-top">
-            <button
-              type="button"
-              className="btn btn-outline-secondary fw-semibold"
-              onClick={() => setSelectedFeedback(null)}
-            >
+          <div className="sp-modal-footer">
+            <button type="button" className="btn btn-outline-secondary" onClick={() => setSelectedFeedback(null)}>
               Close
             </button>
           </div>
         </Modal>
+      )}
+
+      {previewAttachment && (
+        <AttachmentLightbox
+          fileName={previewAttachment.fileName}
+          filePath={previewAttachment.filePath}
+          fileType={previewAttachment.fileType}
+          onClose={() => setPreviewAttachment(null)}
+        />
+      )}
+
+      {dialog && (
+        <MessageModal
+          message={dialog.message}
+          type={dialog.type}
+          onClose={() => setDialog(null)}
+        />
       )}
     </AdminLayout>
   )
