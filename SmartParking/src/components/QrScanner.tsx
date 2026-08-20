@@ -39,6 +39,7 @@ type FaceApiResponse = {
   success?: boolean
   ticketId?: number
   checkInFace?: string | null
+  checkOutFace?: string | null
   checkOutExit?: string | null
 }
 
@@ -122,7 +123,7 @@ export default function QrScanner() {
   const [faceStatus, setFaceStatus] = useState('Face camera idle')
   const [faceRunning, setFaceRunning] = useState(false)
   const [checkInFace, setCheckInFace] = useState<string | null>(null)
-  const [checkOutExit, setCheckOutExit] = useState<string | null>(null)
+  const [checkOutFace, setCheckOutFace] = useState<string | null>(null)
   const [faceOverride, setFaceOverride] = useState<FaceOverride | null>(null)
   const [relocateReason, setRelocateReason] = useState('')
   const [relocateSuggestions, setRelocateSuggestions] = useState<RelocateSuggestion[]>([])
@@ -431,7 +432,8 @@ export default function QrScanner() {
     try {
       const data = await requestJson<FaceApiResponse>(`/api/v1/scan/face?ticketId=${encodeURIComponent(ticketId)}`)
       if (data?.checkInFace) setCheckInFace(data.checkInFace)
-      if (data?.checkOutExit) setCheckOutExit(data.checkOutExit)
+      const checkoutFace = data?.checkOutFace || data?.checkOutExit
+      if (checkoutFace) setCheckOutFace(checkoutFace)
     } catch {
       setFaceStatus('Unable to load saved face photo')
     }
@@ -514,14 +516,14 @@ export default function QrScanner() {
       if (data.action === 'CHECK_OUT') {
         await loadStoredFace(String(data.ticketId || ''))
         try {
-          const exitPhoto = await captureFromQrCamera()
-          if (exitPhoto && data.ticketId) {
-            await saveFacePhoto(String(data.ticketId), 'CHECK_OUT', exitPhoto)
-            setCheckOutExit(exitPhoto)
-            setFaceStatus('Saved check-out exit photo')
+          const checkoutFace = await captureFacePhoto()
+          if (checkoutFace && data.ticketId) {
+            await saveFacePhoto(String(data.ticketId), 'CHECK_OUT', checkoutFace)
+            setCheckOutFace(checkoutFace)
+            setFaceStatus('Saved check-out face photo')
           }
         } catch {
-          setFaceStatus('Check-out exit photo not saved')
+          setFaceStatus('Check-out face photo not saved')
         }
       }
 
@@ -808,7 +810,7 @@ export default function QrScanner() {
               <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
                 <div className="me-auto">
                   <h2 className="h5 mb-1">Face capture</h2>
-                  <div className="small text-muted">Check-in face + check-out exit photo</div>
+                  <div className="small text-muted">Customer face at check-in and check-out</div>
                 </div>
                 <span className="badge bg-light text-dark border">{faceStatus}</span>
               </div>
@@ -872,11 +874,11 @@ export default function QrScanner() {
                 <div className="col-6">
                   <div className="border rounded bg-white overflow-hidden h-100">
                     <div className="d-flex align-items-center gap-2 px-2 py-2 border-bottom">
-                      <span className={`badge ${checkOutExit ? 'bg-success' : 'bg-secondary'} bg-opacity-75`}>Check-out exit</span>
+                      <span className={`badge ${checkOutFace ? 'bg-success' : 'bg-secondary'} bg-opacity-75`}>Check-out face</span>
                     </div>
                     <div className="bg-light d-flex align-items-center justify-content-center position-relative" style={{ aspectRatio: '16 / 9' }}>
-                      {checkOutExit ? (
-                        <img src={checkOutExit} alt="Check-out exit" className="w-100 h-100 object-fit-cover" />
+                      {checkOutFace ? (
+                        <img src={checkOutFace} alt="Check-out face" className="w-100 h-100 object-fit-cover" />
                       ) : (
                         <span className="text-muted small">Waiting</span>
                       )}
