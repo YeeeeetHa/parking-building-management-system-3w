@@ -17,9 +17,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -836,6 +839,13 @@ public class StaffAssignmentController extends BaseHttpServlet {
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "Assignment not found.");
             return;
         }
+        // validateReferences only sees the incoming window, so a finished shift could be
+        // edited by supplying a future endAt. Judge the row by the hours it already has.
+        if (StaffAssignmentSupport.shiftHasEnded(existing.getEndAt())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Cannot edit a shift that has already ended.");
+            return;
+        }
 
         String body = StaffAssignmentSupport.readBody(request);
         AssignmentPayload payload = parsePayload(request, body);
@@ -899,6 +909,20 @@ public class StaffAssignmentController extends BaseHttpServlet {
         if (actor == null) {
             writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unable to resolve staff session.");
             return;
+        }
+
+        // start and complete record what really happened; cancel would rewrite it.
+        if (StaffassignmentJpaController.STATUS_CANCELLED.equals(newStatus)) {
+            Staffassignment existing = assignmentDao.find(id);
+            if (existing == null) {
+                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Assignment not found.");
+                return;
+            }
+            if (StaffAssignmentSupport.shiftHasEnded(existing.getEndAt())) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Cannot remove a shift that has already ended.");
+                return;
+            }
         }
 
         try {
@@ -1232,6 +1256,9 @@ public class StaffAssignmentController extends BaseHttpServlet {
         board.to = to;
         board.rows = rows;
 
+        Set<Integer> consumed = new HashSet<Integer>();
+        Map<Integer, Set<String>> hoursByTemplate = new HashMap<Integer, Set<String>>();
+
         int open = 0;
         int filled = 0;
         int missed = 0;
@@ -1242,22 +1269,39 @@ public class StaffAssignmentController extends BaseHttpServlet {
             Shifttemplate template = templates.get(t);
             for (int d = 0; d < days.size(); d++) {
                 Date day = days.get(d);
-                Date[] range = StaffAssignmentSupport.rangeFromTemplate(template, day);
-                if (range == null) {
+                Date[] planned = StaffAssignmentSupport.rangeFromTemplate(template, day);
+                if (planned == null) {
                     continue;
                 }
-                String phase = StaffAssignmentSupport.cellPhase(range[0], range[1]);
-                boolean assignable = template.isActive() && !"ENDED".equals(phase);
                 for (int f = 0; f < floors.size(); f++) {
                     Floor floor = floors.get(f);
                     List<Staffassignment> matches = new ArrayList<Staffassignment>();
                     for (int r = 0; r < rows.size(); r++) {
                         Staffassignment row = rows.get(r);
                         if (StaffAssignmentSupport.assignmentMatchesCell(row, floor.getFloorId(),
-                                template.getShiftTemplateId(), range[0], range[1])) {
+                                template.getShiftTemplateId(), planned[0], planned[1])) {
                             matches.add(row);
+                            if (row.getAssignmentId() != null) {
+                                consumed.add(row.getAssignmentId());
+                            }
+                            rememberHours(hoursByTemplate, template.getShiftTemplateId(), row);
                         }
                     }
+
+                    // A filled cell reports the hours its assignment was scheduled for, so
+                    // editing the template later cannot rewrite what a past week looked like.
+                    Date cellStart = planned[0];
+                    Date cellEnd = planned[1];
+                    if (!matches.isEmpty()) {
+                        Staffassignment first = matches.get(0);
+                        if (first.getStartAt() != null && first.getEndAt() != null) {
+                            cellStart = first.getStartAt();
+                            cellEnd = first.getEndAt();
+                        }
+                    }
+                    String phase = StaffAssignmentSupport.cellPhase(cellStart, cellEnd);
+                    boolean assignable = template.isActive() && !"ENDED".equals(phase);
+
                     String status = "OPEN";
                     if (matches.size() == 1) {
                         status = "FILLED";
@@ -1284,10 +1328,16 @@ public class StaffAssignmentController extends BaseHttpServlet {
                             .append("\"floorId\":")
                             .append(StaffAssignmentSupport.jsonNumber(floor.getFloorId())).append(',')
                             .append("\"startAt\":")
-                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(range[0])))
+                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(cellStart)))
                             .append(',')
                             .append("\"endAt\":")
-                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(range[1])))
+                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(cellEnd)))
+                            .append(',')
+                            .append("\"plannedStartAt\":")
+                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(planned[0])))
+                            .append(',')
+                            .append("\"plannedEndAt\":")
+                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(planned[1])))
                             .append(',')
                             .append("\"status\":").append(StaffAssignmentSupport.jsonString(status)).append(',')
                             .append("\"phase\":").append(StaffAssignmentSupport.jsonString(phase)).append(',')
@@ -1309,7 +1359,50 @@ public class StaffAssignmentController extends BaseHttpServlet {
         board.missed = missed;
         board.total = total;
         board.cellsJson = cells.toString();
+        board.hoursByTemplate = hoursByTemplate;
+        board.unmatched = collectUnmatched(rows, consumed, from, to);
         return board;
+    }
+
+    private static void rememberHours(Map<Integer, Set<String>> sink, Integer templateId,
+            Staffassignment row) {
+        if (templateId == null || row.getStartAt() == null || row.getEndAt() == null) {
+            return;
+        }
+        Set<String> seen = sink.get(templateId);
+        if (seen == null) {
+            seen = new LinkedHashSet<String>();
+            sink.put(templateId, seen);
+        }
+        seen.add(StaffAssignmentSupport.formatTime(row.getStartAt())
+                + "|" + StaffAssignmentSupport.formatTime(row.getEndAt()));
+    }
+
+    /**
+     * Assignments inside the visible week that no template cell claimed, typically custom
+     * hours or shifts scheduled before their template was edited. Surfaced separately so
+     * they never silently disappear from the board.
+     */
+    private static List<Staffassignment> collectUnmatched(List<Staffassignment> rows,
+            Set<Integer> consumed, Date from, Date to) {
+        String fromKey = StaffAssignmentSupport.formatDateKey(from);
+        String toKey = StaffAssignmentSupport.formatDateKey(to);
+        List<Staffassignment> leftovers = new ArrayList<Staffassignment>();
+        for (int i = 0; i < rows.size(); i++) {
+            Staffassignment row = rows.get(i);
+            if (StaffAssignmentSupport.isCancelled(row)) {
+                continue;
+            }
+            if (row.getAssignmentId() != null && consumed.contains(row.getAssignmentId())) {
+                continue;
+            }
+            String startKey = StaffAssignmentSupport.formatDateKey(row.getStartAt());
+            if (startKey.compareTo(fromKey) < 0 || startKey.compareTo(toKey) > 0) {
+                continue;
+            }
+            leftovers.add(row);
+        }
+        return leftovers;
     }
 
     private int countShiftsThisWeek(List<Staffassignment> rows, Integer staffId, Date weekFrom, Date weekTo) {
@@ -1341,6 +1434,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
         List<Shifttemplate> templates;
         List<Staff> staff;
         List<Staffassignment> rows;
+        List<Staffassignment> unmatched;
+        Map<Integer, Set<String>> hoursByTemplate;
         Date from;
         Date to;
         int open;
@@ -1363,7 +1458,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 if (i > 0) {
                     json.append(',');
                 }
-                json.append(StaffAssignmentSupport.toTemplateJson(templates.get(i)));
+                json.append(boardTemplateJson(templates.get(i)));
             }
             json.append("],\"floors\":[");
             for (int i = 0; i < floors.size(); i++) {
@@ -1421,9 +1516,36 @@ public class StaffAssignmentController extends BaseHttpServlet {
                     .append("\"missed\":").append(missed).append(',')
                     .append("\"total\":").append(total).append(',')
                     .append("\"staffWithNoShifts\":").append(noShifts)
-                    .append("},\"cells\":").append(cellsJson);
+                    .append("},\"cells\":").append(cellsJson)
+                    .append(",\"unmatched\":[");
+            if (unmatched != null) {
+                for (int i = 0; i < unmatched.size(); i++) {
+                    if (i > 0) {
+                        json.append(',');
+                    }
+                    json.append(StaffAssignmentSupport.toAssignmentJson(unmatched.get(i)));
+                }
+            }
+            json.append(']');
             json.append('}');
             return json.toString();
+        }
+
+        /** Template plus the hours it actually ran this week (null when the week is empty). */
+        private String boardTemplateJson(Shifttemplate template) {
+            Set<String> hours = hoursByTemplate == null
+                    ? null
+                    : hoursByTemplate.get(template.getShiftTemplateId());
+            String effectiveStart = null;
+            String effectiveEnd = null;
+            boolean hoursVary = hours != null && hours.size() > 1;
+            if (hours != null && hours.size() == 1) {
+                String[] parts = hours.iterator().next().split("\\|");
+                effectiveStart = parts[0];
+                effectiveEnd = parts.length > 1 ? parts[1] : null;
+            }
+            return StaffAssignmentSupport.toBoardTemplateJson(template, effectiveStart, effectiveEnd,
+                    hoursVary);
         }
     }
 }

@@ -433,8 +433,28 @@ final class StaffAssignmentSupport {
         if (t == null) {
             return "null";
         }
-        StringBuilder json = new StringBuilder();
-        json.append('{');
+        return appendTemplateFields(new StringBuilder("{"), t).append('}').toString();
+    }
+
+    /**
+     * Board variant of {@link #toTemplateJson(Shifttemplate)} carrying the hours the
+     * shift actually ran during the requested week. A past week keeps showing its own
+     * hours after the template is edited; {@code hoursVary} flags a week where the
+     * template was changed mid-way and both sets of hours are present.
+     */
+    static String toBoardTemplateJson(Shifttemplate t, String effectiveStartTime, String effectiveEndTime,
+            boolean hoursVary) {
+        if (t == null) {
+            return "null";
+        }
+        StringBuilder json = appendTemplateFields(new StringBuilder("{"), t);
+        json.append(",\"effectiveStartTime\":").append(jsonString(effectiveStartTime));
+        json.append(",\"effectiveEndTime\":").append(jsonString(effectiveEndTime));
+        json.append(",\"hoursVary\":").append(hoursVary ? "true" : "false");
+        return json.append('}').toString();
+    }
+
+    private static StringBuilder appendTemplateFields(StringBuilder json, Shifttemplate t) {
         json.append("\"shiftTemplateId\":").append(jsonNumber(t.getShiftTemplateId())).append(',');
         json.append("\"name\":").append(jsonString(t.getName())).append(',');
         json.append("\"startTime\":").append(jsonString(formatTime(t.getStartTime()))).append(',');
@@ -442,10 +462,13 @@ final class StaffAssignmentSupport {
         json.append("\"crossesMidnight\":").append(jsonBoolean(t.getCrossesMidnight())).append(',');
         json.append("\"sortOrder\":").append(jsonNumber(t.getSortOrder())).append(',');
         json.append("\"isActive\":").append(jsonBoolean(t.getIsActive()));
-        json.append('}');
-        return json.toString();
+        return json;
     }
 
+    /**
+     * Planned window a template would produce on {@code day}. This is not the window an
+     * existing assignment ran for — that lives on the assignment row itself.
+     */
     static Date[] rangeFromTemplate(Shifttemplate template, Date day) {
         if (template == null || day == null || template.getStartTime() == null || template.getEndTime() == null) {
             return null;

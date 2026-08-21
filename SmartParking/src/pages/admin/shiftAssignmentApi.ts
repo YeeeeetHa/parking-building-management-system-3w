@@ -41,6 +41,17 @@ export type ShiftTemplate = {
   isActive: boolean
 }
 
+/**
+ * Template as returned by the board, carrying the hours it actually ran that week.
+ * Both fields are null when the week has no shifts, or when the template was edited
+ * mid-week and `hoursVary` is set instead.
+ */
+export type BoardTemplate = ShiftTemplate & {
+  effectiveStartTime?: string | null
+  effectiveEndTime?: string | null
+  hoursVary?: boolean
+}
+
 export type BoardFloor = {
   floorId: number
   floorCode: string
@@ -61,8 +72,12 @@ export type BoardCell = {
   date: string
   shiftTemplateId: number
   floorId: number
+  /** Hours this cell really runs: the assignment's own when filled, planned when open. */
   startAt: string
   endAt: string
+  /** Hours the current template would produce for this day. */
+  plannedStartAt?: string
+  plannedEndAt?: string
   status: BoardCellStatus | string
   phase?: BoardCellPhase | string
   assignable?: boolean
@@ -79,11 +94,13 @@ export type BoardSummary = {
 
 export type BoardResponse = {
   building: { buildingId: number; code: string; name: string }
-  templates: ShiftTemplate[]
+  templates: BoardTemplate[]
   floors: BoardFloor[]
   staff: BoardStaff[]
   summary: BoardSummary
   cells: BoardCell[]
+  /** Shifts in this week that no template cell claimed, e.g. custom hours. */
+  unmatched: StaffAssignment[]
 }
 
 export type AvailableStaff = {
@@ -190,6 +207,24 @@ export function formatClock(value: string): string {
 
 export function formatTemplateHours(template: Pick<ShiftTemplate, 'startTime' | 'endTime'>): string {
   return `${formatClock(template.startTime)}–${formatClock(template.endTime)}`
+}
+
+/** Hours to show for a template on the board: what it ran that week, else its current hours. */
+export function formatBoardTemplateHours(template: BoardTemplate): string {
+  if (template.effectiveStartTime && template.effectiveEndTime) {
+    return `${formatClock(template.effectiveStartTime)}–${formatClock(template.effectiveEndTime)}`
+  }
+  return formatTemplateHours(template)
+}
+
+/** True when a filled cell runs different hours than the template would produce today. */
+export function cellHoursDiffer(cell: BoardCell): boolean {
+  if (!cell.plannedStartAt || !cell.plannedEndAt) return false
+  return cell.plannedStartAt !== cell.startAt || cell.plannedEndAt !== cell.endAt
+}
+
+export function formatRangeClock(startAt: string, endAt: string): string {
+  return `${formatClock(String(startAt).slice(11))}–${formatClock(String(endAt).slice(11))}`
 }
 
 export function shortShiftName(name: string): string {

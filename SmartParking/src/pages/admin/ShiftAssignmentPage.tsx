@@ -4,12 +4,15 @@ import { AdminLayout, Alert, Modal, ModalHeader } from './adminShared'
 import {
   addDays,
   cancelAssignment,
+  cellHoursDiffer,
   copyWeek,
   createAssignment,
   createShiftTemplate,
   deactivateShiftTemplate,
   effectiveOf,
+  formatBoardTemplateHours,
   formatDayShort,
+  formatRangeClock,
   formatTemplateHours,
   formatWeekLabel,
   listAssignmentBuildings,
@@ -27,6 +30,7 @@ import {
   type AvailableResponse,
   type BoardCell,
   type BoardResponse,
+  type BoardTemplate,
   type EffectiveStatus,
   type ShiftTemplate,
   type StaffAssignment,
@@ -73,6 +77,7 @@ function emptyBoard(): BoardResponse {
     staff: [],
     summary: { open: 0, filled: 0, missed: 0, total: 0, staffWithNoShifts: 0 },
     cells: [],
+    unmatched: [],
   }
 }
 
@@ -141,6 +146,7 @@ export default function ShiftAssignmentPage() {
           floors: Array.isArray(data.floors) ? data.floors : [],
           staff: Array.isArray(data.staff) ? data.staff : [],
           cells: Array.isArray(data.cells) ? data.cells : [],
+          unmatched: Array.isArray(data.unmatched) ? data.unmatched : [],
           summary: data.summary || { open: 0, filled: 0, missed: 0, total: 0, staffWithNoShifts: 0 },
         })
       } catch (error) {
@@ -280,7 +286,6 @@ export default function ShiftAssignmentPage() {
         `Filled ${result.created} post${result.created === 1 ? '' : 's'}${skipNote}${stillOpen ? `, ${stillOpen} still open` : ''}.`,
         result.created ? 'success' : 'danger',
       )
-      if (stillOpen > 0) setOpenOnly(true)
       await loadBoard(true)
     } catch (error) {
       showAlert(error instanceof Error ? error.message : 'Fill from last week failed.', 'danger')
@@ -379,7 +384,19 @@ export default function ShiftAssignmentPage() {
     )
   }
 
-  const renderCoverageCell = (dateKey: string, template: ShiftTemplate, floorId: number) => {
+  const renderCellHours = (cell: BoardCell) => {
+    if (!cellHoursDiffer(cell)) return null
+    return (
+      <span
+        className="sp-shift-chip-hours"
+        title="Scheduled before the shift type hours were changed."
+      >
+        {formatRangeClock(cell.startAt, cell.endAt)}
+      </span>
+    )
+  }
+
+  const renderCoverageCell = (dateKey: string, template: BoardTemplate, floorId: number) => {
     const cell = getCell(dateKey, template.shiftTemplateId, floorId)
     const status = (cell?.status || 'OPEN').toUpperCase()
     const assignments = cell?.assignments || []
@@ -413,22 +430,41 @@ export default function ShiftAssignmentPage() {
     return (
       <div className={`sp-week-cell${dimFilled ? ' is-dim' : ''}`} title={cell ? `${cell.startAt} – ${cell.endAt}` : undefined}>
         {renderChip(assignments[0], assignments)}
+        {renderCellHours(cell)}
       </div>
     )
   }
 
   const staffByDay = useMemo(() => {
     const map = new Map<string, StaffAssignment[]>()
+    const push = (row: StaffAssignment, dateKey: string) => {
+      const key = `${row.staffId}|${dateKey}`
+      const current = map.get(key) || []
+      current.push(row)
+      map.set(key, current)
+    }
     board.cells.forEach((cell) => {
-      cell.assignments.forEach((row) => {
-        const key = `${row.staffId}|${cell.date}`
-        const current = map.get(key) || []
-        current.push(row)
-        map.set(key, current)
-      })
+      cell.assignments.forEach((row) => push(row, cell.date))
     })
+    board.unmatched.forEach((row) => push(row, String(row.startAt).slice(0, 10)))
     return map
-  }, [board.cells])
+  }, [board.cells, board.unmatched])
+
+  const unmatchedByFloor = useMemo(() => {
+    const map = new Map<string, StaffAssignment[]>()
+    board.unmatched.forEach((row) => {
+      const key = row.floorCode || 'No floor'
+      const current = map.get(key) || []
+      current.push(row)
+      map.set(key, current)
+    })
+    return Array.from(map.entries())
+      .map(([floorCode, rows]) => ({
+        floorCode,
+        rows: [...rows].sort((a, b) => a.startAt.localeCompare(b.startAt)),
+      }))
+      .sort((a, b) => a.floorCode.localeCompare(b.floorCode))
+  }, [board.unmatched])
 
   const templateLabel = (templateId: number | null) => {
     const found = board.templates.find((row) => row.shiftTemplateId === templateId)
@@ -585,7 +621,8 @@ export default function ShiftAssignmentPage() {
                 <Fragment key={template.shiftTemplateId}>
                   <div className="sp-week-grouphead">
                     <strong>{template.name}</strong>
-                    <span className="text-muted"> · {formatTemplateHours(template)}</span>
+                    <span className="text-muted"> · {formatBoardTemplateHours(template)}</span>
+                    {template.hoursVary ? <span className="text-muted"> · mixed hours</span> : null}
                     {!template.isActive ? <span className="text-muted"> · inactive</span> : null}
                   </div>
                   {board.floors.map((floor) => (
@@ -628,7 +665,8 @@ export default function ShiftAssignmentPage() {
                   <div>
                     <strong>{template.name}</strong>
                     <div className="text-muted small">
-                      {formatTemplateHours(template)}
+                      {formatBoardTemplateHours(template)}
+                      {template.hoursVary ? ' · mixed hours' : ''}
                       {!template.isActive ? ' · inactive' : ''}
                     </div>
                   </div>
@@ -656,7 +694,10 @@ export default function ShiftAssignmentPage() {
                           <span className="text-muted small">Unfilled</span>
                         )
                       ) : (
-                        renderChip(assignment, cell?.assignments || [assignment])
+                        <>
+                          {renderChip(assignment, cell?.assignments || [assignment])}
+                          {cell ? renderCellHours(cell) : null}
+                        </>
                       )}
                     </div>
                   )
@@ -664,6 +705,44 @@ export default function ShiftAssignmentPage() {
               </div>
             ))}
           </div>
+
+          {unmatchedByFloor.length > 0 ? (
+            <div className="sp-week-unmatched">
+              <div className="sp-week-unmatched-head">
+                <strong>Other hours</strong>
+                <span className="text-muted">
+                  {' '}· {board.unmatched.length} shift{board.unmatched.length === 1 ? '' : 's'} that do not
+                  match any current shift type — custom hours, or hours changed after they were scheduled.
+                </span>
+              </div>
+              {unmatchedByFloor.map((group) => (
+                <div key={group.floorCode} className="sp-week-unmatched-group">
+                  <span className="sp-week-unmatched-floor">{group.floorCode}</span>
+                  <div className="sp-week-unmatched-items">
+                    {group.rows.map((row) => {
+                      const label = formatDayShort(String(row.startAt).slice(0, 10))
+                      return (
+                        <button
+                          key={row.assignmentId}
+                          type="button"
+                          className={`sp-shift-chip ${statusClass(effectiveOf(row))}`}
+                          title={`${row.staffName} · ${row.startAt} – ${row.endAt}`}
+                          onClick={() => setRemoveRows([row])}
+                        >
+                          <span className="sp-shift-chip-name">
+                            {label.weekday} {shortStaffName(row.staffName)}
+                          </span>
+                          <span className="sp-shift-chip-hours">
+                            {formatRangeClock(row.startAt, row.endAt)}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </>
       ) : (
         <>
@@ -879,9 +958,12 @@ export default function ShiftAssignmentPage() {
         <Modal onClose={() => !submitting && setManageOpen(false)} size="lg">
           <ModalHeader title="Manage shifts" close={() => !submitting && setManageOpen(false)} />
           <div className="sp-modal-body">
+            <div className="alert alert-info py-2">
+              Shift types only apply to shifts created from now on. Editing one never changes shifts
+              already on the schedule, in this week or any past week.
+            </div>
             {creatingTemplate || editingTemplate ? (
               <form onSubmit={(e) => void handleSaveTemplate(e)}>
-                <div className="alert alert-warning py-2">Existing shifts keep the old hours.</div>
                 <label className="form-label" htmlFor="tpl-name">Name</label>
                 <input id="tpl-name" className="form-control mb-3" value={templateName} onChange={(e) => setTemplateName(e.target.value)} maxLength={50} required />
                 <div className="d-flex gap-2 mb-3">

@@ -208,7 +208,11 @@ public class ShiftTemplateController extends BaseHttpServlet {
                 payload.crossesMidnight, sortOrder, payload.isActive);
         try {
             auditDao.record(actor.getStaffId(), "SHIFT_TEMPLATE_UPDATED", "Shift_template",
-                    String.valueOf(id), "name=" + payload.name);
+                    String.valueOf(id), "name=" + payload.name
+                            + "; hours=" + StaffAssignmentSupport.formatTime(existing.getStartTime())
+                            + "-" + StaffAssignmentSupport.formatTime(existing.getEndTime())
+                            + " -> " + StaffAssignmentSupport.formatTime(payload.startTime)
+                            + "-" + StaffAssignmentSupport.formatTime(payload.endTime));
         } catch (RuntimeException exception) {
             log("Shift template updated but audit logging failed", exception);
         }

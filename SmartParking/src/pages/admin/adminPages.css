@@ -3590,6 +3590,58 @@ button.sp-shift-summary-item.is-on {
   font-size: 0.72rem;
 }
 
+/* Shown when a shift runs different hours than its shift type does today. */
+.sp-shift-chip-hours {
+  display: block;
+  margin-top: 0.15rem;
+  color: #64748b;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.sp-week-unmatched {
+  margin-top: 1.25rem;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+}
+
+.sp-week-unmatched-head {
+  font-size: 0.85rem;
+  margin-bottom: 0.65rem;
+}
+
+.sp-week-unmatched-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid #e2e8f0;
+}
+
+.sp-week-unmatched-floor {
+  font-weight: 650;
+  font-size: 0.82rem;
+  min-width: 4.5rem;
+  padding-top: 0.3rem;
+}
+
+.sp-week-unmatched-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.sp-week-unmatched-items .sp-shift-chip {
+  width: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
 .sp-staff-off {
   color: #94a3b8;
   font-size: 0.78rem;
