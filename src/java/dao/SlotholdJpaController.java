@@ -203,7 +203,18 @@ public class SlotholdJpaController implements Serializable {
                     + "AND b.target_time < DATEADD(minute, ?, ?) AND DATEADD(minute, -?, ?) < COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time))) "
                     + "AND NOT EXISTS (SELECT 1 FROM dbo.Slot_hold h WHERE h.slot_id = ? "
                     + "AND LOWER(LTRIM(RTRIM(h.status))) = 'active' AND h.hold_until > GETDATE() "
-                    + "AND h.arrival_time < DATEADD(minute, ?, ?) AND DATEADD(minute, -?, ?) < h.departure_time)")
+                    + "AND h.arrival_time < DATEADD(minute, ?, ?) AND DATEADD(minute, -?, ?) < h.departure_time) "
+                    + "AND EXISTS (SELECT 1 FROM dbo.Parking_slot ps "
+                    + "JOIN dbo.Parking_area pa ON ps.area_id = pa.area_id "
+                    + "LEFT JOIN dbo.Floor fl ON pa.floor_id = fl.floor_id "
+                    + "LEFT JOIN dbo.Building bd ON fl.building_id = bd.building_id "
+                    + "WHERE ps.slot_id = ? "
+                    + "AND COALESCE(ps.is_active, 1) = 1 "
+                    + "AND LOWER(LTRIM(RTRIM(COALESCE(ps.status, '')))) <> 'removed' "
+                    + "AND COALESCE(pa.is_active, 1) = 1 "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(pa.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(fl.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(bd.status, 'ACTIVE')))) = 'ACTIVE')")
                     .setParameter(1, slotId)
                     .setParameter(2, holdToken)
                     .setParameter(3, arrivalTime)
@@ -219,6 +230,7 @@ public class SlotholdJpaController implements Serializable {
                     .setParameter(13, departureTime)
                     .setParameter(14, bufferMinutes)
                     .setParameter(15, arrivalTime)
+                    .setParameter(16, slotId)
                     .getResultList();
             if (rows.isEmpty()) {
                 em.getTransaction().rollback();

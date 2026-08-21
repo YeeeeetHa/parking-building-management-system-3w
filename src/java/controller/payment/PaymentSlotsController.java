@@ -49,13 +49,17 @@ public class PaymentSlotsController extends HttpServlet {
                         .append(",\"slotCode\":\"").append(PaymentSupport.escapeJson(s[1]))
                         .append("\",\"slotType\":\"").append(PaymentSupport.escapeJson(s[2]))
                         .append("\",\"status\":\"").append(PaymentSupport.escapeJson(s[3]))
-                        .append("\",\"areaCode\":\"").append(PaymentSupport.escapeJson(s[4]))
+                        .append("\",\"areaId\":\"").append(PaymentSupport.escapeJson(s[4]))
+                        .append("\",\"areaCode\":\"").append(PaymentSupport.escapeJson(s[5]))
                         .append("\",\"mapLayout\":\"")
-                        .append(PaymentSupport.escapeJson(s.length > 5 && s[5] != null ? s[5] : "STANDARD_CAR"))
-                        .append("\",\"floorId\":\"").append(PaymentSupport.escapeJson(s.length > 6 ? s[6] : ""))
-                        .append("\",\"floorName\":\"").append(PaymentSupport.escapeJson(s.length > 7 ? s[7] : ""))
+                        .append(PaymentSupport.escapeJson(s.length > 6 && s[6] != null ? s[6] : "STANDARD_CAR"))
+                        .append("\",\"floorId\":\"").append(PaymentSupport.escapeJson(s.length > 7 ? s[7] : ""))
+                        .append("\",\"floorName\":\"").append(PaymentSupport.escapeJson(s.length > 8 ? s[8] : ""))
+                        .append("\",\"floorCode\":\"").append(PaymentSupport.escapeJson(s.length > 9 ? s[9] : ""))
+                        .append("\",\"buildingId\":\"").append(PaymentSupport.escapeJson(s.length > 10 ? s[10] : ""))
+                        .append("\",\"buildingCode\":\"").append(PaymentSupport.escapeJson(s.length > 11 ? s[11] : ""))
                         .append("\",\"buildingName\":\"")
-                        .append(PaymentSupport.escapeJson(s.length > 8 ? s[8] : "")).append("\"}");
+                        .append(PaymentSupport.escapeJson(s.length > 12 ? s[12] : "")).append("\"}");
             }
             response.getWriter().write(json.append(']').toString());
         } catch (Exception exception) {

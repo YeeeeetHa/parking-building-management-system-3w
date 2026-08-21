@@ -10,6 +10,9 @@ import { useSearchParams } from "react-router-dom";
 import { apiUrl } from "../pages/admin/adminApi";
 import type {
   BookingSlot,
+  FacilityBuilding,
+  FacilityFloor,
+  FacilityZone,
   HoldResult,
   QuoteResult,
   CreateResult,
@@ -51,9 +54,15 @@ export interface UseBookingFlowReturn {
 
   // Slots
   allSlots: BookingSlot[];
-  zones: string[];
+  zones: FacilityZone[];
+  buildings: FacilityBuilding[];
+  floors: FacilityFloor[];
+  selectedBuildingId: string | null;
+  selectedFloorId: string | null;
+  setSelectedBuildingId: (id: string | null) => void;
+  setSelectedFloorId: (id: string | null) => void;
   currentZone: string | null;
-  setCurrentZone: (z: string) => void;
+  setCurrentZone: (z: string | null) => void;
   loadingSlots: boolean;
 
   // Selection
@@ -253,7 +262,11 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
 
   // ── Slot map ────────────────────────────────────────────
   const [allSlots, setAllSlots] = useState<BookingSlot[]>([]);
-  const [zones, setZones] = useState<string[]>([]);
+  const [zones, setZones] = useState<FacilityZone[]>([]);
+  const [buildings, setBuildings] = useState<FacilityBuilding[]>([]);
+  const [floors, setFloors] = useState<FacilityFloor[]>([]);
+  const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>(null);
+  const [selectedFloorId, setSelectedFloorId] = useState<string | null>(null);
   const [currentZone, setCurrentZone] = useState<string | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(true);
   const slotRequestIdRef = useRef(0);
@@ -373,6 +386,10 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     if (arrivalTime && departureTime && new Date(departureTime) <= new Date(arrivalTime)) {
       setAllSlots([]);
       setZones([]);
+      setBuildings([]);
+      setFloors([]);
+      setSelectedBuildingId(null);
+      setSelectedFloorId(null);
       setCurrentZone(null);
       setLoadingSlots(false);
       return;
@@ -388,22 +405,67 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       if (reqId !== slotRequestIdRef.current) return;
 
       setAllSlots(slots);
-      const seen = new Set<string>();
-      const zoneList: string[] = [];
+
+      // Build the building → floor → zone hierarchy from the flat slot list.
+      const zoneMap = new Map<string, FacilityZone>();
+      const buildingMap = new Map<string, FacilityBuilding>();
+      const floorMap = new Map<string, FacilityFloor>();
       slots.forEach((s) => {
-        if (!seen.has(s.areaCode)) {
-          seen.add(s.areaCode);
-          zoneList.push(s.areaCode);
+        const areaId = String(s.areaId ?? s.areaCode);
+        const floorId = String(s.floorId ?? "");
+        const buildingId = String(s.buildingId ?? "");
+        if (!zoneMap.has(areaId)) {
+          zoneMap.set(areaId, {
+            areaId,
+            areaCode: s.areaCode,
+            floorId,
+            floorCode: s.floorCode ?? "",
+            floorName: s.floorName ?? "",
+            buildingId,
+            buildingCode: s.buildingCode ?? "",
+            buildingName: s.buildingName ?? "",
+            mapLayout: s.mapLayout ?? "STANDARD_CAR",
+            slotType: s.slotType,
+          });
+        }
+        if (buildingId && !buildingMap.has(buildingId)) {
+          buildingMap.set(buildingId, {
+            buildingId,
+            buildingCode: s.buildingCode ?? "",
+            buildingName: s.buildingName ?? "",
+          });
+        }
+        if (floorId && !floorMap.has(floorId)) {
+          floorMap.set(floorId, {
+            floorId,
+            floorCode: s.floorCode ?? "",
+            floorName: s.floorName ?? "",
+            buildingId,
+          });
         }
       });
+
+      const zoneList = Array.from(zoneMap.values());
+      const buildingList = Array.from(buildingMap.values());
+      const floorList = Array.from(floorMap.values());
       setZones(zoneList);
+      setBuildings(buildingList);
+      setFloors(floorList);
       setCurrentZone((prev) =>
-        prev && zoneList.includes(prev) ? prev : zoneList[0] ?? null,
+        prev && zoneMap.has(prev) ? prev : zoneList[0]?.areaId ?? null,
+      );
+      setSelectedBuildingId((prev) =>
+        prev && buildingMap.has(prev) ? prev : buildingList[0]?.buildingId ?? null,
+      );
+      setSelectedFloorId((prev) =>
+        prev && floorMap.has(prev) ? prev : floorList[0]?.floorId ?? null,
       );
     } catch {
       if (reqId !== slotRequestIdRef.current) return;
       setAllSlots([]);
       setZones([]);
+      setBuildings([]);
+      setFloors([]);
     } finally {
       if (reqId === slotRequestIdRef.current) setLoadingSlots(false);
     }
@@ -617,7 +679,14 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         floorName: candidate.floorName,
         buildingName: candidate.buildingName,
       });
-      setCurrentZone(candidate.areaCode);
+      const pickedZone = zones.find((z) => z.areaId === String(candidate.areaId ?? ""));
+      if (pickedZone) {
+        setCurrentZone(pickedZone.areaId);
+        setSelectedFloorId(pickedZone.floorId || null);
+        setSelectedBuildingId(pickedZone.buildingId || null);
+      } else {
+        setCurrentZone(String(candidate.areaId ?? ""));
+      }
       setHoldId(hold.data.holdId ?? null);
       slotSelectionErrRef.current = "";
       setAlertMsg("");
@@ -630,7 +699,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       setAutoPickCandidate(candidate);
       return true;
     },
-    [acquireSlotHold, refreshSlotsAfterConflict, startHoldRenewal, setCurrentZone],
+    [acquireSlotHold, refreshSlotsAfterConflict, startHoldRenewal, setCurrentZone, zones],
   );
 
   const fetchAutoPickBatch = useCallback(
@@ -779,7 +848,9 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       setVehicleType(aiPrefill.vehicleTypeId);
       setVehicleTypeLocked(true);
     }
-    setCurrentZone(slot.areaCode);
+    setCurrentZone(String(slot.areaId ?? slot.areaCode));
+    setSelectedFloorId(slot.floorId != null ? String(slot.floorId) : null);
+    setSelectedBuildingId(slot.buildingId != null ? String(slot.buildingId) : null);
     aiPrefillApplied.current = true;
     selectSlot(slot);
   }, [aiPrefill, allSlots, selectSlot]);
@@ -808,9 +879,11 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     const zonePrefix: Record<string, string> = { "1": "A", "2": "B", "3": "C" };
     const prefix = zonePrefix[vtParam];
     if (!prefix) return;
-    const matchingZone = zones.find((z) => z.startsWith(prefix));
+    const matchingZone = zones.find((z) => z.areaCode.startsWith(prefix));
     if (matchingZone) {
-      setCurrentZone(matchingZone);
+      setCurrentZone(matchingZone.areaId);
+      setSelectedFloorId(matchingZone.floorId || null);
+      setSelectedBuildingId(matchingZone.buildingId || null);
       vehicleTypeZoneApplied.current = true;
     }
   }, [zones, vehicleTypeLocked, searchParams]);
@@ -1401,7 +1474,10 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     currentStep, goToStep, goBackOneStep,
     arrivalTime, departureTime, setArrivalTime, setDepartureTime,
     validateBookingWindow, defaultArrival,
-    allSlots, zones, currentZone, setCurrentZone, loadingSlots,
+    allSlots, zones, buildings, floors,
+    selectedBuildingId, selectedFloorId,
+    setSelectedBuildingId, setSelectedFloorId,
+    currentZone, setCurrentZone, loadingSlots,
     selectedSlotId, selectedSlotCode, selectedAreaCode, selectedSlotType, selectSlot,
     autoPickSlot, pickNextSlot, pickPreviousSlot, autoPicking, autoPickCandidate,
     autoPickPosition, autoPickExhausted, selectedSlotLocation,

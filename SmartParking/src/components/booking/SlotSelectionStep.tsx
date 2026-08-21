@@ -1,5 +1,11 @@
 import { useMemo } from "react";
-import type { BookingSlot, FieldErrorKey } from "../../types/booking";
+import type {
+  BookingSlot,
+  FacilityBuilding,
+  FacilityFloor,
+  FacilityZone,
+  FieldErrorKey,
+} from "../../types/booking";
 import { MOTORBIKE_BAY_SIZE, CAR_BAY_SIZE } from "../../constants/bookingConstants";
 import { toLocalInputValue, getMinimumArrivalTime } from "../../utils/bookingUtils";
 import SlotMap from "./SlotMap";
@@ -32,9 +38,15 @@ interface SlotSelectionStepProps {
     floorName: string;
     buildingName: string;
   } | null;
-  zones: string[];
+  zones: FacilityZone[];
+  buildings: FacilityBuilding[];
+  floors: FacilityFloor[];
+  selectedBuildingId: string | null;
+  selectedFloorId: string | null;
+  setSelectedBuildingId: (id: string | null) => void;
+  setSelectedFloorId: (id: string | null) => void;
   currentZone: string | null;
-  setCurrentZone: (z: string) => void;
+  setCurrentZone: (z: string | null) => void;
   loadingSlots: boolean;
   mapScale: number;
   setMapScale: (v: number | ((prev: number) => number)) => void;
@@ -67,6 +79,12 @@ export default function SlotSelectionStep({
   selectedSlotType,
   selectedSlotLocation,
   zones,
+  buildings,
+  floors,
+  selectedBuildingId,
+  selectedFloorId,
+  setSelectedBuildingId,
+  setSelectedFloorId,
   currentZone,
   setCurrentZone,
   loadingSlots,
@@ -79,9 +97,56 @@ export default function SlotSelectionStep({
   onContinue,
 }: SlotSelectionStepProps) {
   const currentZoneSlots = useMemo(
-    () => (currentZone ? allSlots.filter((s) => s.areaCode === currentZone) : []),
+    () => (currentZone ? allSlots.filter((s) => String(s.areaId ?? s.areaCode) === currentZone) : []),
     [allSlots, currentZone],
   );
+  const filteredFloors = useMemo(
+    () => floors.filter((f) => !selectedBuildingId || f.buildingId === selectedBuildingId),
+    [floors, selectedBuildingId],
+  );
+  const filteredZones = useMemo(
+    () =>
+      zones.filter(
+        (z) =>
+          (!selectedBuildingId || z.buildingId === selectedBuildingId) &&
+          (!selectedFloorId || z.floorId === selectedFloorId),
+      ),
+    [zones, selectedBuildingId, selectedFloorId],
+  );
+
+  // Unique vehicle types (slot classifications) available per floor, so the
+  // customer can see what they can park on each floor before choosing one.
+  const floorVehicleTypes = useMemo(() => {
+    const byFloor: Record<string, Set<string>> = {};
+    allSlots.forEach((s) => {
+      const floorId = String(s.floorId ?? "");
+      const type = (s.slotType || "").trim();
+      if (!floorId || !type) return;
+      (byFloor[floorId] ??= new Set<string>()).add(type);
+    });
+    const result: Record<string, string[]> = {};
+    Object.keys(byFloor).forEach((k) => {
+      result[k] = Array.from(byFloor[k]).sort();
+    });
+    return result;
+  }, [allSlots]);
+
+  const handleBuildingChange = (id: string) => {
+    setSelectedBuildingId(id || null);
+    const buildingFloors = floors.filter((f) => f.buildingId === id);
+    const firstFloorId = buildingFloors[0]?.floorId ?? null;
+    setSelectedFloorId(firstFloorId);
+    const firstZone = zones.find(
+      (z) => z.buildingId === id && (firstFloorId ? z.floorId === firstFloorId : true),
+    );
+    setCurrentZone(firstZone?.areaId ?? null);
+  };
+
+  const handleFloorChange = (id: string) => {
+    setSelectedFloorId(id || null);
+    const firstZone = zones.find((z) => z.buildingId === selectedBuildingId && z.floorId === id);
+    setCurrentZone(firstZone?.areaId ?? null);
+  };
   const zoneSlotType = currentZoneSlots[0]?.slotType || selectedSlotType || "";
   const isMotorbike = /motor|bike/i.test(zoneSlotType);
   const isSuvTruck = /suv|truck|van/i.test(zoneSlotType);
@@ -329,15 +394,56 @@ export default function SlotSelectionStep({
             </div>
           </div>
 
-          <div className={styles.floorNav}>
-            {zones.map((zone) => (
-              <button
-                key={zone}
-                type="button"
-                className={`${styles.floorPill} ${currentZone === zone ? styles.floorPillActive : ""}`}
-                onClick={() => setCurrentZone(zone)}
+          <div className="row g-2 mb-2">
+            <div className="col-md-6">
+              <label className="form-label fw-semibold" style={{ fontSize: "0.78rem" }}>
+                Building
+              </label>
+              <select
+                className="form-select"
+                value={selectedBuildingId ?? ""}
+                onChange={(e) => handleBuildingChange(e.target.value)}
               >
-                Zone {zone}
+                <option value="">All buildings</option>
+                {buildings.map((b) => (
+                  <option key={b.buildingId} value={b.buildingId}>
+                    {b.buildingName || b.buildingCode || `Building ${b.buildingId}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-6">
+              <label className="form-label fw-semibold" style={{ fontSize: "0.78rem" }}>
+                Floor
+              </label>
+              <select
+                className="form-select"
+                value={selectedFloorId ?? ""}
+                onChange={(e) => handleFloorChange(e.target.value)}
+              >
+                <option value="">All floors</option>
+                {filteredFloors.map((f) => {
+                  const types = floorVehicleTypes[f.floorId] ?? [];
+                  return (
+                    <option key={f.floorId} value={f.floorId}>
+                      {f.floorName || f.floorCode || `Floor ${f.floorId}`}
+                      {types.length > 0 ? ` · ${types.join(", ")}` : ""}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          </div>
+
+          <div className={styles.floorNav}>
+            {filteredZones.map((zone) => (
+              <button
+                key={zone.areaId}
+                type="button"
+                className={`${styles.floorPill} ${currentZone === zone.areaId ? styles.floorPillActive : ""}`}
+                onClick={() => setCurrentZone(zone.areaId)}
+              >
+                Zone {zone.areaCode}
               </button>
             ))}
           </div>
@@ -357,6 +463,7 @@ export default function SlotSelectionStep({
                 <SlotMap
                   zoneSlots={currentZoneSlots}
                   baySize={baySize}
+                  mapLayout={currentZoneSlots[0]?.mapLayout}
                   isMotorbike={isMotorbike}
                   isSuvTruck={isSuvTruck}
                   isVipEv={isVipEv}

@@ -530,6 +530,27 @@ public class BookingJpaController implements Serializable {
                 return -1;
             }
 
+            // 5b. Reject slots that are inactive, removed, or sit under an inactive
+            //     building/floor/zone (matches the customer slot map availability).
+            Number activeSlot = (Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Parking_slot ps "
+                    + "JOIN dbo.Parking_area pa ON ps.area_id = pa.area_id "
+                    + "LEFT JOIN dbo.Floor fl ON pa.floor_id = fl.floor_id "
+                    + "LEFT JOIN dbo.Building bd ON fl.building_id = bd.building_id "
+                    + "WHERE ps.slot_id = ? "
+                    + "AND COALESCE(ps.is_active, 1) = 1 "
+                    + "AND LOWER(LTRIM(RTRIM(COALESCE(ps.status, '')))) <> 'removed' "
+                    + "AND COALESCE(pa.is_active, 1) = 1 "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(pa.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(fl.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(bd.status, 'ACTIVE')))) = 'ACTIVE'")
+                    .setParameter(1, booking.getSlotId().getSlotId())
+                    .getSingleResult();
+            if (activeSlot == null || activeSlot.longValue() == 0L) {
+                em.getTransaction().rollback();
+                return -1;
+            }
+
             // 6. Insert the booking with its source and optional linked customer.
             Object idValue = em.createNativeQuery(
                     "INSERT INTO dbo.Booking (customer_name, customer_email, license_plate, "
