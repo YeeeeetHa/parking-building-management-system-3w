@@ -307,8 +307,11 @@ final class StaffAssignmentSupport {
         json.append("\"floorName\":").append(jsonString(floorName)).append(',');
         json.append("\"areaId\":").append(jsonNumber(areaId)).append(',');
         json.append("\"areaCode\":").append(jsonString(areaCode)).append(',');
+        Shifttemplate template = a.getShiftTemplateId();
         json.append("\"shiftTemplateId\":").append(jsonNumber(
-                a.getShiftTemplateId() == null ? null : a.getShiftTemplateId().getShiftTemplateId())).append(',');
+                template == null ? null : template.getShiftTemplateId())).append(',');
+        json.append("\"shiftTemplateName\":").append(jsonString(template == null ? null : template.getName())).append(',');
+        json.append("\"crossesMidnight\":").append(assignmentCrossesMidnight(a) ? "true" : "false").append(',');
         json.append("\"dutyType\":").append(jsonString(a.getDutyType())).append(',');
         json.append("\"startAt\":").append(jsonString(formatDate(a.getStartAt()))).append(',');
         json.append("\"endAt\":").append(jsonString(formatDate(a.getEndAt()))).append(',');
@@ -336,6 +339,40 @@ final class StaffAssignmentSupport {
             return "DONE";
         }
         return "ON_DUTY";
+    }
+
+    static boolean assignmentCrossesMidnight(Staffassignment a) {
+        if (a == null) {
+            return false;
+        }
+        Shifttemplate template = a.getShiftTemplateId();
+        if (template != null) {
+            return template.crossesMidnight();
+        }
+        if (a.getStartAt() == null || a.getEndAt() == null) {
+            return false;
+        }
+        return !formatDateKey(a.getStartAt()).equals(formatDateKey(a.getEndAt()));
+    }
+
+    /**
+     * Default window for GET /my when from/to are omitted: current ISO week
+     * (Mon–Sun) plus one day of padding on each side.
+     */
+    static Date[] defaultMyRange() {
+        Date weekStart = startOfIsoWeek(new Date());
+        Date from = startOfDay(addDays(weekStart, -1));
+        Date to = startOfDay(addDays(weekStart, 8));
+        return new Date[] { from, to };
+    }
+
+    static boolean overlapsDay(Staffassignment a, Date day) {
+        if (a == null || a.getStartAt() == null || a.getEndAt() == null || day == null) {
+            return false;
+        }
+        Date dayStart = startOfDay(day);
+        Date dayEnd = addDays(dayStart, 1);
+        return a.getStartAt().before(dayEnd) && a.getEndAt().after(dayStart);
     }
 
     static Date addDays(Date value, int days) {

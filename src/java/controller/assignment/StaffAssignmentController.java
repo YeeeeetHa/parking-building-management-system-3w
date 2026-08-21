@@ -41,6 +41,7 @@ import utils.SessionManager;
  *   <li>GET / — list (manager, admin)</li>
  *   <li>GET /{id} — detail (manager, admin)</li>
  *   <li>GET /my — current user's assignments</li>
+ *   <li>GET /my/current — current, next, and today's assignments for the session user</li>
  *   <li>GET /on-duty — ACTIVE assignments (manager, admin)</li>
  *   <li>GET /assignable-staff — dropdown (manager, admin)</li>
  *   <li>GET /buildings — ACTIVE buildings dropdown (manager, admin)</li>
@@ -85,6 +86,10 @@ public class StaffAssignmentController extends BaseHttpServlet {
             }
             String first = segments[0].toLowerCase(Locale.ROOT);
             if ("my".equals(first)) {
+                if (segments.length >= 2 && "current".equalsIgnoreCase(segments[1])) {
+                    handleMyCurrent(request, response);
+                    return;
+                }
                 handleMy(request, response);
                 return;
             }
@@ -244,8 +249,68 @@ public class StaffAssignmentController extends BaseHttpServlet {
         }
         Date from = StaffAssignmentSupport.parseDate(request.getParameter("from"));
         Date to = StaffAssignmentSupport.parseDate(request.getParameter("to"));
+        if (from == null && to == null) {
+            Date[] range = StaffAssignmentSupport.defaultMyRange();
+            from = range[0];
+            to = range[1];
+        }
         List<Staffassignment> rows = assignmentDao.listByStaffId(me.getStaffId(), from, to);
         writeAssignmentList(response, rows);
+    }
+
+    private void handleMyCurrent(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = AuthUtils.requireRole(request, response, sessionDao,
+                "staff", "attendant", "manager", "admin");
+        if (token == null) {
+            return;
+        }
+        Staff me = StaffAssignmentSupport.resolveStaff(sessionDao, token);
+        if (me == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unable to resolve staff session.");
+            return;
+        }
+        Date now = new Date();
+        Date from = StaffAssignmentSupport.combineDateAndTime(
+                StaffAssignmentSupport.addDays(StaffAssignmentSupport.startOfDay(now), -1), "18:00:00");
+        Date to = StaffAssignmentSupport.addDays(now, 14);
+        List<Staffassignment> rows = assignmentDao.listByStaffId(me.getStaffId(), from, to);
+
+        Staffassignment current = null;
+        Staffassignment next = null;
+        List<Staffassignment> today = new ArrayList<Staffassignment>();
+        for (Staffassignment row : rows) {
+            String status = StaffAssignmentSupport.effectiveStatus(row);
+            if ("REMOVED".equals(status)) {
+                continue;
+            }
+            if (StaffAssignmentSupport.overlapsDay(row, now)) {
+                today.add(row);
+            }
+            if (current == null && "ON_DUTY".equals(status)) {
+                current = row;
+            }
+            if (next == null && "WAITING".equals(status)
+                    && row.getStartAt() != null && row.getStartAt().after(now)) {
+                next = row;
+            }
+        }
+
+        StringBuilder json = new StringBuilder();
+        json.append('{');
+        json.append("\"current\":").append(current == null ? "null" : StaffAssignmentSupport.toAssignmentJson(current));
+        json.append(",\"next\":").append(next == null ? "null" : StaffAssignmentSupport.toAssignmentJson(next));
+        json.append(",\"today\":[");
+        boolean first = true;
+        for (Staffassignment row : today) {
+            if (!first) {
+                json.append(',');
+            }
+            first = false;
+            json.append(StaffAssignmentSupport.toAssignmentJson(row));
+        }
+        json.append("]}");
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.getWriter().write(json.toString());
     }
 
     private void handleOnDuty(HttpServletRequest request, HttpServletResponse response) throws IOException {

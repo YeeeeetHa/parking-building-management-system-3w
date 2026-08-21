@@ -1982,6 +1982,15 @@ body:has(.sp-admin-page) #root {
   font-size: 0.82rem;
 }
 
+.sp-no-shift-state a {
+  color: #0f766e;
+  text-decoration: none;
+}
+
+.sp-no-shift-state a:hover {
+  text-decoration: underline;
+}
+
 .sp-facility-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3769,5 +3778,200 @@ button.sp-shift-summary-item.is-on {
 @media (max-width: 900px) {
   .sp-shift-board {
     grid-template-columns: 1fr;
+  }
+}
+
+.sp-header-shift-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 280px;
+  min-height: 36px;
+  padding: 0.35rem 0.8rem;
+  color: #0f766e;
+  font-size: 0.82rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid #99f6e4;
+  border-radius: 999px;
+  background: #f0fdfa;
+}
+
+.sp-header-shift-chip:hover {
+  color: #115e59;
+  border-color: #5eead4;
+  background: #ccfbf1;
+}
+
+.sp-header-shift-chip.is-live {
+  color: #166534;
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
+.sp-header-shift-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sp-sidebar-collapsed .sp-header-shift-chip-text {
+  display: none;
+}
+
+.sp-sidebar-collapsed .sp-header-shift-chip {
+  max-width: none;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  justify-content: center;
+}
+
+.sp-my-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.sp-my-day-card {
+  min-height: 190px;
+  padding: 0.85rem 0.8rem 1rem;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+}
+
+.sp-my-day-card.is-today {
+  background: #ecfeff;
+  border-color: #99f6e4;
+}
+
+.sp-my-day-card.is-today .sp-my-day-head,
+.sp-my-day-card.is-today .sp-my-day-head strong {
+  color: #0f766e;
+}
+
+.sp-my-day-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-bottom: 0.7rem;
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.sp-my-day-head strong {
+  color: #0f172a;
+  font-size: 0.95rem;
+}
+
+.sp-my-day-head em {
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #0f766e;
+}
+
+.sp-my-day-off {
+  color: #94a3b8;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 1.4rem 0 0.4rem;
+}
+
+.sp-my-day-shifts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.sp-my-shift-hit:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+.sp-my-day-card .sp-shift-scope-pill {
+  font-size: 0.68rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.sp-my-shift-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.sp-my-shift-body.is-removed {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.sp-my-continue-label {
+  color: #0f766e;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.sp-my-shift-time {
+  color: #0f172a;
+  font-size: 1.05rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.sp-my-shift-time.is-lg {
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.sp-my-detail-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.sp-my-detail-list > div {
+  padding: 0.75rem 0.85rem;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.sp-my-detail-list dt {
+  margin: 0 0 0.2rem;
+  color: #64748b;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sp-my-detail-list dd {
+  margin: 0;
+  color: #0f172a;
+  font-weight: 650;
+}
+
+@media (max-width: 991.98px) {
+  .sp-header-shift-chip-text {
+    display: none;
+  }
+
+  .sp-header-shift-chip {
+    max-width: none;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    justify-content: center;
   }
 }

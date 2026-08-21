@@ -23,6 +23,8 @@ export type StaffAssignment = {
   areaId: number | null
   areaCode: string | null
   shiftTemplateId: number | null
+  shiftTemplateName?: string | null
+  crossesMidnight?: boolean
   dutyType: string
   startAt: string
   endAt: string
@@ -270,6 +272,16 @@ export function detectPreset(startAt: string, endAt?: string): ShiftPreset | 'ot
   return 'other'
 }
 
+export function shiftDisplayName(row: StaffAssignment): string {
+  const named = (row.shiftTemplateName || '').trim()
+  if (named) return named
+  const preset = detectPreset(row.startAt, row.endAt)
+  if (preset === 'morning') return 'Morning'
+  if (preset === 'afternoon') return 'Afternoon'
+  if (preset === 'night') return 'Night'
+  return 'Custom'
+}
+
 export function statusLabel(status: string): string {
   const upper = (status || '').toUpperCase()
   if (upper === 'WAITING' || upper === 'SCHEDULED') return 'Waiting'
@@ -464,13 +476,31 @@ export async function cancelAssignment(id: number): Promise<void> {
   await requestJson(`${ASSIGNMENTS_API}/${id}/cancel`, { method: 'POST' })
 }
 
-export async function listMyAssignments(dateKey?: string): Promise<StaffAssignment[]> {
+export async function listMyAssignments(fromOrDateKey?: string, to?: string): Promise<StaffAssignment[]> {
   const q = new URLSearchParams()
-  if (dateKey) {
-    q.set('from', `${addDays(dateKey, -1)}T22:00:00`)
-    q.set('to', `${addDays(dateKey, 1)}T06:00:00`)
+  if (fromOrDateKey && to) {
+    q.set('from', fromOrDateKey)
+    q.set('to', to)
+  } else if (fromOrDateKey) {
+    q.set('from', `${addDays(fromOrDateKey, -1)}T22:00:00`)
+    q.set('to', `${addDays(fromOrDateKey, 1)}T06:00:00`)
   }
   const suffix = q.toString() ? `?${q.toString()}` : ''
   const rows = await requestJson<StaffAssignment[]>(`${ASSIGNMENTS_API}/my${suffix}`)
   return Array.isArray(rows) ? rows : []
+}
+
+export type MyCurrentResponse = {
+  current: StaffAssignment | null
+  next: StaffAssignment | null
+  today: StaffAssignment[]
+}
+
+export async function listMyCurrent(): Promise<MyCurrentResponse> {
+  const data = await requestJson<MyCurrentResponse>(`${ASSIGNMENTS_API}/my/current`)
+  return {
+    current: data?.current ?? null,
+    next: data?.next ?? null,
+    today: Array.isArray(data?.today) ? data.today : [],
+  }
 }

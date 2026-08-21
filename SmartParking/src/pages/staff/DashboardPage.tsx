@@ -7,9 +7,12 @@ import { requestJson } from '../admin/adminApi'
 import { DonutChart } from '../admin/AnalyticsCharts'
 import { AdminLayout } from '../admin/adminShared'
 import {
-  detectPreset,
+  addDays,
   effectiveOf,
-  listMyAssignments,
+  formatDayShort,
+  formatRangeClock,
+  listMyCurrent,
+  shiftDisplayName,
   statusLabel,
   toDateKey,
   type StaffAssignment,
@@ -44,14 +47,6 @@ interface SlotInfo {
 
 /* ── Main Component ───────────────────────── */
 
-function shiftPresetLabel(row: StaffAssignment): string {
-  const preset = detectPreset(row.startAt, row.endAt)
-  if (preset === 'morning') return 'Morning'
-  if (preset === 'afternoon') return 'Afternoon'
-  if (preset === 'night') return 'Night'
-  return 'Custom'
-}
-
 function statusClass(status: string): string {
   const upper = (status || '').toUpperCase()
   if (upper === 'WAITING' || upper === 'SCHEDULED') return 'status-scheduled'
@@ -59,6 +54,43 @@ function statusClass(status: string): string {
   if (upper === 'DONE' || upper === 'COMPLETED') return 'status-completed'
   if (upper === 'REMOVED' || upper === 'CANCELLED') return 'status-cancelled'
   return ''
+}
+
+function formatDuration(ms: number): string {
+  const totalMin = Math.max(0, Math.round(ms / 60000))
+  const hours = Math.floor(totalMin / 60)
+  const mins = totalMin % 60
+  if (hours >= 24) {
+    const days = Math.floor(hours / 24)
+    const remH = hours % 24
+    return remH > 0 ? `${days}d ${remH}h` : `${days}d`
+  }
+  if (hours > 0) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
+  return `${mins}m`
+}
+
+function shiftCountdown(row: StaffAssignment, now = Date.now()): string {
+  const status = effectiveOf(row)
+  const start = Date.parse(String(row.startAt).replace(' ', 'T'))
+  const end = Date.parse(String(row.endAt).replace(' ', 'T'))
+  if (status === 'WAITING' && Number.isFinite(start) && start > now) {
+    return `Starts in ${formatDuration(start - now)}`
+  }
+  if (status === 'ON_DUTY' && Number.isFinite(end) && end > now) {
+    return `On duty · ${formatDuration(end - now)} left`
+  }
+  return ''
+}
+
+function nextShiftSummary(row: StaffAssignment): string {
+  const startKey = String(row.startAt).slice(0, 10)
+  const today = toDateKey(new Date())
+  const time = String(row.startAt).slice(11, 16)
+  let when = `${formatDayShort(startKey).weekday} ${time}`
+  if (startKey === today) when = `Today ${time}`
+  else if (startKey === addDays(today, 1)) when = `Tomorrow ${time}`
+  const loc = row.floorName || row.floorCode || (row.areaCode ? `Zone ${row.areaCode}` : '') || row.buildingName || ''
+  return loc ? `Next: ${when} · ${loc}` : `Next: ${when}`
 }
 
 export default function StaffDashboardPage() {
@@ -78,6 +110,8 @@ export default function StaffDashboardPage() {
   const [previewZones, setPreviewZones] = useState<string[]>([])
   const [previewCurrentZone, setPreviewCurrentZone] = useState<string>('')
   const [todayShift, setTodayShift] = useState<StaffAssignment | null>(null)
+  const [nextShift, setNextShift] = useState<StaffAssignment | null>(null)
+  const [nowTick, setNowTick] = useState(() => Date.now())
 
   /* ── Effects ───────────────────────── */
 
@@ -87,21 +121,21 @@ export default function StaffDashboardPage() {
     async function loadAssignedDashboard() {
       try {
         setLoading(true)
-        const todayKey = toDateKey(new Date())
-        const rows = await listMyAssignments(todayKey)
+        const snapshot = await listMyCurrent()
         if (!mounted) return
 
-        const live = rows.filter((row) => effectiveOf(row) !== 'REMOVED')
-        const forToday = live.filter((row) => {
-          const startKey = String(row.startAt).slice(0, 10)
-          const endKey = String(row.endAt).slice(0, 10)
-          return startKey === todayKey || endKey === todayKey
-        })
-        const shift = forToday.find((row) => effectiveOf(row) === 'ON_DUTY')
-          || forToday.find((row) => effectiveOf(row) === 'WAITING')
-          || forToday.find((row) => effectiveOf(row) === 'DONE')
+        const todayKey = toDateKey(new Date())
+        const shift = snapshot.current
+          || snapshot.today.find((row) => effectiveOf(row) === 'ON_DUTY')
+          || snapshot.today.find((row) => effectiveOf(row) === 'WAITING')
+          || snapshot.today.find((row) => effectiveOf(row) === 'DONE')
           || null
         setTodayShift(shift)
+        setNextShift(
+          snapshot.next && (!shift || snapshot.next.assignmentId !== shift.assignmentId)
+            ? snapshot.next
+            : null,
+        )
 
         if (!shift) {
           setData(null)
@@ -156,8 +190,11 @@ export default function StaffDashboardPage() {
 
     void loadAssignedDashboard()
 
+    const tick = window.setInterval(() => setNowTick(Date.now()), 30_000)
+
     return () => {
       mounted = false
+      window.clearInterval(tick)
     }
   }, [])
 
@@ -186,9 +223,13 @@ export default function StaffDashboardPage() {
           <div className="sp-today-shift-card mb-4">
             <div>
               <div className="text-muted small text-uppercase fw-semibold mb-1">Your shift today</div>
-              <div className="fw-bold">
-                {shiftPresetLabel(todayShift)} shift
+              <div className="fw-bold">{shiftDisplayName(todayShift)}</div>
+              <div className="sp-my-shift-time mt-1">
+                {formatRangeClock(todayShift.startAt, todayShift.endAt)}
               </div>
+              {shiftCountdown(todayShift, nowTick) ? (
+                <div className="small text-muted mt-1">{shiftCountdown(todayShift, nowTick)}</div>
+              ) : null}
               <div className="d-flex flex-wrap gap-2 mt-2">
                 <span className="sp-shift-scope-pill">
                   <i className="bi bi-buildings-fill" />
@@ -206,12 +247,9 @@ export default function StaffDashboardPage() {
                   </span>
                 )}
               </div>
-              <div className="small mt-1">
+              <div className="small mt-2">
                 <span className={`sp-badge ${statusClass(effectiveOf(todayShift))}`}>
                   {statusLabel(effectiveOf(todayShift))}
-                </span>
-                <span className="text-muted ms-2">
-                  {String(todayShift.startAt).slice(11, 16)}–{String(todayShift.endAt).slice(11, 16)}
                 </span>
               </div>
             </div>
@@ -220,9 +258,14 @@ export default function StaffDashboardPage() {
                 Walk-in
               </Link>
               {(role === 'staff' || role === 'attendant') && (
-                <Link to="/staff/qr-scanner" className="btn btn-sm btn-outline-primary">
-                  QR Scanner
-                </Link>
+                <>
+                  <Link to="/staff/qr-scanner" className="btn btn-sm btn-outline-primary">
+                    QR Scanner
+                  </Link>
+                  <Link to="/staff/schedule" className="btn btn-sm btn-outline-secondary">
+                    View week
+                  </Link>
+                </>
               )}
             </div>
           </div>
@@ -233,7 +276,16 @@ export default function StaffDashboardPage() {
             <i className="bi bi-calendar2-x" />
             <div>
               <strong>No shift assigned today</strong>
-              <span>Dashboard data will appear after a building, floor or zone is assigned to you.</span>
+              <span>
+                {nextShift
+                  ? nextShiftSummary(nextShift)
+                  : 'Dashboard data will appear after a building, floor or zone is assigned to you.'}
+              </span>
+              {(role === 'staff' || role === 'attendant') && (
+                <Link to="/staff/schedule" className="d-inline-block mt-2 small fw-semibold">
+                  View week schedule
+                </Link>
+              )}
             </div>
           </div>
         )}
