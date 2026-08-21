@@ -12,6 +12,7 @@ type VehicleRecord = {
   vehicle_type: string;
   slot_code: string;
   ticket_status: string;
+  booking_status: string;
   latest_action: string;
   entry_time: string;
   check_in_staff: string;
@@ -74,6 +75,46 @@ export default function VehicleTrackingPage() {
   // Holds the current text entered in the search box
   // Holds the state for filterQuery and tracks its changes
   const [filterQuery, setFilterQuery] = useState('')
+
+  // Additional filter and sort controls for faster staff lookups
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [vehicleTypeFilter, setVehicleTypeFilter] = useState('all')
+  const [sortBy, setSortBy] = useState('none')
+
+  // Canonical status category used by the status filter dropdown.
+  const getStatusCategory = (v: VehicleRecord): 'inside' | 'checked_out' | 'pending' => {
+    // Normalize the API values so "checked-out", "checked_out" and "CHECKED_OUT"
+    // all resolve to the same canonical token.
+    const normalize = (value?: string) => (value || '').trim().toUpperCase().replace(/[-\s]+/g, '_')
+    const action = normalize(v.latest_action)
+    const ticketStatus = normalize(v.ticket_status)
+    const bookingStatus = normalize(v.booking_status)
+
+    // Checked out: explicit action/status, or a completed booking.
+    if (action === 'CHECK_OUT' || ticketStatus === 'CHECKED_OUT' || bookingStatus === 'COMPLETED') {
+      return 'checked_out'
+    }
+    // Inside: explicit action/status, or an occupied booking.
+    if (action === 'CHECK_IN' || ticketStatus === 'CHECKED_IN' || bookingStatus === 'OCCUPIED') {
+      return 'inside'
+    }
+    return 'pending'
+  }
+
+  // Badge text/color per status category — keeps the badge label identical to
+  // the status filter options so the two can never disagree.
+  const STATUS_PRESENTATION: Record<string, { text: string; cls: string }> = {
+    inside: { text: 'Inside', cls: 'bg-success text-white' },
+    checked_out: { text: 'Checked out', cls: 'bg-secondary text-white' },
+    pending: { text: 'Pending', cls: 'bg-warning text-dark' },
+  }
+
+  const resetFilters = () => {
+    setFilterQuery('')
+    setStatusFilter('all')
+    setVehicleTypeFilter('all')
+    setSortBy('none')
+  }
   
   // Indicates if the initial data fetch is still ongoing
   // Holds the state for loading and tracks its changes
@@ -172,20 +213,49 @@ export default function VehicleTrackingPage() {
   // Triggers on dependency changes to perform component side effects
   useEffect(() => {
     const query = filterQuery.toLowerCase().trim()
-    
-    // If there's no search query, show everything
-    if (!query) {
-      setFilteredVehicles(vehicles)
-      return
-    }
-    
-    // Otherwise, filter by checking if the query exists in the license plate, customer name, or slot code
-    setFilteredVehicles(vehicles.filter(v => 
-      [v.license_plate, v.customer_name, v.slot_code].some(value => 
-        (value || '').toLowerCase().includes(query)
+    let result = vehicles
+
+    // Search across the most commonly used lookup fields.
+    if (query) {
+      result = result.filter((v) =>
+        [v.license_plate, v.customer_name, v.slot_code, v.vehicle_type].some((value) =>
+          (value || '').toLowerCase().includes(query),
+        ),
       )
-    ))
-  }, [vehicles, filterQuery])
+    }
+
+    if (statusFilter !== 'all') {
+      result = result.filter((v) => getStatusCategory(v) === statusFilter)
+    }
+
+    if (vehicleTypeFilter !== 'all') {
+      result = result.filter((v) => (v.vehicle_type || '').toLowerCase() === vehicleTypeFilter)
+    }
+
+    // Apply the selected sort order. By default leave the list in the order the
+    // server returned it; only sort when the user picks an explicit order.
+    let sorted = result
+    if (sortBy !== 'none') {
+      sorted = [...result].sort((a, b) => {
+        switch (sortBy) {
+          case 'check-in-asc':
+            return new Date(a.entry_time || 0).getTime() - new Date(b.entry_time || 0).getTime()
+          case 'check-in-desc':
+            return new Date(b.entry_time || 0).getTime() - new Date(a.entry_time || 0).getTime()
+          case 'plate-asc':
+            return (a.license_plate || '').localeCompare(b.license_plate || '')
+          case 'plate-desc':
+            return (b.license_plate || '').localeCompare(a.license_plate || '')
+          case 'customer-asc':
+            return (a.customer_name || '').localeCompare(b.customer_name || '')
+          default:
+            return 0
+        }
+      })
+    }
+
+    setFilteredVehicles(sorted)
+  }, [vehicles, filterQuery, statusFilter, vehicleTypeFilter, sortBy])
 
   // Triggers the relocation process for a specific vehicle inside the parking lot
   /* ── Event Handler ───────────────────────── */
@@ -271,7 +341,7 @@ export default function VehicleTrackingPage() {
       const data = await requestJson<FaceEvidenceResponse>(`/api/v1/scan/face?ticketId=${encodeURIComponent(String(vehicle.ticket_id))}`)
       setEvidenceData(data)
       if (!data.checkInFace && !data.checkOutFace && !data.checkOutExit) {
-        setEvidenceError('No face photos have been saved for this ticket yet.')
+        setEvidenceError('No gate evidence photos have been saved for this ticket yet.')
       }
     } catch (e: any) {
       setEvidenceError(e.message || 'Unable to load evidence photos.')
@@ -284,22 +354,12 @@ export default function VehicleTrackingPage() {
   /* ── Event Handler ───────────────────────── */
   // Manages the getStatusLabel execution logic
   const getStatusLabel = (v: VehicleRecord) => {
-    const action = (v.latest_action || '').toUpperCase()
-    const ticketStatus = (v.ticket_status || '').toUpperCase()
-    
-    // Checked out vehicles get a muted, grey badge
-    if (action === 'CHECK_OUT' || ticketStatus === 'CHECKED_OUT') {
-      return { text: 'Checked out', cls: 'bg-secondary text-white' }
-    }
-    
-    // Vehicles currently parked inside get a vibrant green badge
-    if (action === 'CHECK_IN' || ticketStatus === 'CHECKED_IN') {
-      return { text: 'Inside', cls: 'bg-success text-white' }
-    }
-    
-    // Anything else defaults to pending/warning
-    return { text: v.ticket_status || 'Pending', cls: 'bg-warning text-dark' }
+    return STATUS_PRESENTATION[getStatusCategory(v)]
   }
+
+  const vehicleTypeOptions = Array.from(
+    new Set(vehicles.map((v) => (v.vehicle_type || '').trim()).filter(Boolean)),
+  ).sort()
 
   const evidenceTiles = [
     {
@@ -308,13 +368,15 @@ export default function VehicleTrackingPage() {
       image: evidenceImages.checkInFace,
       capturedAt: evidenceVehicle?.entry_time,
       action: 'CHECK_IN',
+      emptyLabel: 'No face photo saved',
     },
     {
-      key: 'check-out-face',
-      title: 'Check-out face',
+      key: 'check-out-qr',
+      title: 'Check-out QR',
       image: evidenceImages.checkOutFace,
       capturedAt: evidenceVehicle?.check_out_time,
       action: 'CHECK_OUT',
+      emptyLabel: 'No QR photo saved',
     },
   ]
 
@@ -322,24 +384,55 @@ export default function VehicleTrackingPage() {
   // Renders the user interface and passes down props
   return (
     <AdminLayout>
-      {/* Top Header section containing the title and the search filter */}
+      {/* Top Header section containing the title */}
       <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
-        <h1 className="h3 fw-bold text-dark m-0">Vehicle Tracking</h1>
-        <div className="d-flex align-items-center gap-3">
-          <div className="input-group">
-            <span className="input-group-text bg-white border-end-0">
-              <i className="bi bi-search text-muted"></i>
-            </span>
-            <input 
-              type="text" 
-              className="form-control border-start-0 ps-0"
-              placeholder="Filter plate, customer, slot..."
-              value={filterQuery}
-              onChange={e => setFilterQuery(e.target.value)}
-            />
-          </div>
+        <div>
+          <h1 className="h3 fw-bold text-dark m-0">Vehicle Tracking</h1>
+          <p className="small text-muted m-0">Real-time check-in/check-out records created from QR scans.</p>
         </div>
       </header>
+
+      {/* Filter box for fast lookups */}
+      <div className="bg-card-custom p-4 mb-4 border rounded bg-white shadow-sm">
+        <div className="row g-2 align-items-end">
+          <div className="col-6 col-md-3 col-lg-2">
+            <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>STATUS</label>
+            <select className="form-select form-select-sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="all">All</option>
+              <option value="inside">Inside</option>
+              <option value="checked_out">Checked out</option>
+              <option value="pending">Pending</option>
+            </select>
+          </div>
+          <div className="col-6 col-md-3 col-lg-2">
+            <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>TYPE</label>
+            <select className="form-select form-select-sm" value={vehicleTypeFilter} onChange={(e) => setVehicleTypeFilter(e.target.value)}>
+              <option value="all">All</option>
+              {vehicleTypeOptions.map((type) => (
+                <option key={type} value={type.toLowerCase()}>{type}</option>
+              ))}
+            </select>
+          </div>
+          <div className="col-6 col-md-3 col-lg-2">
+            <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>SORT BY</label>
+            <select className="form-select form-select-sm" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <option value="none">Default order</option>
+              <option value="check-in-desc">Newest check-in</option>
+              <option value="check-in-asc">Oldest check-in</option>
+              <option value="plate-asc">Plate A–Z</option>
+              <option value="plate-desc">Plate Z–A</option>
+              <option value="customer-asc">Customer A–Z</option>
+            </select>
+          </div>
+          <div className="col-6 col-md-3 col-lg-3">
+            <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>SEARCH</label>
+            <input className="form-control form-control-sm" placeholder="Plate, customer, slot…" value={filterQuery} onChange={(e) => setFilterQuery(e.target.value)} />
+          </div>
+          <div className="col d-flex gap-2">
+            <button className="btn btn-sm btn-outline-secondary" onClick={resetFilters}>Reset</button>
+          </div>
+        </div>
+      </div>
 
       {/* Main card wrapping the data table */}
       <section className="card bg-card-custom border-0 shadow-sm flex-grow-1 d-flex flex-column" style={{ minHeight: '500px' }}>
@@ -467,7 +560,7 @@ export default function VehicleTrackingPage() {
         <Modal size="lg" onClose={() => !evidenceLoading && setEvidenceModalOpen(false)}>
           <div className="modal-header">
             <div>
-              <h5 className="modal-title">Face evidence</h5>
+              <h5 className="modal-title">Gate evidence</h5>
               <div className="small text-muted">
                 Ticket #{evidenceVehicle?.ticket_id || '-'} · {evidenceVehicle?.license_plate || 'N/A'} · {evidenceVehicle?.slot_code || 'No slot'}
               </div>
@@ -511,7 +604,7 @@ export default function VehicleTrackingPage() {
                               style={{ display: 'block', width: '100%', height: '260px', objectFit: 'contain', background: '#1f2429' }}
                             />
                           ) : (
-                            <span className="text-white-50 small">No face photo saved</span>
+                            <span className="text-white-50 small">{tile.emptyLabel}</span>
                           )}
                         </div>
                         <div className="px-3 py-2 small text-secondary">

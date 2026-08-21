@@ -702,6 +702,19 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     [acquireSlotHold, refreshSlotsAfterConflict, startHoldRenewal, setCurrentZone, zones],
   );
 
+  // Slots currently shown as empty on the map. Used to keep the auto-pick
+  // "Slot X of Y" counter limited to available slots only (excluding any
+  // slot that is reserved or occupied).
+  const availableSlotIds = useMemo(
+    () =>
+      new Set(
+        allSlots
+          .filter((s) => String(s.status ?? "").trim().toLowerCase() === "empty")
+          .map((s) => String(s.slotId)),
+      ),
+    [allSlots],
+  );
+
   const fetchAutoPickBatch = useCallback(
     async (excludeIds: number[]): Promise<{ candidates: AutoPickCandidate[]; exhausted: boolean }> => {
       const query = new URLSearchParams({ vehicleTypeId: vehicleType, arrivalTime, departureTime });
@@ -713,9 +726,14 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       if (!res.ok || !data.success) {
         throw new Error((data as { message?: string }).message || "Unable to auto-pick a slot.");
       }
-      return { candidates: data.candidates || [], exhausted: !!data.exhausted };
+      // Exclude reserved/occupied slots from the candidate list so the
+      // counter reflects only slots the customer can actually pick.
+      const candidates = (data.candidates || []).filter((c) =>
+        availableSlotIds.has(String(c.slotId)),
+      );
+      return { candidates, exhausted: !!data.exhausted };
     },
-    [vehicleType, arrivalTime, departureTime],
+    [vehicleType, arrivalTime, departureTime, availableSlotIds],
   );
 
   const showAutoPickCandidateAt = useCallback(
