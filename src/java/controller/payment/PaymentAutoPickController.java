@@ -53,11 +53,12 @@ public class PaymentAutoPickController extends HttpServlet {
                 Object[] row = candidates.get(i);
                 json.append("{\"slotId\":").append(row[0])
                     .append(",\"slotCode\":\"").append(PaymentSupport.escapeJson(row[1] == null ? "" : row[1].toString()))
-                    .append("\",\"areaCode\":\"").append(PaymentSupport.escapeJson(row[2] == null ? "" : row[2].toString()))
-                    .append("\",\"floorId\":").append(row[3] == null ? "null" : row[3].toString())
-                    .append(",\"floorName\":\"").append(PaymentSupport.escapeJson(row[4] == null ? "" : row[4].toString()))
-                    .append("\",\"buildingName\":\"").append(PaymentSupport.escapeJson(row[5] == null ? "" : row[5].toString()))
-                    .append("\",\"slotType\":\"").append(PaymentSupport.escapeJson(row[6] == null ? "" : row[6].toString()))
+                    .append("\",\"areaId\":").append(row[2] == null ? "null" : row[2].toString())
+                    .append(",\"areaCode\":\"").append(PaymentSupport.escapeJson(row[3] == null ? "" : row[3].toString()))
+                    .append("\",\"floorId\":").append(row[4] == null ? "null" : row[4].toString())
+                    .append(",\"floorName\":\"").append(PaymentSupport.escapeJson(row[5] == null ? "" : row[5].toString()))
+                    .append("\",\"buildingName\":\"").append(PaymentSupport.escapeJson(row[6] == null ? "" : row[6].toString()))
+                    .append("\",\"slotType\":\"").append(PaymentSupport.escapeJson(row[7] == null ? "" : row[7].toString()))
                     .append("\"}");
             }
             json.append("],\"exhausted\":").append(candidates.size() < limit).append('}');

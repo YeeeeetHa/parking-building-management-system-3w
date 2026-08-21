@@ -494,7 +494,8 @@ public class ParkingslotJpaController implements Serializable {
      * @param departureTime optional departure time
      * @param ownHoldId optional hold id to ignore
      * @param ownHoldToken optional hold token to ignore
-     * @return rows [slotId, slotCode, slotType, status, areaCode]
+     * @return rows [slotId, slotCode, slotType, status, areaId, areaCode, mapLayout,
+     * floorId, floorName, floorCode, buildingId, buildingCode, buildingName]
      */
     public List<String[]> getAllSlotsForMap(Date arrivalTime, Date departureTime,
             Integer ownHoldId, String ownHoldToken) {
@@ -510,10 +511,21 @@ public class ParkingslotJpaController implements Serializable {
                     bufferMin = Math.max(0, Integer.parseInt(bufStr.trim()));
                 }
             } catch (Exception e) { /* fallback to 5 */ }
-            // Slot location columns: floor id, floor name, building name.
-            String locationCols = ", a.floor_id, COALESCE(f.name, f.floor_code, ''), COALESCE(b.name, '') ";
+            // Slot location columns: area id/code, layout, floor id/name/code,
+            // building id/code/name.
+            String locationCols = ", s.area_id, a.area_code, COALESCE(a.map_layout, 'STANDARD_CAR'), "
+                    + "a.floor_id, COALESCE(f.name, f.floor_code, ''), f.floor_code, "
+                    + "f.building_id, b.code, COALESCE(b.name, '') ";
             String locationJoins = " LEFT JOIN dbo.Floor f ON a.floor_id = f.floor_id "
                     + "LEFT JOIN dbo.Building b ON f.building_id = b.building_id ";
+            // Hide deactivated/removed facility entities. Maintenance and out-of-
+            // service slots stay visible so the UI can render them as disabled.
+            String activeFilter = " WHERE COALESCE(s.is_active, 1) = 1 "
+                    + "AND LOWER(LTRIM(RTRIM(COALESCE(s.status, '')))) <> 'removed' "
+                    + "AND COALESCE(a.is_active, 1) = 1 "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(a.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(f.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(b.status, 'ACTIVE')))) = 'ACTIVE' ";
             String sql = hasWindow
                     ? "SELECT s.slot_id, s.slot_code, s.slot_type, "
                     + "CASE WHEN LOWER(LTRIM(RTRIM(s.status))) IN ('maintenance','out of service') THEN s.status "
@@ -521,16 +533,18 @@ public class ParkingslotJpaController implements Serializable {
                     + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
                     + "AND b.target_time < DATEADD(minute, ?, ?) "
                     + "AND DATEADD(minute, -?, ?) < COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time))) "
-                    + "THEN 'Reserved' ELSE 'Empty' END, a.area_code, COALESCE(a.map_layout, 'STANDARD_CAR')"
+                    + "THEN 'Reserved' ELSE 'Empty' END"
                     + locationCols
                     + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id"
                     + locationJoins
-                    + "ORDER BY a.area_code, s.slot_code"
-                    : "SELECT s.slot_id, s.slot_code, s.slot_type, s.status, a.area_code, COALESCE(a.map_layout, 'STANDARD_CAR')"
+                    + activeFilter
+                    + "ORDER BY b.code, a.area_code, s.slot_code"
+                    : "SELECT s.slot_id, s.slot_code, s.slot_type, s.status"
                     + locationCols
                     + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id"
                     + locationJoins
-                    + "ORDER BY a.area_code, s.slot_code";
+                    + activeFilter
+                    + "ORDER BY b.code, a.area_code, s.slot_code";
             Query query = em.createNativeQuery(sql);
             if (hasWindow) {
                 query.setParameter(1, bufferMin);
@@ -542,12 +556,15 @@ public class ParkingslotJpaController implements Serializable {
             List<String[]> result = new ArrayList<String[]>();
             for (Object rowObj : rows) {
                 Object[] row = (Object[]) rowObj;
-                // [slotId, slotCode, slotType, status, areaCode, mapLayout, floorId, floorName, buildingName]
+                // [slotId, slotCode, slotType, status, areaId, areaCode, mapLayout,
+                //  floorId, floorName, floorCode, buildingId, buildingCode, buildingName]
                 result.add(new String[] {
                     string(row[0]), string(row[1]), string(row[2]),
-                    string(row[3]).isEmpty() ? "Empty" : string(row[3]), string(row[4]),
-                    row.length > 5 && row[5] != null ? row[5].toString() : "STANDARD_CAR",
-                    string(row[6]), string(row[7]), string(row[8])
+                    string(row[3]).isEmpty() ? "Empty" : string(row[3]),
+                    string(row[4]), string(row[5]),
+                    row.length > 6 && row[6] != null ? row[6].toString() : "STANDARD_CAR",
+                    string(row[7]), string(row[8]), string(row[9]),
+                    string(row[10]), string(row[11]), string(row[12])
                 });
             }
             return result;
@@ -563,7 +580,7 @@ public class ParkingslotJpaController implements Serializable {
      * when it is physically empty/available, active, vehicle-type compatible,
      * has no live booking overlapping the padded window, and is not in the
      * excluded list. Rows are
-     * {@code [slotId, slotCode, areaCode, floorId, floorName, buildingName, slotType]}
+     * {@code [slotId, slotCode, areaId, areaCode, floorId, floorName, buildingName, slotType]}
      * ordered by area code then slot code, limited to {@code limit}.</p>
      *
      * @param vehicleTypeId the customer's vehicle type
@@ -589,7 +606,7 @@ public class ParkingslotJpaController implements Serializable {
             Date paddedEnd = new Date(departureTime.getTime() + bufferMin * 60_000L);
 
             StringBuilder sql = new StringBuilder();
-            sql.append("SELECT s.slot_id, s.slot_code, a.area_code, a.floor_id, ")
+            sql.append("SELECT s.slot_id, s.slot_code, a.area_id, a.area_code, a.floor_id, ")
                .append("COALESCE(f.name, f.floor_code, ''), COALESCE(b.name, ''), s.slot_type ")
                .append("FROM dbo.Parking_slot s ")
                .append("JOIN dbo.Parking_area a ON s.area_id = a.area_id ")

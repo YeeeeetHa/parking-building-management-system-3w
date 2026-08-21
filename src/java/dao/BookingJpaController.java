@@ -530,6 +530,27 @@ public class BookingJpaController implements Serializable {
                 return -1;
             }
 
+            // 5b. Reject slots that are inactive, removed, or sit under an inactive
+            //     building/floor/zone (matches the customer slot map availability).
+            Number activeSlot = (Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Parking_slot ps "
+                    + "JOIN dbo.Parking_area pa ON ps.area_id = pa.area_id "
+                    + "LEFT JOIN dbo.Floor fl ON pa.floor_id = fl.floor_id "
+                    + "LEFT JOIN dbo.Building bd ON fl.building_id = bd.building_id "
+                    + "WHERE ps.slot_id = ? "
+                    + "AND COALESCE(ps.is_active, 1) = 1 "
+                    + "AND LOWER(LTRIM(RTRIM(COALESCE(ps.status, '')))) <> 'removed' "
+                    + "AND COALESCE(pa.is_active, 1) = 1 "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(pa.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(fl.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(bd.status, 'ACTIVE')))) = 'ACTIVE'")
+                    .setParameter(1, booking.getSlotId().getSlotId())
+                    .getSingleResult();
+            if (activeSlot == null || activeSlot.longValue() == 0L) {
+                em.getTransaction().rollback();
+                return -1;
+            }
+
             // 6. Insert the booking with its source and optional linked customer.
             Object idValue = em.createNativeQuery(
                     "INSERT INTO dbo.Booking (customer_name, customer_email, license_plate, "
@@ -1023,7 +1044,7 @@ public class BookingJpaController implements Serializable {
      * @return structured evaluation summarizing swap events
      */
     public BookingOperationResult relocate(Integer bookingId, Integer newSlotId, String reason) {
-        return relocate(bookingId, newSlotId, reason, null);
+        return relocate(bookingId, newSlotId, reason, null, null);
     }
 
     /**
@@ -1039,6 +1060,25 @@ public class BookingJpaController implements Serializable {
      * @return structured evaluation summarizing the swap
      */
     public BookingOperationResult relocate(Integer bookingId, Integer newSlotId, String reason, Integer staffId) {
+        return relocate(bookingId, newSlotId, reason, staffId, null);
+    }
+
+    /**
+     * Moves a booking to another slot and records the staff-selected reason.
+     * When {@code vehicleTypeId} is supplied (e.g. the staff corrected an
+     * "Incorrect Vehicle Type" or "Vehicle does not fit the slot" situation),
+     * the booking's vehicle type is updated before the slot is changed so the
+     * destination and all later operations match the actual vehicle.
+     *
+     * @param bookingId tracked booking
+     * @param newSlotId destination slot
+     * @param reason staff-selected relocate reason (required)
+     * @param staffId staff performing the action (may be null)
+     * @param vehicleTypeId corrected vehicle type id (may be null)
+     * @return structured evaluation summarizing the swap
+     */
+    public BookingOperationResult relocate(Integer bookingId, Integer newSlotId, String reason,
+            Integer staffId, Integer vehicleTypeId) {
         EntityManager em = getEntityManager();
         try {
             em.getTransaction().begin();
@@ -1050,6 +1090,13 @@ public class BookingJpaController implements Serializable {
             }
             if (destination == null || !"empty".equalsIgnoreCase(destination.getStatus())) {
                 return rollback(em, "SLOT_UNAVAILABLE", "The destination slot is unavailable.");
+            }
+            if (vehicleTypeId != null) {
+                Vehicletype vehicleType = em.find(Vehicletype.class, vehicleTypeId);
+                if (vehicleType == null) {
+                    return rollback(em, "INVALID_VEHICLE_TYPE", "The selected vehicle type is invalid.");
+                }
+                booking.setVehicleTypeId(vehicleType);
             }
             boolean wasOccupied = "occupied".equalsIgnoreCase(booking.getStatus());
             Parkingslot oldSlot = booking.getSlotId();

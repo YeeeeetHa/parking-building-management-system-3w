@@ -17,7 +17,6 @@ import dto.MonthlyPass;
 import dto.Parkingslot;
 import dto.Vehicletype;
 import utils.InputValidator;
-import utils.JpaFactory;
 import utils.VNPayService;
 
 /**
@@ -167,6 +166,17 @@ public class PaymentCreateController extends HttpServlet {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.getWriter().write("{\"success\":false,\"errorCode\":\"BLACKLISTED_CUSTOMER\","
                     + "\"message\":\"" + message + "\"}");
+            return;
+        }
+
+        // Guests must not book a license plate that is registered to a customer
+        // account. The plate owner must sign in to use their registered vehicle.
+        if (authenticatedCustomerId == null
+                && PaymentSupport.vehicleDao().findRegisteredByPlate(licensePlate) != null) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.getWriter().write("{\"success\":false,\"errorCode\":\"REGISTERED_PLATE_REQUIRES_LOGIN\","
+                    + "\"message\":\"This license plate is registered to a customer account. "
+                    + "Please log in to book with this vehicle.\"}");
             return;
         }
 

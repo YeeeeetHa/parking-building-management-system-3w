@@ -21,6 +21,7 @@ import dao.PricingrulesJpaController;
 import dao.SlotholdJpaController;
 import dao.TicketJpaController;
 import dao.TicketJpaController.TicketView;
+import dao.VehicleJpaController;
 import dto.Booking;
 import dto.MonthlyPass;
 import utils.CustomerSessionManager;
@@ -45,6 +46,7 @@ public final class PaymentSupport {
     public static PricingrulesJpaController pricingDao() { return JpaFactory.getPricingrulesController(); }
     public static ParkingslotJpaController slotDao() { return JpaFactory.getParkingslotController(); }
     public static SlotholdJpaController holdDao() { return JpaFactory.getSlotholdController(); }
+    public static VehicleJpaController vehicleDao() { return JpaFactory.getVehicleController(); }
     public static CustomerSessionManager customerSessions() { return CustomerSessionManager.getInstance(); }
 
     public static int getBookingLeadMinutes() {

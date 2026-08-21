@@ -6,6 +6,7 @@ import styles from "./bookingComponents.module.css";
 interface SlotMapProps {
   zoneSlots: BookingSlot[];
   baySize: number;
+  mapLayout?: string;
   isMotorbike: boolean;
   isSuvTruck: boolean;
   isVipEv: boolean;
@@ -17,6 +18,7 @@ interface SlotMapProps {
 export default function SlotMap({
   zoneSlots,
   baySize,
+  mapLayout,
   isMotorbike,
   isSuvTruck,
   isVipEv,
@@ -28,7 +30,17 @@ export default function SlotMap({
     return <div className="text-center py-4 text-muted">No slots in this zone.</div>;
   }
 
-  const totalBays = Math.ceil(zoneSlots.length / baySize);
+  const LAYOUT_BAY_SIZES: Record<string, number> = {
+    MOTORBIKE_COMPACT: 12,
+    STANDARD_CAR: 10,
+    LARGE_SUV_TRUCK: 6,
+    VIP_CHARGING: 8,
+    HYBRID_MIXED: 10,
+  };
+  const effectiveBaySize =
+    mapLayout && LAYOUT_BAY_SIZES[mapLayout] ? LAYOUT_BAY_SIZES[mapLayout] : baySize;
+
+  const totalBays = Math.ceil(zoneSlots.length / effectiveBaySize);
   const halfBays = Math.ceil(totalBays / 2);
 
   const renderSlotBtn = (s: BookingSlot) => {
@@ -79,9 +91,9 @@ export default function SlotMap({
   const leftBays: ReactElement[] = [];
   const rightBays: ReactElement[] = [];
 
-  for (let i = 0; i < zoneSlots.length; i += baySize) {
-    const bayIndex = Math.floor(i / baySize);
-    const baySlots = zoneSlots.slice(i, i + baySize);
+  for (let i = 0; i < zoneSlots.length; i += effectiveBaySize) {
+    const bayIndex = Math.floor(i / effectiveBaySize);
+    const baySlots = zoneSlots.slice(i, i + effectiveBaySize);
     const half = Math.ceil(baySlots.length / 2);
     const topRow = baySlots.slice(0, half);
     const botRow = baySlots.slice(half);

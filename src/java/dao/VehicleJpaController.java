@@ -312,6 +312,36 @@ public class VehicleJpaController implements Serializable {
     }
 
     /**
+     * Finds a vehicle registered to a customer account for the given license
+     * plate, ignoring separators, spaces and letter casing.
+     *
+     * @param licensePlate raw license plate value
+     * @return the first owned vehicle matching the plate, or {@code null} when none
+     */
+    public Vehicle findRegisteredByPlate(String licensePlate) {
+        String normalized = utils.InputValidator.normalizePlate(licensePlate);
+        if (normalized.isEmpty()) {
+            return null;
+        }
+        EntityManager em = getEntityManager();
+        try {
+            List<Vehicle> list = em.createNativeQuery(
+                    "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1",
+                    Vehicle.class)
+                    .setParameter(1, normalized)
+                    .getResultList();
+            for (Vehicle vehicle : list) {
+                if (vehicle.getCustomerId() != null) {
+                    return vehicle;
+                }
+            }
+            return null;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
      * Returns the total count of {@link Vehicle} entities in the database.
      *
      * @return total vehicle record count
