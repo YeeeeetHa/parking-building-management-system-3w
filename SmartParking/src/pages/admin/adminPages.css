@@ -1867,6 +1867,53 @@ body:has(.sp-admin-page) #root {
   color: #0f766e;
 }
 
+.sp-shift-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.42rem 0.7rem;
+  color: #155e75;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(20, 184, 166, 0.25);
+  border-radius: 999px;
+}
+
+.sp-shift-scope-pill i {
+  color: #0f766e;
+}
+
+.sp-no-shift-state {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1.1rem 1.25rem;
+  color: #475569;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px dashed #94a3b8;
+  border-radius: 16px;
+}
+
+.sp-no-shift-state > i {
+  color: #0f766e;
+  font-size: 1.5rem;
+}
+
+.sp-no-shift-state strong,
+.sp-no-shift-state span {
+  display: block;
+}
+
+.sp-no-shift-state strong {
+  color: #1e293b;
+}
+
+.sp-no-shift-state span {
+  margin-top: 0.15rem;
+  font-size: 0.82rem;
+}
+
 .sp-facility-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

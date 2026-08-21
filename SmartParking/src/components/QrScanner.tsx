@@ -10,6 +10,8 @@ type ScanResult = {
   ticketId?: string
   qrCardCode?: string
   slot?: string
+  slotStatus?: string
+  relocationRequired?: boolean
   bookingId?: string
   customerName?: string
   licensePlate?: string
@@ -113,6 +115,8 @@ export default function QrScanner() {
   const [starting, setStarting] = useState(false)
   const [processingScan, setProcessingScan] = useState(false)
   const [awaitingDecision, setAwaitingDecision] = useState(false)
+  const [awaitingRelocation, setAwaitingRelocation] = useState(false)
+  const [pendingRelocationQr, setPendingRelocationQr] = useState<string | null>(null)
   const [pendingDecisionQr, setPendingDecisionQr] = useState<string | null>(null)
   const [manualQrText, setManualQrText] = useState('')
   const [observedVehicleType, setObservedVehicleType] = useState('')
@@ -139,6 +143,7 @@ export default function QrScanner() {
   const faceStreamRef = useRef<MediaStream | null>(null)
   const processingRef = useRef(false)
   const awaitingDecisionRef = useRef(false)
+  const awaitingRelocationRef = useRef(false)
   const faceOverrideRef = useRef(false)
   const scanningRef = useRef(false)
   const startingRef = useRef(false)
@@ -148,9 +153,10 @@ export default function QrScanner() {
   useEffect(() => {
     processingRef.current = processingScan
     awaitingDecisionRef.current = awaitingDecision
+    awaitingRelocationRef.current = awaitingRelocation
     faceOverrideRef.current = Boolean(faceOverride)
     scanningRef.current = scanning
-  }, [processingScan, awaitingDecision, faceOverride, scanning])
+  }, [processingScan, awaitingDecision, awaitingRelocation, faceOverride, scanning])
 
   useEffect(() => {
     selectedCameraIdRef.current = selectedCameraId
@@ -482,7 +488,7 @@ export default function QrScanner() {
   }
 
   const onScanSuccess = async (decodedString: string) => {
-    if (processingRef.current || awaitingDecisionRef.current || faceOverrideRef.current) return
+    if (processingRef.current || awaitingDecisionRef.current || awaitingRelocationRef.current || faceOverrideRef.current) return
     const normalizedText = (decodedString || '').trim()
     const now = Date.now()
 
@@ -516,6 +522,20 @@ export default function QrScanner() {
       if (!scanDecision && !bypassFace) {
         const preview = await previewQrScan(qrText)
         setScanData(preview)
+
+        if (preview.action === 'CHECK_IN' && preview.relocationRequired) {
+          awaitingRelocationRef.current = true
+          setAwaitingRelocation(true)
+          setPendingRelocationQr(qrText)
+          setRelocateSuggestions([])
+          setRelocateReason('')
+          setRelocateMessage('')
+          const reason = String(preview.slotStatus || '').toLowerCase() === 'maintenance'
+            ? 'The assigned slot is under maintenance.'
+            : 'The assigned slot is occupied by another vehicle.'
+          showError('Slot relocation required', `${reason} Relocate the booking before check-in.`, preview)
+          return
+        }
 
         if (preview.action === 'CHECK_IN' && preview.ticketId) {
           setResultTitle('Capturing face')
@@ -610,13 +630,13 @@ export default function QrScanner() {
       }
     } finally {
       setProcessingScan(false)
-      if (!awaitingDecisionRef.current && !faceOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
+      if (!awaitingDecisionRef.current && !awaitingRelocationRef.current && !faceOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
         if (resumeScanTimeoutIdRef.current) {
           clearTimeout(resumeScanTimeoutIdRef.current)
         }
         resumeScanTimeoutIdRef.current = setTimeout(() => {
           resumeScanTimeoutIdRef.current = null
-          if (!awaitingDecisionRef.current && !faceOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
+          if (!awaitingDecisionRef.current && !awaitingRelocationRef.current && !faceOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
             try { html5QrCodeRef.current.resume() } catch {}
           }
         }, POST_SCAN_COOLDOWN_MS)
@@ -677,13 +697,27 @@ export default function QrScanner() {
     setRelocateMessage('')
     try {
       const query = `bookingId=${encodeURIComponent(bookingId)}&newSlotId=${encodeURIComponent(String(newSlotId))}&reason=${encodeURIComponent(relocateReason)}`
-      const result = await requestJson<{ success?: boolean; message?: string }>(
+      const result = await requestJson<{ success?: boolean; message?: string; newSlotCode?: string }>(
         `/api/v1/bookings/relocate?${query}`,
         { method: 'POST' }
       )
       setRelocateSuggestions([])
       setRelocateMessage(result?.message || 'Vehicle relocated successfully.')
       setRelocateReason('')
+      const qrToResume = pendingRelocationQr
+      awaitingRelocationRef.current = false
+      setAwaitingRelocation(false)
+      setPendingRelocationQr(null)
+      setScanData((current) => current ? {
+        ...current,
+        slot: result?.newSlotCode || current.slot,
+        slotStatus: 'Reserved',
+        relocationRequired: false,
+      } : current)
+      if (qrToResume) {
+        setProcessingScan(true)
+        await submitScan(qrToResume)
+      }
     } catch (err: any) {
       setRelocateMessage(err?.message || 'Unable to relocate the vehicle.')
     } finally {
@@ -952,6 +986,7 @@ export default function QrScanner() {
                 </div>
               </div>
 
+              {scanData?.action === 'CHECK_IN' && scanData?.relocationRequired && (
               <div className="border rounded p-3 bg-light mb-3">
                 <div className="d-flex align-items-center gap-2 mb-2">
                   <div className="me-auto">
@@ -995,6 +1030,7 @@ export default function QrScanner() {
                 )}
                 {relocateMessage && <div className="small text-muted mt-2">{relocateMessage}</div>}
               </div>
+              )}
 
               <div className="row g-2">
                 <div className="col-6">

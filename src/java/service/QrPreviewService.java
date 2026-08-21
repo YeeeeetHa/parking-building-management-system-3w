@@ -29,6 +29,8 @@ public class QrPreviewService {
         public int ticketId;
         public int bookingId;
         public String slot;
+        public String slotStatus;
+        public boolean relocationRequired;
         public String qrCardCode;
         public String customerName;
         public String licensePlate;
@@ -88,6 +90,8 @@ public class QrPreviewService {
                     result.targetTime = ts(booking.getTargetTime());
                     result.slot = booking.getSlotId() != null
                             ? booking.getSlotId().getSlotCode() : null;
+                    result.slotStatus = booking.getSlotId() != null
+                            ? booking.getSlotId().getStatus() : null;
                     result.vehicleType = booking.getVehicleTypeId() != null
                             ? booking.getVehicleTypeId().getTypeName() : null;
                 }
@@ -97,6 +101,11 @@ public class QrPreviewService {
             boolean hasExit = checkOutTime != null;
             result.action = !hasEntry && !hasExit && "active".equalsIgnoreCase(result.status)
                     ? "CHECK_IN" : "CHECK_OUT";
+            result.relocationRequired = "CHECK_IN".equals(result.action)
+                    && booking != null
+                    && "active".equalsIgnoreCase(booking.getStatus())
+                    && ("occupied".equalsIgnoreCase(result.slotStatus)
+                    || "maintenance".equalsIgnoreCase(result.slotStatus));
 
             // A stale/rotated token should not mask the more useful "too early"
             // message when the customer is simply ahead of the check-in window.

@@ -208,17 +208,28 @@ public class AnalyticsJpaController implements Serializable {
     }
 
     private void loadSlotSnapshot(EntityManager em, AnalyticsFilter filter, DashboardData data) {
-        List<Object> params = new ArrayList<Object>();
+        List<Object> params = dateParams(filter);
         String where = slotFilters(filter, params);
         Object[] summary = singleRow(em,
                 "SELECT "
-                + "COUNT(*), "
-                + "COALESCE(SUM(CASE WHEN COALESCE(s.is_active,1) = 1 AND UPPER(LTRIM(RTRIM(s.status))) = 'OCCUPIED' THEN 1 ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN COALESCE(s.is_active,1) = 1 AND UPPER(LTRIM(RTRIM(s.status))) = 'RESERVED' THEN 1 ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN COALESCE(s.is_active,1) = 1 AND UPPER(LTRIM(RTRIM(s.status))) = 'MAINTENANCE' THEN 1 ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN COALESCE(s.is_active,1) = 0 OR UPPER(LTRIM(RTRIM(s.status))) IN ('DISABLED','BLOCKED') THEN 1 ELSE 0 END), 0) "
+                + "COUNT(DISTINCT s.slot_id), "
+                + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
+                + "AND filtered_ticket.ticket_id IS NOT NULL THEN s.slot_id END), "
+                + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
+                + "AND UPPER(LTRIM(RTRIM(s.status))) = 'RESERVED' THEN s.slot_id END), "
+                + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
+                + "AND UPPER(LTRIM(RTRIM(s.status))) = 'MAINTENANCE' THEN s.slot_id END), "
+                + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 0 "
+                + "OR UPPER(LTRIM(RTRIM(s.status))) IN ('DISABLED','BLOCKED') THEN s.slot_id END) "
                 + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON a.area_id = s.area_id "
                 + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                + "LEFT JOIN dbo.Booking filtered_booking ON filtered_booking.slot_id = s.slot_id "
+                + "LEFT JOIN dbo.Ticket filtered_ticket ON ("
+                + "filtered_ticket.booking_id = filtered_booking.booking_id OR "
+                + "(filtered_ticket.booking_id IS NULL AND filtered_ticket.note = "
+                + "'BOOKING_ID=' + CAST(filtered_booking.booking_id AS varchar(20)))) "
+                + "AND filtered_ticket.entry_time >= ? AND filtered_ticket.entry_time < ? "
+                + "AND filtered_ticket.check_out_time IS NULL "
                 + "WHERE UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED'" + where, params);
         data.slots.total = intValue(summary[0]);
         data.slots.occupied = intValue(summary[1]);
@@ -229,14 +240,23 @@ public class AnalyticsJpaController implements Serializable {
                 data.slots.total - data.slots.occupied - data.slots.reserved
                 - data.slots.maintenance - data.slots.inactive);
 
-        params = new ArrayList<Object>();
+        params = dateParams(filter);
         where = slotFilters(filter, params);
         List<Object[]> zones = listRows(em,
                 "SELECT a.area_id, a.area_code, COALESCE(f.floor_code, 'Unassigned'), "
-                + "COALESCE(SUM(CASE WHEN s.is_active = 1 AND UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED' THEN 1 ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN UPPER(LTRIM(RTRIM(s.status))) = 'OCCUPIED' THEN 1 ELSE 0 END), 0) "
+                + "COUNT(DISTINCT CASE WHEN s.is_active = 1 "
+                + "AND UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED' THEN s.slot_id END), "
+                + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
+                + "AND filtered_ticket.ticket_id IS NOT NULL THEN s.slot_id END) "
                 + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON a.area_id = s.area_id "
                 + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                + "LEFT JOIN dbo.Booking filtered_booking ON filtered_booking.slot_id = s.slot_id "
+                + "LEFT JOIN dbo.Ticket filtered_ticket ON ("
+                + "filtered_ticket.booking_id = filtered_booking.booking_id OR "
+                + "(filtered_ticket.booking_id IS NULL AND filtered_ticket.note = "
+                + "'BOOKING_ID=' + CAST(filtered_booking.booking_id AS varchar(20)))) "
+                + "AND filtered_ticket.entry_time >= ? AND filtered_ticket.entry_time < ? "
+                + "AND filtered_ticket.check_out_time IS NULL "
                 + "WHERE UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED'" + where
                 + " GROUP BY a.area_id, a.area_code, f.floor_code ORDER BY f.floor_code, a.area_code", params);
         for (Object[] row : zones) {
@@ -278,14 +298,14 @@ public class AnalyticsJpaController implements Serializable {
 
     private void loadActiveVehicles(EntityManager em, AnalyticsFilter filter,
             List<ActiveVehicleRow> target) {
-        List<Object> params = new ArrayList<Object>();
+        List<Object> params = dateParams(filter);
         StringBuilder sql = new StringBuilder(
                 "SELECT t.ticket_id, "
                 + "COALESCE(NULLIF(t.license_plate_snapshot,''),NULLIF(b.license_plate,''),'-'), "
                 + "COALESCE(NULLIF(s.slot_code,''),'-'), "
                 + "CONVERT(varchar(19),t.entry_time,120) "
                 + "FROM dbo.Ticket t" + TICKET_RELATIONS
-                + " WHERE t.entry_time IS NOT NULL AND t.check_out_time IS NULL");
+                + " WHERE t.entry_time >= ? AND t.entry_time < ? AND t.check_out_time IS NULL");
         appendFacilityFilters(sql, params, filter,
                 "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
         sql.append(" ORDER BY t.entry_time DESC");

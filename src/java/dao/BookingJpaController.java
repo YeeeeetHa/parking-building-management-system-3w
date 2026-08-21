@@ -1055,7 +1055,12 @@ public class BookingJpaController implements Serializable {
             Parkingslot oldSlot = booking.getSlotId();
             String oldSlotCode = oldSlot == null ? "" : oldSlot.getSlotCode();
             if (oldSlot != null) {
-                oldSlot.setStatus("Empty");
+                String oldStatus = oldSlot.getStatus();
+                boolean bookingOwnsOldSlot = wasOccupied && "occupied".equalsIgnoreCase(oldStatus);
+                boolean bookingHeldReservation = !wasOccupied && "reserved".equalsIgnoreCase(oldStatus);
+                if (bookingOwnsOldSlot || bookingHeldReservation) {
+                    oldSlot.setStatus("Empty");
+                }
             }
             destination.setStatus(wasOccupied ? "Occupied" : "Reserved");
             booking.setSlotId(destination);

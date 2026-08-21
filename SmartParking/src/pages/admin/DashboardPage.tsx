@@ -168,7 +168,7 @@ export default function DashboardPage() {
           </section>
 
           <section className="sp-dashboard-overview sp-dashboard-overview-compact">
-            <AnalyticsCard title="Total slot status" subtitle="Current state across the filtered facility.">
+            <AnalyticsCard title="Total slot status" subtitle="Current state across the filtered period and facility.">
               <DonutChart
                 centerLabel="occupied"
                 centerValue={`${occupancyRate}%`}
@@ -201,7 +201,7 @@ export default function DashboardPage() {
             <AnalyticsCard
               className="sp-active-vehicles-card"
               title="Active vehicles"
-              subtitle="All vehicles currently parked, with their assigned slot and check-in time."
+              subtitle="Currently parked vehicles checked in during the selected period."
               action={<Link className="sp-card-action-link" to="/admin/vehicle-tracking">View tracking <i className="bi bi-arrow-right" /></Link>}
             >
               <div className="sp-active-vehicle-list">

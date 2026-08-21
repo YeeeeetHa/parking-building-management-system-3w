@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
 import { useAuth } from '../../hooks/useAuth'
 import { requestJson } from '../admin/adminApi'
+import { DonutChart } from '../admin/AnalyticsCharts'
 import { AdminLayout } from '../admin/adminShared'
 import {
   detectPreset,
@@ -18,7 +19,14 @@ import {
 
 // Holds the shape of the overview data returned by the backend staff endpoint.
 type DashboardData = {
-  slots: { total: number; available: number; occupied: number }
+  slots: {
+    total: number
+    available: number
+    occupied: number
+    reserved: number
+    maintenance: number
+    inactive: number
+  }
   vehicleTypes: { total: number }
   zones: Array<{ area_code: string; total: number; occupied: number }>
 }
@@ -29,6 +37,9 @@ interface SlotInfo {
   areaCode: string
   status: string
   slotType: string
+  floorId?: string
+  floorName?: string
+  buildingName?: string
 }
 
 /* ── Main Component ───────────────────────── */
@@ -73,15 +84,65 @@ export default function StaffDashboardPage() {
   useEffect(() => {
     let mounted = true
 
-    async function fetchDashboard() {
+    async function loadAssignedDashboard() {
       try {
         setLoading(true)
-        const res = await requestJson<DashboardData>('/api/v1/staff/dashboard')
-        if (mounted) {
-          setData(res)
-          setLastUpdated(new Date().toLocaleString())
+        const todayKey = toDateKey(new Date())
+        const rows = await listMyAssignments(todayKey)
+        if (!mounted) return
+
+        const live = rows.filter((row) => effectiveOf(row) !== 'REMOVED')
+        const forToday = live.filter((row) => {
+          const startKey = String(row.startAt).slice(0, 10)
+          const endKey = String(row.endAt).slice(0, 10)
+          return startKey === todayKey || endKey === todayKey
+        })
+        const shift = forToday.find((row) => effectiveOf(row) === 'ON_DUTY')
+          || forToday.find((row) => effectiveOf(row) === 'WAITING')
+          || forToday.find((row) => effectiveOf(row) === 'DONE')
+          || null
+        setTodayShift(shift)
+
+        if (!shift) {
+          setData(null)
+          setAllSlotData([])
+          setPreviewZones([])
+          setPreviewCurrentZone('')
+          setLastUpdated('')
           setError('')
+          return
         }
+
+        const query = new URLSearchParams({
+          startDate: todayKey,
+          endDate: todayKey,
+          buildingId: String(shift.buildingId),
+        })
+        if (shift.floorId) query.set('floorId', String(shift.floorId))
+        if (shift.areaId) query.set('areaId', String(shift.areaId))
+
+        const [dashboard, slots] = await Promise.all([
+          requestJson<DashboardData>(`/api/v1/staff/dashboard?${query.toString()}`),
+          requestJson<SlotInfo[]>('/api/v1/payment/slots'),
+        ])
+        if (!mounted) return
+
+        const scopedSlots = slots.filter((slot) => {
+          if (shift.areaId && shift.areaCode) {
+            return slot.areaCode === shift.areaCode
+              && (!shift.floorId || String(slot.floorId || '') === String(shift.floorId))
+          }
+          if (shift.floorId) return String(slot.floorId || '') === String(shift.floorId)
+          return slot.buildingName === shift.buildingName
+        })
+        const zones = Array.from(new Set(scopedSlots.map((slot) => slot.areaCode))).filter(Boolean)
+
+        setData(dashboard)
+        setAllSlotData(scopedSlots)
+        setPreviewZones(zones)
+        setPreviewCurrentZone((current) => current && zones.includes(current) ? current : (zones[0] || ''))
+        setLastUpdated(new Date().toLocaleString())
+        setError('')
       } catch (err) {
         if (mounted) {
           setError(err instanceof Error ? err.message : 'Unable to load dashboard data.')
@@ -93,45 +154,7 @@ export default function StaffDashboardPage() {
       }
     }
 
-    fetchDashboard()
-
-    // Load parking slots for map preview
-    requestJson<SlotInfo[]>('/api/v1/payment/slots')
-      .then((slots) => {
-        if (mounted) {
-          setAllSlotData(slots)
-          const zones = Array.from(new Set(slots.map(s => s.areaCode)))
-          setPreviewZones(zones)
-          if (zones.length > 0) {
-            setPreviewCurrentZone(zones[0])
-          }
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to load staff map preview", err)
-      })
-
-    // Today's shift card (staff / attendant)
-    listMyAssignments(toDateKey(new Date()))
-      .then((rows) => {
-        if (!mounted) return
-        const live = rows.filter((row) => effectiveOf(row) !== 'REMOVED')
-        const todayKey = toDateKey(new Date())
-        const forToday = live.filter((row) => {
-          const startKey = String(row.startAt).slice(0, 10)
-          const endKey = String(row.endAt).slice(0, 10)
-          return startKey === todayKey || endKey === todayKey
-        })
-        const pool = forToday.length ? forToday : live
-        const picked = pool.find((row) => effectiveOf(row) === 'ON_DUTY')
-          || pool.find((row) => effectiveOf(row) === 'WAITING')
-          || pool.find((row) => effectiveOf(row) === 'DONE')
-          || null
-        setTodayShift(picked)
-      })
-      .catch(() => {
-        if (mounted) setTodayShift(null)
-      })
+    void loadAssignedDashboard()
 
     return () => {
       mounted = false
@@ -139,6 +162,10 @@ export default function StaffDashboardPage() {
   }, [])
 
   const currentZoneSlots = allSlotData.filter(s => s.areaCode === previewCurrentZone)
+  const occupancyRate = useMemo(() => {
+    if (!data?.slots.total) return 0
+    return Math.round((data.slots.occupied / data.slots.total) * 1000) / 10
+  }, [data])
 
   /* ── Render ───────────────────────── */
 
@@ -160,11 +187,24 @@ export default function StaffDashboardPage() {
             <div>
               <div className="text-muted small text-uppercase fw-semibold mb-1">Your shift today</div>
               <div className="fw-bold">
-                {shiftPresetLabel(todayShift)}
-                {' · '}
-                {todayShift.buildingName || todayShift.buildingCode}
-                {todayShift.buildingCode ? ` (${todayShift.buildingCode})` : ''}
-                {todayShift.floorCode ? ` · ${todayShift.floorCode}` : ''}
+                {shiftPresetLabel(todayShift)} shift
+              </div>
+              <div className="d-flex flex-wrap gap-2 mt-2">
+                <span className="sp-shift-scope-pill">
+                  <i className="bi bi-buildings-fill" />
+                  {todayShift.buildingName || 'Building'}{todayShift.buildingCode ? ` (${todayShift.buildingCode})` : ''}
+                </span>
+                {todayShift.floorId && (
+                  <span className="sp-shift-scope-pill">
+                    <i className="bi bi-layers-fill" />
+                    {todayShift.floorName || 'Floor'}{todayShift.floorCode ? ` (${todayShift.floorCode})` : ''}
+                  </span>
+                )}
+                {todayShift.areaId && (
+                  <span className="sp-shift-scope-pill">
+                    <i className="bi bi-grid-3x3-gap-fill" /> Zone {todayShift.areaCode}
+                  </span>
+                )}
               </div>
               <div className="small mt-1">
                 <span className={`sp-badge ${statusClass(effectiveOf(todayShift))}`}>
@@ -188,13 +228,23 @@ export default function StaffDashboardPage() {
           </div>
         )}
 
+        {!loading && !todayShift && !error && (
+          <div className="sp-no-shift-state mb-4" role="status">
+            <i className="bi bi-calendar2-x" />
+            <div>
+              <strong>No shift assigned today</strong>
+              <span>Dashboard data will appear after a building, floor or zone is assigned to you.</span>
+            </div>
+          </div>
+        )}
+
         {/* ── Summary Metrics ───────────────────────── */}
-        <div className="row g-3 mb-4">
+        {todayShift && <div className="row g-3 mb-4">
           <StatCard
             label="Total Slots"
             value={data ? data.slots.total : '-'}
             icon="bi-layers"
-            subtitle="Global capacity"
+            subtitle="Assigned capacity"
           />
           <StatCard
             label="Available"
@@ -214,54 +264,39 @@ export default function StaffDashboardPage() {
             label="Active Vehicles"
             value={data ? data.vehicleTypes.total : '-'}
             icon="bi-speedometer2"
-            subtitle="Tracked today"
+            subtitle="Tracked in your area today"
           />
-        </div>
+        </div>}
 
         {/* ── Main Data Panels ───────────────────────── */}
-        <div className="row g-3 mb-4">
+        {todayShift && <div className="row g-3 mb-4">
           {/* Zone occupancy progress indicators */}
-          <div className="col-12 col-lg-7 col-xl-8">
+          <div className="col-12 col-xl-4">
             <div className="card border-0 shadow-sm h-100">
               <div className="card-body">
-                <h2 className="h5 mb-4 fw-bold">Zone Occupancy</h2>
+                <h2 className="h5 mb-1 fw-bold">Zone Occupancy</h2>
+                <p className="small text-muted mb-3">Current slot status in your assigned area.</p>
 
                 {loading && !data && <div className="text-muted">Loading zone data...</div>}
-                
-                {!loading && data?.zones.length === 0 && (
-                  <div className="text-muted">No zone data available.</div>
+
+                {data && (
+                  <>
+                    <DonutChart
+                      centerLabel="occupied"
+                      centerValue={`${occupancyRate}%`}
+                      data={[
+                        { label: 'Available', value: data.slots.available, color: '#14b8a6' },
+                        { label: 'Occupied', value: data.slots.occupied, color: '#ef4444' },
+                        { label: 'Reserved', value: data.slots.reserved, color: '#f59e0b' },
+                        { label: 'Maintenance', value: data.slots.maintenance, color: '#8b5cf6' },
+                        { label: 'Inactive', value: data.slots.inactive, color: '#64748b' },
+                      ]}
+                    />
+                    <div className="sp-card-footnote">
+                      <i className="bi bi-p-square-fill" /> {data.slots.total} assigned slots
+                    </div>
+                  </>
                 )}
-
-                <div className="d-flex flex-column gap-3">
-                  {data?.zones.map((zone) => {
-                    const total = Number(zone.total) || 0
-                    const occupied = Number(zone.occupied) || 0
-                    const percent =
-                      total > 0 ? Math.min(100, Math.round((occupied / total) * 100)) : 0
-
-                    return (
-                      <div key={zone.area_code} className="d-flex align-items-center gap-3">
-                        <strong style={{ width: '80px' }}>{zone.area_code || 'Zone'}</strong>
-                        <div className="progress flex-grow-1" style={{ height: '10px' }}>
-                          <div
-                            className="progress-bar bg-primary"
-                            role="progressbar"
-                            style={{ width: `${percent}%` }}
-                            aria-valuenow={percent}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                          />
-                        </div>
-                        <span
-                          className="text-nowrap"
-                          style={{ width: '60px', textAlign: 'right' }}
-                        >
-                          {occupied} / {total}
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
 
                 {lastUpdated && (
                   <div className="text-muted small mt-4">Last updated {lastUpdated}</div>
@@ -270,43 +305,14 @@ export default function StaffDashboardPage() {
             </div>
           </div>
 
-          {/* Quick actions panel */}
-          <div className="col-12 col-lg-5 col-xl-4">
+          {/* Interactive parking map preview */}
+          <div className="col-12 col-xl-8">
             <div className="card border-0 shadow-sm h-100">
               <div className="card-body">
-                <h2 className="h5 mb-4 fw-bold">Quick Actions</h2>
-                <div className="d-flex flex-column gap-2 mb-3">
-                  <Link to="/staff/walk-in" className="btn btn-success fw-bold text-start">
-                    <i className="bi bi-car-front-fill me-2" /> Start Walk-in Check-in
-                  </Link>
-                  <Link to="/staff/book" className="btn btn-info text-white fw-bold text-start">
-                    <i className="bi bi-calendar-plus-fill me-2" /> Create Customer Booking (Advance)
-                  </Link>
-                  {(role === 'staff' || role === 'attendant') && (
-                    <Link to="/staff/qr-scanner" className="btn btn-primary fw-bold text-start">
-                      <i className="bi bi-qr-code-scan me-2" /> Open QR Scanner
-                    </Link>
-                  )}
-                  {(role === 'staff' || role === 'admin' || role === 'manager') && (
-                    <Link to="/staff/blacklist" className="btn btn-outline-danger fw-bold text-start">
-                      <i className="bi bi-person-fill-slash me-2" /> Manage Customer Blacklist
-                    </Link>
-                  )}
-                </div>
-                <p className="text-muted small mb-0">
-                  Create an immediate walk-in ticket or manage an advance customer booking.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Interactive Parking Map Preview Section ───────────────────────── */}
-        <div className="card border-0 shadow-sm p-4">
           <div className="d-flex justify-content-between align-items-center mb-3">
             <div>
               <h2 className="h5 m-0 fw-bold text-dark">Parking Map Preview</h2>
-              <p className="small text-muted m-0">Live slot occupancy status — use floor pills to switch zones</p>
+              <p className="small text-muted m-0">Live slot occupancy status — use zone pills to switch areas</p>
             </div>
           </div>
 
@@ -405,7 +411,10 @@ export default function StaffDashboardPage() {
               )
             })()}
           </div>
-        </div>
+              </div>
+            </div>
+          </div>
+        </div>}
     </AdminLayout>
   )
 }
