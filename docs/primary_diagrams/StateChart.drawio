@@ -1,80 +1,80 @@
 <mxfile host="app.diagrams.net">
   <diagram id="D1" name="Booking Lifecycle (StateV3 Detailed)">
-    <mxGraphModel dx="2920" dy="2014" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="800" math="0" shadow="0">
+    <mxGraphModel dx="2798" dy="926" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1250" pageHeight="800" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="Init" parent="1" style="shape=startState;fillColor=#000000;strokeColor=#334155;" value="" vertex="1">
-          <mxGeometry height="30" width="30" x="50" y="130" as="geometry" />
+          <mxGeometry height="30" width="30" x="20" y="240" as="geometry" />
         </mxCell>
-        <mxCell id="Pending" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#F8FAFC;strokeColor=#E65100;fontColor=#0F172A;fontStyle=1;fontSize=14;spacingTop=10;strokeWidth=2;" value="Pending Payment" vertex="1">
-          <mxGeometry height="150" width="220" x="90" y="-80" as="geometry" />
+        <mxCell id="Pending" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#F8FAFC;strokeColor=#475569;fontColor=#0F172A;fontStyle=1;fontSize=13;spacingTop=8;strokeWidth=2;" value="Pending Payment" vertex="1">
+          <mxGeometry height="130" width="200" x="90" y="30" as="geometry" />
         </mxCell>
         <mxCell id="InitP" parent="Pending" style="shape=startState;fillColor=#000000;strokeColor=#334155;" value="" vertex="1">
-          <mxGeometry height="20" width="20" x="20" y="65" as="geometry" />
+          <mxGeometry height="18" width="18" x="15" y="55" as="geometry" />
         </mxCell>
-        <mxCell id="WaitVNPay" parent="Pending" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF3E0;strokeColor=#E65100;fontColor=#0F172A;fontSize=12;" value="Awaiting VNPay&#xa;Callback" vertex="1">
-          <mxGeometry height="50" width="120" x="70" y="50" as="geometry" />
+        <mxCell id="WaitVNPay" parent="Pending" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;fontColor=#0F172A;fontSize=11;" value="Awaiting VNPay&#xa;Callback" vertex="1">
+          <mxGeometry height="45" width="120" x="55" y="42" as="geometry" />
         </mxCell>
         <mxCell id="Ep1" edge="1" parent="Pending" source="InitP" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;strokeColor=#0F172A;" target="WaitVNPay">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="Confirmed" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#F8FAFC;strokeColor=#2E7D32;fontColor=#0F172A;fontStyle=1;fontSize=14;spacingTop=10;strokeWidth=2;" value="Confirmed" vertex="1">
-          <mxGeometry height="220" width="240" x="310" y="70" as="geometry" />
+        <mxCell id="Confirmed" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontStyle=1;fontSize=13;spacingTop=8;strokeWidth=2;" value="Confirmed" vertex="1">
+          <mxGeometry height="190" width="230" x="290" y="160" as="geometry" />
         </mxCell>
         <mxCell id="InitC" parent="Confirmed" style="shape=startState;fillColor=#000000;strokeColor=#334155;" value="" vertex="1">
-          <mxGeometry height="20" width="20" x="20" y="65" as="geometry" />
+          <mxGeometry height="18" width="18" x="15" y="50" as="geometry" />
         </mxCell>
-        <mxCell id="AwaitArr" parent="Confirmed" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#2E7D32;fontColor=#0F172A;fontSize=12;" value="Awaiting Arrival&#xa;(Slot Reserved)" vertex="1">
-          <mxGeometry height="50" width="140" x="70" y="50" as="geometry" />
+        <mxCell id="AwaitArr" parent="Confirmed" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontSize=11;" value="Awaiting Arrival&#xa;(Slot Reserved)" vertex="1">
+          <mxGeometry height="45" width="135" x="55" y="38" as="geometry" />
         </mxCell>
-        <mxCell id="QrScan" parent="Confirmed" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#2E7D32;fontColor=#0F172A;fontSize=12;" value="QR Ticket&#xa;Scanned &amp; Validated" vertex="1">
-          <mxGeometry height="50" width="140" x="70" y="140" as="geometry" />
+        <mxCell id="QrScan" parent="Confirmed" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontSize=11;" value="QR Ticket&#xa;Scanned &amp; Validated" vertex="1">
+          <mxGeometry height="45" width="135" x="55" y="120" as="geometry" />
         </mxCell>
         <mxCell id="Ec1" edge="1" parent="Confirmed" source="InitC" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;strokeColor=#0F172A;" target="AwaitArr">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="Ec2" edge="1" parent="Confirmed" source="AwaitArr" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="QrScan" value="vehicleArrives()">
+        <mxCell id="Ec2" edge="1" parent="Confirmed" source="AwaitArr" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;" target="QrScan" value="vehicleArrives()">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="Active" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#F8FAFC;strokeColor=#1565C0;fontColor=#0F172A;fontStyle=1;fontSize=14;spacingTop=10;strokeWidth=2;" value="Active (Checked In)" vertex="1">
-          <mxGeometry height="310" width="260" x="700" y="40" as="geometry" />
+        <mxCell id="Active" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontStyle=1;fontSize=13;spacingTop=8;strokeWidth=2;" value="Active (Checked In)" vertex="1">
+          <mxGeometry height="260" width="240" x="790" y="120" as="geometry" />
         </mxCell>
         <mxCell id="InitA" parent="Active" style="shape=startState;fillColor=#000000;strokeColor=#334155;" value="" vertex="1">
-          <mxGeometry height="22.142857142857142" width="20" x="20" y="55.35428571428572" as="geometry" />
+          <mxGeometry height="18" width="18" x="15" y="45" as="geometry" />
         </mxCell>
-        <mxCell id="GateOpen" parent="Active" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F2FD;strokeColor=#1565C0;fontColor=#0F172A;fontSize=12;" value="Entry Gate Opened" vertex="1">
-          <mxGeometry height="55.35714285714286" width="150" x="70" y="38.74714285714286" as="geometry" />
+        <mxCell id="GateOpen" parent="Active" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontSize=11;" value="Entry Gate Opened" vertex="1">
+          <mxGeometry height="45" width="145" x="55" y="32" as="geometry" />
         </mxCell>
-        <mxCell id="MoveToSlot" parent="Active" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F2FD;strokeColor=#1565C0;fontColor=#0F172A;fontSize=12;" value="Moving to Slot" vertex="1">
-          <mxGeometry height="55.35714285714286" width="150" x="70" y="140.00428571428571" as="geometry" />
+        <mxCell id="MoveToSlot" parent="Active" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontSize=11;" value="Moving to Slot" vertex="1">
+          <mxGeometry height="45" width="145" x="55" y="110" as="geometry" />
         </mxCell>
-        <mxCell id="Occupied" parent="Active" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E3F2FD;strokeColor=#1565C0;fontColor=#0F172A;fontSize=12;" value="Occupied&#xa;(Vehicle Parked)" vertex="1">
-          <mxGeometry height="55.35714285714286" width="150" x="70" y="232.50000000000003" as="geometry" />
+        <mxCell id="Occupied" parent="Active" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontSize=11;" value="Occupied (Parked)&#xa;do / sweepOverstay()" vertex="1">
+          <mxGeometry height="48" width="145" x="55" y="190" as="geometry" />
         </mxCell>
         <mxCell id="Ea1" edge="1" parent="Active" source="InitA" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;strokeColor=#0F172A;" target="GateOpen">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="Ea2" edge="1" parent="Active" source="GateOpen" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="MoveToSlot" value="sensorTriggered()">
+        <mxCell id="Ea2" edge="1" parent="Active" source="GateOpen" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;" target="MoveToSlot" value="barrierPassed()">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="Ea3" edge="1" parent="Active" source="MoveToSlot" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="Occupied" value="slotSensor(OCCUPIED)">
+        <mxCell id="Ea3" edge="1" parent="Active" source="MoveToSlot" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;" target="Occupied" value="slotSensor(OCCUPIED)">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="Checkout" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#F8FAFC;strokeColor=#6A1B9A;fontColor=#0F172A;fontStyle=1;fontSize=14;spacingTop=10;strokeWidth=2;" value="Checkout &amp; Payment" vertex="1">
-          <mxGeometry height="300" width="320" x="680" y="415" as="geometry" />
+        <mxCell id="Checkout" parent="1" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontStyle=1;fontSize=13;spacingTop=8;strokeWidth=2;" value="Checkout &amp; Payment" vertex="1">
+          <mxGeometry height="260" width="280" x="600" y="440" as="geometry" />
         </mxCell>
         <mxCell id="InitCO" parent="Checkout" style="shape=startState;fillColor=#000000;strokeColor=#334155;" value="" vertex="1">
-          <mxGeometry height="20" width="20" x="20" y="65" as="geometry" />
+          <mxGeometry height="18" width="18" x="15" y="45" as="geometry" />
         </mxCell>
-        <mxCell id="Calc" parent="Checkout" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F3E5F5;strokeColor=#6A1B9A;fontColor=#0F172A;fontSize=12;" value="Calculate Duration&#xa;&amp; Overstay Fees" vertex="1">
-          <mxGeometry height="50" width="180" x="70" y="50" as="geometry" />
+        <mxCell id="Calc" parent="Checkout" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontSize=11;" value="Calculate Duration&#xa;&amp; Overstay Fees" vertex="1">
+          <mxGeometry height="45" width="160" x="60" y="32" as="geometry" />
         </mxCell>
-        <mxCell id="DecCO" parent="Checkout" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF3E0;strokeColor=#E65100;fontColor=#0F172A;" value="" vertex="1">
-          <mxGeometry height="40" width="40" x="140" y="130" as="geometry" />
+        <mxCell id="DecCO" parent="Checkout" style="rhombus;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;fontColor=#0F172A;" value="" vertex="1">
+          <mxGeometry height="34" width="34" x="123" y="105" as="geometry" />
         </mxCell>
-        <mxCell id="AwaitPay" parent="Checkout" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F3E5F5;strokeColor=#6A1B9A;fontColor=#0F172A;fontSize=12;" value="Awaiting Payment&#xa;(Overstay / Cash)" vertex="1">
-          <mxGeometry height="50" width="180" x="70" y="210" as="geometry" />
+        <mxCell id="AwaitPay" parent="Checkout" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontSize=11;" value="Awaiting Payment&#xa;(Overstay / Cash)" vertex="1">
+          <mxGeometry height="45" width="160" x="60" y="175" as="geometry" />
         </mxCell>
         <mxCell id="Eco1" edge="1" parent="Checkout" source="InitCO" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;strokeColor=#0F172A;" target="Calc">
           <mxGeometry relative="1" as="geometry" />
@@ -82,88 +82,102 @@
         <mxCell id="Eco2" edge="1" parent="Checkout" source="Calc" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;strokeColor=#0F172A;" target="DecCO">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="Eco3" edge="1" parent="Checkout" source="DecCO" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="AwaitPay" value="[fee &gt; 0]">
+        <mxCell id="Eco3" edge="1" parent="Checkout" source="DecCO" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;" target="AwaitPay" value="[fee &gt; 0]">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="Completed" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#2E7D32;fontColor=#0F172A;fontStyle=1;fontSize=14;strokeWidth=2;" value="Completed&#xa;(Session Closed)" vertex="1">
-          <mxGeometry height="60" width="160" x="1150" y="400" as="geometry" />
+        <mxCell id="Completed" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#334155;fontColor=#0F172A;fontStyle=1;fontSize=13;strokeWidth=2;" value="Completed&#xa;(Session Closed)" vertex="1">
+          <mxGeometry height="55" width="150" x="910" y="534.5" as="geometry" />
         </mxCell>
-        <mxCell id="Cancelled" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFEBEE;strokeColor=#C62828;fontColor=#0F172A;fontStyle=1;fontSize=14;strokeWidth=2;" value="Cancelled&#xa;(Void / Refunded)" vertex="1">
-          <mxGeometry height="60" width="160" x="400" y="400" as="geometry" />
+        <mxCell id="Cancelled" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#475569;fontColor=#0F172A;fontStyle=1;fontSize=13;strokeWidth=2;" value="Cancelled&#xa;(Void / Refunded)" vertex="1">
+          <mxGeometry height="55" width="150" x="330" y="470" as="geometry" />
         </mxCell>
-        <mxCell id="FinalComp" parent="1" style="shape=endState;fillColor=#2E7D32;strokeColor=#2E7D32;" value="" vertex="1">
-          <mxGeometry height="30" width="30" x="1350" y="415" as="geometry" />
+        <mxCell id="Expired" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;fontColor=#0F172A;fontStyle=1;fontSize=13;strokeWidth=2;" value="Expired&#xa;(No-Show)" vertex="1">
+          <mxGeometry height="55" width="140" x="50" y="360" as="geometry" />
         </mxCell>
-        <mxCell id="FinalCanc" parent="1" style="shape=endState;fillColor=#C62828;strokeColor=#C62828;" value="" vertex="1">
-          <mxGeometry height="30" width="30" x="465" y="510" as="geometry" />
+        <mxCell id="FinalComp" parent="1" style="shape=endState;fillColor=#2E7D32;strokeColor=#334155;" value="" vertex="1">
+          <mxGeometry height="28" width="28" x="1100" y="548" as="geometry" />
         </mxCell>
-        <mxCell id="Out1" edge="1" parent="1" source="Init" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;exitX=0.493;exitY=0.164;exitDx=0;exitDy=0;exitPerimeter=0;" target="Pending" value="[method == VNPay]">
+        <mxCell id="FinalCanc" parent="1" style="shape=endState;fillColor=#C62828;strokeColor=#475569;" value="" vertex="1">
+          <mxGeometry height="28" width="28" x="391" y="570" as="geometry" />
+        </mxCell>
+        <mxCell id="FinalExp" parent="1" style="shape=endState;fillColor=#E65100;strokeColor=#475569;" value="" vertex="1">
+          <mxGeometry height="28" width="28" x="106" y="460" as="geometry" />
+        </mxCell>
+        <mxCell id="Out1" edge="1" parent="1" source="Init" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;" target="Pending" value="[method == VNPay]">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="64.78" y="100.06" />
-              <mxPoint x="280.06" y="100.06" />
+              <mxPoint x="65" y="95" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="Out2" edge="1" parent="1" source="Init" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;exitX=0.81;exitY=0.505;exitDx=0;exitDy=0;exitPerimeter=0;" target="Confirmed" value="[method == Cash]">
+        <mxCell id="Out2" edge="1" parent="1" source="Init" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;" target="Confirmed" value="[method == Cash]">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="74.33" y="150.05" />
+              <mxPoint x="65" y="255" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="Out3" edge="1" parent="1" source="WaitVNPay" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="Confirmed" value="paymentSuccess()">
+        <mxCell id="Out3" edge="1" parent="1" source="WaitVNPay" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;exitX=1;exitY=0.5;entryX=0.25;entryY=0;" target="Confirmed" value="paymentSuccess()">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="348" y="95" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Out4" edge="1" parent="1" source="WaitVNPay" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;exitX=0;exitY=0.75;entryX=0;entryY=0.5;" target="Cancelled" value="paymentTimeout()">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint y="105.8" />
+              <mxPoint y="497.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Out5" edge="1" parent="1" source="QrScan" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;" target="Active" value="qrValidated() [now &gt;= target - 15m] / openGate()">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="650" y="302.5" />
+              <mxPoint x="650" y="300" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Out6" edge="1" parent="1" source="Confirmed" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="Cancelled" value="cancelBooking()">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="Out4" edge="1" parent="1" source="WaitVNPay" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="Cancelled" value="paymentTimeout()">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="260" y="430.08" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="Out5" edge="1" parent="1" source="QrScan" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" value="qrValidated() /&#xa;openGate()">
-          <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="620" y="235" />
-              <mxPoint x="620" y="231.3" />
-            </Array>
-            <mxPoint x="700" y="231.3" as="targetPoint" />
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="Out6" edge="1" parent="1" source="Confirmed" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="Cancelled" value="cancelBooking() / noShow()">
+        <mxCell id="Out6_NoShow" edge="1" parent="1" source="Confirmed" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;exitX=0;exitY=0.75;entryX=1;entryY=0.5;" target="Expired" value="noShow() [sweep]">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="Out7" edge="1" parent="1" source="Occupied" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="Checkout" value="exitScanned()">
+        <mxCell id="Out6_Reschedule" edge="1" parent="1" source="Confirmed" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;exitX=0.75;exitY=0;entryX=0.25;entryY=0;" target="Confirmed" value="rescheduleBooking()&#xa;[void old, create new]">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="845" y="380" />
-              <mxPoint x="845" y="400" />
+              <mxPoint x="463" y="125" />
+              <mxPoint x="348" y="125" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="Out8" edge="1" parent="1" source="DecCO" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="Completed" value="[fee == 0]">
+        <mxCell id="Out_Exp_Final" edge="1" parent="1" source="Expired" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;strokeColor=#0F172A;" target="FinalExp">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Out7" edge="1" parent="1" source="Occupied" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="Checkout" value="exitScanned()">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="Out8" edge="1" parent="1" source="DecCO" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;exitX=1;exitY=0.5;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="Completed" value="[fee == 0]">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="Out9" edge="1" parent="1" source="AwaitPay" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;exitX=1;exitY=0.5;entryX=0.5;entryY=1;" target="Completed" value="paymentSuccess()">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1230.05" y="550.05" />
+              <mxPoint x="985" y="637.47" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="Out9" edge="1" parent="1" source="AwaitPay" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="Completed" value="paymentSuccess()">
-          <mxGeometry relative="1" x="0.3251" as="geometry">
-            <mxPoint as="offset" />
-            <Array as="points">
-              <mxPoint x="1050" y="635" />
-              <mxPoint x="1050" y="450" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="Out10" edge="1" parent="1" source="AwaitPay" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=11;strokeColor=#0F172A;" target="AwaitPay" value="paymentFailed()">
+        <mxCell id="Out10" edge="1" parent="1" source="AwaitPay" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;exitX=0.5;exitY=1;entryX=0;entryY=0.5;" target="AwaitPay" value="paymentFailed()">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="960" y="655" />
-              <mxPoint x="960" y="695" />
-              <mxPoint x="810" y="695" />
+              <mxPoint x="740" y="685" />
+              <mxPoint x="640" y="685" />
+              <mxPoint x="640" y="638" />
             </Array>
           </mxGeometry>
         </mxCell>

@@ -1,205 +1,102 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?><mxfile host="app.diagrams.net">
-  <diagram id="yNgH0CExqamVrOcPcY54" name="Page-1">
-    <mxGraphModel arrows="1" connect="1" fold="1" grid="1" gridSize="10" guides="1" math="0" page="0" pageHeight="1169" pageScale="1" pageWidth="827" shadow="0" tooltips="1">
+<mxfile host="app.diagrams.net">
+  <diagram id="CheckinSwimlane" name="Check-In Process">
+    <mxGraphModel dx="1300" dy="750" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1260" pageHeight="750" math="0" shadow="0">
       <root>
-        <mxCell id="0"/>
-        <mxCell id="1" parent="0"/>
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-43" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=default;fontColor=default;fontStyle=1;fontSize=22;align=center;verticalAlign=middle;" value="Check-In" vertex="1">
-          <mxGeometry as="geometry" height="50" width="1800" x="160.0" y="70.0"/>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Header -->
+        <mxCell id="hdr" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=30;fontSize=13;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;" value="Parking Slot Management System - Gate Arrival &amp; Check-In Flow" vertex="1">
+          <mxGeometry height="30" width="1180" x="40" y="30" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-44" parent="1" style="shape=swimlane;horizontal=0;startSize=42;collapsible=0;container=1;recursiveResize=0;fillColor=none;swimlaneFillColor=none;strokeColor=default;strokeWidth=1;fontStyle=1;fontSize=15;fontColor=default;" value="Customer" vertex="1">
-          <mxGeometry as="geometry" height="240" width="1800" x="160.0" y="120.0"/>
+
+        <!-- Swimlanes -->
+        <mxCell id="lane_cust" parent="1" style="swimlane;horizontal=0;fontStyle=1;align=center;verticalAlign=middle;startSize=35;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontSize=12;fontColor=#0F172A;" value="Customer" vertex="1">
+          <mxGeometry height="180" width="1180" x="40" y="60" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-67" parent="nyBkzSjr7psv2R3kTSBX-44" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;ellipse;aspect=fixed;strokeWidth=2;fontStyle=1;" value="End" vertex="1">
-          <mxGeometry as="geometry" height="54" width="54" x="1710" y="89"/>
+        <mxCell id="lane_sys" parent="1" style="swimlane;horizontal=0;fontStyle=1;align=center;verticalAlign=middle;startSize=35;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontSize=12;fontColor=#0F172A;" value="System" vertex="1">
+          <mxGeometry height="300" width="1180" x="40" y="240" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-45" parent="1" style="shape=swimlane;horizontal=0;startSize=42;collapsible=0;container=1;recursiveResize=0;fillColor=none;swimlaneFillColor=none;strokeColor=default;strokeWidth=1;fontStyle=1;fontSize=15;fontColor=default;" value="System" vertex="1">
-          <mxGeometry as="geometry" height="350" width="1800" x="160.0" y="360.0"/>
+        <mxCell id="lane_adm" parent="1" style="swimlane;horizontal=0;fontStyle=1;align=center;verticalAlign=middle;startSize=35;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontSize=12;fontColor=#0F172A;" value="Attendant / Staff" vertex="1">
+          <mxGeometry height="160" width="1180" x="40" y="540" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-68" parent="nyBkzSjr7psv2R3kTSBX-45" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Authenticate staff role and parse ticket ID + QR token" vertex="1">
-          <mxGeometry as="geometry" height="94" width="210" x="390" y="180"/>
+
+        <!-- Customer Lane Elements -->
+        <mxCell id="c_start" parent="1" style="shape=startState;fillColor=#0F172A;strokeColor=#0F172A;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="95" y="138" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-74" parent="nyBkzSjr7psv2R3kTSBX-45" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Reject with specific error; for late no-show expire booking/ticket and release slot" vertex="1">
-          <mxGeometry as="geometry" height="98" width="250" x="900" y="10"/>
+        <mxCell id="c_step1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Arrive at gate &amp; present QR ticket or monthly pass" vertex="1">
+          <mxGeometry height="60" width="160" x="145" y="120" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-71" parent="nyBkzSjr7psv2R3kTSBX-45" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rhombus;strokeWidth=2;fontStyle=1;" value="&lt;span style=&quot;font-weight: normal;&quot;&gt;Observed plate and slot match when supplied?&lt;/span&gt;" vertex="1">
-          <mxGeometry as="geometry" height="86" width="150" x="1070" y="184"/>
+        <mxCell id="c_step2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Wait for validation &amp; gate barrier open" vertex="1">
+          <mxGeometry height="60" width="150" x="650" y="120" as="geometry" />
         </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-57" parent="nyBkzSjr7psv2R3kTSBX-45" source="nyBkzSjr7psv2R3kTSBX-71" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-74" value="No">
-          <mxGeometry as="geometry" relative="1" x="-0.051" y="14">
-            <mxPoint as="offset"/>
-          </mxGeometry>
+        <mxCell id="c_step3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Drive into facility &amp; park in assigned slot" vertex="1">
+          <mxGeometry height="60" width="150" x="960" y="120" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-70" parent="nyBkzSjr7psv2R3kTSBX-45" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rhombus;strokeWidth=2;fontStyle=1;" value="&lt;span style=&quot;font-weight: normal;&quot;&gt;Within target time ± configured grace?&lt;/span&gt;" vertex="1">
-          <mxGeometry as="geometry" height="86" width="150" x="850" y="184"/>
+        <mxCell id="c_end" parent="1" style="shape=endState;fillColor=#0F172A;strokeColor=#0F172A;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="1160" y="138" as="geometry" />
         </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-52" parent="nyBkzSjr7psv2R3kTSBX-45" source="nyBkzSjr7psv2R3kTSBX-70" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-71" value="Yes">
-          <mxGeometry as="geometry" relative="1" y="18">
-            <mxPoint as="offset"/>
-          </mxGeometry>
+
+        <!-- System Lane Elements (Clean Linear Flow) -->
+        <mxCell id="s_step1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Authenticate staff &amp; parse QR ticket token" vertex="1">
+          <mxGeometry height="60" width="150" x="145" y="270" as="geometry" />
         </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-56" parent="nyBkzSjr7psv2R3kTSBX-45" source="nyBkzSjr7psv2R3kTSBX-70" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-74" value="No">
-          <mxGeometry as="geometry" relative="1" x="0.0568" y="-14">
-            <mxPoint as="offset"/>
-          </mxGeometry>
+        <mxCell id="s_dec1" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#0F172A;" value="Ticket&#xa;Valid?" vertex="1">
+          <mxGeometry height="46" width="60" x="330" y="277" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-69" parent="nyBkzSjr7psv2R3kTSBX-45" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rhombus;strokeWidth=2;fontStyle=1;" value="&lt;span style=&quot;font-weight: normal;&quot;&gt;Ticket ACTIVE and booking not canceled / finished?&lt;/span&gt;" vertex="1">
-          <mxGeometry as="geometry" height="86" width="150" x="650" y="184"/>
+        <mxCell id="s_dec2" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#0F172A;" value="Arrival &lt;=&#xa;15m early?" vertex="1">
+          <mxGeometry height="46" width="70" x="425" y="277" as="geometry" />
         </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-50" parent="nyBkzSjr7psv2R3kTSBX-45" source="nyBkzSjr7psv2R3kTSBX-68" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-69" value="Authorized">
-          <mxGeometry as="geometry" relative="1" x="0.6" y="28">
-            <mxPoint as="offset"/>
-          </mxGeometry>
-        </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-51" parent="nyBkzSjr7psv2R3kTSBX-45" source="nyBkzSjr7psv2R3kTSBX-69" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-70" value="Yes">
-          <mxGeometry as="geometry" relative="1" y="18">
-            <mxPoint as="offset"/>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-73" parent="nyBkzSjr7psv2R3kTSBX-45" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Atomic update: Slot Occupied; Ticket CHECKED_IN + entry/staff; Booking occupied; logs" vertex="1">
-          <mxGeometry as="geometry" height="112" width="230" x="1400" y="220"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-72" parent="nyBkzSjr7psv2R3kTSBX-45" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Check vehicle-size fit and assigned-slot availability; find replacement if required" vertex="1">
-          <mxGeometry as="geometry" height="95" width="230" x="1260" y="11.5"/>
-        </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-54" parent="nyBkzSjr7psv2R3kTSBX-45" source="nyBkzSjr7psv2R3kTSBX-72" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-73" value="Slot ready">
-          <mxGeometry as="geometry" relative="1" y="19">
-            <mxPoint as="offset"/>
-          </mxGeometry>
-        </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-58" parent="nyBkzSjr7psv2R3kTSBX-45" source="nyBkzSjr7psv2R3kTSBX-72" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;entryX=1;entryY=0.5;entryDx=0;entryDy=0;exitX=0;exitY=0.5;exitDx=0;exitDy=0;" target="nyBkzSjr7psv2R3kTSBX-74" value="No replacement">
-          <mxGeometry as="geometry" relative="1" x="-0.0909" y="-19">
-            <mxPoint as="offset"/>
-          </mxGeometry>
-        </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-53" parent="nyBkzSjr7psv2R3kTSBX-45" source="nyBkzSjr7psv2R3kTSBX-71" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;entryX=0.45;entryY=1.005;entryDx=0;entryDy=0;entryPerimeter=0;" target="nyBkzSjr7psv2R3kTSBX-72" value="Yes">
-          <mxGeometry as="geometry" relative="1" x="-0.3333" y="17">
-            <mxPoint as="offset"/>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-46" parent="1" style="shape=swimlane;horizontal=0;startSize=42;collapsible=0;container=1;recursiveResize=0;fillColor=none;swimlaneFillColor=none;strokeColor=default;strokeWidth=1;fontStyle=1;fontSize=15;fontColor=default;" value="Admin / Staff" vertex="1">
-          <mxGeometry as="geometry" height="240" width="1800" x="160.0" y="710.0"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-75" parent="nyBkzSjr7psv2R3kTSBX-46" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Scan QR; optionally enter observed plate, slot and vehicle type" vertex="1">
-          <mxGeometry as="geometry" height="100" width="230" x="155" y="65"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-76" parent="nyBkzSjr7psv2R3kTSBX-46" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Review response and direct vehicle to confirmed/replacement slot" vertex="1">
-          <mxGeometry as="geometry" height="100" width="240" x="1400" y="65.5"/>
+        <mxCell id="s_dec3" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#0F172A;" value="Slot &amp; Type&#xa;Match?" vertex="1">
+          <mxGeometry height="46" width="70" x="530" y="277" as="geometry" />
         </mxCell>
         
-        
-        
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-59" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="nyBkzSjr7psv2R3kTSBX-76" value="Success">
-          <mxGeometry as="geometry" relative="1" x="-249.8503" y="-320.0">
-            <mxPoint as="offset"/>
-            <Array as="points">
-              <mxPoint x="1680.0" y="692.0"/>
-            </Array>
-            <mxPoint as="sourcePoint" x="1930" y="1042"/>
-          </mxGeometry>
+        <!-- Rejection Collector Node (Single, Clean Sub-track) -->
+        <mxCell id="s_reject" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#991B1B;strokeWidth=1.2;fontSize=11;fontColor=#7F1D1D;" value="Reject Check-In: Display specific error (Invalid status, &gt;15m early, plate mismatch)" vertex="1">
+          <mxGeometry height="60" width="275" x="330" y="440" as="geometry" />
         </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-60" parent="1" source="nyBkzSjr7psv2R3kTSBX-76" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="nyBkzSjr7psv2R3kTSBX-66" value="Direct">
-          <mxGeometry as="geometry" relative="1" x="-249.8522" y="-370.0">
-            <mxPoint as="offset"/>
-            <Array as="points">
-              <mxPoint x="1880.04" y="825.52"/>
-              <mxPoint x="1880.04" y="330.03999999999996"/>
-              <mxPoint x="1715.0" y="330.03999999999996"/>
-            </Array>
-          </mxGeometry>
+
+        <mxCell id="s_step2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;fontStyle=1;" value="Atomic Check-In: Set Ticket CHECKED_IN, Slot OCCUPIED &amp; copy departure_time" vertex="1">
+          <mxGeometry height="70" width="200" x="650" y="265" as="geometry" />
         </mxCell>
-        
-        
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-63" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;ellipse;aspect=fixed;strokeWidth=2;fontStyle=1;" value="Start" vertex="1">
-          <mxGeometry as="geometry" height="54" width="54" x="230.0" y="210.0"/>
+        <mxCell id="s_step3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Capture entry camera evidence &amp; open barrier gate" vertex="1">
+          <mxGeometry height="60" width="160" x="955" y="270" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-64" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Arrive within booking window and present QR" vertex="1">
-          <mxGeometry as="geometry" height="92" width="200" x="330.0" y="190.0"/>
+
+        <!-- Attendant / Staff Lane Elements -->
+        <mxCell id="a_step1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Scan QR ticket / plate OCR / create walk-in ticket" vertex="1">
+          <mxGeometry height="55" width="160" x="140" y="590" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-65" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Wait for validation" vertex="1">
-          <mxGeometry as="geometry" height="92" width="170" x="780.0" y="190.0"/>
+        <mxCell id="a_step2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Review error cause, resolve plate dispute / override" vertex="1">
+          <mxGeometry height="55" width="180" x="377" y="590" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-66" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Enter and park in confirmed slot" vertex="1">
-          <mxGeometry as="geometry" height="92" width="190" x="1620.0" y="190.0"/>
+        <mxCell id="a_step3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Monitor lane &amp; assist driver to assigned zone" vertex="1">
+          <mxGeometry height="55" width="160" x="955" y="590" as="geometry" />
         </mxCell>
+
+
+        <!-- Connectors -->
+        <mxCell id="e1" edge="1" parent="1" source="c_start" target="c_step1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="c_step1" target="s_step1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="s_step1" target="s_dec1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
         
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+        <!-- Valid chain: Right -> Right -> Right -->
+        <mxCell id="e4" edge="1" parent="1" source="s_dec1" target="s_dec2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;fontSize=10;fontColor=#0F172A;" value="Yes"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="s_dec2" target="s_dec3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;fontSize=10;fontColor=#0F172A;" value="Yes"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="s_dec3" target="s_step2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;fontSize=10;fontColor=#0F172A;" value="Yes"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Rejection Branches: Clean parallel drops into Collector -->
+        <mxCell id="e7" edge="1" parent="1" source="s_dec1" target="s_reject" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#991B1B;strokeWidth=1.2;endArrow=block;fontSize=10;fontColor=#7F1D1D;exitX=0.5;exitY=1;entryX=0.15;entryY=0;" value="No"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="s_dec2" target="s_reject" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#991B1B;strokeWidth=1.2;endArrow=block;fontSize=10;fontColor=#7F1D1D;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="No"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="s_dec3" target="s_reject" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#991B1B;strokeWidth=1.2;endArrow=block;fontSize=10;fontColor=#7F1D1D;exitX=0.5;exitY=1;entryX=0.85;entryY=0;" value="No"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="s_reject" target="a_step2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#991B1B;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Checkin Success -->
+        <mxCell id="e11" edge="1" parent="1" source="s_step2" target="s_step3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="s_step3" target="c_step3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e13" edge="1" parent="1" source="c_step3" target="c_end" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
       </root>
     </mxGraphModel>
   </diagram>

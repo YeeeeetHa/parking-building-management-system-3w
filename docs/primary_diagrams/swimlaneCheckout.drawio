@@ -1,208 +1,95 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?><mxfile host="app.diagrams.net">
-  <diagram id="yNgH0CExqamVrOcPcY54" name="Page-1">
-    <mxGraphModel arrows="1" connect="1" fold="1" grid="1" gridSize="10" guides="1" math="0" page="0" pageHeight="1169" pageScale="1" pageWidth="827" shadow="0" tooltips="1">
+<mxfile host="app.diagrams.net">
+  <diagram id="CheckoutSwimlane" name="Check-Out Process">
+    <mxGraphModel dx="1300" dy="750" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1260" pageHeight="750" math="0" shadow="0">
       <root>
-        <mxCell id="0"/>
-        <mxCell id="1" parent="0"/>
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-77" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=default;fontColor=default;fontStyle=1;fontSize=22;align=center;verticalAlign=middle;" value="Check-Out" vertex="1">
-          <mxGeometry as="geometry" height="50" width="1800" x="190.0" y="100.0"/>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Header -->
+        <mxCell id="hdr" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=30;fontSize=13;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;" value="Parking Slot Management System - Exit Gate &amp; Check-Out Flow" vertex="1">
+          <mxGeometry height="30" width="1180" x="40" y="30" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-78" parent="1" style="shape=swimlane;horizontal=0;startSize=42;collapsible=0;container=1;recursiveResize=0;fillColor=none;swimlaneFillColor=none;strokeColor=default;strokeWidth=1;fontStyle=1;fontSize=15;fontColor=default;" value="Customer" vertex="1">
-          <mxGeometry as="geometry" height="240" width="1800" x="190.0" y="150.0"/>
+
+        <!-- Swimlanes -->
+        <mxCell id="lane_cust" parent="1" style="swimlane;horizontal=0;fontStyle=1;align=center;verticalAlign=middle;startSize=35;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontSize=12;fontColor=#0F172A;" value="Customer" vertex="1">
+          <mxGeometry height="180" width="1180" x="40" y="60" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-99" parent="nyBkzSjr7psv2R3kTSBX-78" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Review fee, overdue and early-refund quote" vertex="1">
-          <mxGeometry as="geometry" height="92" width="210" x="697.5" y="74"/>
+        <mxCell id="lane_sys" parent="1" style="swimlane;horizontal=0;fontStyle=1;align=center;verticalAlign=middle;startSize=35;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontSize=12;fontColor=#0F172A;" value="System" vertex="1">
+          <mxGeometry height="300" width="1180" x="40" y="240" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-79" parent="1" style="shape=swimlane;horizontal=0;startSize=42;collapsible=0;container=1;recursiveResize=0;fillColor=none;swimlaneFillColor=none;strokeColor=default;strokeWidth=1;fontStyle=1;fontSize=15;fontColor=default;" value="System" vertex="1">
-          <mxGeometry as="geometry" height="350" width="1800" x="190.0" y="390.0"/>
+        <mxCell id="lane_adm" parent="1" style="swimlane;horizontal=0;fontStyle=1;align=center;verticalAlign=middle;startSize=35;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontSize=12;fontColor=#0F172A;" value="Attendant / Staff" vertex="1">
+          <mxGeometry height="160" width="1180" x="40" y="540" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-107" parent="nyBkzSjr7psv2R3kTSBX-79" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Record paid or temporary_unpaid; update final amount and overdue fee" vertex="1">
-          <mxGeometry as="geometry" height="112" width="220" x="1170" y="230"/>
+
+        <!-- Customer Lane Elements -->
+        <mxCell id="c_start" parent="1" style="shape=startState;fillColor=#0F172A;strokeColor=#0F172A;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="95" y="138" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-105" parent="nyBkzSjr7psv2R3kTSBX-79" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rhombus;strokeWidth=2;fontStyle=1;" value="&lt;span style=&quot;font-weight: normal;&quot;&gt;Payment already paid or decision supplied?&lt;/span&gt;" vertex="1">
-          <mxGeometry as="geometry" height="86" width="150" x="985" y="243"/>
+        <mxCell id="c_step1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Present QR ticket / plate OCR at exit gate barrier" vertex="1">
+          <mxGeometry height="60" width="160" x="145" y="120" as="geometry" />
         </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-87" parent="nyBkzSjr7psv2R3kTSBX-79" source="nyBkzSjr7psv2R3kTSBX-105" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-107" value="Yes">
-          <mxGeometry as="geometry" relative="1" x="-0.3939" y="8">
-            <mxPoint as="offset"/>
-          </mxGeometry>
+        <mxCell id="c_step2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Review overstay fee quote &amp; pay via VNPay / Cash" vertex="1">
+          <mxGeometry height="60" width="165" x="520" y="120" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-106" parent="nyBkzSjr7psv2R3kTSBX-79" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Return PAYMENT_REQUIRED with fee details; keep ticket open" vertex="1">
-          <mxGeometry as="geometry" height="94" width="220" x="950" y="70"/>
+        <mxCell id="c_step3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Receive checkout confirmation receipt &amp; exit" vertex="1">
+          <mxGeometry height="60" width="150" x="960" y="120" as="geometry" />
         </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-88" parent="nyBkzSjr7psv2R3kTSBX-79" source="nyBkzSjr7psv2R3kTSBX-105" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-106" value="No">
-          <mxGeometry as="geometry" relative="1" x="-0.4493" y="15">
-            <mxPoint as="offset"/>
-          </mxGeometry>
+        <mxCell id="c_end" parent="1" style="shape=endState;fillColor=#0F172A;strokeColor=#0F172A;" value="" vertex="1">
+          <mxGeometry height="24" width="24" x="1160" y="138" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-80" parent="1" style="shape=swimlane;horizontal=0;startSize=42;collapsible=0;container=1;recursiveResize=0;fillColor=none;swimlaneFillColor=none;strokeColor=default;strokeWidth=1;fontStyle=1;fontSize=15;fontColor=default;" value="Admin / Staff" vertex="1">
-          <mxGeometry as="geometry" height="240" width="1800" x="190.0" y="740.0"/>
+
+        <!-- System Lane Elements -->
+        <mxCell id="s_step1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Validate QR token &amp; verify Ticket status is CHECKED_IN" vertex="1">
+          <mxGeometry height="60" width="160" x="145" y="270" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-110" parent="nyBkzSjr7psv2R3kTSBX-80" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Scan QR and review payment prompt" vertex="1">
-          <mxGeometry as="geometry" height="100" width="210" x="155" y="65"/>
+        <mxCell id="s_step2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Recalculate fee: compare exit time vs expected_check_out_at" vertex="1">
+          <mxGeometry height="60" width="160" x="345" y="270" as="geometry" />
         </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-112" parent="nyBkzSjr7psv2R3kTSBX-80" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Verify successful checkout response" vertex="1">
-          <mxGeometry as="geometry" height="100" width="210" x="1480" y="65"/>
+        <mxCell id="s_dec1" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontSize=10;fontColor=#0F172A;" value="Active Pass /&#xa;Paid In Full?" vertex="1">
+          <mxGeometry height="48" width="75" x="565" y="276" as="geometry" />
         </mxCell>
+        <mxCell id="s_pay_req" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#991B1B;strokeWidth=1.2;fontSize=11;fontColor=#7F1D1D;" value="Prompt PAYMENT_REQUIRED with overstay penalty details" vertex="1">
+          <mxGeometry height="55" width="170" x="517" y="440" as="geometry" />
+        </mxCell>
+        <mxCell id="s_step3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;fontStyle=1;" value="Atomic Check-Out: Ticket COMPLETED, Slot AVAILABLE, log payment" vertex="1">
+          <mxGeometry height="70" width="180" x="720" y="265" as="geometry" />
+        </mxCell>
+        <mxCell id="s_step4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Capture exit camera photo &amp; open exit barrier gate" vertex="1">
+          <mxGeometry height="60" width="160" x="955" y="270" as="geometry" />
+        </mxCell>
+
+        <!-- Attendant / Staff Lane Elements -->
+        <mxCell id="a_step1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Scan exit QR / manual license plate lookup" vertex="1">
+          <mxGeometry height="55" width="160" x="145" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="a_step2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Collect cash fee / verify VNPay transfer confirmation" vertex="1">
+          <mxGeometry height="55" width="170" x="517" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="a_step3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;strokeWidth=1.2;fontSize=11;fontColor=#0F172A;" value="Log manual checkout override &amp; clear exit lane" vertex="1">
+          <mxGeometry height="55" width="160" x="955" y="590" as="geometry" />
+        </mxCell>
+
+
+        <!-- Connectors -->
+        <mxCell id="e1" edge="1" parent="1" source="c_start" target="c_step1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="c_step1" target="s_step1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="s_step1" target="s_step2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="s_step2" target="s_dec1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
         
+        <!-- Paid in full branch: Straight Right -->
+        <mxCell id="e5" edge="1" parent="1" source="s_dec1" target="s_step3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;fontSize=10;fontColor=#0F172A;" value="Yes"><mxGeometry relative="1" as="geometry" /></mxCell>
         
-        
-        
-        
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-86" parent="1" source="nyBkzSjr7psv2R3kTSBX-99" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-105" value="Continue">
-          <mxGeometry as="geometry" relative="1" x="1849.8774" y="-1430.0">
-            <mxPoint as="offset"/>
-            <Array as="points">
-              <mxPoint x="1129.96" y="270.03999999999996"/>
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-89" parent="1" source="nyBkzSjr7psv2R3kTSBX-106" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=0.451;exitY=-0.01;exitDx=0;exitDy=0;exitPerimeter=0;" target="nyBkzSjr7psv2R3kTSBX-100" value="Prompt">
-          <mxGeometry as="geometry" relative="1" x="1850.2747" y="-1370.0">
-            <mxPoint as="offset"/>
-            <Array as="points">
-              <mxPoint x="1239.1799999999998" y="265.97"/>
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-90" parent="1" source="nyBkzSjr7psv2R3kTSBX-100" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;exitX=0.5;exitY=0;exitDx=0;exitDy=0;" target="nyBkzSjr7psv2R3kTSBX-111" value="Decision">
-          <mxGeometry as="geometry" relative="1" x="1850.7739" y="-1420.0">
-            <mxPoint as="offset" x="1"/>
-            <Array as="points">
-              <mxPoint x="1370.03" y="180.0"/>
-              <mxPoint x="1970.03" y="180.0"/>
-              <mxPoint x="1970.03" y="950.0"/>
-              <mxPoint x="1350.03" y="950.0"/>
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-91" parent="1" source="nyBkzSjr7psv2R3kTSBX-111" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="nyBkzSjr7psv2R3kTSBX-107" value="Submit">
-          <mxGeometry as="geometry" relative="1" x="1850.0412" y="-1420.0">
-            <mxPoint as="offset"/>
-            <Array as="points">
-              <mxPoint x="1470.0" y="855.0"/>
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        
-        
-        
-        <mxCell edge="1" id="nyBkzSjr7psv2R3kTSBX-95" parent="1" source="nyBkzSjr7psv2R3kTSBX-112" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=default;fontSize=12;fontColor=default;labelBackgroundColor=none;" target="nyBkzSjr7psv2R3kTSBX-101" value="Allow exit">
-          <mxGeometry as="geometry" relative="1" x="1850.2882" y="-1370.0">
-            <mxPoint as="offset"/>
-            <Array as="points">
-              <mxPoint x="1930.0" y="855.0"/>
-              <mxPoint x="1930.0" y="340.0"/>
-              <mxPoint x="1770.0" y="340.0"/>
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-97" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;ellipse;aspect=fixed;strokeWidth=2;fontStyle=1;" value="Start" vertex="1">
-          <mxGeometry as="geometry" height="54" width="54" x="260.0" y="240.0"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-98" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Present the same QR at exit" vertex="1">
-          <mxGeometry as="geometry" height="92" width="180" x="360.0" y="220.0"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-100" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="If unpaid, choose paid or controlled temporary unpaid" vertex="1">
-          <mxGeometry as="geometry" height="92" width="220" x="1260.0" y="220.0"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-101" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Receive checkout result and leave" vertex="1">
-          <mxGeometry as="geometry" height="92" width="180" x="1680.0" y="220.0"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-102" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;ellipse;aspect=fixed;strokeWidth=2;fontStyle=1;" value="End" vertex="1">
-          <mxGeometry as="geometry" height="54" width="54" x="1910.0" y="240.0"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-103" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Validate QR token, CHECKED_IN ticket, occupied booking and no prior checkout" vertex="1">
-          <mxGeometry as="geometry" height="112" width="225" x="580.0" y="460.0"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-104" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=15;strokeWidth=2;" value="Recalculate actual fee; determine next-booking overstay and early VNPay refund" vertex="1">
-          <mxGeometry as="geometry" height="112" width="245" x="870.0" y="460.0"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-108" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Atomic checkout: Ticket CHECKED_OUT; Booking checked-out; Slot Reserved for next booking or Empty" vertex="1">
-          <mxGeometry as="geometry" height="124" width="250" x="1650.0" y="450.0"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-109" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="When eligible, create one early-checkout refund review; persist overstay metrics and logs" vertex="1">
-          <mxGeometry as="geometry" height="104" width="250" x="1650.0" y="610.0"/>
-        </mxCell>
-        <mxCell id="nyBkzSjr7psv2R3kTSBX-111" parent="1" style="whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=13;spacing=8;fillColor=none;strokeColor=default;fontColor=default;rounded=1;arcSize=12;strokeWidth=2;" value="Confirm paid / temporary unpaid decision" vertex="1">
-          <mxGeometry as="geometry" height="100" width="220" x="1240.0" y="805.0"/>
-        </mxCell>
-        
+        <!-- Unpaid fee branch: Down to Prompt -> Up to Customer -> Down to Attendant -> Into Step 3 -->
+        <mxCell id="e6" edge="1" parent="1" source="s_dec1" target="s_pay_req" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#991B1B;strokeWidth=1.2;endArrow=block;fontSize=10;fontColor=#7F1D1D;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="Fee Due"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="s_pay_req" target="c_step2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#991B1B;strokeWidth=1.2;endArrow=block;exitX=0.25;exitY=0;entryX=0.25;entryY=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="c_step2" target="a_step2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;exitX=0.75;exitY=1;entryX=0.75;entryY=0;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="a_step2" target="s_step3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;exitX=1;exitY=0.5;entryX=0.5;entryY=1;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <!-- Final Gate Open -->
+        <mxCell id="e10" edge="1" parent="1" source="s_step3" target="s_step4" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="s_step4" target="c_step3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="c_step3" target="c_end" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.2;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
       </root>
     </mxGraphModel>
   </diagram>
