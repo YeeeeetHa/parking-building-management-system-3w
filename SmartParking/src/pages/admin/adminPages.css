@@ -1594,6 +1594,36 @@ body:has(.sp-admin-page) #root {
   margin-bottom: 1.25rem;
 }
 
+.sp-report-filtered-block {
+  margin-bottom: 1.4rem;
+  padding: 0;
+  overflow: hidden;
+  border-color: rgba(15, 118, 110, 0.16);
+}
+
+.sp-report-filtered-block > .sp-filter-panel {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid #dbe7e5;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.sp-report-filtered-block > .sp-loading-state {
+  margin: 0;
+  padding: 1.5rem;
+}
+
+.sp-report-filtered-block > .sp-report-summary-grid {
+  margin: 0;
+  padding: 1rem;
+  background: linear-gradient(180deg, rgba(240, 253, 250, 0.34), rgba(248, 250, 252, 0.7));
+}
+
+.sp-report-filtered-block .sp-report-summary-grid > .sp-analytics-card {
+  box-shadow: none;
+}
+
 .sp-report-summary-grid > .sp-analytics-card {
   height: 100%;
 }

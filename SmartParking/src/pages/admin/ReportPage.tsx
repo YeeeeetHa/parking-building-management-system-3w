@@ -75,22 +75,17 @@ export default function AdminReportPage() {
   })
   const [options, setOptions] = useState<AnalyticsFilterOptions | null>(null)
   const [report, setReport] = useState<ReportData | null>(null)
+  const [chartReport, setChartReport] = useState<ReportData | null>(null)
   const [trendMode, setTrendMode] = useState<TrendMode>('day')
   const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('month')
   const [comparisonFirst, setComparisonFirst] = useState(() => comparisonDefaults('month').first)
   const [comparisonSecond, setComparisonSecond] = useState(() => comparisonDefaults('month').second)
   const [comparisonResultMode, setComparisonResultMode] = useState<ComparisonMode>('month')
   const [loading, setLoading] = useState(false)
+  const [chartLoading, setChartLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const runReport = useCallback(async (
-    selectedFilters = filters,
-    selectedComparison: ComparisonSelection = {
-      mode: comparisonMode,
-      first: comparisonFirst,
-      second: comparisonSecond,
-    },
-  ) => {
+  const runFilteredReport = useCallback(async (selectedFilters = filters) => {
     setError('')
     if (!selectedFilters.allTimes && (!selectedFilters.startDate || !selectedFilters.endDate
       || selectedFilters.startDate > selectedFilters.endDate)) {
@@ -99,18 +94,38 @@ export default function AdminReportPage() {
     }
     setLoading(true)
     try {
-      const query = new URLSearchParams(analyticsQuery(selectedFilters))
-      query.set('compareMode', selectedComparison.mode)
-      query.set('compareFirst', selectedComparison.first)
-      query.set('compareSecond', selectedComparison.second)
+      const query = analyticsQuery(selectedFilters)
       setReport(await requestJson<ReportData>(`/api/v1/admin/reports?${query}`))
-      setComparisonResultMode(selectedComparison.mode)
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Report generation failed.')
     } finally {
       setLoading(false)
     }
-  }, [comparisonFirst, comparisonMode, comparisonSecond, filters])
+  }, [filters])
+
+  const runChartReport = useCallback(async (
+    selectedComparison: ComparisonSelection = {
+      mode: comparisonMode,
+      first: comparisonFirst,
+      second: comparisonSecond,
+    },
+  ) => {
+    setError('')
+    setChartLoading(true)
+    try {
+      const unfiltered = { ...defaultAnalyticsFilters(), allTimes: true }
+      const query = new URLSearchParams(analyticsQuery(unfiltered))
+      query.set('compareMode', selectedComparison.mode)
+      query.set('compareFirst', selectedComparison.first)
+      query.set('compareSecond', selectedComparison.second)
+      setChartReport(await requestJson<ReportData>(`/api/v1/admin/reports?${query}`))
+      setComparisonResultMode(selectedComparison.mode)
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Revenue charts failed to load.')
+    } finally {
+      setChartLoading(false)
+    }
+  }, [comparisonFirst, comparisonMode, comparisonSecond])
 
   useEffect(() => {
     requestJson<AnalyticsFilterOptions>('/api/v1/admin/analytics/filters')
@@ -121,17 +136,18 @@ export default function AdminReportPage() {
   }, [])
 
   useEffect(() => {
-    void runReport()
+    void runFilteredReport()
+    void runChartReport()
   }, []) // oxlint-disable-line react-hooks/exhaustive-deps
 
   const trendSeries = useMemo(() => {
-    if (!report) return []
+    if (!chartReport) return []
     const nonMonthlyRows = trendMode === 'day'
-      ? report.nonMonthlyPassByDay
-      : trendMode === 'week' ? report.nonMonthlyPassByWeek : report.nonMonthlyPassByMonth
+      ? chartReport.nonMonthlyPassByDay
+      : trendMode === 'week' ? chartReport.nonMonthlyPassByWeek : chartReport.nonMonthlyPassByMonth
     const monthlyRows = trendMode === 'day'
-      ? report.monthlyPassByDay
-      : trendMode === 'week' ? report.monthlyPassByWeek : report.monthlyPassByMonth
+      ? chartReport.monthlyPassByDay
+      : trendMode === 'week' ? chartReport.monthlyPassByWeek : chartReport.monthlyPassByMonth
     const toChartData = (rows: TimeRow[]): ChartDatum[] => rows.map((row) => ({
       label: row.period,
       value: row.revenue,
@@ -141,12 +157,12 @@ export default function AdminReportPage() {
       { label: 'Parking', color: '#0f766e', data: toChartData(nonMonthlyRows) },
       { label: 'Subscriptions', color: '#7c3aed', data: toChartData(monthlyRows) },
     ]
-  }, [report, trendMode])
+  }, [chartReport, trendMode])
 
   const comparisonRows = useMemo(() => {
-    if (!report) return []
-    return report.selectedComparison || []
-  }, [report])
+    if (!chartReport) return []
+    return chartReport.selectedComparison || []
+  }, [chartReport])
 
   const comparisonMax = Math.max(...comparisonRows.map((row) => row.revenue), 1)
   const previousComparison = comparisonRows[0]?.revenue || 0
@@ -166,7 +182,7 @@ export default function AdminReportPage() {
     const defaults = defaultAnalyticsFilters()
     const reset = { ...defaults, startDate: defaults.endDate }
     setFilters(reset)
-    void runReport(reset)
+    void runFilteredReport(reset)
   }
 
   return (
@@ -179,19 +195,19 @@ export default function AdminReportPage() {
       </header>
 
       <Alert message={error} />
-      <AnalyticsFilterBar
-        filters={filters}
-        loading={loading}
-        options={options}
-        onChange={setFilters}
-        onReset={resetFilters}
-        onSubmit={(selectedFilters) => void runReport(selectedFilters)}
-      />
+      <section className="sp-card sp-report-filtered-block" aria-label="Filtered revenue and payment history">
+        <AnalyticsFilterBar
+          filters={filters}
+          loading={loading}
+          options={options}
+          onChange={setFilters}
+          onReset={resetFilters}
+          onSubmit={(selectedFilters) => void runFilteredReport(selectedFilters)}
+        />
 
-      {!report && loading && <div className="sp-loading-state"><span className="spinner-border spinner-border-sm" /> Generating report...</div>}
+        {!report && loading && <div className="sp-loading-state"><span className="spinner-border spinner-border-sm" /> Generating report...</div>}
 
-      {report && (
-        <>
+        {report && (
           <section className="sp-report-summary-grid">
             <AnalyticsCard
               className="sp-revenue-spotlight sp-report-total-revenue sp-report-summary-revenue"
@@ -249,12 +265,17 @@ export default function AdminReportPage() {
               </div>
             </AnalyticsCard>
           </section>
+        )}
+      </section>
 
+      {!chartReport && chartLoading && <div className="sp-loading-state"><span className="spinner-border spinner-border-sm" /> Loading revenue charts...</div>}
+
+      {chartReport && (
           <section className="sp-report-chart-grid">
             <AnalyticsCard
               className="sp-trend-card"
               title="Revenue trend"
-              subtitle="Compare parking revenue excluding monthly passes against monthly-pass revenue."
+              subtitle="System-wide trend independent of the revenue and history filters above."
               action={
                 <div className="sp-chart-tabs" role="group" aria-label="Revenue grouping">
                   {(['day', 'week', 'month'] as TrendMode[]).map((mode) => (
@@ -273,7 +294,7 @@ export default function AdminReportPage() {
             <AnalyticsCard
               className="sp-comparison-card"
               title="Revenue comparison"
-              subtitle="Choose any two calendar periods to compare."
+              subtitle="Compare system-wide revenue for any two calendar periods."
               action={(
                   <div className="sp-comparison-tabs" role="group" aria-label="Comparison period">
                     {(['day', 'month', 'year'] as ComparisonMode[]).map((mode) => (
@@ -305,10 +326,10 @@ export default function AdminReportPage() {
                 </label>
                 <button
                   type="button"
-                  onClick={() => void runReport(filters, { mode: comparisonMode, first: comparisonFirst, second: comparisonSecond })}
-                  disabled={loading || !comparisonFirst || !comparisonSecond}
+                  onClick={() => void runChartReport({ mode: comparisonMode, first: comparisonFirst, second: comparisonSecond })}
+                  disabled={chartLoading || !comparisonFirst || !comparisonSecond}
                 >
-                  <i className="bi bi-bar-chart-fill" /> Compare
+                  <i className="bi bi-bar-chart-fill" /> {chartLoading ? 'Comparing...' : 'Compare'}
                 </button>
               </div>
 
@@ -338,7 +359,6 @@ export default function AdminReportPage() {
               </div>
             </AnalyticsCard>
           </section>
-        </>
       )}
     </AdminLayout>
   )
