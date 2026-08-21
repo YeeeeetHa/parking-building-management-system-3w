@@ -99,6 +99,7 @@ const SCAN_ERROR_MESSAGES: Record<string, string> = {
   BOOKING_NOT_OCCUPIED: 'Booking has no vehicle checked in.',
   PAYMENT_REQUIRED: 'Customer has an outstanding balance — choose Paid / Unpaid.',
   SYSTEM_UNAVAILABLE: 'System is temporarily offline — do not open the barrier; use the manual outage procedure.',
+  CHECKOUT_REFUSED: 'ATTENTION: Checkout refused due to face mismatch.',
 }
 
 export default function QrScanner() {
@@ -340,7 +341,8 @@ export default function QrScanner() {
     const selectedId = faceCameraIdRef.current
     const video = faceVideoRef.current
     if (!selectedId || !video) {
-      throw new Error('Face camera is not selected.')
+      setFaceStatus('Face camera not selected')
+      return
     }
 
     const activeStream = faceStreamRef.current
@@ -349,25 +351,65 @@ export default function QrScanner() {
       return
     }
 
-    stopFaceCamera()
-    localStorage.setItem(FACE_CAMERA_STORAGE_KEY, selectedId)
+    try {
+      setFaceStatus('Starting face camera...')
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        deviceId: { exact: selectedId },
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
-      },
-    })
+      // Release the QR scanner camera first if it is active on the same device
+      if (html5QrCodeRef.current && (selectedCameraIdRef.current === selectedId || !selectedId)) {
+        try {
+          await html5QrCodeRef.current.stop()
+        } catch {}
+        html5QrCodeRef.current = null
+        scanningRef.current = false
+        setScanning(false)
+        setCameraStatus('Paused for face capture')
+      }
 
-    faceStreamRef.current = stream
-    video.srcObject = stream
-    video.muted = true
-    video.playsInline = true
-    await video.play()
-    setFaceRunning(true)
-    setFaceStatus('Face camera live')
+      stopFaceCamera()
+      localStorage.setItem(FACE_CAMERA_STORAGE_KEY, selectedId)
+
+      let stream
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            deviceId: { exact: selectedId },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+        })
+      } catch (firstErr) {
+        console.warn('Exact deviceId face camera access failed, trying ideal fallback:', firstErr)
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              deviceId: { ideal: selectedId },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
+          })
+        } catch (secondErr) {
+          console.warn('Ideal deviceId face camera access failed, trying generic video fallback:', secondErr)
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: true,
+          })
+        }
+      }
+
+      faceStreamRef.current = stream
+      video.srcObject = stream
+      video.muted = true
+      video.playsInline = true
+      await video.play()
+      setFaceRunning(true)
+      setFaceStatus('Face camera live')
+    } catch (err) {
+      console.error('Failed to start face camera:', err)
+      setFaceStatus(err instanceof Error ? err.message : 'Unable to start face camera')
+      stopFaceCamera()
+    }
   }
 
   const waitForVideoReady = async (video: HTMLVideoElement) => {
@@ -401,7 +443,7 @@ export default function QrScanner() {
   }
 
   const captureFacePhoto = async () => {
-    if (faceCameraIdRef.current && faceCameraIdRef.current === selectedCameraIdRef.current && scanningRef.current) {
+    if (faceCameraIdRef.current && faceCameraIdRef.current === selectedCameraIdRef.current) {
       const qrPhoto = await captureFromQrCamera()
       if (qrPhoto) return qrPhoto
     }
@@ -465,6 +507,9 @@ export default function QrScanner() {
     if (!scanDecision) {
       setAwaitingDecision(false)
       setFaceOverride(null)
+      setCheckInFace(null)
+      setCheckOutFace(null)
+      setFaceStatus('Face camera idle')
     }
 
     try {
@@ -515,15 +560,17 @@ export default function QrScanner() {
 
       if (data.action === 'CHECK_OUT') {
         await loadStoredFace(String(data.ticketId || ''))
-        try {
-          const checkoutFace = await captureFacePhoto()
-          if (checkoutFace && data.ticketId) {
-            await saveFacePhoto(String(data.ticketId), 'CHECK_OUT', checkoutFace)
-            setCheckOutFace(checkoutFace)
-            setFaceStatus('Saved check-out face photo')
+        if (!checkOutFace) {
+          try {
+            const checkoutFace = await captureFacePhoto()
+            if (checkoutFace && data.ticketId) {
+              await saveFacePhoto(String(data.ticketId), 'CHECK_OUT', checkoutFace)
+              setCheckOutFace(checkoutFace)
+              setFaceStatus('Saved check-out face photo')
+            }
+          } catch {
+            setFaceStatus('Check-out face photo not saved')
           }
-        } catch {
-          setFaceStatus('Check-out face photo not saved')
         }
       }
 
@@ -541,6 +588,17 @@ export default function QrScanner() {
         showError('Payment required', options, errorData || { action: 'PAYMENT_REQUIRED' })
         if (errorData?.ticketId) {
           await loadStoredFace(String(errorData.ticketId))
+          // Automatically capture and save the check-out face immediately on scan!
+          try {
+            const checkoutFace = await captureFacePhoto()
+            if (checkoutFace) {
+              await saveFacePhoto(String(errorData.ticketId), 'CHECK_OUT', checkoutFace)
+              setCheckOutFace(checkoutFace)
+              setFaceStatus('Saved check-out face photo')
+            }
+          } catch {
+            setFaceStatus('Check-out face photo not saved')
+          }
         }
       } else {
         setAwaitingDecision(false)
@@ -722,6 +780,9 @@ export default function QrScanner() {
                     <button className="btn btn-outline-warning fw-bold flex-grow-1" onClick={() => void handleUnpaid()}>
                       Unpaid
                     </button>
+                    <button className="btn btn-danger fw-bold flex-grow-1" onClick={() => handleDecision('refuse')}>
+                      Refuse Exit (Mismatch)
+                    </button>
                   </div>
                 )}
 
@@ -748,19 +809,23 @@ export default function QrScanner() {
                   ['Customer', scanData?.customerName],
                   ['Registered plate', scanData?.licensePlate],
                   ['Vehicle', scanData?.vehicleType],
-                  ['Time', (scanData?.action === 'CHECK_OUT' ? scanData?.exitTime : scanData?.entryTime) ? formatDate((scanData?.action === 'CHECK_OUT' ? scanData?.exitTime : scanData?.entryTime)) : null],
+                  ['Parking Space / Slot', scanData?.slot],
+                  ['Check-in time', scanData?.entryTime ? formatDate(scanData.entryTime) : null],
+                  ['Check-out time', scanData?.exitTime ? formatDate(scanData.exitTime) : null],
                   ['Fee', formatMoney(scanData?.parkingFee)],
                   ['Overstay fee', formatMoney(scanData?.overdueFee)],
                   ['Payment deadline', scanData?.dueAt ? formatDate(scanData.dueAt) : null],
                   ['Debt ID', scanData?.debtId ? `#${scanData.debtId}` : null],
-                ].map(([label, value]) => (
-                  <div key={label} className="col-6 col-md-4">
-                    <div className="border rounded p-2 bg-white h-100">
-                      <div className="text-muted small fw-bold text-uppercase" style={{ fontSize: '10px' }}>{label}</div>
-                      <div className="fw-bold small text-break">{value || '-'}</div>
+                ]
+                  .filter(([_, value]) => value !== null && value !== undefined && value !== '' && value !== '-')
+                  .map(([label, value]) => (
+                    <div key={label} className="col-6 col-md-4">
+                      <div className="border rounded p-2 bg-white h-100">
+                        <div className="text-muted small fw-bold text-uppercase" style={{ fontSize: '10px' }}>{label}</div>
+                        <div className="fw-bold small text-break">{value}</div>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
               </div>
 
               <details className="border rounded p-3 bg-light">
@@ -866,7 +931,7 @@ export default function QrScanner() {
                       {checkInFace ? (
                         <img src={checkInFace} alt="Check-in face" className="w-100 h-100 object-fit-cover" />
                       ) : (
-                        <span className="text-muted small">Waiting</span>
+                        <span className="text-muted small text-center px-2">Not captured at check-in (or missing)</span>
                       )}
                     </div>
                   </div>
@@ -880,7 +945,7 @@ export default function QrScanner() {
                       {checkOutFace ? (
                         <img src={checkOutFace} alt="Check-out face" className="w-100 h-100 object-fit-cover" />
                       ) : (
-                        <span className="text-muted small">Waiting</span>
+                        <span className="text-muted small text-center px-2">Will capture on checkout completion</span>
                       )}
                     </div>
                   </div>

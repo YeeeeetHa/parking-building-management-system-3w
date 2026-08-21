@@ -45,29 +45,37 @@ public class QrPreviewService {
         EntityManagerFactory emf = JpaFactory.getEntityManagerFactory();
         EntityManager em = emf.createEntityManager();
         try {
-            Ticket ticket = em.find(Ticket.class, ticketId);
-            if (ticket == null) {
+            List<?> rows = em.createNativeQuery(
+                "SELECT status, entry_time, check_out_time, booking_id, note, qr_token, qr_code FROM dbo.Ticket WHERE ticket_id = ?")
+                .setParameter(1, ticketId)
+                .getResultList();
+            if (rows.isEmpty()) {
                 return null;
             }
+            Object[] columns = (Object[]) rows.get(0);
+            String ticketStatus = columns[0] != null ? columns[0].toString().trim() : "";
+            java.util.Date entryTime = (java.util.Date) columns[1];
+            java.util.Date checkOutTime = (java.util.Date) columns[2];
+            Integer bookingId = columns[3] != null ? ((Number) columns[3]).intValue() : null;
+            String note = columns[4] != null ? columns[4].toString().trim() : "";
+            String qrToken = columns[5] != null ? columns[5].toString().trim() : "";
+            String qrCode = columns[6] != null ? columns[6].toString().trim() : "";
 
-            // Read the security token straight from the database. The QR token is
-            // rotated in-place by TicketJpaController.getQrDetails() using a native
-            // UPDATE, which bypasses the EclipseLink shared cache. em.find() can
-            // therefore return a stale cached qrToken and reject a freshly
-            // refreshed (still valid) QR as a TOKEN_MISMATCH.
-            String storedToken = readStoredToken(em, ticketId);
+            String storedToken = qrToken;
+            if (storedToken.isEmpty() && !qrCode.isEmpty()) {
+                storedToken = tokenFromQrText(qrCode);
+            }
 
             PreviewResult result = new PreviewResult();
             result.validToken = storedToken != null && storedToken.equals(token);
-            result.ticketId = ticket.getTicketId();
-            result.status = ticket.getStatus();
+            result.ticketId = ticketId;
+            result.status = ticketStatus;
             result.qrCardCode = qrCardCode;
-            result.entryTime = ts(ticket.getEntryTime());
-            result.exitTime = ts(ticket.getCheckOutTime());
+            result.entryTime = ts(entryTime);
+            result.exitTime = ts(checkOutTime);
 
-            Integer bookingId = ticket.getBookingId();
             if (bookingId == null || bookingId <= 0) {
-                bookingId = resolveBookingIdFromNote(ticket.getNote());
+                bookingId = resolveBookingIdFromNote(note);
             }
 
             Booking booking = null;
@@ -85,8 +93,8 @@ public class QrPreviewService {
                 }
             }
 
-            boolean hasEntry = ticket.getEntryTime() != null;
-            boolean hasExit = ticket.getCheckOutTime() != null;
+            boolean hasEntry = entryTime != null;
+            boolean hasExit = checkOutTime != null;
             result.action = !hasEntry && !hasExit && "active".equalsIgnoreCase(result.status)
                     ? "CHECK_IN" : "CHECK_OUT";
 

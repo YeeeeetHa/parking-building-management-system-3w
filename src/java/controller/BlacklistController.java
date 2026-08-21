@@ -15,6 +15,9 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.persistence.EntityManager;
 import service.OverstayDebtService;
 import service.OverstayDebtService.SettlementResult;
 import utils.AuthUtils;
@@ -29,6 +32,8 @@ import utils.SessionManager;
 @WebServlet(name = "BlacklistController", urlPatterns = { "/api/v1/blacklist", "/api/v1/blacklist/*" })
 public class BlacklistController extends HttpServlet {
 
+    private final ConcurrentHashMap<Integer, String> noShowEmailMap = new ConcurrentHashMap<>();
+    private final AtomicInteger noShowIdCounter = new AtomicInteger(-1000);
     private static final String DATE_PATTERN = "yyyy-MM-dd'T'HH:mm:ss";
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
     private final BlacklistJpaController blacklist = JpaFactory.getBlacklistController();
@@ -66,10 +71,77 @@ public class BlacklistController extends HttpServlet {
             }
             List<BlacklistRecord> records = blacklist.findAll();
             List<OverstayDebt> outstandingDebts = debts.findOutstanding();
+            
+            // Fetch no-show restricted customers dynamically
+            int noShowLimit = 3;
+            int windowDays = 30;
+            try {
+                String limitStr = JpaFactory.getSystemConfigController().getValue("NO_SHOW_LIMIT");
+                if (limitStr != null) noShowLimit = Math.max(0, Integer.parseInt(limitStr.trim()));
+                String windowStr = JpaFactory.getSystemConfigController().getValue("NO_SHOW_WINDOW_DAYS");
+                if (windowStr != null) windowDays = Math.max(1, Integer.parseInt(windowStr.trim()));
+            } catch (Exception ignored) {}
+
+            java.util.Date sinceDate = new java.util.Date(System.currentTimeMillis() - windowDays * 24L * 60L * 60L * 1000L);
+            EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
+            List<Object[]> noShows = null;
+            try {
+                String sql = "SELECT b.customer_email, COALESCE(c.name, 'Guest Customer') as customer_name, "
+                        + "COUNT(b.booking_id) as cnt, MAX(b.target_time) as last_time "
+                        + "FROM dbo.Booking b "
+                        + "LEFT JOIN dbo.Customer c ON LOWER(c.email) = LOWER(b.customer_email) "
+                        + "WHERE b.status = 'expired' AND b.cancellation_reason LIKE 'No-show:%' "
+                        + "AND b.target_time >= ? "
+                        + "GROUP BY b.customer_email, c.name "
+                        + "HAVING COUNT(b.booking_id) >= ?";
+                noShows = em.createNativeQuery(sql)
+                        .setParameter(1, sinceDate)
+                        .setParameter(2, noShowLimit)
+                        .getResultList();
+            } catch (Exception ex) {
+                log("Unable to load no-show restrictions", ex);
+            } finally {
+                em.close();
+            }
+
             StringBuilder json = new StringBuilder("{\"success\":true,\"entries\":[");
+            int recordCount = 0;
             for (int index = 0; index < records.size(); index++) {
-                if (index > 0) json.append(',');
+                if (recordCount > 0) json.append(',');
                 appendRecord(json, records.get(index));
+                recordCount++;
+            }
+            if (noShows != null) {
+                for (Object[] row : noShows) {
+                    if (recordCount > 0) json.append(',');
+                    String email = (String) row[0];
+                    String name = (String) row[1];
+                    Number cnt = (Number) row[2];
+                    java.util.Date lastTime = (java.util.Date) row[3];
+                    
+                    int currentId = noShowIdCounter.decrementAndGet();
+                    if (currentId < -10000) {
+                        noShowIdCounter.set(-1000);
+                        currentId = -1000;
+                    }
+                    noShowEmailMap.put(Integer.valueOf(currentId), email);
+
+                    json.append('{').append("\"blacklistId\":").append(currentId).append(',');
+                    appendString(json, "customerName", name).append(',');
+                    appendString(json, "email", email).append(',');
+                    appendString(json, "licensePlate", null).append(',');
+                    appendString(json, "reason", "Restricted due to " + cnt + " no-shows in the last " + windowDays + " days").append(',');
+                    json.append("\"createdByStaffId\":null,");
+                    appendString(json, "createdByName", "System Scheduler").append(',');
+                    appendString(json, "createdAt", formatDate(lastTime)).append(',');
+                    json.append("\"updatedByStaffId\":null,");
+                    appendString(json, "updatedByName", null).append(',');
+                    appendString(json, "updatedAt", null).append(',');
+                    appendString(json, "entryType", "MANUAL").append(',');
+                    json.append("\"sourceDebtId\":null");
+                    json.append('}');
+                    recordCount++;
+                }
             }
             json.append("],\"debts\":[");
             for (int index = 0; index < outstandingDebts.size(); index++) {
@@ -242,11 +314,46 @@ public class BlacklistController extends HttpServlet {
 
     private void handleDelete(HttpServletRequest request, HttpServletResponse response, int staffId)
             throws IOException {
-        Integer blacklistId = parsePositiveId(request.getParameter("blacklistId"));
+        String rawId = request.getParameter("blacklistId");
+        Integer blacklistId = null;
+        try {
+            blacklistId = Integer.parseInt(rawId);
+        } catch (Exception ignored) {}
+
         if (blacklistId == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_ID", "Invalid blacklist ID.");
             return;
         }
+
+        if (blacklistId.intValue() < 0) {
+            String email = noShowEmailMap.get(blacklistId);
+            if (email != null) {
+                EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
+                try {
+                    em.getTransaction().begin();
+                    em.createNativeQuery(
+                            "UPDATE dbo.Booking SET cancellation_reason = 'Cleared no-show' "
+                            + "WHERE LOWER(customer_email) = LOWER(?) AND LOWER(status) = 'expired' "
+                            + "AND cancellation_reason LIKE 'No-show:%'")
+                            .setParameter(1, email)
+                            .executeUpdate();
+                    em.getTransaction().commit();
+                    response.getWriter().write("{\"success\":true,\"message\":\"No-show restrictions cleared.\"}");
+                    return;
+                } catch (Exception ex) {
+                    if (em.getTransaction().isActive()) em.getTransaction().rollback();
+                    log("Failed to clear no-show restriction", ex);
+                    writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "SYSTEM_UNAVAILABLE", "Failed to clear restriction.");
+                    return;
+                } finally {
+                    em.close();
+                }
+            } else {
+                writeError(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND", "Restriction not found or expired.");
+                return;
+            }
+        }
+
         try {
             if (!blacklist.delete(blacklistId.intValue(), staffId)) {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND",

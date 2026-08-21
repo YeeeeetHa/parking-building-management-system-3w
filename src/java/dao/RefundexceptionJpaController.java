@@ -514,7 +514,36 @@ public class RefundexceptionJpaController implements Serializable {
                                     em.merge(pass);
                                 }
                             }
+
+                            // Cancel old owner's active/pending bookings for this plate
+                            java.util.List<dto.Booking> oldBookings = em.createQuery(
+                                "SELECT b FROM Booking b WHERE b.customer.customerId = :cId AND b.status IN ('active', 'confirmed', 'pending-approval', 'needs-review')", 
+                                dto.Booking.class)
+                                .setParameter("cId", oldOwner.getCustomerId())
+                                .getResultList();
+                            
+                            for (dto.Booking booking : oldBookings) {
+                                String normBookingPlate = utils.InputValidator.normalizePlate(booking.getLicensePlate());
+                                if (normBookingPlate.equals(normalizedPlate)) {
+                                    booking.setStatus("cancelled");
+                                    booking.setCancellationReason("Vehicle ownership transferred to another user");
+                                    
+                                    // Release slot if reserved
+                                    if (booking.getSlotId() != null && "reserved".equalsIgnoreCase(booking.getSlotId().getStatus())) {
+                                        booking.getSlotId().setStatus("Empty");
+                                        em.merge(booking.getSlotId());
+                                    }
+                                    
+                                    // Cancel unused tickets for this booking
+                                    em.createQuery(constants.SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
+                                            .setParameter("bookingId", booking.getBookingId())
+                                            .executeUpdate();
+                                    
+                                    em.merge(booking);
+                                }
+                            }
                         }
+
 
                         // Activate new owner's pending monthly pass
                         em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")

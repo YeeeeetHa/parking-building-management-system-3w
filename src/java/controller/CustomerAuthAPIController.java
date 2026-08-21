@@ -1122,6 +1122,34 @@ public class CustomerAuthAPIController extends HttpServlet {
                     }
                 }
 
+                // Cancel any active bookings for this vehicle's license plate
+                java.util.List<dto.Booking> customerBookings = em.createQuery(
+                    "SELECT b FROM Booking b WHERE b.customer.customerId = :cId AND b.status IN ('active', 'confirmed', 'pending-approval', 'needs-review')", 
+                    dto.Booking.class)
+                    .setParameter("cId", customerId)
+                    .getResultList();
+                
+                for (dto.Booking booking : customerBookings) {
+                    String normBookingPlate = utils.InputValidator.normalizePlate(booking.getLicensePlate());
+                    if (normBookingPlate.equals(normalizedPlate)) {
+                        booking.setStatus("cancelled");
+                        booking.setCancellationReason("Vehicle unlinked/deleted from customer account");
+                        
+                        // Release slot if reserved by this booking
+                        if (booking.getSlotId() != null && "reserved".equalsIgnoreCase(booking.getSlotId().getStatus())) {
+                            booking.getSlotId().setStatus("Empty");
+                            em.merge(booking.getSlotId());
+                        }
+                        
+                        // Cancel any unused tickets for the booking
+                        em.createQuery(constants.SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
+                                .setParameter("bookingId", booking.getBookingId())
+                                .executeUpdate();
+                        
+                        em.merge(booking);
+                    }
+                }
+
                 mergedVehicle.setCustomerId(null);
                 em.merge(mergedVehicle);
 

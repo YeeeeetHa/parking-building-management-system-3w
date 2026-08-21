@@ -170,13 +170,29 @@ public final class GmailNotifier {
                     + urlEncode(ticket.getTicketCode()) + "&key=" + urlEncode(ticket.getClaimToken());
             String ticketCode = blank(ticket.getTicketCode()) ? "#" + ticket.getTicketId() : ticket.getTicketCode();
 
+            byte[] qrBytes = null;
+            try {
+                qrBytes = utils.QrCodePng.generate(ticket.getQrText(), 6, 2);
+            } catch (Exception e) {
+                LOGGER.log(Level.WARNING, "Failed to generate QR code PNG bytes for email.", e);
+            }
+
+            String qrImageHtml = "";
+            if (qrBytes != null) {
+                qrImageHtml = "<div style=\"text-align:center;margin-bottom:20px\">"
+                        + "<div style=\"font-size:14px;font-weight:700;color:#0f8b82;margin-bottom:8px\">Scan QR at Gate</div>"
+                        + "<img src=\"cid:ticket-qr\" width=\"180\" height=\"180\" style=\"border:1px solid #dbe5e8;padding:8px;background:#ffffff;border-radius:10px;display:inline-block\" alt=\"Ticket QR Code\" />"
+                        + "</div>";
+            }
+
             String subject = "SmartParking - Ticket #" + ticket.getTicketId() + " confirmed";
             String html = "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
                     + "<div style=\"max-width:600px;margin:24px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
                     + "<div style=\"background:#0f8b82;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
                     + "<div style=\"margin-top:5px;opacity:.9\">Your parking ticket is ready</div></div>"
                     + "<div style=\"padding:26px 28px\"><p>Hello " + html(booking.getCustomerName()) + ",</p>"
-                    + "<p>Your booking was completed successfully. Keep this email — the button below shows a fresh QR code when you arrive.</p>"
+                    + "<p>Your booking was completed successfully. Keep this email — scan the QR code below at the entry gate, or use the link if you need a dynamic code.</p>"
+                    + qrImageHtml
                     + "<div style=\"background:#eef9f8;border:1px solid #bfe4e0;border-radius:10px;padding:18px;margin:20px 0\">"
                     + row("Ticket code", ticketCode)
                     + row("Booking ID", "#" + booking.getBookingId())
@@ -195,7 +211,11 @@ public final class GmailNotifier {
                     + "<p style=\"font-size:13px;color:#667085\">Do not share this email. It is the access credential for your ticket.</p>"
                     + "</div></div></body></html>";
 
-            return EMAIL_SERVICE.sendHtml(booking.getCustomerEmail(), subject, html);
+            if (qrBytes != null) {
+                return EMAIL_SERVICE.sendHtmlWithInlinePng(booking.getCustomerEmail(), subject, html, qrBytes, "ticket-qr", "ticket-qr.png");
+            } else {
+                return EMAIL_SERVICE.sendHtml(booking.getCustomerEmail(), subject, html);
+            }
         } catch (Exception exception) {
             LOGGER.log(Level.SEVERE, "Booking confirmation email could not be prepared.", exception);
             return false;

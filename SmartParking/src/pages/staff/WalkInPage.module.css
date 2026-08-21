@@ -130,3 +130,96 @@
   .successCard { padding: 1.25rem; }
   .details { grid-template-columns: 1fr; }
 }
+
+/* Floor/Zone tabs container */
+.floorNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+/* Floor/Zone pill button */
+.floorPill {
+  padding: 0.35rem 0.85rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+  background: #fff;
+  color: #475569;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+}
+
+.floorPill:hover {
+  border-color: #0d9488;
+  color: #0d9488;
+  background: #f0fdfa;
+}
+
+.floorPillActive {
+  border-color: #0d9488;
+  background: #e6fafd;
+  color: #0d9488;
+}
+
+/* Grid of slot buttons */
+.slotGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(75px, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 0.15rem;
+}
+
+/* Single slot button */
+.slotButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #334155;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease-in-out;
+}
+
+.slotButton:hover {
+  border-color: #0d9488;
+  color: #0d9488;
+  background: #f0fdfa;
+}
+
+.slotButtonActive {
+  border-color: #0d9488;
+  background: #0f766e;
+  color: #fff;
+}
+
+.slotButtonActive:hover {
+  background: #0d9488;
+  color: #fff;
+}
+
+/* Selected slot summary card */
+.selectedSlotSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #99f6e4;
+  border-radius: 0.75rem;
+  background: #f0fdfa;
+  color: #115e59;
+  font-size: 0.88rem;
+  margin-bottom: 0.75rem;
+}
+

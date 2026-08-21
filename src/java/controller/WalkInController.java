@@ -164,6 +164,12 @@ public class WalkInController extends HttpServlet {
         try {
             WalkInResult result = walkIns.createAndCheckIn(customerName, email, licensePlate,
                     vehicleTypeId.intValue(), slotId.intValue(), auth.staffId, idempotencyKey, qrCardText);
+
+            // Asynchronously send confirmation email if customer email is provided
+            if (email != null && !email.trim().isEmpty() && result.getBookingId() > 0 && result.getTicketId() > 0) {
+                sendConfirmationEmailAsync(result.getBookingId(), result.getTicketId(), result.getSlotCode(), result.getQrText());
+            }
+
             response.setStatus(result.isReplayed() ? HttpServletResponse.SC_OK : HttpServletResponse.SC_CREATED);
             response.getWriter().write(resultJson(result));
         } catch (WalkInException exception) {
@@ -243,6 +249,41 @@ public class WalkInController extends HttpServlet {
     private String escapeJson(String value) {
         return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
                 .replace("\r", "\\r").replace("\n", "\\n");
+    }
+
+    private void sendConfirmationEmailAsync(final int bookingId, final int ticketId, final String slotCode, final String qrText) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    dto.Booking booking = JpaFactory.getBookingController().findBookingDetails(bookingId);
+                    if (booking != null) {
+                        javax.persistence.EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
+                        String ticketCode = "";
+                        String claimToken = "";
+                        try {
+                            Object[] row = (Object[]) em.createNativeQuery(
+                                    "SELECT ticket_code, guest_claim_token FROM dbo.Ticket WHERE ticket_id = ?")
+                                    .setParameter(1, ticketId)
+                                    .getSingleResult();
+                            ticketCode = row[0] != null ? row[0].toString() : "";
+                            claimToken = row[1] != null ? row[1].toString() : "";
+                        } finally {
+                            em.close();
+                        }
+
+                        dao.TicketJpaController.TicketView ticket = new dao.TicketJpaController.TicketView(
+                                ticketId, bookingId, qrText, "ACTIVE", slotCode);
+                        ticket.setTicketCode(ticketCode);
+                        ticket.setClaimToken(claimToken);
+
+                        utils.GmailNotifier.sendBookingConfirmation(booking, ticket, 0L);
+                    }
+                } catch (Exception exception) {
+                    log("Failed to send walk-in confirmation email", exception);
+                }
+            }
+        }).start();
     }
 
     private static final class AuthContext {
