@@ -1,11 +1,10 @@
 import { requestJson } from './adminApi'
 
 export const ASSIGNMENTS_API = '/api/v1/staff-assignments'
+export const TEMPLATES_API = '/api/v1/shift-templates'
 
 export type ShiftPreset = 'morning' | 'afternoon' | 'night' | 'custom'
-
 export type AssignmentStatus = 'SCHEDULED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED'
-
 export type EffectiveStatus = 'WAITING' | 'ON_DUTY' | 'DONE' | 'REMOVED'
 
 export type StaffAssignment = {
@@ -23,12 +22,101 @@ export type StaffAssignment = {
   floorName: string | null
   areaId: number | null
   areaCode: string | null
+  shiftTemplateId: number | null
+  shiftTemplateName?: string | null
+  crossesMidnight?: boolean
   dutyType: string
   startAt: string
   endAt: string
   status: AssignmentStatus | string
   effectiveStatus?: EffectiveStatus | string
   note: string | null
+}
+
+export type ShiftTemplate = {
+  shiftTemplateId: number
+  name: string
+  startTime: string
+  endTime: string
+  crossesMidnight: boolean
+  sortOrder: number
+  isActive: boolean
+}
+
+/**
+ * Template as returned by the board, carrying the hours it actually ran that week.
+ * Both fields are null when the week has no shifts, or when the template was edited
+ * mid-week and `hoursVary` is set instead.
+ */
+export type BoardTemplate = ShiftTemplate & {
+  effectiveStartTime?: string | null
+  effectiveEndTime?: string | null
+  hoursVary?: boolean
+}
+
+export type BoardFloor = {
+  floorId: number
+  floorCode: string
+  name: string | null
+}
+
+export type BoardStaff = {
+  staffId: number
+  name: string
+  role: string
+  shiftsThisWeek: number
+}
+
+export type BoardCellStatus = 'OPEN' | 'FILLED' | 'OVERSTAFFED'
+export type BoardCellPhase = 'UPCOMING' | 'LIVE' | 'ENDED'
+
+export type BoardCell = {
+  date: string
+  shiftTemplateId: number
+  floorId: number
+  /** Hours this cell really runs: the assignment's own when filled, planned when open. */
+  startAt: string
+  endAt: string
+  /** Hours the current template would produce for this day. */
+  plannedStartAt?: string
+  plannedEndAt?: string
+  status: BoardCellStatus | string
+  phase?: BoardCellPhase | string
+  assignable?: boolean
+  assignments: StaffAssignment[]
+}
+
+export type BoardSummary = {
+  open: number
+  filled: number
+  missed?: number
+  total: number
+  staffWithNoShifts: number
+}
+
+export type BoardResponse = {
+  building: { buildingId: number; code: string; name: string }
+  templates: BoardTemplate[]
+  floors: BoardFloor[]
+  staff: BoardStaff[]
+  summary: BoardSummary
+  cells: BoardCell[]
+  /** Shifts in this week that no template cell claimed, e.g. custom hours. */
+  unmatched: StaffAssignment[]
+}
+
+export type AvailableStaff = {
+  staffId: number
+  name: string
+  role: string
+  shiftsThisWeek: number
+  reason?: string
+  detail?: string | null
+}
+
+export type AvailableResponse = {
+  available: AvailableStaff[]
+  busy: AvailableStaff[]
 }
 
 export type AssignableStaff = {
@@ -62,6 +150,7 @@ export type AssignmentArea = {
 export type BulkAssignResult = {
   created: number
   skipped: number
+  openRemaining?: number
   errors: Array<{ staffId: number | null; date: string; reason: string }>
 }
 
@@ -112,6 +201,47 @@ export function formatDayShort(key: string): { weekday: string; date: string } {
   }
 }
 
+export function formatClock(value: string): string {
+  const trimmed = (value || '').trim()
+  if (trimmed.length >= 5) return trimmed.slice(0, 5)
+  return trimmed
+}
+
+export function formatTemplateHours(template: Pick<ShiftTemplate, 'startTime' | 'endTime'>): string {
+  return `${formatClock(template.startTime)}–${formatClock(template.endTime)}`
+}
+
+/** Hours to show for a template on the board: what it ran that week, else its current hours. */
+export function formatBoardTemplateHours(template: BoardTemplate): string {
+  if (template.effectiveStartTime && template.effectiveEndTime) {
+    return `${formatClock(template.effectiveStartTime)}–${formatClock(template.effectiveEndTime)}`
+  }
+  return formatTemplateHours(template)
+}
+
+/** True when a filled cell runs different hours than the template would produce today. */
+export function cellHoursDiffer(cell: BoardCell): boolean {
+  if (!cell.plannedStartAt || !cell.plannedEndAt) return false
+  return cell.plannedStartAt !== cell.startAt || cell.plannedEndAt !== cell.endAt
+}
+
+export function formatRangeClock(startAt: string, endAt: string): string {
+  return `${formatClock(String(startAt).slice(11))}–${formatClock(String(endAt).slice(11))}`
+}
+
+export function shortShiftName(name: string): string {
+  const lower = (name || '').trim().toLowerCase()
+  if (lower.startsWith('morn')) return 'Morn'
+  if (lower.startsWith('after')) return 'Aft'
+  if (lower.startsWith('night')) return 'Night'
+  return (name || '').slice(0, 4)
+}
+
+export function shortStaffName(name: string): string {
+  const parts = (name || '').trim().split(/\s+/)
+  return parts[parts.length - 1] || name
+}
+
 export function shiftRange(dateKey: string, preset: ShiftPreset, custom?: { startTime: string; endTime: string }): {
   startAt: string
   endAt: string
@@ -140,6 +270,16 @@ export function detectPreset(startAt: string, endAt?: string): ShiftPreset | 'ot
   if (startHour === 14 && (Number.isNaN(endHour) || endHour === 22)) return 'afternoon'
   if (startHour === 22 && (Number.isNaN(endHour) || endHour === 6)) return 'night'
   return 'other'
+}
+
+export function shiftDisplayName(row: StaffAssignment): string {
+  const named = (row.shiftTemplateName || '').trim()
+  if (named) return named
+  const preset = detectPreset(row.startAt, row.endAt)
+  if (preset === 'morning') return 'Morning'
+  if (preset === 'afternoon') return 'Afternoon'
+  if (preset === 'night') return 'Night'
+  return 'Custom'
 }
 
 export function statusLabel(status: string): string {
@@ -196,29 +336,110 @@ export async function listAssignmentAreas(floorId: number): Promise<AssignmentAr
   return Array.isArray(rows) ? rows : []
 }
 
+export async function listBoard(fromKey: string, toKey: string, buildingId: number): Promise<BoardResponse> {
+  const q = new URLSearchParams({
+    from: fromKey,
+    to: toKey,
+    buildingId: String(buildingId),
+  })
+  return requestJson<BoardResponse>(`${ASSIGNMENTS_API}/board?${q.toString()}`)
+}
+
+export async function listAvailable(params: {
+  startAt: string
+  endAt: string
+  buildingId?: number
+  floorId?: number
+  weekFrom?: string
+  weekTo?: string
+}): Promise<AvailableResponse> {
+  const q = new URLSearchParams({
+    startAt: params.startAt,
+    endAt: params.endAt,
+  })
+  if (params.buildingId) q.set('buildingId', String(params.buildingId))
+  if (params.floorId) q.set('floorId', String(params.floorId))
+  if (params.weekFrom) q.set('weekFrom', params.weekFrom)
+  if (params.weekTo) q.set('weekTo', params.weekTo)
+  const data = await requestJson<AvailableResponse>(`${ASSIGNMENTS_API}/available?${q.toString()}`)
+  return {
+    available: Array.isArray(data?.available) ? data.available : [],
+    busy: Array.isArray(data?.busy) ? data.busy : [],
+  }
+}
+
+export async function listShiftTemplates(activeOnly = true): Promise<ShiftTemplate[]> {
+  const q = new URLSearchParams({ activeOnly: String(activeOnly) })
+  const rows = await requestJson<ShiftTemplate[]>(`${TEMPLATES_API}?${q.toString()}`)
+  return Array.isArray(rows) ? rows : []
+}
+
+export async function createShiftTemplate(body: {
+  name: string
+  startTime: string
+  endTime: string
+  sortOrder?: number
+}): Promise<ShiftTemplate> {
+  return requestJson<ShiftTemplate>(TEMPLATES_API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function updateShiftTemplate(id: number, body: {
+  name: string
+  startTime: string
+  endTime: string
+  sortOrder?: number
+  isActive?: boolean
+}): Promise<ShiftTemplate> {
+  return requestJson<ShiftTemplate>(`${TEMPLATES_API}/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function deactivateShiftTemplate(id: number): Promise<ShiftTemplate> {
+  const data = await requestJson<{ success: boolean; template: ShiftTemplate }>(
+    `${TEMPLATES_API}/${id}/deactivate`,
+    { method: 'POST' },
+  )
+  return data.template
+}
+
 export async function createAssignment(body: {
   staffId: number
   buildingId: number
   floorId: number
   areaId?: number | null
   dutyType?: string
-  startAt: string
-  endAt: string
+  shiftTemplateId?: number
+  date?: string
+  startAt?: string
+  endAt?: string
   note?: string | null
 }): Promise<StaffAssignment> {
+  const payload: Record<string, unknown> = {
+    staffId: body.staffId,
+    buildingId: body.buildingId,
+    floorId: body.floorId,
+    areaId: body.areaId ?? null,
+    dutyType: body.dutyType || 'BOTH',
+    note: body.note ?? null,
+  }
+  if (body.shiftTemplateId && body.date) {
+    payload.shiftTemplateId = body.shiftTemplateId
+    payload.date = body.date
+  } else {
+    payload.startAt = body.startAt
+    payload.endAt = body.endAt
+  }
   return requestJson<StaffAssignment>(ASSIGNMENTS_API, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      staffId: body.staffId,
-      buildingId: body.buildingId,
-      floorId: body.floorId,
-      areaId: body.areaId ?? null,
-      dutyType: body.dutyType || 'BOTH',
-      startAt: body.startAt,
-      endAt: body.endAt,
-      note: body.note ?? null,
-    }),
+    body: JSON.stringify(payload),
   })
 }
 
@@ -239,11 +460,15 @@ export async function bulkAssign(body: {
   })
 }
 
-export async function copyWeek(fromWeekStart: string, toWeekStart: string): Promise<BulkAssignResult> {
+export async function copyWeek(
+  fromWeekStart: string,
+  toWeekStart: string,
+  buildingId: number,
+): Promise<BulkAssignResult> {
   return requestJson<BulkAssignResult>(`${ASSIGNMENTS_API}/copy-week`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fromWeekStart, toWeekStart }),
+    body: JSON.stringify({ fromWeekStart, toWeekStart, buildingId }),
   })
 }
 
@@ -251,13 +476,31 @@ export async function cancelAssignment(id: number): Promise<void> {
   await requestJson(`${ASSIGNMENTS_API}/${id}/cancel`, { method: 'POST' })
 }
 
-export async function listMyAssignments(dateKey?: string): Promise<StaffAssignment[]> {
+export async function listMyAssignments(fromOrDateKey?: string, to?: string): Promise<StaffAssignment[]> {
   const q = new URLSearchParams()
-  if (dateKey) {
-    q.set('from', `${addDays(dateKey, -1)}T22:00:00`)
-    q.set('to', `${addDays(dateKey, 1)}T06:00:00`)
+  if (fromOrDateKey && to) {
+    q.set('from', fromOrDateKey)
+    q.set('to', to)
+  } else if (fromOrDateKey) {
+    q.set('from', `${addDays(fromOrDateKey, -1)}T22:00:00`)
+    q.set('to', `${addDays(fromOrDateKey, 1)}T06:00:00`)
   }
   const suffix = q.toString() ? `?${q.toString()}` : ''
   const rows = await requestJson<StaffAssignment[]>(`${ASSIGNMENTS_API}/my${suffix}`)
   return Array.isArray(rows) ? rows : []
+}
+
+export type MyCurrentResponse = {
+  current: StaffAssignment | null
+  next: StaffAssignment | null
+  today: StaffAssignment[]
+}
+
+export async function listMyCurrent(): Promise<MyCurrentResponse> {
+  const data = await requestJson<MyCurrentResponse>(`${ASSIGNMENTS_API}/my/current`)
+  return {
+    current: data?.current ?? null,
+    next: data?.next ?? null,
+    today: Array.isArray(data?.today) ? data.today : [],
+  }
 }

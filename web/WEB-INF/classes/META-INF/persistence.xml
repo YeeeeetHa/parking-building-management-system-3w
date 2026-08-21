@@ -29,6 +29,8 @@
     <class>dto.Revenueadjustment</class>
     <class>dto.Slothold</class>
     <class>dto.Staff</class>
+    <class>dto.Staffassignment</class>
+    <class>dto.Shifttemplate</class>
     <class>dto.SystemConfig</class>
     <class>dto.SystemNotification</class>
     <class>dto.Ticket</class>

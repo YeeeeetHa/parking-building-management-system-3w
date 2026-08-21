@@ -303,6 +303,39 @@ CREATE TABLE [dbo].[Staff](
 GO
 
 -- =====================================================================
+-- 7a. Shift_template Table (reusable shift hours)
+-- =====================================================================
+CREATE TABLE [dbo].[Shift_template](
+	[shift_template_id] [int] IDENTITY(1,1) NOT NULL,
+	[name] [nvarchar](50) NOT NULL,
+	[start_time] [time](0) NOT NULL,
+	[end_time] [time](0) NOT NULL,
+	[crosses_midnight] [bit] NOT NULL CONSTRAINT [DF_ShiftTemplate_crosses_midnight] DEFAULT ((0)),
+	[sort_order] [int] NOT NULL CONSTRAINT [DF_ShiftTemplate_sort_order] DEFAULT ((0)),
+	[is_active] [bit] NOT NULL CONSTRAINT [DF_ShiftTemplate_is_active] DEFAULT ((1)),
+	[created_at] [datetime] NOT NULL CONSTRAINT [DF_ShiftTemplate_created_at] DEFAULT (getdate()),
+	[updated_at] [datetime] NOT NULL CONSTRAINT [DF_ShiftTemplate_updated_at] DEFAULT (getdate()),
+ CONSTRAINT [PK_Shift_template] PRIMARY KEY CLUSTERED ([shift_template_id] ASC)
+) ON [PRIMARY]
+GO
+
+CREATE UNIQUE INDEX [UQ_ShiftTemplate_ActiveName]
+	ON [dbo].[Shift_template]([name])
+	WHERE [is_active] = 1;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM [dbo].[Shift_template] WHERE [name] = N'Morning')
+    INSERT INTO [dbo].[Shift_template] ([name], [start_time], [end_time], [crosses_midnight], [sort_order], [is_active])
+    VALUES (N'Morning', '06:00:00', '14:00:00', 0, 1, 1);
+IF NOT EXISTS (SELECT 1 FROM [dbo].[Shift_template] WHERE [name] = N'Afternoon')
+    INSERT INTO [dbo].[Shift_template] ([name], [start_time], [end_time], [crosses_midnight], [sort_order], [is_active])
+    VALUES (N'Afternoon', '14:00:00', '22:00:00', 0, 2, 1);
+IF NOT EXISTS (SELECT 1 FROM [dbo].[Shift_template] WHERE [name] = N'Night')
+    INSERT INTO [dbo].[Shift_template] ([name], [start_time], [end_time], [crosses_midnight], [sort_order], [is_active])
+    VALUES (N'Night', '22:00:00', '06:00:00', 1, 3, 1);
+GO
+
+-- =====================================================================
 -- 7b. Staff_assignment Table (shift roster)
 -- =====================================================================
 CREATE TABLE [dbo].[Staff_assignment](
@@ -312,6 +345,7 @@ CREATE TABLE [dbo].[Staff_assignment](
 	[building_id] [int] NOT NULL,
 	[floor_id] [int] NULL,
 	[area_id] [int] NULL,
+	[shift_template_id] [int] NULL,
 	[duty_type] [varchar](20) NOT NULL CONSTRAINT [DF_StaffAssignment_duty_type] DEFAULT ('BOTH'),
 	[start_at] [datetime] NOT NULL,
 	[end_at] [datetime] NOT NULL,
@@ -329,6 +363,7 @@ GO
 CREATE INDEX [IX_StaffAssignment_staff_time] ON [dbo].[Staff_assignment]([staff_id], [start_at], [end_at]);
 CREATE INDEX [IX_StaffAssignment_building_start] ON [dbo].[Staff_assignment]([building_id], [start_at]);
 CREATE INDEX [IX_StaffAssignment_status_start] ON [dbo].[Staff_assignment]([status], [start_at]);
+CREATE INDEX [IX_StaffAssignment_template] ON [dbo].[Staff_assignment]([shift_template_id], [start_at]);
 GO
 
 -- =====================================================================
@@ -944,6 +979,7 @@ ALTER TABLE [dbo].[Staff_assignment] WITH CHECK ADD CONSTRAINT [FK_StaffAssignme
 ALTER TABLE [dbo].[Staff_assignment] WITH CHECK ADD CONSTRAINT [FK_StaffAssignment_Building] FOREIGN KEY([building_id]) REFERENCES [dbo].[Building] ([building_id]);
 ALTER TABLE [dbo].[Staff_assignment] WITH CHECK ADD CONSTRAINT [FK_StaffAssignment_Floor] FOREIGN KEY([floor_id]) REFERENCES [dbo].[Floor] ([floor_id]);
 ALTER TABLE [dbo].[Staff_assignment] WITH CHECK ADD CONSTRAINT [FK_StaffAssignment_Area] FOREIGN KEY([area_id]) REFERENCES [dbo].[Parking_area] ([area_id]);
+ALTER TABLE [dbo].[Staff_assignment] WITH CHECK ADD CONSTRAINT [FK_StaffAssignment_ShiftTemplate] FOREIGN KEY([shift_template_id]) REFERENCES [dbo].[Shift_template] ([shift_template_id]);
 ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_Area] FOREIGN KEY([area_id]) REFERENCES [dbo].[Parking_area] ([area_id]);
 ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_VehicleType] FOREIGN KEY([vehicle_type_id]) REFERENCES [dbo].[Vehicle_type] ([vehicle_type_id]);
 ALTER TABLE [dbo].[Parking_slot] WITH CHECK ADD CONSTRAINT [FK_Parking_Slot_RatePlan] FOREIGN KEY([rate_plan_id]) REFERENCES [dbo].[Pricing_rules] ([rule_id]);

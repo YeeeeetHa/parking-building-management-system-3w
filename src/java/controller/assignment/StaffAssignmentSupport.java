@@ -2,6 +2,7 @@ package controller.assignment;
 
 import dto.Floor;
 import dto.Parkingarea;
+import dto.Shifttemplate;
 import dto.Staff;
 import dto.Staffassignment;
 import java.text.ParseException;
@@ -306,6 +307,11 @@ final class StaffAssignmentSupport {
         json.append("\"floorName\":").append(jsonString(floorName)).append(',');
         json.append("\"areaId\":").append(jsonNumber(areaId)).append(',');
         json.append("\"areaCode\":").append(jsonString(areaCode)).append(',');
+        Shifttemplate template = a.getShiftTemplateId();
+        json.append("\"shiftTemplateId\":").append(jsonNumber(
+                template == null ? null : template.getShiftTemplateId())).append(',');
+        json.append("\"shiftTemplateName\":").append(jsonString(template == null ? null : template.getName())).append(',');
+        json.append("\"crossesMidnight\":").append(assignmentCrossesMidnight(a) ? "true" : "false").append(',');
         json.append("\"dutyType\":").append(jsonString(a.getDutyType())).append(',');
         json.append("\"startAt\":").append(jsonString(formatDate(a.getStartAt()))).append(',');
         json.append("\"endAt\":").append(jsonString(formatDate(a.getEndAt()))).append(',');
@@ -335,6 +341,40 @@ final class StaffAssignmentSupport {
         return "ON_DUTY";
     }
 
+    static boolean assignmentCrossesMidnight(Staffassignment a) {
+        if (a == null) {
+            return false;
+        }
+        Shifttemplate template = a.getShiftTemplateId();
+        if (template != null) {
+            return template.crossesMidnight();
+        }
+        if (a.getStartAt() == null || a.getEndAt() == null) {
+            return false;
+        }
+        return !formatDateKey(a.getStartAt()).equals(formatDateKey(a.getEndAt()));
+    }
+
+    /**
+     * Default window for GET /my when from/to are omitted: current ISO week
+     * (Mon–Sun) plus one day of padding on each side.
+     */
+    static Date[] defaultMyRange() {
+        Date weekStart = startOfIsoWeek(new Date());
+        Date from = startOfDay(addDays(weekStart, -1));
+        Date to = startOfDay(addDays(weekStart, 8));
+        return new Date[] { from, to };
+    }
+
+    static boolean overlapsDay(Staffassignment a, Date day) {
+        if (a == null || a.getStartAt() == null || a.getEndAt() == null || day == null) {
+            return false;
+        }
+        Date dayStart = startOfDay(day);
+        Date dayEnd = addDays(dayStart, 1);
+        return a.getStartAt().before(dayEnd) && a.getEndAt().after(dayStart);
+    }
+
     static Date addDays(Date value, int days) {
         Calendar calendar = Calendar.getInstance();
         calendar.setTime(value);
@@ -361,5 +401,207 @@ final class StaffAssignmentSupport {
         calendar.set(Calendar.SECOND, 0);
         calendar.set(Calendar.MILLISECOND, 0);
         return calendar.getTime();
+    }
+
+    /** True when the shift window is already over (endAt is not after now). */
+    static boolean shiftHasEnded(Date endAt) {
+        return endAt != null && !endAt.after(new Date());
+    }
+
+    /** UPCOMING (now before start), LIVE (in window), or ENDED (now at or after end). */
+    static String cellPhase(Date startAt, Date endAt) {
+        Date now = new Date();
+        if (startAt != null && now.before(startAt)) {
+            return "UPCOMING";
+        }
+        if (endAt == null || !endAt.after(now)) {
+            return "ENDED";
+        }
+        return "LIVE";
+    }
+
+    static String formatDateKey(Date value) {
+        if (value == null) {
+            return "";
+        }
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(value);
+    }
+
+    static String formatTime(Date value) {
+        if (value == null) {
+            return "";
+        }
+        return new SimpleDateFormat("HH:mm:ss", Locale.US).format(value);
+    }
+
+    static Date parseTimeOfDay(String value) {
+        String trimmed = trim(value);
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() == 5) {
+            trimmed = trimmed + ":00";
+        }
+        try {
+            SimpleDateFormat format = new SimpleDateFormat("HH:mm:ss", Locale.US);
+            format.setLenient(false);
+            return format.parse(trimmed);
+        } catch (ParseException ignored) {
+            return null;
+        }
+    }
+
+    static boolean jsonFlagTrue(String value, boolean defaultValue) {
+        String trimmed = trim(value);
+        if (trimmed.isEmpty()) {
+            return defaultValue;
+        }
+        return "true".equalsIgnoreCase(trimmed) || "1".equals(trimmed);
+    }
+
+    static String jsonBoolean(Boolean value) {
+        if (value == null) {
+            return "null";
+        }
+        return Boolean.TRUE.equals(value) ? "true" : "false";
+    }
+
+    static String toTemplateJson(Shifttemplate t) {
+        if (t == null) {
+            return "null";
+        }
+        return appendTemplateFields(new StringBuilder("{"), t).append('}').toString();
+    }
+
+    /**
+     * Board variant of {@link #toTemplateJson(Shifttemplate)} carrying the hours the
+     * shift actually ran during the requested week. A past week keeps showing its own
+     * hours after the template is edited; {@code hoursVary} flags a week where the
+     * template was changed mid-way and both sets of hours are present.
+     */
+    static String toBoardTemplateJson(Shifttemplate t, String effectiveStartTime, String effectiveEndTime,
+            boolean hoursVary) {
+        if (t == null) {
+            return "null";
+        }
+        StringBuilder json = appendTemplateFields(new StringBuilder("{"), t);
+        json.append(",\"effectiveStartTime\":").append(jsonString(effectiveStartTime));
+        json.append(",\"effectiveEndTime\":").append(jsonString(effectiveEndTime));
+        json.append(",\"hoursVary\":").append(hoursVary ? "true" : "false");
+        return json.append('}').toString();
+    }
+
+    private static StringBuilder appendTemplateFields(StringBuilder json, Shifttemplate t) {
+        json.append("\"shiftTemplateId\":").append(jsonNumber(t.getShiftTemplateId())).append(',');
+        json.append("\"name\":").append(jsonString(t.getName())).append(',');
+        json.append("\"startTime\":").append(jsonString(formatTime(t.getStartTime()))).append(',');
+        json.append("\"endTime\":").append(jsonString(formatTime(t.getEndTime()))).append(',');
+        json.append("\"crossesMidnight\":").append(jsonBoolean(t.getCrossesMidnight())).append(',');
+        json.append("\"sortOrder\":").append(jsonNumber(t.getSortOrder())).append(',');
+        json.append("\"isActive\":").append(jsonBoolean(t.getIsActive()));
+        return json;
+    }
+
+    /**
+     * Planned window a template would produce on {@code day}. This is not the window an
+     * existing assignment ran for — that lives on the assignment row itself.
+     */
+    static Date[] rangeFromTemplate(Shifttemplate template, Date day) {
+        if (template == null || day == null || template.getStartTime() == null || template.getEndTime() == null) {
+            return null;
+        }
+        Date startDay = startOfDay(day);
+        Date startAt = combineDateAndTime(startDay, formatTime(template.getStartTime()));
+        Date endAt = combineDateAndTime(startDay, formatTime(template.getEndTime()));
+        boolean crosses = template.crossesMidnight() || !endAt.after(startAt);
+        if (crosses) {
+            endAt = combineDateAndTime(addDays(startDay, 1), formatTime(template.getEndTime()));
+        }
+        if (!endAt.after(startAt)) {
+            return null;
+        }
+        return new Date[] { startAt, endAt };
+    }
+
+    static Date startOfIsoWeek(Date value) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTime(startOfDay(value));
+        int day = calendar.get(Calendar.DAY_OF_WEEK);
+        int offset = day == Calendar.SUNDAY ? -6 : Calendar.MONDAY - day;
+        calendar.add(Calendar.DATE, offset);
+        return calendar.getTime();
+    }
+
+    static List<Date> eachDay(Date fromInclusive, Date toInclusive) {
+        List<Date> days = new ArrayList<Date>();
+        if (fromInclusive == null || toInclusive == null) {
+            return days;
+        }
+        Date cursor = startOfDay(fromInclusive);
+        Date end = startOfDay(toInclusive);
+        while (!cursor.after(end)) {
+            days.add(cursor);
+            cursor = addDays(cursor, 1);
+        }
+        return days;
+    }
+
+    static boolean sameInstant(Date left, Date right) {
+        if (left == null || right == null) {
+            return false;
+        }
+        return Math.abs(left.getTime() - right.getTime()) < 1000L;
+    }
+
+    static boolean sameDateKey(Date left, Date right) {
+        if (left == null || right == null) {
+            return false;
+        }
+        return formatDateKey(left).equals(formatDateKey(right));
+    }
+
+    static boolean isCancelled(Staffassignment assignment) {
+        return assignment != null && assignment.getStatus() != null
+                && "CANCELLED".equalsIgnoreCase(assignment.getStatus().trim());
+    }
+
+    static boolean assignmentMatchesCell(Staffassignment assignment, Integer floorId,
+            Integer templateId, Date cellStart, Date cellEnd) {
+        if (assignment == null || floorId == null || templateId == null || cellStart == null || cellEnd == null) {
+            return false;
+        }
+        if (isCancelled(assignment)) {
+            return false;
+        }
+        Floor floor = assignment.getFloorId();
+        if (floor == null || floor.getFloorId() == null || !floorId.equals(floor.getFloorId())) {
+            return false;
+        }
+        Shifttemplate linked = assignment.getShiftTemplateId();
+        if (linked != null && linked.getShiftTemplateId() != null) {
+            return templateId.equals(linked.getShiftTemplateId())
+                    && sameDateKey(assignment.getStartAt(), cellStart);
+        }
+        return sameInstant(assignment.getStartAt(), cellStart)
+                && sameInstant(assignment.getEndAt(), cellEnd);
+    }
+
+    static String conflictDetail(Staffassignment assignment) {
+        if (assignment == null) {
+            return "";
+        }
+        String floorCode = assignment.getFloorId() == null ? null : assignment.getFloorId().getFloorCode();
+        Shifttemplate template = assignment.getShiftTemplateId();
+        String shiftName = template == null ? null : template.getName();
+        if (floorCode != null && shiftName != null) {
+            return floorCode + " " + shiftName;
+        }
+        if (floorCode != null) {
+            return floorCode + " " + formatDate(assignment.getStartAt());
+        }
+        if (shiftName != null) {
+            return shiftName;
+        }
+        return formatDate(assignment.getStartAt());
     }
 }

@@ -48,6 +48,7 @@ import CustomerReportIssuePage from './pages/customer/ReportIssuePage'
 
 // Staff Pages
 import StaffDashboardPage from './pages/staff/DashboardPage'
+import StaffSchedulePage from './pages/staff/StaffSchedulePage'
 import StaffQrScannerPage from './pages/staff/QrScannerPage'
 import StaffWalkInPage from './pages/staff/WalkInPage'
 import StaffBookingPage from './pages/staff/StaffBookingPage'
@@ -109,6 +110,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/profile': 'Profile',
   '/admin/account-password-reset': 'Change Password',
   '/staff/dashboard': 'Staff Dashboard',
+  '/staff/schedule': 'My Schedule',
   '/staff/qr-scanner': 'Staff QR Scanner',
   '/staff/walk-in': 'Walk-in Check-in',
   '/staff/book': 'Create Advance Booking',
@@ -369,6 +371,14 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
               <StaffDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/staff/schedule"
+          element={
+            <ProtectedRoute allowedRoles={['staff', 'attendant']}>
+              <StaffSchedulePage />
             </ProtectedRoute>
           }
         />
