@@ -687,7 +687,6 @@ function RestrictionDetailsModal({
         {!loading && error && <div className="alert alert-warning mb-0">{error}</div>}
         {!loading && !error && <div className={styles.photoGrid}>
           <FacePhoto label="Check-in face" image={evidence?.checkInFace} icon="bi-person-bounding-box" />
-          <FacePhoto label="Check-out face" image={evidence?.checkOutFace || evidence?.checkOutExit} icon="bi-person-check-fill" />
         </div>}
       </section>
     </div>

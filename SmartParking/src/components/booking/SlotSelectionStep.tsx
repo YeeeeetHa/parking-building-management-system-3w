@@ -360,9 +360,9 @@ export default function SlotSelectionStep({
               </button>
             </div>
           )}
-          {autoPickPosition.total > 0 && (
+          {selectedSlotCode && (
             <span className="small text-muted">
-              Slot {autoPickPosition.index + 1} of {autoPickPosition.total}
+              Selected slot: {selectedSlotCode}
             </span>
           )}
         </div>
