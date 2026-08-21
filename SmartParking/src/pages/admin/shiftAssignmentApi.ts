@@ -1,11 +1,10 @@
 import { requestJson } from './adminApi'
 
 export const ASSIGNMENTS_API = '/api/v1/staff-assignments'
+export const TEMPLATES_API = '/api/v1/shift-templates'
 
 export type ShiftPreset = 'morning' | 'afternoon' | 'night' | 'custom'
-
 export type AssignmentStatus = 'SCHEDULED' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED'
-
 export type EffectiveStatus = 'WAITING' | 'ON_DUTY' | 'DONE' | 'REMOVED'
 
 export type StaffAssignment = {
@@ -23,12 +22,78 @@ export type StaffAssignment = {
   floorName: string | null
   areaId: number | null
   areaCode: string | null
+  shiftTemplateId: number | null
   dutyType: string
   startAt: string
   endAt: string
   status: AssignmentStatus | string
   effectiveStatus?: EffectiveStatus | string
   note: string | null
+}
+
+export type ShiftTemplate = {
+  shiftTemplateId: number
+  name: string
+  startTime: string
+  endTime: string
+  crossesMidnight: boolean
+  sortOrder: number
+  isActive: boolean
+}
+
+export type BoardFloor = {
+  floorId: number
+  floorCode: string
+  name: string | null
+}
+
+export type BoardStaff = {
+  staffId: number
+  name: string
+  role: string
+  shiftsThisWeek: number
+}
+
+export type BoardCellStatus = 'OPEN' | 'FILLED' | 'OVERSTAFFED'
+
+export type BoardCell = {
+  date: string
+  shiftTemplateId: number
+  floorId: number
+  startAt: string
+  endAt: string
+  status: BoardCellStatus | string
+  assignments: StaffAssignment[]
+}
+
+export type BoardSummary = {
+  open: number
+  filled: number
+  total: number
+  staffWithNoShifts: number
+}
+
+export type BoardResponse = {
+  building: { buildingId: number; code: string; name: string }
+  templates: ShiftTemplate[]
+  floors: BoardFloor[]
+  staff: BoardStaff[]
+  summary: BoardSummary
+  cells: BoardCell[]
+}
+
+export type AvailableStaff = {
+  staffId: number
+  name: string
+  role: string
+  shiftsThisWeek: number
+  reason?: string
+  detail?: string | null
+}
+
+export type AvailableResponse = {
+  available: AvailableStaff[]
+  busy: AvailableStaff[]
 }
 
 export type AssignableStaff = {
@@ -62,6 +127,7 @@ export type AssignmentArea = {
 export type BulkAssignResult = {
   created: number
   skipped: number
+  openRemaining?: number
   errors: Array<{ staffId: number | null; date: string; reason: string }>
 }
 
@@ -110,6 +176,29 @@ export function formatDayShort(key: string): { weekday: string; date: string } {
     weekday: date.toLocaleDateString('en-GB', { weekday: 'short' }),
     date: date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
   }
+}
+
+export function formatClock(value: string): string {
+  const trimmed = (value || '').trim()
+  if (trimmed.length >= 5) return trimmed.slice(0, 5)
+  return trimmed
+}
+
+export function formatTemplateHours(template: Pick<ShiftTemplate, 'startTime' | 'endTime'>): string {
+  return `${formatClock(template.startTime)}–${formatClock(template.endTime)}`
+}
+
+export function shortShiftName(name: string): string {
+  const lower = (name || '').trim().toLowerCase()
+  if (lower.startsWith('morn')) return 'Morn'
+  if (lower.startsWith('after')) return 'Aft'
+  if (lower.startsWith('night')) return 'Night'
+  return (name || '').slice(0, 4)
+}
+
+export function shortStaffName(name: string): string {
+  const parts = (name || '').trim().split(/\s+/)
+  return parts[parts.length - 1] || name
 }
 
 export function shiftRange(dateKey: string, preset: ShiftPreset, custom?: { startTime: string; endTime: string }): {
@@ -196,29 +285,110 @@ export async function listAssignmentAreas(floorId: number): Promise<AssignmentAr
   return Array.isArray(rows) ? rows : []
 }
 
+export async function listBoard(fromKey: string, toKey: string, buildingId: number): Promise<BoardResponse> {
+  const q = new URLSearchParams({
+    from: fromKey,
+    to: toKey,
+    buildingId: String(buildingId),
+  })
+  return requestJson<BoardResponse>(`${ASSIGNMENTS_API}/board?${q.toString()}`)
+}
+
+export async function listAvailable(params: {
+  startAt: string
+  endAt: string
+  buildingId?: number
+  floorId?: number
+  weekFrom?: string
+  weekTo?: string
+}): Promise<AvailableResponse> {
+  const q = new URLSearchParams({
+    startAt: params.startAt,
+    endAt: params.endAt,
+  })
+  if (params.buildingId) q.set('buildingId', String(params.buildingId))
+  if (params.floorId) q.set('floorId', String(params.floorId))
+  if (params.weekFrom) q.set('weekFrom', params.weekFrom)
+  if (params.weekTo) q.set('weekTo', params.weekTo)
+  const data = await requestJson<AvailableResponse>(`${ASSIGNMENTS_API}/available?${q.toString()}`)
+  return {
+    available: Array.isArray(data?.available) ? data.available : [],
+    busy: Array.isArray(data?.busy) ? data.busy : [],
+  }
+}
+
+export async function listShiftTemplates(activeOnly = true): Promise<ShiftTemplate[]> {
+  const q = new URLSearchParams({ activeOnly: String(activeOnly) })
+  const rows = await requestJson<ShiftTemplate[]>(`${TEMPLATES_API}?${q.toString()}`)
+  return Array.isArray(rows) ? rows : []
+}
+
+export async function createShiftTemplate(body: {
+  name: string
+  startTime: string
+  endTime: string
+  sortOrder?: number
+}): Promise<ShiftTemplate> {
+  return requestJson<ShiftTemplate>(TEMPLATES_API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function updateShiftTemplate(id: number, body: {
+  name: string
+  startTime: string
+  endTime: string
+  sortOrder?: number
+  isActive?: boolean
+}): Promise<ShiftTemplate> {
+  return requestJson<ShiftTemplate>(`${TEMPLATES_API}/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function deactivateShiftTemplate(id: number): Promise<ShiftTemplate> {
+  const data = await requestJson<{ success: boolean; template: ShiftTemplate }>(
+    `${TEMPLATES_API}/${id}/deactivate`,
+    { method: 'POST' },
+  )
+  return data.template
+}
+
 export async function createAssignment(body: {
   staffId: number
   buildingId: number
   floorId: number
   areaId?: number | null
   dutyType?: string
-  startAt: string
-  endAt: string
+  shiftTemplateId?: number
+  date?: string
+  startAt?: string
+  endAt?: string
   note?: string | null
 }): Promise<StaffAssignment> {
+  const payload: Record<string, unknown> = {
+    staffId: body.staffId,
+    buildingId: body.buildingId,
+    floorId: body.floorId,
+    areaId: body.areaId ?? null,
+    dutyType: body.dutyType || 'BOTH',
+    note: body.note ?? null,
+  }
+  if (body.shiftTemplateId && body.date) {
+    payload.shiftTemplateId = body.shiftTemplateId
+    payload.date = body.date
+  } else {
+    payload.startAt = body.startAt
+    payload.endAt = body.endAt
+  }
   return requestJson<StaffAssignment>(ASSIGNMENTS_API, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      staffId: body.staffId,
-      buildingId: body.buildingId,
-      floorId: body.floorId,
-      areaId: body.areaId ?? null,
-      dutyType: body.dutyType || 'BOTH',
-      startAt: body.startAt,
-      endAt: body.endAt,
-      note: body.note ?? null,
-    }),
+    body: JSON.stringify(payload),
   })
 }
 
@@ -239,11 +409,15 @@ export async function bulkAssign(body: {
   })
 }
 
-export async function copyWeek(fromWeekStart: string, toWeekStart: string): Promise<BulkAssignResult> {
+export async function copyWeek(
+  fromWeekStart: string,
+  toWeekStart: string,
+  buildingId: number,
+): Promise<BulkAssignResult> {
   return requestJson<BulkAssignResult>(`${ASSIGNMENTS_API}/copy-week`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fromWeekStart, toWeekStart }),
+    body: JSON.stringify({ fromWeekStart, toWeekStart, buildingId }),
   })
 }
 

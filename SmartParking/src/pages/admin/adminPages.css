@@ -3367,8 +3367,8 @@ body:has(.sp-admin-page) #root {
 
 .sp-week-grid {
   display: grid;
-  grid-template-columns: 118px repeat(7, minmax(108px, 1fr));
-  min-width: 920px;
+  grid-template-columns: 132px repeat(7, minmax(108px, 1fr));
+  min-width: 980px;
   border: 1px solid #e2e8f0;
   border-radius: 14px;
   overflow: hidden;
@@ -3377,7 +3377,8 @@ body:has(.sp-admin-page) #root {
 
 .sp-week-corner,
 .sp-week-dayhead,
-.sp-week-rowhead {
+.sp-week-rowhead,
+.sp-week-grouphead {
   background: #f8fafc;
   border-right: 1px solid #e2e8f0;
   border-bottom: 1px solid #e2e8f0;
@@ -3396,10 +3397,20 @@ body:has(.sp-admin-page) #root {
 
 .sp-week-rowhead {
   padding: 0.7rem 0.75rem;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.sp-week-grouphead {
+  grid-column: 1 / -1;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.9rem;
+  background: #f1f5f9;
 }
 
 .sp-week-cell {
-  min-height: 92px;
+  min-height: 72px;
   padding: 0.4rem;
   display: flex;
   flex-direction: column;
@@ -3407,6 +3418,10 @@ body:has(.sp-admin-page) #root {
   border-right: 1px solid #e2e8f0;
   border-bottom: 1px solid #e2e8f0;
   background: #fff;
+}
+
+.sp-week-cell.is-dim {
+  opacity: 0.38;
 }
 
 .sp-week-add {
@@ -3424,6 +3439,75 @@ body:has(.sp-admin-page) #root {
   border-color: #0d9488;
   color: #0d9488;
   background: #f0fdfa;
+}
+
+.sp-post-open {
+  appearance: none;
+  width: 100%;
+  min-height: 72px;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #fca5a5;
+  background: #fff1f2;
+  color: #991b1b;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  border-radius: 0;
+}
+
+.sp-post-open:hover:not(:disabled) {
+  background: #ffe4e6;
+  border-color: #ef4444;
+}
+
+.sp-post-open:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sp-post-open-swatch {
+  background: #fff1f2;
+  border: 1px dashed #fca5a5;
+}
+
+.sp-shift-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  align-items: center;
+  margin-bottom: 0.85rem;
+}
+
+.sp-shift-summary-item {
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.88rem;
+  color: #475569;
+}
+
+button.sp-shift-summary-item {
+  cursor: pointer;
+}
+
+button.sp-shift-summary-item.is-on {
+  border-color: #fca5a5;
+  background: #fff1f2;
+  color: #991b1b;
+}
+
+.sp-shift-summary-ok {
+  color: #0f766e;
+  font-weight: 650;
+  font-size: 0.88rem;
+}
+
+.sp-shift-view-toggle {
+  display: flex;
+  gap: 0.35rem;
 }
 
 .sp-shift-chip {
@@ -3447,10 +3531,67 @@ body:has(.sp-admin-page) #root {
   white-space: nowrap;
 }
 
-.sp-shift-chip-floor {
+.sp-shift-chip-floor,
+.sp-shift-chip-extra {
   opacity: 0.85;
   flex-shrink: 0;
   font-size: 0.72rem;
+}
+
+.sp-staff-off {
+  color: #94a3b8;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  padding: 0.35rem 0.2rem;
+}
+
+.sp-mobile-post-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.sp-mobile-post-label {
+  font-weight: 650;
+  min-width: 4.5rem;
+}
+
+.sp-available-list {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.35rem 0.75rem;
+}
+
+.sp-available-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.5rem 0;
+  margin: 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.sp-available-item:last-child {
+  border-bottom: 0;
+}
+
+.sp-busy-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.sp-remove-row + .sp-remove-row {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e2e8f0;
 }
 
 .sp-week-mobile-tabs {
