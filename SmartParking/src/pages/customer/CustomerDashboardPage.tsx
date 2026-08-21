@@ -186,7 +186,7 @@ export default function CustomerDashboardPage() {
       if (saved && VALID_CUSTOMER_DASHBOARD_TABS.includes(saved)) {
         return saved
       }
-    } catch {}
+    } catch { }
     return 'bookings'
   })
 
@@ -194,7 +194,7 @@ export default function CustomerDashboardPage() {
     setActiveTabState(tab)
     try {
       localStorage.setItem('customer_dashboard_tab', tab)
-    } catch {}
+    } catch { }
     setSearchParams(prev => {
       const next = new URLSearchParams(prev)
       next.set('tab', tab)
@@ -207,7 +207,7 @@ export default function CustomerDashboardPage() {
       setActiveTabState(tabParam)
       try {
         localStorage.setItem('customer_dashboard_tab', tabParam)
-      } catch {}
+      } catch { }
     }
   }, [tabParam])
 
@@ -546,12 +546,22 @@ export default function CustomerDashboardPage() {
     let msg = "Are you sure you want to remove this vehicle? This will unlink it from your account."
     if (v) {
       const origPlateNorm = normalizePlate(v.licensePlate)
-      const hasPass = passes.some(p => 
+      const hasPass = passes.some(p =>
         normalizePlate(p.licensePlate) === origPlateNorm &&
         ['ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL'].includes(p.status.toUpperCase())
       )
-      if (hasPass) {
-        msg += `\n\n⚠️ WARNING: Any active, pending, or suspended monthly subscriptions associated with this vehicle (${v.licensePlate}) will be CANCELLED automatically to prevent abuse.`
+      const hasBooking = bookings.some(b =>
+        normalizePlate(b.licensePlate) === origPlateNorm &&
+        ['ACTIVE', 'CONFIRMED', 'PENDING-APPROVAL', 'NEEDS-REVIEW'].includes(b.status.toUpperCase())
+      )
+      if (hasPass || hasBooking) {
+        msg += `\n\n⚠️ WARNING:`
+        if (hasPass) {
+          msg += `\n- Any active, pending, or suspended monthly subscriptions associated with this vehicle (${v.licensePlate}) will be CANCELLED automatically to prevent abuse.`
+        }
+        if (hasBooking) {
+          msg += `\n- Any active, confirmed, or pending bookings associated with this vehicle (${v.licensePlate}) will be CANCELLED automatically.`
+        }
       }
     }
     if (!window.confirm(msg)) {
@@ -581,6 +591,18 @@ export default function CustomerDashboardPage() {
       if (res.ok && data.success) {
         setToast({ type: 'success', message: 'Vehicle removed successfully.' })
         await fetchVehicles()
+        try {
+          const headers = { 'Authorization': `Bearer ${token || ''}` }
+          const resBook = await fetch(apiUrl('/api/v1/customer/auth/bookings'), { headers })
+          if (resBook.ok) {
+            const bData = await resBook.json()
+            if (bData.success && bData.bookings) {
+              setBookings(bData.bookings)
+            }
+          }
+        } catch (e) {
+          console.error("Failed to refetch bookings after deleting vehicle", e)
+        }
       } else {
         throw new Error(data.message || 'Failed to remove vehicle.')
       }
@@ -613,7 +635,7 @@ export default function CustomerDashboardPage() {
       const origPlateNorm = normalizePlate(editingVehicle.licensePlate)
       const newPlateNorm = normalizePlate(editVehicleForm.licensePlate)
       if (origPlateNorm !== newPlateNorm) {
-        const hasAssociatedPass = passes.some(p => 
+        const hasAssociatedPass = passes.some(p =>
           normalizePlate(p.licensePlate) === origPlateNorm &&
           ['ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL'].includes(p.status.toUpperCase())
         )
@@ -1533,16 +1555,13 @@ export default function CustomerDashboardPage() {
                                       ) : (() => {
                                         const notif = dbNotifications.find(n => n.licensePlate === v.licensePlate);
                                         if (!notif) return null;
-                                        const badgeClass = notif.status === 'resolved' || notif.status === 'approved'
-                                          ? 'bg-success text-white'
-                                          : notif.status === 'rejected'
-                                            ? 'bg-danger text-white'
-                                            : 'bg-warning text-dark';
-                                        const label = notif.status === 'resolved' || notif.status === 'approved'
-                                          ? 'Approved'
-                                          : notif.status === 'rejected'
-                                            ? 'Rejected'
-                                            : 'Pending Approval';
+                                        if (notif.status === 'resolved' || notif.status === 'approved') return null;
+                                        const badgeClass = notif.status === 'rejected'
+                                          ? 'bg-danger text-white'
+                                          : 'bg-warning text-dark';
+                                        const label = notif.status === 'rejected'
+                                          ? 'Rejected'
+                                          : 'Pending Approval';
                                         return (
                                           <span className={`badge ms-2 rounded-pill px-2.5 py-1 ${badgeClass}`} style={{ fontSize: '11px', textTransform: 'capitalize' }}>
                                             {label}
@@ -1942,14 +1961,14 @@ export default function CustomerDashboardPage() {
                   {(isTemporaryPlate(addVehicleForm.licensePlate) || requireOwnershipProof) && (
                     <div className="alert alert-warning p-3 small mb-0">
                       <strong>
-                        {requireOwnershipProof 
-                          ? "Ownership Transfer Required! This vehicle is registered to another account." 
+                        {requireOwnershipProof
+                          ? "Ownership Transfer Required! This vehicle is registered to another account."
                           : "Temporary Plate Detected!"}
                       </strong>
                       <div className="mb-0 mt-2">
                         <label className="form-label mb-1">
-                          {requireOwnershipProof 
-                            ? "Proof of New Ownership Attachment (Image)" 
+                          {requireOwnershipProof
+                            ? "Proof of New Ownership Attachment (Image)"
                             : "Attachment (Image)"}{" "}
                           <span className="text-danger">*</span>
                         </label>
@@ -2012,19 +2031,19 @@ export default function CustomerDashboardPage() {
                       {modalError}
                     </div>
                   )}
-                  {editingVehicle && 
-                   normalizePlate(editVehicleForm.licensePlate) !== normalizePlate(editingVehicle.licensePlate) && 
-                   passes.some(p => 
-                     normalizePlate(p.licensePlate) === normalizePlate(editingVehicle.licensePlate) &&
-                     ['ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL'].includes(p.status.toUpperCase())
-                   ) && (
-                    <div className="alert alert-warning p-2.5 mb-3 small d-flex align-items-start gap-2">
-                      <i className="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0" />
-                      <div>
-                        <strong>Monthly Pass Warning!</strong> Changing the license plate from <strong>{editingVehicle.licensePlate}</strong> to <strong>{editVehicleForm.licensePlate}</strong> will immediately <strong>CANCEL</strong> all active, pending, or suspended monthly subscriptions associated with this vehicle.
+                  {editingVehicle &&
+                    normalizePlate(editVehicleForm.licensePlate) !== normalizePlate(editingVehicle.licensePlate) &&
+                    passes.some(p =>
+                      normalizePlate(p.licensePlate) === normalizePlate(editingVehicle.licensePlate) &&
+                      ['ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL'].includes(p.status.toUpperCase())
+                    ) && (
+                      <div className="alert alert-warning p-2.5 mb-3 small d-flex align-items-start gap-2">
+                        <i className="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0" />
+                        <div>
+                          <strong>Monthly Pass Warning!</strong> Changing the license plate from <strong>{editingVehicle.licensePlate}</strong> to <strong>{editVehicleForm.licensePlate}</strong> will immediately <strong>CANCEL</strong> all active, pending, or suspended monthly subscriptions associated with this vehicle.
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
                   <div className="mb-3">
                     <label className="form-label fw-semibold text-muted">Vehicle Type</label>
                     <input
@@ -2224,7 +2243,7 @@ export default function CustomerDashboardPage() {
       )}
 
       <ParkingAssistantChat />
-      
+
       {/* Floating Toast Notification */}
       {toast && (
         <div className={`sp-toast sp-toast-${toast.type} show`} role="alert">

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, useMemo, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import FormCard from '../../components/FormCard'
 import PageHeader from '../../components/PageHeader'
@@ -169,16 +169,37 @@ export default function StaffWalkInPage() {
   const [autoPicking, setAutoPicking] = useState(false)
   const [faceImage, setFaceImage] = useState('')
   const [capturingFace, setCapturingFace] = useState(false)
+  const [currentZone, setCurrentZone] = useState<string | null>(null)
+
+  const zones = useMemo(() => {
+    const allZones = slots.map((s) => s.areaCode)
+    return Array.from(new Set(allZones)).sort()
+  }, [slots])
+
+  const zoneSlots = useMemo(() => {
+    return currentZone ? slots.filter((s) => s.areaCode === currentZone) : []
+  }, [slots, currentZone])
+
+  useEffect(() => {
+    if (slots.length > 0) {
+      setCurrentZone((current) => {
+        const hasCurrent = slots.some((s) => s.areaCode === current)
+        return hasCurrent ? current : slots[0].areaCode
+      })
+    } else {
+      setCurrentZone(null)
+    }
+  }, [slots])
+
   const idempotencyKey = useRef<string | null>(null)
   const faceVideoRef = useRef<HTMLVideoElement | null>(null)
   const qrCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
   const [cameras, setCameras] = useState<Array<{ id: string; label: string }>>([])
-  const [selectedCameraId, setSelectedCameraId] = useState('')
-  const [cameraRunning, setCameraRunning] = useState(false)
+  const [selectedFaceCameraId, setSelectedFaceCameraId] = useState('')
+  const [faceCameraRunning, setFaceCameraRunning] = useState(false)
+  const faceStreamRef = useRef<MediaStream | null>(null)
   const [capturedPhotoUrl, setCapturedPhotoUrl] = useState('')
-  const videoRef = useRef<HTMLVideoElement | null>(null)
-  const streamRef = useRef<MediaStream | null>(null)
 
   async function loadSlots(typeId: string) {
     if (!typeId) {
@@ -212,8 +233,12 @@ export default function StaffWalkInPage() {
         `/api/v1/walk-ins/slots/auto-pick?vehicleTypeId=${encodeURIComponent(vehicleTypeId)}`,
       )
       setSlots(response.slots)
-      if (response.slots.length > 0) setSlotId(String(response.slots[0].slotId))
-      else setError('No compatible slot found for auto-select.')
+      if (response.slots.length > 0) {
+        setSlotId(String(response.slots[0].slotId))
+        setCurrentZone(response.slots[0].areaCode)
+      } else {
+        setError('No compatible slot found for auto-select.')
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to auto-select a slot.')
     } finally {
@@ -221,34 +246,101 @@ export default function StaffWalkInPage() {
     }
   }
 
-  async function captureFace() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Browser does not support camera capture.')
-      return
+  useEffect(() => {
+    return () => {
+      if (faceStreamRef.current) {
+        faceStreamRef.current.getTracks().forEach((track) => track.stop())
+      }
     }
-    setCapturingFace(true)
+  }, [])
+
+  const stopFaceCamera = () => {
+    const stream = faceStreamRef.current
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop())
+    }
+    const video = faceVideoRef.current
+    if (video) {
+      video.pause()
+      video.srcObject = null
+    }
+    faceStreamRef.current = null
+    setFaceCameraRunning(false)
+  }
+
+  const startFaceCamera = async () => {
     setError('')
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-      })
+      stopFaceCamera()
+      localStorage.setItem('sp_walkin_face_camera_id', selectedFaceCameraId)
+
+      let stream
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            deviceId: selectedFaceCameraId ? { exact: selectedFaceCameraId } : undefined,
+            width: { ideal: 640 },
+            height: { ideal: 480 }
+          }
+        })
+      } catch (firstErr) {
+        console.warn('Exact deviceId failed for walk-in face camera, trying ideal fallback:', firstErr)
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              deviceId: selectedFaceCameraId ? { ideal: selectedFaceCameraId } : undefined,
+              width: { ideal: 640 },
+              height: { ideal: 480 }
+            }
+          })
+        } catch (secondErr) {
+          console.warn('Ideal fallback failed, trying generic video fallback:', secondErr)
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: true
+          })
+        }
+      }
+
       const video = faceVideoRef.current
-      if (!video) throw new Error('Face camera preview unavailable.')
+      if (!video) throw new Error('Face camera element unavailable.')
+      faceStreamRef.current = stream
       video.srcObject = stream
       video.muted = true
       video.playsInline = true
       await video.play()
-      await new Promise<void>((resolve) => { video.onloadeddata = () => resolve() })
-      const canvas = document.createElement('canvas')
-      canvas.width = video.videoWidth || 640
-      canvas.height = video.videoHeight || 480
-      canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
-      setFaceImage(canvas.toDataURL('image/jpeg', 0.9))
-      stream.getTracks().forEach((track) => track.stop())
-      video.srcObject = null
+      setFaceCameraRunning(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to capture face photo.')
+      console.error('Failed to start face camera:', err)
+      setError(err instanceof Error ? err.message : 'Unable to start face camera.')
+      stopFaceCamera()
+    }
+  }
+
+  async function captureFace() {
+    setError('')
+    setCapturingFace(true)
+    try {
+      // If the face camera is running, capture directly from its visible preview video element
+      if (faceCameraRunning && faceVideoRef.current) {
+        const photo = await drawVideoFrame(faceVideoRef.current)
+        setFaceImage(photo)
+        stopFaceCamera()
+        return
+      }
+
+      // Otherwise, start the face camera, capture the frame, and stop the camera
+      await startFaceCamera()
+      const video = faceVideoRef.current
+      if (!video) throw new Error('Face camera element unavailable.')
+      const photo = await drawVideoFrame(video)
+      setFaceImage(photo)
+      stopFaceCamera()
+    } catch (err) {
+      console.error('Capture face failed:', err)
+      setError(err instanceof Error ? err.message : 'Capture face failed.')
     } finally {
       setCapturingFace(false)
     }
@@ -295,53 +387,7 @@ export default function StaffWalkInPage() {
     return canvas.toDataURL('image/jpeg', 0.9)
   }
 
-  useEffect(() => {
-    if (!selectedCameraId || !videoRef.current) {
-      setCameraRunning(false)
-      return
-    }
-    let activeStream: MediaStream | null = null
-
-    async function bindCamera() {
-      try {
-        localStorage.setItem('sp_walkin_camera_id', selectedCameraId)
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { deviceId: { exact: selectedCameraId } }
-        })
-        activeStream = stream
-        streamRef.current = stream
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-          void videoRef.current.play()
-          setCameraRunning(true)
-        }
-      } catch (err) {
-        console.error('Failed to bind camera:', err)
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true })
-          activeStream = stream
-          streamRef.current = stream
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream
-            void videoRef.current.play()
-            setCameraRunning(true)
-          }
-        } catch (err2) {
-          console.error('Fallback camera failed:', err2)
-          setCameraRunning(false)
-        }
-      }
-    }
-    void bindCamera()
-
-    return () => {
-      if (activeStream) {
-        activeStream.getTracks().forEach((track) => track.stop())
-      }
-      setCameraRunning(false)
-    }
-  }, [selectedCameraId, result])
+  // Vehicle camera useEffect removed
 
   useEffect(() => {
     async function initCameras() {
@@ -358,11 +404,11 @@ export default function StaffWalkInPage() {
           }))
         setCameras(videoDevices)
         if (videoDevices.length > 0) {
-          const savedCameraId = localStorage.getItem('sp_walkin_camera_id')
-          const selected = videoDevices.some((c) => c.id === savedCameraId)
-            ? (savedCameraId || '')
-            : videoDevices[0].id
-          setSelectedCameraId(selected)
+          const savedFaceCameraId = localStorage.getItem('sp_walkin_face_camera_id')
+          const selectedFace = videoDevices.some((c) => c.id === savedFaceCameraId)
+            ? (savedFaceCameraId || '')
+            : videoDevices.length > 1 ? videoDevices[1].id : videoDevices[0].id
+          setSelectedFaceCameraId(selectedFace)
         }
       } catch (err) {
         console.error('Failed to initialize cameras:', err)
@@ -443,14 +489,44 @@ export default function StaffWalkInPage() {
       slotId,
       qrCardText: '',
     })
-    let capturedPhoto = ''
-    if (cameraRunning && videoRef.current) {
-      try {
-        capturedPhoto = await drawVideoFrame(videoRef.current)
-        setCapturedPhotoUrl(capturedPhoto)
-      } catch (err) {
-        console.error('Failed to capture snapshot:', err)
+    // Auto-capture the face photo on registration if it hasn't been captured manually
+    let facePhoto = faceImage
+    if (!facePhoto) {
+      // 1. Try active face camera if running
+      if (faceCameraRunning && faceVideoRef.current) {
+        try {
+          facePhoto = await drawVideoFrame(faceVideoRef.current)
+        } catch (err) {
+          console.warn('Auto-capture from running face camera failed:', err)
+        }
       }
+
+      // 2. Try to open the face camera dynamically in background
+      if (!facePhoto) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              deviceId: selectedFaceCameraId ? { ideal: selectedFaceCameraId } : undefined,
+              width: { ideal: 640 },
+              height: { ideal: 480 }
+            }
+          })
+          const tempVideo = document.createElement('video')
+          tempVideo.srcObject = stream
+          tempVideo.muted = true
+          tempVideo.playsInline = true
+          await tempVideo.play()
+          facePhoto = await drawVideoFrame(tempVideo)
+          stream.getTracks().forEach((track) => track.stop())
+        } catch (err) {
+          console.error('Auto-capture face camera failed:', err)
+        }
+      }
+    }
+
+    if (facePhoto) {
+      setCapturedPhotoUrl(facePhoto)
     }
 
     try {
@@ -463,7 +539,7 @@ export default function StaffWalkInPage() {
         body,
       })
 
-      if (capturedPhoto && created.ticketId) {
+      if (facePhoto && created.ticketId) {
         try {
           await requestJson('/api/v1/scan/evidence', {
             method: 'POST',
@@ -471,20 +547,14 @@ export default function StaffWalkInPage() {
             body: JSON.stringify({
               ticketId: created.ticketId,
               action: 'CHECK_IN',
-              cameraA: capturedPhoto,
-              cameraB: capturedPhoto,
+              cameraA: facePhoto,
+              cameraB: facePhoto,
             }),
           })
         } catch (err) {
           console.error('Failed to save evidence:', err)
         }
-      }
 
-      setResult({
-        ...created,
-        licensePlate: formatLicensePlateInput(created.licensePlate, vehicleTypeId),
-      })
-      if (faceImage && created.ticketId) {
         try {
           await requestJson('/api/v1/scan/face', {
             method: 'POST',
@@ -492,13 +562,18 @@ export default function StaffWalkInPage() {
             body: JSON.stringify({
               ticketId: String(created.ticketId),
               action: 'CHECK_IN',
-              image: faceImage,
+              image: facePhoto,
             }),
           })
         } catch {
           // Face photo is best-effort check-in evidence; never block the walk-in.
         }
       }
+
+      setResult({
+        ...created,
+        licensePlate: formatLicensePlateInput(created.licensePlate, vehicleTypeId),
+      })
     } catch (err) {
       const requestError = err instanceof Error
         ? err.message
@@ -648,38 +723,84 @@ export default function StaffWalkInPage() {
                       <i className="bi bi-arrow-clockwise me-1" /> Refresh
                     </button>
                   </div>
-                  <select
-                    id="walk-in-slot"
-                    className="form-select"
-                    required
-                    disabled={!vehicleTypeId || loadingSlots}
-                    value={slotId}
-                    onChange={(event) => { markRequestChanged(); setSlotId(event.target.value) }}
-                  >
-                    <option value="">
-                      {loadingSlots ? 'Checking live availability...'
-                        : !vehicleTypeId ? 'Select a vehicle type first'
-                          : slots.length === 0 ? 'No compatible slots available' : 'Select an available slot'}
-                    </option>
-                    {slots.map((slot) => (
-                      <option key={slot.slotId} value={slot.slotId}>
-                        {slot.slotCode} - {slot.areaCode} ({slot.slotType})
-                      </option>
-                    ))}
-                  </select>
+                  {loadingSlots ? (
+                    <div className="text-center py-3 text-muted border rounded-3 bg-light">
+                      <span className="spinner-border spinner-border-sm me-2" role="status" />
+                      Checking live availability…
+                    </div>
+                  ) : !vehicleTypeId ? (
+                    <div className="text-center py-3 text-muted border rounded-3 bg-light">
+                      Select a vehicle type first
+                    </div>
+                  ) : slots.length === 0 ? (
+                    <div className="text-center py-3 text-muted border rounded-3 bg-light">
+                      No compatible slots available
+                    </div>
+                  ) : (
+                    <>
+                      {zones.length > 1 && (
+                        <div className={styles.floorNav}>
+                          {zones.map((zone) => (
+                            <button
+                              key={zone}
+                              type="button"
+                              className={`${styles.floorPill} ${currentZone === zone ? styles.floorPillActive : ""}`}
+                              onClick={() => setCurrentZone(zone)}
+                            >
+                              Zone {zone}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div className={styles.slotGrid}>
+                        {zoneSlots.map((slot) => (
+                          <button
+                            key={slot.slotId}
+                            type="button"
+                            className={`${styles.slotButton} ${String(slot.slotId) === slotId ? styles.slotButtonActive : ""}`}
+                            onClick={() => { markRequestChanged(); setSlotId(String(slot.slotId)) }}
+                          >
+                            {slot.slotCode}
+                          </button>
+                        ))}
+                      </div>
+                      {slotId && (
+                        (() => {
+                          const selectedSlot = slots.find((s) => String(s.slotId) === slotId)
+                          if (!selectedSlot) return null
+                          return (
+                            <div className={styles.selectedSlotSummary}>
+                              <div className="text-muted small">Selected Parking Space</div>
+                              <div className="fs-5 fw-bold text-success">
+                                {selectedSlot.slotCode}
+                                <span className="badge bg-light text-dark border ms-2" style={{ fontSize: "0.75rem" }}>
+                                  {selectedSlot.slotType}
+                                </span>
+                              </div>
+                              <div className="small text-muted">
+                                <i className="bi bi-geo-alt me-1" />
+                                Zone {selectedSlot.areaCode}
+                              </div>
+                            </div>
+                          )
+                        })()
+                      )}
+                    </>
+                  )}
                   <div className="form-text">Availability is checked again inside the creation transaction.</div>
                 </div>
-                {/* Physical QR card selection removed */}
                 <div className="col-12">
-                  <label className="form-label fw-semibold">Vehicle Entry Snapshot (Evidence)</label>
+                  <label className="form-label fw-semibold">Customer face <span className="text-muted fw-normal">(check-in evidence)</span></label>
                   {cameras.length > 0 && (
                     <select
-                      className="form-select mb-2"
-                      value={selectedCameraId}
+                      className="form-select form-select-sm mb-2"
+                      style={{ maxWidth: '320px' }}
+                      value={selectedFaceCameraId}
                       onChange={(event) => {
-                        setSelectedCameraId(event.target.value)
+                        setSelectedFaceCameraId(event.target.value)
+                        localStorage.setItem('sp_walkin_face_camera_id', event.target.value)
                       }}
-                      disabled={submitting}
+                      disabled={faceCameraRunning || capturingFace}
                     >
                       {cameras.map((camera) => (
                         <option key={camera.id} value={camera.id}>
@@ -688,38 +809,49 @@ export default function StaffWalkInPage() {
                       ))}
                     </select>
                   )}
-                  <div className="bg-dark rounded overflow-hidden position-relative" style={{ aspectRatio: '16 / 9', maxWidth: '480px' }}>
-                    <video ref={videoRef} className="w-100 h-100 object-fit-cover" muted playsInline />
-                    {!cameraRunning && (
-                      <div className="position-absolute top-50 start-50 translate-middle text-white-50 small text-center">
-                        {cameras.length === 0 ? 'No camera available' : 'Starting camera...'}
-                      </div>
-                    )}
+
+                  <div className="bg-dark rounded overflow-hidden position-relative my-2" style={{ aspectRatio: '16 / 9', maxWidth: '320px', display: faceCameraRunning ? 'block' : 'none' }}>
+                    <video ref={faceVideoRef} className="w-100 h-100 object-fit-cover" muted playsInline />
                   </div>
-                  <div className="form-text mt-1">A live snapshot is automatically captured and attached to the ticket on check-in.</div>
-                </div>
-                <div className="col-12">
-                  <label className="form-label fw-semibold">Customer face <span className="text-muted fw-normal">(check-in evidence)</span></label>
-                  <div className="d-flex align-items-center gap-3">
-                    <button
-                      type="button"
-                      className="btn btn-outline-primary"
-                      onClick={() => void captureFace()}
-                      disabled={capturingFace}
-                    >
-                      {capturingFace
-                        ? <><span className="spinner-border spinner-border-sm me-1" />Capturing…</>
-                        : <><i className="bi bi-person-bounding-box me-1" />Capture face</>}
-                    </button>
+
+                  <div className="d-flex align-items-center gap-2 flex-wrap">
+                    {!faceCameraRunning ? (
+                      <button
+                        type="button"
+                        className="btn btn-outline-success btn-sm"
+                        onClick={() => void startFaceCamera()}
+                        disabled={submitting}
+                      >
+                        <i className="bi bi-camera-video me-1" /> Start face camera
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => void captureFace()}
+                          disabled={capturingFace}
+                        >
+                          {capturingFace ? <span className="spinner-border spinner-border-sm me-1" /> : <i className="bi bi-person-bounding-box me-1" />}
+                          Capture face
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline-danger btn-sm"
+                          onClick={stopFaceCamera}
+                        >
+                          <i className="bi bi-stop-circle me-1" /> Stop
+                        </button>
+                      </>
+                    )}
                     {faceImage && (
-                      <div className="d-flex align-items-center gap-2">
-                        <img src={faceImage} alt="Captured face" style={{ height: '80px', borderRadius: '8px' }} />
-                        <button type="button" className="btn btn-sm btn-link" onClick={() => setFaceImage('')}>Retake</button>
+                      <div className="d-flex align-items-center gap-2 ms-2">
+                        <img src={faceImage} alt="Captured face" style={{ height: '60px', borderRadius: '8px' }} />
+                        <button type="button" className="btn btn-sm btn-link text-danger" onClick={() => setFaceImage('')}>Clear</button>
                       </div>
                     )}
                   </div>
-                  <video ref={faceVideoRef} className="d-none" muted playsInline />
-                  <div className="form-text">The face photo is saved as check-in evidence after the walk-in is created.</div>
+                  <div className="form-text mt-1">The face photo is saved as check-in evidence after the walk-in is created.</div>
                 </div>
               </div>
 

@@ -626,7 +626,7 @@ public class TicketJpaController implements Serializable {
                 return Math.max(5, Integer.parseInt(value.trim()));
             }
         } catch (Exception ignored) { /* fallback below */ }
-        return 60;
+        return 3600;
     }
 
     /**
@@ -814,19 +814,42 @@ public class TicketJpaController implements Serializable {
                 em.getTransaction().rollback();
                 return ScanResult.error(403, "TOKEN_MISMATCH", "Invalid QR token", ticketId);
             }
-            // Rotating-token enforcement: a captured/old QR stops working once expired.
+            boolean isMonthlyPass = row.length > 23 && row[23] != null;
+            // Rotating-token enforcement: disabled as requested so that the QR code remains valid throughout their stay and only becomes inactive after they check out.
+            /*
             java.sql.Timestamp qrExpiresAt = row.length > 22 && row[22] != null
                     ? (java.sql.Timestamp) row[22] : null;
-            boolean isMonthlyPass = row.length > 23 && row[23] != null;
-            if (!trustedStaffCheckout && qrExpiresAt != null
-                    && qrExpiresAt.getTime() < System.currentTimeMillis()) {
+            if (!trustedStaffCheckout && !firstScan && qrExpiresAt != null
+                    && qrExpiresAt.getTime() + 15 * 60 * 1000L < System.currentTimeMillis()) {
                 em.getTransaction().rollback();
                 return ScanResult.error(403, "QR_EXPIRED",
                         "QR code expired — ask the customer to refresh", ticketId);
             }
+            */
             String normalizedDecision = scanDecision != null ? scanDecision.trim().toLowerCase() : "";
             boolean decisionPaid = "paid".equals(normalizedDecision);
             boolean decisionUnpaid = "unpaid".equals(normalizedDecision);
+            boolean decisionRefuse = "refuse".equals(normalizedDecision) || "refused".equals(normalizedDecision);
+            if (decisionRefuse) {
+                em.getTransaction().rollback();
+                EntityManager logEm = getEntityManager();
+                try {
+                    logEm.getTransaction().begin();
+                    logEm.createNativeQuery(
+                            "INSERT INTO dbo.Parking_log (ticket_id, staff_id, action, action_time, note) "
+                            + "VALUES (?, ?, 'FACE_MISMATCH_REFUSED', SYSDATETIME(), ?)")
+                            .setParameter(1, ticketId)
+                            .setParameter(2, staffId)
+                            .setParameter(3, "Attendant refused checkout: Driver face does not match check-in photo.")
+                            .executeUpdate();
+                    logEm.getTransaction().commit();
+                } catch (Exception logEx) {
+                    // ignore log write failures
+                } finally {
+                    logEm.close();
+                }
+                return ScanResult.error(400, "CHECKOUT_REFUSED", "ATTENTION: Checkout refused due to face mismatch.", ticketId);
+            }
             if (isExpired(bookingStatus)) {
                 em.getTransaction().rollback();
                 return ScanResult.error(409, "BOOKING_EXPIRED",
@@ -993,7 +1016,7 @@ public class TicketJpaController implements Serializable {
                 if (!isPaid && !decisionPaid && !decisionUnpaid) {
                     em.getTransaction().rollback();
                     return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                            entryTimestamp, checkoutFee, remainingDue, settledAmount, customerName,
+                            entryTimestamp, checkoutAt, checkoutFee, remainingDue, settledAmount, customerName,
                             expectedPlate, bookedVehicleType, ticketStatus, customerId);
                 }
                 if (!isPaid && decisionPaid) {
@@ -1005,7 +1028,7 @@ public class TicketJpaController implements Serializable {
                     if (!OverstayDebtPolicy.canCreateCashDebt(remainingDue)) {
                         em.getTransaction().rollback();
                         return buildPaymentRequiredResult(ticketId, bookingId, slotCode,
-                                targetTimestamp, entryTimestamp, checkoutFee, remainingDue,
+                                targetTimestamp, entryTimestamp, checkoutAt, checkoutFee, remainingDue,
                                 settledAmount, customerName, expectedPlate, bookedVehicleType,
                                 ticketStatus, customerId);
                     }
@@ -1174,7 +1197,7 @@ public class TicketJpaController implements Serializable {
     }
 
     private ScanResult buildPaymentRequiredResult(int ticketId, int bookingId, String slotCode,
-            java.sql.Timestamp targetTimestamp, java.sql.Timestamp entryTimestamp,
+            java.sql.Timestamp targetTimestamp, java.sql.Timestamp entryTimestamp, java.sql.Timestamp checkoutAt,
             PricingrulesJpaController.FeeBreakdown fee, java.math.BigDecimal remainingDue, java.math.BigDecimal settledAmount,
             String customerName, String licensePlate, String vehicleType, String ticketStatus,
             Integer customerId) {
@@ -1197,6 +1220,7 @@ public class TicketJpaController implements Serializable {
         result.vehicleType = vehicleType;
         result.targetTime = targetTimestamp != null ? targetTimestamp.toString() : "";
         result.entryTime = entryTimestamp != null ? entryTimestamp.toString() : "";
+        result.exitTime = checkoutAt != null ? checkoutAt.toString() : "";
         result.status = ticketStatus;
         result.parkingFee = remainingDue != null ? remainingDue : finalAmount;
         result.overdueFee = overdueAmount;
