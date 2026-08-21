@@ -55,6 +55,7 @@ export type BoardStaff = {
 }
 
 export type BoardCellStatus = 'OPEN' | 'FILLED' | 'OVERSTAFFED'
+export type BoardCellPhase = 'UPCOMING' | 'LIVE' | 'ENDED'
 
 export type BoardCell = {
   date: string
@@ -63,12 +64,15 @@ export type BoardCell = {
   startAt: string
   endAt: string
   status: BoardCellStatus | string
+  phase?: BoardCellPhase | string
+  assignable?: boolean
   assignments: StaffAssignment[]
 }
 
 export type BoardSummary = {
   open: number
   filled: number
+  missed?: number
   total: number
   staffWithNoShifts: number
 }

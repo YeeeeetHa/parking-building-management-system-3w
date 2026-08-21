@@ -366,6 +366,23 @@ final class StaffAssignmentSupport {
         return calendar.getTime();
     }
 
+    /** True when the shift window is already over (endAt is not after now). */
+    static boolean shiftHasEnded(Date endAt) {
+        return endAt != null && !endAt.after(new Date());
+    }
+
+    /** UPCOMING (now before start), LIVE (in window), or ENDED (now at or after end). */
+    static String cellPhase(Date startAt, Date endAt) {
+        Date now = new Date();
+        if (startAt != null && now.before(startAt)) {
+            return "UPCOMING";
+        }
+        if (endAt == null || !endAt.after(now)) {
+            return "ENDED";
+        }
+        return "LIVE";
+    }
+
     static String formatDateKey(Date value) {
         if (value == null) {
             return "";

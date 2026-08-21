@@ -17,8 +17,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -584,6 +586,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
                         reason = "OVERLAP";
                     } else if (validationError.startsWith("POST_FULL:")) {
                         reason = "POST_FULL";
+                    } else if (validationError.startsWith("SHIFT_ENDED:")) {
+                        reason = "SHIFT_ENDED";
                     }
                     result.addError(staffIds.get(s), dates.get(d), reason);
                     continue;
@@ -664,6 +668,11 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "MISSING_FLOOR");
                 continue;
             }
+            if (StaffAssignmentSupport.shiftHasEnded(payload.endAt)) {
+                result.skipped++;
+                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "SHIFT_ENDED");
+                continue;
+            }
             String validationError = validateReferences(payload, null);
             if (validationError != null) {
                 result.skipped++;
@@ -672,6 +681,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
                     reason = "OVERLAP";
                 } else if (validationError.startsWith("POST_FULL:")) {
                     reason = "POST_FULL";
+                } else if (validationError.startsWith("SHIFT_ENDED:")) {
+                    reason = "SHIFT_ENDED";
                 }
                 result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), reason);
                 continue;
@@ -783,6 +794,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
             } else if (validationError.startsWith("POST_FULL:")) {
                 status = HttpServletResponse.SC_CONFLICT;
                 message = validationError.substring("POST_FULL:".length());
+            } else if (validationError.startsWith("SHIFT_ENDED:")) {
+                message = validationError.substring("SHIFT_ENDED:".length());
             }
             writeError(response, status, message);
             return;
@@ -841,6 +854,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
             } else if (validationError.startsWith("POST_FULL:")) {
                 status = HttpServletResponse.SC_CONFLICT;
                 message = validationError.substring("POST_FULL:".length());
+            } else if (validationError.startsWith("SHIFT_ENDED:")) {
+                message = validationError.substring("SHIFT_ENDED:".length());
             }
             writeError(response, status, message);
             return;
@@ -1084,6 +1099,9 @@ public class StaffAssignmentController extends BaseHttpServlet {
         if (assignmentDao.hasOverlap(payload.staffId, payload.startAt, payload.endAt, excludeAssignmentId)) {
             return "OVERLAP:This staff already has an overlapping SCHEDULED or ACTIVE shift.";
         }
+        if (StaffAssignmentSupport.shiftHasEnded(payload.endAt)) {
+            return "SHIFT_ENDED:Cannot assign a shift that has already ended.";
+        }
         if (assignmentDao.isPostFilled(payload.buildingId, payload.floorId, payload.startAt, payload.endAt,
                 excludeAssignmentId)) {
             return "POST_FULL:This post is already filled.";
@@ -1153,11 +1171,55 @@ public class StaffAssignmentController extends BaseHttpServlet {
         }
     }
 
+    /**
+     * Active templates plus inactive ones that still have an assignment in this
+     * week so deactivated shifts do not vanish from Coverage / By staff.
+     */
+    private List<Shifttemplate> templatesForBoard(List<Staffassignment> rows) {
+        List<Shifttemplate> templates = new ArrayList<Shifttemplate>(templateDao.list(true));
+        Set<Integer> seen = new HashSet<Integer>();
+        for (int i = 0; i < templates.size(); i++) {
+            Integer id = templates.get(i).getShiftTemplateId();
+            if (id != null) {
+                seen.add(id);
+            }
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            Staffassignment row = rows.get(i);
+            if (StaffAssignmentSupport.isCancelled(row)) {
+                continue;
+            }
+            Shifttemplate template = row.getShiftTemplateId();
+            if (template == null || template.getShiftTemplateId() == null) {
+                continue;
+            }
+            if (seen.contains(template.getShiftTemplateId())) {
+                continue;
+            }
+            templates.add(template);
+            seen.add(template.getShiftTemplateId());
+        }
+        Collections.sort(templates, new Comparator<Shifttemplate>() {
+            @Override
+            public int compare(Shifttemplate left, Shifttemplate right) {
+                int leftOrder = left.getSortOrder() == null ? 0 : left.getSortOrder().intValue();
+                int rightOrder = right.getSortOrder() == null ? 0 : right.getSortOrder().intValue();
+                if (leftOrder != rightOrder) {
+                    return leftOrder - rightOrder;
+                }
+                String leftName = left.getName() == null ? "" : left.getName();
+                String rightName = right.getName() == null ? "" : right.getName();
+                return leftName.compareToIgnoreCase(rightName);
+            }
+        });
+        return templates;
+    }
+
     private BoardSnapshot buildBoard(Building building, Date from, Date to) {
         List<Floor> floors = assignmentDao.listActiveFloorsByBuilding(building.getBuildingId());
-        List<Shifttemplate> templates = templateDao.list(true);
         Date queryTo = StaffAssignmentSupport.addDays(to, 2);
         List<Staffassignment> rows = assignmentDao.list(from, queryTo, building.getBuildingId(), null, null);
+        List<Shifttemplate> templates = templatesForBoard(rows);
         List<Staff> staffList = staffDao.listAssignableStaff();
         List<Date> days = StaffAssignmentSupport.eachDay(from, to);
 
@@ -1172,6 +1234,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
 
         int open = 0;
         int filled = 0;
+        int missed = 0;
         int total = floors.size() * templates.size() * days.size();
         StringBuilder cells = new StringBuilder("[");
         boolean firstCell = true;
@@ -1183,6 +1246,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 if (range == null) {
                     continue;
                 }
+                String phase = StaffAssignmentSupport.cellPhase(range[0], range[1]);
+                boolean assignable = template.isActive() && !"ENDED".equals(phase);
                 for (int f = 0; f < floors.size(); f++) {
                     Floor floor = floors.get(f);
                     List<Staffassignment> matches = new ArrayList<Staffassignment>();
@@ -1199,9 +1264,11 @@ public class StaffAssignmentController extends BaseHttpServlet {
                     } else if (matches.size() > 1) {
                         status = "OVERSTAFFED";
                     }
-                    if ("OPEN".equals(status)) {
+                    if ("OPEN".equals(status) && assignable) {
                         open++;
-                    } else {
+                    } else if ("OPEN".equals(status) && "ENDED".equals(phase)) {
+                        missed++;
+                    } else if (!"OPEN".equals(status)) {
                         filled++;
                     }
                     if (!firstCell) {
@@ -1223,6 +1290,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
                             .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(range[1])))
                             .append(',')
                             .append("\"status\":").append(StaffAssignmentSupport.jsonString(status)).append(',')
+                            .append("\"phase\":").append(StaffAssignmentSupport.jsonString(phase)).append(',')
+                            .append("\"assignable\":").append(assignable ? "true" : "false").append(',')
                             .append("\"assignments\":[");
                     for (int m = 0; m < matches.size(); m++) {
                         if (m > 0) {
@@ -1237,6 +1306,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
         cells.append(']');
         board.open = open;
         board.filled = filled;
+        board.missed = missed;
         board.total = total;
         board.cellsJson = cells.toString();
         return board;
@@ -1275,6 +1345,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
         Date to;
         int open;
         int filled;
+        int missed;
         int total;
         String cellsJson;
 
@@ -1347,6 +1418,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
             json.append("],\"summary\":{")
                     .append("\"open\":").append(open).append(',')
                     .append("\"filled\":").append(filled).append(',')
+                    .append("\"missed\":").append(missed).append(',')
                     .append("\"total\":").append(total).append(',')
                     .append("\"staffWithNoShifts\":").append(noShifts)
                     .append("},\"cells\":").append(cellsJson);

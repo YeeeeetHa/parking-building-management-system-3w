@@ -45,8 +45,24 @@ function statusClass(status: EffectiveStatus | string): string {
 }
 
 function canRemove(row: StaffAssignment): boolean {
-  const effective = effectiveOf(row)
-  return effective === 'WAITING'
+  const end = Date.parse(String(row.endAt || '').replace(' ', 'T'))
+  return Number.isFinite(end) && end > Date.now()
+}
+
+function cellPhaseOf(cell: BoardCell): string {
+  if (cell.phase) return String(cell.phase).toUpperCase()
+  const start = Date.parse(String(cell.startAt || '').replace(' ', 'T'))
+  const end = Date.parse(String(cell.endAt || '').replace(' ', 'T'))
+  const now = Date.now()
+  if (Number.isFinite(start) && now < start) return 'UPCOMING'
+  if (Number.isFinite(end) && now >= end) return 'ENDED'
+  return 'LIVE'
+}
+
+function cellAssignable(cell: BoardCell | undefined): boolean {
+  if (!cell) return false
+  if (typeof cell.assignable === 'boolean') return cell.assignable
+  return (cell.status || 'OPEN').toUpperCase() === 'OPEN' && cellPhaseOf(cell) !== 'ENDED'
 }
 
 function emptyBoard(): BoardResponse {
@@ -55,7 +71,7 @@ function emptyBoard(): BoardResponse {
     templates: [],
     floors: [],
     staff: [],
-    summary: { open: 0, filled: 0, total: 0, staffWithNoShifts: 0 },
+    summary: { open: 0, filled: 0, missed: 0, total: 0, staffWithNoShifts: 0 },
     cells: [],
   }
 }
@@ -92,6 +108,7 @@ export default function ShiftAssignmentPage() {
 
   const days = useMemo(() => weekDays(weekStart), [weekStart])
   const weekEnd = days[6]
+  const weekIsOver = weekEnd < today
 
   const showAlert = useCallback((message: string, type: AlertState['type']) => {
     setAlert({ message, type })
@@ -124,7 +141,7 @@ export default function ShiftAssignmentPage() {
           floors: Array.isArray(data.floors) ? data.floors : [],
           staff: Array.isArray(data.staff) ? data.staff : [],
           cells: Array.isArray(data.cells) ? data.cells : [],
-          summary: data.summary || { open: 0, filled: 0, total: 0, staffWithNoShifts: 0 },
+          summary: data.summary || { open: 0, filled: 0, missed: 0, total: 0, staffWithNoShifts: 0 },
         })
       } catch (error) {
         showAlert(error instanceof Error ? error.message : 'Could not load the week board.', 'danger')
@@ -180,6 +197,11 @@ export default function ShiftAssignmentPage() {
     : undefined
 
   const openFill = (cell: BoardCell) => {
+    if (!cellAssignable(cell)) return
+    if (cellPhaseOf(cell) === 'LIVE'
+        && !window.confirm('This shift already started. Assign someone now?')) {
+      return
+    }
     setFillCell(cell)
     setPickedStaffId('')
     setBusyOpen(false)
@@ -203,6 +225,7 @@ export default function ShiftAssignmentPage() {
   const handleAssign = async (event: FormEvent) => {
     event.preventDefault()
     if (!fillCell || !pickedStaffId || !buildingId) return
+    if (!cellAssignable(fillCell)) return
     setSubmitting(true)
     try {
       await createAssignment({
@@ -239,13 +262,22 @@ export default function ShiftAssignmentPage() {
 
   const handleCopyWeek = async () => {
     if (!buildingId) return
+    if (weekIsOver) {
+      showAlert('This week is over. Nothing to fill.', 'danger')
+      setCopyOpen(false)
+      return
+    }
     setSubmitting(true)
     try {
       const result = await copyWeek(addDays(weekStart, -7), weekStart, Number(buildingId))
       setCopyOpen(false)
       const stillOpen = result.openRemaining ?? 0
+      const endedSkips = (result.errors || []).filter((row) => row.reason === 'SHIFT_ENDED').length
+      const skipNote = result.skipped
+        ? `, skipped ${result.skipped}${endedSkips ? ` (${endedSkips} already ended)` : ''}`
+        : ''
       showAlert(
-        `Filled ${result.created} post${result.created === 1 ? '' : 's'}${result.skipped ? `, skipped ${result.skipped}` : ''}${stillOpen ? `, ${stillOpen} still open` : ''}.`,
+        `Filled ${result.created} post${result.created === 1 ? '' : 's'}${skipNote}${stillOpen ? `, ${stillOpen} still open` : ''}.`,
         result.created ? 'success' : 'danger',
       )
       if (stillOpen > 0) setOpenOnly(true)
@@ -351,21 +383,35 @@ export default function ShiftAssignmentPage() {
     const cell = getCell(dateKey, template.shiftTemplateId, floorId)
     const status = (cell?.status || 'OPEN').toUpperCase()
     const assignments = cell?.assignments || []
-    const dimFilled = openOnly && status !== 'OPEN'
+    const assignable = cellAssignable(cell)
+    const phase = cell ? cellPhaseOf(cell) : 'UPCOMING'
+    const dimFilled = openOnly && !(status === 'OPEN' && assignable)
     if (status === 'OPEN' || !cell) {
+      if (!assignable) {
+        return (
+          <span
+            className={`sp-week-cell sp-post-unfilled${dimFilled ? ' is-dim' : ''}`}
+            title={cell ? `${cell.startAt} – ${cell.endAt}` : undefined}
+          >
+            Unfilled
+          </span>
+        )
+      }
+      const late = phase === 'LIVE'
       return (
         <button
           type="button"
-          className={`sp-week-cell sp-post-open${dimFilled ? ' is-dim' : ''}`}
+          className={`sp-week-cell ${late ? 'sp-post-late' : 'sp-post-open'}${dimFilled ? ' is-dim' : ''}`}
           onClick={() => cell && openFill(cell)}
           disabled={!cell}
+          title={cell ? `${cell.startAt} – ${cell.endAt}` : undefined}
         >
-          OPEN
+          {late ? 'Late' : 'OPEN'}
         </button>
       )
     }
     return (
-      <div className={`sp-week-cell${dimFilled ? ' is-dim' : ''}`}>
+      <div className={`sp-week-cell${dimFilled ? ' is-dim' : ''}`} title={cell ? `${cell.startAt} – ${cell.endAt}` : undefined}>
         {renderChip(assignments[0], assignments)}
       </div>
     )
@@ -397,7 +443,13 @@ export default function ShiftAssignmentPage() {
           <p>Cover every post this week. Red means nobody assigned.</p>
         </div>
         <div className="sp-page-header-action d-flex gap-2">
-          <button type="button" className="btn btn-outline-secondary" onClick={() => setCopyOpen(true)} disabled={!buildingId}>
+          <button
+            type="button"
+            className="btn btn-outline-secondary"
+            onClick={() => setCopyOpen(true)}
+            disabled={!buildingId || weekIsOver}
+            title={weekIsOver ? 'This week is over. Nothing to fill.' : undefined}
+          >
             Fill from last week
           </button>
           <button type="button" className="btn sp-btn-teal" onClick={() => void openManage()}>
@@ -419,10 +471,15 @@ export default function ShiftAssignmentPage() {
         <span className="sp-shift-summary-item">
           <strong>{board.summary.filled}/{board.summary.total}</strong> filled
         </span>
+        {(board.summary.missed ?? 0) > 0 ? (
+          <span className="sp-shift-summary-item sp-shift-summary-missed">
+            <strong>{board.summary.missed}</strong> missed
+          </span>
+        ) : null}
         <span className="sp-shift-summary-item">
           <strong>{board.summary.staffWithNoShifts}</strong> staff with no shifts
         </span>
-        {board.summary.open === 0 && board.summary.total > 0 ? (
+        {board.summary.open === 0 && (board.summary.missed ?? 0) === 0 && board.summary.total > 0 ? (
           <span className="sp-shift-summary-ok">All posts covered</span>
         ) : null}
       </div>
@@ -430,7 +487,15 @@ export default function ShiftAssignmentPage() {
       <div className="sp-shift-legend" aria-label="Shift status colors">
         <span className="sp-shift-legend-item">
           <span className="sp-shift-legend-swatch sp-post-open-swatch" />
-          Open — nobody assigned
+          Open — upcoming, nobody assigned
+        </span>
+        <span className="sp-shift-legend-item">
+          <span className="sp-shift-legend-swatch sp-post-late-swatch" />
+          Late — shift already started
+        </span>
+        <span className="sp-shift-legend-item">
+          <span className="sp-shift-legend-swatch sp-post-unfilled-swatch" />
+          Unfilled — shift already ended
         </span>
         <span className="sp-shift-legend-item">
           <span className={`sp-shift-legend-swatch ${statusClass('WAITING')}`} />
@@ -521,6 +586,7 @@ export default function ShiftAssignmentPage() {
                   <div className="sp-week-grouphead">
                     <strong>{template.name}</strong>
                     <span className="text-muted"> · {formatTemplateHours(template)}</span>
+                    {!template.isActive ? <span className="text-muted"> · inactive</span> : null}
                   </div>
                   {board.floors.map((floor) => (
                     <Fragment key={`${template.shiftTemplateId}-${floor.floorId}`}>
@@ -561,20 +627,34 @@ export default function ShiftAssignmentPage() {
                 <div className="sp-shift-column-header">
                   <div>
                     <strong>{template.name}</strong>
-                    <div className="text-muted small">{formatTemplateHours(template)}</div>
+                    <div className="text-muted small">
+                      {formatTemplateHours(template)}
+                      {!template.isActive ? ' · inactive' : ''}
+                    </div>
                   </div>
                 </div>
                 {board.floors.map((floor) => {
                   const cell = getCell(mobileDay, template.shiftTemplateId, floor.floorId)
                   const status = (cell?.status || 'OPEN').toUpperCase()
                   const assignment = cell?.assignments?.[0]
+                  const assignable = cellAssignable(cell)
+                  const phase = cell ? cellPhaseOf(cell) : 'UPCOMING'
                   return (
                     <div key={floor.floorId} className="sp-mobile-post-row">
                       <span className="sp-mobile-post-label">{floor.floorCode}</span>
                       {status === 'OPEN' || !assignment ? (
-                        <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => cell && openFill(cell)} disabled={!cell}>
-                          Assign
-                        </button>
+                        assignable ? (
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${phase === 'LIVE' ? 'btn-outline-warning' : 'btn-outline-danger'}`}
+                            onClick={() => cell && openFill(cell)}
+                            disabled={!cell}
+                          >
+                            {phase === 'LIVE' ? 'Late' : 'Assign'}
+                          </button>
+                        ) : (
+                          <span className="text-muted small">Unfilled</span>
+                        )
                       ) : (
                         renderChip(assignment, cell?.assignments || [assignment])
                       )}
@@ -683,6 +763,9 @@ export default function ShiftAssignmentPage() {
                   {fillFloor ? ` · ${fillFloor.floorCode}` : ''}
                 </span>
               </div>
+              {cellPhaseOf(fillCell) === 'LIVE' ? (
+                <div className="alert alert-warning py-2">This shift already started.</div>
+              ) : null}
               {availableLoading ? (
                 <div className="text-muted">Checking who is free…</div>
               ) : available.available.length === 0 ? (
@@ -760,7 +843,7 @@ export default function ShiftAssignmentPage() {
                       Remove
                     </button>
                   ) : (
-                    <p className="text-muted small mb-0">Cannot remove a shift in progress or already done.</p>
+                    <p className="text-muted small mb-0">Cannot remove a shift that has already ended.</p>
                   )}
                 </div>
               )
@@ -780,12 +863,12 @@ export default function ShiftAssignmentPage() {
               Copy {selectedBuilding ? <strong>{selectedBuilding.code}</strong> : 'this building'} posts from{' '}
               <strong>{formatWeekLabel(addDays(weekStart, -7))}</strong> into{' '}
               <strong>{formatWeekLabel(weekStart)}</strong>? People who overlap or posts already filled will be skipped.
-              Empty posts stay OPEN.
+              Empty posts that have already ended are skipped.
             </p>
           </div>
           <div className="sp-modal-footer">
             <button type="button" className="btn btn-outline-secondary" onClick={() => setCopyOpen(false)}>Cancel</button>
-            <button type="button" className="btn sp-btn-teal" disabled={submitting} onClick={() => void handleCopyWeek()}>
+            <button type="button" className="btn sp-btn-teal" disabled={submitting || weekIsOver} onClick={() => void handleCopyWeek()}>
               {submitting ? 'Copying…' : 'Fill week'}
             </button>
           </div>

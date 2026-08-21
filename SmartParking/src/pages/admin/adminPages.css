@@ -3467,6 +3467,53 @@ body:has(.sp-admin-page) #root {
   cursor: default;
 }
 
+.sp-post-late {
+  appearance: none;
+  width: 100%;
+  min-height: 72px;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #fdba74;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  border-radius: 0;
+}
+
+.sp-post-late:hover:not(:disabled) {
+  background: #ffedd5;
+  border-color: #f97316;
+}
+
+.sp-post-unfilled {
+  display: flex;
+  width: 100%;
+  min-height: 72px;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #cbd5e1;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: default;
+  border-radius: 0;
+}
+
+.sp-post-late-swatch {
+  background: #fff7ed;
+  border: 1px dashed #fdba74;
+}
+
+.sp-post-unfilled-swatch {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+}
+
 .sp-post-open-swatch {
   background: #fff1f2;
   border: 1px dashed #fca5a5;
@@ -3503,6 +3550,11 @@ button.sp-shift-summary-item.is-on {
   color: #0f766e;
   font-weight: 650;
   font-size: 0.88rem;
+}
+
+.sp-shift-summary-missed {
+  font-size: 0.8rem;
+  color: #64748b;
 }
 
 .sp-shift-view-toggle {
