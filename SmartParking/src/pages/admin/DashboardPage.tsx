@@ -135,24 +135,24 @@ export default function DashboardPage() {
           <SystemTotal icon="bi-grid-3x3-gap-fill" label="Zones" value={data?.systemTotals.zones} tone="blue" to="/admin/facility?tab=floors" />
           <SystemTotal icon="bi-card-checklist" label="Pass types" value={data?.systemTotals.passTypes} tone="amber" to="/admin/monthly-passes?tab=plans" />
           <SystemTotal icon="bi-car-front-fill" label="Vehicle types" value={data?.systemTotals.vehicleTypes} tone="cyan" to="/admin/facility?tab=vehicle-types" />
-          <SystemTotal icon="bi-person-vcard-fill" label="Staff accounts" value={data?.systemTotals.staffAccounts} tone="slate" to="/admin/staff-management" />
         </div>
       </section>
 
-      <AnalyticsFilterBar
-        filters={filters}
-        loading={loading}
-        options={options}
-        onChange={setFilters}
-        onReset={resetFilters}
-        onSubmit={(selectedFilters) => void loadDashboard(selectedFilters)}
-        showRevenueSource={false}
-      />
+      <section className="sp-card sp-dashboard-filtered-block" aria-label="Filtered dashboard metrics">
+        <AnalyticsFilterBar
+          filters={filters}
+          loading={loading}
+          options={options}
+          onChange={setFilters}
+          onReset={resetFilters}
+          onSubmit={(selectedFilters) => void loadDashboard(selectedFilters)}
+          showRevenueSource={false}
+        />
 
-      {!data && loading && <div className="sp-loading-state"><span className="spinner-border spinner-border-sm" /> Loading dashboard...</div>}
+        {!data && loading && <div className="sp-loading-state"><span className="spinner-border spinner-border-sm" /> Loading dashboard...</div>}
 
-      {data && (
-        <>
+        {data && (
+          <div className="sp-dashboard-filtered-content">
           <section className="sp-visual-stat-grid sp-dashboard-stat-grid">
             <Link className="sp-dashboard-card-link" to="/admin/reports"><VisualStat icon="bi-wallet2" label="Total revenue" value={formatVnd(data.revenue.settledAmount)} sub="Verified revenue in this period" tone="amber" /></Link>
             <Link className="sp-dashboard-card-link" to="/admin/vehicles"><VisualStat icon="bi-car-front-fill" label="New registered vehicles" value={data.vehicles} sub="Vehicles added in this period" tone="violet" /></Link>
@@ -186,7 +186,7 @@ export default function DashboardPage() {
             <AnalyticsCard
               className="sp-operational-counts-card"
               title="Operational counts"
-              subtitle="Filtered customers, refunds, issues and feedbacks, plus current blacklist and debt totals."
+              subtitle="Counts within the selected period, facility and vehicle type."
             >
               <div className="sp-operational-count-grid">
                 <OperationalCount icon="bi-people-fill" label="New customers" value={data.customers} tone="teal" to="/admin/customers" />
@@ -222,8 +222,9 @@ export default function DashboardPage() {
               </div>
             </AnalyticsCard>
           </section>
-        </>
-      )}
+          </div>
+        )}
+      </section>
     </AdminLayout>
   )
 }
