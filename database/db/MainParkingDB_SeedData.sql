@@ -27,6 +27,8 @@
     GO
     IF OBJECT_ID('dbo.Refund_exception', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Refund_exception; DBCC CHECKIDENT ('dbo.Refund_exception', RESEED, 0); END
     GO
+    IF OBJECT_ID('dbo.FeedbackAttachment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.FeedbackAttachment; DBCC CHECKIDENT ('dbo.FeedbackAttachment', RESEED, 0); END
+    GO
     IF OBJECT_ID('dbo.Feedback', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Feedback; DBCC CHECKIDENT ('dbo.Feedback', RESEED, 0); END
     GO
     IF OBJECT_ID('dbo.Payment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Payment; DBCC CHECKIDENT ('dbo.Payment', RESEED, 0); END
@@ -192,23 +194,30 @@
     -- =====================================================================
     SET IDENTITY_INSERT [dbo].[Building] ON;
     INSERT INTO [dbo].[Building] ([building_id],[code],[name],[address],[status],[created_at]) VALUES
-    (1, 'B01', N'Main Parking Building', N'123 Central Boulevard, District 1, HCMC', 'ACTIVE', '2026-07-01 07:00:00');
+    (1, 'B01', N'Parking Building 1', N'123 Central Boulevard, District 1, HCMC', 'ACTIVE', '2026-07-01 07:00:00'),
+    (2, 'B02', N'Parking Building 2', N'456 Nguyen Van Linh Boulevard, District 7, HCMC', 'ACTIVE', GETDATE());
     SET IDENTITY_INSERT [dbo].[Building] OFF;
     GO
 
     -- =====================================================================
-    -- 4.5. Floor (FL-1 and FL-2 created at 2026-07-01 07:05:00; FL-3 housing SUV created at execution time)
+    -- 4.5. Floor (FL-1 and FL-2 created at 2026-07-01 07:05:00; FL-3 housing SUV created at execution time;
+    --       FL2-1..FL2-4 for Building 2 created at execution time)
     -- =====================================================================
     SET IDENTITY_INSERT [dbo].[Floor] ON;
     INSERT INTO [dbo].[Floor] ([floor_id],[building_id],[floor_code],[name],[description],[is_active],[created_at]) VALUES
     (1, 1, N'FL-1', N'Ground Floor', N'Main entrance and motorbike parking', 1, '2026-07-01 07:05:00'),
     (2, 1, N'FL-2', N'Second Floor', N'Sedan and compact car parking', 1, '2026-07-01 07:05:00'),
-    (3, 1, N'FL-3', N'Third Floor', N'SUV and heavy vehicle parking', 1, GETDATE());
+    (3, 1, N'FL-3', N'Third Floor', N'SUV and heavy vehicle parking', 1, GETDATE()),
+    (4, 2, N'FL2-1', N'Motorbike Floor 1', N'Building 2 motorbike parking (zone D1)', 1, GETDATE()),
+    (5, 2, N'FL2-2', N'Motorbike Floor 2', N'Building 2 motorbike parking (zone D2)', 1, GETDATE()),
+    (6, 2, N'FL2-3', N'Sedan Floor', N'Building 2 sedan parking (zones E1, E2)', 1, GETDATE()),
+    (7, 2, N'FL2-4', N'SUV Floor', N'Building 2 SUV parking (zone F1)', 1, GETDATE());
     SET IDENTITY_INSERT [dbo].[Floor] OFF;
     GO
 
     -- =====================================================================
-    -- 5. Parking_area (A1..B2 created at 2026-07-01 07:10:00; C1 SUV zone created at execution time)
+    -- 5. Parking_area (A1..B2 created at 2026-07-01 07:10:00; C1 SUV zone created at execution time;
+    --    D1..F1 for Building 2 created at execution time)
     -- =====================================================================
     SET IDENTITY_INSERT [dbo].[Parking_area] ON;
     INSERT INTO [dbo].[Parking_area] ([area_id],[area_code],[description],[vehicle_type_id],[floor_id],[is_active],[map_layout],[created_at]) VALUES
@@ -216,7 +225,12 @@
     (2, 'A2', N'Area A2 - Motorbikes', 1, 1, 1, 'MOTORBIKE_COMPACT', '2026-07-01 07:10:00'),
     (3, 'B1', N'Area B1 - Sedans', 2, 2, 1, 'STANDARD_CAR', '2026-07-01 07:10:00'),
     (4, 'B2', N'Area B2 - Sedans', 2, 2, 1, 'STANDARD_CAR', '2026-07-01 07:10:00'),
-    (5, 'C1', N'Area C1 - SUVs/Trucks', 3, 3, 1, 'LARGE_SUV_TRUCK', DATEADD(second, 5, GETDATE()));
+    (5, 'C1', N'Area C1 - SUVs/Trucks', 3, 3, 1, 'LARGE_SUV_TRUCK', DATEADD(second, 5, GETDATE())),
+    (6, 'D1', N'Area D1 - Motorbikes (B2)', 1, 4, 1, 'MOTORBIKE_COMPACT', DATEADD(second, 10, GETDATE())),
+    (7, 'D2', N'Area D2 - Motorbikes (B2)', 1, 5, 1, 'MOTORBIKE_COMPACT', DATEADD(second, 15, GETDATE())),
+    (8, 'E1', N'Area E1 - Sedans (B2)', 2, 6, 1, 'STANDARD_CAR', DATEADD(second, 20, GETDATE())),
+    (9, 'E2', N'Area E2 - Sedans (B2)', 2, 6, 1, 'STANDARD_CAR', DATEADD(second, 25, GETDATE())),
+    (10, 'F1', N'Area F1 - SUVs/Trucks (B2)', 3, 7, 1, 'LARGE_SUV_TRUCK', DATEADD(second, 30, GETDATE()));
     SET IDENTITY_INSERT [dbo].[Parking_area] OFF;
     GO
 
@@ -600,6 +614,39 @@
     SET IDENTITY_INSERT [dbo].[Parking_slot] OFF;
     GO
 
+    -- =====================================================================
+    -- 6b. Parking_slot for Building 2 (mirrors Building 1 zone/slot layout)
+    --     D1, D2: 96 motorbike slots each (one per motorbike floor)
+    --     E1, E2: 60 sedan slots each (single sedan floor)
+    --     F1:     60 SUV slots (single SUV floor)
+    -- =====================================================================
+    SET IDENTITY_INSERT [dbo].[Parking_slot] ON;
+
+    ;WITH Nums(n) AS (
+        SELECT 1
+        UNION ALL
+        SELECT n + 1 FROM Nums WHERE n < 96
+    )
+    INSERT INTO [dbo].[Parking_slot] ([slot_id],[area_id],[slot_code],[slot_type],[status])
+    SELECT
+        z.base + n.n,
+        z.area_id,
+        z.zone_code + '-' + RIGHT('000' + CAST(n.n AS varchar(3)), 3),
+        z.slot_type,
+        'Empty'
+    FROM (
+        SELECT 6 AS area_id, 'D1' AS zone_code, 'Motorbike' AS slot_type, 96 AS cnt, 372 AS base
+        UNION ALL SELECT 7, 'D2', 'Motorbike', 96, 468
+        UNION ALL SELECT 8, 'E1', 'Sedan', 60, 564
+        UNION ALL SELECT 9, 'E2', 'Sedan', 60, 624
+        UNION ALL SELECT 10, 'F1', 'SUV', 60, 684
+    ) z
+    JOIN Nums n ON n.n <= z.cnt
+    OPTION (MAXRECURSION 100);
+
+    SET IDENTITY_INSERT [dbo].[Parking_slot] OFF;
+    GO
+
     -- Synchronize slot created_at timestamps with facility container hierarchy:
     -- Non-SUV slots (Areas 1 to 4) inherit parent zone creation time ('2026-07-01 07:15:00')
     UPDATE [dbo].[Parking_slot]
@@ -611,6 +658,12 @@
     UPDATE [dbo].[Parking_slot]
     SET [created_at] = DATEADD(second, 10, GETDATE())
     WHERE [area_id] = 5;
+    GO
+
+    -- Building 2 slots (Areas 6 to 10) created at execution time with their zones
+    UPDATE [dbo].[Parking_slot]
+    SET [created_at] = DATEADD(second, 35, GETDATE())
+    WHERE [area_id] IN (6, 7, 8, 9, 10);
     GO
 
     -- Backfill vehicle_type_id and rate_plan_id for Parking_slot based on assigned Parking_area and active Pricing_rules
@@ -753,9 +806,9 @@
     -- =====================================================================
     UPDATE dbo.Parking_slot SET status = 'Empty'
         WHERE status NOT IN ('Maintenance', 'Removed', 'Disabled');
-    UPDATE dbo.Parking_slot SET status = 'Maintenance' WHERE slot_id = 372;
+    UPDATE dbo.Parking_slot SET status = 'Maintenance' WHERE slot_id IN (372, 744);
     -- Reserve only slots that have active future bookings (tomorrow onwards)
-    UPDATE dbo.Parking_slot SET status = 'Reserved' WHERE slot_id IN (1, 4, 6, 8);
+    UPDATE dbo.Parking_slot SET status = 'Reserved' WHERE slot_id IN (1, 4, 6, 8, 373, 376, 378, 380);
     GO
 
     -- =====================================================================
@@ -781,7 +834,38 @@
     (16, N'Ngo Minh Tuan', 'minhtuan@gmail.com', '987654', '079090000016', N'Ho Chi Minh City', 'ACTIVE', 0),
     (17, N'Pham Kim Nam', 'kimnam@gmail.com', '987654', '079090000017', N'Ho Chi Minh City', 'ACTIVE', 0),
     (18, N'Nguyen Mai Bao', 'maibao@gmail.com', '987654', '079090000018', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (19, N'Nguyen Minh Hien', 'minhhien@gmail.com', '987654', '079090000019', N'Ho Chi Minh City', 'ACTIVE', 0);
+    (19, N'Nguyen Minh Hien', 'minhhien@gmail.com', '987654', '079090000019', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (20, N'Nguyen Van Hung', 'vanhung@gmail.com', '987654', '079090000020', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (21, N'Tran Thi Mai', 'thimai@gmail.com', '987654', '079090000021', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (22, N'Le Van Thanh', 'vanthanh@gmail.com', '987654', '079090000022', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (23, N'Pham Quoc Bao', 'quocbao@gmail.com', '987654', '079090000023', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (24, N'Hoang Thi Lan', 'thilan@gmail.com', '987654', '079090000024', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (25, N'Dang Van Duc', 'vanduc@gmail.com', '987654', '079090000025', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (26, N'Bui Thi Nga', 'thinga@gmail.com', '987654', '079090000026', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (27, N'Ngo Duc Anh', 'ducanh@gmail.com', '987654', '079090000027', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (28, N'Do Van Minh', 'vanminh@gmail.com', '987654', '079090000028', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (29, N'Vo Thi Thao', 'thithao@gmail.com', '987654', '079090000029', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (30, N'Ly Van Phuc', 'vanphuc@gmail.com', '987654', '079090000030', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (31, N'Ta Thi Ngoc', 'thingoc@gmail.com', '987654', '079090000031', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (32, N'Hoang Van Cuong', 'vancuong@gmail.com', '987654', '079090000032', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (33, N'Dinh Van Tai', 'vantai@gmail.com', '987654', '079090000033', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (34, N'Trinh Thi Yen', 'thiyen@gmail.com', '987654', '079090000034', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (35, N'Mai Van Son', 'vanson@gmail.com', '987654', '079090000035', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (36, N'Vuong Thi Quyen', 'thiquyen@gmail.com', '987654', '079090000036', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (37, N'Phan Van Trung', 'vantrung@gmail.com', '987654', '079090000037', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (38, N'Duong Thi Huong', 'thihuong@gmail.com', '987654', '079090000038', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (39, N'Cao Van Luan', 'vanluan@gmail.com', '987654', '079090000039', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (40, N'Dam Thi Nhung', 'thinhung@gmail.com', '987654', '079090000040', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (41, N'Trieu Van Nam', 'vannam@gmail.com', '987654', '079090000041', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (42, N'Ha Thi My', 'thimy@gmail.com', '987654', '079090000042', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (43, N'Chau Van Phuoc', 'vanphuoc@gmail.com', '987654', '079090000043', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (44, N'Kieu Thi Ngan', 'thingan@gmail.com', '987654', '079090000044', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (45, N'Luong Van Quy', 'vanquy@gmail.com', '987654', '079090000045', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (46, N'Ninh Thi Sang', 'thisang@gmail.com', '987654', '079090000046', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (47, N'Ong Van Tan', 'vantan@gmail.com', '987654', '079090000047', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (48, N'Phi Thi Thuy', 'thithuy@gmail.com', '987654', '079090000048', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (49, N'Quach Van Tien', 'vantien@gmail.com', '987654', '079090000049', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (50, N'To Thi Uyen', 'thiuyen@gmail.com', '987654', '079090000050', N'Ho Chi Minh City', 'ACTIVE', 0);
     SET IDENTITY_INSERT dbo.Customer OFF;
 
     GO
@@ -852,49 +936,114 @@
     GO
 
     -- =====================================================================
-    -- 11. Feedback (8 samples covering the admin workflow states)
+    -- 11. Feedback (74 samples: 56 from registered customers, 18 from guests)
+    --     Statuses spread across Open / Processing / Confirmed / Rejected.
+    --     ~20% of feedbacks (15 rows) have file attachments (section 11b).
     -- =====================================================================
-    -- Using the same customer info as the bookings above so everything is consistent
     SET IDENTITY_INSERT dbo.Feedback ON;
     INSERT INTO dbo.Feedback
-        (feedback_id, customer_name, email, license_plate, feedback_type, content, created_at, status, staff_note, severity)
+        (feedback_id, customer_name, email, license_plate, feedback_type, content, created_at, status, staff_note, severity, customer_id)
     VALUES
-        (1, N'Tran Thu Ha', 'thuha@gmail.com', '30G-456.78',
-        'Wrong Fee',
-        N'Wrong fee charged for hours rate. Please re-check.',
-        '2026-07-04 12:30:00', 'Confirmed',
-        N'Checked the system logs. The charge is correct per current pricing rules. Explained to customer via phone.', 'Critical'),
-
-        (2, N'Nguyen Minh Anh', 'minhanh@gmail.com', '51A-123.45',
-        'Occupied Slot',
-        N'I arrived at slot A1-001 at around 8am to find a motorbike already parked there. Finding another spot.',
-        '2026-08-03 08:15:00', 'Processing',
-        N'Looking into the slot assignment logs. Will follow up.', 'Medium'),
-
-        (3, N'Ho Hoang Phuong', 'hoangphuong@gmail.com', '15A-719.93',
-        'Staff Conduct', N'Check-in was quick and the staff were helpful.',
-        '2026-07-23 09:20:00', 'Confirmed', N'Thanked the customer for the feedback.', 'Low'),
-
-        (4, N'Ho Kim Linh', 'kimlinh@gmail.com', '70A-909.60',
-        'Wrong Fee', N'VNPay showed pending even though the bank deducted the amount.',
-        '2026-07-23 11:45:00', 'Confirmed', N'Payment reference has been reconciled.', 'High'),
-
-        (5, N'Ngo Van Phong', 'vanphong@gmail.com', '47C-230.76',
-        'Facility Condition', N'The assigned SUV slot had poor lighting at night.',
-        '2026-07-22 21:10:00', 'Open', NULL, 'Low'),
-
-        (6, N'Nguyen Duc Trang', 'ductrang@gmail.com', '94A-365.63',
-        'Other', N'The scanner needed several attempts to read my booking QR code.',
-        '2026-07-21 18:30:00', 'Processing', N'Scanner logs forwarded to the technical team.', 'Low'),
-
-        (7, N'Ly Huu Bao', 'huubao@gmail.com', '23C-558.86',
-        'Wrong Fee', N'The weekend rate was not clear before confirming my booking.',
-        '2026-07-20 14:05:00', 'Confirmed', N'Pricing details were explained and the receipt was resent.', 'Medium'),
-
-        (8, N'Ngo Minh Tuan', 'minhtuan@gmail.com', '69C-401.54',
-        'Other', N'Please add more directional signs near zone B2.',
-        '2026-07-19 16:40:00', 'Open', NULL, 'Low');
+        (1, N'Nguyen Minh Anh', 'baondq47@gmail.com', '51A-123.45', 'Wrong Fee', N'Charged more than expected for my parking session.', DATEADD(hour, -5, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 1),
+        (2, N'Tran Thu Ha', 'phamankhangcm@gmail.com', '30G-456.78', 'Occupied Slot', N'Found another motorbike parked in my reserved slot.', DATEADD(hour, -10, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 2),
+        (3, N'Le Quang Huy', 'quocbaophulong@gmail.com', '59P2-789.01', 'Staff Conduct', N'Check-in was quick and the staff were very helpful.', DATEADD(hour, -15, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 3),
+        (4, N'Pham Tung Duong', 'dphamtung123@gmail.com', '43A-234.56', 'Facility Condition', N'The lighting near my zone is too dim at night.', DATEADD(hour, -20, SYSDATETIME()), 'Open', NULL, 'Critical', 4),
+        (5, N'Vo Ngoc Lan', 'ngoclan@gmail.com', '92F1-567.89', 'Other', N'Please add more signs near the entrance.', DATEADD(hour, -25, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 5),
+        (6, N'Dang Thanh Nam', 'thanhnam@gmail.com', '60C-345.67', 'Wrong Fee', N'The weekend rate was not clear before I confirmed the booking.', DATEADD(hour, -30, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 6),
+        (7, N'Bui Mai Phuong', 'maiphuong@gmail.com', '37K1-678.90', 'Occupied Slot', N'My assigned slot was already taken when I arrived.', DATEADD(hour, -35, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 7),
+        (8, N'Hoang Duc Long', 'duclong@gmail.com', '29H-901.23', 'Staff Conduct', N'The check-in staff was helpful and courteous.', DATEADD(hour, -40, SYSDATETIME()), 'Open', NULL, 'Critical', 8),
+        (9, N'Nguyen Kim Oanh', 'kimoanh@gmail.com', '47T-234.56', 'Facility Condition', N'Floor markings in my zone are faded and hard to see.', DATEADD(hour, -45, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 9),
+        (10, N'Ta Minh Khoa', 'minhkhoa@gmail.com', '88A-567.89', 'Other', N'The QR scanner needed several attempts to read my code.', DATEADD(hour, -50, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 10),
+        (11, N'Ho Hoang Phuong', 'hoangphuong@gmail.com', '15A-719.93', 'Wrong Fee', N'I was billed for a full hour even though I parked under 20 minutes.', DATEADD(hour, -55, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 11),
+        (12, N'Ho Kim Linh', 'kimlinh@gmail.com', '70A-909.60', 'Occupied Slot', N'A car without a booking was parked in my slot.', DATEADD(hour, -60, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 12),
+        (13, N'Ngo Van Phong', 'vanphong@gmail.com', '47C-230.76', 'Staff Conduct', N'Staff responded slowly at the payment counter.', DATEADD(hour, -65, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 13),
+        (14, N'Nguyen Duc Trang', 'ductrang@gmail.com', '94A-365.63', 'Facility Condition', N'Some ceiling lights on floor 3 are flickering.', DATEADD(hour, -70, SYSDATETIME()), 'Open', NULL, 'Critical', 14),
+        (15, N'Ly Huu Bao', 'huubao@gmail.com', '23C-558.86', 'Other', N'Please add more directional signs near the elevator.', DATEADD(hour, -75, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 15),
+        (16, N'Ngo Minh Tuan', 'minhtuan@gmail.com', '69C-401.54', 'Wrong Fee', N'The overnight surcharge seems higher than the advertised price.', DATEADD(hour, -80, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 16),
+        (17, N'Pham Kim Nam', 'kimnam@gmail.com', '23C-773.33', 'Occupied Slot', N'Slot was double-booked and I had to wait for a free one.', DATEADD(hour, -85, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 17),
+        (18, N'Nguyen Mai Bao', 'maibao@gmail.com', '12C-493.49', 'Staff Conduct', N'The gate staff greeted me politely and guided me well.', DATEADD(hour, -90, SYSDATETIME()), 'Open', NULL, 'Critical', 18),
+        (19, N'Nguyen Minh Hien', 'minhhien@gmail.com', '69A-229.16', 'Facility Condition', N'The ramp surface is slippery when wet.', DATEADD(hour, -95, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 19),
+        (20, N'Nguyen Van Hung', 'vanhung@gmail.com', '41C-846.95', 'Other', N'Would like a monthly pass reminder email before expiry.', DATEADD(hour, -100, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 20),
+        (21, N'Tran Thi Mai', 'thimai@gmail.com', '26C-306.79', 'Wrong Fee', N'VNPay showed pending even though my bank deducted the amount.', DATEADD(hour, -105, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 21),
+        (22, N'Le Van Thanh', 'vanthanh@gmail.com', '73A-902.32', 'Occupied Slot', N'My reserved slot was occupied by an unknown vehicle.', DATEADD(hour, -110, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 22),
+        (23, N'Pham Quoc Bao', 'quocbao@gmail.com', '27C-273.87', 'Staff Conduct', N'Support answered my call promptly and resolved the issue.', DATEADD(hour, -115, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 23),
+        (24, N'Hoang Thi Lan', 'thilan@gmail.com', '21C-435.21', 'Facility Condition', N'The barrier at the exit was slow to lift.', DATEADD(hour, -120, SYSDATETIME()), 'Open', NULL, 'Critical', 24),
+        (25, N'Dang Van Duc', 'vanduc@gmail.com', '14C-840.60', 'Other', N'Please extend operating hours on public holidays.', DATEADD(hour, -125, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 25),
+        (26, N'Bui Thi Nga', 'thinga@gmail.com', '54A-808.86', 'Wrong Fee', N'The first hour price did not match the displayed rate board.', DATEADD(hour, -130, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 26),
+        (27, N'Ngo Duc Anh', 'ducanh@gmail.com', '30C-874.45', 'Occupied Slot', N'Another sedan was parked in my B1 slot.', DATEADD(hour, -135, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 27),
+        (28, N'Do Van Minh', 'vanminh@gmail.com', '38C-579.69', 'Staff Conduct', N'Staff member was rude when I asked about the overstay fee.', DATEADD(hour, -140, SYSDATETIME()), 'Open', NULL, 'Critical', 28),
+        (29, N'Vo Thi Thao', 'thithao@gmail.com', '39A-922.71', 'Facility Condition', N'CCTV coverage seems missing in zone A2.', DATEADD(hour, -145, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 29),
+        (30, N'Ly Van Phuc', 'vanphuc@gmail.com', '35A-531.93', 'Other', N'The mobile site is hard to use for rebooking.', DATEADD(hour, -150, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 30),
+        (31, N'Ta Thi Ngoc', 'thingoc@gmail.com', '86A-974.77', 'Wrong Fee', N'I was charged the SUV rate for a sedan.', DATEADD(hour, -155, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 31),
+        (32, N'Hoang Van Cuong', 'vancuong@gmail.com', '70A-490.16', 'Occupied Slot', N'Walk-in vehicle occupied my pre-booked slot.', DATEADD(hour, -160, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 32),
+        (33, N'Dinh Van Tai', 'vantai@gmail.com', '40C-793.25', 'Staff Conduct', N'The security guard was very attentive and helpful.', DATEADD(hour, -165, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 33),
+        (34, N'Trinh Thi Yen', 'thiyen@gmail.com', '41C-109.40', 'Facility Condition', N'Pothole near the level 2 ramp needs repair.', DATEADD(hour, -170, SYSDATETIME()), 'Open', NULL, 'Critical', 34),
+        (35, N'Mai Van Son', 'vanson@gmail.com', '24A-688.11', 'Other', N'Please add contactless payment at the exit gate.', DATEADD(hour, -175, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 35),
+        (36, N'Vuong Thi Quyen', 'thiquyen@gmail.com', '52A-410.16', 'Wrong Fee', N'Late fee charged even though I exited within the grace period.', DATEADD(hour, -180, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 36),
+        (37, N'Phan Van Trung', 'vantrung@gmail.com', '57C-463.65', 'Occupied Slot', N'Slot A1-020 had a motorbike already parked inside.', DATEADD(hour, -185, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 37),
+        (38, N'Duong Thi Huong', 'thihuong@gmail.com', '83A-866.12', 'Staff Conduct', N'Cashier processed my payment quickly and politely.', DATEADD(hour, -190, SYSDATETIME()), 'Open', NULL, 'Critical', 38),
+        (39, N'Cao Van Luan', 'vanluan@gmail.com', '25A-187.95', 'Facility Condition', N'Water leaking from the ceiling near zone B2.', DATEADD(hour, -195, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 39),
+        (40, N'Dam Thi Nhung', 'thinhung@gmail.com', '78C-741.17', 'Other', N'Need clearer instructions for first-time visitors.', DATEADD(hour, -200, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 40),
+        (41, N'Trieu Van Nam', 'vannam@gmail.com', '97C-911.18', 'Wrong Fee', N'The day cap did not apply as advertised.', DATEADD(hour, -205, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 41),
+        (42, N'Ha Thi My', 'thimy@gmail.com', '40C-206.12', 'Occupied Slot', N'Reserved slot was swapped without notice.', DATEADD(hour, -210, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 42),
+        (43, N'Chau Van Phuoc', 'vanphuoc@gmail.com', '45C-696.60', 'Staff Conduct', N'Staff explained the refund policy clearly.', DATEADD(hour, -215, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 43),
+        (44, N'Kieu Thi Ngan', 'thingan@gmail.com', '45A-202.72', 'Facility Condition', N'Exit sign is broken and hard to read at night.', DATEADD(hour, -220, SYSDATETIME()), 'Open', NULL, 'Critical', 44),
+        (45, N'Luong Van Quy', 'vanquy@gmail.com', '42C-948.69', 'Other', N'Please add a feedback kiosk at the lobby.', DATEADD(hour, -225, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 45),
+        (46, N'Ninh Thi Sang', 'thisang@gmail.com', '47A-278.63', 'Wrong Fee', N'Discount was not applied to my monthly pass renewal.', DATEADD(hour, -230, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 46),
+        (47, N'Ong Van Tan', 'vantan@gmail.com', '68C-808.87', 'Occupied Slot', N'Found debris blocking my assigned slot.', DATEADD(hour, -235, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 47),
+        (48, N'Phi Thi Thuy', 'thithuy@gmail.com', '57A-334.73', 'Staff Conduct', N'Receptionist was friendly and quick to assist.', DATEADD(hour, -240, SYSDATETIME()), 'Open', NULL, 'Critical', 48),
+        (49, N'Quach Van Tien', 'vantien@gmail.com', '54C-454.78', 'Facility Condition', N'Parking sensor in zone C1 gave false readings.', DATEADD(hour, -245, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 49),
+        (50, N'To Thi Uyen', 'thiuyen@gmail.com', '10A-260.18', 'Other', N'The booking confirmation email arrived late.', DATEADD(hour, -250, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 50),
+        (51, N'Nguyen Minh Anh', 'baondq47@gmail.com', '79C-508.97', 'Wrong Fee', N'My invoice shows an extra service charge I did not use.', DATEADD(hour, -255, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 1),
+        (52, N'Tran Thu Ha', 'phamankhangcm@gmail.com', '66A-280.55', 'Occupied Slot', N'Slot occupied at check-in and I had to find another.', DATEADD(hour, -260, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 2),
+        (53, N'Le Quang Huy', 'quocbaophulong@gmail.com', '96C-316.41', 'Staff Conduct', N'Support staff followed up by phone after my complaint.', DATEADD(hour, -265, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', 3),
+        (54, N'Pham Tung Duong', 'dphamtung123@gmail.com', '56A-873.56', 'Facility Condition', N'The floor is dusty and needs cleaning.', DATEADD(hour, -270, SYSDATETIME()), 'Open', NULL, 'Critical', 4),
+        (55, N'Vo Ngoc Lan', 'ngoclan@gmail.com', '39C-374.74', 'Other', N'Please add EV charging spots.', DATEADD(hour, -275, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', 5),
+        (56, N'Dang Thanh Nam', 'thanhnam@gmail.com', '75A-931.60', 'Wrong Fee', N'Charged the overnight rate before 22:00.', DATEADD(hour, -280, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', 6),
+        (57, N'Nguyen Huu Thang', 'hthang@gmail.com', '86C-190.55', 'Occupied Slot', N'Guest slot I used was marked as reserved.', DATEADD(hour, -285, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', NULL),
+        (58, N'Tran Anh Tuan', 'atuan@gmail.com', '34A-348.55', 'Staff Conduct', N'Gate staff were professional during a busy hour.', DATEADD(hour, -290, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', NULL),
+        (59, N'Le Thi Cam', 'ltcam@gmail.com', '71A-208.79', 'Facility Condition', N'The lift to floor 3 was out of service.', DATEADD(hour, -295, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', NULL),
+        (60, N'Pham Hoang Nam', 'phnam@gmail.com', '34C-615.69', 'Other', N'Please provide a printed receipt option.', DATEADD(hour, -300, SYSDATETIME()), 'Open', NULL, 'Critical', NULL),
+        (61, N'Hoang Minh Tri', 'hmtri@gmail.com', '70A-294.84', 'Wrong Fee', N'Payment rounded up more than expected.', DATEADD(hour, -305, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', NULL),
+        (62, N'Dang Quoc Huy', 'dqhuy@gmail.com', '52A-462.13', 'Occupied Slot', N'Another vehicle blocked my slot exit.', DATEADD(hour, -310, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', NULL),
+        (63, N'Bui Thanh Tung', 'bttung@gmail.com', '25C-798.52', 'Staff Conduct', N'Staff handled my lost ticket case well.', DATEADD(hour, -315, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', NULL),
+        (64, N'Ngo Thi Huong', 'nthuong@gmail.com', '23A-899.68', 'Facility Condition', N'Noise from the barrier motor is too loud.', DATEADD(hour, -320, SYSDATETIME()), 'Open', NULL, 'Critical', NULL),
+        (65, N'Do Van Khoa', 'dvkhoa@gmail.com', '31A-499.32', 'Other', N'Please improve the parking app search feature.', DATEADD(hour, -325, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', NULL),
+        (66, N'Vo Minh Quan', 'vmquan@gmail.com', '90A-207.77', 'Wrong Fee', N'I was charged twice for the same session.', DATEADD(hour, -330, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', NULL),
+        (67, N'Ly Ngoc Diep', 'lndiep@gmail.com', '78C-184.59', 'Occupied Slot', N'Slot was marked empty in the app but was occupied.', DATEADD(hour, -335, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', NULL),
+        (68, N'Ta Duc Thinh', 'tdthinh@gmail.com', '40C-287.80', 'Staff Conduct', N'Hotline did not answer during peak time.', DATEADD(hour, -340, SYSDATETIME()), 'Open', NULL, 'Critical', NULL),
+        (69, N'Mai Xuan Phuc', 'mxphuc@gmail.com', '43A-668.71', 'Facility Condition', N'Some lights in zone D2 are broken.', DATEADD(hour, -345, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', NULL),
+        (70, N'Vuong Thi Nga', 'vtnga@gmail.com', '58C-287.52', 'Other', N'Please add more spaces for large SUVs.', DATEADD(hour, -350, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', NULL),
+        (71, N'Phan Hoang Anh', 'phanh@gmail.com', '62C-749.38', 'Wrong Fee', N'The fee shown at entry differed from the exit charge.', DATEADD(hour, -355, SYSDATETIME()), 'Processing', N'Support team is reviewing this feedback.', 'Medium', NULL),
+        (72, N'Duong Minh Chau', 'dmchau@gmail.com', '37C-271.20', 'Occupied Slot', N'My monthly pass slot was taken by a visitor.', DATEADD(hour, -360, SYSDATETIME()), 'Rejected', N'Reviewed and dismissed; not actionable.', 'Low', NULL),
+        (73, N'Cao Thi Bich', 'ctbich@gmail.com', '58A-780.34', 'Staff Conduct', N'Staff politely guided me to an alternative slot.', DATEADD(hour, -365, SYSDATETIME()), 'Confirmed', N'Issue confirmed and resolved; customer notified via email.', 'High', NULL),
+        (74, N'Dam Quoc Bao', 'dqbao@gmail.com', '18A-537.74', 'Facility Condition', N'The ramp to floor 4 is too steep for low cars.', DATEADD(hour, -370, SYSDATETIME()), 'Open', NULL, 'Critical', NULL);
     SET IDENTITY_INSERT dbo.Feedback OFF;
+
+    -- =====================================================================
+    -- 11b. Feedback attachments (~20% of the 74 feedbacks = 15 rows)
+    --      Physical files live under web/uploads/feedback/{feedback_id}/.
+    -- =====================================================================
+    SET IDENTITY_INSERT dbo.FeedbackAttachment ON;
+    INSERT INTO dbo.FeedbackAttachment
+        (attachment_id, feedback_id, file_name, file_path, file_type, file_size, uploaded_at)
+    VALUES
+        (1, 5, 'evidence-1.jpg', '/uploads/feedback/5/evidence-1.jpg', 'image/jpeg', 204800, SYSDATETIME()),
+        (2, 10, 'photo-1.png', '/uploads/feedback/10/photo-1.png', 'image/png', 512000, SYSDATETIME()),
+        (3, 15, 'receipt-1.jpg', '/uploads/feedback/15/receipt-1.jpg', 'image/jpeg', 310000, SYSDATETIME()),
+        (4, 20, 'video-1.mp4', '/uploads/feedback/20/video-1.mp4', 'video/mp4', 5400000, SYSDATETIME()),
+        (5, 25, 'spot-photo.jpg', '/uploads/feedback/25/spot-photo.jpg', 'image/jpeg', 188000, SYSDATETIME()),
+        (6, 30, 'screenshot.png', '/uploads/feedback/30/screenshot.png', 'image/png', 720000, SYSDATETIME()),
+        (7, 35, 'invoice.jpg', '/uploads/feedback/35/invoice.jpg', 'image/jpeg', 260000, SYSDATETIME()),
+        (8, 40, 'sign-photo.jpg', '/uploads/feedback/40/sign-photo.jpg', 'image/jpeg', 145000, SYSDATETIME()),
+        (9, 45, 'gate-video.mp4', '/uploads/feedback/45/gate-video.mp4', 'video/mp4', 6800000, SYSDATETIME()),
+        (10, 50, 'email-ss.png', '/uploads/feedback/50/email-ss.png', 'image/png', 420000, SYSDATETIME()),
+        (11, 55, 'receipt-2.jpg', '/uploads/feedback/55/receipt-2.jpg', 'image/jpeg', 233000, SYSDATETIME()),
+        (12, 60, 'kiosk.jpg', '/uploads/feedback/60/kiosk.jpg', 'image/jpeg', 175000, SYSDATETIME()),
+        (13, 65, 'app-ss.png', '/uploads/feedback/65/app-ss.png', 'image/png', 390000, SYSDATETIME()),
+        (14, 70, 'suv-zone.jpg', '/uploads/feedback/70/suv-zone.jpg', 'image/jpeg', 290000, SYSDATETIME()),
+        (15, 74, 'ramp-video.mp4', '/uploads/feedback/74/ramp-video.mp4', 'video/mp4', 4800000, SYSDATETIME());
+    SET IDENTITY_INSERT dbo.FeedbackAttachment OFF;
     GO
 
     UPDATE dbo.Feedback SET status = 'Open' WHERE LOWER(status) IN ('pending', 'new', 'open');
