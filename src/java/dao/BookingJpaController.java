@@ -1023,7 +1023,7 @@ public class BookingJpaController implements Serializable {
      * @return structured evaluation summarizing swap events
      */
     public BookingOperationResult relocate(Integer bookingId, Integer newSlotId, String reason) {
-        return relocate(bookingId, newSlotId, reason, null);
+        return relocate(bookingId, newSlotId, reason, null, null);
     }
 
     /**
@@ -1039,6 +1039,25 @@ public class BookingJpaController implements Serializable {
      * @return structured evaluation summarizing the swap
      */
     public BookingOperationResult relocate(Integer bookingId, Integer newSlotId, String reason, Integer staffId) {
+        return relocate(bookingId, newSlotId, reason, staffId, null);
+    }
+
+    /**
+     * Moves a booking to another slot and records the staff-selected reason.
+     * When {@code vehicleTypeId} is supplied (e.g. the staff corrected an
+     * "Incorrect Vehicle Type" or "Vehicle does not fit the slot" situation),
+     * the booking's vehicle type is updated before the slot is changed so the
+     * destination and all later operations match the actual vehicle.
+     *
+     * @param bookingId tracked booking
+     * @param newSlotId destination slot
+     * @param reason staff-selected relocate reason (required)
+     * @param staffId staff performing the action (may be null)
+     * @param vehicleTypeId corrected vehicle type id (may be null)
+     * @return structured evaluation summarizing the swap
+     */
+    public BookingOperationResult relocate(Integer bookingId, Integer newSlotId, String reason,
+            Integer staffId, Integer vehicleTypeId) {
         EntityManager em = getEntityManager();
         try {
             em.getTransaction().begin();
@@ -1050,6 +1069,13 @@ public class BookingJpaController implements Serializable {
             }
             if (destination == null || !"empty".equalsIgnoreCase(destination.getStatus())) {
                 return rollback(em, "SLOT_UNAVAILABLE", "The destination slot is unavailable.");
+            }
+            if (vehicleTypeId != null) {
+                Vehicletype vehicleType = em.find(Vehicletype.class, vehicleTypeId);
+                if (vehicleType == null) {
+                    return rollback(em, "INVALID_VEHICLE_TYPE", "The selected vehicle type is invalid.");
+                }
+                booking.setVehicleTypeId(vehicleType);
             }
             boolean wasOccupied = "occupied".equalsIgnoreCase(booking.getStatus());
             Parkingslot oldSlot = booking.getSlotId();

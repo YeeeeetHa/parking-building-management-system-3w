@@ -53,11 +53,11 @@
 |---|---|
 | `database/db/MainParkingDB_SeedData.sql` | Added idempotent seed rows for `FACE_CAPTURE_ENABLED` (`true`), `FACE_CAPTURE_REQUIRED` (`true`), `FACE_IMAGE_RETENTION_DAYS` (`30`). |
 | `src/java/dao/TicketJpaController.java` | `processQrScan` now selects `t.monthly_pass_id`; monthly-pass tickets check out for **free** (no `PAYMENT_REQUIRED`, no overstay penalty). |
-| `src/java/dao/BookingJpaController.java` | `relocate(...)` now accepts **both `occupied` and `active`** bookings, sets destination slot to `Occupied`/`Reserved` accordingly, stores the reason (`edit_reason`), and writes a `RELOCATE` row to `Parking_log`. Added a 4-arg overload that accepts `staffId`. |
-| `src/java/controller/booking/BookingOpsController.java` | `handleRelocate` passes `staffId` + `reason` and audits as `SLOT_RELOCATE`; `handleRelocateSuggest` now accepts `occupied` **or** `active` bookings. |
+| `src/java/dao/BookingJpaController.java` | `relocate(...)` now accepts **both `occupied` and `active`** bookings, sets destination slot to `Occupied`/`Reserved` accordingly, stores the reason (`edit_reason`), and writes a `RELOCATE` row to `Parking_log`. Added overloads that accept `staffId` and an optional `vehicleTypeId` — when supplied, the booking's vehicle type is corrected before the slot change (for "Incorrect Vehicle Type" / "Vehicle does not fit the slot"). |
+| `src/java/controller/booking/BookingOpsController.java` | `handleRelocate` passes `staffId` + `reason` + optional `vehicleTypeId` and audits as `SLOT_RELOCATE`; `handleRelocateSuggest` accepts `occupied` **or** `active` bookings and an optional `vehicleTypeId` so suggestions match the corrected vehicle type. |
 | `src/java/controller/scan/QRScanPreviewController.java` | Replaced Vietnamese messages ("Mã QR không hợp lệ" …) with friendly English messages; moved to `controller.scan`. |
 | `src/java/controller/WalkInController.java` | Added `GET /api/v1/walk-ins/slots/auto-pick?vehicleTypeId=` (reuses `ParkingslotJpaController.findAutoPickSlots`). |
-| `SmartParking/src/components/QrScanner.tsx` | Full remake (see §1.3). |
+| `SmartParking/src/components/QrScanner.tsx` | Full remake (see §1.3). The **Relocate slot** box is gated client-side: usable only **after check-in** (`status = CHECKED_IN`) and **within `RELOCATE_WINDOW_MINUTES` = 15 minutes** of `entryTime`. |
 | `SmartParking/src/pages/staff/WalkInPage.tsx` | Added **Capture face** button (stores check-in face via `/api/v1/scan/face`) and **Auto-select** slot button. |
 | `SmartParking/src/pages/admin/SystemConfigPage.tsx` | Added 3 config parameters (`FACE_CAPTURE_ENABLED`, `FACE_CAPTURE_REQUIRED`, `FACE_IMAGE_RETENTION_DAYS`). |
 | `SmartParking/src/pages/public/PrivacyPolicyPage.tsx` | Added face/exit-photo collection notice and the 30-day retention note. |
@@ -81,10 +81,10 @@
 **Added:**
 
 - `SCAN_ERROR_MESSAGES` map (§3).
-- `RELOCATE_REASONS` dropdown list (11 draft reasons, §2.3).
+- `RELOCATE_REASONS` dropdown list (4 reasons, §2.3).
 - Face capture flow: `POST /api/v1/scan/face` at check-in; `GET /api/v1/scan/face?ticketId=` to load the stored face at check-out; `POST /api/v1/scan/face` (CHECK_OUT) to save the QR-camera exit frame.
 - Face manual override ("Staff visual confirmation → Confirm check-in") when the face camera is unavailable.
-- Relocate flow: select reason → `GET /api/v1/bookings/relocate/suggest?bookingId=` → pick suggestion → `POST /api/v1/bookings/relocate?bookingId=&newSlotId=&reason=`.
+- Relocate flow (only after check-in, within `RELOCATE_WINDOW_MINUTES` = 15 min): select reason → (for "Incorrect Vehicle Type" / "Vehicle does not fit the slot") select the actual vehicle type → `GET /api/v1/bookings/relocate/suggest?bookingId=&vehicleTypeId=` → browse slots with **Previous** / **Next** → `POST /api/v1/bookings/relocate?bookingId=&newSlotId=&reason=&vehicleTypeId=`.
 
 ### 1.4 Controller package reorganization (performed)
 
@@ -104,6 +104,7 @@ Per the plan, the gate/payment/monthly-pass controllers were moved into subpacka
 | Plan item | Decision / deviation |
 |---|---|
 | Delete/deprecate `LicensePlateOcrController` / `LicensePlateOcrService` | **Not deleted.** They remain in the codebase but are **no longer called by the gate scanner** (the frontend no longer invokes `/api/v1/ocr/license-plate`). |
+| Remove `observedPlate`-based scan checks (`VEHICLE_CHANGE_APPROVAL_REQUIRED`, `EXIT_PLATE_MISMATCH`) | **Removed** — dead code: the scanner no longer sends `observedPlate` (OCR removed), so these checks could never fire. |
 | Slim `QRScanEvidenceController` to a single-image contract | **Left as-is.** It still works for backward compatibility, but the new scanner uses `/api/v1/scan/face` for both the check-in face and the check-out exit photo. |
 | `SystemConfigController` public `PUBLIC_KEYS` | **Not changed** — the three face keys stay admin-only (per plan's default). |
 
@@ -136,28 +137,24 @@ If only one camera exists, QR scanning still works and the face capture reuses t
 6. **Payment gate** — on HTTP 402 `PAYMENT_REQUIRED`, show **Paid** / **Unpaid**; `Paid` resubmits with `scanDecision=paid`.
 7. **Resume** — scanner resumes automatically after the 3000 ms cooldown.
 
-### 2.3 Relocate slot (reason + audit)
+### 2.3 Relocate slot (only after check-in + reason + vehicle type + audit)
 
-1. A **Relocate slot** section is available on the scanner whenever a `bookingId` is known (after a preview or an error).
+1. A **Relocate slot** section is shown on the scanner whenever a `bookingId` is known, but it is **only usable after the customer has checked in** (ticket `CHECKED_IN`, booking `occupied`) and **within `RELOCATE_WINDOW_MINUTES` = 15 minutes of check-in**. Before check-in or after the window, the controls are disabled and a hint is shown.
 2. Staff must pick a **reason** (the Relocate button stays disabled until one is selected):
 
-   | # | Reason |
-   |---|---|
-   | 1 | Incorrect Vehicle Type |
-   | 2 | Slot is in maintenance |
-   | 3 | Slot is blocked |
-   | 4 | Slot is unavailable |
-   | 5 | Previous vehicle has not left |
-   | 6 | Wrong slot |
-   | 7 | Vehicle does not fit the slot |
-   | 8 | Equipment / sensor issue |
-   | 9 | Customer request |
-   | 10 | Safety / obstruction |
-   | 11 | Other |
+   | # | Reason | Vehicle type required? |
+   |---|---|---|
+   | 1 | Incorrect Vehicle Type | ✅ yes — show a vehicle-type selector |
+   | 2 | Previous vehicle has not left | — |
+   | 3 | Vehicle does not fit the slot | ✅ yes — show a vehicle-type selector |
+   | 4 | Customer request | — |
 
-3. **Relocate** → `GET /api/v1/bookings/relocate/suggest?bookingId=` returns compatible slots (`slotId`, `slotCode`, `areaCode`, `floorId`, `sameFloor`).
-4. Staff picks a slot → `POST /api/v1/bookings/relocate?bookingId=&newSlotId=&reason=`:
-   - `BookingJpaController.relocate` accepts `occupied` **and** `active` bookings.
+3. When the selected reason is **Incorrect Vehicle Type** or **Vehicle does not fit the slot**, a visible **Actual vehicle type** box appears (populated from `GET /api/v1/vehicle-types`). Staff must choose the actual vehicle type before the Relocate button becomes enabled; the booking's vehicle type is corrected to this value as part of the relocation.
+4. **Relocate** → `GET /api/v1/bookings/relocate/suggest?bookingId=&vehicleTypeId=` returns compatible slots (`slotId`, `slotCode`, `areaCode`, `floorId`, `sameFloor`). The suggestions use the corrected `vehicleTypeId` when provided.
+5. The scanner shows **one suggestion at a time** with **Previous** / **Next** buttons (and "Slot *x* of *y*"), so staff can browse all candidate slots instead of only the first auto-picked one — same pattern as the customer `/customer/book` page.
+6. **Relocate here** → `POST /api/v1/bookings/relocate?bookingId=&newSlotId=&reason=&vehicleTypeId=`:
+   - `BookingJpaController.relocate` accepts `occupied` **and** `active` bookings (the check-in/window rule is enforced by the scanner UI, not the backend, so other pages can still relocate `active` bookings).
+   - If `vehicleTypeId` is supplied, `Booking.vehicle_type_id` is updated first (a `Vehicle_type` lookup is performed; `INVALID_VEHICLE_TYPE` is returned if it does not exist).
    - Old slot → `Empty`; destination slot → `Occupied` (vehicle inside) or `Reserved` (not yet entered).
    - `Booking.edit_reason = reason`.
    - `Parking_log` gets a `RELOCATE` row (`ticket_id`, `staff_id`, `action`, `note = reason`).
@@ -204,8 +201,6 @@ In `TicketJpaController.processQrScan`:
 | 409 | `LATE_NO_SHOW` | Arrival = `NO_SHOW` (booking expired + ticket cancelled + slot released) | "Customer arrived after the holding period — the booking/ticket was cancelled." |
 | 409 | `BOOKING_WINDOW_ENDED` | Arrival = `NO_SHOW` and `now > departure_time` | "The booking window has ended." |
 | 409 | `BOOKING_NOT_ACTIVE` | Booking status ≠ `active` at check-in | "Booking is not in an active state." |
-| 409 | `VEHICLE_TYPE_CHANGE_APPROVAL_REQUIRED` | `observedVehicleType` ≠ booked type (plate variant is now dormant since the scanner no longer sends `observedPlate`) | "Actual vehicle type differs from the booking — manager approval required." |
-| 409 | `WRONG_SLOT` | `observedSlot` ≠ booked slot code (manual input only) | "Vehicle is at a different slot than booked." |
 | 409 | `WRONG_VEHICLE_SIZE` | Vehicle type does not fit the slot | "Vehicle type does not fit the slot." |
 | 409 | `LATE_EXIT_SLOT_OVERLAP` | Slot not free and no alternative slot found | "Slot is occupied by a vehicle that has not left yet." |
 | 409 | `SLOT_UNAVAILABLE` | Slot update affected 0 rows (locked/reserved race) | "Slot is unavailable." |
@@ -229,9 +224,12 @@ In `TicketJpaController.processQrScan`:
 
 ### 3.3 Relocate (`POST /api/v1/bookings/relocate`, `GET .../relocate/suggest`)
 
+Both endpoints accept an optional `vehicleTypeId` parameter. When supplied, suggestions are matched to that vehicle type and the booking's vehicle type is corrected during the relocation. The scanner UI additionally gates relocation to **after check-in, within `RELOCATE_WINDOW_MINUTES` = 15 minutes** (client-side only).
+
 | HTTP | Code | When |
 |---|---|---|
 | 400 | `BOOKING_NOT_RELOCATABLE` | Booking is neither `occupied` nor `active` |
+| 400 | `INVALID_VEHICLE_TYPE` | The supplied `vehicleTypeId` does not exist |
 | 409 | `SLOT_UNAVAILABLE` | Destination slot is not `empty` |
 | 400 | `INVALID_BOOKING` (message) | `bookingId` invalid (suggest) |
 | 400 | message | "Only an occupied or active booking can be relocated." (suggest) |
@@ -277,11 +275,15 @@ In `TicketJpaController.processQrScan`:
 2. Scan a booking QR → the scanner shows **"Face capture required — Staff visual confirmation → Confirm check-in"**.
 3. Click **Confirm check-in** → check-in proceeds without the face photo.
 
-**Relocate slot (reason + audit):**
-1. After a check-in preview (or an error that carries `bookingId`), open the **Relocate slot** section.
-2. Verify the Relocate button is disabled until a reason is selected.
-3. Select a reason (e.g. "Slot is in maintenance") → click **Relocate** → a list of compatible slots appears → click **Use**.
-4. Expect `Vehicle relocated successfully.`, the booking's slot changes, and `Parking_log RELOCATE` + `Audit_log SLOT_RELOCATE` (with the reason) are recorded.
+**Relocate slot (only after check-in + reason + vehicle type + audit):**
+1. Before check-in (booking still `active`), open the **Relocate slot** section — the reason list, vehicle-type box, and Relocate button must be disabled with the hint "available only after the customer has checked in."
+2. Check the customer in via QR, then reopen the **Relocate slot** section — it is now usable.
+3. Verify only 4 reasons appear: **Incorrect Vehicle Type**, **Previous vehicle has not left**, **Vehicle does not fit the slot**, **Customer request**.
+4. Verify the Relocate button is disabled until a reason is selected.
+5. Select **Incorrect Vehicle Type** (or **Vehicle does not fit the slot**) → a visible **Actual vehicle type** box appears; the Relocate button stays disabled until a vehicle type is chosen.
+6. Click **Relocate** → one suggestion appears with **Previous** / **Next** buttons and "Slot *x* of *y*"; browse the candidates and click **Relocate here**.
+7. Expect `Vehicle relocated successfully.`, the booking's slot (and vehicle type, when corrected) changes, and `Parking_log RELOCATE` + `Audit_log SLOT_RELOCATE` (with the reason) are recorded.
+8. After `RELOCATE_WINDOW_MINUTES` (15 min) since check-in, the box becomes disabled again with the "window has passed" hint.
 
 **Cooldown / errors:**
 1. Scan the same QR twice quickly — the second decode within 3 s is ignored.
