@@ -192,23 +192,30 @@
     -- =====================================================================
     SET IDENTITY_INSERT [dbo].[Building] ON;
     INSERT INTO [dbo].[Building] ([building_id],[code],[name],[address],[status],[created_at]) VALUES
-    (1, 'B01', N'Main Parking Building', N'123 Central Boulevard, District 1, HCMC', 'ACTIVE', '2026-07-01 07:00:00');
+    (1, 'B01', N'Parking Building 1', N'123 Central Boulevard, District 1, HCMC', 'ACTIVE', '2026-07-01 07:00:00'),
+    (2, 'B02', N'Parking Building 2', N'456 Nguyen Van Linh Boulevard, District 7, HCMC', 'ACTIVE', GETDATE());
     SET IDENTITY_INSERT [dbo].[Building] OFF;
     GO
 
     -- =====================================================================
-    -- 4.5. Floor (FL-1 and FL-2 created at 2026-07-01 07:05:00; FL-3 housing SUV created at execution time)
+    -- 4.5. Floor (FL-1 and FL-2 created at 2026-07-01 07:05:00; FL-3 housing SUV created at execution time;
+    --       FL2-1..FL2-4 for Building 2 created at execution time)
     -- =====================================================================
     SET IDENTITY_INSERT [dbo].[Floor] ON;
     INSERT INTO [dbo].[Floor] ([floor_id],[building_id],[floor_code],[name],[description],[is_active],[created_at]) VALUES
     (1, 1, N'FL-1', N'Ground Floor', N'Main entrance and motorbike parking', 1, '2026-07-01 07:05:00'),
     (2, 1, N'FL-2', N'Second Floor', N'Sedan and compact car parking', 1, '2026-07-01 07:05:00'),
-    (3, 1, N'FL-3', N'Third Floor', N'SUV and heavy vehicle parking', 1, GETDATE());
+    (3, 1, N'FL-3', N'Third Floor', N'SUV and heavy vehicle parking', 1, GETDATE()),
+    (4, 2, N'FL2-1', N'Motorbike Floor 1', N'Building 2 motorbike parking (zone D1)', 1, GETDATE()),
+    (5, 2, N'FL2-2', N'Motorbike Floor 2', N'Building 2 motorbike parking (zone D2)', 1, GETDATE()),
+    (6, 2, N'FL2-3', N'Sedan Floor', N'Building 2 sedan parking (zones E1, E2)', 1, GETDATE()),
+    (7, 2, N'FL2-4', N'SUV Floor', N'Building 2 SUV parking (zone F1)', 1, GETDATE());
     SET IDENTITY_INSERT [dbo].[Floor] OFF;
     GO
 
     -- =====================================================================
-    -- 5. Parking_area (A1..B2 created at 2026-07-01 07:10:00; C1 SUV zone created at execution time)
+    -- 5. Parking_area (A1..B2 created at 2026-07-01 07:10:00; C1 SUV zone created at execution time;
+    --    D1..F1 for Building 2 created at execution time)
     -- =====================================================================
     SET IDENTITY_INSERT [dbo].[Parking_area] ON;
     INSERT INTO [dbo].[Parking_area] ([area_id],[area_code],[description],[vehicle_type_id],[floor_id],[is_active],[map_layout],[created_at]) VALUES
@@ -216,7 +223,12 @@
     (2, 'A2', N'Area A2 - Motorbikes', 1, 1, 1, 'MOTORBIKE_COMPACT', '2026-07-01 07:10:00'),
     (3, 'B1', N'Area B1 - Sedans', 2, 2, 1, 'STANDARD_CAR', '2026-07-01 07:10:00'),
     (4, 'B2', N'Area B2 - Sedans', 2, 2, 1, 'STANDARD_CAR', '2026-07-01 07:10:00'),
-    (5, 'C1', N'Area C1 - SUVs/Trucks', 3, 3, 1, 'LARGE_SUV_TRUCK', DATEADD(second, 5, GETDATE()));
+    (5, 'C1', N'Area C1 - SUVs/Trucks', 3, 3, 1, 'LARGE_SUV_TRUCK', DATEADD(second, 5, GETDATE())),
+    (6, 'D1', N'Area D1 - Motorbikes (B2)', 1, 4, 1, 'MOTORBIKE_COMPACT', DATEADD(second, 10, GETDATE())),
+    (7, 'D2', N'Area D2 - Motorbikes (B2)', 1, 5, 1, 'MOTORBIKE_COMPACT', DATEADD(second, 15, GETDATE())),
+    (8, 'E1', N'Area E1 - Sedans (B2)', 2, 6, 1, 'STANDARD_CAR', DATEADD(second, 20, GETDATE())),
+    (9, 'E2', N'Area E2 - Sedans (B2)', 2, 6, 1, 'STANDARD_CAR', DATEADD(second, 25, GETDATE())),
+    (10, 'F1', N'Area F1 - SUVs/Trucks (B2)', 3, 7, 1, 'LARGE_SUV_TRUCK', DATEADD(second, 30, GETDATE()));
     SET IDENTITY_INSERT [dbo].[Parking_area] OFF;
     GO
 
@@ -600,6 +612,39 @@
     SET IDENTITY_INSERT [dbo].[Parking_slot] OFF;
     GO
 
+    -- =====================================================================
+    -- 6b. Parking_slot for Building 2 (mirrors Building 1 zone/slot layout)
+    --     D1, D2: 96 motorbike slots each (one per motorbike floor)
+    --     E1, E2: 60 sedan slots each (single sedan floor)
+    --     F1:     60 SUV slots (single SUV floor)
+    -- =====================================================================
+    SET IDENTITY_INSERT [dbo].[Parking_slot] ON;
+
+    ;WITH Nums(n) AS (
+        SELECT 1
+        UNION ALL
+        SELECT n + 1 FROM Nums WHERE n < 96
+    )
+    INSERT INTO [dbo].[Parking_slot] ([slot_id],[area_id],[slot_code],[slot_type],[status])
+    SELECT
+        z.base + n.n,
+        z.area_id,
+        z.zone_code + '-' + RIGHT('000' + CAST(n.n AS varchar(3)), 3),
+        z.slot_type,
+        'Empty'
+    FROM (
+        SELECT 6 AS area_id, 'D1' AS zone_code, 'Motorbike' AS slot_type, 96 AS cnt, 372 AS base
+        UNION ALL SELECT 7, 'D2', 'Motorbike', 96, 468
+        UNION ALL SELECT 8, 'E1', 'Sedan', 60, 564
+        UNION ALL SELECT 9, 'E2', 'Sedan', 60, 624
+        UNION ALL SELECT 10, 'F1', 'SUV', 60, 684
+    ) z
+    JOIN Nums n ON n.n <= z.cnt
+    OPTION (MAXRECURSION 100);
+
+    SET IDENTITY_INSERT [dbo].[Parking_slot] OFF;
+    GO
+
     -- Synchronize slot created_at timestamps with facility container hierarchy:
     -- Non-SUV slots (Areas 1 to 4) inherit parent zone creation time ('2026-07-01 07:15:00')
     UPDATE [dbo].[Parking_slot]
@@ -611,6 +656,12 @@
     UPDATE [dbo].[Parking_slot]
     SET [created_at] = DATEADD(second, 10, GETDATE())
     WHERE [area_id] = 5;
+    GO
+
+    -- Building 2 slots (Areas 6 to 10) created at execution time with their zones
+    UPDATE [dbo].[Parking_slot]
+    SET [created_at] = DATEADD(second, 35, GETDATE())
+    WHERE [area_id] IN (6, 7, 8, 9, 10);
     GO
 
     -- Backfill vehicle_type_id and rate_plan_id for Parking_slot based on assigned Parking_area and active Pricing_rules
@@ -753,9 +804,9 @@
     -- =====================================================================
     UPDATE dbo.Parking_slot SET status = 'Empty'
         WHERE status NOT IN ('Maintenance', 'Removed', 'Disabled');
-    UPDATE dbo.Parking_slot SET status = 'Maintenance' WHERE slot_id = 372;
+    UPDATE dbo.Parking_slot SET status = 'Maintenance' WHERE slot_id IN (372, 744);
     -- Reserve only slots that have active future bookings (tomorrow onwards)
-    UPDATE dbo.Parking_slot SET status = 'Reserved' WHERE slot_id IN (1, 4, 6, 8);
+    UPDATE dbo.Parking_slot SET status = 'Reserved' WHERE slot_id IN (1, 4, 6, 8, 373, 376, 378, 380);
     GO
 
     -- =====================================================================
@@ -781,7 +832,38 @@
     (16, N'Ngo Minh Tuan', 'minhtuan@gmail.com', '987654', '079090000016', N'Ho Chi Minh City', 'ACTIVE', 0),
     (17, N'Pham Kim Nam', 'kimnam@gmail.com', '987654', '079090000017', N'Ho Chi Minh City', 'ACTIVE', 0),
     (18, N'Nguyen Mai Bao', 'maibao@gmail.com', '987654', '079090000018', N'Ho Chi Minh City', 'ACTIVE', 0),
-    (19, N'Nguyen Minh Hien', 'minhhien@gmail.com', '987654', '079090000019', N'Ho Chi Minh City', 'ACTIVE', 0);
+    (19, N'Nguyen Minh Hien', 'minhhien@gmail.com', '987654', '079090000019', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (20, N'Nguyen Van Hung', 'vanhung@gmail.com', '987654', '079090000020', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (21, N'Tran Thi Mai', 'thimai@gmail.com', '987654', '079090000021', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (22, N'Le Van Thanh', 'vanthanh@gmail.com', '987654', '079090000022', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (23, N'Pham Quoc Bao', 'quocbao@gmail.com', '987654', '079090000023', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (24, N'Hoang Thi Lan', 'thilan@gmail.com', '987654', '079090000024', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (25, N'Dang Van Duc', 'vanduc@gmail.com', '987654', '079090000025', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (26, N'Bui Thi Nga', 'thinga@gmail.com', '987654', '079090000026', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (27, N'Ngo Duc Anh', 'ducanh@gmail.com', '987654', '079090000027', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (28, N'Do Van Minh', 'vanminh@gmail.com', '987654', '079090000028', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (29, N'Vo Thi Thao', 'thithao@gmail.com', '987654', '079090000029', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (30, N'Ly Van Phuc', 'vanphuc@gmail.com', '987654', '079090000030', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (31, N'Ta Thi Ngoc', 'thingoc@gmail.com', '987654', '079090000031', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (32, N'Hoang Van Cuong', 'vancuong@gmail.com', '987654', '079090000032', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (33, N'Dinh Van Tai', 'vantai@gmail.com', '987654', '079090000033', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (34, N'Trinh Thi Yen', 'thiyen@gmail.com', '987654', '079090000034', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (35, N'Mai Van Son', 'vanson@gmail.com', '987654', '079090000035', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (36, N'Vuong Thi Quyen', 'thiquyen@gmail.com', '987654', '079090000036', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (37, N'Phan Van Trung', 'vantrung@gmail.com', '987654', '079090000037', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (38, N'Duong Thi Huong', 'thihuong@gmail.com', '987654', '079090000038', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (39, N'Cao Van Luan', 'vanluan@gmail.com', '987654', '079090000039', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (40, N'Dam Thi Nhung', 'thinhung@gmail.com', '987654', '079090000040', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (41, N'Trieu Van Nam', 'vannam@gmail.com', '987654', '079090000041', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (42, N'Ha Thi My', 'thimy@gmail.com', '987654', '079090000042', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (43, N'Chau Van Phuoc', 'vanphuoc@gmail.com', '987654', '079090000043', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (44, N'Kieu Thi Ngan', 'thingan@gmail.com', '987654', '079090000044', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (45, N'Luong Van Quy', 'vanquy@gmail.com', '987654', '079090000045', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (46, N'Ninh Thi Sang', 'thisang@gmail.com', '987654', '079090000046', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (47, N'Ong Van Tan', 'vantan@gmail.com', '987654', '079090000047', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (48, N'Phi Thi Thuy', 'thithuy@gmail.com', '987654', '079090000048', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (49, N'Quach Van Tien', 'vantien@gmail.com', '987654', '079090000049', N'Ho Chi Minh City', 'ACTIVE', 0),
+    (50, N'To Thi Uyen', 'thiuyen@gmail.com', '987654', '079090000050', N'Ho Chi Minh City', 'ACTIVE', 0);
     SET IDENTITY_INSERT dbo.Customer OFF;
 
     GO
