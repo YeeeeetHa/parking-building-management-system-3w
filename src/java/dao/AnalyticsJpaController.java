@@ -193,18 +193,69 @@ public class AnalyticsJpaController implements Serializable {
                 + "AND LOWER(ra.adjustment_type) = 'refund' AND LOWER(ra.status) = 'posted'"
                 + refundFilters, refundParams));
 
+        List<Object> blacklistParams = dateParams(filter);
+        StringBuilder blacklistSql = new StringBuilder(
+                "SELECT COUNT(DISTINCT bl.blacklist_id) FROM dbo.Blacklist bl "
+                + "LEFT JOIN dbo.Overstay_debt od ON od.overstay_debt_id = bl.source_debt_id "
+                + "LEFT JOIN dbo.Booking b ON b.booking_id = od.booking_id "
+                + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id = s.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = b.vehicle_type_id "
+                + "WHERE bl.created_at >= ? AND bl.created_at < ?");
+        appendFacilityFilters(blacklistSql, blacklistParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
         signals.blacklistedAccounts = intValue(scalar(em,
-                "SELECT COUNT(*) FROM dbo.Blacklist", new ArrayList<Object>()));
-        signals.customerDebts = intValue(scalar(em,
-                "SELECT COUNT(*) FROM dbo.Overstay_debt "
-                + "WHERE UPPER(LTRIM(RTRIM(status))) IN ('PENDING','BLACKLISTED')",
-                new ArrayList<Object>()));
-        signals.issues = intValue(scalar(em,
-                "SELECT COUNT(*) FROM dbo.Customer_issue WHERE created_at >= ? AND created_at < ?",
-                dateParams(filter)));
-        signals.feedbacks = intValue(scalar(em,
-                "SELECT COUNT(*) FROM dbo.Feedback WHERE created_at >= ? AND created_at < ?",
-                dateParams(filter)));
+                blacklistSql.toString(), blacklistParams));
+
+        List<Object> debtParams = dateParams(filter);
+        StringBuilder debtSql = new StringBuilder(
+                "SELECT COUNT(DISTINCT od.overstay_debt_id) FROM dbo.Overstay_debt od "
+                + "JOIN dbo.Booking b ON b.booking_id = od.booking_id "
+                + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id = s.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = b.vehicle_type_id "
+                + "WHERE od.created_at >= ? AND od.created_at < ? "
+                + "AND UPPER(LTRIM(RTRIM(od.status))) IN ('PENDING','BLACKLISTED')");
+        appendFacilityFilters(debtSql, debtParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        signals.customerDebts = intValue(scalar(em, debtSql.toString(), debtParams));
+
+        List<Object> issueParams = dateParams(filter);
+        StringBuilder issueSql = new StringBuilder(
+                "SELECT COUNT(DISTINCT ci.customer_issue_id) FROM dbo.Customer_issue ci "
+                + "LEFT JOIN dbo.Ticket t ON t.ticket_id = ci.ticket_id "
+                + "LEFT JOIN dbo.Booking b ON b.booking_id = COALESCE(ci.booking_id,t.booking_id) "
+                + "LEFT JOIN dbo.Monthly_pass mp ON mp.pass_id = ci.pass_id "
+                + "LEFT JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id "
+                + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id = COALESCE(s.area_id,mpp.area_id) "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = "
+                + "COALESCE(b.vehicle_type_id,mp.vehicle_type_id) "
+                + "WHERE ci.created_at >= ? AND ci.created_at < ?");
+        appendFacilityFilters(issueSql, issueParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        signals.issues = intValue(scalar(em, issueSql.toString(), issueParams));
+
+        List<Object> feedbackParams = dateParams(filter);
+        StringBuilder feedbackSql = new StringBuilder(
+                "SELECT COUNT(DISTINCT fb.feedback_id) FROM dbo.Feedback fb "
+                + "LEFT JOIN dbo.Booking b ON "
+                + "(fb.customer_id IS NOT NULL AND b.customer_id = fb.customer_id) OR "
+                + "(NULLIF(LTRIM(RTRIM(fb.email)),'') IS NOT NULL AND "
+                + "LOWER(LTRIM(RTRIM(b.customer_email))) = LOWER(LTRIM(RTRIM(fb.email)))) OR "
+                + "(NULLIF(LTRIM(RTRIM(fb.license_plate)),'') IS NOT NULL AND "
+                + "UPPER(LTRIM(RTRIM(b.license_plate))) = UPPER(LTRIM(RTRIM(fb.license_plate)))) "
+                + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id = s.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = b.vehicle_type_id "
+                + "WHERE fb.created_at >= ? AND fb.created_at < ?");
+        appendFacilityFilters(feedbackSql, feedbackParams, filter,
+                "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        signals.feedbacks = intValue(scalar(em, feedbackSql.toString(), feedbackParams));
     }
 
     private void loadSlotSnapshot(EntityManager em, AnalyticsFilter filter, DashboardData data) {
@@ -267,8 +318,20 @@ public class AnalyticsJpaController implements Serializable {
 
     private void loadPeopleMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
         List<Object> params = dateParams(filter);
-        data.customers = intValue(scalar(em,
-                "SELECT COUNT(*) FROM dbo.Customer WHERE created_at >= ? AND created_at < ?", params));
+        StringBuilder customerSql = new StringBuilder(
+                "SELECT COUNT(*) FROM dbo.Customer c WHERE c.created_at >= ? AND c.created_at < ?");
+        if (hasFacilityFilter(filter)) {
+            customerSql.append(" AND EXISTS (SELECT 1 FROM dbo.Booking b "
+                    + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
+                    + "LEFT JOIN dbo.Parking_area a ON a.area_id = s.area_id "
+                    + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                    + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = b.vehicle_type_id "
+                    + "WHERE b.customer_id = c.customer_id");
+            appendFacilityFilters(customerSql, params, filter,
+                    "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+            customerSql.append(")");
+        }
+        data.customers = intValue(scalar(em, customerSql.toString(), params));
 
         params = dateParams(filter);
         String sql = "SELECT COUNT(*) FROM dbo.Vehicle WHERE created_at >= ? AND created_at < ?";
@@ -1209,6 +1272,13 @@ public class AnalyticsJpaController implements Serializable {
         StringBuilder sql = new StringBuilder();
         appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "s.vehicle_type_id");
         return sql.toString();
+    }
+
+    private boolean hasFacilityFilter(AnalyticsFilter filter) {
+        return filter.getBuildingId() != null
+                || filter.getFloorId() != null
+                || filter.getAreaId() != null
+                || filter.getVehicleTypeId() != null;
     }
 
     private void appendFacilityFilters(StringBuilder sql, List<Object> params, AnalyticsFilter filter,
