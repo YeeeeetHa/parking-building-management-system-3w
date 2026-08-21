@@ -61,6 +61,10 @@ public class Staffassignment implements Serializable {
     @ManyToOne(optional = true)
     private Parkingarea areaId;
 
+    @JoinColumn(name = "shift_template_id", referencedColumnName = "shift_template_id")
+    @ManyToOne(optional = true)
+    private Shifttemplate shiftTemplateId;
+
     @Basic(optional = false)
     @Column(name = "duty_type")
     private String dutyType = "BOTH";
@@ -145,6 +149,14 @@ public class Staffassignment implements Serializable {
 
     public void setAreaId(Parkingarea areaId) {
         this.areaId = areaId;
+    }
+
+    public Shifttemplate getShiftTemplateId() {
+        return shiftTemplateId;
+    }
+
+    public void setShiftTemplateId(Shifttemplate shiftTemplateId) {
+        this.shiftTemplateId = shiftTemplateId;
     }
 
     public String getDutyType() {

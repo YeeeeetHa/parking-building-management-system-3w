@@ -2,6 +2,7 @@ package controller.assignment;
 
 import dto.Floor;
 import dto.Parkingarea;
+import dto.Shifttemplate;
 import dto.Staff;
 import dto.Staffassignment;
 import java.text.ParseException;
@@ -306,6 +307,8 @@ final class StaffAssignmentSupport {
         json.append("\"floorName\":").append(jsonString(floorName)).append(',');
         json.append("\"areaId\":").append(jsonNumber(areaId)).append(',');
         json.append("\"areaCode\":").append(jsonString(areaCode)).append(',');
+        json.append("\"shiftTemplateId\":").append(jsonNumber(
+                a.getShiftTemplateId() == null ? null : a.getShiftTemplateId().getShiftTemplateId())).append(',');
         json.append("\"dutyType\":").append(jsonString(a.getDutyType())).append(',');
         json.append("\"startAt\":").append(jsonString(formatDate(a.getStartAt()))).append(',');
         json.append("\"endAt\":").append(jsonString(formatDate(a.getEndAt()))).append(',');
@@ -361,5 +364,167 @@ final class StaffAssignmentSupport {
         calendar.set(Calendar.SECOND, 0);
         calendar.set(Calendar.MILLISECOND, 0);
         return calendar.getTime();
+    }
+
+    static String formatDateKey(Date value) {
+        if (value == null) {
+            return "";
+        }
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(value);
+    }
+
+    static String formatTime(Date value) {
+        if (value == null) {
+            return "";
+        }
+        return new SimpleDateFormat("HH:mm:ss", Locale.US).format(value);
+    }
+
+    static Date parseTimeOfDay(String value) {
+        String trimmed = trim(value);
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() == 5) {
+            trimmed = trimmed + ":00";
+        }
+        try {
+            SimpleDateFormat format = new SimpleDateFormat("HH:mm:ss", Locale.US);
+            format.setLenient(false);
+            return format.parse(trimmed);
+        } catch (ParseException ignored) {
+            return null;
+        }
+    }
+
+    static boolean jsonFlagTrue(String value, boolean defaultValue) {
+        String trimmed = trim(value);
+        if (trimmed.isEmpty()) {
+            return defaultValue;
+        }
+        return "true".equalsIgnoreCase(trimmed) || "1".equals(trimmed);
+    }
+
+    static String jsonBoolean(Boolean value) {
+        if (value == null) {
+            return "null";
+        }
+        return Boolean.TRUE.equals(value) ? "true" : "false";
+    }
+
+    static String toTemplateJson(Shifttemplate t) {
+        if (t == null) {
+            return "null";
+        }
+        StringBuilder json = new StringBuilder();
+        json.append('{');
+        json.append("\"shiftTemplateId\":").append(jsonNumber(t.getShiftTemplateId())).append(',');
+        json.append("\"name\":").append(jsonString(t.getName())).append(',');
+        json.append("\"startTime\":").append(jsonString(formatTime(t.getStartTime()))).append(',');
+        json.append("\"endTime\":").append(jsonString(formatTime(t.getEndTime()))).append(',');
+        json.append("\"crossesMidnight\":").append(jsonBoolean(t.getCrossesMidnight())).append(',');
+        json.append("\"sortOrder\":").append(jsonNumber(t.getSortOrder())).append(',');
+        json.append("\"isActive\":").append(jsonBoolean(t.getIsActive()));
+        json.append('}');
+        return json.toString();
+    }
+
+    static Date[] rangeFromTemplate(Shifttemplate template, Date day) {
+        if (template == null || day == null || template.getStartTime() == null || template.getEndTime() == null) {
+            return null;
+        }
+        Date startDay = startOfDay(day);
+        Date startAt = combineDateAndTime(startDay, formatTime(template.getStartTime()));
+        Date endAt = combineDateAndTime(startDay, formatTime(template.getEndTime()));
+        boolean crosses = template.crossesMidnight() || !endAt.after(startAt);
+        if (crosses) {
+            endAt = combineDateAndTime(addDays(startDay, 1), formatTime(template.getEndTime()));
+        }
+        if (!endAt.after(startAt)) {
+            return null;
+        }
+        return new Date[] { startAt, endAt };
+    }
+
+    static Date startOfIsoWeek(Date value) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTime(startOfDay(value));
+        int day = calendar.get(Calendar.DAY_OF_WEEK);
+        int offset = day == Calendar.SUNDAY ? -6 : Calendar.MONDAY - day;
+        calendar.add(Calendar.DATE, offset);
+        return calendar.getTime();
+    }
+
+    static List<Date> eachDay(Date fromInclusive, Date toInclusive) {
+        List<Date> days = new ArrayList<Date>();
+        if (fromInclusive == null || toInclusive == null) {
+            return days;
+        }
+        Date cursor = startOfDay(fromInclusive);
+        Date end = startOfDay(toInclusive);
+        while (!cursor.after(end)) {
+            days.add(cursor);
+            cursor = addDays(cursor, 1);
+        }
+        return days;
+    }
+
+    static boolean sameInstant(Date left, Date right) {
+        if (left == null || right == null) {
+            return false;
+        }
+        return Math.abs(left.getTime() - right.getTime()) < 1000L;
+    }
+
+    static boolean sameDateKey(Date left, Date right) {
+        if (left == null || right == null) {
+            return false;
+        }
+        return formatDateKey(left).equals(formatDateKey(right));
+    }
+
+    static boolean isCancelled(Staffassignment assignment) {
+        return assignment != null && assignment.getStatus() != null
+                && "CANCELLED".equalsIgnoreCase(assignment.getStatus().trim());
+    }
+
+    static boolean assignmentMatchesCell(Staffassignment assignment, Integer floorId,
+            Integer templateId, Date cellStart, Date cellEnd) {
+        if (assignment == null || floorId == null || templateId == null || cellStart == null || cellEnd == null) {
+            return false;
+        }
+        if (isCancelled(assignment)) {
+            return false;
+        }
+        Floor floor = assignment.getFloorId();
+        if (floor == null || floor.getFloorId() == null || !floorId.equals(floor.getFloorId())) {
+            return false;
+        }
+        Shifttemplate linked = assignment.getShiftTemplateId();
+        if (linked != null && linked.getShiftTemplateId() != null) {
+            return templateId.equals(linked.getShiftTemplateId())
+                    && sameDateKey(assignment.getStartAt(), cellStart);
+        }
+        return sameInstant(assignment.getStartAt(), cellStart)
+                && sameInstant(assignment.getEndAt(), cellEnd);
+    }
+
+    static String conflictDetail(Staffassignment assignment) {
+        if (assignment == null) {
+            return "";
+        }
+        String floorCode = assignment.getFloorId() == null ? null : assignment.getFloorId().getFloorCode();
+        Shifttemplate template = assignment.getShiftTemplateId();
+        String shiftName = template == null ? null : template.getName();
+        if (floorCode != null && shiftName != null) {
+            return floorCode + " " + shiftName;
+        }
+        if (floorCode != null) {
+            return floorCode + " " + formatDate(assignment.getStartAt());
+        }
+        if (shiftName != null) {
+            return shiftName;
+        }
+        return formatDate(assignment.getStartAt());
     }
 }

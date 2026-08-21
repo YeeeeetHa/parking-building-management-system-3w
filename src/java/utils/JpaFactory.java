@@ -26,6 +26,7 @@ import dao.RevenueadjustmentJpaController;
 import dao.SlotholdJpaController;
 import dao.StaffJpaController;
 import dao.StaffassignmentJpaController;
+import dao.ShifttemplateJpaController;
 import dao.SystemConfigJpaController;
 import dao.SystemNotificationJpaController;
 import dao.TicketJpaController;
@@ -86,6 +87,7 @@ public class JpaFactory {
     private static volatile SlotholdJpaController slotholdController;
     private static volatile StaffJpaController staffController;
     private static volatile StaffassignmentJpaController staffAssignmentController;
+    private static volatile ShifttemplateJpaController shiftTemplateController;
     private static volatile SystemConfigJpaController systemConfigController;
     private static volatile SystemNotificationJpaController systemNotificationController;
     private static volatile TicketJpaController ticketController;
@@ -155,6 +157,8 @@ public class JpaFactory {
             revenueadjustmentController = null;
             slotholdController = null;
             staffController = null;
+            staffAssignmentController = null;
+            shiftTemplateController = null;
             systemConfigController = null;
             ticketController = null;
             vehicleController = null;
@@ -402,6 +406,17 @@ public class JpaFactory {
             }
         }
         return staffAssignmentController;
+    }
+
+    public static ShifttemplateJpaController getShiftTemplateController() {
+        if (shiftTemplateController == null) {
+            synchronized (JpaFactory.class) {
+                if (shiftTemplateController == null) {
+                    shiftTemplateController = new ShifttemplateJpaController(getEntityManagerFactory());
+                }
+            }
+        }
+        return shiftTemplateController;
     }
 
     public static SystemConfigJpaController getSystemConfigController() {

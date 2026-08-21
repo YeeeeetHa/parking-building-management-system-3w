@@ -3,6 +3,7 @@ package dao;
 import dto.Building;
 import dto.Floor;
 import dto.Parkingarea;
+import dto.Shifttemplate;
 import dto.Staff;
 import dto.Staffassignment;
 import java.io.Serializable;
@@ -47,6 +48,7 @@ public class StaffassignmentJpaController implements Serializable {
                     + "JOIN FETCH a.buildingId "
                     + "LEFT JOIN FETCH a.floorId "
                     + "LEFT JOIN FETCH a.areaId "
+                    + "LEFT JOIN FETCH a.shiftTemplateId "
                     + "WHERE a.assignmentId = :id",
                     Staffassignment.class);
             query.setParameter("id", id);
@@ -59,6 +61,12 @@ public class StaffassignmentJpaController implements Serializable {
 
     public Staffassignment create(Staff staff, Staff assignedBy, Building building,
             Floor floor, Parkingarea area, String dutyType, Date startAt, Date endAt, String note) {
+        return create(staff, assignedBy, building, floor, area, dutyType, startAt, endAt, note, null);
+    }
+
+    public Staffassignment create(Staff staff, Staff assignedBy, Building building,
+            Floor floor, Parkingarea area, String dutyType, Date startAt, Date endAt, String note,
+            Shifttemplate template) {
         EntityManager em = getEntityManager();
         try {
             em.getTransaction().begin();
@@ -72,6 +80,10 @@ public class StaffassignmentJpaController implements Serializable {
             }
             if (area != null) {
                 assignment.setAreaId(em.getReference(Parkingarea.class, area.getAreaId()));
+            }
+            if (template != null && template.getShiftTemplateId() != null) {
+                assignment.setShiftTemplateId(
+                        em.getReference(Shifttemplate.class, template.getShiftTemplateId()));
             }
             assignment.setDutyType(dutyType);
             assignment.setStartAt(startAt);
@@ -197,6 +209,7 @@ public class StaffassignmentJpaController implements Serializable {
                     + "JOIN FETCH a.buildingId "
                     + "LEFT JOIN FETCH a.floorId "
                     + "LEFT JOIN FETCH a.areaId "
+                    + "LEFT JOIN FETCH a.shiftTemplateId "
                     + "WHERE 1=1");
             if (from != null) {
                 jpql.append(" AND a.endAt >= :from");
@@ -271,6 +284,110 @@ public class StaffassignmentJpaController implements Serializable {
             }
             Long count = query.getSingleResult();
             return count != null && count.longValue() > 0L;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * True when another SCHEDULED or ACTIVE assignment already occupies this
+     * building+floor for an overlapping time window (one person per post).
+     */
+    public boolean isPostFilled(Integer buildingId, Integer floorId, Date startAt, Date endAt,
+            Integer excludeAssignmentId) {
+        return countPostAssignments(buildingId, floorId, startAt, endAt, excludeAssignmentId) > 0L;
+    }
+
+    public long countPostAssignments(Integer buildingId, Integer floorId, Date startAt, Date endAt,
+            Integer excludeAssignmentId) {
+        if (buildingId == null || floorId == null || startAt == null || endAt == null) {
+            return 0L;
+        }
+        EntityManager em = getEntityManager();
+        try {
+            String jpql = "SELECT COUNT(a) FROM Staffassignment a "
+                    + "WHERE a.buildingId.buildingId = :buildingId "
+                    + "AND a.floorId.floorId = :floorId "
+                    + "AND UPPER(a.status) IN ('SCHEDULED', 'ACTIVE') "
+                    + "AND a.startAt < :endAt AND a.endAt > :startAt";
+            if (excludeAssignmentId != null) {
+                jpql += " AND a.assignmentId <> :excludeId";
+            }
+            TypedQuery<Long> query = em.createQuery(jpql, Long.class);
+            query.setParameter("buildingId", buildingId);
+            query.setParameter("floorId", floorId);
+            query.setParameter("startAt", startAt);
+            query.setParameter("endAt", endAt);
+            if (excludeAssignmentId != null) {
+                query.setParameter("excludeId", excludeAssignmentId);
+            }
+            Long count = query.getSingleResult();
+            return count == null ? 0L : count.longValue();
+        } finally {
+            em.close();
+        }
+    }
+
+    public Staffassignment findFirstOverlap(Integer staffId, Date startAt, Date endAt) {
+        if (staffId == null || startAt == null || endAt == null) {
+            return null;
+        }
+        EntityManager em = getEntityManager();
+        try {
+            TypedQuery<Staffassignment> query = em.createQuery(
+                    "SELECT a FROM Staffassignment a "
+                    + "JOIN FETCH a.staffId "
+                    + "JOIN FETCH a.assignedByStaffId "
+                    + "JOIN FETCH a.buildingId "
+                    + "LEFT JOIN FETCH a.floorId "
+                    + "LEFT JOIN FETCH a.areaId "
+                    + "LEFT JOIN FETCH a.shiftTemplateId "
+                    + "WHERE a.staffId.staffId = :staffId "
+                    + "AND UPPER(a.status) IN ('SCHEDULED', 'ACTIVE') "
+                    + "AND a.startAt < :endAt AND a.endAt > :startAt "
+                    + "ORDER BY a.startAt ASC",
+                    Staffassignment.class);
+            query.setParameter("staffId", staffId);
+            query.setParameter("startAt", startAt);
+            query.setParameter("endAt", endAt);
+            query.setMaxResults(1);
+            List<Staffassignment> rows = query.getResultList();
+            return rows.isEmpty() ? null : rows.get(0);
+        } finally {
+            em.close();
+        }
+    }
+
+    public Staffassignment findPostAssignmentForStaff(Integer staffId, Integer buildingId, Integer floorId,
+            Date startAt, Date endAt) {
+        if (staffId == null || buildingId == null || floorId == null || startAt == null || endAt == null) {
+            return null;
+        }
+        EntityManager em = getEntityManager();
+        try {
+            TypedQuery<Staffassignment> query = em.createQuery(
+                    "SELECT a FROM Staffassignment a "
+                    + "JOIN FETCH a.staffId "
+                    + "JOIN FETCH a.assignedByStaffId "
+                    + "JOIN FETCH a.buildingId "
+                    + "LEFT JOIN FETCH a.floorId "
+                    + "LEFT JOIN FETCH a.areaId "
+                    + "LEFT JOIN FETCH a.shiftTemplateId "
+                    + "WHERE a.staffId.staffId = :staffId "
+                    + "AND a.buildingId.buildingId = :buildingId "
+                    + "AND a.floorId.floorId = :floorId "
+                    + "AND UPPER(a.status) IN ('SCHEDULED', 'ACTIVE') "
+                    + "AND a.startAt < :endAt AND a.endAt > :startAt "
+                    + "ORDER BY a.startAt ASC",
+                    Staffassignment.class);
+            query.setParameter("staffId", staffId);
+            query.setParameter("buildingId", buildingId);
+            query.setParameter("floorId", floorId);
+            query.setParameter("startAt", startAt);
+            query.setParameter("endAt", endAt);
+            query.setMaxResults(1);
+            List<Staffassignment> rows = query.getResultList();
+            return rows.isEmpty() ? null : rows.get(0);
         } finally {
             em.close();
         }
