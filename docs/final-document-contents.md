@@ -9,7 +9,7 @@
 ## Abstract
 The growth of vehicle ownership in urban areas has created a pressing need for efficient, reliable parking management solutions. This paper documents the design, architecture, and implementation of SmartParking — a full-stack, web-based parking facility management system built on a fully decoupled Java Servlet backend (using the Java Persistence API), a component-based React frontend, and Microsoft SQL Server. The system manages the complete lifecycle of a parking session: advance slot booking with time-window filtering, QR-code-based check-in, dynamic pricing computed by vehicle type and time of day, online payment integration via the VNPay gateway, structured exception handling for refunds and overstay penalties, and automated check-out with slot release. A role-based access model serves four distinct actor types: System Administrator, Parking Facility Manager, Parking Staff, and Customer. This document presents the system's business process analysis, conceptual and physical data models, application architecture, and key implementation decisions, providing a comprehensive reference for both current contributors and future maintainers.
 
-**Keywords:** parking management system, Java web application, Apache Ant, Microsoft SQL Server, QR code, role-based access control, dynamic pricing, WebSocket
+**Keywords:** parking management system, Java web application, Apache Ant, Microsoft SQL Server, QR code, role-based access control, dynamic pricing
 
 ---
 
@@ -124,10 +124,9 @@ SmartParking follows a modern decoupled architecture:
 2. **Frontend:** A single-page application (SPA) built with React, TypeScript, and Vite. The frontend employs a suite of reusable UI components (DataTable, StatCard, FormCard, StatusBadge, StepProgress, LoadingSpinner) to ensure consistency across all views. Role-segregated QR Scanner pages for Staff and Admins are implemented as separate routes, sharing a common QrScanner component.
 3. **Communication:** The React frontend communicates with the Java backend exclusively via authenticated REST API calls, carrying Bearer tokens in request headers. DTOs carry query results between the backend layers, serialized into JSON and consumed by custom React hooks.
 4. **Data Access Layer:** All database operations go through JPA entity managers, managed by a shared EntityManagerFactory in JpaFactory. Each domain has a dedicated JPA controller (e.g., BookingJpaController, TicketJpaController, PricingRulesJpaController) that encapsulates its queries, keeping persistence logic separate from the controller layer.
-5. **Real-Time Communication:** Slot map updates are delivered to browser clients via WebSockets, managed by the SlotSocket class at the /ws/slots server endpoint. When a slot state change occurs, a broadcast pushes the updated slot grid to all connected sessions, eliminating client-side polling.
-6. **QR Code Engine:** QR codes are generated server-side by a self-contained custom renderer (QrCodePng) that produces a binary PNG without external library dependencies. At the gate, scanning is performed client-side using the html5-qrcode library, which processes frames from the device camera in real time.
-7. **Booking Expiry:** A ScheduledExecutorService launched by a @WebListener (BookingExpirationScheduler) polls every 60 seconds to expire no-show bookings past the configured grace period and release their reserved slots.
-8. **Email Notifications:** Transactional emails (booking cancellations, refund notifications) are sent via a configurable SMTP email service, with settings sourced from environment variables at startup.
+5. **QR Code Engine:** QR codes are generated server-side by a self-contained custom renderer (QrCodePng) that produces a binary PNG without external library dependencies. At the gate, scanning is performed client-side using the html5-qrcode library, which processes frames from the device camera in real time.
+6. **Booking Expiry:** A ScheduledExecutorService launched by a @WebListener (BookingExpirationScheduler) polls every 60 seconds to expire no-show bookings past the configured grace period and release their reserved slots.
+7. **Email Notifications:** Transactional emails (booking cancellations, refund notifications) are sent via a configurable SMTP email service, with settings sourced from environment variables at startup.
 
 ---
 
@@ -189,8 +188,6 @@ This section maps the architectural and operational concepts described above to 
   - `src/java/controller/PaymentController.java`: Handles VNPay callback and validation (`handleReturn` method) described in Section 5.2.
 - **Check-In & Check-Out (Section 3.2, 3.3):**
   - `src/java/controller/TicketQRController.java`: Processes QR scans for both check-in and check-out flows, computing overstay penalties.
-- **Real-Time Map Updates (Section 4.5):**
-  - `src/java/websocket/SlotSocket.java` (or similar WebSocket endpoint): WebSocket server handling real-time status broadcasts (`/ws/slots`).
 
 ### 7.2. Core Services and Utilities
 - **Time-Window Availability Logic (Section 5.1):**

@@ -31,16 +31,16 @@
     <target name="-init-taskdefs"/>
 
     <!-- Override library-inclusion-in-archive to use standard Ant copy instead of NetBeans copyfiles -->
-    <!-- NOTE: javax.servlet-api and javax.websocket-api are excluded because Tomcat provides -->
-    <!--       its own versions. Including them in WEB-INF/lib breaks @WebServlet annotation scanning. -->
+    <!-- NOTE: javax.servlet-api is excluded because Tomcat provides its own version. -->
+    <!--       Including it in WEB-INF/lib breaks @WebServlet annotation scanning. -->
     <target depends="init" name="library-inclusion-in-archive" unless="dist.ear.dir">
         <mkdir dir="${build.web.dir}/WEB-INF/lib"/>
         <!-- Purge stale Tomcat-provided jars that would break annotation scanning -->
         <delete verbose="false" failonerror="false">
-            <fileset dir="${build.web.dir}/WEB-INF/lib" includes="javax.servlet-api-*.jar,javax.websocket-api-*.jar"/>
+            <fileset dir="${build.web.dir}/WEB-INF/lib" includes="javax.servlet-api-*.jar"/>
         </delete>
         <copy todir="${build.web.dir}/WEB-INF/lib" flatten="true" preservelastmodified="true" failonerror="false">
-            <fileset dir="lib" includes="*.jar" excludes="javax.servlet-api-*.jar,javax.websocket-api-*.jar"/>
+            <fileset dir="lib" includes="*.jar" excludes="javax.servlet-api-*.jar"/>
         </copy>
     </target>
 

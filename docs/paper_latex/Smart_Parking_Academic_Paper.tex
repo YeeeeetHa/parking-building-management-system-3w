@@ -105,7 +105,7 @@ contributors and future maintainers.
 \vspace{4pt}
 \noindent\textbf{Keywords:} parking management system, Java web application,
 Apache Ant, Microsoft SQL Server, QR code, role-based access control, dynamic
-pricing, WebSocket
+pricing
 
 \hrule
 \vspace{10pt}
@@ -423,12 +423,6 @@ JPA controller -- \texttt{BookingJpaController}, \texttt{TicketJpaController},
 \texttt{PricingrulesJpaController}, \texttt{StaffJpaController} -- encapsulating
 its persistence logic separately from the controller layer.
 
-Real-time slot map updates are delivered to browser clients via WebSocket, managed
-by the \texttt{SlotSocket} class at the \texttt{/ws/slots} server endpoint. When
-any slot status change occurs -- on check-in, check-out, booking creation, or
-expiry -- the server broadcasts the updated slot grid to all active WebSocket
-sessions, eliminating the need for client-side polling.
-
 QR code generation is handled server-side by a self-contained custom renderer
 (\texttt{QrCodePng}) that produces binary PNG output without external library
 dependencies. QR scanning at the gate is performed client-side by the
@@ -548,10 +542,6 @@ This section maps the architectural and operational concepts described above to 
   \item \textbf{Check-In \& Check-Out (Section 3.2, 3.3):}
   \begin{itemize}
     \item \texttt{src/java/controller/TicketQRController.java}: Processes QR scans for both check-in and check-out flows, computing overstay penalties.
-  \end{itemize}
-  \item \textbf{Real-Time Map Updates (Section 4.5):}
-  \begin{itemize}
-    \item \texttt{src/java/websocket/SlotSocket.java} (or similar WebSocket endpoint): WebSocket server handling real-time status broadcasts (\texttt{/ws/slots}).
   \end{itemize}
 \end{itemize}
 
