@@ -1,0 +1,266 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="SequenceDiagramCompact" name="System Sequences">
+    <mxGraphModel dx="1100" dy="1400" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="980" pageHeight="1450" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- ========================================================================= -->
+        <!-- SEQUENCE 1: ADVANCE BOOKING & VNPAY PAYMENT (y: 30 to 680)               -->
+        <!-- ========================================================================= -->
+        <mxCell id="s1_frame" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=290;height=26;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontColor=#0F172A;fontStyle=1;fontSize=11;" value="1. Advance Booking &amp; VNPay IPN Lifecycle" vertex="1">
+          <mxGeometry height="640" width="900" x="40" y="30" as="geometry" />
+        </mxCell>
+
+        <!-- Sequence 1 Participants (6 Lifelines, 160px pitch) -->
+        <mxCell id="s1_p1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value="Customer&#xa;(Driver)" vertex="1">
+          <mxGeometry height="40" width="100" x="50" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_p1_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="520" width="1" x="100" y="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s1_p2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value=":React Frontend&#xa;(BookPage)" vertex="1">
+          <mxGeometry height="40" width="110" x="205" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_p2_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="520" width="1" x="260" y="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s1_p3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value=":BookingController&#xa;(Servlet)" vertex="1">
+          <mxGeometry height="40" width="110" x="365" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_p3_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="520" width="1" x="420" y="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s1_p4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value=":VNPayService&#xa;(Service)" vertex="1">
+          <mxGeometry height="40" width="110" x="525" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_p4_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="520" width="1" x="580" y="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s1_p5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value=":BookingDAO&#xa;(JPA / DB)" vertex="1">
+          <mxGeometry height="40" width="110" x="685" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_p5_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="520" width="1" x="740" y="110" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s1_p6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#991B1B;strokeWidth=1.5;fontColor=#7F1D1D;fontStyle=1;fontSize=10;" value="VNPay Gateway&#xa;(External API)" vertex="1">
+          <mxGeometry height="40" width="110" x="815" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="s1_p6_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#991B1B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="520" width="1" x="870" y="110" as="geometry" />
+        </mxCell>
+
+
+        <!-- Sequence 1 Activation Bars -->
+        <mxCell id="s1_a1" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="470" width="8" x="96" y="125" as="geometry" /></mxCell>
+        <mxCell id="s1_a2" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="450" width="8" x="256" y="135" as="geometry" /></mxCell>
+        <mxCell id="s1_a3" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="150" width="8" x="416" y="145" as="geometry" /></mxCell>
+        <mxCell id="s1_a3_ipn" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="150" width="8" x="416" y="415" as="geometry" /></mxCell>
+        <mxCell id="s1_a4" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="45" width="8" x="576" y="240" as="geometry" /></mxCell>
+        <mxCell id="s1_a5_1" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="40" width="8" x="736" y="165" as="geometry" /></mxCell>
+        <mxCell id="s1_a5_2" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="60" width="8" x="736" y="460" as="geometry" /></mxCell>
+        <mxCell id="s1_a6" parent="1" style="fillColor=#FFFFFF;strokeColor=#991B1B;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="70" width="8" x="866" y="325" as="geometry" /></mxCell>
+
+
+        <!-- Sequence 1 Messages -->
+        <mxCell id="sm1" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="1. Select slot &amp; window">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="104" y="140" as="sourcePoint" /><mxPoint x="256" y="140" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm2" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="2. POST /api/hold-slot">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="264" y="155" as="sourcePoint" /><mxPoint x="416" y="155" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm3" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="3. createSlotHold(10m TTL)">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="424" y="170" as="sourcePoint" /><mxPoint x="736" y="170" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm4" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#64748B;strokeWidth=1.2;fontColor=#475569;fontSize=9;endArrow=open;" value="4. 200 OK (Hold Acquired)">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="416" y="200" as="sourcePoint" /><mxPoint x="264" y="200" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm5" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="5. Confirm VNPay Payment">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="104" y="225" as="sourcePoint" /><mxPoint x="256" y="225" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm6" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="6. POST /api/booking/create-vnpay">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="264" y="240" as="sourcePoint" /><mxPoint x="416" y="240" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm7" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="7. createPaymentUrl(HMAC-SHA512)">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="424" y="250" as="sourcePoint" /><mxPoint x="576" y="250" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm8" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#64748B;strokeWidth=1.2;fontColor=#475569;fontSize=9;endArrow=open;" value="8. return vnpayUrl">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="576" y="275" as="sourcePoint" /><mxPoint x="424" y="275" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm9" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#64748B;strokeWidth=1.2;fontColor=#475569;fontSize=9;endArrow=open;" value="9. { redirectUrl: vnpayUrl }">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="416" y="295" as="sourcePoint" /><mxPoint x="264" y="295" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm10" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#991B1B;strokeWidth=1.2;fontColor=#7F1D1D;fontSize=9;endArrow=block;" value="10. Browser redirect to VNPay">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="264" y="330" as="sourcePoint" /><mxPoint x="866" y="330" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm11" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="11. Authorize OTP / Bank credentials">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="104" y="365" as="sourcePoint" /><mxPoint x="866" y="365" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm12" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#0284C7;strokeWidth=1.5;fontColor=#0369A1;fontSize=9;fontStyle=1;endArrow=block;" value="12. Async IPN Webhook: GET /api/payment/vnpay-ipn (vnp_ResponseCode='00')">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="866" y="420" as="sourcePoint" /><mxPoint x="424" y="420" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm13" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="13. verifySignature(vnp_SecureHash)">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="470" y="435" /><mxPoint x="470" y="450" /></Array>
+            <mxPoint x="424" y="435" as="sourcePoint" /><mxPoint x="424" y="450" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm14" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="14. commitBookingAndTicket(ACTIVE, Slot=RESERVED, Release Hold)">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="424" y="475" as="sourcePoint" /><mxPoint x="736" y="475" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm15" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#0284C7;strokeWidth=1.2;fontColor=#0369A1;fontSize=9;endArrow=open;" value="15. { RspCode: '00', Message: 'Success' }">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="424" y="515" as="sourcePoint" /><mxPoint x="866" y="515" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm16" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#64748B;strokeWidth=1.2;fontColor=#475569;fontSize=9;endArrow=open;" value="16. Redirect browser to /booking-success">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="416" y="545" as="sourcePoint" /><mxPoint x="264" y="545" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="sm17" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#475569;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=open;" value="17. Display ACTIVE QR ticket pass">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="256" y="575" as="sourcePoint" /><mxPoint x="104" y="575" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+
+        <!-- ========================================================================= -->
+        <!-- SEQUENCE 2: ENTRY GATE QR SCAN & CHECK-IN (y: 710 to 1380)               -->
+        <!-- ========================================================================= -->
+        <mxCell id="s2_frame" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=270;height=26;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.2;fontColor=#0F172A;fontStyle=1;fontSize=11;" value="2. Entry Gate QR Scan &amp; Check-In Flow" vertex="1">
+          <mxGeometry height="660" width="900" x="40" y="710" as="geometry" />
+        </mxCell>
+
+        <!-- Sequence 2 Participants (6 Lifelines, 160px pitch) -->
+        <mxCell id="s2_p1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value="Gate Attendant&#xa;(Staff)" vertex="1">
+          <mxGeometry height="40" width="100" x="50" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_p1_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="540" width="1" x="100" y="790" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s2_p2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value=":QrScanner UI&#xa;(html5-qrcode)" vertex="1">
+          <mxGeometry height="40" width="110" x="205" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_p2_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="540" width="1" x="260" y="790" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s2_p3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value=":QRScanController&#xa;(Servlet)" vertex="1">
+          <mxGeometry height="40" width="110" x="365" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_p3_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="540" width="1" x="420" y="790" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s2_p4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value=":FaceCaptureService&#xa;(Evidence)" vertex="1">
+          <mxGeometry height="40" width="110" x="525" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_p4_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="540" width="1" x="580" y="790" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s2_p5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value=":TicketDAO&#xa;(JPA / DB)" vertex="1">
+          <mxGeometry height="40" width="110" x="685" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_p5_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="540" width="1" x="740" y="790" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s2_p6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=10;" value="Barrier Gate&#xa;(Relay Hardware)" vertex="1">
+          <mxGeometry height="40" width="110" x="815" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="s2_p6_l" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;strokeColor=#64748B;strokeWidth=1;endArrow=none;" value="" vertex="1">
+          <mxGeometry height="540" width="1" x="870" y="790" as="geometry" />
+        </mxCell>
+
+
+        <!-- Sequence 2 Activation Bars -->
+        <mxCell id="s2_a1" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="490" width="8" x="96" y="805" as="geometry" /></mxCell>
+        <mxCell id="s2_a2" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="460" width="8" x="256" y="815" as="geometry" /></mxCell>
+        <mxCell id="s2_a3" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="400" width="8" x="416" y="830" as="geometry" /></mxCell>
+        <mxCell id="s2_a4" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="45" width="8" x="576" y="1075" as="geometry" /></mxCell>
+        <mxCell id="s2_a5" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="180" width="8" x="736" y="855" as="geometry" /></mxCell>
+        <mxCell id="s2_a6" parent="1" style="fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.2;" value="" vertex="1"><mxGeometry height="50" width="8" x="866" y="1200" as="geometry" /></mxCell>
+
+
+        <!-- Sequence 2 Messages -->
+        <mxCell id="s2_m1" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="1. Scan QR Code from vehicle window">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="104" y="820" as="sourcePoint" /><mxPoint x="256" y="820" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="s2_m2" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="2. POST /api/scan/validate (token, plate, photo)">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="264" y="840" as="sourcePoint" /><mxPoint x="416" y="840" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="s2_m3" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="3. findTicketByQrToken(token)">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="424" y="860" as="sourcePoint" /><mxPoint x="736" y="860" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="s2_m4" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#64748B;strokeWidth=1.2;fontColor=#475569;fontSize=9;endArrow=open;" value="4. return Ticket (status=ACTIVE, slotCode, arrivalTime)">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="736" y="890" as="sourcePoint" /><mxPoint x="424" y="890" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="s2_m5" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="5. Validate: (Ticket=ACTIVE) &amp;&amp; (Now &gt;= Arrival - 15m) &amp;&amp; (Plate matches)">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="470" y="915" /><mxPoint x="470" y="940" /></Array>
+            <mxPoint x="424" y="915" as="sourcePoint" /><mxPoint x="424" y="940" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- Alt Frame for Validated CheckIn -->
+        <mxCell id="s2_alt" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;width=110;height=20;fillColor=#FFFFFF;strokeColor=#64748B;strokeWidth=1;fontColor=#0F172A;fontSize=9;" value="[Validation Passed]" vertex="1">
+          <mxGeometry height="320" width="860" x="60" y="960" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s2_m6" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="6. executeAtomicCheckIn(ticketId, staffId, checkinTime)">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="424" y="990" as="sourcePoint" /><mxPoint x="736" y="990" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="s2_m7" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="7. UPDATE Ticket=CHECKED_IN, Slot=OCCUPIED">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points"><mxPoint x="790" y="1010" /><mxPoint x="790" y="1030" /></Array>
+            <mxPoint x="744" y="1010" as="sourcePoint" /><mxPoint x="744" y="1030" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="s2_m8" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="8. saveEntryEvidence(ticketId, cameraSnapshot)">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="424" y="1080" as="sourcePoint" /><mxPoint x="576" y="1080" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="s2_m9" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#64748B;strokeWidth=1.2;fontColor=#475569;fontSize=9;endArrow=open;" value="9. return evidenceUrl">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="576" y="1110" as="sourcePoint" /><mxPoint x="424" y="1110" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="s2_m10" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#64748B;strokeWidth=1.2;fontColor=#475569;fontSize=9;endArrow=open;" value="10. 200 OK { success: true, slotCode: 'A1-002', floor: 'FL-1', action: 'OPEN_GATE' }">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="416" y="1150" as="sourcePoint" /><mxPoint x="264" y="1150" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="s2_m11" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=block;" value="11. Trigger openRelay()">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="264" y="1205" as="sourcePoint" /><mxPoint x="866" y="1205" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+        <mxCell id="s2_m12" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#475569;strokeWidth=1.2;fontColor=#0F172A;fontSize=9;endArrow=open;" value="12. Display 'Check-In Confirmed: Guide driver to Slot A1-002'">
+          <mxGeometry relative="1" as="geometry"><mxPoint x="256" y="1245" as="sourcePoint" /><mxPoint x="104" y="1245" as="targetPoint" /></mxGeometry>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

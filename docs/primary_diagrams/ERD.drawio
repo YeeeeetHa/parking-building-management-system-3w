@@ -1,35 +1,35 @@
 <mxfile host="app.diagrams.net">
   <diagram name="Page-1" id="MihmhOI2r1TDwxn_62vY">
-    <mxGraphModel dx="1106" dy="661" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1320" pageHeight="1650" math="0" shadow="0">
+    <mxGraphModel dx="1548" dy="926" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1320" pageHeight="1650" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="T_BUILDING" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Building" vertex="1">
-          <mxGeometry height="140" width="240" x="50" y="50" as="geometry" />
+          <mxGeometry height="140" width="240" x="60" y="50" as="geometry" />
         </mxCell>
         <mxCell id="T_BUILDING_body" parent="T_BUILDING" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; building_id : INT (IDENTITY)&#xa;&lt;b&gt;UQ&lt;/b&gt; building_code : VARCHAR(50)&#xa;name : NVARCHAR(100)&#xa;status : VARCHAR(20) [ACTIVE..]&#xa;created_at : DATETIME" vertex="1">
           <mxGeometry height="114" width="240" y="26" as="geometry" />
         </mxCell>
         <mxCell id="T_FLOOR" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Floor" vertex="1">
-          <mxGeometry height="155" width="240" x="50" y="240" as="geometry" />
+          <mxGeometry height="155" width="240" x="60" y="240" as="geometry" />
         </mxCell>
         <mxCell id="T_FLOOR_body" parent="T_FLOOR" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; floor_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; building_id : INT&#xa;floor_code : VARCHAR(50)&#xa;floor_number : INT&#xa;status : VARCHAR(20)&#xa;created_at : DATETIME" vertex="1">
           <mxGeometry height="129" width="240" y="26" as="geometry" />
         </mxCell>
         <mxCell id="T_PARKING_AREA" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Parking_area" vertex="1">
-          <mxGeometry height="175" width="240" x="50" y="445" as="geometry" />
+          <mxGeometry height="175" width="240" x="60" y="445" as="geometry" />
         </mxCell>
         <mxCell id="T_PARKING_AREA_body" parent="T_PARKING_AREA" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; area_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; floor_id : INT&#xa;&lt;b&gt;FK&lt;/b&gt; vehicle_type_id : INT (Nullable)&#xa;area_code : VARCHAR(50)&#xa;description : NVARCHAR(255)&#xa;status : VARCHAR(20)&#xa;created_at : DATETIME" vertex="1">
           <mxGeometry height="149" width="240" y="26" as="geometry" />
         </mxCell>
         <mxCell id="T_PARKING_SLOT" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Parking_slot" vertex="1">
-          <mxGeometry height="175" width="240" x="50" y="670" as="geometry" />
+          <mxGeometry height="175" width="240" x="60" y="670" as="geometry" />
         </mxCell>
         <mxCell id="T_PARKING_SLOT_body" parent="T_PARKING_SLOT" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; slot_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; area_id : INT&#xa;&lt;b&gt;FK&lt;/b&gt; vehicle_type_id : INT (Nullable)&#xa;slot_code : VARCHAR(50)&#xa;slot_type : VARCHAR(50)&#xa;status : VARCHAR(20) [AVAILABLE..]&#xa;created_at : DATETIME" vertex="1">
           <mxGeometry height="149" width="240" y="26" as="geometry" />
         </mxCell>
         <mxCell id="T_SLOT_HOLD" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Slot_hold" vertex="1">
-          <mxGeometry height="155" width="240" x="50" y="895" as="geometry" />
+          <mxGeometry height="155" width="240" x="60" y="895" as="geometry" />
         </mxCell>
         <mxCell id="T_SLOT_HOLD_body" parent="T_SLOT_HOLD" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; hold_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; slot_id : INT&#xa;&lt;b&gt;FK&lt;/b&gt; customer_id : INT&#xa;held_at : DATETIME&#xa;expires_at : DATETIME (+10m)&#xa;status : VARCHAR(20) [HELD..]" vertex="1">
           <mxGeometry height="129" width="240" y="26" as="geometry" />
@@ -46,7 +46,7 @@
         <mxCell id="T_BOOKING_body" parent="T_BOOKING" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; booking_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; customer_id : INT&#xa;&lt;b&gt;FK&lt;/b&gt; slot_id : INT&#xa;&lt;b&gt;FK&lt;/b&gt; vehicle_type_id : INT&#xa;arrival_time : DATETIME&#xa;departure_time : DATETIME&#xa;total_amount : DECIMAL(18,2)&#xa;status : VARCHAR(20) [ACTIVE..]&#xa;created_at : DATETIME" vertex="1">
           <mxGeometry height="189" width="240" y="26" as="geometry" />
         </mxCell>
-        <mxCell id="T_TICKET" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#0F172A;strokeWidth=1.5;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Ticket (Operational Session)" vertex="1">
+        <mxCell id="T_TICKET" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#0F172A;strokeWidth=1.5;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Ticket (Session)" vertex="1">
           <mxGeometry height="270" width="240" x="360" y="540" as="geometry" />
         </mxCell>
         <mxCell id="T_TICKET_body" parent="T_TICKET" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; ticket_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; booking_id : INT (Nullable)&#xa;&lt;b&gt;FK&lt;/b&gt; slot_id : INT&#xa;&lt;b&gt;FK&lt;/b&gt; vehicle_id : INT (Nullable)&#xa;&lt;b&gt;FK&lt;/b&gt; staff_id : INT (Nullable)&#xa;&lt;b&gt;UQ&lt;/b&gt; qr_code_token : VARCHAR(255)&#xa;checkin_time : DATETIME&#xa;checkout_time : DATETIME&#xa;expected_check_out_at : DATETIME&#xa;final_amount : DECIMAL(18,2)&#xa;overdue_fee : DECIMAL(18,2)&#xa;status : VARCHAR(20) [CHECKED_IN..]" vertex="1">
@@ -190,14 +190,16 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="rel_bk_vt" edge="1" parent="1" source="T_VEHICLE_TYPE" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.2;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="T_BOOKING" value="1 : N">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="rel_bk_vt" edge="1" parent="1" source="T_VEHICLE_TYPE" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.2;exitX=0;exitY=0.5;entryX=0.998;entryY=0.231;entryDx=0;entryDy=0;entryPerimeter=0;" target="T_BOOKING_body" value="1 : N">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="600" y="348.25" as="targetPoint" />
+          </mxGeometry>
         </mxCell>
         <mxCell id="rel_cust_veh" edge="1" parent="1" source="T_CUSTOMER" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.2;exitX=1;exitY=0.5;entryX=0;entryY=0.25;" target="T_VEHICLE" value="1 : N">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="640" y="138" />
-              <mxPoint x="640" y="509" />
+              <mxPoint x="660" y="137.5" />
+              <mxPoint x="660" y="508.8" />
             </Array>
           </mxGeometry>
         </mxCell>
@@ -205,26 +207,27 @@
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="630" y="580.5" />
-              <mxPoint x="630" y="390" />
-              <mxPoint x="1000" y="390" />
+              <mxPoint x="630" y="430" />
+              <mxPoint x="1000" y="430" />
             </Array>
-            <mxPoint x="1000" y="390" as="targetPoint" />
+            <mxPoint x="1000" y="430" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="rel_tk_iss" edge="1" parent="1" source="T_TICKET" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.2;exitX=1;exitY=0.5;" value="1 : N">
+        <mxCell id="rel_tk_iss" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.2;" value="1 : N">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="990" y="675" />
-              <mxPoint x="990" y="670" />
+              <mxPoint x="600" y="670" />
             </Array>
+            <mxPoint x="600" y="670" as="sourcePoint" />
             <mxPoint x="1000" y="670" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="rel_pay_re" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.2;" value="1 : N">
+        <mxCell id="rel_pay_re" edge="1" parent="1" source="T_PAYMENT" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.2;exitX=1;exitY=1;exitDx=0;exitDy=0;" value="1 : N">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="980.1" y="1050" />
-              <mxPoint x="980.1" y="870" />
+              <mxPoint x="600" y="1110" />
+              <mxPoint x="980.14" y="1110" />
+              <mxPoint x="980.14" y="870" />
             </Array>
             <mxPoint x="600" y="1050" as="sourcePoint" />
             <mxPoint x="1000" y="870" as="targetPoint" />

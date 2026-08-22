@@ -1,0 +1,198 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="ClassDiagramOptimized" name="SmartParking Architecture">
+    <mxGraphModel dx="1106" dy="661" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1240" pageHeight="760" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="bg_layer1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.5;arcSize=2;" value="" vertex="1">
+          <mxGeometry height="205" width="1170" x="35" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="badge_layer1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#334155;strokeColor=#1E293B;strokeWidth=1;fontStyle=1;fontSize=10;fontColor=#F8FAFC;align=center;verticalAlign=middle;" value="PRESENTATION &amp; API CONTROLLER LAYER (Java Servlets)" vertex="1">
+          <mxGeometry height="22" width="340" x="45" y="27" as="geometry" />
+        </mxCell>
+        <mxCell id="C_BOOKING" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;Servlet&amp;raquo;&lt;br&gt;&lt;b&gt;BookingOpsController&lt;/b&gt;" vertex="1">
+          <mxGeometry height="155" width="260" x="50" y="56" as="geometry" />
+        </mxCell>
+        <mxCell id="C_BOOKING_attrs" parent="C_BOOKING" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- bookingDao: BookingJpaController&#xa;- vnpayService: VNPayService" vertex="1">
+          <mxGeometry height="53" width="260" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="C_BOOKING_meths" parent="C_BOOKING" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ handleCreateBooking(req, resp): void&#xa;+ handleHoldSlot(req, resp): void&#xa;+ handleCancelBooking(req, resp): void" vertex="1">
+          <mxGeometry height="64" width="260" y="91" as="geometry" />
+        </mxCell>
+        <mxCell id="C_PAYMENT" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;Servlet&amp;raquo;&lt;br&gt;&lt;b&gt;PaymentVnPayController&lt;/b&gt;" vertex="1">
+          <mxGeometry height="155" width="260" x="340" y="56" as="geometry" />
+        </mxCell>
+        <mxCell id="C_PAYMENT_attrs" parent="C_PAYMENT" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- paymentDao: PaymentJpaController&#xa;- vnpayService: VNPayService" vertex="1">
+          <mxGeometry height="53" width="260" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="C_PAYMENT_meths" parent="C_PAYMENT" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ handleCreatePaymentUrl(req, resp): void&#xa;+ handleVnPayIpn(req, resp): void&#xa;+ handleVnPayReturn(req, resp): void" vertex="1">
+          <mxGeometry height="64" width="260" y="91" as="geometry" />
+        </mxCell>
+        <mxCell id="C_QRSCAN" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;Servlet&amp;raquo;&lt;br&gt;&lt;b&gt;QRScanController&lt;/b&gt;" vertex="1">
+          <mxGeometry height="155" width="260" x="630" y="56" as="geometry" />
+        </mxCell>
+        <mxCell id="C_QRSCAN_attrs" parent="C_QRSCAN" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- ticketDao: TicketJpaController&#xa;- slotDao: ParkingslotJpaController" vertex="1">
+          <mxGeometry height="53" width="260" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="C_QRSCAN_meths" parent="C_QRSCAN" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ handleValidateEntry(req, resp): void&#xa;+ handleExecuteCheckIn(req, resp): void&#xa;+ handleExecuteCheckOut(req, resp): void" vertex="1">
+          <mxGeometry height="64" width="260" y="91" as="geometry" />
+        </mxCell>
+        <mxCell id="C_FACILITY" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;Servlet&amp;raquo;&lt;br&gt;&lt;b&gt;FacilityManagementController&lt;/b&gt;" vertex="1">
+          <mxGeometry height="155" width="265" x="920" y="56" as="geometry" />
+        </mxCell>
+        <mxCell id="C_FACILITY_attrs" parent="C_FACILITY" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- bldgDao: BuildingJpaController&#xa;- slotDao: ParkingslotJpaController" vertex="1">
+          <mxGeometry height="53" width="265" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="C_FACILITY_meths" parent="C_FACILITY" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ handleBuildingCRUD(req, resp): void&#xa;+ handleSlotsBatchAction(req, resp): void&#xa;+ findLiveSlotSession(slotId): SlotDTO" vertex="1">
+          <mxGeometry height="64" width="265" y="91" as="geometry" />
+        </mxCell>
+        <mxCell id="bg_layer2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.5;arcSize=2;" value="" vertex="1">
+          <mxGeometry height="205" width="1170" x="35" y="245" as="geometry" />
+        </mxCell>
+        <mxCell id="badge_layer2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#334155;strokeColor=#1E293B;strokeWidth=1;fontStyle=1;fontSize=10;fontColor=#F8FAFC;align=center;verticalAlign=middle;" value="BUSINESS SERVICES &amp; DATA ACCESS LAYER (JPA DAOs)" vertex="1">
+          <mxGeometry height="22" width="340" x="45" y="252" as="geometry" />
+        </mxCell>
+        <mxCell id="DAO_BOOKING" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;DAO&amp;raquo;&lt;br&gt;&lt;b&gt;BookingJpaController&lt;/b&gt;" vertex="1">
+          <mxGeometry height="155" width="260" x="50" y="281" as="geometry" />
+        </mxCell>
+        <mxCell id="DAO_BOOKING_attrs" parent="DAO_BOOKING" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- emf: EntityManagerFactory" vertex="1">
+          <mxGeometry height="33" width="260" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="DAO_BOOKING_meths" parent="DAO_BOOKING" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 2;" value="+ create(booking): void&#xa;+ findAvailableSlots(start, end, type): List&#xa;+ commitBookingAndTicket(b, t): void&#xa;+ expireNoShowBookings(graceMin): int" vertex="1">
+          <mxGeometry height="84" width="260" y="71" as="geometry" />
+        </mxCell>
+        <mxCell id="S_VNPAY" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;Service&amp;raquo;&lt;br&gt;&lt;b&gt;VNPayService&lt;/b&gt;" vertex="1">
+          <mxGeometry height="155" width="260" x="340" y="281" as="geometry" />
+        </mxCell>
+        <mxCell id="S_VNPAY_attrs" parent="S_VNPAY" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- vnp_TmnCode: String&#xa;- vnp_HashSecret: String&#xa;- vnp_PayUrl: String" vertex="1">
+          <mxGeometry height="53" width="260" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="S_VNPAY_meths" parent="S_VNPAY" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ createPaymentUrl(orderId, amt): String&#xa;+ verifySignature(fields, hash): boolean&#xa;+ hmacSHA512(key, data): String" vertex="1">
+          <mxGeometry height="64" width="260" y="91" as="geometry" />
+        </mxCell>
+        <mxCell id="DAO_TICKET" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;DAO&amp;raquo;&lt;br&gt;&lt;b&gt;TicketJpaController&lt;/b&gt;" vertex="1">
+          <mxGeometry height="155" width="260" x="630" y="281" as="geometry" />
+        </mxCell>
+        <mxCell id="DAO_TICKET_attrs" parent="DAO_TICKET" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- emf: EntityManagerFactory" vertex="1">
+          <mxGeometry height="38" width="260" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="DAO_TICKET_meths" parent="DAO_TICKET" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ findByQrToken(qrToken): Ticket&#xa;+ executeAtomicCheckIn(id, staffId): boolean&#xa;+ executeAtomicCheckOut(id, staffId): boolean&#xa;+ findLiveActiveSessions(): List" vertex="1">
+          <mxGeometry height="79" width="260" y="76" as="geometry" />
+        </mxCell>
+        <mxCell id="DAO_SLOT" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;DAO&amp;raquo;&lt;br&gt;&lt;b&gt;ParkingslotJpaController&lt;/b&gt;" vertex="1">
+          <mxGeometry height="155" width="265" x="920" y="281" as="geometry" />
+        </mxCell>
+        <mxCell id="DAO_SLOT_attrs" parent="DAO_SLOT" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;fontFamily=Helvetica;dashed=1;dashPattern=1 4;" value="- emf: EntityManagerFactory" vertex="1">
+          <mxGeometry height="34" width="265" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="DAO_SLOT_meths" parent="DAO_SLOT" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;fontFamily=Helvetica;dashed=1;dashPattern=1 1;" value="+ findParkingslot(id): Parkingslot&#xa;+ editStatusOnly(slotId, status): void&#xa;+ checkParentHierarchyActive(id): boolean&#xa;+ batchUpdateSlots(ids, action, param): Result" vertex="1">
+          <mxGeometry height="83" width="265" y="72" as="geometry" />
+        </mxCell>
+        <mxCell id="bg_layer3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.5;arcSize=2;" value="" vertex="1">
+          <mxGeometry height="240" width="1170" x="35" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="badge_layer3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#334155;strokeColor=#1E293B;strokeWidth=1;fontStyle=1;fontSize=10;fontColor=#F8FAFC;align=center;verticalAlign=middle;" value="CORE DOMAIN ENTITY MODEL (JPA Entities)" vertex="1">
+          <mxGeometry height="22" width="290" x="45" y="477" as="geometry" />
+        </mxCell>
+        <mxCell id="E_CUSTOMER" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;Entity&amp;raquo;&lt;br&gt;&lt;b&gt;Customer&lt;/b&gt;" vertex="1">
+          <mxGeometry height="190" width="185" x="50" y="506" as="geometry" />
+        </mxCell>
+        <mxCell id="E_CUSTOMER_attrs" parent="E_CUSTOMER" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- customerId: int [PK]&#xa;- email: String&#xa;- name: String&#xa;- phone: String" vertex="1">
+          <mxGeometry height="68" width="185" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="E_CUSTOMER_meths" parent="E_CUSTOMER" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ getCustomerId(): int&#xa;+ getEmail(): String&#xa;+ getName(): String" vertex="1">
+          <mxGeometry height="84" width="185" y="106" as="geometry" />
+        </mxCell>
+        <mxCell id="E_BOOKING" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;Entity&amp;raquo;&lt;br&gt;&lt;b&gt;Booking&lt;/b&gt;" vertex="1">
+          <mxGeometry height="190" width="205" x="275" y="506" as="geometry" />
+        </mxCell>
+        <mxCell id="E_BOOKING_attrs" parent="E_BOOKING" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- bookingId: int [PK]&lt;br&gt;- customerId: Customer [FK]&lt;br&gt;- slotId: Parkingslot [FK]&lt;br&gt;- arrivalTime: Date&lt;br&gt;- departureTime: Date&lt;br&gt;- status: String" vertex="1">
+          <mxGeometry height="98" width="205" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="E_BOOKING_meths" parent="E_BOOKING" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ getBookingId(): int&#xa;+ getSlotId(): Parkingslot&#xa;+ getStatus(): String" vertex="1">
+          <mxGeometry height="54" width="205" y="136" as="geometry" />
+        </mxCell>
+        <mxCell id="E_PAYMENT" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;Entity&amp;raquo;&lt;br&gt;&lt;b&gt;Payment&lt;/b&gt;" vertex="1">
+          <mxGeometry height="190" width="195" x="520" y="506" as="geometry" />
+        </mxCell>
+        <mxCell id="E_PAYMENT_attrs" parent="E_PAYMENT" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- paymentId: int [PK]&#xa;- bookingId: Booking [FK]&#xa;- amount: BigDecimal&#xa;- paymentMethod: String&#xa;- paymentStatus: String" vertex="1">
+          <mxGeometry height="83" width="195" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="E_PAYMENT_meths" parent="E_PAYMENT" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ getPaymentId(): int&#xa;+ getAmount(): BigDecimal&#xa;+ getPaymentStatus(): String" vertex="1">
+          <mxGeometry height="69" width="195" y="121" as="geometry" />
+        </mxCell>
+        <mxCell id="E_TICKET" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;Entity&amp;raquo;&lt;br&gt;&lt;b&gt;Ticket&lt;/b&gt;" vertex="1">
+          <mxGeometry height="190" width="210" x="755" y="506" as="geometry" />
+        </mxCell>
+        <mxCell id="E_TICKET_attrs" parent="E_TICKET" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- ticketId: int [PK]&lt;br&gt;- bookingId: Booking [FK]&lt;br&gt;- slotId: Parkingslot [FK]&lt;br&gt;- qrCodeToken: String [UQ]&lt;br&gt;- checkinTime: Date&lt;br&gt;- status: String" vertex="1">
+          <mxGeometry height="98" width="210" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="E_TICKET_meths" parent="E_TICKET" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ getTicketId(): int&#xa;+ getQrCodeToken(): String&#xa;+ getStatus(): String" vertex="1">
+          <mxGeometry height="54" width="210" y="136" as="geometry" />
+        </mxCell>
+        <mxCell id="E_SLOT" parent="1" style="swimlane;fontStyle=0;align=center;verticalAlign=top;startSize=38;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;collapsible=0;rounded=0;html=1;" value="&amp;laquo;Entity&amp;raquo;&lt;br&gt;&lt;b&gt;Parkingslot&lt;/b&gt;" vertex="1">
+          <mxGeometry height="190" width="180" x="1005" y="506" as="geometry" />
+        </mxCell>
+        <mxCell id="E_SLOT_attrs" parent="E_SLOT" style="text;html=1;strokeColor=light-dark(#CBD5E1,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 4;" value="- slotId: int [PK]&lt;br&gt;- areaId: Parkingarea [FK]&lt;br&gt;- slotCode: String&lt;br&gt;- slotType: String&lt;br&gt;- status: String" vertex="1">
+          <mxGeometry height="83" width="180" y="38" as="geometry" />
+        </mxCell>
+        <mxCell id="E_SLOT_meths" parent="E_SLOT" style="text;html=1;strokeColor=light-dark(#000000,#ACB8C9);fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingTop=4;fontSize=10;fontColor=#0F172A;whiteSpace=wrap;dashed=1;dashPattern=1 1;" value="+ getSlotId(): int&#xa;+ getSlotCode(): String&#xa;+ getStatus(): String" vertex="1">
+          <mxGeometry height="69" width="180" y="121" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_c_bk" edge="1" parent="1" source="C_BOOKING" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#334155;strokeWidth=1.2;endArrow=open;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="DAO_BOOKING">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_c_pay" edge="1" parent="1" source="C_PAYMENT" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#334155;strokeWidth=1.2;endArrow=open;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="S_VNPAY">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_c_qr" edge="1" parent="1" source="C_QRSCAN" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#334155;strokeWidth=1.2;endArrow=open;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="DAO_TICKET">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_c_fac" edge="1" parent="1" source="C_FACILITY" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#334155;strokeWidth=1.2;endArrow=open;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="DAO_SLOT">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_c_bk_vnp" edge="1" parent="1" source="C_BOOKING" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#334155;strokeWidth=1.2;endArrow=open;exitX=1;exitY=0.8;entryX=0;entryY=0.2;" target="S_VNPAY">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="320" y="180" />
+              <mxPoint x="320" y="312" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_c_qr_slot" edge="1" parent="1" source="C_QRSCAN" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#334155;strokeWidth=1.2;endArrow=open;exitX=1;exitY=0.8;entryX=0;entryY=0.2;" target="DAO_SLOT">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_dao_bk_e" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#0284C7;strokeWidth=1.2;endArrow=open;entryX=0.466;entryY=0.013;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_BOOKING">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="300" y="471" />
+              <mxPoint x="370.5" y="471" />
+            </Array>
+            <mxPoint x="300" y="436" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel_vnp_pay_e" edge="1" parent="1" source="S_VNPAY_meths" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#0284C7;strokeWidth=1.2;endArrow=open;exitX=0.879;exitY=1.039;entryX=0.25;entryY=0;exitDx=0;exitDy=0;exitPerimeter=0;" target="E_PAYMENT">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_dao_tk_e" edge="1" parent="1" source="DAO_TICKET" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#0284C7;strokeWidth=1.2;endArrow=open;exitX=0.75;exitY=1;entryX=0.335;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_TICKET">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_dao_sl_e" edge="1" parent="1" source="DAO_SLOT" style="edgeStyle=orthogonalEdgeStyle;dashed=1;html=1;strokeColor=#0284C7;strokeWidth=1.2;endArrow=open;exitX=0.5;exitY=1;entryX=0.269;entryY=-0.005;entryDx=0;entryDy=0;entryPerimeter=0;" target="E_SLOT">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_e_cb" edge="1" parent="1" source="E_CUSTOMER" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;endArrow=ERmany;startArrow=ERone;fontSize=9;fontColor=#0F172A;exitX=1;exitY=0.45;entryX=0;entryY=0.45;" target="E_BOOKING" value="1 : N">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_e_bp" edge="1" parent="1" source="E_BOOKING" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;endArrow=ERone;startArrow=ERone;fontSize=9;fontColor=#0F172A;exitX=1;exitY=0.45;entryX=0;entryY=0.45;" target="E_PAYMENT" value="1 : 1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_e_pt" edge="1" parent="1" source="E_PAYMENT" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;endArrow=ERone;startArrow=ERone;fontSize=9;fontColor=#0F172A;exitX=1;exitY=0.45;entryX=0;entryY=0.45;" target="E_TICKET" value="1 : 1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="rel_e_ts" edge="1" parent="1" source="E_TICKET" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#334155;strokeWidth=1.2;endArrow=ERone;startArrow=ERmany;fontSize=9;fontColor=#0F172A;exitX=1;exitY=0.45;entryX=0;entryY=0.45;" target="E_SLOT" value="N : 1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
