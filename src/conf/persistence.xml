@@ -11,7 +11,6 @@
     <class>dto.FeedbackAttachment</class>
     <class>dto.IssueAttachment</class>
     <class>dto.Floor</class>
-    <class>dto.Licenseplateocrlog</class>
     <class>dto.MonthlyPass</class>
     <class>dto.MonthlyPassPlan</class>
     <class>dto.OverstayDebt</class>

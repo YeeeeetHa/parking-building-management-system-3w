@@ -48,12 +48,6 @@
         DBCC CHECKIDENT ('dbo.QR_card', RESEED, 0);
     END
     GO
-    IF OBJECT_ID('dbo.License_plate_ocr_log', 'U') IS NOT NULL
-    BEGIN
-        DELETE FROM dbo.License_plate_ocr_log;
-        DBCC CHECKIDENT ('dbo.License_plate_ocr_log', RESEED, 0);
-    END
-    GO
     IF OBJECT_ID('dbo.Ticket', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Ticket; DBCC CHECKIDENT ('dbo.Ticket', RESEED, 0); END
     GO
     IF OBJECT_ID('dbo.Parking_log', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Parking_log; DBCC CHECKIDENT ('dbo.Parking_log', RESEED, 0); END
