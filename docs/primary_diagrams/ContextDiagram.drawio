@@ -1,134 +1,161 @@
 <mxfile host="app.diagrams.net">
-  <diagram name="Page-1" id="yNgH0CExqamVrOcPcY54">
-    <mxGraphModel dx="1200" dy="850" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="850" math="0" shadow="0">
+  <diagram name="ContextDiagram" id="context-dfd-0">
+    <mxGraphModel dx="1400" dy="950" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1350" pageHeight="920" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
 
-        <!-- Central System -->
-        <mxCell id="SYS_CENTER" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=2.5;fontColor=#0F172A;fontStyle=1;fontSize=15;" value="SmartParking&#xa;Management System" vertex="1">
-          <mxGeometry height="220" width="300" x="450" y="290" as="geometry" />
+        <!-- Title Banner -->
+        <mxCell id="title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="SmartParking Management System — Data Flow Diagram (DFD Level 0 / Context Diagram)" vertex="1">
+          <mxGeometry height="30" width="1250" x="50" y="15" as="geometry" />
         </mxCell>
 
-        <!-- Top External System: VNPay -->
-        <mxCell id="EXT_VNPAY" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=13;" value="VNPay Payment Gateway&#xa;(External System)" vertex="1">
-          <mxGeometry height="70" width="220" x="490" y="40" as="geometry" />
+        <!-- Central System (Process 0) -->
+        <mxCell id="SYS_CENTER" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#1E293B;strokeWidth=2.2;fontColor=#0F172A;fontStyle=1;fontSize=14;align=center;verticalAlign=middle;" value="0&lt;br&gt;&lt;b style=&quot;font-size:15px;&quot;&gt;SmartParking System&lt;/b&gt;&lt;br&gt;(Core Platform &amp; DB)" vertex="1">
+          <mxGeometry height="220" width="280" x="535" y="320" as="geometry" />
         </mxCell>
 
-        <!-- Top-Left Actor: Admin -->
-        <mxCell id="ACT_ADMIN" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=13;" value="System Administrator" vertex="1">
-          <mxGeometry height="70" width="200" x="70" y="90" as="geometry" />
+        <!-- External Entity 1: VNPay Gateway (Top) -->
+        <mxCell id="ENT_VNPAY" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.8;fontColor=#0F172A;fontStyle=1;fontSize=12;align=center;" value="VNPay Payment Gateway&#xa;(External Banking Service)" vertex="1">
+          <mxGeometry height="65" width="240" x="555" y="65" as="geometry" />
         </mxCell>
 
-        <!-- Top-Right Actor: Manager -->
-        <mxCell id="ACT_MANAGER" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=13;" value="Parking Manager" vertex="1">
-          <mxGeometry height="70" width="200" x="930" y="90" as="geometry" />
+        <!-- External Entity 2: Admin (Top-Left) -->
+        <mxCell id="ENT_ADMIN" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.8;fontColor=#0F172A;fontStyle=1;fontSize=12;align=center;" value="System Administrator&#xa;(User &amp; Security Management)" vertex="1">
+          <mxGeometry height="65" width="230" x="60" y="110" as="geometry" />
         </mxCell>
 
-        <!-- Right Actor: Customer -->
-        <mxCell id="ACT_CUSTOMER" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=13;" value="Customer&#xa;(Web &amp; Mobile App)" vertex="1">
-          <mxGeometry height="75" width="200" x="930" y="360" as="geometry" />
+        <!-- External Entity 3: Manager (Top-Right) -->
+        <mxCell id="ENT_MANAGER" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.8;fontColor=#0F172A;fontStyle=1;fontSize=12;align=center;" value="Parking Facility Manager&#xa;(Facility, Pricing &amp; Reports)" vertex="1">
+          <mxGeometry height="65" width="230" x="1050" y="110" as="geometry" />
         </mxCell>
 
-        <!-- Bottom-Right Actor: Attendant -->
-        <mxCell id="ACT_ATTENDANT" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=13;" value="Gate Attendant&#xa;(Entry / Exit Operator)" vertex="1">
-          <mxGeometry height="70" width="200" x="930" y="630" as="geometry" />
+        <!-- External Entity 4: Customer (Right) -->
+        <mxCell id="ENT_CUSTOMER" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.8;fontColor=#0F172A;fontStyle=1;fontSize=12;align=center;" value="Customer / Driver&#xa;(Web Portal &amp; Mobile App)" vertex="1">
+          <mxGeometry height="75" width="230" x="1050" y="390" as="geometry" />
         </mxCell>
 
-        <!-- Bottom External System: Notification -->
-        <mxCell id="EXT_NOTIF" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=13;" value="Email &amp; Notification Service&#xa;(External System)" vertex="1">
-          <mxGeometry height="70" width="220" x="490" y="690" as="geometry" />
+        <!-- External Entity 5: Gate Attendant (Bottom-Right) -->
+        <mxCell id="ENT_ATTENDANT" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.8;fontColor=#0F172A;fontStyle=1;fontSize=12;align=center;" value="Gate Attendant&#xa;(Entry / Exit Lane Operator)" vertex="1">
+          <mxGeometry height="65" width="230" x="1050" y="680" as="geometry" />
         </mxCell>
 
-        <!-- Bottom-Left Actor: Staff -->
-        <mxCell id="ACT_STAFF" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;strokeWidth=1.5;fontColor=#0F172A;fontStyle=1;fontSize=13;" value="Field Staff&#xa;(Operations &amp; Security)" vertex="1">
-          <mxGeometry height="70" width="200" x="70" y="630" as="geometry" />
+        <!-- External Entity 6: Field Staff (Bottom-Left) -->
+        <mxCell id="ENT_STAFF" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.8;fontColor=#0F172A;fontStyle=1;fontSize=12;align=center;" value="Field Operations Staff&#xa;(Maintenance &amp; Inspection)" vertex="1">
+          <mxGeometry height="65" width="230" x="60" y="680" as="geometry" />
+        </mxCell>
+
+        <!-- External Entity 7: Notification Service (Bottom) -->
+        <mxCell id="ENT_NOTIF" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.8;fontColor=#0F172A;fontStyle=1;fontSize=12;align=center;" value="Email &amp; Alert Service&#xa;(External SMTP Provider)" vertex="1">
+          <mxGeometry height="65" width="240" x="555" y="750" as="geometry" />
         </mxCell>
 
 
-        <!-- ================= FLOWS (No Overlaps, Clean Offsets) ================= -->
-        
-        <!-- VNPay Flows (Vertical Top) -->
-        <mxCell id="f_vnp_req" edge="1" parent="1" source="SYS_CENTER" target="EXT_VNPAY" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0.4;exitY=0;entryX=0.4;entryY=1;" value="Payment request &amp; order data">
+        <!-- ── DATA FLOWS (Distinct Parallel Channels, Zero Overlap) ── -->
+
+        <!-- 1. VNPay Gateway Flows -->
+        <mxCell id="df_vnp_1" edge="1" parent="1" source="SYS_CENTER" target="ENT_VNPAY" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0.38;exitY=0;entryX=0.38;entryY=1;" value="Payment request &amp; order payload">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="-10" as="offset" />
+            <mxPoint x="-15" as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="f_vnp_ipn" edge="1" parent="1" source="EXT_VNPAY" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0.7;exitY=1;entryX=0.7;entryY=0;" value="IPN payment webhook &amp; status">
+        <mxCell id="df_vnp_2" edge="1" parent="1" source="ENT_VNPAY" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0.68;exitY=1;entryX=0.68;entryY=0;" value="IPN transaction status &amp; HMAC checksum">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="10" as="offset" />
+            <mxPoint x="15" as="offset" />
           </mxGeometry>
         </mxCell>
 
-        <!-- Admin Flows (Top-Left) -->
-        <mxCell id="f_adm_req" edge="1" parent="1" source="ACT_ADMIN" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=1;exitY=0.25;entryX=0.1;entryY=0.15;" value="Accounts, roles &amp; audit queries">
+        <!-- 2. Admin Flows -->
+        <mxCell id="df_adm_1" edge="1" parent="1" source="ENT_ADMIN" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=1;exitY=0.3;entryX=0.08;entryY=0.15;" value="Account management &amp; role policies">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="380" y="130" />
+              <mxPoint x="380" y="353" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="df_adm_2" edge="1" parent="1" source="SYS_CENTER" target="ENT_ADMIN" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0.02;exitY=0.32;entryX=1;entryY=0.75;" value="System audit logs &amp; security metrics">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="340" y="390" />
+              <mxPoint x="340" y="159" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 3. Manager Flows -->
+        <mxCell id="df_mgr_1" edge="1" parent="1" source="ENT_MANAGER" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0;exitY=0.3;entryX=0.92;entryY=0.15;" value="Facility setup, pricing rules &amp; disputes">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="970" y="130" />
+              <mxPoint x="970" y="353" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="df_mgr_2" edge="1" parent="1" source="SYS_CENTER" target="ENT_MANAGER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0.98;exitY=0.32;entryX=0;entryY=0.75;" value="Occupancy analytics &amp; revenue reports">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1010" y="390" />
+              <mxPoint x="1010" y="159" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 4. Customer Flows -->
+        <mxCell id="df_cust_1" edge="1" parent="1" source="ENT_CUSTOMER" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0;exitY=0.3;entryX=1;entryY=0.45;" value="Booking requests, monthly pass &amp; feedback">
           <mxGeometry relative="1" as="geometry">
             <mxPoint y="-10" as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="f_adm_res" edge="1" parent="1" source="SYS_CENTER" target="ACT_ADMIN" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0.03;exitY=0.3;entryX=1;entryY=0.75;" value="System logs, audit trails &amp; config">
+        <mxCell id="df_cust_2" edge="1" parent="1" source="SYS_CENTER" target="ENT_CUSTOMER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=1;exitY=0.65;entryX=0;entryY=0.75;" value="Digital QR tickets, price quotes &amp; receipts">
           <mxGeometry relative="1" as="geometry">
             <mxPoint y="10" as="offset" />
           </mxGeometry>
         </mxCell>
 
-        <!-- Manager Flows (Top-Right) -->
-        <mxCell id="f_mgr_req" edge="1" parent="1" source="ACT_MANAGER" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0;exitY=0.25;entryX=0.9;entryY=0.15;" value="Facility setup, pricing &amp; dispute decisions">
+        <!-- 5. Gate Attendant Flows -->
+        <mxCell id="df_att_1" edge="1" parent="1" source="ENT_ATTENDANT" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0;exitY=0.3;entryX=0.94;entryY=0.8;" value="Entry/Exit QR scans &amp; plate OCR data">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint y="-10" as="offset" />
+            <Array as="points">
+              <mxPoint x="980" y="700" />
+              <mxPoint x="980" y="496" />
+            </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="f_mgr_res" edge="1" parent="1" source="SYS_CENTER" target="ACT_MANAGER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0.97;exitY=0.3;entryX=0;entryY=0.75;" value="Revenue reports &amp; occupancy analytics">
+        <mxCell id="df_att_2" edge="1" parent="1" source="SYS_CENTER" target="ENT_ATTENDANT" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0.88;entryY=0.75;exitY=0.92;" value="Validation status &amp; barrier gate command">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint y="10" as="offset" />
-          </mxGeometry>
-        </mxCell>
-
-        <!-- Customer Flows (Right Horizontal) -->
-        <mxCell id="f_cust_req" edge="1" parent="1" source="ACT_CUSTOMER" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0;exitY=0.3;entryX=1;entryY=0.45;" value="Booking requests, monthly pass &amp; feedback">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint y="-12" as="offset" />
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="f_cust_res" edge="1" parent="1" source="SYS_CENTER" target="ACT_CUSTOMER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=1;exitY=0.65;entryX=0;entryY=0.75;" value="QR tickets, fee quotes &amp; pass status">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint y="12" as="offset" />
+            <Array as="points">
+              <mxPoint x="781" y="729" />
+            </Array>
           </mxGeometry>
         </mxCell>
 
-        <!-- Attendant Flows (Bottom-Right) -->
-        <mxCell id="f_att_req" edge="1" parent="1" source="ACT_ATTENDANT" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0;exitY=0.25;entryX=0.97;entryY=0.7;" value="Gate QR scans, plate OCR &amp; cash entry">
+        <!-- 6. Field Staff Flows -->
+        <mxCell id="df_stf_1" edge="1" parent="1" source="ENT_STAFF" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=1;exitY=0.3;entryX=0.06;entryY=0.8;" value="Slot state updates &amp; inspection logs">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint y="-10" as="offset" />
+            <Array as="points">
+              <mxPoint x="370" y="700" />
+              <mxPoint x="370" y="496" />
+            </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="f_att_res" edge="1" parent="1" source="SYS_CENTER" target="ACT_ATTENDANT" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0.9;exitY=0.85;entryX=0;entryY=0.75;" value="Validation status &amp; barrier command">
+        <mxCell id="df_stf_2" edge="1" parent="1" source="SYS_CENTER" target="ENT_STAFF" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0.12;exitY=0.92;entryX=1;entryY=0.75;" value="Live slot radar &amp; maintenance task queue">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint y="10" as="offset" />
-          </mxGeometry>
-        </mxCell>
-
-        <!-- Notification Flows (Vertical Bottom) -->
-        <mxCell id="f_notif_out" edge="1" parent="1" source="SYS_CENTER" target="EXT_NOTIF" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0.4;exitY=1;entryX=0.4;entryY=0;" value="Booking &amp; expiration alert dispatches">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="-10" as="offset" />
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="f_notif_in" edge="1" parent="1" source="EXT_NOTIF" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0.7;exitY=0;entryX=0.7;entryY=1;" value="Delivery receipts &amp; message acknowledgments">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="10" as="offset" />
+            <Array as="points">
+              <mxPoint x="569" y="729" />
+            </Array>
           </mxGeometry>
         </mxCell>
 
-        <!-- Staff Flows (Bottom-Left) -->
-        <mxCell id="f_stf_req" edge="1" parent="1" source="ACT_STAFF" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=1;exitY=0.25;entryX=0.03;entryY=0.7;" value="Slot state updates &amp; incident logs">
+        <!-- 7. Notification Service Flows -->
+        <mxCell id="df_notif_1" edge="1" parent="1" source="SYS_CENTER" target="ENT_NOTIF" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0.38;exitY=1;entryX=0.38;entryY=0;" value="Booking &amp; expiration alert dispatches">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint y="-10" as="offset" />
+            <mxPoint x="-15" as="offset" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="f_stf_res" edge="1" parent="1" source="SYS_CENTER" target="ACT_STAFF" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10;fontColor=#1E293B;strokeColor=#475569;strokeWidth=1.2;exitX=0.1;exitY=0.85;entryX=1;entryY=0.75;" value="Live slot radar &amp; maintenance tasks">
+        <mxCell id="df_notif_2" edge="1" parent="1" source="ENT_NOTIF" target="SYS_CENTER" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;exitX=0.68;exitY=0;entryX=0.68;entryY=1;" value="Delivery receipts &amp; dispatch status">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint y="10" as="offset" />
+            <mxPoint x="15" as="offset" />
           </mxGeometry>
         </mxCell>
 

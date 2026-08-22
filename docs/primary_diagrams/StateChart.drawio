@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net">
   <diagram id="D1" name="Booking Lifecycle (StateV3 Detailed)">
-    <mxGraphModel dx="2798" dy="926" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1250" pageHeight="800" math="0" shadow="0">
+    <mxGraphModel dx="2540" dy="772" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1250" pageHeight="800" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -89,19 +89,19 @@
           <mxGeometry height="55" width="150" x="910" y="534.5" as="geometry" />
         </mxCell>
         <mxCell id="Cancelled" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#475569;fontColor=#0F172A;fontStyle=1;fontSize=13;strokeWidth=2;" value="Cancelled&#xa;(Void / Refunded)" vertex="1">
-          <mxGeometry height="55" width="150" x="330" y="470" as="geometry" />
+          <mxGeometry height="55" width="150" x="330" y="414" as="geometry" />
         </mxCell>
         <mxCell id="Expired" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#475569;fontColor=#0F172A;fontStyle=1;fontSize=13;strokeWidth=2;" value="Expired&#xa;(No-Show)" vertex="1">
-          <mxGeometry height="55" width="140" x="50" y="360" as="geometry" />
+          <mxGeometry height="55" width="140" x="30" y="280" as="geometry" />
         </mxCell>
         <mxCell id="FinalComp" parent="1" style="shape=endState;fillColor=#2E7D32;strokeColor=#334155;" value="" vertex="1">
           <mxGeometry height="28" width="28" x="1100" y="548" as="geometry" />
         </mxCell>
         <mxCell id="FinalCanc" parent="1" style="shape=endState;fillColor=#C62828;strokeColor=#475569;" value="" vertex="1">
-          <mxGeometry height="28" width="28" x="391" y="570" as="geometry" />
+          <mxGeometry height="28" width="28" x="391" y="506.5" as="geometry" />
         </mxCell>
         <mxCell id="FinalExp" parent="1" style="shape=endState;fillColor=#E65100;strokeColor=#475569;" value="" vertex="1">
-          <mxGeometry height="28" width="28" x="106" y="460" as="geometry" />
+          <mxGeometry height="28" width="28" x="86" y="386" as="geometry" />
         </mxCell>
         <mxCell id="Out1" edge="1" parent="1" source="Init" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;" target="Pending" value="[method == VNPay]">
           <mxGeometry relative="1" as="geometry">
@@ -127,8 +127,9 @@
         <mxCell id="Out4" edge="1" parent="1" source="WaitVNPay" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;fontSize=10;strokeColor=#0F172A;exitX=0;exitY=0.75;entryX=0;entryY=0.5;" target="Cancelled" value="paymentTimeout()">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint y="105.8" />
-              <mxPoint y="497.5" />
+              <mxPoint x="15" y="105.85" />
+              <mxPoint x="15" y="440" />
+              <mxPoint x="330.08" y="440" />
             </Array>
           </mxGeometry>
         </mxCell>

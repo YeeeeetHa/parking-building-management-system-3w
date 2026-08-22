@@ -1,0 +1,96 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="BookingSwimlane" name="Booking Process">
+    <mxGraphModel dx="1400" dy="850" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="850" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Header -->
+        <mxCell id="hdr" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=middle;startSize=32;fontSize=13;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.6;fontColor=#0F172A;" value="Parking Slot Management System — Phase 1: Online Booking, Slot Hold &amp; VNPay Settlement" vertex="1">
+          <mxGeometry height="32" width="1200" x="40" y="30" as="geometry" />
+        </mxCell>
+
+        <!-- Lanes -->
+        <mxCell id="lane_cust" parent="1" style="swimlane;horizontal=0;fontStyle=1;align=center;verticalAlign=middle;startSize=38;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.3;fontSize=12;fontColor=#0F172A;" value="Customer / Driver" vertex="1">
+          <mxGeometry height="200" width="1200" x="40" y="62" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_sys" parent="1" style="swimlane;horizontal=0;fontStyle=1;align=center;verticalAlign=middle;startSize=38;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.3;fontSize=12;fontColor=#0F172A;" value="SmartParking Backend&#xa;&amp; Payment API" vertex="1">
+          <mxGeometry height="300" width="1200" x="40" y="262" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_gw" parent="1" style="swimlane;horizontal=0;fontStyle=1;align=center;verticalAlign=middle;startSize=38;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.3;fontSize=12;fontColor=#0F172A;" value="VNPay Gateway /&#xa;Attendant System" vertex="1">
+          <mxGeometry height="180" width="1200" x="40" y="562" as="geometry" />
+        </mxCell>
+
+        <!-- Customer Lane Elements -->
+        <mxCell id="c_start" parent="1" style="shape=startState;fillColor=#0F172A;strokeColor=#0F172A;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="95" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="c_step1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=11;fontColor=#0F172A;" value="Select vehicle type, time window, &amp; target parking slot" vertex="1">
+          <mxGeometry height="60" width="155" x="145" y="133" as="geometry" />
+        </mxCell>
+        <mxCell id="c_step2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=11;fontColor=#0F172A;" value="Enter vehicle license plate &amp; customer contact info" vertex="1">
+          <mxGeometry height="60" width="155" x="325" y="133" as="geometry" />
+        </mxCell>
+        <mxCell id="c_step3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=11;fontColor=#0F172A;" value="Review price quotation &amp; proceed to VNPay checkout" vertex="1">
+          <mxGeometry height="60" width="155" x="505" y="133" as="geometry" />
+        </mxCell>
+        <mxCell id="c_step4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=11;fontColor=#0F172A;" value="Authorize bank payment on VNPay portal within 10m" vertex="1">
+          <mxGeometry height="60" width="155" x="785" y="105" as="geometry" />
+        </mxCell>
+        <mxCell id="c_step5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=11;fontColor=#0F172A;fontStyle=1;" value="Receive confirmed Booking &amp; Digital QR Ticket" vertex="1">
+          <mxGeometry height="60" width="155" x="985" y="133" as="geometry" />
+        </mxCell>
+        <mxCell id="c_end" parent="1" style="shape=endState;fillColor=#0F172A;strokeColor=#0F172A;" value="" vertex="1">
+          <mxGeometry height="26" width="26" x="1175" y="150" as="geometry" />
+        </mxCell>
+
+        <!-- System Lane Elements -->
+        <mxCell id="s_step1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=11;fontColor=#0F172A;" value="Validate slot availability &amp; 15-min turnover buffer" vertex="1">
+          <mxGeometry height="60" width="155" x="145" y="295" as="geometry" />
+        </mxCell>
+        <mxCell id="s_step2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=11;fontColor=#0F172A;" value="Create 10-min temporary Slot Hold &amp; check Blacklist" vertex="1">
+          <mxGeometry height="60" width="155" x="325" y="295" as="geometry" />
+        </mxCell>
+        <mxCell id="s_dec1" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=10.5;fontColor=#0F172A;" value="Blacklisted?" vertex="1">
+          <mxGeometry height="50" width="75" x="545" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="s_reject" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEE2E2;strokeColor=#DC2626;strokeWidth=1.4;fontSize=11;fontColor=#991B1B;" value="Reject Booking (403): Plate/Customer is blacklisted" vertex="1">
+          <mxGeometry height="55" width="155" x="505" y="475" as="geometry" />
+        </mxCell>
+        <mxCell id="s_step3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=11;fontColor=#0F172A;" value="Calculate price snapshot &amp; generate VNPay secure URL" vertex="1">
+          <mxGeometry height="60" width="155" x="655" y="295" as="geometry" />
+        </mxCell>
+        <mxCell id="s_step4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#1E293B;strokeWidth=1.6;fontSize=11;fontColor=#0F172A;fontStyle=1;" value="Atomic Commit: Booking ACTIVE, Payment PAID, Slot RESERVED" vertex="1">
+          <mxGeometry height="65" width="165" x="980" y="292" as="geometry" />
+        </mxCell>
+        <mxCell id="s_timeout" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEE2E2;strokeColor=#DC2626;strokeWidth=1.4;fontSize=11;fontColor=#991B1B;" value="Hold Expired / Cancelled: Release Slot to AVAILABLE" vertex="1">
+          <mxGeometry height="55" width="155" x="785" y="475" as="geometry" />
+        </mxCell>
+
+        <!-- Gateway Lane Elements -->
+        <mxCell id="g_vnpay" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=11;fontColor=#0F172A;" value="Process banking transaction &amp; dispatch IPN webhook" vertex="1">
+          <mxGeometry height="55" width="160" x="782" y="620" as="geometry" />
+        </mxCell>
+        <mxCell id="g_sweep" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#334155;strokeWidth=1.4;fontSize=11;fontColor=#0F172A;" value="Scheduled Sweep: Auto-cancel unfulfilled holds (>10m)" vertex="1">
+          <mxGeometry height="55" width="170" x="320" y="620" as="geometry" />
+        </mxCell>
+
+        <!-- Connectors -->
+        <mxCell id="e1" edge="1" parent="1" source="c_start" target="c_step1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="c_step1" target="s_step1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="s_step1" target="c_step2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="c_step2" target="s_step2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="s_step2" target="s_dec1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="s_dec1" target="s_reject" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#DC2626;strokeWidth=1.4;endArrow=block;fontColor=#991B1B;fontSize=10.5;" value="Yes"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="s_dec1" target="s_step3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;fontColor=#0F172A;fontSize=10.5;" value="No"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="s_step3" target="c_step4" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="c_step4" target="g_vnpay" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="g_vnpay" target="s_step4" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;fontColor=#0F172A;fontSize=10.5;" value="IPN Valid (00)"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="g_vnpay" target="s_timeout" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#DC2626;strokeWidth=1.4;endArrow=block;fontColor=#991B1B;fontSize=10.5;" value="Failed / Cancelled"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="s_step4" target="c_step5" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e13" edge="1" parent="1" source="c_step5" target="c_end" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#1E293B;strokeWidth=1.4;endArrow=block;"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

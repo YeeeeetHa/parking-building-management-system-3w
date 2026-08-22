@@ -1,0 +1,260 @@
+<mxfile host="Electron" agent="Mozilla/5.0" version="24.7.5">
+  <diagram name="Page-1" id="seq-checkout-1">
+    <mxGraphModel dx="1180" dy="1450" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1180" pageHeight="1450" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="cell_101" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;participant=umlActor;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;align=center;size=60;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.6;fontColor=#0F172A;fontStyle=1;fontSize=12;dashed=1;" value="Driver / Customer" vertex="1">
+  <mxGeometry x="80" y="30" width="40" height="1400" as="geometry" />
+</mxCell>
+        <mxCell id="cell_102" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;participant=umlActor;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;align=center;size=60;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.6;fontColor=#0F172A;fontStyle=1;fontSize=12;dashed=1;" value="Parking Attendant" vertex="1">
+  <mxGeometry x="220" y="30" width="40" height="1400" as="geometry" />
+</mxCell>
+        <mxCell id="cell_103" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.6;fontColor=#0F172A;fontStyle=1;fontSize=11.5;align=center;dashed=1;" value="Frontend UI
+(QrScanner.tsx)" vertex="1">
+  <mxGeometry x="325" y="30" width="120" height="1400" as="geometry" />
+</mxCell>
+        <mxCell id="cell_104" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.6;fontColor=#0F172A;fontStyle=1;fontSize=11.5;align=center;dashed=1;" value="QRScanController
+(Exit Gate)" vertex="1">
+  <mxGeometry x="470" y="30" width="120" height="1400" as="geometry" />
+</mxCell>
+        <mxCell id="cell_105" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.6;fontColor=#0F172A;fontStyle=1;fontSize=11.5;align=center;dashed=1;" value="OverstayDebt
+Controller" vertex="1">
+  <mxGeometry x="615" y="30" width="120" height="1400" as="geometry" />
+</mxCell>
+        <mxCell id="cell_106" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.6;fontColor=#0F172A;fontStyle=1;fontSize=11.5;align=center;dashed=1;" value="TicketJpaController
+&amp; ParkingslotJpa" vertex="1">
+  <mxGeometry x="760" y="30" width="120" height="1400" as="geometry" />
+</mxCell>
+        <mxCell id="cell_107" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.6;fontColor=#0F172A;fontStyle=1;fontSize=11.5;align=center;dashed=1;" value="SQL Server
+Database" vertex="1">
+  <mxGeometry x="905" y="30" width="120" height="1400" as="geometry" />
+</mxCell>
+        <mxCell id="cell_108" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;container=1;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=44;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.6;fontColor=#0F172A;fontStyle=1;fontSize=11.5;align=center;dashed=1;" value="Exit Barrier
+Relay" vertex="1">
+  <mxGeometry x="1040" y="30" width="110" height="1400" as="geometry" />
+</mxCell>
+        <mxCell id="cell_109" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[1]&lt;/b&gt; 1. Arrive at exit lane &amp; present Ticket QR code">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="100" y="100" as="sourcePoint" />
+    <mxPoint x="240" y="100" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_110" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[2]&lt;/b&gt; 2. Scan QR code for exit settlement preview">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="240" y="145" as="sourcePoint" />
+    <mxPoint x="385" y="145" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_111" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[3]&lt;/b&gt; POST /api/v1/scan/checkout-preview (qrData, exitTime)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="385" y="185" as="sourcePoint" />
+    <mxPoint x="530" y="185" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_112" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[4]&lt;/b&gt; getTicketSession(qrData)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="530" y="225" as="sourcePoint" />
+    <mxPoint x="820" y="225" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_113" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[5]&lt;/b&gt; SELECT Ticket, Booking, Pricing_rules, Monthly_pass">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="820" y="265" as="sourcePoint" />
+    <mxPoint x="965" y="265" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_114" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;endSize=7;rounded=0;strokeColor=#475569;strokeWidth=1.4;fontSize=11;fontColor=#1E293B;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[6]&lt;/b&gt; Return ticket details, timestamps, &amp; pricing rule">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="965" y="305" as="sourcePoint" />
+    <mxPoint x="820" y="305" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_115" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;endSize=7;rounded=0;strokeColor=#475569;strokeWidth=1.4;fontSize=11;fontColor=#1E293B;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[7]&lt;/b&gt; Ticket session data resolved">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="820" y="345" as="sourcePoint" />
+    <mxPoint x="530" y="345" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_116" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;edgeStyle=orthogonalEdgeStyle;curved=0;" value="&lt;b&gt;[8]&lt;/b&gt; calculateOverstay(actualExit, scheduledEnd, graceMinutes: 15)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="530" y="380" as="sourcePoint" />
+    <mxPoint x="530" y="412" as="targetPoint" />
+    <Array as="points">
+      <mxPoint x="572" y="380" />
+      <mxPoint x="572" y="412" />
+    </Array>
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_117" parent="1" style="shape=umlFrame;dashed=1;pointerEvents=0;dropTarget=0;strokeColor=#334155;strokeWidth=1.4;height=24;width=50;fillColor=#FFFFFF;fillOpacity=40;fontStyle=1;fontSize=11.5;fontColor=#0F172A;" value="alt" vertex="1">
+  <mxGeometry x="160" y="430" width="995" height="960" as="geometry" />
+</mxCell>
+        <mxCell id="cell_118" parent="cell_117" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontStyle=3;fontColor=#0F172A;" value="[Scenario A: Overstay Detected (Exit Time &gt; Scheduled End + 15m Grace)]" vertex="1">
+  <mxGeometry x="55" y="2" width="930" height="20" as="geometry" />
+</mxCell>
+        <mxCell id="cell_119" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;endSize=7;rounded=0;strokeColor=#475569;strokeWidth=1.4;fontSize=11;fontColor=#1E293B;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[9]&lt;/b&gt; 402 Payment Required {overdueMins: 45, overdueFee: 30000 VND}">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="530" y="470" as="sourcePoint" />
+    <mxPoint x="385" y="470" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_120" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;endSize=7;rounded=0;strokeColor=#475569;strokeWidth=1.4;fontSize=11;fontColor=#1E293B;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[10]&lt;/b&gt; Display Overdue Settlement Modal on scanner terminal">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="385" y="510" as="sourcePoint" />
+    <mxPoint x="240" y="510" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_121" parent="1" style="shape=umlFrame;dashed=1;pointerEvents=0;dropTarget=0;strokeColor=#334155;strokeWidth=1.4;height=24;width=50;fillColor=#FFFFFF;fillOpacity=40;fontStyle=1;fontSize=11.5;fontColor=#0F172A;" value="alt" vertex="1">
+  <mxGeometry x="170" y="545" width="840" height="350" as="geometry" />
+</mxCell>
+        <mxCell id="cell_122" parent="cell_121" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontStyle=3;fontColor=#0F172A;" value="[Sub-case A1: Driver Pays Overstay Fee (Cash / VNPay QR)]" vertex="1">
+  <mxGeometry x="55" y="2" width="775" height="20" as="geometry" />
+</mxCell>
+        <mxCell id="cell_123" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[11]&lt;/b&gt; Request overdue fee payment (30,000 VND)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="240" y="580" as="sourcePoint" />
+    <mxPoint x="100" y="580" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_124" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[12]&lt;/b&gt; Settle payment via Cash or VNPay dynamic QR">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="100" y="615" as="sourcePoint" />
+    <mxPoint x="240" y="615" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_125" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[13]&lt;/b&gt; Click &#x27;Confirm Overstay Settlement&#x27;">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="240" y="650" as="sourcePoint" />
+    <mxPoint x="385" y="650" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_126" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[14]&lt;/b&gt; POST /api/v1/payment/overstay-settle (ticketId, amount, method)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="385" y="685" as="sourcePoint" />
+    <mxPoint x="530" y="685" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_127" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[15]&lt;/b&gt; INSERT Payment (amount, source=&#x27;OVERDUE_FEE&#x27;, status=&#x27;PAID&#x27;)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="530" y="720" as="sourcePoint" />
+    <mxPoint x="965" y="720" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_128" parent="cell_121" style="shape=line;dashed=1;whiteSpace=wrap;verticalAlign=top;strokeColor=#64748B;strokeWidth=1.2;" value="" vertex="1">
+  <mxGeometry x="0" y="195" width="840" height="2" as="geometry" />
+</mxCell>
+        <mxCell id="cell_129" parent="cell_121" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontStyle=3;fontColor=#0F172A;" value="[Sub-case A2: Driver Flees / Refuses Payment (Emergency Override)]" vertex="1">
+  <mxGeometry x="12" y="199" width="816" height="20" as="geometry" />
+</mxCell>
+        <mxCell id="cell_130" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[16]&lt;/b&gt; Attendant flags &#x27;Unpaid Overstay Violation&#x27;">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="240" y="770" as="sourcePoint" />
+    <mxPoint x="385" y="770" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_131" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[17]&lt;/b&gt; POST /api/v1/admin/overstay/record-debt (ticketId, plate, fee)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="385" y="805" as="sourcePoint" />
+    <mxPoint x="675" y="805" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_132" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[18]&lt;/b&gt; INSERT Overstay_debt (ticket_id, amount, status=&#x27;UNPAID&#x27;)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="675" y="840" as="sourcePoint" />
+    <mxPoint x="965" y="840" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_133" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[19]&lt;/b&gt; INSERT Blacklist (license_plate, reason=&#x27;Unpaid overstay debt&#x27;)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="675" y="875" as="sourcePoint" />
+    <mxPoint x="965" y="875" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_134" parent="cell_117" style="shape=line;dashed=1;whiteSpace=wrap;verticalAlign=top;strokeColor=#64748B;strokeWidth=1.2;" value="" vertex="1">
+  <mxGeometry x="0" y="485" width="995" height="2" as="geometry" />
+</mxCell>
+        <mxCell id="cell_135" parent="cell_117" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontStyle=3;fontColor=#0F172A;" value="[Scenario B: On-Time / Monthly Pass Active / Overdue Fee Settled]" vertex="1">
+  <mxGeometry x="12" y="489" width="971" height="20" as="geometry" />
+</mxCell>
+        <mxCell id="cell_136" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[20]&lt;/b&gt; POST /api/v1/scan/checkout (ticketId, exitTime)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="385" y="945" as="sourcePoint" />
+    <mxPoint x="530" y="945" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_137" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[21]&lt;/b&gt; processCheckOut(ticketId, exitTime)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="530" y="980" as="sourcePoint" />
+    <mxPoint x="820" y="980" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_138" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[22]&lt;/b&gt; BEGIN TRANSACTION">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="820" y="1015" as="sourcePoint" />
+    <mxPoint x="965" y="1015" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_139" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[23]&lt;/b&gt; UPDATE Ticket SET status=&#x27;COMPLETED&#x27;, exit_time=NOW()">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="820" y="1050" as="sourcePoint" />
+    <mxPoint x="965" y="1050" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_140" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[24]&lt;/b&gt; UPDATE Booking SET status=&#x27;COMPLETED&#x27;">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="820" y="1085" as="sourcePoint" />
+    <mxPoint x="965" y="1085" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_141" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[25]&lt;/b&gt; UPDATE Parking_slot SET status=&#x27;AVAILABLE&#x27;">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="820" y="1120" as="sourcePoint" />
+    <mxPoint x="965" y="1120" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_142" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[26]&lt;/b&gt; COMMIT TRANSACTION">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="820" y="1155" as="sourcePoint" />
+    <mxPoint x="965" y="1155" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_143" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;endSize=7;rounded=0;strokeColor=#475569;strokeWidth=1.4;fontSize=11;fontColor=#1E293B;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[27]&lt;/b&gt; Check-out successfully committed">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="820" y="1190" as="sourcePoint" />
+    <mxPoint x="530" y="1190" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_144" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;dashed=0;rounded=0;strokeColor=#2563EB;strokeWidth=1.4;fontSize=11;fontColor=#1E40AF;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[28]&lt;/b&gt; Trigger Exit Barrier OPEN pulse signal (Relay ON)">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="530" y="1235" as="sourcePoint" />
+    <mxPoint x="1095" y="1235" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_145" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;dashed=0;rounded=0;strokeColor=#2563EB;strokeWidth=1.4;fontSize=11;fontColor=#1E40AF;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[29]&lt;/b&gt; Exit barrier gate opens &amp; traffic light turns GREEN">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="1095" y="1270" as="sourcePoint" />
+    <mxPoint x="100" y="1270" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_146" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;endSize=7;rounded=0;strokeColor=#475569;strokeWidth=1.4;fontSize=11;fontColor=#1E293B;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[30]&lt;/b&gt; 200 OK {status: &#x27;COMPLETED&#x27;, duration: &#x27;2h 15m&#x27;}">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="530" y="1305" as="sourcePoint" />
+    <mxPoint x="385" y="1305" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_147" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;endSize=7;rounded=0;strokeColor=#475569;strokeWidth=1.4;fontSize=11;fontColor=#1E293B;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[31]&lt;/b&gt; Show Check-Out Complete summary card">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="385" y="1340" as="sourcePoint" />
+    <mxPoint x="240" y="1340" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+        <mxCell id="cell_148" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#0F172A;strokeWidth=1.5;fontSize=11;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" value="&lt;b&gt;[32]&lt;/b&gt; Drive through exit lane and leave parking facility">
+  <mxGeometry relative="1" as="geometry">
+    <mxPoint x="100" y="1375" as="sourcePoint" />
+    <mxPoint x="100" y="1375" as="targetPoint" />
+  </mxGeometry>
+</mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
