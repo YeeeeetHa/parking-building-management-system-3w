@@ -79,13 +79,11 @@ While the backend is running, `BookingExpirationScheduler` executes every minute
 flowchart LR
     Browser["React SPA - Vite"]
     API["Java Servlet API"]
-    Socket["WebSocket /ws/slots"]
     Service["JPA controllers and business utilities"]
     DB[("SQL Server - MainParkingDB")]
     External["Google Identity, Gmail SMTP, Gemini, VNPay"]
 
     Browser -->|"HTTP via Vite proxy"| API
-    Browser <--> Socket
     API --> Service
     Service -->|"EclipseLink JPA / legacy JDBC"| DB
     API --> External
@@ -105,7 +103,6 @@ The React production build is separate from the Java WAR. The Ant build packages
 | Database | Microsoft SQL Server, database compatibility level 150 |
 | Runtime | Apache Tomcat 9 or another `javax.*`-compatible servlet container |
 | Backend build | Apache Ant / NetBeans Web Application |
-| Real-time updates | Java WebSocket |
 | Integrations | Gmail SMTP, Google Identity Services, Gemini, VNPay |
 
 Backend JAR dependencies are committed under `lib/`. Frontend dependencies are locked by `SmartParking/package-lock.json`.
@@ -130,8 +127,7 @@ parking-building-management-system/
 |       |-- dto/                   # JPA entities
 |       |-- filter/                # API authentication filter
 |       |-- test/                  # Standalone Java test programs
-|       |-- utils/                 # Auth, email, QR, payment, validation, AI
-|       `-- websocket/             # Slot status WebSocket
+|       `-- utils/                 # Auth, email, QR, payment, validation, AI
 |-- web/                           # Minimal Java web root and WEB-INF config
 |-- database/
 |   |-- db/MainParkingDB.sql       # Destructive fresh schema installer
@@ -384,7 +380,6 @@ Base URL: `http://localhost:8080/Parking_Slot`
 | Admin | `/api/v1/staff`, `/lock`, `/role` | Manage staff accounts |
 | Other | `POST /api/feedback` | Submit customer feedback |
 | Other | `POST /api/v1/assistant/chat` | Parking assistant chat |
-| Real-time | `WS /ws/slots` | Slot-state events |
 
 Import `docs/SmartParking.postman_collection.json` for request examples and a smoke-test workflow.
 
