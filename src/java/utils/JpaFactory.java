@@ -9,7 +9,6 @@ import dao.CustomerJpaController;
 import dao.FeedbackAttachmentJpaController;
 import dao.FeedbackJpaController;
 import dao.IssueAttachmentJpaController;
-import dao.LicenseplateocrlogJpaController;
 import dao.MonthlyPassJpaController;
 import dao.MonthlyPassPlanJpaController;
 import dao.OverstayDebtJpaController;
@@ -96,7 +95,6 @@ public class JpaFactory {
     private static volatile VehicletypeJpaController vehicletypeController;
     private static volatile WalkInJpaController walkInController;
     private static volatile QrcardJpaController qrcardController;
-    private static volatile LicenseplateocrlogJpaController licenseplateocrlogController;
 
     // Prevent instantiation
     private JpaFactory() {
@@ -527,17 +525,6 @@ public class JpaFactory {
             }
         }
         return qrcardController;
-    }
-
-    public static LicenseplateocrlogJpaController getLicenseplateocrlogController() {
-        if (licenseplateocrlogController == null) {
-            synchronized (JpaFactory.class) {
-                if (licenseplateocrlogController == null) {
-                    licenseplateocrlogController = new LicenseplateocrlogJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return licenseplateocrlogController;
     }
 
     public static SystemNotificationJpaController getSystemNotificationController() {

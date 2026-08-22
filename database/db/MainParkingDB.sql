@@ -462,29 +462,6 @@ CREATE TABLE [dbo].[QR_card_session](
 GO
 
 -- =====================================================================
--- 9c. License_plate_ocr_log Table
--- =====================================================================
-CREATE TABLE [dbo].[License_plate_ocr_log](
-	[ocr_id] [int] IDENTITY(1,1) NOT NULL,
-	[ticket_id] [int] NULL,
-	[booking_id] [int] NULL,
-	[staff_id] [int] NOT NULL,
-	[event_type] [varchar](20) NOT NULL CONSTRAINT [DF_LicensePlateOcr_event_type] DEFAULT ('UNKNOWN'),
-	[expected_plate] [varchar](30) NULL,
-	[detected_plate] [varchar](30) NULL,
-	[confidence] [decimal](8, 5) NULL,
-	[match_result] [varchar](30) NOT NULL,
-	[ocr_status] [varchar](30) NOT NULL,
-	[image_path] [nvarchar](500) NOT NULL,
-	[provider] [varchar](50) NOT NULL CONSTRAINT [DF_LicensePlateOcr_provider] DEFAULT ('PLATE_RECOGNIZER'),
-	[provider_response] [nvarchar](max) NULL,
-	[error_message] [nvarchar](500) NULL,
-	[created_at] [datetime2] NOT NULL CONSTRAINT [DF_LicensePlateOcr_created_at] DEFAULT (SYSDATETIME()),
- CONSTRAINT [PK_License_plate_ocr_log] PRIMARY KEY CLUSTERED ([ocr_id] ASC)
-) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
-GO
-
--- =====================================================================
 -- 10. Payment_method Table
 -- =====================================================================
 CREATE TABLE [dbo].[Payment_method](
@@ -942,8 +919,6 @@ CREATE UNIQUE INDEX [UQ_QR_card_active_ticket] ON [dbo].[QR_card]([active_ticket
 CREATE UNIQUE INDEX [UQ_QR_card_session_active_card] ON [dbo].[QR_card_session]([card_id]) WHERE [status] = 'ACTIVE';
 CREATE INDEX [IX_QR_card_status] ON [dbo].[QR_card]([status]);
 CREATE INDEX [IX_QR_card_session_ticket] ON [dbo].[QR_card_session]([ticket_id]);
-CREATE INDEX [IX_LicensePlateOcr_ticket_event] ON [dbo].[License_plate_ocr_log]([ticket_id], [event_type], [created_at] DESC);
-CREATE INDEX [IX_LicensePlateOcr_created_at] ON [dbo].[License_plate_ocr_log]([created_at] DESC);
 CREATE INDEX [IX_Parking_area_area_code] ON [dbo].[Parking_area]([area_code]);
 CREATE INDEX [IX_Parking_slot_slot_code] ON [dbo].[Parking_slot]([slot_code]);
 CREATE INDEX [IX_Feedback_severity] ON [dbo].[Feedback]([severity]);
@@ -961,9 +936,6 @@ ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [CK_Booking_SourceType] CH
 ALTER TABLE [dbo].[Ticket] WITH CHECK ADD CONSTRAINT [CK_Ticket_Type] CHECK ([ticket_type] IN ('BOOKING', 'WALK_IN', 'MONTHLY_PASS'));
 ALTER TABLE [dbo].[QR_card] WITH CHECK ADD CONSTRAINT [CK_QR_card_status] CHECK ([status] IN ('AVAILABLE', 'IN_USE', 'LOST', 'DISABLED'));
 ALTER TABLE [dbo].[QR_card_session] WITH CHECK ADD CONSTRAINT [CK_QR_card_session_status] CHECK ([status] IN ('ACTIVE', 'RETURNED', 'LOST'));
-ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [CK_LicensePlateOcr_event_type] CHECK ([event_type] IN ('CHECK_IN', 'CHECK_OUT', 'UNKNOWN'));
-ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [CK_LicensePlateOcr_match_result] CHECK ([match_result] IN ('MATCH', 'MISMATCH', 'UNREADABLE', 'OCR_UNAVAILABLE', 'NOT_COMPARED'));
-ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [CK_LicensePlateOcr_status] CHECK ([ocr_status] IN ('SUCCESS', 'NO_PLATE', 'OCR_UNAVAILABLE', 'OCR_ERROR'));
 ALTER TABLE [dbo].[Customer] WITH CHECK ADD CONSTRAINT [CK_Customer_Status] CHECK ([status] IN ('ACTIVE', 'LOCKED', 'SUSPENDED'));
 ALTER TABLE [dbo].[Refund_exception] WITH CHECK ADD CONSTRAINT [CK_RefundException_priority] CHECK ([priority] IN ('low', 'medium', 'high', 'critical'));
 ALTER TABLE [dbo].[Refund_exception] WITH CHECK ADD CONSTRAINT [CK_RefundException_status] CHECK ([status] IN ('pending_review', 'acknowledged', 'approved', 'processing', 'on_hold', 'escalated', 'failed', 'manual_required', 'resolved', 'rejected', 'cancelled'));
@@ -997,9 +969,6 @@ ALTER TABLE [dbo].[QR_card_session] WITH CHECK ADD CONSTRAINT [FK_QR_card_sessio
 ALTER TABLE [dbo].[QR_card_session] WITH CHECK ADD CONSTRAINT [FK_QR_card_session_Ticket] FOREIGN KEY([ticket_id]) REFERENCES [dbo].[Ticket] ([ticket_id]);
 ALTER TABLE [dbo].[QR_card_session] WITH CHECK ADD CONSTRAINT [FK_QR_card_session_AssignedBy] FOREIGN KEY([assigned_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[QR_card_session] WITH CHECK ADD CONSTRAINT [FK_QR_card_session_ReturnedBy] FOREIGN KEY([returned_by_staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
-ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [FK_LicensePlateOcr_Ticket] FOREIGN KEY([ticket_id]) REFERENCES [dbo].[Ticket] ([ticket_id]);
-ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [FK_LicensePlateOcr_Booking] FOREIGN KEY([booking_id]) REFERENCES [dbo].[Booking] ([booking_id]);
-ALTER TABLE [dbo].[License_plate_ocr_log] WITH CHECK ADD CONSTRAINT [FK_LicensePlateOcr_Staff] FOREIGN KEY([staff_id]) REFERENCES [dbo].[Staff] ([staff_id]);
 ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_Customer] FOREIGN KEY([customer_id]) REFERENCES [dbo].[Customer] ([customer_id]);
 ALTER TABLE [dbo].[Booking] WITH CHECK ADD CONSTRAINT [FK_Booking_RescheduledFrom] FOREIGN KEY([rescheduled_from_id]) REFERENCES [dbo].[Booking] ([booking_id]);
 ALTER TABLE [dbo].[Payment] WITH CHECK ADD CONSTRAINT [FK_Payment_Method] FOREIGN KEY([payment_method_id]) REFERENCES [dbo].[Payment_method] ([payment_method_id]);

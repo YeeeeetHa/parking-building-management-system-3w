@@ -19,35 +19,9 @@ public final class SmartParkingConfig {
         value = clean(System.getenv(key));
         if (!value.isEmpty()) return value;
 
-        String[] aliases = "OCR_API_KEY".equals(key)
-                ? new String[] {
-                        "PLATE_RECOGNIZER_API_KEY",
-                        "PLATERECOGNIZER_API_KEY",
-                        "PLATE_RECOGNISER_API_KEY",
-                        "PLATE_API_KEY",
-                        "OCR_TOKEN"
-                }
-                : new String[0];
-
-        if ("OCR_API_KEY".equals(key)) {
-            for (String alias : aliases) {
-                value = clean(System.getProperty(alias));
-                if (!value.isEmpty()) return value;
-                value = clean(System.getenv(alias));
-                if (!value.isEmpty()) return value;
-            }
-        }
-
         for (File file : configFiles()) {
             value = readConfigFile(file, key);
             if (!value.isEmpty()) return value;
-        }
-
-        for (String alias : aliases) {
-            for (File file : configFiles()) {
-                value = readConfigFile(file, alias);
-                if (!value.isEmpty()) return value;
-            }
         }
 
         return "";
