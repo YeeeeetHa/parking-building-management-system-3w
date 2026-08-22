@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net">
   <diagram name="ERD" id="erd-database-model">
-    <mxGraphModel dx="1600" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1350" pageHeight="1650" math="0" shadow="0">
+    <mxGraphModel dx="1600" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1350" pageHeight="1450" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -72,7 +72,7 @@
         </mxCell>
 
 
-        <!-- ================= COLUMN 3: Vehicle & Pricing (x=680) ================= -->
+        <!-- ================= COLUMN 3: Vehicle, Pricing & Blacklist (x=680) ================= -->
         <mxCell id="T_PRICING_RULES" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.4;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Pricing_rules" vertex="1">
           <mxGeometry height="175" width="240" x="680" y="50" as="geometry" />
         </mxCell>
@@ -108,8 +108,15 @@
           <mxGeometry height="169" width="240" y="26" as="geometry" />
         </mxCell>
 
+        <mxCell id="T_BLACKLIST" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.4;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Blacklist" vertex="1">
+          <mxGeometry height="155" width="240" x="680" y="1135" as="geometry" />
+        </mxCell>
+        <mxCell id="T_BLACKLIST_body" parent="T_BLACKLIST" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10.5;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; blacklist_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; customer_id : INT (Nullable)&#xa;license_plate : VARCHAR(20)&#xa;reason : NVARCHAR(500)&#xa;blacklisted_at : DATETIME&#xa;status : VARCHAR(20) [ACTIVE..]" vertex="1">
+          <mxGeometry height="129" width="240" y="26" as="geometry" />
+        </mxCell>
 
-        <!-- ================= COLUMN 4: Operations & Customer Support (x=1000) ================= -->
+
+        <!-- ================= COLUMN 4: Operations, Customer Care & Support (x=1000) ================= -->
         <mxCell id="T_STAFF" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.4;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Staff" vertex="1">
           <mxGeometry height="195" width="240" x="1000" y="50" as="geometry" />
         </mxCell>
@@ -145,22 +152,15 @@
           <mxGeometry height="149" width="240" y="26" as="geometry" />
         </mxCell>
 
-        <mxCell id="T_BLACKLIST" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.4;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Blacklist" vertex="1">
-          <mxGeometry height="155" width="240" x="1000" y="1135" as="geometry" />
-        </mxCell>
-        <mxCell id="T_BLACKLIST_body" parent="T_BLACKLIST" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10.5;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; blacklist_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; customer_id : INT (Nullable)&#xa;license_plate : VARCHAR(20)&#xa;reason : NVARCHAR(500)&#xa;blacklisted_at : DATETIME&#xa;status : VARCHAR(20) [ACTIVE..]" vertex="1">
-          <mxGeometry height="129" width="240" y="26" as="geometry" />
-        </mxCell>
-
         <mxCell id="T_BLACKLIST_REPORT" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.4;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Blacklist_report" vertex="1">
-          <mxGeometry height="155" width="240" x="1000" y="1330" as="geometry" />
+          <mxGeometry height="155" width="240" x="1000" y="1135" as="geometry" />
         </mxCell>
         <mxCell id="T_BLACKLIST_REPORT_body" parent="T_BLACKLIST_REPORT" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10.5;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; report_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; blacklist_id : INT (Nullable)&#xa;&lt;b&gt;FK&lt;/b&gt; staff_id : INT&#xa;description : NVARCHAR(1000)&#xa;evidence_url : VARCHAR(500)&#xa;created_at : DATETIME" vertex="1">
           <mxGeometry height="129" width="240" y="26" as="geometry" />
         </mxCell>
 
 
-        <!-- ================= RELATIONSHIPS (Meaningful Active Verbs) ================= -->
+        <!-- ================= RELATIONSHIPS (Meaningful Active Verbs & Exact Routing from Image) ================= -->
 
         <!-- Facility Hierarchy -->
         <mxCell id="rel_bldg_flr" edge="1" parent="1" source="T_BUILDING" target="T_FLOOR" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;" value="contains">
@@ -176,7 +176,7 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
-        <!-- Slot to Booking -->
+        <!-- Slot to Booking (Left loop from image) -->
         <mxCell id="rel_slot_bk" edge="1" parent="1" source="T_PARKING_SLOT" target="T_BOOKING" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;exitX=1;exitY=0.25;entryX=0;entryY=0.75;" value="assigned_to">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
@@ -197,7 +197,7 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
-        <!-- Customer to Vehicles & Pass & Support -->
+        <!-- Customer to Vehicle (Clean route around the center) -->
         <mxCell id="rel_cust_veh" edge="1" parent="1" source="T_CUSTOMER" target="T_VEHICLE" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;exitX=1;exitY=0.5;entryX=0;entryY=0.25;" value="owns">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
@@ -206,20 +206,26 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="rel_cust_fb" edge="1" parent="1" source="T_CUSTOMER" target="T_FEEDBACK" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;exitX=0.9;exitY=0;entryX=0.1;entryY=0;" value="submits">
+
+        <!-- Customer to Feedback (Top loop to Feedback right side) -->
+        <mxCell id="rel_cust_fb" edge="1" parent="1" source="T_CUSTOMER" target="T_FEEDBACK" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;exitX=0.9;exitY=0;entryX=1;entryY=0.25;" value="submits">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="576" y="25" />
-              <mxPoint x="1024" y="25" />
+              <mxPoint x="576" y="15" />
+              <mxPoint x="1270" y="15" />
+              <mxPoint x="1270" y="526" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="rel_cust_bl" edge="1" parent="1" source="T_CUSTOMER" target="T_BLACKLIST" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;exitX=0.5;exitY=0;entryX=0;entryY=0.5;" value="subject_to">
+
+        <!-- Customer to Blacklist (Long route from Customer down to Blacklist in Col 3) -->
+        <mxCell id="rel_cust_bl" edge="1" parent="1" source="T_CUSTOMER" target="T_BLACKLIST" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;exitX=0.5;exitY=0;entryX=0.95;entryY=1;" value="subject_to">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="480" y="15" />
-              <mxPoint x="960" y="15" />
-              <mxPoint x="960" y="1212" />
+              <mxPoint x="480" y="25" />
+              <mxPoint x="955" y="25" />
+              <mxPoint x="955" y="1320" />
+              <mxPoint x="908" y="1320" />
             </Array>
           </mxGeometry>
         </mxCell>
@@ -252,8 +258,13 @@
         <mxCell id="rel_stf_log" edge="1" parent="1" source="T_STAFF" target="T_PARKING_LOG" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;" value="records">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="rel_stf_fb" edge="1" parent="1" source="T_STAFF" target="T_FEEDBACK" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="handles">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="rel_stf_fb" edge="1" parent="1" source="T_STAFF" target="T_FEEDBACK" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;exitX=1;exitY=0.5;entryX=1;entryY=0.75;" value="handles">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1295" y="148" />
+              <mxPoint x="1295" y="618" />
+            </Array>
+          </mxGeometry>
         </mxCell>
         <mxCell id="rel_tk_log" edge="1" parent="1" source="T_TICKET" target="T_PARKING_LOG" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=10.5;fontColor=#0F172A;fontStyle=2;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;;startArrow=ERone;endArrow=ERmany;exitX=1;exitY=0.15;entryX=0;entryY=0.5;" value="tracked_in">
           <mxGeometry relative="1" as="geometry">
