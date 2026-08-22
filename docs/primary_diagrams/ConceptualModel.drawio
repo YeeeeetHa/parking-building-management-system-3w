@@ -4,43 +4,43 @@
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="E_BUILDING" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="BUILDING" vertex="1">
+        <mxCell id="E_BUILDING" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="BUILDING" vertex="1">
           <mxGeometry height="50" width="150" x="40" y="60" as="geometry" />
         </mxCell>
-        <mxCell id="E_FLOOR" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="FLOOR" vertex="1">
+        <mxCell id="E_FLOOR" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="FLOOR" vertex="1">
           <mxGeometry height="50" width="140" x="250" y="60" as="geometry" />
         </mxCell>
-        <mxCell id="E_PARKING_AREA" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="PARKING_AREA" vertex="1">
+        <mxCell id="E_PARKING_AREA" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="PARKING_AREA" vertex="1">
           <mxGeometry height="50" width="150" x="450" y="60" as="geometry" />
         </mxCell>
-        <mxCell id="E_PARKING_SLOT" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="PARKING_SLOT" vertex="1">
+        <mxCell id="E_PARKING_SLOT" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="PARKING_SLOT" vertex="1">
           <mxGeometry height="50" width="150" x="660" y="60" as="geometry" />
         </mxCell>
-        <mxCell id="E_PRICING_RULES" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="PRICING_RULES" vertex="1">
+        <mxCell id="E_PRICING_RULES" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="PRICING_RULES" vertex="1">
           <mxGeometry height="50" width="160" x="840" y="60" as="geometry" />
         </mxCell>
-        <mxCell id="E_VEHICLE_TYPE" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="VEHICLE_TYPE" vertex="1">
+        <mxCell id="E_VEHICLE_TYPE" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="VEHICLE_TYPE" vertex="1">
           <mxGeometry height="50" width="160" x="840" y="180" as="geometry" />
         </mxCell>
-        <mxCell id="E_VEHICLE" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="VEHICLE" vertex="1">
+        <mxCell id="E_VEHICLE" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="VEHICLE" vertex="1">
           <mxGeometry height="50" width="150" x="950" y="260" as="geometry" />
         </mxCell>
-        <mxCell id="E_PASS_PLAN" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="MONTHLY_PASS_PLAN" vertex="1">
+        <mxCell id="E_PASS_PLAN" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="MONTHLY_PASS_PLAN" vertex="1">
           <mxGeometry height="50" width="170" x="835" y="400" as="geometry" />
         </mxCell>
-        <mxCell id="E_MONTHLY_PASS" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="MONTHLY_PASS" vertex="1">
+        <mxCell id="E_MONTHLY_PASS" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="MONTHLY_PASS" vertex="1">
           <mxGeometry height="50" width="160" x="840" y="500" as="geometry" />
         </mxCell>
-        <mxCell id="E_CUSTOMER" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="CUSTOMER" vertex="1">
+        <mxCell id="E_CUSTOMER" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="CUSTOMER" vertex="1">
           <mxGeometry height="50" width="150" x="50" y="290" as="geometry" />
         </mxCell>
-        <mxCell id="E_STAFF" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="STAFF" vertex="1">
+        <mxCell id="E_STAFF" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="STAFF" vertex="1">
           <mxGeometry height="50" width="150" x="190" y="410" as="geometry" />
         </mxCell>
-        <mxCell id="E_BLACKLIST" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="BLACKLIST" vertex="1">
+        <mxCell id="E_BLACKLIST" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="BLACKLIST" vertex="1">
           <mxGeometry height="50" width="150" x="30" y="550" as="geometry" />
         </mxCell>
-        <mxCell id="E_BLACKLIST_REPORT" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="BLACKLIST_REPORT" vertex="1">
+        <mxCell id="E_BLACKLIST_REPORT" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="BLACKLIST_REPORT" vertex="1">
           <mxGeometry height="50" width="160" x="270" y="550" as="geometry" />
         </mxCell>
         <mxCell id="l10Pl4Yd88BPCARK7aHq-2" edge="1" parent="1" source="E_SLOT_HOLD" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;" target="E_PARKING_AREA" value="">
@@ -51,52 +51,52 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="E_SLOT_HOLD" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="SLOT_HOLD" vertex="1">
+        <mxCell id="E_SLOT_HOLD" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="SLOT_HOLD" vertex="1">
           <mxGeometry height="50" width="150" x="440" y="180" as="geometry" />
         </mxCell>
-        <mxCell id="E_BOOKING" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="BOOKING" vertex="1">
+        <mxCell id="E_BOOKING" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="BOOKING" vertex="1">
           <mxGeometry height="50" width="150" x="440" y="330" as="geometry" />
         </mxCell>
-        <mxCell id="E_FEEDBACK" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="FEEDBACK" vertex="1">
+        <mxCell id="E_FEEDBACK" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="FEEDBACK" vertex="1">
           <mxGeometry height="50" width="140" x="240" y="230" as="geometry" />
         </mxCell>
-        <mxCell id="E_TICKET" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#334155;fontStyle=1;fontSize=13;verticalAlign=middle;" value="TICKET (SESSION)" vertex="1">
+        <mxCell id="E_TICKET" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="TICKET (SESSION)" vertex="1">
           <mxGeometry height="50" width="150" x="680" y="330" as="geometry" />
         </mxCell>
-        <mxCell id="E_PAYMENT" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#475569;fontStyle=1;fontSize=13;verticalAlign=middle;" value="PAYMENT" vertex="1">
+        <mxCell id="E_PAYMENT" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="PAYMENT" vertex="1">
           <mxGeometry height="50" width="150" x="670" y="430" as="geometry" />
         </mxCell>
-        <mxCell id="E_CUSTOMER_ISSUE" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#64748B;fontStyle=1;fontSize=13;verticalAlign=middle;" value="CUSTOMER_ISSUE" vertex="1">
+        <mxCell id="E_CUSTOMER_ISSUE" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="CUSTOMER_ISSUE" vertex="1">
           <mxGeometry height="50" width="150" x="440" y="410" as="geometry" />
         </mxCell>
-        <mxCell id="E_REFUND_EXCEPTION" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#64748B;fontStyle=1;fontSize=13;verticalAlign=middle;" value="REFUND_EXCEPTION" vertex="1">
+        <mxCell id="E_REFUND_EXCEPTION" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="REFUND_EXCEPTION" vertex="1">
           <mxGeometry height="50" width="160" x="450" y="550" as="geometry" />
         </mxCell>
-        <mxCell id="E_AUDIT_LOG" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF2F2;strokeColor=#64748B;fontStyle=1;fontSize=13;verticalAlign=middle;" value="AUDIT_LOG" vertex="1">
+        <mxCell id="E_AUDIT_LOG" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.5;fontStyle=1;fontSize=12;fontColor=#0F172A;verticalAlign=middle;" value="AUDIT_LOG" vertex="1">
           <mxGeometry height="50" width="150" x="640" y="550" as="geometry" />
         </mxCell>
-        <mxCell id="rel_bldg_floor" edge="1" parent="1" source="E_BUILDING" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;" target="E_FLOOR" value="contains">
+        <mxCell id="rel_bldg_floor" edge="1" parent="1" source="E_BUILDING" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10.5;fontStyle=2;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;" target="E_FLOOR" value="contains">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="rel_floor_area" edge="1" parent="1" source="E_FLOOR" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;" target="E_PARKING_AREA" value="contains">
+        <mxCell id="rel_floor_area" edge="1" parent="1" source="E_FLOOR" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10.5;fontStyle=2;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;" target="E_PARKING_AREA" value="contains">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="rel_area_slot" edge="1" parent="1" source="E_PARKING_AREA" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;" target="E_PARKING_SLOT" value="contains">
+        <mxCell id="rel_area_slot" edge="1" parent="1" source="E_PARKING_AREA" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10.5;fontStyle=2;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;" target="E_PARKING_SLOT" value="contains">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="rel_pricing_vtype" edge="1" parent="1" source="E_PRICING_RULES" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;" target="E_VEHICLE_TYPE" value="governs">
+        <mxCell id="rel_pricing_vtype" edge="1" parent="1" source="E_PRICING_RULES" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10.5;fontStyle=2;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;" target="E_VEHICLE_TYPE" value="governs">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="rel_vtype_veh" edge="1" parent="1" source="E_VEHICLE_TYPE" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;" target="E_VEHICLE" value="classifies">
+        <mxCell id="rel_vtype_veh" edge="1" parent="1" source="E_VEHICLE_TYPE" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10.5;fontStyle=2;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;" target="E_VEHICLE" value="classifies">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="rel_cust_veh" edge="1" parent="1" source="E_CUSTOMER" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.25;entryX=0;entryY=0.25;" target="E_VEHICLE" value="registers">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="rel_vtype_plan" edge="1" parent="1" source="E_VEHICLE_TYPE" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;" target="E_PASS_PLAN" value="defines">
+        <mxCell id="rel_vtype_plan" edge="1" parent="1" source="E_VEHICLE_TYPE" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10.5;fontStyle=2;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;" target="E_PASS_PLAN" value="defines">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="rel_plan_pass" edge="1" parent="1" source="E_PASS_PLAN" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;" target="E_MONTHLY_PASS" value="offers">
+        <mxCell id="rel_plan_pass" edge="1" parent="1" source="E_PASS_PLAN" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10.5;fontStyle=2;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;" target="E_MONTHLY_PASS" value="offers">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="rel_cust_pass" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="E_MONTHLY_PASS" value="subscribes">
@@ -157,7 +157,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="rel_staff_issue" edge="1" parent="1" source="E_STAFF" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;" target="E_CUSTOMER_ISSUE" value="resolves">
+        <mxCell id="rel_staff_issue" edge="1" parent="1" source="E_STAFF" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10.5;fontStyle=2;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;" target="E_CUSTOMER_ISSUE" value="resolves">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="rel_staff_audit" edge="1" parent="1" source="E_STAFF" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;exitX=0;exitY=0.5;entryX=0.25;entryY=1;exitDx=0;exitDy=0;" target="E_AUDIT_LOG" value="records">
@@ -177,10 +177,10 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="rel_bl_report" edge="1" parent="1" source="E_BLACKLIST" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;" target="E_BLACKLIST_REPORT" value="evidenced by">
+        <mxCell id="rel_bl_report" edge="1" parent="1" source="E_BLACKLIST" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10.5;fontStyle=2;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;" target="E_BLACKLIST_REPORT" value="evidenced by">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="rel_staff_report" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=11;fontStyle=2;labelBackgroundColor=#FFFFFF;" value="files">
+        <mxCell id="rel_staff_report" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;html=1;startArrow=ERone;endArrow=ERmany;fontSize=10.5;fontStyle=2;fontColor=#0F172A;strokeColor=#334155;strokeWidth=1.3;labelBackgroundColor=#FFFFFF;labelBorderColor=#CBD5E1;" value="files">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="340" y="550" />
