@@ -30,7 +30,6 @@ public class PricingRuleController extends BaseHttpServlet {
     private final PricingrulesJpaController pricingRuleDao = JpaFactory.getPricingrulesController();
     private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
     private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
-    private final SimpleDateFormat timeFormat = new SimpleDateFormat("HH:mm:ss");
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
 
     /* ── CORS configuration ────────────────── */
@@ -103,7 +102,6 @@ public class PricingRuleController extends BaseHttpServlet {
 
         Integer ruleId = HelperUtils.parseInteger(request.getParameter("ruleId"));
         Integer vehicleTypeId = HelperUtils.parseInteger(request.getParameter("vehicleTypeId"));
-        String dayType = normalizeDayType(request.getParameter("dayType"));
         BigDecimal firstHourPrice = parseMoney(request.getParameter("firstHourPrice"));
         BigDecimal nextHourPrice = parseMoney(request.getParameter("nextHourPrice"));
         BigDecimal maxDailyPrice = parseMoney(request.getParameter("maxDailyPrice"));
@@ -120,7 +118,7 @@ public class PricingRuleController extends BaseHttpServlet {
         }
 
         try {
-            RevisionResult updated = pricingRuleDao.reviseRuleAndVehicleInfo(ruleId, vehicleTypeId, dayType,
+            RevisionResult updated = pricingRuleDao.reviseRuleAndVehicleInfo(ruleId, vehicleTypeId,
                     firstHourPrice, nextHourPrice, maxDailyPrice, active,
                     description != null ? description.trim() : null);
             if (updated == null) {
@@ -153,9 +151,6 @@ public class PricingRuleController extends BaseHttpServlet {
                 .append("\"ruleId\":").append(number(rule.getRuleId())).append(',')
                 .append("\"vehicleTypeId\":").append(type != null ? number(type.getVehicleTypeId()) : "null").append(',')
                 .append("\"vehicleTypeName\":\"").append(HelperUtils.escapeJson(type != null ? type.getTypeName() : "")).append("\",")
-                .append("\"dayType\":\"").append(HelperUtils.escapeJson(rule.getDayType())).append("\",")
-                .append("\"startTime\":\"").append(rule.getStartTime() != null ? timeFormat.format(rule.getStartTime()) : "").append("\",")
-                .append("\"endTime\":\"").append(rule.getEndTime() != null ? timeFormat.format(rule.getEndTime()) : "").append("\",")
                 .append("\"firstHourPrice\":").append(money(rule.getFirstHourPrice())).append(',')
                 .append("\"nextHourPrice\":").append(money(rule.getNextHourPrice())).append(',')
                 .append("\"maxDailyPrice\":").append(money(rule.getMaxDailyPrice())).append(',')
@@ -182,22 +177,6 @@ public class PricingRuleController extends BaseHttpServlet {
         } catch (NumberFormatException exception) {
             return null;
         }
-    }
-
-    /**
-     * Normalizes day type.
-     *
-     * @param value raw day type
-     * @return supported day type
-     */
-    private String normalizeDayType(String value) {
-        if ("Weekday".equalsIgnoreCase(value)) {
-            return "Weekday";
-        }
-        if ("Weekend".equalsIgnoreCase(value)) {
-            return "Weekend";
-        }
-        return "All";
     }
 
     /**

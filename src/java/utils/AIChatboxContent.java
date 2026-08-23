@@ -13,7 +13,6 @@ import dto.Parkingarea;
 import dto.Paymentmethod;
 import dto.Pricingrules;
 import dto.Vehicletype;
-import java.text.SimpleDateFormat;
 import java.util.List;
 
 /**
@@ -50,28 +49,14 @@ public class AIChatboxContent {
             + "has passed, use Report an Issue so staff can review it.";
 
     public static final String ANSWER_PRICING =
-            "Parking rates vary by vehicle type, day type, and time of day:\n"
-            + "Weekday daytime (6:00 AM - 9:59 PM):\n"
+            "Parking rates are per vehicle type and are the same at any time "
+            + "of day, any day of the week:\n"
             + "  Motorbike: 4,000 VND first hour + 3,000 VND each next hour "
             + "(max 20,000/day)\n"
             + "  Sedan: 6,000 VND first hour + 5,000 VND each next hour "
             + "(max 40,000/day)\n"
             + "  SUV: 7,000 VND first hour + 6,000 VND each next hour "
             + "(max 50,000/day)\n"
-            + "Weekday overnight (10:00 PM - 5:59 AM):\n"
-            + "  Motorbike: 5,000 VND first hour + 4,000 VND each next hour "
-            + "(max 25,000/day)\n"
-            + "  Sedan: 8,000 VND first hour + 6,500 VND each next hour "
-            + "(max 50,000/day)\n"
-            + "  SUV: 9,000 VND first hour + 7,500 VND each next hour "
-            + "(max 62,000/day)\n"
-            + "Weekend all day:\n"
-            + "  Motorbike: 5,000 VND first hour + 4,000 VND each next hour "
-            + "(max 28,000/day)\n"
-            + "  Sedan: 7,500 VND first hour + 6,000 VND each next hour "
-            + "(max 48,000/day)\n"
-            + "  SUV: 8,500 VND first hour + 7,000 VND each next hour "
-            + "(max 58,000/day)\n"
             + "The final amount is shown before you confirm payment.";
 
     public static final String ANSWER_MONTHLY_PASS =
@@ -233,7 +218,6 @@ public class AIChatboxContent {
             SystemConfigJpaController configDao) {
 
         StringBuilder kb = new StringBuilder();
-        SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm");
 
         // ── Vehicle Types ──
         kb.append("VEHICLE TYPES: ");
@@ -254,11 +238,7 @@ public class AIChatboxContent {
         List<Pricingrules> rules = pricingRuleDao.listActive();
         for (Pricingrules r : rules) {
             String vtName = r.getVehicleTypeId() != null ? r.getVehicleTypeId().getTypeName() : "?";
-            kb.append(vtName).append(" ").append(r.getDayType()).append(" ");
-            if (r.getStartTime() != null) kb.append(timeFmt.format(r.getStartTime()));
-            kb.append("-");
-            if (r.getEndTime() != null) kb.append(timeFmt.format(r.getEndTime()));
-            kb.append(": 1st hr ").append(r.getFirstHourPrice())
+            kb.append(vtName).append(": 1st hr ").append(r.getFirstHourPrice())
               .append(" VND, next hr ").append(r.getNextHourPrice())
               .append(" VND, max/day ").append(r.getMaxDailyPrice())
               .append(" VND. ");

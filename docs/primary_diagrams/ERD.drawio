@@ -76,14 +76,14 @@
         <mxCell id="T_PRICING_RULES" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.4;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Pricing_rules" vertex="1">
           <mxGeometry height="175" width="240" x="680" y="50" as="geometry" />
         </mxCell>
-        <mxCell id="T_PRICING_RULES_body" parent="T_PRICING_RULES" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10.5;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; rule_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; vehicle_type_id : INT&#xa;first_hour_fee : DECIMAL(18,2)&#xa;step_hour_fee : DECIMAL(18,2)&#xa;overnight_fee : DECIMAL(18,2)&#xa;overstay_penalty_rate : DECIMAL&#xa;effective_date : DATETIME" vertex="1">
+        <mxCell id="T_PRICING_RULES_body" parent="T_PRICING_RULES" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10.5;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; rule_id : INT (IDENTITY)&#xa;&lt;b&gt;FK&lt;/b&gt; vehicle_type_id : INT&#xa;first_hour_price : DECIMAL(10,2)&#xa;next_hour_price : DECIMAL(10,2)&#xa;max_daily_price : DECIMAL(10,2)&#xa;is_active : BIT&#xa;effective_from / effective_to : DATE&#xa;revision_no : INT&#xa;replaces_rule_id : INT" vertex="1">
           <mxGeometry height="149" width="240" y="26" as="geometry" />
         </mxCell>
 
         <mxCell id="T_VEHICLE_TYPE" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;startSize=26;fillColor=#F1F5F9;strokeColor=#334155;strokeWidth=1.4;fontSize=12;fontColor=#0F172A;collapsible=0;rounded=0;" value="Vehicle_type" vertex="1">
           <mxGeometry height="140" width="240" x="680" y="275" as="geometry" />
         </mxCell>
-        <mxCell id="T_VEHICLE_TYPE_body" parent="T_VEHICLE_TYPE" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10.5;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; vehicle_type_id : INT (IDENTITY)&#xa;type_name : VARCHAR(50)&#xa;price_per_hour : DECIMAL(18,2)&#xa;price_per_day : DECIMAL(18,2)&#xa;description : NVARCHAR(255)" vertex="1">
+        <mxCell id="T_VEHICLE_TYPE_body" parent="T_VEHICLE_TYPE" style="text;html=1;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fontSize=10.5;fontColor=#0F172A;whiteSpace=wrap;" value="&lt;b&gt;PK&lt;/b&gt; vehicle_type_id : INT (IDENTITY)&#xa;type_name : VARCHAR(50)&#xa;description : NVARCHAR(255)&#xa;is_active : BIT&#xa;created_at : DATETIME" vertex="1">
           <mxGeometry height="114" width="240" y="26" as="geometry" />
         </mxCell>
 

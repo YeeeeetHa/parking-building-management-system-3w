@@ -6,7 +6,6 @@ import { useAuth } from '../../hooks/useAuth'
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
 type PricingRule = {
-  dayType: string
   description?: string
   firstHourPrice: number | string
   isActive: boolean
@@ -15,8 +14,6 @@ type PricingRule = {
   ruleId: number
   vehicleTypeId: number
   vehicleTypeName: string
-  startTime?: string
-  endTime?: string
   revision?: number
   replacesRuleId?: number | null
 }
@@ -202,7 +199,6 @@ export default function AdminSystemConfigPage() {
         body: new URLSearchParams({
           ruleId: String(rule.ruleId || 0),
           vehicleTypeId: String(rule.vehicleTypeId || 0),
-          dayType: rule.dayType,
           firstHourPrice: String(rule.firstHourPrice || 0),
           nextHourPrice: String(rule.nextHourPrice || 0),
           maxDailyPrice: String(rule.maxDailyPrice || 0),
@@ -344,8 +340,6 @@ export default function AdminSystemConfigPage() {
               <thead className="table-light">
                 <tr>
                   <th>Vehicle Type</th>
-                  <th>Day Type</th>
-                  <th>Time Window</th>
                   <th>First Hour</th>
                   <th>Next Hour</th>
                   <th>Max Daily</th>
@@ -357,14 +351,14 @@ export default function AdminSystemConfigPage() {
               <tbody>
                 {pricingLoading && (
                   <tr>
-                    <td colSpan={9} className="text-muted py-3">
+                    <td colSpan={7} className="text-muted py-3">
                       Loading pricing rules...
                     </td>
                   </tr>
                 )}
                 {!pricingLoading && !pricing.length && (
                   <tr>
-                    <td colSpan={9} className="text-muted py-3">
+                    <td colSpan={7} className="text-muted py-3">
                       No pricing rules found.
                     </td>
                   </tr>
@@ -375,24 +369,6 @@ export default function AdminSystemConfigPage() {
                       <td>
                         <div className="fw-semibold">{rule.vehicleTypeName}</div>
                         <small className="text-muted">ID {rule.vehicleTypeId}</small>
-                      </td>
-                      <td>
-                        <select
-                          className="form-select form-select-sm"
-                          value={rule.dayType}
-                          onChange={(event) => updateRule(index, 'dayType', event.target.value)}
-                        >
-                          <option value="All">All</option>
-                          <option value="Weekday">Weekday</option>
-                          <option value="Weekend">Weekend</option>
-                        </select>
-                      </td>
-                      <td>
-                        <span className="badge bg-secondary-subtle text-secondary border px-2 py-1">
-                          {rule.startTime && rule.endTime && rule.startTime !== '00:00:00'
-                            ? `${rule.startTime.slice(0, 5)} - ${rule.endTime.slice(0, 5)}`
-                            : 'All day (24h)'}
-                        </span>
                       </td>
                       <td>
                         <input

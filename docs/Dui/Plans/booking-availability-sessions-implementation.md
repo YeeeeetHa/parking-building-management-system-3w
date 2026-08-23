@@ -515,6 +515,7 @@ Khanh's pricing work needs to read, not write, the following from this module:
 - `Booking.source_type` — which revenue bucket the payment belongs to (`CUSTOMER`, `STAFF`, `WALK_IN`)
 - `Booking.status = 'expired'` with `cancellation_reason LIKE 'No-show:%'` — whether a no-show penalty/refund applies (policy itself is Khanh's/finance's call, this module only exposes the fact)
 - `Booking.slot_id` → `Parking_slot.area_id` → `Parking_area.vehicle_type_id` → `Vehicle_type` + `Pricing_rules` for rate lookup (existing facility data, all already available)
+  - *Note (2026-08-23):* `Pricing_rules` is now simplified to first_hour_price / next_hour_price / max_daily_price with one active rule per vehicle type (day-type and time-window columns were dropped). `Vehicle_type.price_per_hour/price_per_day` no longer exist — all rate lookups go through `Pricing_rules`.
 - `Booking.overstay_minutes` — populated by the overstay sweep (Section 6.2); Khanh's calculator uses this + `Pricing_rules` to fill `overstay_penalty`
 
 This module should **never** write to `Payment` or compute a fee amount — only expose clean, correct status/timestamp data. Confirm this boundary with Khanh before finalizing the `expected_check_out_at` migration so field names line up.

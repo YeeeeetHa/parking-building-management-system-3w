@@ -9,10 +9,8 @@ import dao.exceptions.PreexistingEntityException;
 import dto.Pricingrules;
 import java.io.Serializable;
 import java.math.BigDecimal;
-import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.ZoneId;
 import javax.persistence.Query;
 import javax.persistence.EntityNotFoundException;
@@ -212,20 +210,20 @@ public class PricingrulesJpaController implements Serializable {
     }
 
     /**
-     * Updates a pricing rule and the denormalized vehicle-type display prices in
-     * a single transaction.
+     * Updates a pricing rule in a single transaction. A price change creates
+     * a new immutable revision (the old rule is deactivated) so historical
+     * payments keep their stored snapshot.
      *
      * @param ruleId the existing rule identifier
      * @param vehicleTypeId the vehicle type identifier
-     * @param dayType the normalized day type
      * @param firstHourPrice first-hour price
      * @param nextHourPrice next-hour price
      * @param maxDailyPrice maximum daily price
      * @param active whether the rule is active
      * @param description vehicle type description
-     * @return true when both rows were found and updated
+     * @return the revision result, or null when the rule or type is missing
      */
-    public RevisionResult reviseRuleAndVehicleInfo(Integer ruleId, Integer vehicleTypeId, String dayType,
+    public RevisionResult reviseRuleAndVehicleInfo(Integer ruleId, Integer vehicleTypeId,
             BigDecimal firstHourPrice, BigDecimal nextHourPrice, BigDecimal maxDailyPrice,
             boolean active, String description) {
         EntityManager em = getEntityManager();
@@ -237,12 +235,10 @@ public class PricingrulesJpaController implements Serializable {
                 em.getTransaction().rollback();
                 return null;
             }
-            String normalizedDay = normalizeDayType(dayType);
             BigDecimal first = nonNegative(firstHourPrice);
             BigDecimal next = nonNegative(nextHourPrice);
             BigDecimal cap = nonNegative(maxDailyPrice);
             boolean economicChange = !type.equals(rule.getVehicleTypeId())
-                    || !normalizedDay.equals(rule.getDayType())
                     || !sameMoney(first, rule.getFirstHourPrice())
                     || !sameMoney(next, rule.getNextHourPrice())
                     || !sameMoney(cap, rule.getMaxDailyPrice());
@@ -254,9 +250,6 @@ public class PricingrulesJpaController implements Serializable {
                 rule.setIsActive(false);
                 Pricingrules revision = new Pricingrules();
                 revision.setVehicleTypeId(type);
-                revision.setStartTime(rule.getStartTime());
-                revision.setEndTime(rule.getEndTime());
-                revision.setDayType(normalizedDay);
                 revision.setFirstHourPrice(first);
                 revision.setNextHourPrice(next);
                 revision.setMaxDailyPrice(cap);
@@ -277,8 +270,6 @@ public class PricingrulesJpaController implements Serializable {
             } else {
                 rule.setIsActive(active);
             }
-            type.setPricePerHour(nonNegative(firstHourPrice));
-            type.setPricePerDay(nonNegative(maxDailyPrice));
             type.setDescription(description);
             em.getTransaction().commit();
             return new RevisionResult(savedRule.getRuleId(), ruleId, savedRule.getRevisionNo(), revised);
@@ -338,30 +329,13 @@ public class PricingrulesJpaController implements Serializable {
                 firstHour, nextHour, dailyCap, roundingMinutes);
         FeeBreakdown result = calculateFeeFromSnapshot(snapshot, entryTime, exitTime, overdueFee,
                 BigDecimal.ZERO, minFee);
-        result.ruleDayType = rule != null ? rule.getDayType() : "All";
+        result.ruleDayType = "All";
         result.billedNights = (int) java.time.temporal.ChronoUnit.DAYS.between(
                 entry.toLocalDate(), exit.toLocalDate());
 
-        // A narrower time-window rule is a peak/off-peak rule. Preserve the
-        // difference from the all-day baseline as surcharge/discount detail.
-        Pricingrules baseline = findBaselineRule(vehicleTypeId, entry);
-        if (rule != null && baseline != null && !rule.getRuleId().equals(baseline.getRuleId())) {
-            FeeCalculator.Snapshot baselineSnapshot = new FeeCalculator.Snapshot(
-                    baseline.getRuleId(), baseline.getRevisionNo(), baseline.getFirstHourPrice(),
-                    baseline.getNextHourPrice(), baseline.getMaxDailyPrice(), roundingMinutes);
-            FeeBreakdown baselineFee = calculateFeeFromSnapshot(baselineSnapshot, entryTime, exitTime,
-                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
-            BigDecimal difference = result.baseAmount.subtract(baselineFee.baseAmount);
-            if (difference.signum() > 0) {
-                result.peakSurcharge = difference;
-                result.baseFee = baselineFee.baseFee;
-                result.extraHoursFee = baselineFee.extraHoursFee;
-            } else if (difference.signum() < 0) {
-                result.discount = difference.abs();
-                result.baseFee = baselineFee.baseFee;
-                result.extraHoursFee = baselineFee.extraHoursFee;
-            }
-        }
+        // Time-window and day-type tariffs were retired (2026-08-23): the single
+        // active rule per vehicle type applies uniformly, so peak/off-peak
+        // surcharge and discount stay zero.
         return result;
     }
 
@@ -413,7 +387,9 @@ public class PricingrulesJpaController implements Serializable {
     }
 
     /**
-     * Finds the best active pricing rule for a time.
+     * Finds the active pricing rule for a vehicle type on the given entry date.
+     * One active rule per vehicle type applies uniformly at any time of day,
+     * any day of the week; the latest rule id wins.
      *
      * @param vehicleTypeId vehicle type identifier
      * @param when target time
@@ -422,69 +398,14 @@ public class PricingrulesJpaController implements Serializable {
     private Pricingrules findApplicableRule(int vehicleTypeId, LocalDateTime when) {
         EntityManager em = getEntityManager();
         try {
-            DayOfWeek day = when.getDayOfWeek();
-            String dayType = (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) ? "Weekend" : "Weekday";
             List<Pricingrules> rows = em.createQuery(SQLCommands.PRICING_RULE_APPLICABLE, Pricingrules.class)
                     .setParameter("vehicleTypeId", vehicleTypeId)
                     .setParameter("effectiveDate", Date.from(when.toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant()))
-                    .setParameter("dayType", dayType)
                     .getResultList();
-            Pricingrules best = null;
-            long bestWindow = Long.MAX_VALUE;
-            for (Pricingrules row : rows) {
-                if (matchesTimeWindow(row, when.toLocalTime())) {
-                    long window = windowMinutes(row);
-                    if (best == null || window < bestWindow) {
-                        best = row;
-                        bestWindow = window;
-                    }
-                }
-            }
-            return best;
+            return rows.isEmpty() ? null : rows.get(0);
         } finally {
             em.close();
         }
-    }
-
-    private Pricingrules findBaselineRule(int vehicleTypeId, LocalDateTime when) {
-        EntityManager em = getEntityManager();
-        try {
-            DayOfWeek day = when.getDayOfWeek();
-            String dayType = day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY ? "Weekend" : "Weekday";
-            List<Pricingrules> rows = em.createQuery(SQLCommands.PRICING_RULE_APPLICABLE, Pricingrules.class)
-                    .setParameter("vehicleTypeId", vehicleTypeId)
-                    .setParameter("effectiveDate", Date.from(when.toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant()))
-                    .setParameter("dayType", dayType).getResultList();
-            Pricingrules best = null;
-            long widest = -1L;
-            for (Pricingrules row : rows) {
-                long window = windowMinutes(row);
-                if (matchesTimeWindow(row, when.toLocalTime()) && window > widest) {
-                    best = row;
-                    widest = window;
-                }
-            }
-            return best;
-        } finally {
-            em.close();
-        }
-    }
-
-    private boolean matchesTimeWindow(Pricingrules rule, LocalTime when) {
-        if (rule.getStartTime() == null || rule.getEndTime() == null) return true;
-        LocalTime start = toLocal(rule.getStartTime()).toLocalTime();
-        LocalTime end = toLocal(rule.getEndTime()).toLocalTime();
-        if (start.equals(end)) return true;
-        return start.isBefore(end) ? !when.isBefore(start) && when.isBefore(end)
-                : !when.isBefore(start) || when.isBefore(end);
-    }
-
-    private long windowMinutes(Pricingrules rule) {
-        if (rule.getStartTime() == null || rule.getEndTime() == null) return 1440L;
-        LocalTime start = toLocal(rule.getStartTime()).toLocalTime();
-        LocalTime end = toLocal(rule.getEndTime()).toLocalTime();
-        long minutes = Duration.between(start, end).toMinutes();
-        return minutes <= 0 ? minutes + 1440L : minutes;
     }
 
     /**
@@ -495,25 +416,6 @@ public class PricingrulesJpaController implements Serializable {
      */
     private LocalDateTime toLocal(Date date) {
         return LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault());
-    }
-
-    /**
-     * Calculates a single day's charge.
-     *
-     * @param hours billed hours inside the day
-     * @param firstHour first hour price
-     * @param nextHour subsequent hour price
-     * @param dailyCap maximum charge for the day
-     * @return capped charge
-     */
-    private BigDecimal chargeWithinDay(int hours, BigDecimal firstHour, BigDecimal nextHour, BigDecimal dailyCap) {
-        if (hours <= 0) {
-            return BigDecimal.ZERO;
-        }
-        if (hours == 1) {
-            return firstHour;
-        }
-        return firstHour.add(nextHour.multiply(BigDecimal.valueOf(hours - 1L))).min(dailyCap);
     }
 
     /**
@@ -552,22 +454,6 @@ public class PricingrulesJpaController implements Serializable {
         } catch (Exception exception) {
             return fallback;
         }
-    }
-
-    /**
-     * Normalizes a day type.
-     *
-     * @param dayType raw day type
-     * @return supported day type
-     */
-    private String normalizeDayType(String dayType) {
-        if ("Weekday".equalsIgnoreCase(dayType)) {
-            return "Weekday";
-        }
-        if ("Weekend".equalsIgnoreCase(dayType)) {
-            return "Weekend";
-        }
-        return "All";
     }
 
     /**

@@ -163,35 +163,31 @@
     -- 3. Vehicle_type
     -- =====================================================================
     SET IDENTITY_INSERT [dbo].[Vehicle_type] ON
-    INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description],[created_at]) VALUES (1, N'Motorbike', 4000.0, 20000.0, N'Standard two-wheel motorbike/scooter', '2026-07-01 07:00:00')
-    INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description],[created_at]) VALUES (2, N'Sedan', 6000.0, 40000.0, N'Standard 4-seat or 5-seat sedan car', '2026-07-01 07:00:00')
-    INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[price_per_hour],[price_per_day],[description],[created_at]) VALUES (3, N'SUV', 7000.0, 50000.0, N'SUV or large vehicle', GETDATE())
+    INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[description],[created_at]) VALUES (1, N'Motorbike', N'Standard two-wheel motorbike/scooter', '2026-07-01 07:00:00')
+    INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[description],[created_at]) VALUES (2, N'Sedan', N'Standard 4-seat or 5-seat sedan car', '2026-07-01 07:00:00')
+    INSERT INTO [dbo].[Vehicle_type] ([vehicle_type_id],[type_name],[description],[created_at]) VALUES (3, N'SUV', N'SUV or large vehicle', GETDATE())
     SET IDENTITY_INSERT [dbo].[Vehicle_type] OFF
     GO
 
     -- =====================================================================
     -- 4. Pricing rules
-    --    Active rules cover weekday daytime, weekday overnight, and weekends.
-    --    Inactive rows are retained as realistic pricing history for the admin UI.
+    --    One ACTIVE rule per vehicle type (first-hour / next-hour / daily
+    --    cap) applied uniformly at any time of day, any day of the week.
+    --    Inactive rows are retained as realistic pricing history for the
+    --    admin UI and the revision/snapshot audit trail.
     -- =====================================================================
     SET IDENTITY_INSERT dbo.Pricing_rules ON;
     INSERT INTO dbo.Pricing_rules
-        (rule_id, vehicle_type_id, start_time, end_time, day_type,
+        (rule_id, vehicle_type_id,
         first_hour_price, next_hour_price, max_daily_price, is_active,
         effective_from, effective_to)
     VALUES
-        (1,  1, '06:00:00', '21:59:59.9999999', 'Weekday',  4000.00,  3000.00,  20000.00, 1, '2026-01-01', '2099-12-31'),
-        (2,  1, '22:00:00', '05:59:59.9999999', 'Weekday',  5000.00,  4000.00,  25000.00, 1, '2026-01-01', '2099-12-31'),
-        (3,  1, '00:00:00', '23:59:59.9999999', 'Weekend',  5000.00,  4000.00,  28000.00, 1, '2026-01-01', '2099-12-31'),
-        (4,  2, '06:00:00', '21:59:59.9999999', 'Weekday',  6000.00,  5000.00,  40000.00, 1, '2026-01-01', '2099-12-31'),
-        (5,  2, '22:00:00', '05:59:59.9999999', 'Weekday',  8000.00,  6500.00,  50000.00, 1, '2026-01-01', '2099-12-31'),
-        (6,  2, '00:00:00', '23:59:59.9999999', 'Weekend',  7500.00,  6000.00,  48000.00, 1, '2026-01-01', '2099-12-31'),
-        (7,  3, '06:00:00', '21:59:59.9999999', 'Weekday',  7000.00,  6000.00,  50000.00, 1, '2026-01-01', '2099-12-31'),
-        (8,  3, '22:00:00', '05:59:59.9999999', 'Weekday',  9000.00,  7500.00,  62000.00, 1, '2026-01-01', '2099-12-31'),
-        (9,  3, '00:00:00', '23:59:59.9999999', 'Weekend',  8500.00,  7000.00,  58000.00, 1, '2026-01-01', '2099-12-31'),
-        (10, 1, '00:00:00', '23:59:59.9999999', 'All',      3000.00,  2500.00,  18000.00, 0, '2025-01-01', '2025-12-31'),
-        (11, 2, '00:00:00', '23:59:59.9999999', 'All',      5000.00,  4000.00,  35000.00, 0, '2025-01-01', '2025-12-31'),
-        (12, 3, '00:00:00', '23:59:59.9999999', 'All',      6000.00,  5000.00,  45000.00, 0, '2025-01-01', '2025-12-31');
+        (1, 1, 4000.00, 3000.00, 20000.00, 1, '2026-01-01', '2099-12-31'),
+        (2, 2, 6000.00, 5000.00, 40000.00, 1, '2026-01-01', '2099-12-31'),
+        (3, 3, 7000.00, 6000.00, 50000.00, 1, '2026-01-01', '2099-12-31'),
+        (4, 1, 3000.00, 2500.00, 18000.00, 0, '2025-01-01', '2025-12-31'),
+        (5, 2, 5000.00, 4000.00, 35000.00, 0, '2025-01-01', '2025-12-31'),
+        (6, 3, 6000.00, 5000.00, 45000.00, 0, '2025-01-01', '2025-12-31');
     SET IDENTITY_INSERT dbo.Pricing_rules OFF;
     GO
 

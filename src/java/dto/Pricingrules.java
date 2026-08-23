@@ -29,9 +29,6 @@ import javax.xml.bind.annotation.XmlRootElement;
 @NamedQueries({
     @NamedQuery(name = "Pricingrules.findAll", query = "SELECT p FROM Pricingrules p"),
     @NamedQuery(name = "Pricingrules.findByRuleId", query = "SELECT p FROM Pricingrules p WHERE p.ruleId = :ruleId"),
-    @NamedQuery(name = "Pricingrules.findByStartTime", query = "SELECT p FROM Pricingrules p WHERE p.startTime = :startTime"),
-    @NamedQuery(name = "Pricingrules.findByEndTime", query = "SELECT p FROM Pricingrules p WHERE p.endTime = :endTime"),
-    @NamedQuery(name = "Pricingrules.findByDayType", query = "SELECT p FROM Pricingrules p WHERE p.dayType = :dayType"),
     @NamedQuery(name = "Pricingrules.findByFirstHourPrice", query = "SELECT p FROM Pricingrules p WHERE p.firstHourPrice = :firstHourPrice"),
     @NamedQuery(name = "Pricingrules.findByNextHourPrice", query = "SELECT p FROM Pricingrules p WHERE p.nextHourPrice = :nextHourPrice"),
     @NamedQuery(name = "Pricingrules.findByMaxDailyPrice", query = "SELECT p FROM Pricingrules p WHERE p.maxDailyPrice = :maxDailyPrice"),
@@ -53,32 +50,6 @@ public class Pricingrules implements Serializable {
     @Basic(optional = false)
     @Column(name = "rule_id")
     private Integer ruleId;
-
-    /**
-     * Time of day when the pricing rule starts applying.
-     * Maps to the "start_time" column.
-     */
-    @Basic(optional = false)
-    @Column(name = "start_time")
-    @Temporal(TemporalType.TIME)
-    private Date startTime;
-
-    /**
-     * Time of day when the pricing rule stops applying.
-     * Maps to the "end_time" column.
-     */
-    @Basic(optional = false)
-    @Column(name = "end_time")
-    @Temporal(TemporalType.TIME)
-    private Date endTime;
-
-    /**
-     * Categorization of the day (e.g., Weekday, Weekend, Holiday).
-     * Maps to the "day_type" column.
-     */
-    @Basic(optional = false)
-    @Column(name = "day_type")
-    private String dayType;
 
     /**
      * Cost charged for the first hour of parking.
@@ -173,9 +144,6 @@ public class Pricingrules implements Serializable {
      * Constructor for initializing mandatory fields of the Pricingrules.
      *
      * @param ruleId Unique identifier of the rule.
-     * @param startTime Starting time of the rule application.
-     * @param endTime Ending time of the rule application.
-     * @param dayType Type of day for the rule.
      * @param firstHourPrice Price for the first hour.
      * @param nextHourPrice Price for subsequent hours.
      * @param maxDailyPrice Maximum daily cap.
@@ -183,11 +151,8 @@ public class Pricingrules implements Serializable {
      * @param effectiveFrom Start date of validity.
      * @param effectiveTo End date of validity.
      */
-    public Pricingrules(Integer ruleId, Date startTime, Date endTime, String dayType, BigDecimal firstHourPrice, BigDecimal nextHourPrice, BigDecimal maxDailyPrice, boolean isActive, Date effectiveFrom, Date effectiveTo) {
+    public Pricingrules(Integer ruleId, BigDecimal firstHourPrice, BigDecimal nextHourPrice, BigDecimal maxDailyPrice, boolean isActive, Date effectiveFrom, Date effectiveTo) {
         this.ruleId = ruleId;
-        this.startTime = startTime;
-        this.endTime = endTime;
-        this.dayType = dayType;
         this.firstHourPrice = firstHourPrice;
         this.nextHourPrice = nextHourPrice;
         this.maxDailyPrice = maxDailyPrice;
@@ -214,60 +179,6 @@ public class Pricingrules implements Serializable {
      */
     public void setRuleId(Integer ruleId) {
         this.ruleId = ruleId;
-    }
-
-    /**
-     * Retrieves the start time for the pricing rule.
-     *
-     * @return The start time.
-     */
-    public Date getStartTime() {
-        return startTime;
-    }
-
-    /**
-     * Sets the start time for the pricing rule.
-     *
-     * @param startTime The new start time.
-     */
-    public void setStartTime(Date startTime) {
-        this.startTime = startTime;
-    }
-
-    /**
-     * Retrieves the end time for the pricing rule.
-     *
-     * @return The end time.
-     */
-    public Date getEndTime() {
-        return endTime;
-    }
-
-    /**
-     * Sets the end time for the pricing rule.
-     *
-     * @param endTime The new end time.
-     */
-    public void setEndTime(Date endTime) {
-        this.endTime = endTime;
-    }
-
-    /**
-     * Retrieves the day classification.
-     *
-     * @return The day type.
-     */
-    public String getDayType() {
-        return dayType;
-    }
-
-    /**
-     * Sets the day classification.
-     *
-     * @param dayType The new day type.
-     */
-    public void setDayType(String dayType) {
-        this.dayType = dayType;
     }
 
     /**

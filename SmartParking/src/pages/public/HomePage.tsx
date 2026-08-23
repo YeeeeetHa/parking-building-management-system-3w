@@ -503,7 +503,7 @@ export default function HomePage() {
           <div className={`${styles.sectionHeading} text-center ${styles.frameReveal}`}>
             <h2>Transparent Pricing Tiers</h2>
             <p className="text-muted mt-2">
-              Flexible configurations with first-hour, next-hour, and daily caps per time window.
+              First-hour, next-hour, and daily caps — one rate per vehicle type, all day, every day.
             </p>
           </div>
 
@@ -529,16 +529,6 @@ export default function HomePage() {
                       ? 'Four-Wheeler'
                       : vt.typeName
 
-              // Match backend findApplicableRule logic:
-              // Weekday → highest ruleId wins (ORDER BY ruleId DESC, setMaxResults(1))
-              // Weekend → the single Weekend rule
-              const weekdayRules = vt.rules.filter(r => r.dayType === 'Weekday')
-              const weekendRule = vt.rules.find(r => r.dayType === 'Weekend')
-              const effectiveWeekday = weekdayRules.length > 0
-                ? weekdayRules.reduce((a, b) => a.ruleId > b.ruleId ? a : b)
-                : null
-              const effectiveRules = [effectiveWeekday, weekendRule].filter(Boolean) as typeof vt.rules
-
               return (
                 <div
                   key={vt.typeId}
@@ -559,60 +549,44 @@ export default function HomePage() {
                     </span>
                     <h4 style={{ margin: '0.5rem 0 1rem', fontWeight: 700 }}>{vt.typeName}</h4>
 
-                    {/* Pricing rules breakdown - only the rules the backend actually uses */}
+                    {/* Pricing rule breakdown — the single active rule per vehicle type */}
                     <div className="mb-3" style={{ textAlign: 'left' }}>
-                      {effectiveRules.map((rule) => {
-                        const isWeekend = rule.dayType === 'Weekend'
-                        const timeLabel = isWeekend
-                          ? 'All day'
-                          : `${rule.startTime} - ${rule.endTime}`
-                        const dayLabel = isWeekend ? 'Weekend' : 'Weekday'
-
-                        return (
+                      {vt.rules.map((rule) => (
+                        <div
+                          key={rule.ruleId}
+                          className="p-3 rounded"
+                          style={{
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            fontSize: '0.9rem',
+                          }}
+                        >
                           <div
-                            key={rule.ruleId}
-                            className="mb-3 p-2 rounded"
-                            style={{
-                              background: '#f8fafc',
-                              border: '1px solid #e2e8f0',
-                              fontSize: '0.9rem',
-                            }}
+                            className="d-flex justify-content-between align-items-center py-1"
+                            style={{ borderBottom: '1px solid #e2e8f0' }}
                           >
-                            <div
-                              className="fw-semibold mb-1"
-                              style={{ color: '#0f172a', fontSize: '0.85rem' }}
-                            >
-                              {dayLabel}
-                              <span style={{ fontWeight: 400, color: '#64748b' }}>
-                                {' '}
-                                · {timeLabel}
-                              </span>
-                            </div>
-                            <div className="d-flex justify-content-between gap-2">
-                              <span style={{ color: '#475569' }}>
-                                1<sup>st</sup> hr:{' '}
-                                <strong style={{ color: '#0f172a' }}>
-                                  {formatPrice(rule.firstHourPrice)}
-                                </strong>
-                              </span>
-                              <span style={{ color: '#475569' }}>
-                                Next hr:{' '}
-                                <strong style={{ color: '#0f172a' }}>
-                                  {formatPrice(rule.nextHourPrice)}
-                                </strong>
-                              </span>
-                            </div>
-                            <div className="mt-1">
-                              <span style={{ color: '#475569' }}>
-                                Daily cap:{' '}
-                                <strong style={{ color: '#0f766e' }}>
-                                  {formatPrice(rule.maxDailyPrice)} VND
-                                </strong>
-                              </span>
-                            </div>
+                            <span style={{ color: '#475569', fontWeight: 600 }}>1st Hour</span>
+                            <strong style={{ color: '#0f172a' }}>
+                              {formatPrice(rule.firstHourPrice)}
+                            </strong>
                           </div>
-                        )
-                      })}
+                          <div
+                            className="d-flex justify-content-between align-items-center py-1"
+                            style={{ borderBottom: '1px solid #e2e8f0' }}
+                          >
+                            <span style={{ color: '#475569', fontWeight: 600 }}>Next Hour</span>
+                            <strong style={{ color: '#0f172a' }}>
+                              {formatPrice(rule.nextHourPrice)}
+                            </strong>
+                          </div>
+                          <div className="d-flex justify-content-between align-items-center py-1">
+                            <span style={{ color: '#475569', fontWeight: 600 }}>All day</span>
+                            <strong style={{ color: '#0f766e' }}>
+                              {formatPrice(rule.maxDailyPrice)} VND
+                            </strong>
+                          </div>
+                        </div>
+                      ))}
                     </div>
 
                     <button

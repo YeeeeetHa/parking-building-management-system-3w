@@ -49,8 +49,8 @@ If a zone's Vehicle Type is set to **`Hybrid / Multi-Vehicle`** (or is left unas
 Pricing in the Smart Parking system is inherently tied to the **Vehicle Type** and optionally customized per **Parking Slot**.
 
 1. **Default Pricing (Vehicle Type Level):**
-   - Each `Vehicletype` is associated with default `Pricingrules` (e.g., Weekday, Weekend, Overnight rates).
-   - If a slot does not have a specific override, it inherits the default pricing of its assigned Vehicle Type.
+   - Each `Vehicletype` is associated with **one active** `Pricingrules` row (first-hour / next-hour / max-daily). The same rule applies at any time of day, any day of the week (day-type and time-window tariffs were retired on 2026-08-23).
+   - If a slot does not have a specific override, it inherits the active pricing rule of its assigned Vehicle Type.
 
 2. **Slot-Level Overrides:**
    - Administrators can assign a specific `ratePlanId` (a `Pricingrules` record) directly to an individual `Parkingslot`.

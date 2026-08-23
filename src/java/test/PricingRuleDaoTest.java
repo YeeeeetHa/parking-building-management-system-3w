@@ -39,7 +39,6 @@ public class PricingRuleDaoTest {
             System.out.println("    ruleId=" + r.getRuleId() 
                     + ", vehicleTypeId=" + (r.getVehicleTypeId() != null ? r.getVehicleTypeId().getVehicleTypeId() : "null")
                     + " (" + (r.getVehicleTypeId() != null ? r.getVehicleTypeId().getTypeName() : "null") + ")"
-                    + ", dayType=" + r.getDayType()
                     + ", firstHour=" + r.getFirstHourPrice()
                     + ", nextHour=" + r.getNextHourPrice()
                     + ", maxDaily=" + r.getMaxDailyPrice()
@@ -66,15 +65,11 @@ public class PricingRuleDaoTest {
                 + ", entry=" + entry + ", exit=" + exit + ", target=" + target);
         FeeBreakdown fee = dao.calculateFee(testVehicleTypeId, entry, exit, target, configDao);
         System.out.println("  Return: baseAmount=" + fee.baseAmount
-                + ", dailyAmount=" + fee.dailyAmount
                 + ", overdueFee=" + fee.overdueFee
                 + ", finalAmount=" + fee.finalAmount
                 + ", billedHours=" + fee.billedHours
-                + ", billedDays=" + fee.billedDays
-                + ", billedNights=" + fee.billedNights
                 + ", ruleDayType=" + fee.ruleDayType
                 + ", minimumFee=" + fee.minimumFee);
-
         if (fee.finalAmount == null || fee.finalAmount.compareTo(BigDecimal.ZERO) < 0) {
             System.out.println("  FAIL — invalid finalAmount");
             System.exit(1);

@@ -97,8 +97,6 @@ export type SystemNotification = {
 export type VehicleType = {
   vehicleTypeId?: number
   typeName: string
-  pricePerHour?: number
-  pricePerDay?: number
   firstHourPrice?: number
   nextHourPrice?: number
   maxDailyPrice?: number

@@ -587,13 +587,15 @@ public final class SQLCommands {
      * <b>Controller:</b> {@code PaymentController}
      * <br><b>DAO method:</b> {@code PricingrulesJpaController.calculateFee(...)}
      *
-     * <p>Finds the active pricing rule applicable to a date and vehicle type.</p>
+     * <p>Finds the active pricing rule applicable to a vehicle type on the
+     * given entry date. One active rule per vehicle type applies uniformly at
+     * any time of day, any day of the week (day-type and time-window tariffs
+     * were retired 2026-08-23). The latest rule id wins.</p>
      */
     public static final String PRICING_RULE_APPLICABLE =
         "SELECT p FROM Pricingrules p WHERE p.vehicleTypeId.vehicleTypeId = :vehicleTypeId "
         + "AND p.isActive = TRUE AND :effectiveDate BETWEEN p.effectiveFrom AND p.effectiveTo "
-        + "AND (p.dayType = 'All' OR p.dayType = :dayType) "
-        + "ORDER BY CASE WHEN p.dayType = :dayType THEN 0 WHEN p.dayType = 'All' THEN 1 ELSE 2 END, p.ruleId DESC";
+        + "ORDER BY p.ruleId DESC";
 
     /**
      * <b>Controller:</b> {@code SystemConfigController}

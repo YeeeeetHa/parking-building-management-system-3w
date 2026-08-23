@@ -6,7 +6,7 @@ import type { VehicleType } from '../types/slot'
 const API_URL = '/api/v1/vehicle-types'
 
 interface UseVehicleTypesReturn {
-  /** List of fetched vehicle types with pricing details, or null if loading/error. */
+  /** List of fetched vehicle types (classification only), or null if loading/error. */
   data: VehicleType[] | null
   /** Error message string if the API fetch fails. */
   error: string | null
@@ -23,8 +23,9 @@ type VehicleTypeApiItem = Omit<VehicleType, 'typeId'> & {
 /* ── Hook ───────────────────────── */
 
 /**
- * Hook extracting supported vehicle classes and their corresponding baseline pricing models.
- * Fetches statically upon mount avoiding continuous update intervals.
+ * Hook extracting supported vehicle classes. Rates are not included here —
+ * use `usePricingRules` for pricing data. Fetches statically upon mount
+ * avoiding continuous update intervals.
  */
 export function useVehicleTypes(): UseVehicleTypesReturn {
   /* ── State ───────────────────────── */
@@ -59,14 +60,13 @@ export function useVehicleTypes(): UseVehicleTypesReturn {
           setData(json.map((item) => ({
             typeId: Number(item.typeId ?? item.id),
             typeName: item.typeName,
-            pricePerHour: item.pricePerHour,
           })))
           setError(null)
         }
       })
       .catch(err => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load pricing')
+          setError(err instanceof Error ? err.message : 'Failed to load vehicle types')
         }
       })
       .finally(() => {
