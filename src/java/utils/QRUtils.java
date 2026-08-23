@@ -1,19 +1,25 @@
 package utils;
 
 import constants.ParkingConstants;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * QRUtils — generates and parses QR code tokens for parking tickets.
  *
- * Each QR code embeds a ticket ID and a cryptographically random token in the
- * format {@code PARKING_TICKET:TICKET_ID=<id>;TOKEN=<token>}. The token is
- * 32 random bytes (256 bits), URL-safe-base64-encoded without padding.
+ * Each QR code embeds a ticket ID and a token in the format
+ * {@code PARKING_TICKET:TICKET_ID=<id>;TOKEN=<token>}. The token is derived
+ * deterministically from the ticket's short code (HMAC-SHA256, or a plain
+ * SHA-256 fallback), so the QR is static and valid for the whole stay.
  */
 public class QRUtils {
     private static final String PREFIX = ParkingConstants.QR_TICKET_PREFIX;
     private static final String WALK_IN_CARD_PREFIX = "WALKIN_CARD:";
+    private static final String QR_TOKEN_SECRET_KEY = "QR_TOKEN_SECRET";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /**
@@ -26,6 +32,50 @@ public class QRUtils {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    /**
+     * Derives the static QR token for a ticket from its short ticket code.
+     *
+     * <p>The token is {@code base64url(HMAC-SHA256(QR_TOKEN_SECRET,
+     * ticketCode))} (43 chars). When no {@code QR_TOKEN_SECRET} is configured,
+     * {@code base64url(SHA-256(ticketCode))} is used instead. The result is
+     * deterministic, so the same QR stays valid for the ticket's entire stay.</p>
+     *
+     * @param ticketCode the short human-readable ticket code
+     * @return the derived URL-safe token, or an empty string for blank input
+     */
+    public static String deriveToken(String ticketCode) {
+        if (ticketCode == null || ticketCode.trim().isEmpty()) {
+            return "";
+        }
+        try {
+            byte[] digest;
+            String secret = readQrTokenSecret();
+            if (secret == null || secret.isEmpty()) {
+                MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
+                digest = sha256.digest(ticketCode.getBytes(StandardCharsets.UTF_8));
+            } else {
+                Mac mac = Mac.getInstance("HmacSHA256");
+                mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+                digest = mac.doFinal(ticketCode.getBytes(StandardCharsets.UTF_8));
+            }
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+        } catch (Exception ex) {
+            return "";
+        }
+    }
+
+    private static String readQrTokenSecret() {
+        try {
+            String value = JpaFactory.getSystemConfigController().getValue(QR_TOKEN_SECRET_KEY);
+            if (value != null && !value.trim().isEmpty()) {
+                return value.trim();
+            }
+        } catch (Exception ignored) {
+            // Configuration unavailable — fall back to plain SHA-256.
+        }
+        return null;
     }
 
     /**
@@ -46,7 +96,7 @@ public class QRUtils {
     /**
      * Generates a short, human-readable ticket code (8 characters, Crockford
      * base-32 without ambiguous glyphs). The code identifies a ticket but is
-     * not a credential — access is always gated by the rotating QR token.
+     * not a credential — access is gated by the static token derived from it.
      *
      * @return an 8-character uppercase ticket code
      */

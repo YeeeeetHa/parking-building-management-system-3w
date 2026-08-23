@@ -87,7 +87,6 @@ const VEHICLE_TYPE_RELOCATE_REASONS = [
 const SCAN_ERROR_MESSAGES: Record<string, string> = {
   INVALID_QR: 'Invalid QR code — could not be read.',
   TOKEN_MISMATCH: 'Invalid QR code — security token does not match.',
-  QR_EXPIRED: 'QR code expired — ask the customer to refresh their QR.',
   TICKET_NOT_FOUND: 'Ticket not found in the system.',
   BOOKING_EXPIRED: 'Booking has expired — create a walk-in ticket and assign another slot.',
   BOOKING_CANCELLED: 'Booking / ticket has been cancelled.',
@@ -116,7 +115,6 @@ export default function QrScanner() {
   const [processingScan, setProcessingScan] = useState(false)
   const [awaitingDecision, setAwaitingDecision] = useState(false)
   const [awaitingRelocation, setAwaitingRelocation] = useState(false)
-  const [pendingRelocationQr, setPendingRelocationQr] = useState<string | null>(null)
   const [pendingDecisionQr, setPendingDecisionQr] = useState<string | null>(null)
   const [manualQrText, setManualQrText] = useState('')
   const [observedVehicleType, setObservedVehicleType] = useState('')
@@ -529,7 +527,6 @@ export default function QrScanner() {
         if (preview.action === 'CHECK_IN' && preview.relocationRequired) {
           awaitingRelocationRef.current = true
           setAwaitingRelocation(true)
-          setPendingRelocationQr(qrText)
           setRelocateSuggestions([])
           setRelocateReason('')
           setRelocateMessage('')

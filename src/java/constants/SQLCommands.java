@@ -774,9 +774,9 @@ public final class SQLCommands {
      * <p>Creates a ticket for a booking and returns the generated ticket id.</p>
      */
     public static final String PAYMENT_INSERT_TICKET_NATIVE =
-        "INSERT INTO dbo.Ticket (booking_id, license_plate_snapshot, qr_code, qr_token, "
+        "INSERT INTO dbo.Ticket (booking_id, license_plate_snapshot, qr_code, "
         + "entry_time, check_out_time, status, note) OUTPUT INSERTED.ticket_id "
-        + "VALUES (?, ?, ?, ?, NULL, NULL, 'ACTIVE', ?)";
+        + "VALUES (?, ?, ?, NULL, NULL, 'ACTIVE', ?)";
 
     /**
      * <b>Controller:</b> {@code PaymentController}
@@ -786,9 +786,9 @@ public final class SQLCommands {
      * per-booking payment row is created for this ticket.</p>
      */
     public static final String PAYMENT_INSERT_MONTHLY_PASS_TICKET_NATIVE =
-        "INSERT INTO dbo.Ticket (booking_id, license_plate_snapshot, qr_code, qr_token, "
+        "INSERT INTO dbo.Ticket (booking_id, license_plate_snapshot, qr_code, "
         + "entry_time, check_out_time, status, note, ticket_type, monthly_pass_id) "
-        + "OUTPUT INSERTED.ticket_id VALUES (?, ?, ?, ?, NULL, NULL, 'ACTIVE', ?, 'MONTHLY_PASS', ?)";
+        + "OUTPUT INSERTED.ticket_id VALUES (?, ?, ?, NULL, NULL, 'ACTIVE', ?, 'MONTHLY_PASS', ?)";
 
     /** Associates an existing booking ticket with its covering monthly pass. */
     public static final String PAYMENT_ATTACH_MONTHLY_PASS_TICKET_NATIVE =
@@ -801,7 +801,7 @@ public final class SQLCommands {
      * <p>Stores the final QR text after the ticket id is known.</p>
      */
     public static final String PAYMENT_UPDATE_TICKET_QR_NATIVE =
-        "UPDATE dbo.Ticket SET qr_code = ?, qr_token = ? WHERE ticket_id = ?";
+        "UPDATE dbo.Ticket SET qr_code = ? WHERE ticket_id = ?";
 
     /**
      * <b>Controller:</b> {@code PaymentController}

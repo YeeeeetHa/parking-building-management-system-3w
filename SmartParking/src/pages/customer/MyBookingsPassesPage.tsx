@@ -128,10 +128,9 @@ export default function MyBookingsPassesPage() {
 
   // "Use booking" QR modal state
   const [useBookingId, setUseBookingId] = useState<number | null>(null)
-  const [useQr, setUseQr] = useState<{ qrText: string; ticketCode?: string; expiresInSeconds?: number } | null>(null)
+  const [useQr, setUseQr] = useState<{ qrText: string; ticketCode?: string } | null>(null)
   const [useQrLoading, setUseQrLoading] = useState(false)
   const [useQrError, setUseQrError] = useState('')
-  const [useQrSecondsLeft, setUseQrSecondsLeft] = useState(0)
   const useQrCanvasRef = useRef<HTMLCanvasElement>(null)
 
   // Stable headers object — avoids re-running effects on every render.
@@ -343,26 +342,6 @@ export default function MyBookingsPassesPage() {
     if (!canvas || !useQr?.qrText) return
     QRCode.toCanvas(canvas, useQr.qrText, { width: 240, margin: 1 }).catch(() => undefined)
   }, [useQr])
-
-  // Countdown that auto-refreshes exactly once per token expiry
-  useEffect(() => {
-    if (!useBookingId || !useQr?.qrText) {
-      setUseQrSecondsLeft(0)
-      return
-    }
-    const ttlSeconds = useQr.expiresInSeconds && useQr.expiresInSeconds > 0 ? useQr.expiresInSeconds : 2
-    setUseQrSecondsLeft(ttlSeconds)
-    const interval = window.setInterval(() => {
-      setUseQrSecondsLeft((remaining) => {
-        if (remaining <= 1) {
-          void loadUseQr(useBookingId)
-          return ttlSeconds
-        }
-        return remaining - 1
-      })
-    }, 1000)
-    return () => window.clearInterval(interval)
-  }, [useQr, useBookingId, loadUseQr])
 
   if (!isAuthenticated) {
     return null
@@ -596,11 +575,7 @@ export default function MyBookingsPassesPage() {
                       </div>
                     )}
                     <div className="text-muted small mt-2">
-                      {useQrSecondsLeft > 0 ? (
-                        <>QR refreshes in {useQrSecondsLeft}s.</>
-                      ) : (
-                        <>This QR refreshes automatically before it expires.</>
-                      )}
+                      This QR is valid for your whole stay.
                     </div>
                   </>
                 )}

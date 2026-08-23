@@ -109,13 +109,15 @@ public class QrPreviewServiceTest {
         javax.persistence.EntityManager em = utils.JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
             Object[] row = (Object[]) em.createNativeQuery(
-                    "SELECT TOP 1 t.ticket_id, t.qr_token "
+                    "SELECT TOP 1 t.ticket_id, t.ticket_code "
                             + "FROM dbo.Ticket t "
                             + "JOIN dbo.Booking b ON t.booking_id = b.booking_id "
-                            + "WHERE t.qr_token IS NOT NULL AND t.qr_token <> '' "
+                            + "WHERE t.ticket_code IS NOT NULL AND t.ticket_code <> '' "
                             + "ORDER BY t.ticket_id DESC")
                     .getSingleResult();
-            return new ExistingTicket(((Number) row[0]).intValue(), row[1].toString());
+            String ticketCode = row[1] != null ? row[1].toString() : "";
+            return new ExistingTicket(((Number) row[0]).intValue(),
+                    utils.QRUtils.deriveToken(ticketCode));
         } catch (Exception e) {
             System.err.println("  Could not query Ticket table: " + e.getMessage());
             return null;

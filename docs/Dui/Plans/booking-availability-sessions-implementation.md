@@ -102,7 +102,6 @@
 | `entry_image_url` | VARCHAR(255) | License plate camera snapshot |
 | `license_plate_snapshot` | VARCHAR(20) | Plate as read at entry |
 | `qr_code` | VARCHAR(255) | Generated QR, unique |
-| `qr_token` | VARCHAR(255) | QR payload token |
 | `status` | VARCHAR(20) | `ACTIVE`, `COMPLETED` |
 | `ticket_type` | VARCHAR(20) | `BOOKING`, `WALK_IN` |
 | `monthly_pass_id` | FK → `Monthly_pass`, nullable | |

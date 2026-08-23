@@ -19,7 +19,6 @@ interface BookingQrData {
   customerName?: string
   qrText?: string
   ticketCode?: string
-  expiresInSeconds?: number
   message?: string
 }
 
@@ -60,9 +59,6 @@ export default function CustomerBookingQrPage() {
   
   // References the HTML canvas element for rendering the QR code.
   const qrCanvasRef = useRef<HTMLCanvasElement>(null)
-
-  // Seconds remaining until the current QR token expires.
-  const [secondsLeft, setSecondsLeft] = useState(0)
 
   /* ── Handlers ──────────────────────────────────────────────────── */
 
@@ -118,29 +114,6 @@ export default function CustomerBookingQrPage() {
   useEffect(() => {
     loadQrData()
   }, [loadQrData])
-
-  /**
-   * Auto-refreshes the QR shortly before its token expires so the customer
-   * never presents an expired code at the gate.
-   */
-  useEffect(() => {
-    if (!data?.qrText) {
-      setSecondsLeft(0)
-      return
-    }
-    const ttlSeconds = data.expiresInSeconds && data.expiresInSeconds > 0 ? data.expiresInSeconds : 2
-    const expiresAt = Date.now() + ttlSeconds * 1000
-    setSecondsLeft(ttlSeconds)
-    const id = window.setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
-      setSecondsLeft(remaining)
-      if (remaining <= 0) {
-        window.clearInterval(id)
-        void loadQrData()
-      }
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [data, loadQrData])
 
   /**
    * Renders the QR code onto the canvas whenever the data changes.
@@ -256,14 +229,6 @@ export default function CustomerBookingQrPage() {
             <code className={`d-block mt-3 ${styles.qrTextDisplay}`}>
               {data.qrText || 'No QR text available'}
             </code>
-            {secondsLeft > 0 && (
-              <div className="text-center mt-2">
-                <span className="badge bg-light text-dark border rounded-pill px-3 py-2">
-                  <i className="bi bi-clock me-1" />
-                  QR refreshes in {secondsLeft}s
-                </span>
-              </div>
-            )}
           </div>
 
           {/* Renders a grid containing the fetched booking details */}
@@ -282,7 +247,7 @@ export default function CustomerBookingQrPage() {
             {/* Renders a usage alert for the customer */}
             <div className={styles.alertBox}>
               <i className="bi bi-info-circle-fill" />
-              This QR code is short-lived and refreshes automatically. Present it for both check-in and check-out.
+              Show this QR for check-in and check-out. It is valid for your whole stay.
             </div>
           </div>
         </div>

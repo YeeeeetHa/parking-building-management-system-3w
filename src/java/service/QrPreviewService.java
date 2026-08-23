@@ -1,7 +1,6 @@
 package service;
 
 import dto.Booking;
-import dto.Ticket;
 import utils.JpaFactory;
 import utils.QRUtils;
 import java.sql.Timestamp;
@@ -48,7 +47,7 @@ public class QrPreviewService {
         EntityManager em = emf.createEntityManager();
         try {
             List<?> rows = em.createNativeQuery(
-                "SELECT status, entry_time, check_out_time, booking_id, note, qr_token, qr_code FROM dbo.Ticket WHERE ticket_id = ?")
+                "SELECT status, entry_time, check_out_time, booking_id, note, ticket_code, qr_code FROM dbo.Ticket WHERE ticket_id = ?")
                 .setParameter(1, ticketId)
                 .getResultList();
             if (rows.isEmpty()) {
@@ -60,16 +59,18 @@ public class QrPreviewService {
             java.util.Date checkOutTime = (java.util.Date) columns[2];
             Integer bookingId = columns[3] != null ? ((Number) columns[3]).intValue() : null;
             String note = columns[4] != null ? columns[4].toString().trim() : "";
-            String qrToken = columns[5] != null ? columns[5].toString().trim() : "";
+            String ticketCode = columns[5] != null ? columns[5].toString().trim() : "";
             String qrCode = columns[6] != null ? columns[6].toString().trim() : "";
 
-            String storedToken = qrToken;
-            if (storedToken.isEmpty() && !qrCode.isEmpty()) {
-                storedToken = tokenFromQrText(qrCode);
+            String expectedToken = QRUtils.deriveToken(ticketCode);
+            if (expectedToken.isEmpty() && !qrCode.isEmpty()) {
+                // Transition fallback: derive from the stored QR text when the
+                // ticket has no short code yet.
+                expectedToken = tokenFromQrText(qrCode);
             }
 
             PreviewResult result = new PreviewResult();
-            result.validToken = storedToken != null && storedToken.equals(token);
+            result.validToken = expectedToken != null && expectedToken.equals(token);
             result.ticketId = ticketId;
             result.status = ticketStatus;
             result.qrCardCode = qrCardCode;
@@ -147,23 +148,6 @@ public class QrPreviewService {
     private String tokenFromQrText(String qrText) {
         QRUtils.ParsedQRCode parsed = QRUtils.parse(qrText);
         return parsed != null ? parsed.getToken() : null;
-    }
-
-    private String readStoredToken(EntityManager em, int ticketId) {
-        List<?> rows = em.createNativeQuery(
-                "SELECT qr_token, qr_code FROM dbo.Ticket WHERE ticket_id = ?")
-                .setParameter(1, ticketId)
-                .getResultList();
-        if (rows.isEmpty()) {
-            return null;
-        }
-        Object[] columns = (Object[]) rows.get(0);
-        String stored = columns[0] != null ? columns[0].toString().trim() : "";
-        if (!stored.isEmpty()) {
-            return stored;
-        }
-        return columns.length > 1 && columns[1] != null
-                ? tokenFromQrText(columns[1].toString()) : null;
     }
 
     private String ts(java.util.Date value) {

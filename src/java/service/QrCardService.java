@@ -113,11 +113,12 @@ public class QrCardService {
     private String fetchTicketToken(int ticketId) throws QrCardException {
         EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
-            String token = (String) em.createNativeQuery(
-                    "SELECT qr_token FROM dbo.Ticket WHERE ticket_id = ?")
+            String ticketCode = (String) em.createNativeQuery(
+                    "SELECT ticket_code FROM dbo.Ticket WHERE ticket_id = ?")
                     .setParameter(1, ticketId)
                     .getSingleResult();
-            if (token == null || token.trim().isEmpty()) {
+            String token = QRUtils.deriveToken(ticketCode);
+            if (token == null || token.isEmpty()) {
                 throw new QrCardException(409, "QR_CARD_TICKET_MISSING",
                         "This QR card assignment is incomplete and requires staff review.");
             }

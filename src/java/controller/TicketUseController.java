@@ -14,7 +14,7 @@ import utils.CustomerSessionManager;
 import utils.JpaFactory;
 
 /**
- * Serves the short-lived, rotating QR token to the two customer audiences:
+ * Serves the static QR token to the two customer audiences:
  *
  * <ul>
  *   <li>Guest — {@code GET /api/v1/ticket/use?code=<ticketCode>&key=<claimToken>}
@@ -104,7 +104,6 @@ public class TicketUseController extends HttpServlet {
                 + "\"bookingId\":" + details.getBookingId() + ","
                 + "\"qrText\":\"" + escapeJson(details.getQrText()) + "\","
                 + "\"ticketCode\":\"" + escapeJson(details.getTicketCode()) + "\","
-                + "\"expiresInSeconds\":" + details.getExpiresInSeconds() + ","
                 + "\"slot\":\"" + escapeJson(details.getSlot()) + "\","
                 + "\"areaCode\":\"" + escapeJson(details.getAreaCode()) + "\","
                 + "\"floorName\":\"" + escapeJson(details.getFloorName()) + "\","

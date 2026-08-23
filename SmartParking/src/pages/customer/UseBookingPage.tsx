@@ -12,7 +12,6 @@ interface UseTicketData {
   ticketId?: number
   qrText?: string
   ticketCode?: string
-  expiresInSeconds?: number
   slot?: string
   areaCode?: string
   floorName?: string
@@ -25,8 +24,8 @@ interface UseTicketData {
  * Public "Use booking" page reached from the guest confirmation email link:
  * `/customer/use?code=<ticketCode>&key=<claimToken>`.
  *
- * Shows the short ticket code and a QR that auto-refreshes before its token
- * expires.
+ * Shows the short ticket code and the static QR that is valid for the whole
+ * stay.
  */
 export default function UseBookingPage() {
   const [searchParams] = useSearchParams()
@@ -36,7 +35,6 @@ export default function UseBookingPage() {
   const [data, setData] = useState<UseTicketData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [secondsLeft, setSecondsLeft] = useState(0)
   const qrCanvasRef = useRef<HTMLCanvasElement>(null)
 
   const load = useCallback(async () => {
@@ -90,25 +88,6 @@ export default function UseBookingPage() {
       }
     })
   }, [data])
-
-  useEffect(() => {
-    if (!data?.qrText) {
-      setSecondsLeft(0)
-      return
-    }
-    const ttlSeconds = data.expiresInSeconds && data.expiresInSeconds > 0 ? data.expiresInSeconds : 2
-    const expiresAt = Date.now() + ttlSeconds * 1000
-    setSecondsLeft(ttlSeconds)
-    const id = window.setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000))
-      setSecondsLeft(remaining)
-      if (remaining <= 0) {
-        window.clearInterval(id)
-        void load()
-      }
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [data, load])
 
   if (loading) {
     return (
@@ -164,14 +143,6 @@ export default function UseBookingPage() {
                 <code className={`d-inline-block mt-1 ${styles.qrTextDisplay}`}>{data.ticketCode}</code>
               </div>
             )}
-            {secondsLeft > 0 && (
-              <div className="text-center mt-2">
-                <span className="badge bg-light text-dark border rounded-pill px-3 py-2">
-                  <i className="bi bi-clock me-1" />
-                  QR refreshes in {secondsLeft}s
-                </span>
-              </div>
-            )}
           </div>
 
           <div className="col-lg-7">
@@ -195,7 +166,7 @@ export default function UseBookingPage() {
 
             <div className={`${styles.alertBox} mt-3`}>
               <i className="bi bi-info-circle-fill" />
-              This QR code is short-lived and refreshes automatically for your security.
+              Show this QR for check-in and check-out. It is valid for your whole stay.
             </div>
           </div>
         </div>
