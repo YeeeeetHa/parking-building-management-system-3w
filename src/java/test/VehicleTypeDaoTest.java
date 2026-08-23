@@ -32,8 +32,6 @@ public class VehicleTypeDaoTest {
         for (Vehicletype vt : types) {
             System.out.println("    vehicleTypeId=" + vt.getVehicleTypeId() 
                     + ", typeName='" + vt.getTypeName() + "'"
-                    + ", pricePerHour=" + vt.getPricePerHour() 
-                    + ", pricePerDay=" + vt.getPricePerDay()
                     + ", description='" + vt.getDescription() + "'");
         }
 

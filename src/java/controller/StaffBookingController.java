@@ -208,10 +208,14 @@ public class StaffBookingController extends HttpServlet {
                 return;
             }
 
-            // Calculate Amount & Create Ticket
-            long durationMillis = departureTime.getTime() - arrivalTime.getTime();
-            long durationHours = (long) Math.ceil(durationMillis / (3600.0 * 1000.0));
-            long amount = durationHours * vt.getPricePerHour().longValue();
+            // Calculate Amount & Create Ticket.
+            // Amounts come from the single active Pricing_rules row for the
+            // vehicle type (first-hour / next-hour / max-daily), the same
+            // engine used by the quote and checkout endpoints.
+            dao.PricingrulesJpaController.FeeBreakdown fee = JpaFactory.getPricingrulesController()
+                    .calculateFee(vehicleType, arrivalTime, departureTime, null,
+                            JpaFactory.getSystemConfigController());
+            long amount = fee.finalAmount.longValue();
 
             TicketView ticket = ticketDao.createTicketForBooking(bookingId, paymentMethod, amount, false);
             if (ticket == null) {

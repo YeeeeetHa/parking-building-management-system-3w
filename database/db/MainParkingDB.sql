@@ -202,8 +202,6 @@ GO
 CREATE TABLE [dbo].[Vehicle_type](
 	[vehicle_type_id] [int] IDENTITY(1,1) NOT NULL,
 	[type_name] [nvarchar](50) NOT NULL,
-	[price_per_hour] [decimal](10, 2) NOT NULL,
-	[price_per_day] [decimal](10, 2) NOT NULL,
 	[description] [nvarchar](255) NULL,
 	[is_active] [bit] NOT NULL CONSTRAINT [DF_VehicleType_is_active] DEFAULT (1),
 	[created_at] [datetime] NOT NULL CONSTRAINT [DF_VehicleType_created_at] DEFAULT (getdate()),
@@ -512,9 +510,6 @@ GO
 CREATE TABLE [dbo].[Pricing_rules](
 	[rule_id] [int] IDENTITY(1,1) NOT NULL,
 	[vehicle_type_id] [int] NOT NULL,
-	[start_time] [time](7) NOT NULL,
-	[end_time] [time](7) NOT NULL,
-	[day_type] [varchar](20) NOT NULL,
 	[first_hour_price] [decimal](10, 2) NOT NULL,
 	[next_hour_price] [decimal](10, 2) NOT NULL,
 	[max_daily_price] [decimal](10, 2) NOT NULL,

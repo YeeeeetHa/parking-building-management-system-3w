@@ -16,14 +16,10 @@ export interface SlotSummary {
 export interface VehicleType {
   typeId: number
   typeName: string
-  pricePerHour: number
 }
 
 export interface PricingRule {
   ruleId: number
-  dayType: string
-  startTime: string
-  endTime: string
   firstHourPrice: number
   nextHourPrice: number
   maxDailyPrice: number
@@ -32,8 +28,6 @@ export interface PricingRule {
 export interface VehicleTypeWithRules {
   typeId: number
   typeName: string
-  pricePerHour: number
-  pricePerDay: number
   description: string
   ruleCount: number
   rules: PricingRule[]

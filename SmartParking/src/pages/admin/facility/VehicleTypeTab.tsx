@@ -34,7 +34,7 @@ function vtColumns(
       style: { width: '9%', minWidth: '55px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
         <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
-          {(r.firstHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}
+          {(r.firstHourPrice ?? 0).toLocaleString()}
         </span>
       ),
     },
@@ -43,7 +43,7 @@ function vtColumns(
       style: { width: '9%', minWidth: '55px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
         <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
-          {(r.nextHourPrice ?? r.pricePerHour ?? 0).toLocaleString()}
+          {(r.nextHourPrice ?? 0).toLocaleString()}
         </span>
       ),
     },
@@ -52,7 +52,7 @@ function vtColumns(
       style: { width: '10%', minWidth: '60px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
         <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
-          {(r.maxDailyPrice ?? r.pricePerDay ?? 0).toLocaleString()}
+          {(r.maxDailyPrice ?? 0).toLocaleString()}
         </span>
       ),
     },
@@ -212,9 +212,9 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
         body: new URLSearchParams({
           vehicleTypeId: String(v.vehicleTypeId),
           typeName: v.typeName,
-          firstHourPrice: String(v.firstHourPrice ?? v.pricePerHour ?? 0),
-          nextHourPrice: String(v.nextHourPrice ?? v.pricePerHour ?? 0),
-          maxDailyPrice: String(v.maxDailyPrice ?? v.pricePerDay ?? 0),
+          firstHourPrice: String(v.firstHourPrice ?? 0),
+          nextHourPrice: String(v.nextHourPrice ?? 0),
+          maxDailyPrice: String(v.maxDailyPrice ?? 0),
           description: v.description || '',
           isActive: String(nextActive),
         }),
@@ -333,19 +333,19 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
 
               <hr />
               <small className="text-muted d-block mb-2">
-                Base pricing — applied across standard tariff rules.
+                Base pricing — stored on the single active pricing rule for this vehicle type.
               </small>
               <div className="mb-3">
                 <label className="form-label fw-bold">First Hour Price (VND) *</label>
-                <input type="number" name="firstHourPrice" defaultValue={editing?.firstHourPrice ?? editing?.pricePerHour ?? 5000} required className="form-control" min="0" step="500" />
+                <input type="number" name="firstHourPrice" defaultValue={editing?.firstHourPrice ?? 5000} required className="form-control" min="0" step="500" />
               </div>
               <div className="mb-3">
                 <label className="form-label fw-bold">Next Hour Price (VND) *</label>
-                <input type="number" name="nextHourPrice" defaultValue={editing?.nextHourPrice ?? editing?.pricePerHour ?? 3000} required className="form-control" min="0" step="500" />
+                <input type="number" name="nextHourPrice" defaultValue={editing?.nextHourPrice ?? 3000} required className="form-control" min="0" step="500" />
               </div>
               <div className="mb-3">
                 <label className="form-label fw-bold">Max Daily Price (VND) *</label>
-                <input type="number" name="maxDailyPrice" defaultValue={editing?.maxDailyPrice ?? editing?.pricePerDay ?? 50000} required className="form-control" min="0" step="1000" />
+                <input type="number" name="maxDailyPrice" defaultValue={editing?.maxDailyPrice ?? 50000} required className="form-control" min="0" step="1000" />
               </div>
               <div className="mb-3">
                 <label className="form-label fw-bold">Description</label>

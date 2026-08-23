@@ -5,7 +5,6 @@
 package dto;
 
 import java.io.Serializable;
-import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.Basic;
@@ -35,8 +34,6 @@ import javax.xml.bind.annotation.XmlTransient;
     @NamedQuery(name = "Vehicletype.findAll", query = "SELECT v FROM Vehicletype v"),
     @NamedQuery(name = "Vehicletype.findByVehicleTypeId", query = "SELECT v FROM Vehicletype v WHERE v.vehicleTypeId = :vehicleTypeId"),
     @NamedQuery(name = "Vehicletype.findByTypeName", query = "SELECT v FROM Vehicletype v WHERE v.typeName = :typeName"),
-    @NamedQuery(name = "Vehicletype.findByPricePerHour", query = "SELECT v FROM Vehicletype v WHERE v.pricePerHour = :pricePerHour"),
-    @NamedQuery(name = "Vehicletype.findByPricePerDay", query = "SELECT v FROM Vehicletype v WHERE v.pricePerDay = :pricePerDay"),
     @NamedQuery(name = "Vehicletype.findByDescription", query = "SELECT v FROM Vehicletype v WHERE v.description = :description")})
 public class Vehicletype implements Serializable {
 
@@ -49,11 +46,6 @@ public class Vehicletype implements Serializable {
     @Basic(optional = false)
     @Column(name = "type_name")
     private String typeName;
-    // @Max(value=?)  @Min(value=?)//if you know range of your decimal fields consider using these annotations to enforce field validation
-    @Column(name = "price_per_hour")
-    private BigDecimal pricePerHour;
-    @Column(name = "price_per_day")
-    private BigDecimal pricePerDay;
     @Column(name = "description")
     private String description;
     @Column(name = "is_active")
@@ -75,11 +67,9 @@ public class Vehicletype implements Serializable {
         this.vehicleTypeId = vehicleTypeId;
     }
 
-    public Vehicletype(Integer vehicleTypeId, String typeName, BigDecimal pricePerHour, BigDecimal pricePerDay) {
+    public Vehicletype(Integer vehicleTypeId, String typeName) {
         this.vehicleTypeId = vehicleTypeId;
         this.typeName = typeName;
-        this.pricePerHour = pricePerHour;
-        this.pricePerDay = pricePerDay;
     }
 
     public Integer getVehicleTypeId() {
@@ -96,22 +86,6 @@ public class Vehicletype implements Serializable {
 
     public void setTypeName(String typeName) {
         this.typeName = typeName;
-    }
-
-    public BigDecimal getPricePerHour() {
-        return pricePerHour;
-    }
-
-    public void setPricePerHour(BigDecimal pricePerHour) {
-        this.pricePerHour = pricePerHour;
-    }
-
-    public BigDecimal getPricePerDay() {
-        return pricePerDay;
-    }
-
-    public void setPricePerDay(BigDecimal pricePerDay) {
-        this.pricePerDay = pricePerDay;
     }
 
     public String getDescription() {

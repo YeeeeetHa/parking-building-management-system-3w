@@ -849,7 +849,7 @@
                             "host": ["{{baseUrl}}"],
                             "path": ["api", "v1", "admin", "pricing-rules"]
                         },
-                        "description": "Returns [{ruleId, vehicleTypeId, vehicleTypeName, dayType, firstHourPrice, nextHourPrice, maxDailyPrice, isActive, ...}]. Auth: admin/manager."
+                        "description": "Returns [{ruleId, vehicleTypeId, vehicleTypeName, firstHourPrice, nextHourPrice, maxDailyPrice, isActive, ...}]. Auth: admin/manager."
                     }
                 },
                 {
@@ -864,7 +864,6 @@
                             "urlencoded": [
                                 { "key": "ruleId", "value": "1", "type": "text" },
                                 { "key": "vehicleTypeId", "value": "1", "type": "text" },
-                                { "key": "dayType", "value": "weekday", "type": "text" },
                                 { "key": "firstHourPrice", "value": "20000", "type": "text" },
                                 { "key": "nextHourPrice", "value": "15000", "type": "text" },
                                 { "key": "maxDailyPrice", "value": "100000", "type": "text" },
@@ -1161,7 +1160,7 @@
                             "host": ["{{baseUrl}}"],
                             "path": ["api", "v1", "vehicle-types"]
                         },
-                        "description": "Public. Returns [{id, typeName, pricePerHour, pricePerDay, description}]."
+                        "description": "Public. Returns [{typeId, typeName, description}]. Rates come from /api/v1/pricing-rules/public."
                     }
                 }
             ]

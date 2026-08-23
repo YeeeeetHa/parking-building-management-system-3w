@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import NavBar from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { useSlotSummary } from '../../hooks/useSlotSummary'
-import { useVehicleTypes } from '../../hooks/useVehicleTypes'
+import { usePricingRules } from '../../hooks/usePricingRules'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth } from '../../hooks/useAuth'
 import styles from './CustomerEntryPage.module.css'
@@ -72,8 +72,8 @@ export default function CustomerEntryPage() {
   // Fetches real-time slot availability counts and parking zone metrics.
   const { data: slotSummary, loading: summaryLoading } = useSlotSummary()
 
-  // Fetches available vehicle categories and hourly rates.
-  const { data: vehicleTypes, loading: pricingLoading } = useVehicleTypes()
+  // Fetches rule-based parking rates (first-hour / next-hour / daily cap).
+  const { data: pricingTiers, loading: pricingLoading } = usePricingRules()
 
   /* ── Render ────────────────────────────────────────────────────── */
 
@@ -135,7 +135,7 @@ export default function CustomerEntryPage() {
 
         </section>
 
-        {/* Renders the table of parking rates based on fetched vehicle types */}
+        {/* Renders the table of parking rates based on active pricing rules */}
         <section className={styles.ratesCard}>
           <h2>
             <i className="bi bi-info-circle" /> Parking Rates
@@ -143,13 +143,18 @@ export default function CustomerEntryPage() {
           <div className={styles.rateGrid}>
             {pricingLoading && <div className={styles.rateMessage}>Loading rates...</div>}
             {!pricingLoading &&
-              vehicleTypes?.map((type) => (
-                <div className={styles.rateItem} key={type.typeId}>
-                  <strong>{new Intl.NumberFormat('vi-VN').format(type.pricePerHour)} VND</strong>
-                  <span>{type.typeName} / hour</span>
-                </div>
-              ))}
-            {!pricingLoading && !vehicleTypes?.length && (
+              pricingTiers?.map((type) => {
+                const rule = type.rules[0]
+                const hourly = rule?.firstHourPrice ?? 0
+                const daily = rule?.maxDailyPrice ?? 0
+                return (
+                  <div className={styles.rateItem} key={type.typeId}>
+                    <strong>{new Intl.NumberFormat('vi-VN').format(hourly)} VND</strong>
+                    <span>{type.typeName} / hour · max {new Intl.NumberFormat('vi-VN').format(daily)} VND / day</span>
+                  </div>
+                )
+              })}
+            {!pricingLoading && !pricingTiers?.length && (
               <div className={styles.rateMessage}>No rates available.</div>
             )}
           </div>
