@@ -88,7 +88,9 @@ public class VehicleTrackingController extends HttpServlet {
                     .append("\"check_out_staff\":\"").append(escapeJson((String)row[11])).append("\",")
                     .append("\"latest_action\":\"").append(escapeJson((String)row[12])).append("\",")
                     .append("\"latest_action_time\":\"").append(escapeJson(latestActionTime)).append("\",")
-                    .append("\"latest_action_staff\":\"").append(escapeJson((String)row[14])).append("\"")
+                    .append("\"latest_action_staff\":\"").append(escapeJson((String)row[14])).append("\",")
+                    .append("\"customer_email\":\"").append(escapeJson((String)row[15])).append("\",")
+                    .append("\"customer_type\":\"").append(escapeJson((String)row[16])).append("\"")
                     .append("}");
                 first = false;
             }

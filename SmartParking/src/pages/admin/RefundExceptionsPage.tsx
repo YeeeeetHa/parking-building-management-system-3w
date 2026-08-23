@@ -44,50 +44,33 @@ const API = '/api/v1/admin/refund-exceptions'
 
 // Allowed workflow transition actions mapped per status
 const ACTIONS: Record<string, string[]> = {
-  pending_review: ['fine', 'escalate', 'reject', 'cancel'],
-  acknowledged: ['fine', 'escalate', 'reject', 'cancel'],
-  manual_required: ['fine', 'escalate', 'reject', 'cancel'],
-  processing: ['fine', 'escalate', 'fail', 'cancel'],
-  on_hold: ['fine', 'escalate', 'reject', 'cancel'],
-  escalated: ['fine', 'fail', 'reject', 'cancel'],
-  failed: ['retry', 'fine', 'escalate', 'reject', 'cancel'],
-  approved: ['fine', 'fail', 'cancel'],
+  pending_review: ['escalate', 'reject', 'cancel'],
+  acknowledged: ['escalate', 'reject', 'cancel'],
+  manual_required: ['escalate', 'reject', 'cancel'],
+  processing: ['escalate', 'fail', 'cancel'],
+  on_hold: ['escalate', 'reject', 'cancel'],
+  escalated: ['fail', 'reject', 'cancel'],
+  failed: ['retry', 'escalate', 'reject', 'cancel'],
+  approved: ['fail', 'cancel'],
   resolved: ['reopen'],
   rejected: ['reopen'],
   cancelled: ['reopen'],
 }
 
-const CATEGORIES = [
-  'general',
-  'booking',
-  'payment',
-  'check_in',
-  'check_out',
-  'parking',
-  'customer',
-  'system',
-  'refund',
-]
 const PRIORITIES = ['critical', 'high', 'medium', 'low']
 const STATUSES = ['pending_review', 'escalated', 'failed', 'resolved', 'rejected', 'cancelled']
 const TYPES = [
   'manual_staff_request',
+  'customer_dispute',
   'no_show',
-  'late_exit_slot_overlap',
-  'wrong_vehicle_size',
-  'gateway_timeout',
   'duplicate_payment',
   'amount_mismatch',
-  'customer_dispute',
+  'gateway_timeout',
   'booking_conflict',
-  'check_in_failure',
-  'check_out_failure',
-  'slot_conflict',
-  'system_error',
   'other',
 ]
-const REQUIRED_NOTE = ['reject', 'fail', 'resolve', 'fine', 'cancel', 'escalate', 'hold', 'reopen']
-const CAN_NOTIFY = ['resolve', 'fine', 'approve', 'reject', 'cancel']
+const REQUIRED_NOTE = ['reject', 'fail', 'resolve', 'cancel', 'escalate', 'hold', 'reopen']
+const CAN_NOTIFY = ['resolve', 'approve', 'reject', 'cancel']
 
 /* ── Helper Functions ────────────────────────────────────────────────────── */
 
@@ -105,7 +88,7 @@ const display = (value: unknown) =>
 // Returns formatted label string for workflow action buttons
 /* ── Event Handler ───────────────────────── */
 // Manages the actionLabel execution logic
-const actionLabel = (action: string) => (action === 'fine' ? 'Issue Fine' : titleCase(action))
+const actionLabel = (action: string) => titleCase(action)
 
 /* ── Component Definition ───────────────────────────────────────────────── */
 
@@ -116,7 +99,7 @@ export default function AdminRefundExceptionsPage() {
 
   // Active filter criteria state for listing operational exceptions
   // Holds the state for filters and tracks its changes
-  const [filters, setFilters] = useState<Filters>({ q: '', category: '', status: '', priority: '' })
+  const [filters, setFilters] = useState<Filters>({ q: '', category: 'refund', status: '', priority: '' })
   // Exception list collection
   // Holds the state for items and tracks its changes
   const [items, setItems] = useState<ExceptionItem[]>([])
@@ -156,16 +139,6 @@ export default function AdminRefundExceptionsPage() {
   // Holds the state for notifyEmail and tracks its changes
   const [notifyEmail, setNotifyEmail] = useState('')
 
-  // State attributes supporting fine penalty creation
-  // Holds the state for fineAmount and tracks its changes
-  const [fineAmount, setFineAmount] = useState('')
-  // Holds the state for fineReason and tracks its changes
-  const [fineReason, setFineReason] = useState('Parking violation')
-  // Holds the state for fineDueDate and tracks its changes
-  const [fineDueDate, setFineDueDate] = useState('')
-  // Holds the state for generateBill and tracks its changes
-  const [generateBill, setGenerateBill] = useState(true)
-
   // Toast notification message state
   // Holds the state for toast and tracks its changes
   const [toast, setToast] = useState('')
@@ -186,7 +159,7 @@ export default function AdminRefundExceptionsPage() {
       )
       setItems(Array.isArray(data.items) ? data.items : [])
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Could not load exceptions.')
+      setLoadError(error instanceof Error ? error.message : 'Could not load refund exceptions.')
     } finally {
       setLoading(false)
     }
@@ -226,8 +199,8 @@ export default function AdminRefundExceptionsPage() {
       string,
       string
     >
-    if (values.exception_category === 'refund' && !values.booking_id.trim()) {
-      setCreateError('Booking ID is required for refund exceptions.')
+    if (!values.booking_id.trim()) {
+      setCreateError('Booking ID is required to create a refund exception.')
       return
     }
     setCreating(true)
@@ -240,7 +213,7 @@ export default function AdminRefundExceptionsPage() {
       form.reset()
       setCreateOpen(false)
       await load(filters)
-      setToast('Exception created successfully.')
+      setToast('Refund exception created successfully.')
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : 'Could not create exception.')
     } finally {
@@ -277,13 +250,6 @@ export default function AdminRefundExceptionsPage() {
     setActionNote('')
     setNotifyCustomer(CAN_NOTIFY.includes(action))
     setNotifyEmail('')
-    setFineAmount('')
-    setFineReason('Parking violation')
-    setGenerateBill(true)
-
-    const due = new Date()
-    due.setDate(due.getDate() + 7)
-    setFineDueDate(due.toISOString().slice(0, 10))
 
     if (!CAN_NOTIFY.includes(action)) return
     try {
@@ -315,27 +281,6 @@ export default function AdminRefundExceptionsPage() {
       return
     }
 
-    let amount: number | null = null
-    let billId: string | null = null
-    if (actionState.action === 'fine') {
-      amount = Math.round(Number(fineAmount))
-      if (!Number.isFinite(amount) || amount < 1000) {
-        setActionError('Enter a valid fine amount of at least 1,000 VND.')
-        return
-      }
-      if (!fineDueDate) {
-        setActionError('Choose the fine payment due date.')
-        return
-      }
-      billId = generateBill
-        ? `SPF-${actionState.id}-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`
-        : null
-      note = `Fine ${billId || 'manual'}: ${fineReason}; amount=${amount} VND; due=${fineDueDate}. ${note}`.slice(
-        0,
-        1000
-      )
-    }
-
     setActionBusy(true)
     try {
       const data = await requestJson<{
@@ -347,8 +292,6 @@ export default function AdminRefundExceptionsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           note,
-          fineAmount: amount,
-          financialReference: billId,
           notifyCustomer: canNotify && notifyCustomer,
           notifyEmail: notifyEmail.trim(),
         }),
@@ -407,12 +350,12 @@ export default function AdminRefundExceptionsPage() {
     <AdminLayout>
       <header className="sp-page-header">
         <div>
-          <h1>Exception Center</h1>
-          <p>Track and resolve operational issues from every parking workflow.</p>
+          <h1>Refund Exceptions</h1>
+          <p>Review and resolve refund requests from cancellations and payment disputes.</p>
         </div>
         <button type="button" className="btn sp-btn-teal" onClick={() => setCreateOpen(true)}>
           <i className="bi bi-plus-lg me-1" />
-          New Exception
+          New Refund Exception
         </button>
       </header>
 
@@ -429,13 +372,6 @@ export default function AdminRefundExceptionsPage() {
               placeholder="Title, reference, booking, customer, plate"
             />
           </div>
-          <FilterSelect
-            label="Category"
-            value={filters.category}
-            options={CATEGORIES}
-            all="All categories"
-            onChange={(category) => setFilters((value) => ({ ...value, category }))}
-          />
           <FilterSelect
             label="Status"
             value={filters.status}
@@ -464,10 +400,10 @@ export default function AdminRefundExceptionsPage() {
       </section>
 
       <section className="sp-panel overflow-visible">
-        {loading && <div className="sp-empty-state">Loading exceptions...</div>}
+        {loading && <div className="sp-empty-state">Loading refund exceptions...</div>}
         {!loading && loadError && <div className="sp-empty-state text-danger">{loadError}</div>}
         {!loading && !loadError && !items.length && (
-          <div className="sp-empty-state">No exceptions found.</div>
+          <div className="sp-empty-state">No refund exceptions found.</div>
         )}
         {!loading && !loadError && items.length > 0 && (
           <div className="sp-table-wrap">
@@ -476,8 +412,7 @@ export default function AdminRefundExceptionsPage() {
                 <tr>
                   <th>ID</th>
                   <th>Priority</th>
-                  <th>Category</th>
-                  <th>Exception</th>
+                  <th>Refund</th>
                   <th>Reference</th>
                   <th>Status</th>
                   <th>Created</th>
@@ -504,11 +439,6 @@ export default function AdminRefundExceptionsPage() {
                       <td>
                         <span className={`sp-badge priority-${item.priority || 'medium'}`}>
                           {titleCase(item.priority || 'medium')}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="sp-badge category-badge">
-                          {titleCase(item.exception_category || 'refund')}
                         </span>
                       </td>
                       <td>
@@ -584,7 +514,7 @@ export default function AdminRefundExceptionsPage() {
             setDetailLoading(false)
           }}
         >
-          <ModalHeader title="Exception Detail" close={() => setDetail(null)} />
+          <ModalHeader title="Refund Exception Detail" close={() => setDetail(null)} />
           <div className="sp-modal-body">
             {detailLoading ? (
               <div className="text-center text-muted py-4">Loading...</div>
@@ -629,12 +559,12 @@ export default function AdminRefundExceptionsPage() {
         <Modal onClose={() => setActionState(null)}>
           <form onSubmit={submitAction}>
             <ModalHeader
-              title={`${actionLabel(actionState.action)} Exception #${actionState.id}`}
+              title={`${actionLabel(actionState.action)} Refund #${actionState.id}`}
               close={() => setActionState(null)}
             />
             <div className="sp-modal-body">
               <Alert message={actionError} />
-              <p className="text-muted">Confirm that you want to {actionState.action} this exception.</p>
+              <p className="text-muted">Confirm that you want to {actionState.action} this refund exception.</p>
               <label className="form-label">Note / reason</label>
               <textarea
                 className="form-control"
@@ -659,18 +589,6 @@ export default function AdminRefundExceptionsPage() {
                 />
               )}
 
-              {actionState.action === 'fine' && (
-                <FineBox
-                  amount={fineAmount}
-                  setAmount={setFineAmount}
-                  reason={fineReason}
-                  setReason={setFineReason}
-                  due={fineDueDate}
-                  setDue={setFineDueDate}
-                  bill={generateBill}
-                  setBill={setGenerateBill}
-                />
-              )}
             </div>
             <div className="sp-modal-footer">
               <button
@@ -785,16 +703,11 @@ function CreateModal({
   return (
     <Modal size="lg" onClose={close}>
       <form onSubmit={submit}>
-        <ModalHeader title="Create Operational Exception" close={close} />
+        <ModalHeader title="Create Refund Exception" close={close} />
         <div className="sp-modal-body">
           <Alert message={error} />
           <div className="row g-3 mt-0">
-            <SelectField
-              name="exception_category"
-              label="Category *"
-              options={CATEGORIES}
-              value="general"
-            />
+            <input type="hidden" name="exception_category" value="refund" />
             <SelectField
               name="priority"
               label="Priority *"
@@ -812,10 +725,8 @@ function CreateModal({
               value="manual_staff_request"
             />
             <div className="col-md-6">
-              <label className="form-label">
-                Booking ID <span className="small text-muted">(optional except refunds)</span>
-              </label>
-              <input name="booking_id" className="form-control" inputMode="numeric" />
+              <label className="form-label">Booking ID *</label>
+              <input name="booking_id" className="form-control" inputMode="numeric" required />
             </div>
             <div className="col-md-6">
               <label className="form-label">Reference type</label>
@@ -842,7 +753,7 @@ function CreateModal({
             Cancel
           </button>
           <button type="submit" className="btn sp-btn-teal" disabled={busy}>
-            {busy ? 'Creating...' : 'Create Exception'}
+            {busy ? 'Creating...' : 'Create Refund Exception'}
           </button>
         </div>
       </form>
@@ -892,86 +803,4 @@ function NotifyBox({
   )
 }
 
-// Fine details form block for issuing operational violation penalties
-/* ── Event Handler ───────────────────────── */
-// Handles the FineBox action, processes inputs and state
-function FineBox({
-  amount,
-  bill,
-  due,
-  reason,
-  setAmount,
-  setBill,
-  setDue,
-  setReason,
-}: {
-  amount: string
-  bill: boolean
-  due: string
-  reason: string
-  setAmount: (value: string) => void
-  setBill: (value: boolean) => void
-  setDue: (value: string) => void
-  setReason: (value: string) => void
-}) {
-  /* ── Render ───────────────────────── */
-  // Renders the user interface and passes down props
-  return (
-    <div className="border border-warning rounded p-3 mt-3">
-      <h3 className="h6">SmartParking fine</h3>
-      <div className="row g-2">
-        <div className="col-sm-7">
-          <label className="form-label small">Violation</label>
-          <select
-            className="form-select form-select-sm"
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          >
-            {[
-              'Parking violation',
-              'Overstay',
-              'Wrong parking area',
-              'QR misuse',
-              'Property damage',
-              'Other violation',
-            ].map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        </div>
-        <div className="col-sm-5">
-          <label className="form-label small">Amount (VND)</label>
-          <input
-            className="form-control form-control-sm"
-            type="number"
-            min={1000}
-            step={1000}
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-          />
-        </div>
-        <div className="col-sm-7">
-          <label className="form-label small">Payment due date</label>
-          <input
-            className="form-control form-control-sm"
-            type="date"
-            value={due}
-            onChange={(event) => setDue(event.target.value)}
-          />
-        </div>
-        <div className="col-12 form-check ms-2">
-          <input
-            id="fineBill"
-            className="form-check-input"
-            type="checkbox"
-            checked={bill}
-            onChange={(event) => setBill(event.target.checked)}
-          />
-          <label className="form-check-label" htmlFor="fineBill">
-            Generate SmartParking FinePay reference
-          </label>
-        </div>
-      </div>
-    </div>
-  )
-}
+

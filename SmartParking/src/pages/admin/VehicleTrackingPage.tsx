@@ -8,6 +8,8 @@ type VehicleRecord = {
   ticket_id: number;
   booking_id: number;
   customer_name: string;
+  customer_email: string;
+  customer_type: string;
   license_plate: string;
   vehicle_type: string;
   slot_code: string;
@@ -499,7 +501,17 @@ export default function VehicleTrackingPage() {
                   return (
                     <tr key={v.booking_id || i}>
                       <td className="ps-4">
-                        <div className="fw-semibold">{v.customer_name || 'N/A'}</div>
+                        <div className="fw-semibold d-flex align-items-center gap-2 flex-wrap">
+                          {v.customer_name || 'N/A'}
+                          {v.customer_type === 'ACCOUNT' ? (
+                            <span className="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1">Account</span>
+                          ) : (
+                            <span className="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 px-2 py-1">Guest</span>
+                          )}
+                        </div>
+                        {v.customer_email && (
+                          <div className="small text-muted">{v.customer_email}</div>
+                        )}
                       </td>
                       <td className="fw-bold">{v.license_plate || 'N/A'}</td>
                       <td>
