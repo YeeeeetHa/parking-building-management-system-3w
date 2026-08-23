@@ -726,10 +726,9 @@ public class TicketJpaController implements Serializable {
             if (firstScan) {
                 try {
                     graceMinutes = Integer.parseInt(JpaFactory.getSystemConfigController().getValue("GRACE_PERIOD_MINUTES"));
-                    String earlyCfg = JpaFactory.getSystemConfigController().getValue("BOOKING_EARLY_ARRIVAL_MINUTES");
-                    if (earlyCfg == null || earlyCfg.trim().isEmpty()) {
-                        earlyCfg = JpaFactory.getSystemConfigController().getValue("EARLY_CHECK_IN_MINUTES");
-                    }
+                    // Single source of truth for the early check-in window:
+                    // read the key the admin System Config page edits directly.
+                    String earlyCfg = JpaFactory.getSystemConfigController().getValue("EARLY_CHECK_IN_MINUTES");
                     if (earlyCfg != null && !earlyCfg.trim().isEmpty()) {
                         earlyCheckInMinutes = Integer.parseInt(earlyCfg.trim());
                     }
