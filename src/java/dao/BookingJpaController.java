@@ -807,16 +807,19 @@ public class BookingJpaController implements Serializable {
             }
 
             // ── Early-arrival policy gate ────────────────────
+            // Single source of truth: the admin "Early Check-In Window
+            // (Minutes)" config (EARLY_CHECK_IN_MINUTES). Check-in is allowed
+            // only when now >= target_time - window (boundary inclusive).
             Date now = new Date();
-            int earlyMinutes = 15; // default
+            int earlyMinutes = 30; // default
             try {
                 String earlyStr = JpaFactory.getSystemConfigController()
-                        .getValue("BOOKING_EARLY_ARRIVAL_MINUTES");
+                        .getValue("EARLY_CHECK_IN_MINUTES");
                 if (earlyStr != null && !earlyStr.trim().isEmpty()) {
                     earlyMinutes = Math.max(0, Integer.parseInt(earlyStr.trim()));
                 }
             } catch (Exception e) {
-                // fallback to default 15
+                // fallback to default 30
             }
             if (booking.getTargetTime() != null) {
                 long diffMs = booking.getTargetTime().getTime() - now.getTime();
