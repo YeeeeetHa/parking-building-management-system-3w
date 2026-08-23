@@ -191,8 +191,7 @@ In `TicketJpaController.processQrScan`:
 | HTTP | Code | When | Shown on scanner as |
 |---|---|---|---|
 | 400 | `INVALID_QR` | QR text cannot be parsed and is not a walk-in card | "Invalid QR code — could not be read." |
-| 403 | `TOKEN_MISMATCH` | Scanned token ≠ stored `qr_token` | "Invalid QR code — security token does not match." |
-| 403 | `QR_EXPIRED` | `qr_token_expires_at` is in the past | "QR code expired — ask the customer to refresh their QR." |
+| 403 | `TOKEN_MISMATCH` | Scanned token ≠ derived token (`QRUtils.deriveToken(ticket_code)`) | "Invalid QR code — security token does not match." |
 | 404 | `TICKET_NOT_FOUND` | Ticket id does not exist | "Ticket not found in the system." |
 | 409 | `BOOKING_EXPIRED` | Booking status = `expired` | "Booking has expired — create a walk-in ticket and assign another slot." |
 | 409 | `BOOKING_CANCELLED` / `TICKET_CANCELLED` | Booking/ticket status = `cancelled` | "Booking / ticket has been cancelled." |
@@ -256,7 +255,7 @@ Both endpoints accept an optional `vehicleTypeId` parameter. When supplied, sugg
 ### 4.2 As staff (gate scanner)
 
 **Check-in (account booking):**
-1. On a customer phone, open a booking QR (`PARKING_TICKET:TICKET_ID=…;TOKEN=…`) and keep it fresh.
+1. On a customer phone, open a booking QR (`PARKING_TICKET:TICKET_ID=…;TOKEN=…`).
 2. Scan it. The preview shows `CHECK_IN`; the scanner captures the face photo and commits.
 3. Expect: `Check-in successful`, slot becomes `Occupied`, ticket `CHECKED_IN`, `Parking_log CHECK_IN` + `FACE_CAPTURED`, and the right panel shows the **Check-in face** thumbnail.
 
@@ -287,8 +286,7 @@ Both endpoints accept an optional `vehicleTypeId` parameter. When supplied, sugg
 
 **Cooldown / errors:**
 1. Scan the same QR twice quickly — the second decode within 3 s is ignored.
-2. Use an expired/old QR → `QR_EXPIRED` friendly message.
-3. Use a wrong token → `TOKEN_MISMATCH` friendly message.
+2. Use a wrong/edited token → `TOKEN_MISMATCH` friendly message.
 
 **Walk-in page:**
 1. Open `/staff/walk-in`, fill vehicle details, pick a vehicle type.
@@ -310,7 +308,7 @@ Both endpoints accept an optional `vehicleTypeId` parameter. When supplied, sugg
 
 ### 4.4 As a customer
 
-- Customer-facing flows are unchanged: book online, pay (VNPay/cash), receive the rotating QR, and scan it at the gate.
+- Customer-facing flows are unchanged: book online, pay (VNPay/cash), receive the static QR, and scan it at the gate.
 - The only customer-visible change is the privacy policy note about gate face imagery (§2.5).
 
 ---

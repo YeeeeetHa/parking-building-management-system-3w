@@ -91,7 +91,7 @@ Roles for scan endpoints: `manager`, `staff`, `parking_staff`, `attendant` (`uti
 
 Single transaction, native SQL with `UPDLOCK, ROWLOCK` on `Ticket`:
 
-- Parse & validate: ticket exists, `qr_token` matches, token not expired (`QR_EXPIRED`), booking not `expired`/`cancelled`/`completed`, ticket not already `CHECKED_OUT`.
+- Parse & validate: ticket exists, the scanned token matches the static token derived from `ticket_code` (`QRUtils.deriveToken`), booking not `expired`/`cancelled`/`completed`, ticket not already `CHECKED_OUT`.
 - **CHECK_IN** (first scan, ticket `ACTIVE`):
   1. Optional plate match → `VEHICLE_CHANGE_APPROVAL_REQUIRED` on mismatch.
   2. Optional slot match → `WRONG_SLOT`.
@@ -114,7 +114,7 @@ Single transaction, native SQL with `UPDLOCK, ROWLOCK` on `Ticket`:
 
 | Rule | Source | Default | Enforced at |
 |---|---|---|---|
-| QR token TTL / rotation | `SystemConfig.QR_TOKEN_TTL_SECONDS` | **60 s** (min 5) | `ensureFreshQrToken()` / scan `QR_EXPIRED` check; frontend auto-refreshes |
+| QR token derivation | `SystemConfig.QR_TOKEN_SECRET` (optional) | HMAC-SHA256 (SHA-256 fallback) | `QRUtils.deriveToken(ticket_code)`; scan compares derived vs scanned token (`TOKEN_MISMATCH`); QR is static — valid for the whole stay |
 | Check-in late grace | `GRACE_PERIOD_MINUTES` | **30 min** | `processQrScan` → `evaluateArrival` |
 | Check-in early window | `EARLY_CHECK_IN_MINUTES` | **30 min** | `processQrScan` → `evaluateArrival` (`TOO_EARLY` before target − 30) |
 | Manual check-in early gate | `BOOKING_EARLY_ARRIVAL_MINUTES` | **15 min** | `BookingJpaController.checkIn()` (manual ledger) |
@@ -126,7 +126,7 @@ Single transaction, native SQL with `UPDLOCK, ROWLOCK` on `Ticket`:
 
 QR formats (`utils/QRUtils`):
 
-- Ticket: `PARKING_TICKET:TICKET_ID=<id>;TOKEN=<token>` (token = 43-char URL-safe base64 from 32 random bytes).
+- Ticket: `PARKING_TICKET:TICKET_ID=<id>;TOKEN=<token>` (token = 43-char URL-safe base64 derived deterministically from the ticket code via HMAC-SHA256, or SHA-256 when no secret is configured).
 - Walk-in card: `WALKIN_CARD:CARD_CODE=<code>;TOKEN=<token>`.
 - Short human code: 8-char Crockford base-32 (no `0/O/1/I/L`).
 
@@ -138,7 +138,7 @@ Payment rules (`utils/PaymentStatus`, `utils/PaymentValidationService`):
 
 ### 1.8 Data model relevant to evidence/face
 
-- `Ticket`: `entry_image_url`, `license_plate_snapshot`, `qr_code`, `qr_token`, `qr_token_expires_at`, `ticket_code`, `status` (`ACTIVE`/`CHECKED_IN`/`CHECKED_OUT`/`CANCELLED`), `ticket_type` (`BOOKING`/`WALK_IN`), `monthly_pass_id`, `expected_check_out_at`, `note`.
+- `Ticket`: `entry_image_url`, `license_plate_snapshot`, `qr_code`, `ticket_code`, `status` (`ACTIVE`/`CHECKED_IN`/`CHECKED_OUT`/`CANCELLED`), `ticket_type` (`BOOKING`/`WALK_IN`), `monthly_pass_id`, `expected_check_out_at`, `note`.
 - `Booking`: `customer_name`, `customer_phone`, `license_plate`, `vehicle_type_id`, `slot_id`, `target_time`, `departure_time`, `status`, `payment_method` (`Cash`/`VNPay`), `source_type` (`CUSTOMER`/`STAFF`/`WALK_IN`), `overstay_minutes`, `overstay_penalty`.
 - `Payment`: fee snapshot columns + `status` + `collected_by_staff_id` / `verified_by_staff_id`.
 - `QR_card` + `QR_card_session` (fixed walk-in cards).
@@ -157,7 +157,7 @@ Payment rules (`utils/PaymentStatus`, `utils/PaymentValidationService`):
 | 6 | Monthly-pass checkout payment | `processQrScan` has **no monthly-pass branch**; monthly-pass tickets have **no `Payment` row** (`createTicketForMonthlyPass` skips `ensurePayment`) | **Bug:** monthly-pass checkout wrongly returns `PAYMENT_REQUIRED` (`is_paid = 0`). Fix: **price = 0** (pass already bought) and **no overstay policy** for monthly passes |
 | 7 | Walk-in face capture | Walk-in is a separate manual form (`WalkInPage.tsx`), no cameras | **Must add face capture** to the walk-in page |
 | 8 | Face privacy/retention | n/a | No consent/retention policy in code; needs cleanup scheduler + policy page + audit |
-| 9 | Human-readable scan errors | Backend returns raw codes (`TOKEN_MISMATCH`, `QR_EXPIRED`, …) | Add a friendly error map on the scanner page |
+| 9 | Human-readable scan errors | Backend returns raw codes (`TOKEN_MISMATCH`, …) | Add a friendly error map on the scanner page |
 | 10 | Problem-slot check-in | `processQrScan` silently auto-relocates a `Maintenance` slot | Add a **Relocate** button (staff must select a reason first, then relocate; the reason + staff + slot change are logged) instead of surfacing distinct slot-problem codes |
 
 ---
@@ -264,7 +264,7 @@ Removed: old **Camera 2 (`cameraB`)** and its storage key, preview tile, and cap
 | Customer type (guest / account) | `Booking.source_type`, `Customer.customer_id`, `BookingTrackController` (guest) | Unchanged — scan path is identical; face capture applies to both |
 | Walk-in customers | `WalkInController` / `WalkInJpaController.createAndCheckIn` | **Add face capture** (same `POST /api/v1/scan/face` contract) and **auto-select slot** (reference the customer book page's Auto-pick Slot) |
 | Normal booking vs monthly pass | `Ticket.monthly_pass_id`, `Booking.payment_method` | Same QR; monthly pass: **price = 0, no overstay policy** (fixed in §2.2) |
-| Rotating ticket QR | `Ticket.qr_token` + `qr_token_expires_at` (`QR_TOKEN_TTL_SECONDS=60`) | Unchanged — face capture is orthogonal to token rotation |
+| Static ticket QR | `Ticket.qr_code` — token derived from `ticket_code` (`QRUtils.deriveToken`) | Unchanged — face capture is orthogonal to the static QR |
 | Payment (VNPay vs cash) | `Payment.status`, `PaymentStatus` machine | Unchanged gate at checkout; face capture is check-in only, so it does not interact with payment |
 | Check-in too soon / no-show | `EARLY_CHECK_IN_MINUTES`, `GRACE_PERIOD_MINUTES`, `evaluateArrival` | Unchanged; face photo captured only after arrival is `ALLOWED` |
 | Penalty for overstay | `overstay_minutes`, `overstay_penalty`, `overdueFee` | Unchanged; still shown in scan result |
@@ -286,8 +286,7 @@ This section lists every rule the remake will enforce — **what it applies to, 
 
 | Rule | On what | How | Condition (when it triggers) |
 |---|---|---|---|
-| QR token match **[existing]** | `Ticket.qr_token` vs scanned token | string compare | scanned token ≠ stored token → `403 TOKEN_MISMATCH` |
-| QR token freshness **[existing]** | `Ticket.qr_token_expires_at` | expiry vs now | token expired → `403 QR_EXPIRED` (customer refreshes) |
+| QR token match **[existing]** | derived token (`QRUtils.deriveToken(ticket_code)`) vs scanned token | string compare | scanned token ≠ derived token → `403 TOKEN_MISMATCH` |
 | Ticket exists **[existing]** | `Ticket.ticket_id` | DB lookup | not found → `404 TICKET_NOT_FOUND` |
 | Booking not expired **[existing]** | `Booking.status = 'expired'` | status check | expired → `409 BOOKING_EXPIRED` (create a walk-in instead) |
 | Not cancelled **[existing]** | `Booking` / `Ticket` status | status check | cancelled → `409 BOOKING_CANCELLED` / `TICKET_CANCELLED` |
@@ -370,7 +369,6 @@ The backend already returns a `message` in every scan response, but several are 
 |---|---|
 | `INVALID_QR` | "Invalid QR code — could not be read." |
 | `TOKEN_MISMATCH` | "Invalid QR code — security token does not match." |
-| `QR_EXPIRED` | "QR code expired — ask the customer to refresh their QR." |
 | `TICKET_NOT_FOUND` | "Ticket not found in the system." |
 | `BOOKING_EXPIRED` | "Booking has expired — create a walk-in ticket and assign another slot." |
 | `BOOKING_CANCELLED` / `TICKET_CANCELLED` | "Booking / ticket has been cancelled." |
@@ -488,7 +486,7 @@ Because **all scanner logic lives in `QrScanner.tsx`**, updating the shared comp
 - Backend: unit tests (monthly-pass checkout, face controller auth/size/audit, cleanup job).
 - Integration: QR check-in (account booking, monthly pass, walk-in card), check-out (cash `Paid`, VNPay settled, overstay penalty for non-pass), relocate flow (reason required → relocate → audit log written), face capture success/failure/override, walk-in face capture.
 - Frontend: 2-camera behavior, only-1-camera fallback, localStorage key migration, 3 s cooldown.
-- Regression: rotating QR expiry, no-show/too-early, blacklist, payment verification.
+- Regression: static QR token mismatch, no-show/too-early, blacklist, payment verification.
 
 ### Phase 6 — Rollout & docs
 - Update `docs/API-to-Page-Mapping.md`, `docs/final-document-contents.md`; **retire `docs/license-plate-ocr.md`** (OCR removed).

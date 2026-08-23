@@ -69,7 +69,6 @@ export interface TicketUseResult {
   bookingId?: number;
   qrText?: string;
   ticketCode?: string;
-  expiresInSeconds?: number;
   slot?: string;
   message?: string;
 }

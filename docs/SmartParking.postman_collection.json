@@ -1053,7 +1053,7 @@
                                 { "key": "ticketId", "value": "1" }
                             ]
                         },
-                        "description": "Public. Returns {success, ticketId, bookingId, qrText, slot, customerName, licensePlate, targetTime, departureTime, status}."
+                        "description": "Public. Returns {success, ticketId, bookingId, qrText, ticketCode, slot, areaCode, floorName, buildingName, customerName, licensePlate, targetTime, departureTime, status}. The QR is static — the embedded token is derived from the ticket code and valid for the whole stay; the response has no expiresInSeconds."
                     }
                 }
             ]
@@ -1077,7 +1077,7 @@
                             "host": ["{{baseUrl}}"],
                             "path": ["api", "v1", "scan", "qr"]
                         },
-                        "description": "Processes QR scan at barriers. JSON body: qrText, observedPlate, observedSlot, observedVehicleType, scanDecision. Returns {success, action, message, ticketId, bookingId, slot, customerName, licensePlate, parkingFee, overdueFee, refundAmount, ...}. Auth: staff+."
+                        "description": "Processes QR scan at barriers. JSON body: qrText, observedPlate, observedSlot, observedVehicleType, scanDecision. Token validation compares the scanned token with the static token derived from the ticket code (TOKEN_MISMATCH on mismatch). Returns {success, action, message, ticketId, bookingId, slot, customerName, licensePlate, parkingFee, overdueFee, refundAmount, ...}. Auth: staff+."
                     }
                 }
             ]

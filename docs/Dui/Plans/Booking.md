@@ -3,6 +3,12 @@
 **Date:** 2026-08-13
 **Scope:** Remake the customer booking flow so it serves both **guest customers (no account)** and **account customers**, add a **batch auto slot-pick algorithm**, and replace the **static QR credential** with a **short ticket code + short-lived rotating QR token**.
 
+> **Superseded (2026-08-23):** the rotating-token items in this plan
+> (items 7 & 8 and §2.3 — `qr_token` rotation, `qr_token_expires_at`,
+> `QR_TOKEN_TTL_SECONDS`, `QR_EXPIRED`, and the frontend countdown/auto-refresh)
+> were **reversed** by `docs/Dui/Plans/Remove-QR-Generation.md`. The QR token is
+> now static, derived deterministically from the ticket's short code.
+
 > This document is the **plan** (not the implementation). It is ordered as requested:
 > 1. Current state of project
 > 2. Things to implement

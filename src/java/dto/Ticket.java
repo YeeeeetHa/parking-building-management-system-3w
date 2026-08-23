@@ -39,7 +39,6 @@ import javax.xml.bind.annotation.XmlTransient;
     @NamedQuery(name = "Ticket.findByEntryImageUrl", query = "SELECT t FROM Ticket t WHERE t.entryImageUrl = :entryImageUrl"),
     @NamedQuery(name = "Ticket.findByLicensePlateSnapshot", query = "SELECT t FROM Ticket t WHERE t.licensePlateSnapshot = :licensePlateSnapshot"),
     @NamedQuery(name = "Ticket.findByQrCode", query = "SELECT t FROM Ticket t WHERE t.qrCode = :qrCode"),
-    @NamedQuery(name = "Ticket.findByQrToken", query = "SELECT t FROM Ticket t WHERE t.qrToken = :qrToken"),
     @NamedQuery(name = "Ticket.findByStatus", query = "SELECT t FROM Ticket t WHERE t.status = :status"),
     @NamedQuery(name = "Ticket.findByCheckOutTime", query = "SELECT t FROM Ticket t WHERE t.checkOutTime = :checkOutTime"),
     @NamedQuery(name = "Ticket.findByNote", query = "SELECT t FROM Ticket t WHERE t.note = :note")})
@@ -61,13 +60,8 @@ public class Ticket implements Serializable {
     private String licensePlateSnapshot;
     @Column(name = "qr_code")
     private String qrCode;
-    @Column(name = "qr_token")
-    private String qrToken;
     @Column(name = "ticket_code")
     private String ticketCode;
-    @Column(name = "qr_token_expires_at")
-    @Temporal(TemporalType.TIMESTAMP)
-    private Date qrTokenExpiresAt;
     @Column(name = "guest_claim_token")
     private String guestClaimToken;
     @Basic(optional = false)
@@ -160,28 +154,12 @@ public class Ticket implements Serializable {
         this.qrCode = qrCode;
     }
 
-    public String getQrToken() {
-        return qrToken;
-    }
-
-    public void setQrToken(String qrToken) {
-        this.qrToken = qrToken;
-    }
-
     public String getTicketCode() {
         return ticketCode;
     }
 
     public void setTicketCode(String ticketCode) {
         this.ticketCode = ticketCode;
-    }
-
-    public Date getQrTokenExpiresAt() {
-        return qrTokenExpiresAt;
-    }
-
-    public void setQrTokenExpiresAt(Date qrTokenExpiresAt) {
-        this.qrTokenExpiresAt = qrTokenExpiresAt;
     }
 
     public String getGuestClaimToken() {

@@ -234,22 +234,21 @@ public class WalkInJpaController implements Serializable {
 
             String ticketCode = QRUtils.generateTicketCode();
             String claimToken = QRUtils.generateToken();
-            String qrToken = QRUtils.generateToken();
+            String qrToken = QRUtils.deriveToken(ticketCode);
             Object ticketValue = em.createNativeQuery(
                     "INSERT INTO dbo.Ticket (booking_id, vehicle_id, check_in_by, entry_time, license_plate_snapshot, "
-                    + "qr_code, qr_token, status, note, ticket_type, monthly_pass_id, ticket_code, guest_claim_token) OUTPUT INSERTED.ticket_id "
-                    + "VALUES (?, ?, ?, GETDATE(), ?, ?, ?, 'CHECKED_IN', ?, ?, ?, ?, ?)")
+                    + "qr_code, status, note, ticket_type, monthly_pass_id, ticket_code, guest_claim_token) OUTPUT INSERTED.ticket_id "
+                    + "VALUES (?, ?, ?, GETDATE(), ?, ?, 'CHECKED_IN', ?, ?, ?, ?, ?)")
                     .setParameter(1, bookingId)
                     .setParameter(2, vehicleId)
                     .setParameter(3, staffId)
                     .setParameter(4, normalizedPlate)
                     .setParameter(5, qrToken)
-                    .setParameter(6, qrToken)
-                    .setParameter(7, activePassId != null ? "SOURCE=WALK_IN_MONTHLY_PASS" : "SOURCE=WALK_IN")
-                    .setParameter(8, activePassId != null ? "MONTHLY_PASS" : "WALK_IN")
-                    .setParameter(9, activePassId)
-                    .setParameter(10, ticketCode)
-                    .setParameter(11, claimToken)
+                    .setParameter(6, activePassId != null ? "SOURCE=WALK_IN_MONTHLY_PASS" : "SOURCE=WALK_IN")
+                    .setParameter(7, activePassId != null ? "MONTHLY_PASS" : "WALK_IN")
+                    .setParameter(8, activePassId)
+                    .setParameter(9, ticketCode)
+                    .setParameter(10, claimToken)
                     .getSingleResult();
             int ticketId = toInt(ticketValue);
             String qrText = QRUtils.buildQrText(ticketId, qrToken);

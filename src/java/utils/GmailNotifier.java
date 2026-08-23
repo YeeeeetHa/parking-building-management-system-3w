@@ -191,7 +191,7 @@ public final class GmailNotifier {
                     + "<div style=\"background:#0f8b82;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
                     + "<div style=\"margin-top:5px;opacity:.9\">Your parking ticket is ready</div></div>"
                     + "<div style=\"padding:26px 28px\"><p>Hello " + html(booking.getCustomerName()) + ",</p>"
-                    + "<p>Your booking was completed successfully. Keep this email — scan the QR code below at the entry gate, or use the link if you need a dynamic code.</p>"
+                    + "<p>Your booking was completed successfully. Keep this email — scan the QR code below at the entry gate.</p>"
                     + qrImageHtml
                     + "<div style=\"background:#eef9f8;border:1px solid #bfe4e0;border-radius:10px;padding:18px;margin:20px 0\">"
                     + row("Ticket code", ticketCode)
@@ -207,7 +207,7 @@ public final class GmailNotifier {
                     + "</div>"
                     + "<div style=\"text-align:center;margin:24px 0\"><a href=\"" + html(useLink)
                     + "\" style=\"display:inline-block;background:#0f8b82;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px\">Use booking</a>"
-                    + "<div style=\"margin-top:10px;font-size:12px;color:#667085\">This link opens a QR code that refreshes automatically. For your security, the QR code is short-lived and cannot be reused from an old screenshot.</div></div>"
+                    + "<div style=\"margin-top:10px;font-size:12px;color:#667085\">This QR is valid for your entire stay — do not share this email.</div></div>"
                     + "<p style=\"font-size:13px;color:#667085\">Do not share this email. It is the access credential for your ticket.</p>"
                     + "</div></div></body></html>";
 

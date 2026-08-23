@@ -324,15 +324,6 @@ export default function SlotManagementTab({
     })
   }
 
-  // Synchronize available areas for Zone filter based on selected Building
-  const availableFilterAreas = useMemo(() => {
-    if (selectedBuildingFilter === 'ALL') return areas
-    const floorIdsInBuilding = new Set(
-      floors.filter(f => f.buildingId === selectedBuildingFilter).map(f => f.floorId)
-    )
-    return areas.filter(a => a.floorId != null && floorIdsInBuilding.has(a.floorId))
-  }, [areas, floors, selectedBuildingFilter])
-
   // Metric Ribbon Counts
   const metrics = useMemo(() => {
     let available = 0

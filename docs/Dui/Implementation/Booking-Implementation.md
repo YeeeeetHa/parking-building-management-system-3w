@@ -15,17 +15,19 @@ This report documents what was implemented for the Booking remake, how each piec
 |---|---|---|
 | `customer_phone` made `NULL` | `Booking` | Guest (no-account) bookings no longer need a phone number |
 | `ticket_code` (`varchar(20)`, nullable) | `Ticket` | Short human-readable code that identifies a ticket |
-| `qr_token_expires_at` (`datetime`, nullable) | `Ticket` | Expiry timestamp of the rotating QR token |
 | `guest_claim_token` (`varchar(255)`, nullable) | `Ticket` | One-time secret embedded in the guest email "Use booking" link |
 | `UQ_Ticket_Code` filtered unique index | `Ticket` | Ensures `ticket_code` is unique where present |
 | `AUTO_PICK_SLOT_COUNT = 5` | `SystemConfig` | Batch size returned by the auto-pick algorithm |
-| `QR_TOKEN_TTL_SECONDS = 60` | `SystemConfig` | Lifetime of one QR token, in seconds |
 | `GUEST_USE_LINK_TTL_MINUTES = 1440` | `SystemConfig` | Reserved for guest link lifetime (claim token) |
 | `PUBLIC_SITE_BASE_URL = http://localhost:5173` | `SystemConfig` | Base URL of the React app (Vite dev server) used in confirmation emails |
 
 ### 1.2 Entities — `dto/Ticket.java`
 
-Added JPA-mapped fields: `ticketCode`, `qrTokenExpiresAt`, `guestClaimToken` (with getters/setters).
+Added JPA-mapped fields: `ticketCode`, `guestClaimToken` (with getters/setters).
+
+The rotating-token mappings (`qrToken`, `qrTokenExpiresAt`) were removed on
+2026-08-23 — the QR token is now derived statically from `ticket_code` (see
+`docs/Dui/Plans/Remove-QR-Generation.md`).
 
 ### 1.3 Backend
 
@@ -33,9 +35,9 @@ Added JPA-mapped fields: `ticketCode`, `qrTokenExpiresAt`, `guestClaimToken` (wi
 |---|---|
 | `ParkingslotJpaController.java` | Added `findAutoPickSlots(...)`; enriched `getAllSlotsForMap(...)` rows with `floorId`, `floorName`, `buildingName` |
 | `PaymentController.java` | New `GET /api/v1/payment/slots/auto-pick`; `handleCreate` made phone-optional; links bookings to the authenticated account via the customer token; `handleReturn` redirects now prefix `request.getContextPath()` |
-| `TicketJpaController.java` | Generates `ticket_code` + `guest_claim_token` on ticket creation; rotates `qr_token` with `qr_token_expires_at`; `QR_EXPIRED` check in `processQrScan`; `getQrDetails` returns code + `expiresInSeconds` + slot location (area/floor/building); `findTicketIdByCodeAndClaim`; `getAccountTicketQr` |
-| `TicketQRController.java` | Response now includes `ticketCode`, `expiresInSeconds`, and `areaCode`/`floorName`/`buildingName` (and rotates the token) |
-| `TicketUseController.java` (new) | `GET /api/v1/ticket/use?code&key` (guest) and `GET /api/v1/customer/auth/ticket-qr?bookingId=` (account) — return QR + ticket code + slot location + TTL |
+| `TicketJpaController.java` | Generates `ticket_code` + `guest_claim_token` on ticket creation; derives the static QR token from `ticket_code`; `getQrDetails` returns code + slot location (area/floor/building); `findTicketIdByCodeAndClaim`; `getAccountTicketQr` |
+| `TicketQRController.java` | Response includes `ticketCode` and `areaCode`/`floorName`/`buildingName` (no `expiresInSeconds` — the QR is static) |
+| `TicketUseController.java` (new) | `GET /api/v1/ticket/use?code&key` (guest) and `GET /api/v1/customer/auth/ticket-qr?bookingId=` (account) — return QR + ticket code + slot location |
 | `GmailNotifier.java` | Confirmation email now shows the short ticket code and a "Use booking" button linking to `/customer/use?code&key` |
 | `QRUtils.java` | Added `generateTicketCode()` (8-char Crockford-style, no ambiguous glyphs) |
 
@@ -49,9 +51,9 @@ Added JPA-mapped fields: `ticketCode`, `qrTokenExpiresAt`, `guestClaimToken` (wi
 | `components/booking/SlotMap.tsx` | Supports interactive and `readonly` rendering; used interactively for direct slot selection on the book page |
 | `components/booking/CustomerDetailsStep.tsx` | Phone field removed; "Your selected slot" panel (code/floor/zone/building); registered-vehicle auto-select for accounts |
 | `pages/customer/BookPage.tsx` | Wired the new step-1 and step-2 props |
-| `pages/customer/BookingQrPage.tsx` | Shows the short ticket code, a live QR countdown timer, and auto-refreshes the QR |
-| `pages/customer/UseBookingPage.tsx` (new) | Public `/customer/use` page reached from the guest email link; shows slot location (zone/floor/building), ticket code, and a QR countdown |
-| `pages/customer/CustomerDashboardPage.tsx` | "Use" button per active booking + QR modal with countdown + auto-refresh; Quick Actions "My Bookings & Passes" card |
+| `pages/customer/BookingQrPage.tsx` | Shows the short ticket code and a static QR (valid for the whole stay — no countdown) |
+| `pages/customer/UseBookingPage.tsx` (new) | Public `/customer/use` page reached from the guest email link; shows slot location (zone/floor/building), ticket code, and the static QR |
+| `pages/customer/CustomerDashboardPage.tsx` | "Use" button per active booking + QR modal; Quick Actions "My Bookings & Passes" card |
 | `pages/customer/MyBookingsPassesPage.tsx` (new) | `/customer/my-bookings-passes` — combined bookings + passes view split into Group 1 (unused / in-use) and Group 2 (used / finished); booking cards show icon, booking info (slot/zone/floor/building), vehicle type, arrival, status, and stacked **Use Booking** + **Report Issue** buttons (hidden once used/finished) |
 | `App.tsx` | Registered routes `/customer/use` and `/customer/my-bookings-passes` |
 
@@ -84,12 +86,13 @@ Each displayed candidate is immediately reserved with the existing `Slot_hold` f
 - **After confirm:** both audiences get a short-delay "Booking created successfully" popup. Account customers are then taken to the dashboard "My Bookings" tab; guests continue to the full ticket view.
 - **Account linking:** `handleCreate` resolves the authenticated customer from the token (Bearer header / `SP_CUST_AUTH` cookie) and links the booking to that account — it no longer relies solely on the email+phone match. The frontend sends the `Authorization` header whenever the customer is logged in, so account bookings always appear in "My Bookings" and the "Use" popup can verify ownership.
 
-### 2.3 Short ticket code + rotating QR token
+### 2.3 Short ticket code + static QR token
 
-- On ticket creation, `TicketJpaController.createBookingTicket(...)` generates an 8-char `ticket_code` and a random `guest_claim_token`, and sets `qr_token_expires_at = now + QR_TOKEN_TTL_SECONDS`.
-- `TicketUseController` / `TicketQRController` call `TicketJpaController.getQrDetails(...)`, which calls `ensureFreshQrToken(...)`: if the stored token is missing, expired, or has **≤ 3 seconds** of life left, it atomically regenerates the token, updates `qr_token_expires_at`, and returns the fresh `qrText` + `expiresInSeconds`. This margin prevents the client from receiving a 0-second TTL at the countdown boundary.
-- `processQrScan(...)` now returns `QR_EXPIRED` (HTTP 403) when `qr_token_expires_at < now`, so a captured/old QR is rejected at the gate.
-- The frontend (guest QR page, guest use page, account modal) shows a **live countdown** (seconds until the token expires) and re-fetches a fresh token **exactly once** when the countdown reaches zero, then restarts the countdown for the new token.
+- On ticket creation, `TicketJpaController.createBookingTicket(...)` generates an 8-char `ticket_code` and a random `guest_claim_token`.
+- The QR token is **static**: `QRUtils.deriveToken(ticketCode)` computes `base64url(HMAC-SHA256(secret, ticketCode))` (fallback `SHA-256` when no secret is configured). The same QR stays valid for the entire stay and is never rotated.
+- `TicketUseController` / `TicketQRController` call `TicketJpaController.getQrDetails(...)`, which recomputes the QR text from the stored `ticket_code` — no TTL, no `expiresInSeconds` in the response.
+- `processQrScanInternal(...)` recomputes the expected token from the ticket's `ticket_code` and compares it to the scanned token (`TOKEN_MISMATCH` on mismatch). The `QR_EXPIRED` gate check was removed.
+- The frontend (guest QR page, guest use page, account modal) renders the QR once with no countdown or auto-refresh.
 
 ### 2.4 Guest email "Use booking" link
 
@@ -98,11 +101,11 @@ Each displayed candidate is immediately reserved with the existing `Slot_hold` f
 - Shows the short `ticket_code` in the email body.
 - Replaces the inline static QR with a **Use booking** button → `PUBLIC_SITE_BASE_URL/customer/use?code=<ticket_code>&key=<guest_claim_token>`.
 
-`UseBookingPage` validates `code` + `key` against `Ticket.guest_claim_token`, then renders and auto-refreshes the QR. It shows the assigned slot's **zone, floor, and building** (above the ticket code) plus the short code. Knowing only the short code is not enough — the claim token is required.
+`UseBookingPage` validates `code` + `key` against `Ticket.guest_claim_token`, then renders the static QR. It shows the assigned slot's **zone, floor, and building** (above the ticket code) plus the short code. Knowing only the short code is not enough — the claim token is required.
 
 ### 2.5 Account "Use booking" popup
 
-`CustomerDashboardPage` → "My Bookings" adds a **Use** button per `active` booking. It calls `GET /api/v1/customer/auth/ticket-qr?bookingId=` (Bearer token), verifies the booking belongs to the logged-in customer, and shows the QR + short code in a modal that auto-refreshes.
+`CustomerDashboardPage` → "My Bookings" adds a **Use** button per `active` booking. It calls `GET /api/v1/customer/auth/ticket-qr?bookingId=` (Bearer token), verifies the booking belongs to the logged-in customer, and shows the QR + short code in a modal.
 
 ### 2.6 VNPay cancel/return redirect fix
 
@@ -117,7 +120,7 @@ Each displayed candidate is immediately reserved with the existing `Slot_hold` f
 
 Each **booking card** is laid out left-to-right: a booking icon, booking info (`Booking #id` + slot · zone · floor · building), vehicle type, arrival time, and a status badge — **Unused** (confirmed / pending-approval / needs-review / active), **Checked In** (occupied), or **Checked Out** (completed; plus Cancelled / Expired for finished rows). On the right, two stacked buttons:
 
-- **Use Booking** — shown for `active` (check-in) and `occupied` (check-out) bookings; opens the rotating-QR modal (`GET /api/v1/customer/auth/ticket-qr?bookingId=`).
+- **Use Booking** — shown for `active` (check-in) and `occupied` (check-out) bookings; opens the QR modal (`GET /api/v1/customer/auth/ticket-qr?bookingId=`).
 - **Report Issue** — submits to the customer issue flow (`POST /api/v1/customer/issues` with the row's `bookingId`).
 
 Both buttons are hidden for used / finished bookings. Pass rows keep their own **Manage** / **Pay Now** / **Report Issue** actions.
@@ -142,9 +145,9 @@ The bookings endpoint `GET /api/v1/customer/auth/bookings` now also returns `are
 4. Press **Pick another slot** a few times → the preview changes; after the batch is exhausted it keeps returning new slots without repeating rejected ones.
 5. Press **Continue** → Step 2 shows **no phone field** and a "Your selected slot" panel; enter name, email, license plate.
 6. **Continue** → Step 3: choose Cash, complete CAPTCHA, **Confirm**.
-7. Expected: a "Booking created successfully" popup, then the full ticket page (`/customer/booking-qr`) shows the short **Ticket code** and a QR that refreshes automatically.
+7. Expected: a "Booking created successfully" popup, then the full ticket page (`/customer/booking-qr`) shows the short **Ticket code** and a static QR (no countdown).
 8. Check the confirmation email: it contains the ticket code and a **Use booking** button.
-9. Open the **Use booking** button → the public `/customer/use` page shows the QR, the ticket code, and a countdown of seconds until it refreshes.
+9. Open the **Use booking** button → the public `/customer/use` page shows the QR and the ticket code. The QR is static and valid for the whole stay.
 10. Optional: open the same link twice — it still works (claim token is reusable until the ticket is used/expired by design); a link with a wrong `key` shows "invalid or expired".
 
 ### B. Account customer — full flow
@@ -155,24 +158,24 @@ The bookings endpoint `GET /api/v1/customer/auth/bookings` now also returns `are
 4. Step 2: the license plate is **auto-selected** from the registered vehicle(s) — locked when there is exactly one, dropdown when several; no phone field.
 5. Step 3: choose a payment method, confirm.
 6. Expected: a short-delay "Booking created successfully" popup, then the dashboard "My Bookings" tab shows the new booking.
-7. In **My Bookings**, press **Use** on the active booking → a modal shows the QR + ticket code and a countdown, auto-refreshing once when it reaches zero.
+7. In **My Bookings**, press **Use** on the active booking → a modal shows the QR + ticket code.
 
-### C. QR expiry / rotation
+### C. QR token validation
 
-1. Load a QR page and note the ticket code, the countdown timer, and that the QR refreshes exactly once when the countdown reaches 0 (60s TTL).
-2. Capture/screenshot the QR, wait until it expires, then try scanning the old QR at the gate — the staff scanner returns `QR_EXPIRED`.
-3. On the refreshed page, scan the new QR — it is accepted (until it expires again).
+1. Load a QR page and note the ticket code; the QR is static — no countdown badge and no auto-refresh.
+2. Scan the QR at the gate — it is accepted (`TOKEN_MISMATCH` only when a wrong/modified token is presented).
+3. Modify the `TOKEN` part of the QR text and scan — the staff scanner returns `TOKEN_MISMATCH`.
 
 ### E. Regression checks
 
 - Walk-in, monthly-pass, cash booking, cancellation, track-by-email still work.
-- Staff QR scan still performs plate/slot cross-checks and now also enforces token expiry.
+- Staff QR scan still performs plate/slot cross-checks and token mismatch rejection.
 
 ### F. My Bookings & Passes
 
 1. Log in as a customer and open the dashboard → Quick Actions → **My Bookings & Passes** (or open `/customer/my-bookings-passes` directly).
 2. Verify Group 1 lists unused / in-use bookings and passes, and Group 2 lists used / finished ones.
 3. Each booking card shows, left-to-right: a booking icon, booking info (slot · zone · floor · building), vehicle type, arrival time, and a status badge (**Unused / Checked In / Checked Out**).
-4. On an `active` booking in Group 1, press **Use Booking** → the QR modal opens with the ticket code and a live countdown that auto-refreshes. On an `occupied` booking, **Use Booking** serves the exit/check-out QR.
+4. On an `active` booking in Group 1, press **Use Booking** → the QR modal opens with the ticket code (static QR, no countdown). On an `occupied` booking, **Use Booking** serves the exit/check-out QR.
 5. Press **Report Issue** (below **Use Booking**) → the modal submits to the customer issue flow and confirms with the new issue number.
 6. In Group 2, used / finished booking cards show **no** buttons.

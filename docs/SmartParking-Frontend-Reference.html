@@ -536,7 +536,7 @@
 
 <h4>BookingQrPage</h4>
 <div class="card">
-  <p><strong>What it is:</strong> Displays the QR code for a confirmed booking so the customer can show it at the gate. Also shows booking details (slot, plate, times). Falls back to localStorage if the API is unreachable.</p>
+  <p><strong>What it is:</strong> Displays the QR code for a confirmed booking so the customer can show it at the gate. The QR is static and valid for the whole stay (no countdown or auto-refresh). Also shows booking details (slot, plate, times). Falls back to localStorage if the API is unreachable.</p>
   <p><strong>API calls:</strong></p>
   <table>
     <tr><td>~Line 50</td><td><code>loadQrData()</code></td><td><code class="tag api">GET /api/v1/ticket/qr?ticketId=...</code></td><td>Fetch QR data</td></tr>

@@ -70,7 +70,6 @@ public class TicketQRController extends HttpServlet {
                     + "\"bookingId\":" + details.getBookingId() + ","
                     + "\"qrText\":\"" + escapeJson(details.getQrText()) + "\","
                     + "\"ticketCode\":\"" + escapeJson(details.getTicketCode()) + "\","
-                    + "\"expiresInSeconds\":" + details.getExpiresInSeconds() + ","
                     + "\"slot\":\"" + escapeJson(details.getSlot()) + "\","
                     + "\"areaCode\":\"" + escapeJson(details.getAreaCode()) + "\","
                     + "\"floorName\":\"" + escapeJson(details.getFloorName()) + "\","
