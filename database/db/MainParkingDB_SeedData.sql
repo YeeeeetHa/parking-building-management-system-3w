@@ -182,12 +182,12 @@
         first_hour_price, next_hour_price, max_daily_price, is_active,
         effective_from, effective_to)
     VALUES
-        (1, 1, 4000.00, 3000.00, 20000.00, 1, '2026-01-01', '2099-12-31'),
-        (2, 2, 6000.00, 5000.00, 40000.00, 1, '2026-01-01', '2099-12-31'),
-        (3, 3, 7000.00, 6000.00, 50000.00, 1, '2026-01-01', '2099-12-31'),
-        (4, 1, 3000.00, 2500.00, 18000.00, 0, '2025-01-01', '2025-12-31'),
-        (5, 2, 5000.00, 4000.00, 35000.00, 0, '2025-01-01', '2025-12-31'),
-        (6, 3, 6000.00, 5000.00, 45000.00, 0, '2025-01-01', '2025-12-31');
+        (1, 1, 14000.00, 13000.00, 30000.00, 1, '2026-01-01', '2099-12-31'),
+        (2, 2, 16000.00, 15000.00, 50000.00, 1, '2026-01-01', '2099-12-31'),
+        (3, 3, 17000.00, 16000.00, 60000.00, 1, '2026-01-01', '2099-12-31'),
+        (4, 1, 13000.00, 12500.00, 28000.00, 0, '2025-01-01', '2025-12-31'),
+        (5, 2, 15000.00, 14000.00, 45000.00, 0, '2025-01-01', '2025-12-31'),
+        (6, 3, 16000.00, 15000.00, 55000.00, 0, '2025-01-01', '2025-12-31');
     SET IDENTITY_INSERT dbo.Pricing_rules OFF;
     GO
 
@@ -1543,8 +1543,12 @@
     GO
 
     -- =====================================================================
-    -- 12. Refund_exception (2 samples only inserted if the table exists
-    --     i.e. the 2026-07-10_refund_exception.sql migration has been run)
+    -- 12. Refund_exception (3 refund-log samples only inserted if the table
+    --     exists, i.e. the 2026-07-10_refund_exception.sql migration has been
+    --     run). The admin Refund Logs page (/admin/refund-exceptions) shows
+    --     customers who refunded a VNPay-paid booking: "Refunded" means the
+    --     customer cancelled before arrival; "Auto-Canceled" means they did
+    --     not cancel before arrival / check-in time.
     -- =====================================================================
     IF OBJECT_ID('dbo.Refund_exception', 'U') IS NOT NULL
     BEGIN
@@ -1552,23 +1556,29 @@
 
         INSERT INTO dbo.Refund_exception
             (refund_exception_id, booking_id, ticket_id, payment_id, customer_name, customer_email, license_plate, payment_method,
-            original_amount, refund_amount, refund_reason, exception_type, status, retry_count, staff_note,
+            original_amount, refund_amount, refund_reason, exception_type, title, status, retry_count, staff_note,
             created_by, handled_by, created_at, updated_at, resolved_at)
         VALUES
-            -- Tran Thu Ha paid via VNPay (booking_id 2, payment_id 2) but staff had to cancel
-            -- her booking, so the system flagged the 80,000 VND for a pending refund review.
-            (1, 2, NULL, 2, N'Tran Thu Ha', NULL, NULL, 'VNPay',
-            80000.00, 80000.00, N'Customer requested cancellation', 'payment_paid_booking_cancelled', 'pending_review', 0,
+            -- Tran Thu Ha paid via VNPay and cancelled well before arrival
+            -- (>= 24h), so the full 80,000 VND was refunded (100%).
+            (1, 2, NULL, 2, N'Tran Thu Ha', N'phamankhangcm@gmail.com', N'30G-456.78', 'VNPay',
+            80000.00, 80000.00, N'Customer refunded before arrival time (100% refund)', 'customer_cancellation', N'Refund of booking #2', 'refunded', 0,
             NULL, 1, NULL,
             DATEADD(hour, -3, SYSDATETIME()), DATEADD(hour, -3, SYSDATETIME()), NULL),
 
-            -- Nguyen Minh Anh already checked in (booking_id 3, payment_id 3) but there was
-            -- an issue with the slot. Manager flagged it for manual review.
-            (2, 3, NULL, 3, N'Nguyen Minh Anh', NULL, NULL, 'VNPay',
-            100000.00, 100000.00, N'Slot conflicted during check-in', 'checked_in_refund_review', 'manual_required', 0,
-            N'Customer checked in but slot assignment conflicted. Holding for manager decision.',
-            2, NULL,
-            DATEADD(day, -1, SYSDATETIME()), DATEADD(hour, -5, SYSDATETIME()), NULL);
+            -- Dang Thanh Nam did not cancel before arrival / check-in, so the
+            -- booking was auto-canceled and nothing was refunded (0%).
+            (2, 6, NULL, 6, N'Dang Thanh Nam', N'thanhnam@gmail.com', N'60C-345.67', 'VNPay',
+            58000.00, 0.00, N'Customer did not cancel before arrival or check-in time; booking auto-canceled', 'auto_cancelled', N'Refund of booking #6', 'auto_canceled', 0,
+            NULL, NULL, NULL,
+            DATEADD(day, -1, SYSDATETIME()), DATEADD(day, -1, SYSDATETIME()), NULL),
+
+            -- Ta Minh Khoa cancelled less than 24h before arrival, so 75% of
+            -- the 100,000 VND payment was refunded.
+            (3, 10, NULL, 3, N'Ta Minh Khoa', N'minhkhoa@gmail.com', N'88A-567.89', 'VNPay',
+            100000.00, 75000.00, N'Customer refunded before arrival time (75% refund)', 'customer_cancellation', N'Refund of booking #10', 'refunded', 0,
+            NULL, NULL, NULL,
+            DATEADD(day, -2, SYSDATETIME()), DATEADD(day, -2, SYSDATETIME()), NULL);
 
         SET IDENTITY_INSERT dbo.Refund_exception OFF;
     END

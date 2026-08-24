@@ -1400,15 +1400,15 @@ public class BookingJpaController implements Serializable {
                         exception.setPaymentMethod(booking.getPaymentMethod());
                         exception.setOriginalAmount(originalAmount);
                         exception.setRefundAmount(refundAmount);
-                        exception.setRefundReason("Customer cancellation (" + (int)(refundPercentage * 100) + "% refund)");
+                        exception.setRefundReason("Customer refunded before arrival time (" + (int)(refundPercentage * 100) + "% refund)");
                         exception.setExceptionType("customer_cancellation");
                         exception.setStatus("pending_review");
                         exception.setRetryCount(0);
                         exception.setCreatedAt(new Date());
                         exception.setUpdatedAt(new Date());
                         exception.setExceptionCategory("refund");
-                        exception.setTitle("Refund request for booking #" + bookingId);
-                        exception.setDescription("Customer cancelled booking #" + bookingId + " with " + (int)(refundPercentage * 100) + "% refund.");
+                        exception.setTitle("Refund of booking #" + bookingId);
+                        exception.setDescription("Customer cancelled booking #" + bookingId + " before arrival with " + (int)(refundPercentage * 100) + "% refund.");
                         exception.setPriority("medium");
 
                         em.persist(exception);

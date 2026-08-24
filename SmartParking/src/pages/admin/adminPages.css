@@ -671,6 +671,16 @@ body:has(.sp-admin-page) #root {
   background: #e2e8f0;
 }
 
+.status-refunded {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.status-auto_canceled {
+  color: #92400e;
+  background: #fef3c7;
+}
+
 /* priority */
 .priority-critical {
   color: #fff;

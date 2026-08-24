@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { formatDate, requestJson, titleCase } from './adminApi'
+import { formatDate, requestJson } from './adminApi'
 import { AdminLayout, Modal, ModalHeader } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
@@ -7,38 +7,36 @@ import { AdminLayout, Modal, ModalHeader } from './adminShared'
 type ExceptionItem = {
   booking_id?: number | string
   created_at?: string
+  customer_email?: string
+  customer_name?: string
   exception_category?: string
   exception_type?: string
-  priority?: string
-  reference_id?: string
-  reference_type?: string
+  license_plate?: string
+  original_amount?: number | string
+  refund_amount?: number | string
   refund_exception_id: number | string
+  refund_percent?: number | string
+  refund_status?: string
   status: string
   title?: string
 }
 
 type ExceptionDetail = ExceptionItem & {
   [key: string]: unknown
-  customer_email?: string
-}
-
-type TimelineEntry = {
-  action?: string
-  created_at?: string
-  detail?: string
 }
 
 type Filters = {
   category: string
-  priority: string
   q: string
   status: string
 }
 
 const API = '/api/v1/admin/refund-exceptions'
 
-const PRIORITIES = ['critical', 'high', 'medium', 'low']
-const STATUSES = ['pending_review', 'escalated', 'failed', 'resolved', 'rejected', 'cancelled']
+const STATUSES = [
+  { value: 'refunded', label: 'Refunded' },
+  { value: 'auto_canceled', label: 'Auto-Canceled' },
+]
 
 /* ── Helper Functions ────────────────────────────────────────────────────── */
 
@@ -53,6 +51,40 @@ const money = (value: unknown) => `${Number(value || 0).toLocaleString('vi-VN')}
 const display = (value: unknown) =>
   value === null || value === undefined || value === '' ? '-' : String(value)
 
+// Resolves the refund percentage for a log entry, using the server-computed
+// value and falling back to the original/refund amounts.
+const refundPercent = (item: ExceptionItem) => {
+  const supplied = item.refund_percent
+  if (supplied !== undefined && supplied !== null && supplied !== '') {
+    const parsed = Number(supplied)
+    if (Number.isFinite(parsed)) return Math.max(0, Math.min(100, Math.round(parsed)))
+  }
+  const original = Number(item.original_amount)
+  const refund = Number(item.refund_amount)
+  if (!Number.isFinite(original) || original <= 0 || !Number.isFinite(refund)) return 0
+  return Math.max(0, Math.min(100, Math.round((refund / original) * 100)))
+}
+
+// Maps a log entry to one of the two refund log statuses.
+const refundStatusInfo = (item: ExceptionItem) => {
+  const refunded =
+    item.refund_status === 'refunded' ||
+    (item.refund_status !== 'auto_canceled' && item.exception_type === 'customer_cancellation')
+  return refunded
+    ? {
+        value: 'refunded',
+        label: 'Refunded',
+        description: 'Customer refunded before arrival time',
+        className: 'status-refunded',
+      }
+    : {
+        value: 'auto_canceled',
+        label: 'Auto-Canceled',
+        description: 'Customer did not cancel before arrival or check-in time',
+        className: 'status-auto_canceled',
+      }
+}
+
 /* ── Component Definition ───────────────────────────────────────────────── */
 
 /* ── Component Definition ───────────────────────── */
@@ -62,7 +94,7 @@ export default function AdminRefundExceptionsPage() {
 
   // Active filter criteria state for listing operational exceptions
   // Holds the state for filters and tracks its changes
-  const [filters, setFilters] = useState<Filters>({ q: '', category: 'refund', status: '', priority: '' })
+  const [filters, setFilters] = useState<Filters>({ q: '', category: 'refund', status: '' })
   // Exception list collection
   // Holds the state for items and tracks its changes
   const [items, setItems] = useState<ExceptionItem[]>([])
@@ -72,11 +104,9 @@ export default function AdminRefundExceptionsPage() {
   // Holds the state for loadError and tracks its changes
   const [loadError, setLoadError] = useState('')
 
-  // Exception detail modal and audit timeline states
+  // Exception detail modal state
   // Holds the state for detail and tracks its changes
   const [detail, setDetail] = useState<ExceptionDetail | null>(null)
-  // Holds the state for timeline and tracks its changes
-  const [timeline, setTimeline] = useState<TimelineEntry[]>([])
   // Holds the state for detailLoading and tracks its changes
   const [detailLoading, setDetailLoading] = useState(false)
 
@@ -87,9 +117,12 @@ export default function AdminRefundExceptionsPage() {
     setLoading(true)
     setLoadError('')
     const params = new URLSearchParams()
-    Object.entries(current).forEach(([key, value]) => {
-      if (value.trim()) params.set(key, value.trim())
-    })
+    if (current.category.trim()) params.set('category', current.category.trim())
+    if (current.q.trim()) params.set('q', current.q.trim())
+    if (current.status) {
+      // Display statuses map onto the stored exception types.
+      params.set('type', current.status === 'refunded' ? 'customer_cancellation' : 'auto_cancelled')
+    }
     try {
       const data = await requestJson<{ items?: ExceptionItem[] }>(
         `${API}${params.size ? `?${params}` : ''}`
@@ -119,14 +152,10 @@ export default function AdminRefundExceptionsPage() {
   // Handles the openDetail action, processes inputs and state
   async function openDetail(id: string) {
     setDetail(null)
-    setTimeline([])
     setDetailLoading(true)
     try {
-      const data = await requestJson<{ item: ExceptionDetail; timeline?: TimelineEntry[] }>(
-        `${API}/${id}`
-      )
+      const data = await requestJson<{ item: ExceptionDetail }>(`${API}/${id}`)
       setDetail(data.item)
-      setTimeline(data.timeline || [])
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Could not load exception detail.')
     } finally {
@@ -135,32 +164,19 @@ export default function AdminRefundExceptionsPage() {
   }
 
   // Key-value attributes mapping for rendering detail modal
+  const detailStatus = detail ? refundStatusInfo(detail) : null
   const fields: [string, unknown][] = detail
     ? [
-        ['Title', detail.title],
-        ['Category', titleCase(detail.exception_category)],
-        ['Priority', titleCase(detail.priority)],
-        ['Type', titleCase(detail.exception_type)],
-        ['Status', titleCase(detail.status)],
-        ['Description', detail.description || detail.refund_reason],
-        ['Reference type', detail.reference_type],
-        ['Reference ID', detail.reference_id],
-        ['Booking', detail.booking_id],
-        ['Ticket', detail.ticket_id],
-        ['Payment', detail.payment_id],
-        ['Customer', detail.customer_name],
-        ['Email', detail.customer_email],
+        ['Title', detail.title || `Refund of booking #${detail.booking_id ?? '-'}`],
+        ['Status', detailStatus ? `${detailStatus.label} (${detailStatus.description})` : detail.status],
+        ['Booking ID', detail.booking_id],
+        ['Customer Name', detail.customer_name],
+        ['Customer Email', detail.customer_email],
         ['Plate', detail.license_plate],
-        ['Payment method', detail.payment_method],
-        ['Original amount', money(detail.original_amount)],
-        ['Refund amount', money(detail.refund_amount)],
-        ['Retry count', detail.retry_count],
-        ['Staff note', detail.staff_note],
-        ['Created by', detail.created_by],
-        ['Handled by', detail.handled_by],
-        ['Created', formatDate(detail.created_at)],
-        ['Updated', formatDate(detail.updated_at)],
-        ['Resolved', formatDate(detail.resolved_at)],
+        ['Original Amount', money(detail.original_amount)],
+        ['Refund Amount', money(detail.refund_amount)],
+        ['Refund Percent', `${refundPercent(detail)}%`],
+        ['Created Date', formatDate(detail.created_at)],
       ]
     : []
 
@@ -173,7 +189,7 @@ export default function AdminRefundExceptionsPage() {
       <header className="sp-page-header">
         <div>
           <h1>Refund Logs</h1>
-          <p>Log of customers who cancelled a booking paid with VNPay online payment.</p>
+          <p>Log of customers who refunded their booking paid with VNPay online payment.</p>
         </div>
       </header>
 
@@ -187,7 +203,7 @@ export default function AdminRefundExceptionsPage() {
               onChange={(event) =>
                 setFilters((value) => ({ ...value, q: event.target.value }))
               }
-              placeholder="Title, reference, booking, customer, plate"
+              placeholder="Title, booking, customer, plate"
             />
           </div>
           <FilterSelect
@@ -196,13 +212,6 @@ export default function AdminRefundExceptionsPage() {
             options={STATUSES}
             all="All statuses"
             onChange={(status) => setFilters((value) => ({ ...value, status }))}
-          />
-          <FilterSelect
-            label="Priority"
-            value={filters.priority}
-            options={PRIORITIES}
-            all="All priorities"
-            onChange={(priority) => setFilters((value) => ({ ...value, priority }))}
           />
           <div className="col-md-3 col-lg-2 d-grid">
             <button
@@ -229,23 +238,18 @@ export default function AdminRefundExceptionsPage() {
               <thead className="table-light">
                 <tr>
                   <th>ID</th>
-                  <th>Priority</th>
+                  <th>Customer</th>
                   <th>Refund</th>
-                  <th>Reference</th>
                   <th>Status</th>
+                  <th>Amount Refund</th>
                   <th>Created</th>
-                  <th className="text-end">Actions</th>
+                  <th className="text-end">View Details</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((item) => {
                   const id = String(item.refund_exception_id)
-                  const reference =
-                    item.reference_type || item.booking_id
-                      ? `${titleCase(item.reference_type || 'booking')} ${
-                          item.reference_id || item.booking_id || ''
-                        }`
-                      : '-'
+                  const statusInfo = refundStatusInfo(item)
 
                   /* ── Render ───────────────────────── */
                   // Renders the user interface and passes down props
@@ -253,21 +257,21 @@ export default function AdminRefundExceptionsPage() {
                     <tr key={id}>
                       <td className="fw-semibold">#{id}</td>
                       <td>
-                        <span className={`sp-badge priority-${item.priority || 'medium'}`}>
-                          {titleCase(item.priority || 'medium')}
-                        </span>
+                        <div className="fw-semibold">{display(item.customer_name)}</div>
+                        <div className="small text-muted">{display(item.customer_email)}</div>
+                      </td>
+                      <td>
+                        <div className="fw-semibold">Refund of booking #{item.booking_id ?? '-'}</div>
+                      </td>
+                      <td>
+                        <span className={`sp-badge ${statusInfo.className}`}>{statusInfo.label}</span>
+                        <div className="small text-muted">{statusInfo.description}</div>
                       </td>
                       <td>
                         <div className="fw-semibold">
-                          {item.title || titleCase(item.exception_type)}
+                          {money(item.refund_amount)}
+                          <span className="text-muted fw-normal"> ({refundPercent(item)}%)</span>
                         </div>
-                        <div className="small text-muted">{titleCase(item.exception_type)}</div>
-                      </td>
-                      <td>{reference}</td>
-                      <td>
-                        <span className={`sp-badge status-${item.status}`}>
-                          {titleCase(item.status)}
-                        </span>
                       </td>
                       <td>{formatDate(item.created_at)}</td>
                       <td className="text-end text-nowrap">
@@ -303,38 +307,24 @@ export default function AdminRefundExceptionsPage() {
             {detailLoading ? (
               <div className="text-center text-muted py-4">Loading...</div>
             ) : (
-              <>
-                <div className="row g-3">
-                  {fields.map(([label, value]) => (
-                    <div className="col-md-6" key={label}>
-                      <div className="small text-muted fw-semibold">{label}</div>
-                      <div>{display(value)}</div>
-                    </div>
-                  ))}
-                </div>
-                <section className="mt-4 border-top pt-3">
-                  <h3 className="h6">Timeline</h3>
-                  {timeline.length ? (
-                    <div className="list-group list-group-flush">
-                      {timeline.map((entry, index) => (
-                        <div
-                          className="list-group-item px-0"
-                          key={`${entry.created_at}-${index}`}
-                        >
-                          <div className="d-flex justify-content-between">
-                            <strong>{titleCase(entry.action)}</strong>
-                            <small className="text-muted">{formatDate(entry.created_at)}</small>
-                          </div>
-                          <div className="small text-muted">{entry.detail}</div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="small text-muted">No audit events yet.</p>
-                  )}
-                </section>
-              </>
+              <div className="row g-3">
+                {fields.map(([label, value]) => (
+                  <div className="col-md-6" key={label}>
+                    <div className="small text-muted fw-semibold">{label}</div>
+                    <div>{display(value)}</div>
+                  </div>
+                ))}
+              </div>
             )}
+          </div>
+          <div className="sp-modal-footer">
+            <button
+              type="button"
+              className="btn sp-btn-teal"
+              onClick={() => setDetail(null)}
+            >
+              Close
+            </button>
           </div>
         </Modal>
       )}
@@ -358,7 +348,7 @@ function FilterSelect({
   all: string
   label: string
   onChange: (value: string) => void
-  options: readonly string[]
+  options: readonly { label: string; value: string }[]
   value: string
 }) {
   /* ── Render ───────────────────────── */
@@ -373,8 +363,8 @@ function FilterSelect({
       >
         <option value="">{all}</option>
         {options.map((option) => (
-          <option key={option} value={option}>
-            {titleCase(option)}
+          <option key={option.value} value={option.value}>
+            {option.label}
           </option>
         ))}
       </select>
