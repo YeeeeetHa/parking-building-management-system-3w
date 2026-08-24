@@ -33,13 +33,12 @@ export function toBookingApiDateTime(value: string) {
 
 export const STATUS_FILTER_OPTIONS = [
   { value: '', label: 'All statuses' },
-  { value: 'Pending', label: 'Pending' },
+  { value: 'Upcoming', label: 'Upcoming' },
   { value: 'Awaiting approval', label: 'Awaiting approval' },
   { value: 'Needs review', label: 'Needs review' },
   { value: 'Occupied', label: 'Occupied' },
   { value: 'Overdue', label: 'Overdue' },
   { value: 'Completed', label: 'Completed' },
-  { value: 'Checked-out', label: 'Checked-out' },
   { value: 'Canceled', label: 'Canceled' },
   { value: 'Expired', label: 'Expired' },
 ]
@@ -47,14 +46,13 @@ export const STATUS_FILTER_OPTIONS = [
 /* ── Horizontal status tabs (bookings) ──────────────────────────────────── */
 
 export const BOOKING_STATUS_TABS = [
-  { value: '', label: 'All status' },
-  { value: 'Pending', label: 'Pending' },
+  { value: '', label: 'All' },
+  { value: 'Upcoming', label: 'Upcoming' },
   { value: 'Awaiting approval', label: 'Awaiting approval' },
   { value: 'Needs review', label: 'Needs review' },
   { value: 'Occupied', label: 'Occupied' },
   { value: 'Overdue', label: 'Overdue' },
   { value: 'Completed', label: 'Completed' },
-  { value: 'Checked-out', label: 'Checked-out' },
   { value: 'Canceled', label: 'Canceled' },
   { value: 'Expired', label: 'Expired' },
 ]
@@ -83,16 +81,15 @@ export function getBookingStatusText(b: Booking) {
   const isOverstay = stat === 'occupied' && (b.editReason || '').toUpperCase() === 'OVERSTAY'
 
   if (isOverstay) return `OVERSTAY (${b.overstayMinutes || 0} min)`
-  if (stat === 'active') {
+  if (stat === 'active' || stat === 'confirmed') {
     const isOverdue = new Date(b.departureTime || b.targetTime) < new Date()
-    return isOverdue ? 'Overdue' : 'Pending'
+    return isOverdue ? 'Overdue' : 'Upcoming'
   }
   if (stat === 'pending-approval') return 'Awaiting approval'
   if (stat === 'occupied') return 'Occupied'
   if (stat === 'canceled' || stat === 'cancelled') return 'Canceled'
   if (stat === 'expired') return 'Expired'
-  if (stat === 'completed') return 'Completed'
-  if (stat === 'checked-out') return 'Checked-out'
+  if (stat === 'completed' || stat === 'checked-out') return 'Completed'
   if (stat === 'needs-review') return 'Needs review'
   return 'Status unavailable'
 }
@@ -103,15 +100,14 @@ export function getBadgeProps(b: Booking) {
 
   if (text.startsWith('OVERSTAY')) return { className: 'bg-danger', text }
 
-  if (stat === 'active') {
+  if (stat === 'active' || stat === 'confirmed') {
     return text === 'Overdue' ? { className: 'bg-warning text-dark', text } : { className: 'bg-primary', text }
   }
   if (stat === 'pending-approval') return { className: 'bg-warning text-dark', text }
   if (stat === 'occupied') return { className: 'bg-success', text }
   if (stat === 'canceled' || stat === 'cancelled') return { className: 'bg-danger', text }
   if (stat === 'expired') return { className: 'bg-secondary', text }
-  if (stat === 'completed') return { className: 'bg-success', text }
-  if (stat === 'checked-out') return { className: 'bg-secondary text-white', text }
+  if (stat === 'completed' || stat === 'checked-out') return { className: 'bg-success', text }
   if (stat === 'needs-review') return { className: 'bg-info text-dark', text }
   return { className: 'bg-secondary', text }
 }

@@ -53,7 +53,7 @@ export function VisualStat({
   icon: string
   label: string
   progress?: number
-  sub: string
+  sub?: ReactNode
   tone?: 'teal' | 'blue' | 'amber' | 'violet' | 'rose'
   value: number | string
 }) {
@@ -64,7 +64,7 @@ export function VisualStat({
       <div className="sp-visual-stat-copy">
         <span>{label}</span>
         <strong>{value}</strong>
-        <small>{sub}</small>
+        {sub && <small>{sub}</small>}
         {progress !== undefined && (
           <div className="sp-mini-progress" aria-label={`${label}: ${safeProgress}%`}>
             <span style={{ width: `${safeProgress}%` }} />
