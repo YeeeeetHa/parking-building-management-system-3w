@@ -199,6 +199,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
         badgeClass: 'bg-warning text-dark border border-warning fw-bold',
         badgeStyle: { backgroundColor: '#fef08a' },
         cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
+        cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
         dotColor: '#eab308',
         isUpcoming: false,
         futureCountdown: cd,
@@ -213,6 +214,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
         badgeClass: 'text-white fw-bold shadow-sm',
         badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
         cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
+        cardStyle: { borderColor: '#fdba74', backgroundColor: '#fff7ed' },
         dotColor: '#ea580c',
         isUpcoming: false,
         isOverdue: true,
@@ -227,6 +229,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
         badgeClass: 'bg-warning text-dark border border-warning fw-bold',
         badgeStyle: { backgroundColor: '#fde047' },
         cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
+        cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
         dotColor: '#eab308',
         isUpcoming: false,
         isAwaiting: true,
@@ -239,6 +242,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       fullLabel: 'Reserved',
       badgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
       cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
+      cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
       dotColor: '#eab308',
       isUpcoming: false,
     }
@@ -258,7 +262,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     }
   }
 
-  // 5. Available with Upcoming Reservation (>30m)
+  // 5. Available with Upcoming Reservation
   if (hasFutureBooking && futureBooking) {
     const mins = futureBooking.minutesUntilStart
     const isOverdue = mins != null && mins < 0 && Math.abs(mins) > 15
@@ -267,9 +271,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       return {
         label: `Overdue (+${cd})`,
         fullLabel: `Overdue Reservation (+${cd})`,
-        badgeClass: 'text-white fw-bold',
-        badgeStyle: { backgroundColor: '#ea580c' },
-        cardClass: 'border-warning-subtle bg-white',
+        badgeClass: 'text-white fw-bold shadow-sm',
+        badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
+        cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
+        cardStyle: { borderColor: '#fdba74', backgroundColor: '#fff7ed' },
         dotColor: '#ea580c',
         isUpcoming: true,
         isOverdue: true,
@@ -279,10 +284,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     return {
       label: `in ${cd}`,
       fullLabel: `Upcoming (in ${cd})`,
-      badgeClass: 'bg-warning bg-opacity-75 text-dark border border-warning fw-bold',
+      badgeClass: 'bg-warning text-dark border border-warning fw-bold',
       badgeStyle: { backgroundColor: '#fef08a' },
-      cardClass: 'border-warning-subtle bg-white',
-      cardStyle: { borderColor: '#fde047' },
+      cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
+      cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
       dotColor: '#eab308',
       isUpcoming: true,
       futureCountdown: cd,
@@ -426,7 +431,7 @@ export default function SlotManagementTab({
       }
       const st = (s.status || 'AVAILABLE').trim().toUpperCase()
       if (st === 'OCCUPIED') occupied++
-      else if (st === 'RESERVED') reserved++
+      else if (st === 'RESERVED' || Boolean(s.hasFutureBooking)) reserved++
       else if (st === 'MAINTENANCE') maintenance++
       else available++
     })
@@ -476,7 +481,9 @@ export default function SlotManagementTab({
           if (s.isActive === false) return false
           const st = (s.status || 'AVAILABLE').trim().toUpperCase()
           if (selectedStatusFilter === 'AVAILABLE') {
-            if (st === 'OCCUPIED' || st === 'RESERVED' || st === 'MAINTENANCE') return false
+            if (st === 'OCCUPIED' || st === 'RESERVED' || st === 'MAINTENANCE' || s.hasFutureBooking) return false
+          } else if (selectedStatusFilter === 'RESERVED') {
+            if (st !== 'RESERVED' && !s.hasFutureBooking) return false
           } else if (st !== selectedStatusFilter) {
             return false
           }
@@ -942,10 +949,10 @@ export default function SlotManagementTab({
 
             // Compute zone-level occupancy metrics
             const zoneOccupiedCount = group.slots.filter(s => (s.status || '').toUpperCase() === 'OCCUPIED').length
-            const zoneReservedCount = group.slots.filter(s => (s.status || '').toUpperCase() === 'RESERVED').length
+            const zoneReservedCount = group.slots.filter(s => (s.status || '').toUpperCase() === 'RESERVED' || Boolean(s.hasFutureBooking)).length
             const zoneMaintCount = group.slots.filter(s => (s.status || '').toUpperCase() === 'MAINTENANCE').length
             const zoneInactiveCount = group.slots.filter(s => s.isActive === false).length
-            const zoneAvailableCount = group.slots.filter(s => (s.status || 'AVAILABLE').toUpperCase() === 'AVAILABLE' && s.isActive !== false).length
+            const zoneAvailableCount = group.slots.filter(s => (s.status || 'AVAILABLE').toUpperCase() === 'AVAILABLE' && !s.hasFutureBooking && s.isActive !== false).length
 
             return (
               <div key={zoneKey} className="card shadow-sm border mb-3">
