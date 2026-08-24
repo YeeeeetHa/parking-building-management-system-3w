@@ -13,15 +13,15 @@ interface BookingStatusTabsProps {
 export default function BookingStatusTabs({ active, count, onChange }: BookingStatusTabsProps) {
   return (
     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <div className="d-flex flex-wrap gap-2">
+      <div className="d-flex flex-wrap align-items-center" style={{ gap: '0.4rem' }}>
         {BOOKING_STATUS_TABS.map(tab => {
           const isActive = active === tab.value
           return (
             <button
               key={tab.value || 'all'}
               type="button"
-              className={`btn btn-sm fw-semibold ${isActive ? 'text-white' : 'btn-outline-secondary'}`}
-              style={isActive ? { background: '#0f766e', borderColor: '#0f766e' } : undefined}
+              className={`btn btn-sm fw-semibold rounded-pill px-3 py-1 ${isActive ? 'text-white shadow-sm' : 'btn-outline-secondary border-0 bg-white shadow-sm'}`}
+              style={isActive ? { background: '#0f766e', borderColor: '#0f766e', fontSize: '0.78rem' } : { color: '#475569', fontSize: '0.78rem' }}
               onClick={() => onChange(tab.value)}
             >
               {tab.label}

@@ -1207,8 +1207,8 @@ public class FacilityManagementController extends HttpServlet {
                   .append("\"endTime\":").append(future.get("endTime") != null ? "\"" + future.get("endTime") + "\"" : "null").append(',')
                   .append("\"customerName\":\"").append(escapeJson(String.valueOf(future.get("customerName")))).append("\",")
                   .append("\"licensePlate\":\"").append(escapeJson(String.valueOf(future.get("licensePlate")))).append("\",")
-                  .append("\"vehicleTypeName\":\"").append(escapeJson(String.valueOf(future.get("vehicleTypeName")))).append("\",")
-                  .append("\"minutesUntilStart\":").append(future.get("minutesUntilStart"))
+                  .append("\"minutesUntilStart\":").append(future.get("minutesUntilStart")).append(',')
+                  .append("\"totalBookings\":").append(future.get("totalBookings") != null ? future.get("totalBookings") : 1)
                   .append('}');
             }
             sb.append('}');

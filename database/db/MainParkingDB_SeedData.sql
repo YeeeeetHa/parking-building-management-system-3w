@@ -1013,18 +1013,12 @@
     -- =====================================================================
     -- 9. Synchronize Parking_slot status with Bookings
     -- Reset all slots to Empty first so no stale Occupied/Reserved states survive a re-run;
-    -- status will be set exclusively from real booking/ticket data below.
+    -- Real reservations are dynamically tracked and styled by the booking radar.
+    -- Zero manual reserved holds exist at startup.
     -- =====================================================================
     UPDATE dbo.Parking_slot SET status = 'Empty'
         WHERE status NOT IN ('Maintenance', 'Removed', 'Disabled');
     UPDATE dbo.Parking_slot SET status = 'Maintenance' WHERE slot_id IN (372, 744);
-
-    -- Reserve ONLY slots with active reservations today (Overdue, Awaiting, and imminent arrivals in next 0-5 hours)
-    UPDATE dbo.Parking_slot SET status = 'Reserved' WHERE slot_id IN (
-        1,2,3,4,6,7,8,10,14,20,26,27,30,31,33,40,41,43,47,
-        194,195,196,197,198,199,200,201,202,
-        313,314,315,317,318,319,320,321,322,323
-    );
     GO
 
     -- =====================================================================
@@ -2188,16 +2182,9 @@ GO
         SET entry_time = DATEADD(minute, -((ticket_id % 12 + 1) * 25), SYSDATETIME())
         WHERE check_out_time IS NULL AND status IN ('active', 'CHECKED_IN');
 
-        -- 7. Synchronize physical parking slot statuses
+        -- 7. Synchronize physical parking slot statuses (all non-occupied slots reset to Empty, bookings driven dynamically by radar)
         UPDATE dbo.Parking_slot SET status = 'Empty'
         WHERE status NOT IN ('Maintenance', 'Removed', 'Disabled', 'Occupied');
-
-        UPDATE dbo.Parking_slot SET status = 'Reserved'
-        WHERE slot_id IN (
-            1,2,3,4,6,7,8,10,14,20,26,27,30,31,33,40,41,43,47,
-            194,195,196,197,198,199,200,201,202,
-            313,314,315,317,318,319,320,321,322,323
-        );
 
         PRINT 'Successfully aligned all demo bookings and session timestamps dynamically!';
     END;

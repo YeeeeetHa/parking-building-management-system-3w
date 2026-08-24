@@ -169,7 +169,19 @@ export default function DashboardPage() {
                 icon="bi-signpost-split-fill"
                 label="Parking sessions"
                 value={data.sessions.total}
-                sub="Vehicles checked in in this period"
+                sub={
+                  <span className="sp-session-breakdown-sub">
+                    <span className="badge bg-teal-subtle text-teal me-1">
+                      <i className="bi bi-box-arrow-in-right me-1" />{data.sessions.total} check-ins
+                    </span>
+                    <span className="badge bg-slate-subtle text-slate me-1">
+                      <i className="bi bi-box-arrow-right me-1" />{data.sessions.completed} check-outs
+                    </span>
+                    <span className="badge bg-primary-subtle text-primary">
+                      <i className="bi bi-car-front-fill me-1" />{data.sessions.active} active inside
+                    </span>
+                  </span>
+                }
                 tone="teal"
               />
             </Link>
@@ -188,32 +200,69 @@ export default function DashboardPage() {
                   { label: 'Inactive', value: data.slots.inactive, color: '#64748b' },
                 ]}
               />
-              <div className="sp-card-footnote d-flex justify-content-between align-items-center">
-                <span><i className="bi bi-p-square-fill" /> {data.slots.total} slots total</span>
+              <div className="sp-card-footnote d-flex flex-column gap-1">
+                <div className="d-flex justify-content-between align-items-center">
+                  <span><i className="bi bi-p-square-fill me-1" /> {data.slots.total} slots total</span>
+                  {data.reservations && (
+                    <span className="text-warning-emphasis fw-semibold small">
+                      <i className="bi bi-clock-history me-1" />{data.reservations.awaitingArrival} awaiting arrival
+                    </span>
+                  )}
+                </div>
                 {data.reservations && (
-                  <span className="text-warning-emphasis fw-semibold small">
-                    <i className="bi bi-bookmark-check-fill me-1" />{data.reservations.awaitingArrival} awaiting • {data.reservations.todayScheduled} today
-                  </span>
+                  <div className="d-flex justify-content-between align-items-center pt-1 border-top small text-muted">
+                    <span><i className="bi bi-calendar-event me-1 text-teal" />Upcoming Bookings:</span>
+                    <span className="fw-semibold text-dark">
+                      {data.reservations.todayScheduled} in 24h • {data.reservations.advancePipeline || 0} future (24h+)
+                    </span>
+                  </div>
                 )}
               </div>
             </AnalyticsCard>
 
             <AnalyticsCard
               className="sp-operational-counts-card"
-              title="Operational counts & Pipeline"
-              subtitle="Reservation pipeline, registrations, debts, and issue signals."
+              title="Operational Overview"
+              subtitle="Live facility operations, reservations, customer accounts, and signals."
             >
-              <div className="sp-operational-count-grid">
-                <OperationalCount icon="bi-clock-history" label="Awaiting Arrival" value={data.reservations?.awaitingArrival ?? data.slots.reserved} tone="amber" to="/admin/facility?tab=slots" />
-                <OperationalCount icon="bi-calendar-check" label="Today (24h)" value={data.reservations?.todayScheduled ?? 0} tone="teal" to="/admin/facility?tab=slots" />
-                <OperationalCount icon="bi-calendar-range" label="Advance Pipeline" value={data.reservations?.advancePipeline ?? 0} tone="blue" to="/admin/facility?tab=slots" />
-                <OperationalCount icon="bi-exclamation-triangle-fill" label="Overdue Arrival" value={data.reservations?.overdue ?? 0} tone={(data.reservations?.overdue ?? 0) > 0 ? 'rose' : 'slate'} to="/admin/facility?tab=slots" />
-                <OperationalCount icon="bi-people-fill" label="New customers" value={data.customers} tone="teal" to="/admin/customers" />
-                <OperationalCount icon="bi-arrow-counterclockwise" label="Refunded customers" value={data.operationalSignals.refundedCustomers} tone="amber" to="/admin/refund-exceptions" />
-                <OperationalCount icon="bi-shield-fill-x" label="Blacklisted accounts" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
-                <OperationalCount icon="bi-exclamation-diamond-fill" label="Issues" value={data.operationalSignals.issues} tone="violet" to="/staff/issues" />
-                <OperationalCount icon="bi-chat-left-text-fill" label="Feedbacks" value={data.operationalSignals.feedbacks} tone="blue" to="/admin/customer-feedback" />
-                <OperationalCount icon="bi-cash-coin" label="Customer debts" value={data.operationalSignals.customerDebts} tone="cyan" to="/staff/blacklist" />
+              <div className="sp-operational-categories">
+                {/* Category 1: Facility & Reservations */}
+                <div className="sp-operational-category">
+                  <div className="sp-operational-category-header">
+                    <i className="bi bi-p-square-fill text-primary" />
+                    <span>Facility & Reservation Operations</span>
+                  </div>
+                  <div className="sp-operational-count-grid">
+                    {/* Row 1: Live / Imminent / Overdue Operations */}
+                    <OperationalCount icon="bi-car-front-fill" label="Occupied Slots" value={data.slots.occupied} tone="rose" to="/admin/facility?tab=slots" />
+                    <OperationalCount icon="bi-clock-history" label="Awaiting Arrival" value={data.reservations?.awaitingArrival ?? 0} tone="amber" to="/admin/facility?tab=slots" />
+                    <OperationalCount icon="bi-exclamation-triangle-fill" label="Overdue Arrival" value={data.reservations?.overdue ?? 0} tone={(data.reservations?.overdue ?? 0) > 0 ? 'rose' : 'slate'} to="/admin/facility?tab=slots" />
+
+                    {/* Row 2: Future Scheduled Bookings & Facility Maintenance */}
+                    <OperationalCount icon="bi-calendar-check" label="Upcoming in 24h" value={data.reservations?.todayScheduled ?? 0} tone="teal" to="/admin/facility?tab=slots" />
+                    <OperationalCount icon="bi-calendar-range" label="Future Bookings (>24h)" value={data.reservations?.advancePipeline ?? 0} tone="blue" to="/admin/facility?tab=slots" />
+                    <OperationalCount icon="bi-tools" label="In Maintenance" value={data.slots.maintenance} tone="violet" to="/admin/facility?tab=slots" />
+                  </div>
+                </div>
+
+                {/* Category 2: Customer & Account Activity */}
+                <div className="sp-operational-category">
+                  <div className="sp-operational-category-header">
+                    <i className="bi bi-people-fill text-teal" />
+                    <span>Customer & Account Activity</span>
+                  </div>
+                  <div className="sp-operational-count-grid">
+                    {/* Row 1: Positive / Active Engagement */}
+                    <OperationalCount icon="bi-person-plus-fill" label="New Customers" value={data.customers} tone="teal" to="/admin/customers" />
+                    <OperationalCount icon="bi-chat-left-text-fill" label="Customer Feedback" value={data.operationalSignals.feedbacks} tone="blue" to="/admin/customer-feedback" />
+                    <OperationalCount icon="bi-exclamation-diamond-fill" label="Reported Issues" value={data.operationalSignals.issues} tone="violet" to="/staff/issues" />
+
+                    {/* Row 2: Account Restrictions & Exceptions */}
+                    <OperationalCount icon="bi-shield-fill-x" label="Blacklisted Users" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
+                    <OperationalCount icon="bi-cash-coin" label="Unpaid Debts" value={data.operationalSignals.customerDebts} tone="cyan" to="/staff/blacklist" />
+                    <OperationalCount icon="bi-arrow-counterclockwise" label="Refund Requests" value={data.operationalSignals.refundedCustomers} tone="amber" to="/admin/refund-exceptions" />
+                  </div>
+                </div>
               </div>
             </AnalyticsCard>
 

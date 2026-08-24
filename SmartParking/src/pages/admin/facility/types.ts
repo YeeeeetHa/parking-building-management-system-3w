@@ -64,6 +64,7 @@ export type SlotFutureBooking = {
   licensePlate: string
   vehicleTypeName?: string
   minutesUntilStart: number
+  totalBookings?: number
 }
 
 export type Slot = {
