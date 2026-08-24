@@ -89,12 +89,12 @@ public class MonthlyPassRenewController extends HttpServlet {
                 return;
             }
 
-            pass.setEndDate(newEnd);
-            pass.setStatus("ACTIVE");
-            if (pass.getPricePaid() == null && pass.getPlan() != null) {
-                pass.setPricePaid(price);
+            boolean renewed = MonthlyPassSupport.passDao().renew(pass.getPassId(), 1);
+            if (!renewed) {
+                MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Pass cannot be renewed.");
+                return;
             }
-            MonthlyPassSupport.passDao().edit(pass);
+            pass = MonthlyPassSupport.passDao().findMonthlyPass(pass.getPassId());
             response.getWriter().write("{\"success\":true,\"message\":\"Pass renewed successfully for 30 additional days.\","
                     + "\"pass\":" + MonthlyPassSupport.passToJson(pass) + "}");
         } catch (Exception e) {

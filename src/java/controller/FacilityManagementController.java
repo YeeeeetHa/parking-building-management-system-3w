@@ -825,10 +825,10 @@ public class FacilityManagementController extends HttpServlet {
 
             for (Parkingslot s : aSlots) {
                 String st = s.getStatus() == null ? "AVAILABLE" : s.getStatus().trim().toUpperCase();
-                if (!Boolean.TRUE.equals(s.getIsActive())) {
-                    inactiveCount++;
-                } else if ("OCCUPIED".equals(st)) {
+                if ("OCCUPIED".equals(st)) {
                     occupiedCount++;
+                } else if (!Boolean.TRUE.equals(s.getIsActive())) {
+                    inactiveCount++;
                 } else if ("RESERVED".equals(st)) {
                     reservedCount++;
                 } else if ("MAINTENANCE".equals(st)) {
@@ -1171,7 +1171,7 @@ public class FacilityManagementController extends HttpServlet {
         List<Parkingslot> slots = slotDao.findParkingslotEntities();
         slots.sort((a, b) -> Integer.compare(b.getSlotId(), a.getSlotId()));
 
-        java.util.Map<Integer, java.util.Map<String, Object>> radarMap = slotDao.findUpcomingBookingsRadar(48);
+        java.util.Map<Integer, java.util.Map<String, Object>> radarMap = slotDao.findUpcomingBookingsRadar(720);
 
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Access-Control-Allow-Origin", "*");
@@ -1804,11 +1804,6 @@ public class FacilityManagementController extends HttpServlet {
                                 if (err != null) {
                                     skippedCount++;
                                     skipReasons.add(err);
-                                    break;
-                                }
-                                if (s.getCreatedAt() != null && newArea.getCreatedAt() != null && s.getCreatedAt().before(newArea.getCreatedAt())) {
-                                    skippedCount++;
-                                    skipReasons.add("Hierarchical constraint violation: Slot '" + s.getSlotCode() + "' (created at " + HelperUtils.formatIso(s.getCreatedAt()) + ") predates target zone '" + newArea.getAreaCode() + "' (created at " + HelperUtils.formatIso(newArea.getCreatedAt()) + ").");
                                     break;
                                 }
 

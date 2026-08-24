@@ -44,12 +44,12 @@ const API = '/api/v1/admin/refund-exceptions'
 
 // Allowed workflow transition actions mapped per status
 const ACTIONS: Record<string, string[]> = {
-  pending_review: ['escalate', 'reject', 'cancel'],
-  acknowledged: ['escalate', 'reject', 'cancel'],
-  manual_required: ['escalate', 'reject', 'cancel'],
-  processing: ['escalate', 'fail', 'cancel'],
-  on_hold: ['escalate', 'reject', 'cancel'],
-  escalated: ['fail', 'reject', 'cancel'],
+  pending_review: ['acknowledge', 'start', 'hold', 'escalate', 'reject', 'cancel'],
+  acknowledged: ['start', 'hold', 'escalate', 'reject', 'cancel'],
+  manual_required: ['acknowledge', 'start', 'hold', 'escalate', 'reject', 'cancel'],
+  processing: ['hold', 'escalate', 'fail', 'cancel'],
+  on_hold: ['start', 'escalate', 'reject', 'cancel'],
+  escalated: ['start', 'hold', 'fail', 'reject', 'cancel'],
   failed: ['retry', 'escalate', 'reject', 'cancel'],
   approved: ['fail', 'cancel'],
   resolved: ['reopen'],

@@ -74,6 +74,11 @@ public class SlotSummaryController extends HttpServlet {
             // Calculates available slots and prevents negative values.
             int available = Math.max(0, total - occupied - reserved);
 
+            int[] horizonCounts = slotDao.getHorizonReservationCounts();
+            int awaitingArrival = horizonCounts[0];
+            int todayScheduled  = horizonCounts[1];
+            int advancePipeline = horizonCounts[2];
+
             // Delegates localized slot availability retrieval to the data access object.
             List<Object[]> zoneRows = slotDao.getSlotZoneBreakdown();
 
@@ -106,6 +111,9 @@ public class SlotSummaryController extends HttpServlet {
                 + "\"occupied\":" + occupied + ","
                 + "\"reserved\":" + reserved + ","
                 + "\"available\":" + available + ","
+                + "\"awaitingArrival\":" + awaitingArrival + ","
+                + "\"todayScheduled\":" + todayScheduled + ","
+                + "\"advancePipeline\":" + advancePipeline + ","
                 + "\"zones\":" + zonesJson.toString()
                 + "}");
 

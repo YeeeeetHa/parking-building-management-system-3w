@@ -116,9 +116,10 @@ public class BookingExpirationScheduler implements ServletContextListener {
             int expired = getBookingDao().expireNoShowBookings(noShowCutoff, noShowReason);
             int overstay = getBookingDao().markOverstayBookings(now);
             int abandoned = getBookingDao().expireAbandonedPayments(15);
-            if (expired > 0 || overstay > 0 || abandoned > 0) {
-                LOGGER.log(Level.INFO, "Booking maintenance completed: expired={0}, overstay={1}, abandonedPayments={2}.",
-                        new Object[] { Integer.valueOf(expired), Integer.valueOf(overstay), Integer.valueOf(abandoned) });
+            int synced = getBookingDao().syncImminentSlotReservations(30);
+            if (expired > 0 || overstay > 0 || abandoned > 0 || synced > 0) {
+                LOGGER.log(Level.INFO, "Booking maintenance completed: expired={0}, overstay={1}, abandonedPayments={2}, syncedReservations={3}.",
+                        new Object[] { Integer.valueOf(expired), Integer.valueOf(overstay), Integer.valueOf(abandoned), Integer.valueOf(synced) });
             }
         } catch (RuntimeException exception) {
             LOGGER.log(Level.SEVERE, "Booking expiration scheduler failed.", exception);

@@ -1092,6 +1092,60 @@ BEGIN
 END;
 GO
 
+CREATE OR ALTER PROCEDURE [dbo].[sp_AlignDemoDataToCurrentDay] AS
+BEGIN
+    SET NOCOUNT ON;
+
+    -- 1. Overdue bookings (IDs 1..3)
+    UPDATE dbo.Booking
+    SET target_time = DATEADD(minute, - (15 + booking_id * 12), SYSDATETIME()),
+        departure_time = DATEADD(hour, 2, DATEADD(minute, - (15 + booking_id * 12), SYSDATETIME()))
+    WHERE booking_id IN (1, 2, 3);
+
+    -- 2. Awaiting Arrival (IDs 4..7)
+    UPDATE dbo.Booking
+    SET target_time = DATEADD(minute, - (booking_id - 4) * 2, SYSDATETIME()),
+        departure_time = DATEADD(hour, 2, DATEADD(minute, - (booking_id - 4) * 2, SYSDATETIME()))
+    WHERE booking_id IN (4, 5, 6, 7);
+
+    -- 3. Today Upcoming 0 to 5 hours (IDs 8..50) with varying offsets
+    UPDATE dbo.Booking
+    SET target_time = DATEADD(minute, 15 + (booking_id - 8) * 7, SYSDATETIME()),
+        departure_time = DATEADD(hour, 2, DATEADD(minute, 15 + (booking_id - 8) * 7, SYSDATETIME()))
+    WHERE booking_id BETWEEN 8 AND 50;
+
+    -- 4. Historical Past Bookings (IDs 51..60) to -1 to -7 days
+    UPDATE dbo.Booking
+    SET target_time = DATEADD(day, -((booking_id - 50) % 7 + 1), DATEADD(hour, -((booking_id - 50) * 2), SYSDATETIME())),
+        departure_time = DATEADD(hour, 2, DATEADD(day, -((booking_id - 50) % 7 + 1), DATEADD(hour, -((booking_id - 50) * 2), SYSDATETIME())))
+    WHERE booking_id BETWEEN 51 AND 60;
+
+    -- 5. Far Future Scheduled Bookings (IDs 61..80 and 133..274) to +1 to +20 days
+    UPDATE dbo.Booking
+    SET target_time = DATEADD(day, ((booking_id % 19) + 1), DATEADD(minute, (booking_id % 60) * 8, SYSDATETIME())),
+        departure_time = DATEADD(hour, 2, DATEADD(day, ((booking_id % 19) + 1), DATEADD(minute, (booking_id % 60) * 8, SYSDATETIME())))
+    WHERE (booking_id BETWEEN 61 AND 80) OR (booking_id BETWEEN 133 AND 274);
+
+    -- 6. Live Occupied Tickets to recent hours
+    UPDATE dbo.Ticket
+    SET entry_time = DATEADD(minute, -((ticket_id % 12 + 1) * 25), SYSDATETIME())
+    WHERE check_out_time IS NULL AND status IN ('active', 'CHECKED_IN');
+
+    -- 7. Synchronize physical parking slot statuses
+    UPDATE dbo.Parking_slot SET status = 'Empty'
+    WHERE status NOT IN ('Maintenance', 'Removed', 'Disabled', 'Occupied');
+
+    UPDATE dbo.Parking_slot SET status = 'Reserved'
+    WHERE slot_id IN (
+        1,2,3,4,6,7,8,10,14,20,26,27,30,31,33,40,41,43,47,
+        194,195,196,197,198,199,200,201,202,
+        313,314,315,317,318,319,320,321,322,323
+    );
+
+    PRINT 'Successfully aligned all demo bookings and session timestamps dynamically!';
+END;
+GO
+
 USE [master]
 GO
 ALTER DATABASE [MainParkingDB] SET READ_WRITE 

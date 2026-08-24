@@ -47,6 +47,13 @@ type DashboardData = {
     maintenance: number
     inactive: number
   }
+  reservations?: {
+    total: number
+    awaitingArrival: number
+    todayScheduled: number
+    advancePipeline: number
+    overdue: number
+  }
   sessions: { total: number; active: number; completed: number }
   activeVehicles: ActiveVehicleItem[]
 }
@@ -100,7 +107,8 @@ export default function DashboardPage() {
 
   const occupancyRate = useMemo(() => {
     if (!data?.slots.total) return 0
-    return Math.round((data.slots.occupied / data.slots.total) * 1000) / 10
+    const operationalTotal = Math.max(1, data.slots.total - (data.slots.maintenance || 0) - (data.slots.inactive || 0))
+    return Math.round((data.slots.occupied / operationalTotal) * 1000) / 10
   }, [data])
 
   function resetFilters() {
@@ -180,15 +188,26 @@ export default function DashboardPage() {
                   { label: 'Inactive', value: data.slots.inactive, color: '#64748b' },
                 ]}
               />
-              <div className="sp-card-footnote"><i className="bi bi-p-square-fill" /> {data.slots.total} slots total</div>
+              <div className="sp-card-footnote d-flex justify-content-between align-items-center">
+                <span><i className="bi bi-p-square-fill" /> {data.slots.total} slots total</span>
+                {data.reservations && (
+                  <span className="text-warning-emphasis fw-semibold small">
+                    <i className="bi bi-bookmark-check-fill me-1" />{data.reservations.awaitingArrival} awaiting • {data.reservations.todayScheduled} today
+                  </span>
+                )}
+              </div>
             </AnalyticsCard>
 
             <AnalyticsCard
               className="sp-operational-counts-card"
-              title="Operational counts"
-              subtitle="Counts within the selected period, facility and vehicle type."
+              title="Operational counts & Pipeline"
+              subtitle="Reservation pipeline, registrations, debts, and issue signals."
             >
               <div className="sp-operational-count-grid">
+                <OperationalCount icon="bi-clock-history" label="Awaiting Arrival" value={data.reservations?.awaitingArrival ?? data.slots.reserved} tone="amber" to="/admin/facility?tab=slots" />
+                <OperationalCount icon="bi-calendar-check" label="Today (24h)" value={data.reservations?.todayScheduled ?? 0} tone="teal" to="/admin/facility?tab=slots" />
+                <OperationalCount icon="bi-calendar-range" label="Advance Pipeline" value={data.reservations?.advancePipeline ?? 0} tone="blue" to="/admin/facility?tab=slots" />
+                <OperationalCount icon="bi-exclamation-triangle-fill" label="Overdue Arrival" value={data.reservations?.overdue ?? 0} tone={(data.reservations?.overdue ?? 0) > 0 ? 'rose' : 'slate'} to="/admin/facility?tab=slots" />
                 <OperationalCount icon="bi-people-fill" label="New customers" value={data.customers} tone="teal" to="/admin/customers" />
                 <OperationalCount icon="bi-arrow-counterclockwise" label="Refunded customers" value={data.operationalSignals.refundedCustomers} tone="amber" to="/admin/refund-exceptions" />
                 <OperationalCount icon="bi-shield-fill-x" label="Blacklisted accounts" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />

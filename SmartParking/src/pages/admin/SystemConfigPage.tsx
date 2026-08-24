@@ -137,7 +137,7 @@ export default function AdminSystemConfigPage() {
   // Triggers on dependency changes to perform component side effects
   useEffect(() => {
     void fetchConfig()
-    if (!isAdmin) {
+    if (isAdmin) {
       void fetchPricing()
     }
   }, [fetchConfig, fetchPricing, isAdmin])
@@ -322,7 +322,7 @@ export default function AdminSystemConfigPage() {
         ))}
       </section>
 
-      {!isAdmin && (
+      {isAdmin && (
         <section className="sp-card p-4 mt-4">
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>

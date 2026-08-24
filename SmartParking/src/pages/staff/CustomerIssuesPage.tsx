@@ -122,7 +122,7 @@ export default function CustomerIssuesPage() {
   const [noteText, setNoteText] = useState('')
   const [busy, setBusy] = useState(false)
   const [suggestion, setSuggestion] = useState<{ slotId: number; slotCode: string; areaCode: string; message: string } | null>(null)
-  const [statusChoice, setStatusChoice] = useState<'' | 'resolved' | 'rejected'>('')
+  const [statusChoice, setStatusChoice] = useState<'' | 'in_progress' | 'resolved' | 'rejected' | 'closed'>('')
   const [checkoutConfirm, setCheckoutConfirm] = useState(false)
   const [checkoutResult, setCheckoutResult] = useState<{ tone: 'success' | 'warning' | 'danger'; message: string } | null>(null)
 
@@ -467,12 +467,14 @@ export default function CustomerIssuesPage() {
                   className="form-select"
                   style={{ maxWidth: '220px' }}
                   value={statusChoice}
-                  onChange={(e) => setStatusChoice(e.target.value as '' | 'resolved' | 'rejected')}
+                  onChange={(e) => setStatusChoice(e.target.value as '' | 'in_progress' | 'resolved' | 'rejected' | 'closed')}
                   disabled={busy || isFinal}
                 >
                   <option value="">Keep current status</option>
+                  <option value="in_progress">In Progress</option>
                   <option value="resolved">Resolved</option>
                   <option value="rejected">Rejected</option>
+                  <option value="closed">Closed</option>
                 </select>
                 {isFinal && (
                   <div className="text-muted small mt-2">

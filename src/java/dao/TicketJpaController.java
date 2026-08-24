@@ -1132,8 +1132,9 @@ public class TicketJpaController implements Serializable {
         if (targetTimestamp == null) return false;
         List rows = em.createNativeQuery(
                 "SELECT 1 FROM dbo.Booking WHERE booking_id <> ? AND slot_id = ? "
-                        + "AND LOWER(LTRIM(RTRIM(status))) = 'active' AND target_time > ?")
-                .setParameter(1, bookingId).setParameter(2, slotId).setParameter(3, targetTimestamp)
+                        + "AND LOWER(LTRIM(RTRIM(status))) = 'active' "
+                        + "AND target_time >= GETDATE() AND target_time <= DATEADD(minute, 30, GETDATE())")
+                .setParameter(1, bookingId).setParameter(2, slotId)
                 .setMaxResults(1).getResultList();
         return !rows.isEmpty();
     }

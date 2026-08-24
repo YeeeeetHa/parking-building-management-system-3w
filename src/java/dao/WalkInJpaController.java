@@ -200,15 +200,19 @@ public class WalkInJpaController implements Serializable {
                     customerName != null && !customerName.trim().isEmpty());
             int vehicleId = findOrUpdateVehicle(em, customerId, vehicleTypeId, normalizedPlate);
 
-            // Check if vehicle has an active monthly pass
+            // Check if vehicle has an active monthly pass valid for this slot's zone
             Integer activePassId = null;
             List passRows = em.createNativeQuery(
-                    "SELECT TOP 1 pass_id FROM dbo.Monthly_pass WHERE "
-                    + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(license_plate)),'-',''),' ',''),'.','')) = "
+                    "SELECT TOP 1 mp.pass_id FROM dbo.Monthly_pass mp "
+                    + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id "
+                    + "JOIN dbo.Parking_slot ps ON ps.slot_id = ? "
+                    + "WHERE UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(mp.license_plate)),'-',''),' ',''),'.','')) = "
                     + "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(?)),'-',''),' ',''),'.','')) "
-                    + "AND status = 'ACTIVE' AND end_date >= GETDATE() "
-                    + "ORDER BY end_date DESC")
-                    .setParameter(1, normalizedPlate)
+                    + "AND mp.status = 'ACTIVE' AND mp.end_date >= GETDATE() "
+                    + "AND (mpp.area_id IS NULL OR mpp.area_id = ps.area_id) "
+                    + "ORDER BY mp.end_date DESC")
+                    .setParameter(1, slotId)
+                    .setParameter(2, normalizedPlate)
                     .getResultList();
             if (!passRows.isEmpty()) {
                 activePassId = ((Number) passRows.get(0)).intValue();
@@ -218,7 +222,7 @@ public class WalkInJpaController implements Serializable {
                     "INSERT INTO dbo.Booking (customer_name, customer_email, license_plate, "
                     + "vehicle_type_id, slot_id, target_time, departure_time, created_at, status, payment_method, "
                     + "source_type, created_by_staff_id, idempotency_key, customer_id) "
-                    + "OUTPUT INSERTED.booking_id VALUES (?, ?, ?, ?, ?, GETDATE(), DATEADD(hour, 2, GETDATE()), "
+                    + "OUTPUT INSERTED.booking_id VALUES (?, ?, ?, ?, ?, GETDATE(), NULL, "
                     + "GETDATE(), 'occupied', ?, 'WALK_IN', ?, ?, ?)")
                     .setParameter(1, normalizedName)
                     .setParameter(2, normalizedEmail)
@@ -256,6 +260,38 @@ public class WalkInJpaController implements Serializable {
                     .setParameter(1, qrText)
                     .setParameter(2, ticketId)
                     .executeUpdate();
+
+            // Snapshot rate plan pricing into dbo.Payment
+            try {
+                int methodId = activePassId != null ? 3 : 1; // 3=MonthlyPass, 1=Cash
+                String pStatus = activePassId != null ? "Verified" : "Pending";
+                String sourceName = activePassId != null ? "MONTHLY_PASS" : "WALK_IN";
+                dao.PricingrulesJpaController pricingDao = utils.JpaFactory.getPricingrulesController();
+                if (pricingDao != null) {
+                    dao.PricingrulesJpaController.FeeBreakdown fee = pricingDao.calculateFee(
+                            vehicleTypeId, new java.util.Date(), new java.util.Date(System.currentTimeMillis() + 3600 * 1000L),
+                            null, utils.JpaFactory.getSystemConfigController());
+                    if (fee != null) {
+                        em.createNativeQuery(
+                                "INSERT INTO dbo.Payment (ticket_id,payment_method_id,amount,discount,final_amount,status,note,"
+                                + "revenue_source,pricing_rule_id,rate_revision,snapshot_first_hour_price,snapshot_next_hour_price,"
+                                + "snapshot_max_daily_price,snapshot_rounding_minutes,price_snapshot_at,base_fee,extra_hours_fee,"
+                                + "peak_surcharge,overdue_fee,billed_hours) VALUES (?,?,?,?,?,?,N'Walk-in price snapshot created',"
+                                + "?,?,?,?,?,?,?,GETDATE(),?,?,?,?,?)")
+                                .setParameter(1, ticketId).setParameter(2, methodId)
+                                .setParameter(3, fee.finalAmount.add(fee.discount)).setParameter(4, fee.discount)
+                                .setParameter(5, activePassId != null ? java.math.BigDecimal.ZERO : fee.finalAmount).setParameter(6, pStatus).setParameter(7, sourceName)
+                                .setParameter(8, fee.pricingRuleId).setParameter(9, fee.rateRevision)
+                                .setParameter(10, fee.snapshotFirstHourPrice).setParameter(11, fee.snapshotNextHourPrice)
+                                .setParameter(12, fee.snapshotMaxDailyPrice).setParameter(13, fee.snapshotRoundingMinutes)
+                                .setParameter(14, fee.baseFee).setParameter(15, fee.extraHoursFee)
+                                .setParameter(16, fee.peakSurcharge).setParameter(17, fee.overdueFee)
+                                .setParameter(18, fee.billedHours).executeUpdate();
+                    }
+                }
+            } catch (Exception ex) {
+                // non-fatal snapshot fallback
+            }
 
             if (usePhysicalCard && card != null) {
                 assignQrCard(em, card, ticketId, staffId);

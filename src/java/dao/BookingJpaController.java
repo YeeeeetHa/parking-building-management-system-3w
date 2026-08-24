@@ -364,6 +364,39 @@ public class BookingJpaController implements Serializable {
     }
 
     /**
+     * Synchronizes physical slot status to 'Reserved' for confirmed advance bookings
+     * whose target arrival time has entered the imminent arrival window (e.g. within 30 minutes).
+     *
+     * @param windowMinutes minutes look-ahead horizon (default 30)
+     * @return count of slots updated to Reserved
+     */
+    public int syncImminentSlotReservations(int windowMinutes) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            int updated = em.createNativeQuery(
+                    "UPDATE s SET s.status = 'Reserved' "
+                    + "FROM dbo.Parking_slot s "
+                    + "JOIN dbo.Booking b ON b.slot_id = s.slot_id "
+                    + "WHERE LOWER(LTRIM(RTRIM(s.status))) IN ('empty', 'available') "
+                    + "AND COALESCE(s.is_active, 1) = 1 "
+                    + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active', 'confirmed') "
+                    + "AND b.target_time <= DATEADD(minute, ?, GETDATE()) "
+                    + "AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > GETDATE() "
+                    + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket t WHERE t.booking_id = b.booking_id AND t.check_out_time IS NULL)")
+                    .setParameter(1, Math.max(1, windowMinutes))
+                    .executeUpdate();
+            em.getTransaction().commit();
+            return updated;
+        } catch (RuntimeException exception) {
+            rollbackIfActive(em);
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
      * Creates an advance booking after checking slot and vehicle conflicts.
      * Allows one customer to reserve multiple slots in the same time range while
      * rejecting duplicate vehicle or slot reservations safely.
@@ -1091,8 +1124,24 @@ public class BookingJpaController implements Serializable {
                     || "active".equalsIgnoreCase(booking.getStatus()))) {
                 return rollback(em, "BOOKING_NOT_RELOCATABLE", "Booking is not in a relocatable state.");
             }
-            if (destination == null || !"empty".equalsIgnoreCase(destination.getStatus())) {
+            if (destination == null || !"empty".equalsIgnoreCase(destination.getStatus()) || Boolean.FALSE.equals(destination.getIsActive())) {
                 return rollback(em, "SLOT_UNAVAILABLE", "The destination slot is unavailable.");
+            }
+            // Check overlap on destination slot for the booking duration
+            Date winStart = booking.getTargetTime() != null ? booking.getTargetTime() : new Date();
+            Date winEnd = booking.getDepartureTime() != null ? booking.getDepartureTime() : new Date(System.currentTimeMillis() + 2 * 3600 * 1000L);
+            Number destinationOverlaps = (Number) em.createNativeQuery(
+                    "SELECT COUNT(1) FROM dbo.Booking b "
+                    + "WHERE b.slot_id = ?1 AND b.booking_id <> ?2 "
+                    + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
+                    + "AND b.target_time < ?3 AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > ?4")
+                    .setParameter(1, newSlotId)
+                    .setParameter(2, bookingId)
+                    .setParameter(3, winEnd)
+                    .setParameter(4, winStart)
+                    .getSingleResult();
+            if (destinationOverlaps != null && destinationOverlaps.intValue() > 0) {
+                return rollback(em, "SLOT_CONFLICT", "The destination slot has an overlapping reservation during this session.");
             }
             if (vehicleTypeId != null) {
                 Vehicletype vehicleType = em.find(Vehicletype.class, vehicleTypeId);
@@ -1544,7 +1593,7 @@ public class BookingJpaController implements Serializable {
                     + "FROM dbo.Booking b "
                     + "JOIN dbo.Ticket t ON t.booking_id = b.booking_id "
                     + "WHERE LOWER(LTRIM(RTRIM(b.status))) = 'occupied' "
-                    + "AND LOWER(LTRIM(RTRIM(t.status))) = 'active' "
+                    + "AND LOWER(LTRIM(RTRIM(t.status))) IN ('active', 'checked_in') "
                     + "AND COALESCE(t.expected_check_out_at, b.departure_time) < GETDATE() "
                     + "AND (b.overstay_minutes = 0 "
                     + "  OR DATEDIFF(minute, COALESCE(t.expected_check_out_at, b.departure_time), GETDATE()) > b.overstay_minutes)")
@@ -1571,11 +1620,15 @@ public class BookingJpaController implements Serializable {
         if (slot == null || !"reserved".equalsIgnoreCase(slot.getStatus())) {
             return;
         }
-        Long liveBookings = em.createQuery(SQLCommands.OTHER_LIVE_BOOKINGS_FOR_SLOT, Long.class)
-                .setParameter("slotId", slot.getSlotId())
-                .setParameter("bookingId", booking.getBookingId())
+        Number liveBookings = (Number) em.createNativeQuery(
+                "SELECT COUNT(1) FROM dbo.Booking WHERE slot_id = ?1 "
+                + "AND booking_id <> ?2 "
+                + "AND LOWER(LTRIM(RTRIM(status))) IN ('active', 'occupied', 'pending-approval', 'needs-review') "
+                + "AND target_time <= DATEADD(minute, 30, GETDATE())")
+                .setParameter(1, slot.getSlotId())
+                .setParameter(2, booking.getBookingId())
                 .getSingleResult();
-        if (liveBookings == null || liveBookings.longValue() == 0L) {
+        if (liveBookings == null || liveBookings.intValue() == 0) {
             slot.setStatus("Empty");
         }
     }

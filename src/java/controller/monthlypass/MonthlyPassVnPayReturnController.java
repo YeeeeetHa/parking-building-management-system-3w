@@ -38,35 +38,39 @@ public class MonthlyPassVnPayReturnController extends HttpServlet {
             String amountStr = params.get("vnp_Amount");
 
             if (hashValid && txnRef != null) {
-                MonthlyPass pass = MonthlyPassSupport.passDao().findByVnpayTxnRef(txnRef);
-                if (pass != null) {
-                    if ("00".equals(responseCode) && "00".equals(params.get("vnp_TransactionStatus"))) {
-                        long returnedAmount = amountStr != null ? Long.parseLong(amountStr) : -1L;
-                        BigDecimal bdAmount = new BigDecimal(returnedAmount / 100);
-                        if ("PENDING_PAYMENT".equals(pass.getStatus())) {
-                            boolean settled = MonthlyPassSupport.passDao().settleVnpay(txnRef, bdAmount);
-                            if (settled) {
-                                response.sendRedirect(MonthlyPassSupport.getFrontendUrl()
-                                        + "/customer/my-passes?result=success");
+                if ("00".equals(responseCode) && "00".equals(params.get("vnp_TransactionStatus"))) {
+                    long returnedAmount = amountStr != null ? Long.parseLong(amountStr) : -1L;
+                    BigDecimal bdAmount = new BigDecimal(returnedAmount / 100);
+                    if (txnRef.startsWith("RN")) {
+                        boolean settled = MonthlyPassSupport.passDao().settleVnpayRenewal(txnRef, bdAmount);
+                        if (settled) {
+                            response.sendRedirect(MonthlyPassSupport.getFrontendUrl()
+                                    + "/customer/my-passes?result=renew-success");
+                            return;
+                        }
+                    } else {
+                        MonthlyPass pass = MonthlyPassSupport.passDao().findByVnpayTxnRef(txnRef);
+                        if (pass != null) {
+                            if ("PENDING_PAYMENT".equals(pass.getStatus())) {
+                                boolean settled = MonthlyPassSupport.passDao().settleVnpay(txnRef, bdAmount);
+                                if (settled) {
+                                    response.sendRedirect(MonthlyPassSupport.getFrontendUrl()
+                                            + "/customer/my-passes?result=success");
+                                    return;
+                                }
                             } else {
-                                response.sendRedirect(MonthlyPassSupport.getFrontendUrl()
-                                        + "/customer/my-passes?result=failed");
-                            }
-                        } else {
-                            boolean settled = MonthlyPassSupport.passDao().settleVnpayRenewal(txnRef, bdAmount);
-                            if (settled) {
-                                response.sendRedirect(MonthlyPassSupport.getFrontendUrl()
-                                        + "/customer/my-passes?result=renew-success");
-                            } else {
-                                response.sendRedirect(MonthlyPassSupport.getFrontendUrl()
-                                        + "/customer/my-passes?result=failed");
+                                boolean settled = MonthlyPassSupport.passDao().settleVnpayRenewal(txnRef, bdAmount);
+                                if (settled) {
+                                    response.sendRedirect(MonthlyPassSupport.getFrontendUrl()
+                                            + "/customer/my-passes?result=renew-success");
+                                    return;
+                                }
                             }
                         }
-                        return;
-                    } else {
-                        MonthlyPassSupport.passDao().failPendingVnpay(txnRef);
-                        MonthlyPassSupport.passDao().failPendingVnpayRenewal(txnRef);
                     }
+                } else {
+                    MonthlyPassSupport.passDao().failPendingVnpay(txnRef);
+                    MonthlyPassSupport.passDao().failPendingVnpayRenewal(txnRef);
                 }
             }
             response.sendRedirect(MonthlyPassSupport.getFrontendUrl() + "/customer/my-passes?result=failed");

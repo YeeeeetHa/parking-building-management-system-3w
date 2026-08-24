@@ -127,6 +127,12 @@ final class AnalyticsSupport {
                 .append("\"reserved\":").append(data.slots.reserved).append(',')
                 .append("\"maintenance\":").append(data.slots.maintenance).append(',')
                 .append("\"inactive\":").append(data.slots.inactive).append("},");
+        json.append("\"reservations\":{")
+                .append("\"total\":").append(data.reservations.total).append(',')
+                .append("\"awaitingArrival\":").append(data.reservations.awaitingArrival).append(',')
+                .append("\"todayScheduled\":").append(data.reservations.todayScheduled).append(',')
+                .append("\"advancePipeline\":").append(data.reservations.advancePipeline).append(',')
+                .append("\"overdue\":").append(data.reservations.overdue).append("},");
         json.append("\"sessions\":{")
                 .append("\"total\":").append(data.sessions.total).append(',')
                 .append("\"active\":").append(data.sessions.active).append(',')

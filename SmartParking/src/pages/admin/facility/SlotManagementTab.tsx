@@ -140,45 +140,115 @@ function formatSlotVehicleType(type?: string): { name: string; icon: string } {
 
 function formatCountdown(minutesUntilStart?: number): string {
   if (minutesUntilStart == null) return 'Soon'
-  if (minutesUntilStart <= 0) return 'Now'
-  if (minutesUntilStart < 60) return `${minutesUntilStart}m`
-  const hours = Math.floor(minutesUntilStart / 60)
-  const mins = minutesUntilStart % 60
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
+  const absMins = Math.abs(minutesUntilStart)
+  if (absMins === 0) return 'Now'
+  if (absMins < 60) return `${absMins}m`
+  if (absMins < 1440) {
+    const hours = Math.floor(absMins / 60)
+    const mins = absMins % 60
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
+  }
+  const days = Math.floor(absMins / 1440)
+  const remHours = Math.floor((absMins % 1440) / 60)
+  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`
 }
 
 function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: boolean, futureBooking?: SlotFutureBooking) {
+  const s = (status || 'AVAILABLE').toUpperCase()
+
+  // 1. Occupied status always takes priority (even if parent hierarchy was disabled)
+  if (s === 'OCCUPIED') {
+    return {
+      label: 'Occupied',
+      fullLabel: hasFutureBooking && futureBooking ? `Occupied (Next in ${formatCountdown(futureBooking.minutesUntilStart)})` : 'Occupied',
+      badgeClass: 'bg-danger text-white',
+      cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
+      dotColor: '#dc3545',
+      isUpcoming: false,
+      isOccupied: true,
+      hasFutureWarning: Boolean(hasFutureBooking && futureBooking),
+      futureCountdown: hasFutureBooking && futureBooking ? formatCountdown(futureBooking.minutesUntilStart) : undefined,
+    }
+  }
+
+  // 2. Inactive / disabled status
   if (isActive === false) {
     return {
       label: 'Inactive',
+      fullLabel: 'Inactive',
       badgeClass: 'bg-secondary text-white',
       cardClass: 'border-secondary-subtle bg-light opacity-75',
       dotColor: '#6c757d',
       isUpcoming: false,
     }
   }
-  const s = (status || 'AVAILABLE').toUpperCase()
-  if (s === 'OCCUPIED') {
-    return {
-      label: 'Occupied',
-      badgeClass: 'bg-danger text-white',
-      cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
-      dotColor: '#dc3545',
-      isUpcoming: false,
-    }
-  }
+
+  // 3. Reserved status (Future countdown, Awaiting Arrival, Overdue arrival, or Manual Hold)
   if (s === 'RESERVED') {
+    const mins = futureBooking?.minutesUntilStart
+    const hasBooking = Boolean(futureBooking && mins != null)
+    const isFuture = hasBooking && mins! > 0
+    const isOverdue = hasBooking && mins! < 0 && Math.abs(mins!) > 15
+    const isAwaiting = hasBooking && mins! <= 0 && Math.abs(mins!) <= 15
+
+    if (isFuture) {
+      const cd = formatCountdown(mins)
+      return {
+        label: `in ${cd}`,
+        fullLabel: `Reserved (in ${cd})`,
+        badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+        badgeStyle: { backgroundColor: '#fef08a' },
+        cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
+        dotColor: '#eab308',
+        isUpcoming: false,
+        futureCountdown: cd,
+      }
+    }
+
+    if (isOverdue) {
+      const overdueCd = formatCountdown(mins)
+      return {
+        label: `Overdue (+${overdueCd})`,
+        fullLabel: `Overdue Reservation (+${overdueCd})`,
+        badgeClass: 'text-white fw-bold shadow-sm',
+        badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
+        cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
+        dotColor: '#ea580c',
+        isUpcoming: false,
+        isOverdue: true,
+        overdueCountdown: overdueCd,
+      }
+    }
+
+    if (isAwaiting) {
+      return {
+        label: 'Awaiting',
+        fullLabel: 'Reserved (Awaiting Arrival)',
+        badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+        badgeStyle: { backgroundColor: '#fde047' },
+        cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
+        dotColor: '#eab308',
+        isUpcoming: false,
+        isAwaiting: true,
+      }
+    }
+
+    // Manual hold / unattached
     return {
       label: 'Reserved',
-      badgeClass: 'bg-warning text-dark',
+      fullLabel: 'Reserved',
+      badgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
       cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
       dotColor: '#eab308',
       isUpcoming: false,
     }
   }
+
+  // 4. Maintenance
   if (s === 'MAINTENANCE') {
     return {
       label: 'Maintenance',
+      fullLabel: 'Maintenance',
       badgeClass: 'text-white',
       badgeStyle: { backgroundColor: '#7c3aed' },
       cardClass: 'border-purple-subtle bg-purple-subtle',
@@ -188,9 +258,24 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     }
   }
 
-  // Available with Upcoming Reservation
+  // 5. Available with Upcoming Reservation (>30m)
   if (hasFutureBooking && futureBooking) {
-    const cd = formatCountdown(futureBooking.minutesUntilStart)
+    const mins = futureBooking.minutesUntilStart
+    const isOverdue = mins != null && mins < 0 && Math.abs(mins) > 15
+    const cd = formatCountdown(mins)
+    if (isOverdue) {
+      return {
+        label: `Overdue (+${cd})`,
+        fullLabel: `Overdue Reservation (+${cd})`,
+        badgeClass: 'text-white fw-bold',
+        badgeStyle: { backgroundColor: '#ea580c' },
+        cardClass: 'border-warning-subtle bg-white',
+        dotColor: '#ea580c',
+        isUpcoming: true,
+        isOverdue: true,
+        overdueCountdown: cd,
+      }
+    }
     return {
       label: `in ${cd}`,
       fullLabel: `Upcoming (in ${cd})`,
@@ -200,11 +285,13 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       cardStyle: { borderColor: '#fde047' },
       dotColor: '#eab308',
       isUpcoming: true,
+      futureCountdown: cd,
     }
   }
 
   return {
     label: 'Available',
+    fullLabel: 'Available',
     badgeClass: 'bg-success-subtle text-success border border-success-subtle',
     cardClass: 'border-success-subtle bg-white',
     dotColor: '#16a34a',
@@ -848,7 +935,7 @@ export default function SlotManagementTab({
             const isExpanded = expandedZoneIds.has(zoneKey)
             const zoneName = group.area ? group.area.areaCode : 'Unassigned Slots'
             const floorCode = group.area ? floors.find(f => f.floorId === group.area?.floorId)?.floorCode : null
-            const layoutVal = resolveEffectiveLayout(group.area)
+            const layoutVal = resolveEffectiveLayout(group.area, vehicleTypes)
             const layoutObj = MAP_LAYOUT_OPTIONS.find(l => l.value === layoutVal) || MAP_LAYOUT_OPTIONS[1]
             const allZoneSelected =
               group.slots.length > 0 && group.slots.every(s => s.slotId != null && sel.selectedSlotIds.has(s.slotId))
@@ -900,7 +987,7 @@ export default function SlotManagementTab({
                   </div>
 
                   {/* Zone Overview Summary Metrics (Dynamic by Filter) */}
-                  <div className="d-flex align-items-center gap-2 flex-wrap small">
+                  <div className="d-flex align-items-center justify-content-end gap-2 flex-wrap small ms-auto">
                     {selectedStatusFilter === 'ALL' ? (
                       <>
                         {zoneAvailableCount > 0 && (
@@ -1049,6 +1136,12 @@ export default function SlotManagementTab({
                                   {isOccupied && (
                                     <span className="spinner-grow spinner-grow-sm text-white" style={{ width: '4px', height: '4px' }}></span>
                                   )}
+                                  {statusInfo.isOverdue && (
+                                    <i className="bi bi-exclamation-triangle-fill me-0.5" style={{ fontSize: '0.65rem' }}></i>
+                                  )}
+                                  {statusInfo.isAwaiting && (
+                                    <span className="spinner-grow spinner-grow-sm text-dark me-0.5" style={{ width: '4px', height: '4px' }}></span>
+                                  )}
                                   {statusInfo.isUpcoming && (
                                     <i className="bi bi-clock-history me-0.5" style={{ fontSize: '0.65rem' }}></i>
                                   )}
@@ -1155,22 +1248,26 @@ export default function SlotManagementTab({
                                     </span>
                                   </td>
                                   <td>
-                                    {s.hasFutureBooking && s.futureBooking ? (
-                                      <span className="badge bg-warning bg-opacity-25 text-dark border border-warning" title={`Booking #${s.futureBooking.bookingId}`}>
-                                        <i className="bi bi-clock-history me-1 text-warning-emphasis"></i>
-                                        in {formatCountdown(s.futureBooking.minutesUntilStart)} — {s.futureBooking.customerName} ({s.futureBooking.licensePlate})
-                                      </span>
-                                    ) : isOccupiedOrReserved ? (
-                                      <button
-                                        className="btn btn-xs btn-outline-primary py-0 px-2"
-                                        style={{ fontSize: '0.72rem' }}
-                                        onClick={() => void openSessionModal(s)}
-                                      >
-                                        <i className="bi bi-eye me-1"></i>Inspect Session
-                                      </button>
-                                    ) : (
-                                      <span className="text-muted small">—</span>
-                                    )}
+                                    <div className="d-flex flex-wrap align-items-center gap-1">
+                                      {isOccupiedOrReserved && (
+                                        <button
+                                          className="btn btn-xs btn-outline-primary py-0 px-2"
+                                          style={{ fontSize: '0.72rem' }}
+                                          onClick={() => void openSessionModal(s)}
+                                        >
+                                          <i className="bi bi-eye me-1"></i>Inspect Session
+                                        </button>
+                                      )}
+                                      {s.hasFutureBooking && s.futureBooking && (
+                                        <span className="badge bg-warning bg-opacity-25 text-dark border border-warning" title={`Booking #${s.futureBooking.bookingId}`}>
+                                          <i className="bi bi-clock-history me-1 text-warning-emphasis"></i>
+                                          in {formatCountdown(s.futureBooking.minutesUntilStart)} — {s.futureBooking.customerName} ({s.futureBooking.licensePlate})
+                                        </span>
+                                      )}
+                                      {!isOccupiedOrReserved && !(s.hasFutureBooking && s.futureBooking) && (
+                                        <span className="text-muted small">—</span>
+                                      )}
+                                    </div>
                                   </td>
                                   <td>
                                     <span className="text-muted small font-monospace">
@@ -1501,6 +1598,33 @@ export default function SlotManagementTab({
               </div>
             ) : sessionData && (sessionData.bookingId || sessionData.ticketId || (sessionData.licensePlate && sessionData.licensePlate !== 'N/A')) ? (
               <div className="space-y-3">
+                {sessionModalSlot.hasFutureBooking && sessionModalSlot.futureBooking && sessionModalSlot.futureBooking.minutesUntilStart < -15 && (
+                  <div className="alert alert-danger py-2 px-3 small d-flex align-items-center justify-content-between mb-3 shadow-sm">
+                    <div>
+                      <i className="bi bi-exclamation-triangle-fill me-1 fs-6 text-danger"></i>
+                      <strong>Overdue Arrival:</strong> Customer has missed their scheduled arrival time by {formatCountdown(sessionModalSlot.futureBooking.minutesUntilStart)}.
+                    </div>
+                  </div>
+                )}
+
+                {sessionModalSlot.hasFutureBooking && sessionModalSlot.futureBooking && sessionModalSlot.futureBooking.minutesUntilStart <= 0 && sessionModalSlot.futureBooking.minutesUntilStart >= -15 && (
+                  <div className="alert alert-warning py-2 px-3 small d-flex align-items-center justify-content-between mb-3 shadow-sm">
+                    <div>
+                      <i className="bi bi-clock-history me-1 fs-6 text-warning-emphasis"></i>
+                      <strong>Awaiting Arrival:</strong> Customer occupation window is active. Customer is expected to arrive now.
+                    </div>
+                  </div>
+                )}
+
+                {sessionModalSlot.hasFutureBooking && sessionModalSlot.futureBooking && sessionModalSlot.futureBooking.minutesUntilStart > 0 && (
+                  <div className="alert alert-info py-2 px-3 small d-flex align-items-center justify-content-between mb-3 shadow-sm">
+                    <div>
+                      <i className="bi bi-clock me-1 fs-6 text-info-emphasis"></i>
+                      <strong>Upcoming Reservation:</strong> Customer arrival is scheduled in {formatCountdown(sessionModalSlot.futureBooking.minutesUntilStart)}.
+                    </div>
+                  </div>
+                )}
+
                 {sessionData.isHistorical && (
                   <div className="alert alert-warning py-2 px-3 small d-flex align-items-center justify-content-between mb-3 shadow-sm">
                     <div>

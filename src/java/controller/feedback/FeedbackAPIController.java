@@ -625,7 +625,7 @@ public class FeedbackAPIController extends HttpServlet {
     private void writeSuccess(HttpServletResponse response, Integer feedbackId, String status) throws IOException {
         response.setStatus(HttpServletResponse.SC_OK);
         char dq = 34;
-        response.getWriter().write(dq + "success" + dq + ":true," + dq + "feedbackId" + dq + ":" + feedbackId
+        response.getWriter().write("{" + dq + "success" + dq + ":true," + dq + "feedbackId" + dq + ":" + feedbackId
                 + "," + dq + "status" + dq + ":" + dq + escape(status) + dq + "}");
     }
 
@@ -688,10 +688,15 @@ public class FeedbackAPIController extends HttpServlet {
     /** Reads the value of a non-file Part as a UTF-8 string. */
     private String readPartValue(Part part) throws IOException {
         if (part == null) return "";
-        java.io.InputStream is = part.getInputStream();
-        byte[] bytes = new byte[is.available()];
-        is.read(bytes);
-        return new String(bytes, "UTF-8").trim();
+        try (java.io.InputStream is = part.getInputStream();
+             java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
+            byte[] buffer = new byte[1024];
+            int len;
+            while ((len = is.read(buffer)) != -1) {
+                baos.write(buffer, 0, len);
+            }
+            return baos.toString("UTF-8").trim();
+        }
     }
 
     private Integer resolveCustomerIdFromRequest(HttpServletRequest request) {
@@ -702,11 +707,6 @@ public class FeedbackAPIController extends HttpServlet {
                 Integer customerId = custSessionDao.getCustomerIdByToken(token);
                 if (customerId != null) return customerId;
             }
-        }
-        String customerIdParam = value(request, "customerId");
-        if (!customerIdParam.isEmpty()) {
-            try { return Integer.parseInt(customerIdParam); }
-            catch (NumberFormatException ignored) {}
         }
         return null;
     }

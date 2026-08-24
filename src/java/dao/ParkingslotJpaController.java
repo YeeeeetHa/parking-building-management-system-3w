@@ -228,9 +228,10 @@ public class ParkingslotJpaController implements Serializable {
                     + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = COALESCE(b.vehicle_type_id, v.vehicle_type_id) "
                     + "WHERE b.slot_id IS NOT NULL "
                     + "  AND UPPER(LTRIM(RTRIM(b.status))) NOT IN ('COMPLETED', 'CANCELED', 'CANCELLED', 'EXPIRED', 'REJECTED', 'OCCUPIED') "
-                    + "  AND b.target_time >= GETDATE() "
+                    + "  AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) >= DATEADD(minute, -120, GETDATE()) "
                     + "  AND b.target_time <= DATEADD(hour, ?, GETDATE()) "
-                    + "ORDER BY b.target_time ASC";
+                    + "  AND NOT EXISTS (SELECT 1 FROM dbo.Ticket tk WHERE tk.booking_id = b.booking_id AND tk.check_out_time IS NOT NULL) "
+                    + "ORDER BY CASE WHEN b.target_time <= GETDATE() THEN 0 ELSE 1 END ASC, b.target_time ASC";
 
             List<Object[]> rows = em.createNativeQuery(sql)
                     .setParameter(1, hoursAhead)
@@ -302,7 +303,9 @@ public class ParkingslotJpaController implements Serializable {
                     + "  AND (mp.license_plate = COALESCE(t.license_plate_snapshot, b.license_plate, v.license_plate) OR (COALESCE(b.customer_id, v.customer_id) IS NOT NULL AND mp.customer_id = COALESCE(b.customer_id, v.customer_id))) "
                     + "LEFT JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id "
                     + "WHERE s.slot_id = ? "
-                    + "ORDER BY is_historical ASC, COALESCE(t.entry_time, b.target_time, b.created_at) DESC";
+                    + "ORDER BY is_historical ASC, "
+                    + "  CASE WHEN (t.ticket_id IS NOT NULL AND t.check_out_time IS NULL AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED', 'EXPIRED')) THEN 0 ELSE 1 END ASC, "
+                    + "  COALESCE(t.entry_time, b.target_time, b.created_at) DESC";
 
             List<Object[]> rows = em.createNativeQuery(liveSql).setParameter(1, slotId).getResultList();
 
@@ -447,6 +450,39 @@ public class ParkingslotJpaController implements Serializable {
                 ((Number) row[1]).intValue(),  // occupied
                 ((Number) row[2]).intValue()   // reserved
             };
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Returns 3-Tier Horizon reservation metrics:
+     * index 0 = awaitingArrival (due now / within 30 min)
+     * index 1 = scheduledToday (within next 24 hours)
+     * index 2 = advancePipeline (total future active confirmed bookings)
+     */
+    public int[] getHorizonReservationCounts() {
+        EntityManager em = getEntityManager();
+        try {
+            String sql = "SELECT "
+                    + "COALESCE(SUM(CASE WHEN b.target_time <= DATEADD(minute, 30, GETDATE()) AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) >= DATEADD(minute, -15, GETDATE()) THEN 1 ELSE 0 END), 0) AS awaiting_arrival, "
+                    + "COALESCE(SUM(CASE WHEN b.target_time > DATEADD(minute, 30, GETDATE()) AND b.target_time <= DATEADD(hour, 24, GETDATE()) THEN 1 ELSE 0 END), 0) AS scheduled_today, "
+                    + "COALESCE(SUM(CASE WHEN b.target_time > DATEADD(hour, 24, GETDATE()) THEN 1 ELSE 0 END), 0) AS advance_pipeline "
+                    + "FROM dbo.Booking b "
+                    + "WHERE LOWER(LTRIM(RTRIM(b.status))) IN ('active', 'confirmed') "
+                    + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket t WHERE t.booking_id = b.booking_id AND t.check_out_time IS NOT NULL)";
+            List<Object[]> rows = em.createNativeQuery(sql).getResultList();
+            if (rows.isEmpty()) {
+                return new int[] {0, 0, 0};
+            }
+            Object[] row = rows.get(0);
+            return new int[] {
+                ((Number) row[0]).intValue(),
+                ((Number) row[1]).intValue(),
+                ((Number) row[2]).intValue()
+            };
+        } catch (Exception e) {
+            return new int[] {0, 0, 0};
         } finally {
             em.close();
         }

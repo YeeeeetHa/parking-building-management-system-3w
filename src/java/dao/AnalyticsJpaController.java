@@ -102,6 +102,7 @@ public class AnalyticsJpaController implements Serializable {
             DashboardData data = new DashboardData(filter);
             loadSystemTotals(em, data.systemTotals);
             loadSlotSnapshot(em, filter, data);
+            loadReservationPipeline(em, filter, data);
             loadPeopleMetrics(em, filter, data);
             loadSessionMetrics(em, filter, data);
             loadActiveVehicles(em, filter, data.activeVehicles);
@@ -265,7 +266,7 @@ public class AnalyticsJpaController implements Serializable {
                 "SELECT "
                 + "COUNT(DISTINCT s.slot_id), "
                 + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
-                + "AND filtered_ticket.ticket_id IS NOT NULL THEN s.slot_id END), "
+                + "AND (UPPER(LTRIM(RTRIM(s.status))) = 'OCCUPIED' OR filtered_ticket.ticket_id IS NOT NULL) THEN s.slot_id END), "
                 + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
                 + "AND UPPER(LTRIM(RTRIM(s.status))) = 'RESERVED' THEN s.slot_id END), "
                 + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
@@ -298,7 +299,7 @@ public class AnalyticsJpaController implements Serializable {
                 + "COUNT(DISTINCT CASE WHEN s.is_active = 1 "
                 + "AND UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED' THEN s.slot_id END), "
                 + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
-                + "AND filtered_ticket.ticket_id IS NOT NULL THEN s.slot_id END) "
+                + "AND (UPPER(LTRIM(RTRIM(s.status))) = 'OCCUPIED' OR filtered_ticket.ticket_id IS NOT NULL) THEN s.slot_id END) "
                 + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON a.area_id = s.area_id "
                 + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
                 + "LEFT JOIN dbo.Booking filtered_booking ON filtered_booking.slot_id = s.slot_id "
@@ -314,6 +315,33 @@ public class AnalyticsJpaController implements Serializable {
             data.zones.add(new ZoneRow(intValue(row[0]), text(row[1]), text(row[2]),
                     intValue(row[3]), intValue(row[4])));
         }
+    }
+
+    private void loadReservationPipeline(EntityManager em, AnalyticsFilter filter, DashboardData data) {
+        List<Object> params = new ArrayList<Object>();
+        String where = slotFilters(filter, params);
+        String sql = "SELECT "
+                + "COUNT(DISTINCT CASE WHEN b.target_time <= DATEADD(minute, 30, GETDATE()) "
+                + "  AND b.target_time >= DATEADD(minute, -15, GETDATE()) THEN b.booking_id END) AS awaiting_arrival, "
+                + "COUNT(DISTINCT CASE WHEN b.target_time > DATEADD(minute, 30, GETDATE()) "
+                + "  AND b.target_time <= DATEADD(hour, 24, GETDATE()) THEN b.booking_id END) AS scheduled_today, "
+                + "COUNT(DISTINCT CASE WHEN b.target_time > DATEADD(hour, 24, GETDATE()) THEN b.booking_id END) AS advance_pipeline, "
+                + "COUNT(DISTINCT CASE WHEN b.target_time < DATEADD(minute, -15, GETDATE()) "
+                + "  AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) >= DATEADD(minute, -120, GETDATE()) THEN b.booking_id END) AS overdue, "
+                + "COUNT(DISTINCT b.booking_id) AS total_pipeline "
+                + "FROM dbo.Booking b "
+                + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
+                + "LEFT JOIN dbo.Parking_area a ON a.area_id = s.area_id "
+                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                + "WHERE UPPER(LTRIM(RTRIM(b.status))) IN ('ACTIVE', 'CONFIRMED', 'PENDING-APPROVAL', 'NEEDS-REVIEW') "
+                + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket t WHERE t.booking_id = b.booking_id AND t.check_out_time IS NOT NULL)"
+                + where;
+        Object[] row = singleRow(em, sql, params);
+        data.reservations.awaitingArrival = intValue(row[0]);
+        data.reservations.todayScheduled = intValue(row[1]);
+        data.reservations.advancePipeline = intValue(row[2]);
+        data.reservations.overdue = intValue(row[3]);
+        data.reservations.total = intValue(row[4]);
     }
 
     private void loadPeopleMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
@@ -1444,6 +1472,14 @@ public class AnalyticsJpaController implements Serializable {
         public BigDecimal adjustmentAmount = BigDecimal.ZERO;
     }
 
+    public static final class ReservationMetrics {
+        public int total;
+        public int awaitingArrival;
+        public int todayScheduled;
+        public int advancePipeline;
+        public int overdue;
+    }
+
     public static final class DashboardData {
         public final String startDate;
         public final String endDate;
@@ -1452,6 +1488,7 @@ public class AnalyticsJpaController implements Serializable {
         public final SystemTotals systemTotals = new SystemTotals();
         public final OperationalSignals operationalSignals = new OperationalSignals();
         public final SlotMetrics slots = new SlotMetrics();
+        public final ReservationMetrics reservations = new ReservationMetrics();
         public final SessionMetrics sessions = new SessionMetrics();
         public final RevenueMetrics revenue = new RevenueMetrics();
         public final MonthlyPassMetrics monthlyPasses = new MonthlyPassMetrics();

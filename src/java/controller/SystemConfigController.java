@@ -210,13 +210,14 @@ public class SystemConfigController extends BaseHttpServlet {
             if ("EARLY_CHECK_IN_MINUTES".equals(key) || "GRACE_PERIOD_MINUTES".equals(key)
                     || "FREE_CANCELLATION_MINUTES".equals(key) || "BOOKING_LEAD_MINUTES".equals(key)
                     || "BOOKING_UI_BUFFER_MINUTES".equals(key)
-                    || "BOOKING_TURNAROUND_BUFFER_MINUTES".equals(key)) {
+                    || "BOOKING_TURNAROUND_BUFFER_MINUTES".equals(key)
+                    || "BILLING_ROUNDING_MINUTES".equals(key)) {
                 int number = Integer.parseInt(trimmed);
                 return number >= 0 && number <= 1440 ? null : "Time window must be between 0 and 1440 minutes.";
             }
-            if ("MAX_OVERDUE_DAYS".equals(key)) {
+            if ("MAX_OVERDUE_DAYS".equals(key) || "FACE_IMAGE_RETENTION_DAYS".equals(key)) {
                 int number = Integer.parseInt(trimmed);
-                return number >= 1 && number <= 365 ? null : "Maximum overdue days must be between 1 and 365 days.";
+                return number >= 1 && number <= 3650 ? null : "Days must be between 1 and 3650 days.";
             }
             if ("OVERSTAY_PAYMENT_DEADLINE_DAYS".equals(key)) {
                 int number = Integer.parseInt(trimmed);
@@ -237,9 +238,10 @@ public class SystemConfigController extends BaseHttpServlet {
                 return !trimmed.isEmpty() && trimmed.length() <= 10 ? null
                         : "Currency symbol must contain 1 to 10 characters.";
             }
-            if ("MAINTENANCE_MODE".equals(key)) {
+            if ("MAINTENANCE_MODE".equals(key) || "FACE_CAPTURE_ENABLED".equals(key)
+                    || "FACE_CAPTURE_REQUIRED".equals(key) || "VNPAY_SANDBOX".equals(key)) {
                 return "TRUE".equalsIgnoreCase(trimmed) || "FALSE".equalsIgnoreCase(trimmed)
-                        ? null : "Maintenance mode must be TRUE or FALSE.";
+                        ? null : "Value must be TRUE or FALSE.";
             }
             if ("FEEDBACK_ATTACHMENT_MAX_SIZE_MB".equals(key)) {
                 int number = Integer.parseInt(trimmed);
