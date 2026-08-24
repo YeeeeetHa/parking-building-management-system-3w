@@ -811,7 +811,7 @@
     (82, N'Tran Van Binh', 'cust052@gmail.com', '81P-560.26', 1, 6, DATEADD(hour, -3, SYSDATETIME()), NULL, 'occupied', 'Cash'),
     (83, N'Le Van Cuong', 'cust053@gmail.com', '50C-467.58', 1, 53, DATEADD(hour, -4, SYSDATETIME()), NULL, 'occupied', 'VNPay'),
     (84, N'Pham Van Dung', 'cust054@gmail.com', '71E-786.77', 1, 185, DATEADD(hour, -5, SYSDATETIME()), NULL, 'occupied', 'Cash'),
-    (85, N'Hoang Van Em', 'cust055@gmail.com', '74I-822.52', 1, 143, DATEADD(hour, -6, SYSDATETIME()), NULL, 'occupied', 'VNPay'),
+    (85, N'Hoang Van Em', 'cust055@gmail.com', '74I-822.52', 1, 143, DATEADD(hour, -30, SYSDATETIME()), DATEADD(hour, -28, SYSDATETIME()), 'occupied', 'VNPay'),
     (86, N'Vu Van Phuong', 'cust056@gmail.com', '32N-288.57', 2, 252, DATEADD(hour, -7, SYSDATETIME()), NULL, 'occupied', 'Cash'),
     (87, N'Dang Van Giang', 'cust057@gmail.com', '59V-675.21', 2, 193, DATEADD(hour, -2, SYSDATETIME()), NULL, 'occupied', 'VNPay'),
     (88, N'Bui Van Khang', 'cust058@gmail.com', '37K-192.86', 2, 220, DATEADD(hour, -3, SYSDATETIME()), NULL, 'occupied', 'Cash'),
@@ -1326,7 +1326,9 @@
     (14, 82, NULL, DATEADD(minute, -202, SYSDATETIME()), NULL, 14, NULL, '81P-560.26', 'qr_occ_82', 'active'),
     (15, 83, NULL, DATEADD(minute, -233, SYSDATETIME()), NULL, 15, NULL, '50C-467.58', 'qr_occ_83', 'active'),
     (16, 84, NULL, DATEADD(minute, -264, SYSDATETIME()), NULL, 16, NULL, '71E-786.77', 'qr_occ_84', 'active'),
-    (17, 85, NULL, DATEADD(minute, -295, SYSDATETIME()), NULL, 12, NULL, '74I-822.52', 'qr_occ_85', 'active'),
+    -- Booking 85 is the seeded overstay demo: arrival ~30h ago, entry ~30min later,
+    -- expected departure ~28h ago, so checkout always charges an overdue fee.
+    (17, 85, NULL, DATEADD(minute, -1770, SYSDATETIME()), NULL, 12, NULL, '74I-822.52', 'qr_occ_85', 'active'),
     (18, 86, NULL, DATEADD(minute, -326, SYSDATETIME()), NULL, 13, NULL, '32N-288.57', 'qr_occ_86', 'active'),
     (19, 87, NULL, DATEADD(minute, -357, SYSDATETIME()), NULL, 14, NULL, '59V-675.21', 'qr_occ_87', 'active'),
     (20, 88, NULL, DATEADD(minute, -388, SYSDATETIME()), NULL, 15, NULL, '37K-192.86', 'qr_occ_88', 'active'),
@@ -1375,6 +1377,33 @@
     (63, 131, NULL, DATEADD(minute, -521, SYSDATETIME()), NULL, 13, NULL, '89Y-267.62', 'qr_occ_131', 'active'),
     (64, 132, NULL, DATEADD(minute, -552, SYSDATETIME()), NULL, 14, NULL, '54Y-144.11', 'qr_occ_132', 'active');
     SET IDENTITY_INSERT dbo.Ticket OFF;
+
+    -- 10c. Repair seeded in-progress tickets (QR + state)
+    -- =====================================================================
+    -- (1) Seeded tickets were inserted WITHOUT ticket_code, so getQrDetails fell back to
+    --     the placeholder qr_code (e.g. 'qr_occ_85') instead of a scannable
+    --     PARKING_TICKET:TICKET_ID=<id>;TOKEN=<token> value. The static QR token is
+    --     derived from ticket_code at runtime (QRUtils.deriveToken), so a unique code
+    --     per ticket is all that is needed for BOTH display (getQrDetails) and scan
+    --     validation (processQrScanInternal). Codes are deterministic: SEED + 4-digit id.
+    UPDATE t
+    SET t.ticket_code = 'SEED' + RIGHT('0000' + CAST(t.ticket_id AS varchar(4)), 4)
+    FROM dbo.Ticket t
+    WHERE NULLIF(LTRIM(RTRIM(t.ticket_code)), '') IS NULL;
+
+    -- (2) Seeded occupied sessions (bookings 18-19 and 81-132) were inserted with
+    --     ticket status 'active' even though entry_time is already set. The scan
+    --     engine treats status 'active' as a FIRST check-in scan and re-evaluates the
+    --     arrival window; for the seeded past arrivals this returns NO_SHOW and cancels
+    --     the ticket ("Customer arrived after the holding period — the booking/ticket
+    --     was cancelled") instead of starting a checkout. Sessions already in progress
+    --     must be 'CHECKED_IN' so the scan takes the check-out path.
+    UPDATE t
+    SET t.status = 'CHECKED_IN'
+    FROM dbo.Ticket t
+    WHERE t.entry_time IS NOT NULL
+      AND t.check_out_time IS NULL
+      AND LOWER(LTRIM(RTRIM(t.status))) = 'active';
 
     UPDATE dbo.Booking SET status = 'completed' WHERE booking_id IN (2, 9, 10, 11, 12, 13, 14, 15, 16, 17);
     UPDATE dbo.Booking SET status = 'occupied' WHERE booking_id IN (18, 19);
