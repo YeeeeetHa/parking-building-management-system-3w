@@ -21,6 +21,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.Part;
 
+import controller.payment.PaymentSupport;
 import dao.CustomerJpaController;
 import dao.FeedbackAttachmentJpaController;
 import dao.FeedbackJpaController;
@@ -94,6 +95,8 @@ public class FeedbackAPIController extends HttpServlet {
             String email = null;
             String feedbackType = null;
             String content = null;
+            String captchaToken = null;
+            String captchaAnswer = null;
             List<Part> attachmentParts = new ArrayList<>();
 
             Collection<Part> parts = request.getParts();
@@ -108,6 +111,8 @@ public class FeedbackAPIController extends HttpServlet {
                         case "email":         email         = blankToNull(val); break;
                         case "feedbackType":  feedbackType  = blankToNull(val); break;
                         case "content":       content       = blankToNull(val); break;
+                        case "captchaToken":  captchaToken  = blankToNull(val); break;
+                        case "captchaAnswer": captchaAnswer = blankToNull(val); break;
                     }
                 }
             }
@@ -162,6 +167,14 @@ public class FeedbackAPIController extends HttpServlet {
                 if (!InputValidator.isValidEmail(email)) {
                     writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Invalid email address format.");
+                    return;
+                }
+
+                // Security verification (math CAPTCHA) for guests
+                if (PaymentSupport.captchaEnabled()
+                        && !utils.CaptchaStore.getInstance().verifyCaptcha(captchaToken, captchaAnswer)) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Security verification failed. Please solve the math question and try again.");
                     return;
                 }
             }

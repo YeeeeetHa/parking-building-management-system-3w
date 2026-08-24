@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import NavBar from '../../components/NavBar'
 import FormCard from '../../components/FormCard'
+import CaptchaWidget from '../../components/booking/CaptchaWidget'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import styles from './TrackPage.module.css'
 
@@ -120,6 +121,15 @@ export default function CustomerTrackPage() {
   // Tracks whether a search has been executed. Changes to true after the first search attempt.
   const [hasSearched, setHasSearched] = useState(false)
 
+  // Math CAPTCHA for guest lookups (signed-in customers skip it)
+  const [captchaEnabled, setCaptchaEnabled] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState('')
+  const [captchaQuestion, setCaptchaQuestion] = useState('')
+  const [captchaAnswer, setCaptchaAnswer] = useState('')
+
+  // Pop-up notification for the OTP send result
+  const [toast, setToast] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
+
   const navigate = useNavigate()
 
   // Autofill user contact identifier (email) if customer logs in or profile becomes available
@@ -131,6 +141,36 @@ export default function CustomerTrackPage() {
       }
     }
   }, [isAuthenticated, customer, query])
+
+  /* ── CAPTCHA (guest security verification) ───────────────────────────── */
+  const loadCaptcha = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/bookings/track/captcha')
+      if (res.ok) {
+        const data = await res.json()
+        if (data.success) {
+          setCaptchaEnabled(data.captchaEnabled || false)
+          setCaptchaToken(data.captchaToken || '')
+          setCaptchaQuestion(data.question || '')
+          setCaptchaAnswer('')
+        }
+      }
+    } catch {
+      // CAPTCHA unavailable — submission will still be allowed
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadCaptcha()
+  }, [loadCaptcha])
+
+  // Auto-dismiss the OTP pop-up after a few seconds
+  useEffect(() => {
+    if (toast) {
+      const timer = window.setTimeout(() => setToast(null), 3500)
+      return () => window.clearTimeout(timer)
+    }
+  }, [toast])
 
   /* ── Handlers ─────────────────────────────────────────────────────────── */
 
@@ -156,6 +196,10 @@ export default function CustomerTrackPage() {
     const trimmed = query.trim()
     if (!trimmed) {
       setError('Please enter your search query.')
+      return
+    }
+    if (!isAuthenticated && captchaEnabled && !captchaAnswer.trim()) {
+      setError('Please solve the security verification before submitting.')
       return
     }
 
@@ -199,6 +243,10 @@ export default function CustomerTrackPage() {
       }
 
       const body = new URLSearchParams({ query: trimmed })
+      if (!isAuthenticated) {
+        body.set('captchaToken', captchaToken)
+        body.set('captchaAnswer', captchaAnswer.trim())
+      }
       const res = await fetch('/api/v1/bookings/track/request-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
@@ -210,20 +258,34 @@ export default function CustomerTrackPage() {
         setOtpRequested(true)
         setMaskedEmail(data.maskedEmail || '')
         setOtp('')
+        setToast({
+          type: 'success',
+          message: `Verification code sent to ${data.maskedEmail || 'your email'}. Please check your inbox.`,
+        })
       } else {
         setOtpRequested(false)
         setMaskedEmail('')
         setError(data.message || 'Could not send verification code.')
+        setToast({
+          type: 'danger',
+          message: data.message || 'Could not send the verification code. Please try again.',
+        })
       }
     } catch {
       setResults(null)
       setOtpRequested(false)
       setMaskedEmail('')
       setError('Network error. Please try again.')
+      setToast({
+        type: 'danger',
+        message: 'Could not send the verification code. Please check your connection and try again.',
+      })
     } finally {
       setLoading(false)
+      // CAPTCHA tokens are single-use, so issue a fresh challenge after each attempt
+      if (!isAuthenticated) void loadCaptcha()
     }
-  }, [query, isAuthenticated, token])
+  }, [query, isAuthenticated, token, captchaEnabled, captchaToken, captchaAnswer, loadCaptcha])
 
   /**
    * Verifies the email code and retrieves matching booking records.
@@ -376,6 +438,18 @@ export default function CustomerTrackPage() {
                 </div>
               )}
 
+              {/* Security verification for guests — only needed when sending the OTP */}
+              {!isAuthenticated && !otpRequested && captchaEnabled && (
+                <div className="mb-3">
+                  <CaptchaWidget
+                    question={captchaQuestion}
+                    answer={captchaAnswer}
+                    onAnswerChange={setCaptchaAnswer}
+                    onRefresh={loadCaptcha}
+                  />
+                </div>
+              )}
+
               {/* Renders the primary action button to trigger the search */}
               <button
                 className="btn text-white w-100 fw-semibold"
@@ -403,7 +477,14 @@ export default function CustomerTrackPage() {
               {otpRequested && (
                 <button
                   className="btn btn-link w-100 mt-2 text-decoration-none"
-                  onClick={requestOtp}
+                  onClick={() => {
+                    // Return to the send step so the guest re-solves the CAPTCHA before resending
+                    setOtpRequested(false)
+                    setMaskedEmail('')
+                    setOtp('')
+                    setError('')
+                    void loadCaptcha()
+                  }}
                   disabled={loading}
                 >
                   Resend OTP
@@ -436,6 +517,14 @@ export default function CustomerTrackPage() {
           )}
         </div>
       </main>
+
+      {/* Floating toast notification for the OTP send result */}
+      {toast && (
+        <div className={`sp-toast sp-toast-${toast.type} show`} role="alert">
+          <i className={`bi bi-${toast.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
+          {toast.message}
+        </div>
+      )}
     </div>
   )
 }

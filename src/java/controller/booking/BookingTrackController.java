@@ -11,6 +11,7 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import controller.payment.PaymentSupport;
 import dao.BookingJpaController.BookingOperationResult;
 import dao.BookingJpaController.CustomerCancellationSummary;
 import dto.Booking;
@@ -127,6 +128,17 @@ public class BookingTrackController extends BookingBaseServlet {
             return;
         }
 
+        // Guests (no signed-in account) must pass the math CAPTCHA before an OTP is sent.
+        boolean isGuest = resolveCustomerId(request) == null;
+        if (isGuest && PaymentSupport.captchaEnabled()
+                && !utils.CaptchaStore.getInstance().verifyCaptcha(
+                        trim(request.getParameter("captchaToken")),
+                        trim(request.getParameter("captchaAnswer")))) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Security verification failed. Please solve the math question and try again.");
+            return;
+        }
+
         try {
             List<Booking> bookings = bookingDao.findBookingsForTracking(query);
             Booking target = firstBookingWithEmail(bookings);
@@ -141,13 +153,22 @@ public class BookingTrackController extends BookingBaseServlet {
             log("[DEVELOPMENT] Booking track OTP for " + email + " is: " + otp);
             System.out.println("[DEVELOPMENT] Booking track OTP for " + email + " is: " + otp);
 
-            if (!GmailNotifier.sendBookingTrackOtp(email, target.getCustomerName(), otp)) {
-                writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                        "OTP email could not be sent. Check SMTP configuration and try again.");
-                return;
-            }
-
+            // Store the OTP immediately and respond without blocking on SMTP delivery.
             OtpStore.store(trackOtpKey(email), otp, TRACK_OTP_EXPIRY_SECONDS);
+            final String recipientEmail = email;
+            final String customerName = target.getCustomerName();
+            final String otpCode = otp;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        GmailNotifier.sendBookingTrackOtp(recipientEmail, customerName, otpCode);
+                    } catch (Exception ignored) {
+                        log("Failed to send booking tracking OTP email for " + recipientEmail, ignored);
+                    }
+                }
+            }, "booking-track-otp-" + recipientEmail).start();
+
             response.getWriter().write("{\"success\":true,\"maskedEmail\":\"" + escapeJson(maskEmail(email))
                     + "\",\"message\":\"OTP sent.\"}");
         } catch (Exception exception) {

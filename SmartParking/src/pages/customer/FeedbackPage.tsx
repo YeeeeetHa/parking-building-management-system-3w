@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, type FormEvent, type DragEvent } from 'react'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import NavBar from '../../components/NavBar'
+import CaptchaWidget from '../../components/booking/CaptchaWidget'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import styles from './FeedbackPage.module.css'
 
@@ -51,6 +52,10 @@ export default function CustomerFeedbackPage() {
   const [emailError, setEmailError] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [uploadLimits, setUploadLimits] = useState<UploadLimits>({ maxSizeMb: 10, maxCount: 5 })
+  const [captchaEnabled, setCaptchaEnabled] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState('')
+  const [captchaQuestion, setCaptchaQuestion] = useState('')
+  const [captchaAnswer, setCaptchaAnswer] = useState('')
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -76,6 +81,28 @@ export default function CustomerFeedbackPage() {
       setEmail(customer.email || '')
     }
   }, [isAuthenticated, customer])
+
+  /* ── CAPTCHA (guest security verification) ───────────────────────────── */
+  const loadCaptcha = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/feedback/captcha')
+      if (res.ok) {
+        const data = await res.json()
+        if (data.success) {
+          setCaptchaEnabled(data.captchaEnabled || false)
+          setCaptchaToken(data.captchaToken || '')
+          setCaptchaQuestion(data.question || '')
+          setCaptchaAnswer('')
+        }
+      }
+    } catch {
+      // CAPTCHA unavailable — submission will still be allowed
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadCaptcha()
+  }, [loadCaptcha])
 
   /* ── File handlers ───────────────────────────────────────────────────── */
 
@@ -143,6 +170,10 @@ export default function CustomerFeedbackPage() {
           setAlert({ type: 'warning', message: 'Please enter a valid email address.' })
           return
         }
+        if (captchaEnabled && !captchaAnswer.trim()) {
+          setAlert({ type: 'warning', message: 'Please solve the security verification before submitting.' })
+          return
+        }
       } else {
         if (!feedbackType || !content.trim()) {
           setAlert({ type: 'warning', message: 'Please select an issue type and provide a description.' })
@@ -174,6 +205,8 @@ export default function CustomerFeedbackPage() {
           formData.append('email', email.trim())
           formData.append('feedbackType', feedbackType)
           formData.append('content', content.trim())
+          formData.append('captchaToken', captchaToken)
+          formData.append('captchaAnswer', captchaAnswer.trim())
         }
 
         files.forEach((file) => formData.append('attachments', file))
@@ -208,6 +241,8 @@ export default function CustomerFeedbackPage() {
             type: 'danger',
             message: data.message || 'Something went wrong. Please try again.',
           })
+          // CAPTCHA tokens are single-use, so issue a fresh challenge on failure
+          if (!isAuthenticated) void loadCaptcha()
         }
       } catch {
         setAlert({
@@ -218,7 +253,10 @@ export default function CustomerFeedbackPage() {
         setSubmitting(false)
       }
     },
-    [customerName, email, feedbackType, content, files, isAuthenticated, token, uploadLimits],
+    [
+      customerName, email, feedbackType, content, files, isAuthenticated, token, uploadLimits,
+      captchaEnabled, captchaToken, captchaAnswer, loadCaptcha,
+    ],
   )
 
   /* ── Render ──────────────────────────────────────────────────────────── */
@@ -404,6 +442,16 @@ export default function CustomerFeedbackPage() {
                 </div>
               )}
             </div>
+
+            {/* Security verification for guests */}
+            {!isAuthenticated && captchaEnabled && (
+              <CaptchaWidget
+                question={captchaQuestion}
+                answer={captchaAnswer}
+                onAnswerChange={setCaptchaAnswer}
+                onRefresh={loadCaptcha}
+              />
+            )}
 
             {/* Submit */}
             <div className="d-flex justify-content-between align-items-center">
