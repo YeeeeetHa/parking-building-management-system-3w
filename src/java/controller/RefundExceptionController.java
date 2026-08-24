@@ -317,6 +317,8 @@ public class RefundExceptionController extends HttpServlet {
         append(json, "payment_method", item.getPaymentMethod()).append(',');
         append(json, "original_amount", item.getOriginalAmount()).append(',');
         append(json, "refund_amount", item.getRefundAmount()).append(',');
+        append(json, "refund_percent", refundPercent(item)).append(',');
+        append(json, "refund_status", refundStatus(item)).append(',');
         append(json, "refund_reason", item.getRefundReason()).append(',');
         append(json, "exception_type", item.getExceptionType()).append(',');
         append(json, "exception_category", item.getExceptionCategory()).append(',');
@@ -334,6 +336,41 @@ public class RefundExceptionController extends HttpServlet {
         append(json, "updated_at", item.getUpdatedAt()).append(',');
         append(json, "resolved_at", item.getResolvedAt());
         return json.append('}').toString();
+    }
+
+    /**
+     * Computes the whole-number refund percentage (0-100) for one log entry.
+     *
+     * @param item refund exception
+     * @return rounded percentage of the original amount refunded
+     */
+    private int refundPercent(Refundexception item) {
+        BigDecimal original = item.getOriginalAmount();
+        BigDecimal refund = item.getRefundAmount();
+        if (original == null || original.signum() <= 0 || refund == null) {
+            return 0;
+        }
+        int percent = refund.multiply(BigDecimal.valueOf(100))
+                .divide(original, 0, java.math.RoundingMode.HALF_UP).intValue();
+        return Math.max(0, Math.min(100, percent));
+    }
+
+    /**
+     * Maps a refund log entry to its display status.
+     * Refund logs have exactly two statuses: a customer who cancelled before
+     * arrival is "refunded"; one who did not cancel before arrival or check-in
+     * was auto-canceled by the system.
+     *
+     * @param item refund exception
+     * @return display status string
+     */
+    private String refundStatus(Refundexception item) {
+        String category = item.getExceptionCategory() == null ? "" : item.getExceptionCategory().trim();
+        if ("refund".equalsIgnoreCase(category)) {
+            String type = item.getExceptionType() == null ? "" : item.getExceptionType().trim();
+            return "customer_cancellation".equalsIgnoreCase(type) ? "refunded" : "auto_canceled";
+        }
+        return item.getStatus();
     }
 
     /**
