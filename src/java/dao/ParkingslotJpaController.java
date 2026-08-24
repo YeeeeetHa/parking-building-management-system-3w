@@ -249,7 +249,12 @@ public class ParkingslotJpaController implements Serializable {
                     item.put("licensePlate", r[5] != null ? r[5].toString().trim() : "N/A");
                     item.put("vehicleTypeName", r[6] != null ? r[6].toString().trim() : "Standard");
                     item.put("minutesUntilStart", r[7]);
+                    item.put("totalBookings", 1);
                     radarMap.put(slotId, item);
+                } else {
+                    java.util.Map<String, Object> item = radarMap.get(slotId);
+                    int currentCount = item.get("totalBookings") instanceof Number ? ((Number) item.get("totalBookings")).intValue() : 1;
+                    item.put("totalBookings", currentCount + 1);
                 }
             }
             return radarMap;

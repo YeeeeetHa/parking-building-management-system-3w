@@ -1169,15 +1169,49 @@ export default function SlotManagementTab({
                                 </span>
 
                                 <div className="d-flex gap-1 align-items-center" onClick={e => e.stopPropagation()}>
-                                  {(isOccupiedOrReserved || s.hasFutureBooking) && (
+                                  {(isOccupied || isReserved || s.hasFutureBooking) && (
                                     <button
                                       type="button"
-                                      className={`btn btn-link p-0 ${isOccupiedOrReserved ? 'text-primary' : 'text-warning'}`}
-                                      style={{ fontSize: '0.78rem', lineHeight: 1 }}
-                                      title={s.hasFutureBooking ? `Upcoming Booking: ${s.futureBooking?.customerName}` : 'View Live Session Info'}
+                                      className={`btn btn-link p-0 ${
+                                        isOccupied
+                                          ? 'text-primary'
+                                          : statusInfo.isOverdue
+                                          ? 'text-danger'
+                                          : 'text-warning-emphasis'
+                                      }`}
+                                      style={{
+                                        fontSize: '0.78rem',
+                                        lineHeight: 1,
+                                        color: isOccupied ? '#0d6efd' : statusInfo.isOverdue ? '#ea580c' : '#d97706',
+                                      }}
+                                      title={
+                                        isOccupied
+                                          ? s.hasFutureBooking
+                                            ? `Occupied • Next: ${s.futureBooking?.customerName}`
+                                            : 'View Live Session Info'
+                                          : statusInfo.isOverdue
+                                          ? `Overdue Arrival: ${s.futureBooking?.customerName}`
+                                          : s.hasFutureBooking
+                                          ? `Upcoming Booking: ${s.futureBooking?.customerName} (${formatCountdown(s.futureBooking?.minutesUntilStart)})${
+                                              (s.futureBooking?.totalBookings ?? 1) > 1
+                                                ? ` • ${s.futureBooking?.totalBookings} bookings total`
+                                                : ''
+                                            }`
+                                          : 'Manual Reserved Hold'
+                                      }
                                       onClick={() => void openSessionModal(s)}
                                     >
-                                      <i className={s.hasFutureBooking ? 'bi bi-clock-fill' : 'bi bi-eye-fill'}></i>
+                                      <i
+                                        className={
+                                          isOccupied
+                                            ? 'bi bi-eye-fill'
+                                            : statusInfo.isOverdue
+                                            ? 'bi bi-exclamation-triangle-fill'
+                                            : s.hasFutureBooking
+                                            ? 'bi bi-clock-fill'
+                                            : 'bi bi-bookmark-fill'
+                                        }
+                                      ></i>
                                     </button>
                                   )}
 
@@ -1628,6 +1662,15 @@ export default function SlotManagementTab({
                     <div>
                       <i className="bi bi-clock me-1 fs-6 text-info-emphasis"></i>
                       <strong>Upcoming Reservation:</strong> Customer arrival is scheduled in {formatCountdown(sessionModalSlot.futureBooking.minutesUntilStart)}.
+                    </div>
+                  </div>
+                )}
+
+                {sessionModalSlot.hasFutureBooking && sessionModalSlot.futureBooking && (sessionModalSlot.futureBooking.totalBookings ?? 1) > 1 && (
+                  <div className="alert alert-secondary py-2 px-3 small d-flex align-items-center mb-3 shadow-sm border">
+                    <i className="bi bi-calendar-range me-2 fs-6 text-primary"></i>
+                    <div>
+                      <strong>Multiple Scheduled Reservations:</strong> This slot has {sessionModalSlot.futureBooking.totalBookings} upcoming bookings across different time periods.
                     </div>
                   </div>
                 )}
