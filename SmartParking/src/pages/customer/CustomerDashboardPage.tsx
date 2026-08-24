@@ -1275,8 +1275,8 @@ export default function CustomerDashboardPage() {
             <Link to="/customer/my-bookings-passes" className={styles.actionBtn}>
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-journal-check"></i></div>
               <div className={styles.actionText}>
-                <h4>My Bookings &amp; Passes</h4>
-                <p>Use an active booking or report an issue against any booking or pass.</p>
+                <h4>My Bookings</h4>
+                <p>Use an active booking or report an issue against any booking.</p>
               </div>
             </Link>
 
