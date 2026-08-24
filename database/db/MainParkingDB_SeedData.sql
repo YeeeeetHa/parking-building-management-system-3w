@@ -132,7 +132,9 @@
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('CURRENCY_SYMBOL', 'VND');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('GRACE_PERIOD_MINUTES', '30');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BILLING_ROUNDING_MINUTES', '60');
-    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('FREE_CANCELLATION_MINUTES', '60');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('REFUND_FULL_REFUND_HOURS', '24');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('REFUND_FULL_PERCENT', '100');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('REFUND_PARTIAL_PERCENT', '75');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MAX_OVERDUE_DAYS', '7');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('OVERSTAY_PAYMENT_DEADLINE_DAYS', '7');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MAX_OVERNIGHT_CHARGE', '100000');
@@ -1698,16 +1700,22 @@
         WHERE config_key = 'FACE_IMAGE_RETENTION_DAYS';
     END;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'FREE_CANCELLATION_MINUTES')
+    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'REFUND_FULL_REFUND_HOURS')
     BEGIN
         INSERT INTO dbo.SystemConfig (config_key, config_value)
-        VALUES ('FREE_CANCELLATION_MINUTES', '60');
-    END
-    ELSE
+        VALUES ('REFUND_FULL_REFUND_HOURS', '24');
+    END;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'REFUND_FULL_PERCENT')
     BEGIN
-        UPDATE dbo.SystemConfig
-        SET config_value = '60', updated_at = SYSDATETIME()
-        WHERE config_key = 'FREE_CANCELLATION_MINUTES';
+        INSERT INTO dbo.SystemConfig (config_key, config_value)
+        VALUES ('REFUND_FULL_PERCENT', '100');
+    END;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'REFUND_PARTIAL_PERCENT')
+    BEGIN
+        INSERT INTO dbo.SystemConfig (config_key, config_value)
+        VALUES ('REFUND_PARTIAL_PERCENT', '75');
     END;
 
     -- Booking lead time configuration (idempotent)

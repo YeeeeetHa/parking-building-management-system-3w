@@ -16,6 +16,7 @@ import dao.BookingJpaController.CustomerCancellationSummary;
 import dto.Booking;
 import dto.Customer;
 import utils.GmailNotifier;
+import utils.JpaFactory;
 import utils.OtpStore;
 
 /**
@@ -236,7 +237,12 @@ public class BookingTrackController extends BookingBaseServlet {
             }
 
             long diffMs = targetTime.getTime() - now.getTime();
-            double refundPct = diffMs >= 24L * 60L * 60L * 1000L ? 1.0 : 0.75;
+            int fullRefundHours = readRefundConfig("REFUND_FULL_REFUND_HOURS", 24, 0, 720);
+            int fullPercent = readRefundConfig("REFUND_FULL_PERCENT", 100, 0, 100);
+            int partialPercent = readRefundConfig("REFUND_PARTIAL_PERCENT", 75, 0, 100);
+            long thresholdMs = fullRefundHours * 60L * 60L * 1000L;
+            int refundPercent = diffMs >= thresholdMs ? fullPercent : partialPercent;
+            double refundPct = refundPercent / 100.0d;
 
             BookingOperationResult result = bookingDao.customerCancel(bookingId, refundPct);
             if (!result.isSuccess()) {
@@ -260,6 +266,30 @@ public class BookingTrackController extends BookingBaseServlet {
                     + ",\"message\":\"Booking cancelled successfully.\"}");
         } catch (Exception exception) {
             handleServerError(response, "Unable to cancel booking.", exception);
+        }
+    }
+
+    /**
+     * Reads an integer refund policy value from SystemConfig.
+     * Falls back to the default when the key is missing, unparsable,
+     * or out of the allowed range (clamped to [min, max]).
+     *
+     * @param key the SystemConfig key
+     * @param fallback value used when the key is absent or invalid
+     * @param min minimum allowed value
+     * @param max maximum allowed value
+     * @return the clamped config value
+     */
+    private int readRefundConfig(String key, int fallback, int min, int max) {
+        try {
+            String raw = JpaFactory.getSystemConfigController().getValue(key);
+            if (raw == null) {
+                return fallback;
+            }
+            int value = Integer.parseInt(raw.trim());
+            return Math.max(min, Math.min(max, value));
+        } catch (Exception ignored) {
+            return fallback;
         }
     }
 }

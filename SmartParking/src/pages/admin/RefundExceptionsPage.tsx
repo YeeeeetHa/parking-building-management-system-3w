@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { formatDate, requestJson, titleCase } from './adminApi'
-import { AdminLayout, Alert, Modal, ModalHeader } from './adminShared'
+import { AdminLayout, Modal, ModalHeader } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -35,13 +35,9 @@ type Filters = {
   status: string
 }
 
-type ActionState = {
-  action: string
-  id: string
-} | null
-
 const API = '/api/v1/admin/refund-exceptions'
 
+<<<<<<< HEAD
 // Allowed workflow transition actions mapped per status
 const ACTIONS: Record<string, string[]> = {
   pending_review: ['acknowledge', 'start', 'hold', 'escalate', 'reject', 'cancel'],
@@ -57,20 +53,10 @@ const ACTIONS: Record<string, string[]> = {
   cancelled: ['reopen'],
 }
 
+=======
+>>>>>>> refund
 const PRIORITIES = ['critical', 'high', 'medium', 'low']
 const STATUSES = ['pending_review', 'escalated', 'failed', 'resolved', 'rejected', 'cancelled']
-const TYPES = [
-  'manual_staff_request',
-  'customer_dispute',
-  'no_show',
-  'duplicate_payment',
-  'amount_mismatch',
-  'gateway_timeout',
-  'booking_conflict',
-  'other',
-]
-const REQUIRED_NOTE = ['reject', 'fail', 'resolve', 'cancel', 'escalate', 'hold', 'reopen']
-const CAN_NOTIFY = ['resolve', 'approve', 'reject', 'cancel']
 
 /* ── Helper Functions ────────────────────────────────────────────────────── */
 
@@ -84,11 +70,6 @@ const money = (value: unknown) => `${Number(value || 0).toLocaleString('vi-VN')}
 // Manages the display execution logic
 const display = (value: unknown) =>
   value === null || value === undefined || value === '' ? '-' : String(value)
-
-// Returns formatted label string for workflow action buttons
-/* ── Event Handler ───────────────────────── */
-// Manages the actionLabel execution logic
-const actionLabel = (action: string) => titleCase(action)
 
 /* ── Component Definition ───────────────────────────────────────────────── */
 
@@ -109,14 +90,6 @@ export default function AdminRefundExceptionsPage() {
   // Holds the state for loadError and tracks its changes
   const [loadError, setLoadError] = useState('')
 
-  // Exception creation modal and request submission states
-  // Holds the state for createOpen and tracks its changes
-  const [createOpen, setCreateOpen] = useState(false)
-  // Holds the state for createError and tracks its changes
-  const [createError, setCreateError] = useState('')
-  // Holds the state for creating and tracks its changes
-  const [creating, setCreating] = useState(false)
-
   // Exception detail modal and audit timeline states
   // Holds the state for detail and tracks its changes
   const [detail, setDetail] = useState<ExceptionDetail | null>(null)
@@ -124,24 +97,6 @@ export default function AdminRefundExceptionsPage() {
   const [timeline, setTimeline] = useState<TimelineEntry[]>([])
   // Holds the state for detailLoading and tracks its changes
   const [detailLoading, setDetailLoading] = useState(false)
-
-  // Action modal state (action type, target exception ID, notes, notifications)
-  // Holds the state for actionState and tracks its changes
-  const [actionState, setActionState] = useState<ActionState>(null)
-  // Holds the state for actionError and tracks its changes
-  const [actionError, setActionError] = useState('')
-  // Holds the state for actionNote and tracks its changes
-  const [actionNote, setActionNote] = useState('')
-  // Holds the state for actionBusy and tracks its changes
-  const [actionBusy, setActionBusy] = useState(false)
-  // Holds the state for notifyCustomer and tracks its changes
-  const [notifyCustomer, setNotifyCustomer] = useState(true)
-  // Holds the state for notifyEmail and tracks its changes
-  const [notifyEmail, setNotifyEmail] = useState('')
-
-  // Toast notification message state
-  // Holds the state for toast and tracks its changes
-  const [toast, setToast] = useState('')
 
   /* ── Data Fetching Hooks & Side Effects ─────────────────────────────────── */
 
@@ -159,7 +114,7 @@ export default function AdminRefundExceptionsPage() {
       )
       setItems(Array.isArray(data.items) ? data.items : [])
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Could not load refund exceptions.')
+      setLoadError(error instanceof Error ? error.message : 'Could not load refund logs.')
     } finally {
       setLoading(false)
     }
@@ -175,51 +130,7 @@ export default function AdminRefundExceptionsPage() {
     return () => window.clearTimeout(timer)
   }, [filters, load])
 
-  // Automatically clears toast message after 3.5 seconds
-  /* ── Effect Hook ───────────────────────── */
-  // Triggers on dependency changes to perform component side effects
-  useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => setToast(''), 3500)
-    /* ── Render ───────────────────────── */
-    // Renders the user interface and passes down props
-    return () => window.clearTimeout(timer)
-  }, [toast])
-
   /* ── Helper Functions & Event Handlers ──────────────────────────────────── */
-
-  // Creates a new operational exception item via backend API
-  /* ── Event Handler ───────────────────────── */
-  // Handles the createException action, processes inputs and state
-  async function createException(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setCreateError('')
-    const form = event.currentTarget
-    const values = Object.fromEntries(new FormData(form).entries()) as Record<
-      string,
-      string
-    >
-    if (!values.booking_id.trim()) {
-      setCreateError('Booking ID is required to create a refund exception.')
-      return
-    }
-    setCreating(true)
-    try {
-      await requestJson(API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, status: 'pending_review' }),
-      })
-      form.reset()
-      setCreateOpen(false)
-      await load(filters)
-      setToast('Refund exception created successfully.')
-    } catch (error) {
-      setCreateError(error instanceof Error ? error.message : 'Could not create exception.')
-    } finally {
-      setCreating(false)
-    }
-  }
 
   // Opens detailed exception view with complete audit trail timeline
   /* ── Event Handler ───────────────────────── */
@@ -238,77 +149,6 @@ export default function AdminRefundExceptionsPage() {
       setLoadError(error instanceof Error ? error.message : 'Could not load exception detail.')
     } finally {
       setDetailLoading(false)
-    }
-  }
-
-  // Initializes action execution state for updating, resolving, or fining exceptions
-  /* ── Event Handler ───────────────────────── */
-  // Handles the openAction action, processes inputs and state
-  async function openAction(id: string, action: string) {
-    setActionState({ id, action })
-    setActionError('')
-    setActionNote('')
-    setNotifyCustomer(CAN_NOTIFY.includes(action))
-    setNotifyEmail('')
-
-    if (!CAN_NOTIFY.includes(action)) return
-    try {
-      const data = await requestJson<{ item: ExceptionDetail }>(`${API}/${id}`)
-      setNotifyEmail(data.item?.customer_email || '')
-
-    } catch {
-      /* Optional customer/booking info fetch failure */
-    }
-  }
-
-  // Submits state transition or penalty action to exception management API
-  /* ── Event Handler ───────────────────────── */
-  // Handles the submitAction action, processes inputs and state
-  async function submitAction(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!actionState) return
-    setActionError('')
-
-    let note = actionNote.trim()
-    if (REQUIRED_NOTE.includes(actionState.action) && !note) {
-      setActionError('A note or reason is required.')
-      return
-    }
-
-    const canNotify = CAN_NOTIFY.includes(actionState.action)
-    if (canNotify && notifyCustomer && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(notifyEmail.trim())) {
-      setActionError('Enter a valid customer email address or turn off the email option.')
-      return
-    }
-
-    setActionBusy(true)
-    try {
-      const data = await requestJson<{
-        emailRequested?: boolean
-        emailSent?: boolean
-        message?: string
-      }>(`${API}/${actionState.id}/${actionState.action}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          note,
-          notifyCustomer: canNotify && notifyCustomer,
-          notifyEmail: notifyEmail.trim(),
-        }),
-      })
-      const email = data.emailRequested
-        ? data.emailSent
-          ? ' Customer email sent.'
-          : ' Update saved, but email could not be sent.'
-        : ''
-      setToast(`${data.message || 'Exception updated.'}${email}`)
-      setActionState(null)
-      setDetail(null)
-      await load(filters)
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Could not update exception.')
-    } finally {
-      setActionBusy(false)
     }
   }
 
@@ -350,13 +190,9 @@ export default function AdminRefundExceptionsPage() {
     <AdminLayout>
       <header className="sp-page-header">
         <div>
-          <h1>Refund Exceptions</h1>
-          <p>Review and resolve refund requests from cancellations and payment disputes.</p>
+          <h1>Refund Logs</h1>
+          <p>Log of customers who cancelled a booking paid with VNPay online payment.</p>
         </div>
-        <button type="button" className="btn sp-btn-teal" onClick={() => setCreateOpen(true)}>
-          <i className="bi bi-plus-lg me-1" />
-          New Refund Exception
-        </button>
       </header>
 
       <section className="sp-panel p-3 mb-3">
@@ -400,10 +236,10 @@ export default function AdminRefundExceptionsPage() {
       </section>
 
       <section className="sp-panel overflow-visible">
-        {loading && <div className="sp-empty-state">Loading refund exceptions...</div>}
+        {loading && <div className="sp-empty-state">Loading refund logs...</div>}
         {!loading && loadError && <div className="sp-empty-state text-danger">{loadError}</div>}
         {!loading && !loadError && !items.length && (
-          <div className="sp-empty-state">No refund exceptions found.</div>
+          <div className="sp-empty-state">No refund logs found.</div>
         )}
         {!loading && !loadError && items.length > 0 && (
           <div className="sp-table-wrap">
@@ -422,8 +258,6 @@ export default function AdminRefundExceptionsPage() {
               <tbody>
                 {items.map((item) => {
                   const id = String(item.refund_exception_id)
-                  const actions = ACTIONS[item.status] || []
-                  const canResolve = !['resolved', 'rejected', 'cancelled'].includes(item.status)
                   const reference =
                     item.reference_type || item.booking_id
                       ? `${titleCase(item.reference_type || 'booking')} ${
@@ -459,33 +293,10 @@ export default function AdminRefundExceptionsPage() {
                           <button
                             className="btn btn-sm btn-outline-success"
                             onClick={() => void openDetail(id)}
+                            title="View refund log"
                           >
                             <i className="bi bi-eye" />
                           </button>
-                          {canResolve && (
-                            <button
-                              className="btn btn-sm btn-success"
-                              onClick={() => void openAction(id, 'resolve')}
-                            >
-                              Resolve
-                            </button>
-                          )}
-                          {actions.length > 0 && (
-                            <details className="sp-action-menu">
-                              <summary>Handle</summary>
-                              <div>
-                                {actions.map((action) => (
-                                  <button
-                                    type="button"
-                                    key={action}
-                                    onClick={() => void openAction(id, action)}
-                                  >
-                                    {actionLabel(action)}
-                                  </button>
-                                ))}
-                              </div>
-                            </details>
-                          )}
                         </div>
                       </td>
                     </tr>
@@ -497,15 +308,6 @@ export default function AdminRefundExceptionsPage() {
         )}
       </section>
 
-      {createOpen && (
-        <CreateModal
-          close={() => setCreateOpen(false)}
-          error={createError}
-          busy={creating}
-          submit={createException}
-        />
-      )}
-
       {(detailLoading || detail) && (
         <Modal
           size="lg"
@@ -514,7 +316,7 @@ export default function AdminRefundExceptionsPage() {
             setDetailLoading(false)
           }}
         >
-          <ModalHeader title="Refund Exception Detail" close={() => setDetail(null)} />
+          <ModalHeader title="Refund Log Detail" close={() => setDetail(null)} />
           <div className="sp-modal-body">
             {detailLoading ? (
               <div className="text-center text-muted py-4">Loading...</div>
@@ -555,62 +357,6 @@ export default function AdminRefundExceptionsPage() {
         </Modal>
       )}
 
-      {actionState && (
-        <Modal onClose={() => setActionState(null)}>
-          <form onSubmit={submitAction}>
-            <ModalHeader
-              title={`${actionLabel(actionState.action)} Refund #${actionState.id}`}
-              close={() => setActionState(null)}
-            />
-            <div className="sp-modal-body">
-              <Alert message={actionError} />
-              <p className="text-muted">Confirm that you want to {actionState.action} this refund exception.</p>
-              <label className="form-label">Note / reason</label>
-              <textarea
-                className="form-control"
-                rows={4}
-                maxLength={1000}
-                required={REQUIRED_NOTE.includes(actionState.action)}
-                value={actionNote}
-                onChange={(event) => setActionNote(event.target.value)}
-              />
-              <div className="form-text">
-                {REQUIRED_NOTE.includes(actionState.action)
-                  ? 'A note or reason is required.'
-                  : 'Optional note for the audit trail.'}
-              </div>
-
-              {CAN_NOTIFY.includes(actionState.action) && (
-                <NotifyBox
-                  checked={notifyCustomer}
-                  setChecked={setNotifyCustomer}
-                  email={notifyEmail}
-                  setEmail={setNotifyEmail}
-                />
-              )}
-
-            </div>
-            <div className="sp-modal-footer">
-              <button
-                type="button"
-                className="btn btn-outline-secondary"
-                onClick={() => setActionState(null)}
-              >
-                Cancel
-              </button>
-              <button type="submit" className="btn sp-btn-teal" disabled={actionBusy}>
-                {actionBusy ? 'Saving...' : 'Confirm'}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {toast && (
-        <div className="sp-toast" role="status">
-          {toast}
-        </div>
-      )}
     </AdminLayout>
   )
 }
@@ -654,153 +400,6 @@ function FilterSelect({
   )
 }
 
-// Select dropdown input component wrapper
-/* ── Event Handler ───────────────────────── */
-// Handles the SelectField action, processes inputs and state
-function SelectField({
-  label,
-  name,
-  options,
-  value,
-}: {
-  label: string
-  name: string
-  options: readonly string[]
-  value: string
-}) {
-  /* ── Render ───────────────────────── */
-  // Renders the user interface and passes down props
-  return (
-    <div className="col-md-6">
-      <label className="form-label">{label}</label>
-      <select name={name} className="form-select" defaultValue={value}>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {titleCase(option)}
-          </option>
-        ))}
-      </select>
-    </div>
-  )
-}
 
-// Modal dialog component for manual operational exception creation
-/* ── Event Handler ───────────────────────── */
-// Handles the CreateModal action, processes inputs and state
-function CreateModal({
-  busy,
-  close,
-  error,
-  submit,
-}: {
-  busy: boolean
-  close: () => void
-  error: string
-  submit: (event: FormEvent<HTMLFormElement>) => void
-}) {
-  /* ── Render ───────────────────────── */
-  // Renders the user interface and passes down props
-  return (
-    <Modal size="lg" onClose={close}>
-      <form onSubmit={submit}>
-        <ModalHeader title="Create Refund Exception" close={close} />
-        <div className="sp-modal-body">
-          <Alert message={error} />
-          <div className="row g-3 mt-0">
-            <input type="hidden" name="exception_category" value="refund" />
-            <SelectField
-              name="priority"
-              label="Priority *"
-              options={['medium', 'low', 'high', 'critical']}
-              value="medium"
-            />
-            <div className="col-12">
-              <label className="form-label">Title *</label>
-              <input name="title" className="form-control" maxLength={150} required />
-            </div>
-            <SelectField
-              name="exception_type"
-              label="Type *"
-              options={TYPES}
-              value="manual_staff_request"
-            />
-            <div className="col-md-6">
-              <label className="form-label">Booking ID *</label>
-              <input name="booking_id" className="form-control" inputMode="numeric" required />
-            </div>
-            <div className="col-md-6">
-              <label className="form-label">Reference type</label>
-              <input name="reference_type" className="form-control" maxLength={50} />
-            </div>
-            <div className="col-md-6">
-              <label className="form-label">Reference ID</label>
-              <input name="reference_id" className="form-control" maxLength={100} />
-            </div>
-            <div className="col-12">
-              <label className="form-label">Description *</label>
-              <textarea
-                name="description"
-                className="form-control"
-                rows={4}
-                maxLength={1000}
-                required
-              />
-            </div>
-          </div>
-        </div>
-        <div className="sp-modal-footer">
-          <button type="button" className="btn btn-outline-secondary" onClick={close}>
-            Cancel
-          </button>
-          <button type="submit" className="btn sp-btn-teal" disabled={busy}>
-            {busy ? 'Creating...' : 'Create Refund Exception'}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  )
-}
-
-// Checkbox and email field box for triggering customer email notifications
-/* ── Event Handler ───────────────────────── */
-// Handles the NotifyBox action, processes inputs and state
-function NotifyBox({
-  checked,
-  email,
-  setChecked,
-  setEmail,
-}: {
-  checked: boolean
-  email: string
-  setChecked: (value: boolean) => void
-  setEmail: (value: string) => void
-}) {
-  /* ── Render ───────────────────────── */
-  // Renders the user interface and passes down props
-  return (
-    <div className="border rounded p-3 mt-3">
-      <div className="form-check">
-        <input
-          id="notify"
-          className="form-check-input"
-          type="checkbox"
-          checked={checked}
-          onChange={(event) => setChecked(event.target.checked)}
-        />
-        <label className="form-check-label fw-semibold" htmlFor="notify">
-          Send email to customer
-        </label>
-      </div>
-      <label className="form-label small mt-2">Customer email</label>
-      <input
-        className="form-control form-control-sm"
-        type="email"
-        value={email}
-        disabled={!checked}
-        onChange={(event) => setEmail(event.target.value)}
-      />
-    </div>
-  )
-}
 
 

@@ -103,7 +103,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/shift-assignment': 'Shift Assignment',
   '/staff/blacklist': 'Customer Blacklist',
   '/admin/customer-feedback': 'Customer Feedback Management',
-  '/admin/refund-exceptions': 'Refund Exceptions',
+  '/admin/refund-exceptions': 'Refund Logs',
   '/admin/reports': 'Reports & Analytics',
   '/admin/vehicle-tracking': 'Vehicle Tracking',
   '/admin/system-config': 'System Configuration',
@@ -297,7 +297,7 @@ function App() {
           }
         />
 
-        {/* ── Protected Refund Exceptions (Admin Only) ───────────────────────── */}
+        {/* ── Protected Refund Logs (Manager Only) ───────────────────────── */}
         <Route
           path="/admin/refund-exceptions"
           element={

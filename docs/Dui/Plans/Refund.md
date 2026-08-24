@@ -1,7 +1,11 @@
-# Update Refund Flow (VNPay-only, configurable refund policy) + Read-only Admin Refund View — Implementation Plan
+# Refund Flow — Configurable Refund Policy (SystemConfig) + Read-only "Refund Logs" Admin Page — Implementation Plan
 
-**Date:** 2026-08-24
-**Scope:** Keep the current customer refund policy (**VNPay-only; ≥ 24 h before arrival → 100 %, < 24 h → 75 %**) but make the threshold and percentages **configurable via SystemConfig** instead of hardcoded. Also convert the **`/admin/refund-exceptions`** page into a **read-only viewer of customer refunds** (remove manual creation / workflow actions on that page).
+**Date:** 2026-08-24 (updated)
+**Scope:** Keep the current customer cancellation/refund flow exactly as-is (**VNPay-only; ≥ 24 h before arrival → 100 %, < 24 h → 75 %**). This plan only:
+1. Makes the refund threshold and percentages **configurable via SystemConfig** instead of hardcoded.
+2. Converts the **`/admin/refund-exceptions`** page into a **read-only "Refund Logs"** page that logs customers who cancelled a booking paid with **VNPay online payment** (removes manual creation / workflow actions on that page).
+
+**Not in scope (frozen):** no real VNPay refund API call is executed. The refund stays a recorded DB entry (`Refund_exception`), exactly as today. The customer cancellation flow, response shape, and confirmation email are **unchanged**.
 
 > This document is the **plan** (not the implementation). It is ordered as requested:
 > 1. Current state of the refund flow
@@ -48,7 +52,7 @@ Where enforced:
 - `BookingTrackController.handleCustomerCancel` (line ~235): `double refundPct = diffMs >= 24L * 60L * 60L * 1000L ? 1.0 : 0.75;`
 - UI mirror: `CancelBookingPage.tsx` shows "24 hours or more before arrival → 100% / Less than 24 hours → 75%".
 
-> Note: the 24 h / 75 % rule is **hardcoded** in `handleCustomerCancel` and mirrored in `CancelBookingPage.tsx`. The existing `FREE_CANCELLATION_MINUTES` key (seeded 60) is **unused** by the cancellation endpoint and contradicts this policy — it should be retired and replaced by the new refund keys in §2.1.
+> Note: the 24 h / 75 % rule is **hardcoded** in `handleCustomerCancel` and mirrored in `CancelBookingPage.tsx`. The existing `FREE_CANCELLATION_MINUTES` key (seeded 60) is **unused** by the cancellation endpoint and contradicts this policy — this plan **removes** it and replaces it with the new refund keys in §2.1 (removal checklist in §2.7).
 
 ### 1.3 Cancellation entry points
 
@@ -72,7 +76,7 @@ Where enforced:
 4. Returns a `CustomerCancellationSummary` (original / refund / retained / pct / status).
 5. `BookingTrackController` then sends the cancellation/refund email.
 
-**Gap:** the refund is only a **database status** (`pending_review`). No real VNPay refund transaction is executed anywhere in the codebase.
+**Note (kept as-is):** the refund is only a **database record** (a `Refund_exception` row with `status='pending_review'`). No real VNPay refund transaction is executed anywhere in the codebase — this is **intentional and unchanged** by this plan (§2.3). The admin Refund Logs page surfaces these records.
 
 ### 1.5 Admin `/admin/refund-exceptions` today
 
@@ -89,21 +93,24 @@ Where enforced:
 
 So `exception_category='refund'` rows = customer refunds; `exception_category='vehicle'` rows = plate approvals (must keep working).
 
-### 1.6 VNPay payment capture & refund gap
+### 1.6 VNPay — no real refund executed today (kept as-is)
 
 - `PaymentCreateController.handleCreate` (line ~208): for VNPay it sets `booking.vnpay_txn_ref = "TEMP-<ts>"`, then (later in the flow) `BookingJpaController` generates `txnRef = VNPayService.generateTxnRef(bookingId)` (`SP<bookingId><timestamp>`) and updates `booking.vnpay_txn_ref`.
 - `PaymentVnPayController` (return callback `/api/v1/payment/return`) verifies the hash and amount, creates the ticket, sends the email. **It does not persist `vnp_TransactionNo` / `vnp_TransactionDate`** from the VNPay response.
-- **No VNPay refund call exists** (`vnp_Command=refund`, `vnp_RequestId`, …). The VNPay refund API requires the **original** `vnp_TxnRef` (have it) **and** `vnp_TransactionNo` / `vnp_TransactionDate` (not stored).
+- **No VNPay refund call exists** (`vnp_Command=refund`, `vnp_RequestId`, …).
+
+**This plan does NOT change any of the above.** The "refund" is a DB record only (a `Refund_exception` row created by `customerCancel`), and the admin page will surface those records as **Refund Logs**. Implementing a real VNPay refund (`vnp_Command=refund`) is **out of scope** (see §2.3).
 
 ### 1.7 System config keys (relevant)
 
 | Key | Default | Present in | Notes |
 |---|---|---|---|
-| `FREE_CANCELLATION_MINUTES` | **60** | seeded in `MainParkingDB_SeedData.sql` (lines 135, 1678–1687); admin `SystemConfigPage.tsx` ("Free Cancellation Window (Minutes)") | **Obsolete** — unused by the cancellation endpoint; to be retired (§2.1, §2.7) |
 | `REFUND_FULL_REFUND_HOURS` *(new)* | **24** | to add: seed + `SystemConfigPage.tsx` + `SystemConfigController.validate` + `PUBLIC_KEYS` | Hours before `target_time` for the full-refund tier (boundary inclusive) |
 | `REFUND_FULL_PERCENT` *(new)* | **100** | to add: seed + `SystemConfigPage.tsx` + `SystemConfigController.validate` + `PUBLIC_KEYS` | Refund % for the first tier (0–100) |
 | `REFUND_PARTIAL_PERCENT` *(new)* | **75** | to add: seed + `SystemConfigPage.tsx` + `SystemConfigController.validate` + `PUBLIC_KEYS` | Refund % for the second tier (0–100) |
 | `FRONTEND_URL` | `http://localhost:5173` | read by `PaymentSupport.getFrontendUrl()` | Used to build redirect URLs |
+
+> `FREE_CANCELLATION_MINUTES` (seeded 60) is **removed** by this plan — it is unused by the cancellation endpoint and contradicts the enforced 24 h/75 % policy. Full removal checklist in §2.7.
 
 `SystemConfigController.PUBLIC_KEYS` currently exposes only: `BOOKING_LEAD_MINUTES`, `BOOKING_UI_BUFFER_MINUTES`, `CURRENCY_SYMBOL`, `FEEDBACK_ATTACHMENT_MAX_SIZE_MB`, `FEEDBACK_ATTACHMENT_MAX_COUNT`.
 
@@ -133,7 +140,7 @@ So `exception_category='refund'` rows = customer refunds; `exception_category='v
 
 - With these defaults the behaviour is **identical to today** (≥ 24 h → 100 %, < 24 h → 75 %), so this is a drop-in configurable replacement, not a policy change.
 - The controller computes `refundAmount = originalAmount × pct / 100` and reports `refundPercentage = pct`.
-- The unused `FREE_CANCELLATION_MINUTES` key (seeded 60) becomes **obsolete** — it is not read by the cancellation endpoint and contradicts the enforced 24 h/75 % policy. Retire it from the admin page and seed (same approach as the earlier `BOOKING_EARLY_ARRIVAL_MINUTES` consolidation) unless a third "no-refund" tier is requested later.
+- The unused `FREE_CANCELLATION_MINUTES` key (seeded 60) is **removed** by this plan — it is not read by the cancellation endpoint and contradicts the enforced 24 h/75 % policy. It is removed from every location it appears (seed, admin page, config whitelist, AI assistant copy, Postman collection, docs — see §2.7), using the same approach as the earlier `BOOKING_EARLY_ARRIVAL_MINUTES` consolidation.
 - `ParkingExceptionPolicy.evaluateCancellation(...)` (a single cut-off `FULL_REFUND`/`FEE_RETAINED`/`NOT_CANCELLABLE` model) is **not** used here — the current model has no no-refund cut-off; the plan only parameterizes the percentage computation.
 
 ### 2.2 Backend — read the policy from SystemConfig
@@ -168,38 +175,18 @@ So `exception_category='refund'` rows = customer refunds; `exception_category='v
 
 **Optional (consistency, flag for team):** apply the same config-driven percentages to staff cancellation (`BookingEditController.handleCancel` → `bookingDao.cancel(...)`) and to the unused `RefundexceptionJpaController.createFromBooking(...)`. Recommended to leave staff/system flows out of scope unless requested — they are currently refund-free by design.
 
-### 2.3 VNPay — actually execute the refund
+### 2.3 VNPay — no real refund executed (out of scope, frozen)
 
-The requirement "we will refund if the customer is using VNPay online payment" implies the money must be returned via VNPay, not just flagged in the DB. This is the **biggest new piece**.
+The customer cancellation flow is **kept as-is**. A VNPay "refund" today means the system:
+1. records a `Refund_exception` row (`exception_type='customer_cancellation'`, `category='refund'`, `status='pending_review'`) with the computed refund amount, and
+2. rewrites `payment.finalAmount` to the retained amount and appends a note,
+3. sends the cancellation/refund email.
 
-**2.3.1 Capture the original VNPay transaction (prerequisite)**
+**No real VNPay refund transaction (`vnp_Command=refund`) is executed, and this plan does NOT add one.** This is deliberate:
+- The current system cancellation behaviour is considered good enough and is unchanged.
+- The admin page will simply **log** these VNPay refund records (see §2.5).
 
-`PaymentVnPayController` (return callback) currently discards `vnp_TransactionNo`, `vnp_TransactionDate`, `vnp_Amount`. Add a DB migration to store them so refunds can be built:
-
-- New columns on `dbo.Payment` (recommended) or `dbo.Booking`:
-  - `vnp_transaction_no varchar(50) NULL`
-  - `vnp_transaction_date varchar(14) NULL` (format `yyyyMMddHHmmss`)
-- In `PaymentVnPayController` success branch, write `vnp_TransactionNo` / `vnp_TransactionDate` onto the ticket's `Payment` row before redirecting.
-- Migration file following the repo convention: `database/db/2026-08-24_vnpay_refund_flow.sql` (mirror `database/db/outdated/...` naming; keep it in `database/db/` like the active migrations).
-
-**2.3.2 Add a VNPay refund call**
-
-Extend `src/java/utils/VNPayService.java` with a `refund(...)` method using the VNPay refund API (`POST https://sandbox.vnpayment.vn/merchantv1/api/refund`, `vnp_Version=2.1.0`, `vnp_Command=refund`, `vnp_TxnRef` = `booking.vnpay_txn_ref`, `vnp_TransactionNo` + `vnp_TransactionDate` from the payment record, `vnp_Amount` = refund amount × 100, `vnp_TransactionType` = `02` full refund, `vnp_CreateBy`, `vnp_CreateDate`, `vnp_IpAddr`, `vnp_SecureHash` HMAC-SHA512 over sorted fields), and a `verifyRefundResult(...)` helper.
-
-- **Verify exact field names against current VNPay docs before coding** (sandbox keys in `constants/ParkingConstants`).
-- New small service (e.g. `src/java/service/VnPayRefundService.java`) or a method in `BookingJpaController`/`RefundexceptionJpaController` that:
-  1. finds the payment + `vnpay_txn_ref`,
-  2. calls `VNPayService.refund(...)`,
-  3. on `vnp_ResponseCode == "00"` → set `Refund_exception.status='resolved'`, `payment.status='refunded'`, `resolved_at=now`, record audit;
-  4. on failure → `status='failed'` (existing `retry` action / manual review can handle it), `payment.status='refund_failed'`.
-
-**2.3.3 When to call it (decision — see §4)**
-
-Two options:
-- **(A, recommended)** **Automatic at cancellation time.** Inside `customerCancel(...)` (or right after it returns) for any eligible refund (`refundAmount > 0` — i.e. whichever config tier applied), fire the VNPay refund asynchronously and update the `Refund_exception` status from the result. This matches "admin page = view only" (nothing for the manager to approve — the refund just happens and is shown).
-- **(B)** Keep the current `pending_review` workflow and execute the VNPay refund when a manager approves (keeps the `approve` action but makes it actually call VNPay).
-
-The plan below assumes **(A)** for the customer flow; §4 lists it as the main decision to confirm.
+> **Customer-facing behaviour:** a successful cancellation **never redirects the customer to any VNPay page**. The customer stays on the cancellation page with the confirmation summary, and the cancellation/refund email is sent (already implemented via `GmailNotifier.sendCancellationRefundEmail`).
 
 ### 2.4 Frontend — customer cancellation UI (guest + account)
 
@@ -215,24 +202,25 @@ The plan below assumes **(A)** for the customer flow; §4 lists it as the main d
   - VNPay + **< X hours** before arrival → **P2% refund**;
   - Cash → no refund (unchanged).
 - If a config tier is set to `0`, show a matching "No refund" note so the UI never contradicts the backend.
+- **On success: stay on the page** — show the cancellation confirmation (refund percentage / amount / status) and send the cancellation/refund email. **No redirect to any VNPay page**; the refund is recorded server-side as a log entry and shown only in the tracking / Refund Logs views.
 - Since **guests and account customers share this page** (via `TrackPage`), both flows are covered by one change.
 
 **`SmartParking/src/pages/admin/SystemConfigPage.tsx`**
 - Add the three new keys with labels/descriptions (e.g. "Full Refund Threshold (Hours)", "Full Refund Percent", "Partial Refund Percent"), `type: 'number'` with `min`/`max` (0–100 for percents).
-- Remove the now-obsolete `FREE_CANCELLATION_MINUTES` entry.
+- **Remove** the `FREE_CANCELLATION_MINUTES` entry.
 
 **`SmartParking/src/pages/customer/TrackPage.tsx` / `BookingBaseServlet.appendTrackingBookingJson`**
 - No structural change needed — `refundPercentage`/`refundStatus`/`refundAmount` are already returned and rendered. They update automatically once the backend reads the config.
 
-### 2.5 Admin `/admin/refund-exceptions` → read-only viewer
+### 2.5 Admin `/admin/refund-exceptions` → read-only "Refund Logs"
 
-Scope: the **page** becomes a viewer of customer refunds only. The **backend API stays intact** because `CustomerManagementPage` still needs POST + `resolve`/`reject` for plate approvals.
+Scope: the **page** becomes a **read-only Refund Logs** viewer that logs customers who cancelled a VNPay-paid booking (refund record created in §1.4). The **backend API stays intact** because `CustomerManagementPage` still needs POST + `resolve`/`reject` for plate approvals.
 
 **`SmartParking/src/pages/admin/RefundExceptionsPage.tsx`**
 - **Remove** the "New Refund Exception" header button and the `CreateModal` (no more manual refund creation on this page).
 - **Remove** the "Resolve" quick action and the "Handle" action menu (no workflow transitions from this page).
 - **Keep:** search + filters (default `category='refund'`), the list table, and the **detail modal with audit timeline** (read-only).
-- Update the header description: e.g. "View customer-initiated VNPay refunds and their status."
+- Update the page title/description to **"Refund Logs"**: e.g. "Log of customers who refunded their booking using VNPay online payment."
 - Optionally add a "source" column (already implied by `exception_type = customer_cancellation`).
 
 **`src/java/controller/RefundExceptionController.java` (optional hardening)**
@@ -242,13 +230,20 @@ Scope: the **page** becomes a viewer of customer refunds only. The **backend API
 ### 2.6 Emails & AI assistant
 
 - **`src/java/utils/GmailNotifier.java` (`sendCancellationRefundEmail`)** — the refund rate/amount text is already driven by the returned summary, so it adapts automatically once percentages are config-driven. Keep the "no prepaid amount" branch as-is (cash/no-payment case).
-- **`src/java/utils/AIChatboxContent.java` (`ANSWER_CANCEL_REFUND`)** — currently says *"free up to 60 minutes"*, which does **not** match the enforced 24 h/75 % policy. Update the copy to describe the config-driven policy (e.g. *"A full refund applies when you cancel at least 24 hours before arrival; a partial refund (75 %) applies before arrival."*) and keep it in sync with the new defaults.
+- **`src/java/utils/AIChatboxContent.java` (`ANSWER_CANCEL_REFUND`)** — currently says *"free up to 60 minutes"*, which does **not** match the enforced 24 h/75 % policy. Update the copy to describe the config-driven policy (e.g. *"A full refund applies when you cancel at least 24 hours before arrival; a partial refund (75 %) applies before arrival."*) and keep it in sync with the new defaults. **Also remove** the `FREE_CANCELLATION_MINUTES` reference from the knowledge-base text (currently *"free cancellation <value> min before arrival"*).
 
 ### 2.7 Database changes (summary)
 
-1. `Payment` (+2 columns): `vnp_transaction_no`, `vnp_transaction_date` (for VNPay refunds) — migration `database/db/2026-08-24_vnpay_refund_flow.sql`.
-2. `Refund_exception` — **no schema change** (already has status, amounts, timeline fields).
-3. **SystemConfig seed** — in `MainParkingDB_SeedData.sql` add guarded `IF NOT EXISTS` inserts for the three new keys (defaults `24` / `100` / `75`), and remove/obsolete `FREE_CANCELLATION_MINUTES` (lines ~135 and ~1678–1687).
+1. **`Refund_exception` / `Payment` / `Booking` — no schema change** (no VNPay refund columns are added; no migration file is created).
+2. **SystemConfig** — in `MainParkingDB_SeedData.sql` add guarded `IF NOT EXISTS` inserts for the three new keys (defaults `24` / `100` / `75`), and **remove `FREE_CANCELLATION_MINUTES` from every location it appears**:
+   - `database/db/MainParkingDB_SeedData.sql` — plain seed insert (line ~135) and guarded `IF NOT EXISTS` block (lines ~1707–1716);
+   - `SmartParking/src/pages/admin/SystemConfigPage.tsx` — config entry ("Free Cancellation Window (Minutes)");
+   - `src/java/controller/SystemConfigController.java` — update whitelist (line ~211);
+   - `src/java/utils/AIChatboxContent.java` — knowledge-base text (line ~314);
+   - `docs/SmartParking.postman_collection.json` — config key list (line ~917);
+   - `docs/Dui/Plans/Booking.md` — key list (line ~84).
+
+   (Same consolidation approach as the earlier `BOOKING_EARLY_ARRIVAL_MINUTES` removal.)
 
 ---
 
@@ -256,54 +251,47 @@ Scope: the **page** becomes a viewer of customer refunds only. The **backend API
 
 ### Phase 0 — Decision freeze
 - Confirm the three SystemConfig key names + defaults (recommended `REFUND_FULL_REFUND_HOURS=24`, `REFUND_FULL_PERCENT=100`, `REFUND_PARTIAL_PERCENT=75` — identical to today's behaviour).
-- Confirm whether to retire the unused `FREE_CANCELLATION_MINUTES` key.
-- Confirm §2.3.3: **automatic** refund at cancellation (A) vs **manager-approval** refund (B).
+- **`FREE_CANCELLATION_MINUTES` removal is frozen** (no third "no-refund" tier in scope; full removal checklist in §2.7).
+- **No real VNPay refund execution is frozen** — the current DB-record refund stays as-is (§2.3).
 - Confirm staff/system cancellation stays out of scope.
 
-### Phase 1 — Database
-- Create `database/db/2026-08-24_vnpay_refund_flow.sql` (Payment columns) + apply to dev DB.
-- Update `MainParkingDB.sql` (base schema) and any entity mapping (`dto/Payment.java`) for the new columns.
-- Add guarded seed inserts for `REFUND_FULL_REFUND_HOURS` / `REFUND_FULL_PERCENT` / `REFUND_PARTIAL_PERCENT`; remove `FREE_CANCELLATION_MINUTES` from seed + admin page.
+### Phase 1 — Database (config only, no schema change)
+- No new migration / no `Payment` / `Booking` column changes.
+- Add guarded seed inserts for `REFUND_FULL_REFUND_HOURS` / `REFUND_FULL_PERCENT` / `REFUND_PARTIAL_PERCENT`; remove `FREE_CANCELLATION_MINUTES` from seed, admin page, config whitelist, AI assistant copy, Postman collection, and docs (per §2.7).
 
-### Phase 2 — Backend policy (no VNPay call yet)
+### Phase 2 — Backend policy (config-driven percentages)
 - `BookingTrackController.handleCustomerCancel`: read `REFUND_FULL_REFUND_HOURS` / `REFUND_FULL_PERCENT` / `REFUND_PARTIAL_PERCENT`, compute `refundPct` from config (defaults 24/100/75 = today's behaviour).
 - `BookingJpaController.customerCancel`: defensive guard so a 0 % tier never writes a refund row.
 - `SystemConfigController`: add the three keys to `PUBLIC_KEYS` + `validate(...)`.
 - `SystemConfigPage.tsx`: add the three keys, remove `FREE_CANCELLATION_MINUTES`.
 - Unit-check boundary (`now == target − 24 h` → full tier) and the cash path.
 
-### Phase 3 — VNPay refund execution
-- Capture `vnp_TransactionNo` / `vnp_TransactionDate` in `PaymentVnPayController`.
-- Add `VNPayService.refund(...)` + result verify (verify field names against VNPay docs).
-- Add refund executor wired into the customer-cancel path (auto, per decision) that updates `Refund_exception` + `Payment.status` + audit on success/failure.
-
-### Phase 4 — Frontend
+### Phase 3 — Frontend
 - `CancelBookingPage.tsx`: read the three public-config keys, render the policy + `estimatedRefund` from config (fallbacks 24/100/75).
-- `RefundExceptionsPage.tsx`: strip create + workflow → read-only list/detail/timeline.
+- `RefundExceptionsPage.tsx`: strip create + workflow → read-only **Refund Logs** list/detail/timeline (page title/description updated).
 - Update any copy referencing hardcoded "24 hours / 75%" (search `75`, `24`, `100%` on the cancel/track pages).
 
-### Phase 5 — Emails, assistant, tests
-- `GmailNotifier.sendCancellationRefundEmail` wording for the no-refund case.
-- `AIChatboxContent.ANSWER_CANCEL_REFUND` sync.
+### Phase 4 — Emails, assistant, tests
+- `GmailNotifier.sendCancellationRefundEmail` wording for the no-refund case (adapts automatically from the returned summary).
+- `AIChatboxContent.ANSWER_CANCEL_REFUND` sync (and remove the `FREE_CANCELLATION_MINUTES` reference).
 - Manual QA matrix:
-  - Guest VNPay ≥ 24 h → 100 % refund, refund row created (status per §2.3.3 decision), admin page shows it.
+  - Guest VNPay ≥ 24 h → 100 % refund, refund log row created, Refund Logs page shows it. Customer stays on the page with the summary + receives the refund email — **no VNPay redirect**.
   - Account VNPay ≥ 24 h → same.
-  - VNPay < 24 h → cancelled, 75 % refund (partial), refund row reflects the partial amount.
+  - VNPay < 24 h → cancelled, 75 % refund (partial), log row reflects the partial amount.
   - Change `REFUND_FULL_REFUND_HOURS` to e.g. 6 → tiers move; change percents → amounts and UI follow.
-  - Cash → cancelled, 0 % refund (unchanged).
-  - Admin page: no create button, no action buttons, detail + timeline visible.
+  - Cash → cancelled, 0 % refund (unchanged, no log row).
+  - Refund Logs page: no create button, no action buttons, detail + timeline visible.
   - CustomerManagementPage plate approval resolve/reject still works.
 
-### Phase 6 — Rollout & docs
-- Apply migration to all environments; update `README`/plan docs; seed/config verification.
+### Phase 5 — Rollout & docs
+- Apply seed/config changes to all environments; update `README`/plan docs; seed/config verification.
 
 ---
 
 ## 4. Recommendations / Open Decisions
 
 1. **Keep the current two-tier model; only parameterize it.** Defaults `REFUND_FULL_REFUND_HOURS=24`, `REFUND_FULL_PERCENT=100`, `REFUND_PARTIAL_PERCENT=75` reproduce today's behaviour exactly, so the change is safe and reversible.
-2. **Retire `FREE_CANCELLATION_MINUTES`** — it is unused by the cancellation endpoint and contradicts the enforced policy. If a future "no refund below X minutes" tier is wanted, add it later as a third config key rather than reviving this one.
-3. **Automatic vs manual refund execution** → recommended **automatic** at cancellation time (matches "admin page = view only"). If the team wants a human check first, keep the `approve` workflow but make it call the real VNPay refund API (option B in §2.3.3).
-4. **Admin page scope** → make `RefundExceptionsPage.tsx` read-only, but **keep the shared backend POST/PUT** for `CustomerManagementPage`'s plate-approval / ownership-dispute flows (`exception_category='vehicle'`). Do not delete the API.
+2. **`FREE_CANCELLATION_MINUTES` is removed** (decision frozen) — it is unused by the cancellation endpoint and contradicts the enforced policy. It is removed from the seed, admin page, config whitelist, AI assistant copy, Postman collection, and docs (checklist in §2.7). If a future "no refund below X minutes" tier is wanted, add it later as a third config key rather than reviving this one.
+3. **No real VNPay refund execution** (decision frozen) — the current system cancellation/refund behaviour is good enough and stays as-is; a VNPay cancellation simply records a `Refund_exception` log row. Adding a real `vnp_Command=refund` call is out of scope (future work if required).
+4. **Admin page scope** → convert `RefundExceptionsPage.tsx` into a read-only **Refund Logs** page, but **keep the shared backend POST/PUT** for `CustomerManagementPage`'s plate-approval / ownership-dispute flows (`exception_category='vehicle'`). Do not delete the API.
 5. **Staff / system cancellations** → currently produce no refund; keep out of scope unless explicitly requested. (Note `RefundexceptionJpaController.createFromBooking(...)` exists but is unused — a future hook if system cancellations should also refund.)
-6. **VNPay sandbox details** → confirm exact refund request/response field names and the full-vs-partial `vnp_TransactionType` value with current VNPay documentation before implementing `VNPayService.refund(...)`.
