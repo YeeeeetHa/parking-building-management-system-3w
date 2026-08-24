@@ -71,6 +71,9 @@ public class SystemConfigController extends BaseHttpServlet {
         "CURRENCY_SYMBOL",
         "FEEDBACK_ATTACHMENT_MAX_SIZE_MB",
         "FEEDBACK_ATTACHMENT_MAX_COUNT",
+        "REFUND_FULL_REFUND_HOURS",
+        "REFUND_FULL_PERCENT",
+        "REFUND_PARTIAL_PERCENT",
     };
 
     /* ── HTTP Method Handlers ───────────────── */
@@ -208,11 +211,21 @@ public class SystemConfigController extends BaseHttpServlet {
                 return number >= 1 && number <= 100 ? null : "Capacity threshold must be between 1 and 100.";
             }
             if ("EARLY_CHECK_IN_MINUTES".equals(key) || "GRACE_PERIOD_MINUTES".equals(key)
-                    || "FREE_CANCELLATION_MINUTES".equals(key) || "BOOKING_LEAD_MINUTES".equals(key)
+                    || "BOOKING_LEAD_MINUTES".equals(key)
                     || "BOOKING_UI_BUFFER_MINUTES".equals(key)
                     || "BOOKING_TURNAROUND_BUFFER_MINUTES".equals(key)) {
                 int number = Integer.parseInt(trimmed);
                 return number >= 0 && number <= 1440 ? null : "Time window must be between 0 and 1440 minutes.";
+            }
+            if ("REFUND_FULL_REFUND_HOURS".equals(key)) {
+                int number = Integer.parseInt(trimmed);
+                return number >= 0 && number <= 720
+                        ? null : "Full refund threshold must be between 0 and 720 hours.";
+            }
+            if ("REFUND_FULL_PERCENT".equals(key) || "REFUND_PARTIAL_PERCENT".equals(key)) {
+                int number = Integer.parseInt(trimmed);
+                return number >= 0 && number <= 100
+                        ? null : "Refund percent must be between 0 and 100.";
             }
             if ("MAX_OVERDUE_DAYS".equals(key)) {
                 int number = Integer.parseInt(trimmed);

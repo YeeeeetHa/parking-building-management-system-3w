@@ -1322,44 +1322,48 @@ public class BookingJpaController implements Serializable {
                 originalAmount = payment.getFinalAmount() == null ? BigDecimal.ZERO : payment.getFinalAmount();
                 
                 // Assess potential reimbursement conditions mapping criteria strictly
-                if ("VNPay".equalsIgnoreCase(booking.getPaymentMethod())
+                if (utils.ParkingExceptionPolicy.isVnpayMethod(booking.getPaymentMethod())
                         && utils.ParkingExceptionPolicy.isCheckoutPaymentSettled(payment.getStatus())
                         && originalAmount.compareTo(BigDecimal.ZERO) > 0) {
                     BigDecimal pct = BigDecimal.valueOf(refundPercentage);
                     refundAmount = originalAmount.multiply(pct).setScale(2, java.math.RoundingMode.HALF_UP);
-                    retainedAmount = originalAmount.subtract(refundAmount).setScale(2, java.math.RoundingMode.HALF_UP);
-                    refundStatus = "pending_review";
-                    effectiveRefundPercentage = (int) Math.round(refundPercentage * 100);
+                    // Defensive guard: a 0% configured tier must never write a
+                    // phantom refund row or zero out the payment final amount.
+                    if (refundAmount.compareTo(BigDecimal.ZERO) > 0) {
+                        retainedAmount = originalAmount.subtract(refundAmount).setScale(2, java.math.RoundingMode.HALF_UP);
+                        refundStatus = "pending_review";
+                        effectiveRefundPercentage = (int) Math.round(refundPercentage * 100);
 
-                    // Reconcile underlying ledger items modifying financial reality
-                    payment.setFinalAmount(retainedAmount);
-                    payment.setNote((payment.getNote() == null ? "" : payment.getNote() + " | ")
-                            + "Customer cancelled with " + (int)(refundPercentage * 100) + "% refund. Refunded: "
-                            + refundAmount + " VND. Retained: " + retainedAmount + " VND.");
+                        // Reconcile underlying ledger items modifying financial reality
+                        payment.setFinalAmount(retainedAmount);
+                        payment.setNote((payment.getNote() == null ? "" : payment.getNote() + " | ")
+                                + "Customer cancelled with " + (int)(refundPercentage * 100) + "% refund. Refunded: "
+                                + refundAmount + " VND. Retained: " + retainedAmount + " VND.");
 
-                    // Embed review items tracking administrative overrides systematically
-                    Refundexception exception = new Refundexception();
-                    exception.setBookingId(booking);
-                    exception.setTicketId(ticket);
-                    exception.setPaymentId(payment);
-                    exception.setCustomerName(booking.getCustomerName());
-                    exception.setCustomerEmail(booking.getCustomerEmail());
-                    exception.setLicensePlate(booking.getLicensePlate());
-                    exception.setPaymentMethod(booking.getPaymentMethod());
-                    exception.setOriginalAmount(originalAmount);
-                    exception.setRefundAmount(refundAmount);
-                    exception.setRefundReason("Customer cancellation (" + (int)(refundPercentage * 100) + "% refund)");
-                    exception.setExceptionType("customer_cancellation");
-                    exception.setStatus("pending_review");
-                    exception.setRetryCount(0);
-                    exception.setCreatedAt(new Date());
-                    exception.setUpdatedAt(new Date());
-                    exception.setExceptionCategory("refund");
-                    exception.setTitle("Refund request for booking #" + bookingId);
-                    exception.setDescription("Customer cancelled booking #" + bookingId + " with " + (int)(refundPercentage * 100) + "% refund.");
-                    exception.setPriority("medium");
+                        // Embed review items tracking administrative overrides systematically
+                        Refundexception exception = new Refundexception();
+                        exception.setBookingId(booking);
+                        exception.setTicketId(ticket);
+                        exception.setPaymentId(payment);
+                        exception.setCustomerName(booking.getCustomerName());
+                        exception.setCustomerEmail(booking.getCustomerEmail());
+                        exception.setLicensePlate(booking.getLicensePlate());
+                        exception.setPaymentMethod(booking.getPaymentMethod());
+                        exception.setOriginalAmount(originalAmount);
+                        exception.setRefundAmount(refundAmount);
+                        exception.setRefundReason("Customer cancellation (" + (int)(refundPercentage * 100) + "% refund)");
+                        exception.setExceptionType("customer_cancellation");
+                        exception.setStatus("pending_review");
+                        exception.setRetryCount(0);
+                        exception.setCreatedAt(new Date());
+                        exception.setUpdatedAt(new Date());
+                        exception.setExceptionCategory("refund");
+                        exception.setTitle("Refund request for booking #" + bookingId);
+                        exception.setDescription("Customer cancelled booking #" + bookingId + " with " + (int)(refundPercentage * 100) + "% refund.");
+                        exception.setPriority("medium");
 
-                    em.persist(exception);
+                        em.persist(exception);
+                    }
                 }
             }
 
