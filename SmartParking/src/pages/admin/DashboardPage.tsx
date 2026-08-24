@@ -38,7 +38,14 @@ type DashboardData = {
     issues: number
     feedbacks: number
   }
-  revenue: { settledTransactions: number; settledAmount: number }
+  revenue: {
+    bookingTransactions: number
+    bookingAmount: number
+    monthlyPassTransactions: number
+    monthlyPassAmount: number
+    settledTransactions: number
+    settledAmount: number
+  }
   slots: {
     total: number
     available: number
@@ -162,7 +169,26 @@ export default function DashboardPage() {
         {data && (
           <div className="sp-dashboard-filtered-content">
           <section className="sp-visual-stat-grid sp-dashboard-stat-grid">
-            <Link className="sp-dashboard-card-link" to="/admin/reports"><VisualStat icon="bi-wallet2" label="Total revenue" value={formatVnd(data.revenue.settledAmount)} sub="Verified revenue in this period" tone="amber" /></Link>
+            <Link className="sp-dashboard-card-link" to="/admin/reports">
+              <article className="sp-visual-stat sp-tone-amber sp-revenue-overview-stat">
+                <div className="sp-visual-stat-icon"><i className="bi bi-wallet2" /></div>
+                <div className="sp-visual-stat-copy">
+                  <span>Total revenue</span>
+                  <strong>{formatVnd(data.revenue.settledAmount)}</strong>
+                  <small>of income in his period.</small>
+                  <div className="sp-revenue-overview-sources" aria-label="Revenue sources">
+                    <div>
+                      <span><i className="bi bi-ticket-perforated-fill" /> Parking</span>
+                      <strong>{formatVnd(data.revenue.bookingAmount)}</strong>
+                    </div>
+                    <div>
+                      <span><i className="bi bi-calendar2-check-fill" /> Subscription</span>
+                      <strong>{formatVnd(data.revenue.monthlyPassAmount)}</strong>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </Link>
             <Link className="sp-dashboard-card-link" to="/admin/vehicles"><VisualStat icon="bi-car-front-fill" label="New registered vehicles" value={data.vehicles} sub="Vehicles added in this period" tone="violet" /></Link>
             <Link className="sp-dashboard-card-link" to="/admin/vehicle-tracking">
               <VisualStat
