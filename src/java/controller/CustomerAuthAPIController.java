@@ -444,7 +444,9 @@ public class CustomerAuthAPIController extends HttpServlet {
             if (cust == null) {
                 // Just-In-Time automatic customer account creation via verified Gmail
                 cust = new Customer();
-                cust.setName(email.split("@")[0]);
+                String rawGoogleName = email.split("@")[0];
+                String googleName = rawGoogleName.replaceAll("\\d", "").replace(".", " ").trim().replaceAll("\\s+", " ");
+                cust.setName(googleName.isEmpty() ? rawGoogleName : googleName);
                 cust.setEmail(email);
                 cust.setPasswordHash(PasswordUtils.hash(TokenProvider.generateNewToken())); // Random secure hash for OAuth user
                 cust.setStatus("ACTIVE");

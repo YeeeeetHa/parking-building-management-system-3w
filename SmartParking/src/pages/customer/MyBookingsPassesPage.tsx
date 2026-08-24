@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar from '../../components/NavBar'
@@ -26,18 +26,6 @@ type BookingRecord = {
   sourceType?: string
 }
 
-type PassRecord = {
-  passId: number
-  passCode: string
-  licensePlate: string
-  vehicleType: string
-  status: string
-  startDate: string
-  endDate: string
-  planName?: string
-  amountPaid: number
-}
-
 type ReportTarget = { kind: 'booking' | 'pass'; id: number; label: string }
 type Tone = 'active' | 'occupied' | 'canceled' | 'checkedOut' | 'overdue'
 type StatusMeta = { label: string; tone: Tone }
@@ -52,7 +40,6 @@ const ISSUE_TYPES = [
 ] as const
 
 const ACTIVE_BOOKING = ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied']
-const ACTIVE_PASS = ['pending_payment', 'active']
 
 const BOOKING_META: Record<string, StatusMeta> = {
   confirmed: { label: 'Unused', tone: 'active' },
@@ -63,14 +50,6 @@ const BOOKING_META: Record<string, StatusMeta> = {
   completed: { label: 'Checked Out', tone: 'checkedOut' },
   cancelled: { label: 'Cancelled', tone: 'canceled' },
   expired: { label: 'Expired', tone: 'overdue' },
-}
-
-const PASS_META: Record<string, StatusMeta> = {
-  pending_payment: { label: 'Pending Payment', tone: 'active' },
-  active: { label: 'Active', tone: 'occupied' },
-  expired: { label: 'Expired', tone: 'overdue' },
-  suspended: { label: 'Suspended', tone: 'canceled' },
-  cancelled: { label: 'Cancelled', tone: 'checkedOut' },
 }
 
 const STRIPE_CLASSES: Record<Tone, string> = {
@@ -93,10 +72,6 @@ function bookingMeta(status: string): StatusMeta {
   return BOOKING_META[String(status).toLowerCase()] ?? { label: String(status), tone: 'active' }
 }
 
-function passMeta(status: string): StatusMeta {
-  return PASS_META[String(status).toLowerCase()] ?? { label: String(status), tone: 'active' }
-}
-
 function fmt(value: string): string {
   if (!value) return '-'
   const d = new Date(String(value).replace(' ', 'T'))
@@ -111,11 +86,10 @@ export default function MyBookingsPassesPage() {
   const location = useLocation()
 
   const [bookings, setBookings] = useState<BookingRecord[]>([])
-  const [passes, setPasses] = useState<PassRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [group, setGroup] = useState<'active' | 'finished'>('active')
-  const [typeFilter, setTypeFilter] = useState<'all' | 'online' | 'walk_in' | 'monthly_pass'>('all')
+  const [typeFilter, setTypeFilter] = useState<'all' | 'online' | 'walk_in'>('all')
 
   // Report-issue modal state
   const [target, setTarget] = useState<ReportTarget | null>(null)
@@ -158,21 +132,14 @@ export default function MyBookingsPassesPage() {
       setLoading(true)
       setError('')
       try {
-        const [bookRes, passRes] = await Promise.all([
-          fetch(apiUrl('/api/v1/customer/auth/bookings'), { headers: authHeaders }),
-          fetch(apiUrl('/api/v1/monthly-pass/my-passes'), { headers: authHeaders }),
-        ])
+        const bookRes = await fetch(apiUrl('/api/v1/customer/auth/bookings'), { headers: authHeaders })
 
         if (bookRes.ok) {
           const data = await bookRes.json()
           if (data.success && Array.isArray(data.bookings)) setBookings(data.bookings)
         }
-        if (passRes.ok) {
-          const data = await passRes.json()
-          if (data.success && Array.isArray(data.passes)) setPasses(data.passes)
-        }
       } catch {
-        if (!cancelled) setError('Could not load your bookings or monthly passes.')
+        if (!cancelled) setError('Could not load your bookings.')
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -184,15 +151,12 @@ export default function MyBookingsPassesPage() {
 
   const activeBookings = bookings.filter((b) => ACTIVE_BOOKING.includes(String(b.status).toLowerCase()))
   const finishedBookings = bookings.filter((b) => !ACTIVE_BOOKING.includes(String(b.status).toLowerCase()))
-  const activePasses = passes.filter((p) => ACTIVE_PASS.includes(String(p.status).toLowerCase()))
-  const finishedPasses = passes.filter((p) => !ACTIVE_PASS.includes(String(p.status).toLowerCase()))
 
   const filteredActiveBookings = useMemo(() => {
     return activeBookings
       .filter((b) => {
         if (typeFilter === 'all') return true
         if (typeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
-        if (typeFilter === 'monthly_pass') return b.bookingType === 'MONTHLY_PASS'
         if (typeFilter === 'online') {
           return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
         }
@@ -206,7 +170,6 @@ export default function MyBookingsPassesPage() {
       .filter((b) => {
         if (typeFilter === 'all') return true
         if (typeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
-        if (typeFilter === 'monthly_pass') return b.bookingType === 'MONTHLY_PASS'
         if (typeFilter === 'online') {
           return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
         }
@@ -214,12 +177,6 @@ export default function MyBookingsPassesPage() {
       })
       .sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
   }, [finishedBookings, typeFilter])
-
-  const displayedPasses = useMemo(() => {
-    if (typeFilter !== 'all') return []
-    const list = group === 'active' ? activePasses : finishedPasses
-    return [...list].sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())
-  }, [typeFilter, group, activePasses, finishedPasses])
 
   function openReport(kind: 'booking' | 'pass', id: number, label: string) {
     setTarget({ kind, id, label })
@@ -239,34 +196,6 @@ export default function MyBookingsPassesPage() {
 
   function removeIssueFile(index: number) {
     setFiles((prev) => prev.filter((_, i) => i !== index))
-  }
-
-  const handlePayPending = async (passId: number) => {
-    try {
-      const activeToken = token || localStorage.getItem('sp_cust_token') || ''
-      const payload = new URLSearchParams()
-      payload.append('passId', String(passId))
-
-      const res = await fetch(apiUrl('/api/v1/monthly-pass/pay-pending'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Authorization': `Bearer ${activeToken}`,
-        },
-        body: payload.toString(),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (res.ok && data.success) {
-        if (data.requiresRedirect && data.paymentUrl) {
-          window.location.href = data.paymentUrl
-          return
-        }
-      } else {
-        setError(data.message || 'Failed to initiate payment.')
-      }
-    } catch {
-      setError('Network error while initiating payment.')
-    }
   }
 
   async function submitIssue(e: FormEvent) {
@@ -356,12 +285,12 @@ export default function MyBookingsPassesPage() {
         <div className={`sp-route-content ${styles.shell}`}>
           <div className={styles.heading}>
             <span className={styles.eyebrow}>Account activity</span>
-            <h1>My Bookings &amp; Passes</h1>
-            <p>Use an active booking to enter, or report a problem against any booking or monthly pass.</p>
+            <h1>My Bookings</h1>
+            <p>Use an active booking to enter, or report a problem against any booking.</p>
           </div>
 
           <div className="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
-            <div className={styles.tabs} role="tablist" aria-label="Booking and pass groups">
+            <div className={styles.tabs} role="tablist" aria-label="Booking groups">
               <button
                 type="button"
                 role="tab"
@@ -370,7 +299,7 @@ export default function MyBookingsPassesPage() {
                 onClick={() => setGroup('active')}
               >
                 Unused / In use
-                <span className={styles.tabCount}>{activeBookings.length + activePasses.length}</span>
+                <span className={styles.tabCount}>{activeBookings.length}</span>
               </button>
               <button
                 type="button"
@@ -380,7 +309,7 @@ export default function MyBookingsPassesPage() {
                 onClick={() => setGroup('finished')}
               >
                 Used / Finished
-                <span className={styles.tabCount}>{finishedBookings.length + finishedPasses.length}</span>
+                <span className={styles.tabCount}>{finishedBookings.length}</span>
               </button>
             </div>
 
@@ -396,7 +325,6 @@ export default function MyBookingsPassesPage() {
                 <option value="all">All Items</option>
                 <option value="online">Online Booking</option>
                 <option value="walk_in">Walk-In</option>
-                <option value="monthly_pass">Monthly Pass</option>
               </select>
             </div>
           </div>
@@ -407,7 +335,7 @@ export default function MyBookingsPassesPage() {
           {loading ? (
             <div className={styles.loading}>
               <span className="spinner-border spinner-border-sm" role="status" />
-              <span>Loading your bookings and passes…</span>
+              <span>Loading your bookings…</span>
             </div>
           ) : group === 'active' ? (
             <div className={styles.cardList}>
@@ -424,19 +352,10 @@ export default function MyBookingsPassesPage() {
                   />
                 )
               })}
-              {activePasses.map((p) => (
-                <PassCard
-                  key={`p-${p.passId}`}
-                  pass={p}
-                  showManage
-                  onReport={() => openReport('pass', p.passId, `Pass ${p.passCode || p.passId}`)}
-                  onPay={() => void handlePayPending(p.passId)}
-                />
-              ))}
-              {filteredActiveBookings.length === 0 && displayedPasses.length === 0 && (
+              {filteredActiveBookings.length === 0 && (
                 <div className={styles.emptyState}>
                   <i className="bi bi-inbox" />
-                  <span>No active bookings or monthly passes matching current filter.</span>
+                  <span>No active bookings matching current filter.</span>
                 </div>
               )}
             </div>
@@ -449,18 +368,10 @@ export default function MyBookingsPassesPage() {
                   showActions={false}
                 />
               ))}
-              {displayedPasses.map((p) => (
-                <PassCard
-                  key={`p-${p.passId}`}
-                  pass={p}
-                  showManage={false}
-                  onReport={() => openReport('pass', p.passId, `Pass ${p.passCode || p.passId}`)}
-                />
-              ))}
-              {filteredFinishedBookings.length === 0 && displayedPasses.length === 0 && (
+              {filteredFinishedBookings.length === 0 && (
                 <div className={styles.emptyState}>
                   <i className="bi bi-inbox" />
-                  <span>No used or finished bookings or passes matching current filter.</span>
+                  <span>No used or finished bookings matching current filter.</span>
                 </div>
               )}
             </div>
@@ -604,6 +515,7 @@ function BookingCard({
   onReport?: () => void
 }) {
   const meta = bookingMeta(b.status)
+  const isCheckedIn = String(b.status).toLowerCase() === 'occupied'
   const location = [b.slotCode, b.areaCode, b.floorName, b.buildingName].filter(Boolean).join(' · ')
 
   return (
@@ -627,6 +539,8 @@ function BookingCard({
       <div className={styles.bookingColumn}>
         <span className={styles.infoLabel}>Arrival</span>
         <span className={styles.infoValue}>{fmt(b.targetTime)}</span>
+        <span className={styles.infoLabel} style={{ marginTop: '0.6rem' }}>Departure</span>
+        <span className={styles.infoValue}>{fmt(b.departureTime)}</span>
       </div>
 
       <span className={`${styles.badgeBase} ${BADGE_CLASSES[meta.tone]}`}>{meta.label}</span>
@@ -638,73 +552,13 @@ function BookingCard({
               <i className="bi bi-qr-code me-1" />Use Booking
             </button>
           )}
-          {onReport && (
+          {isCheckedIn && onReport && (
             <button type="button" className="btn btn-outline-danger btn-sm rounded-pill px-3" onClick={onReport}>
               <i className="bi bi-exclamation-triangle me-1" />Report Issue
             </button>
           )}
         </div>
       )}
-    </div>
-  )
-}
-
-function PassCard({
-  pass: p,
-  showManage,
-  onReport,
-  onPay,
-}: {
-  pass: PassRecord
-  showManage: boolean
-  onReport: () => void
-  onPay?: () => void
-}) {
-  const meta = passMeta(p.status)
-
-  return (
-    <div className={styles.passCard}>
-      <div className={`${styles.statusStripe} ${STRIPE_CLASSES[meta.tone]}`} />
-
-      <div className="flex-fill">
-        <div className="d-flex justify-content-between align-items-start mb-2">
-          <div>
-            <span className="fw-bold" style={{ fontSize: '0.9rem' }}>{p.passCode || `Pass #${p.passId}`}</span>
-            <span className="text-muted ms-2" style={{ fontSize: '0.75rem' }}>{p.planName || 'Monthly Pass'}</span>
-          </div>
-          <span className={`${styles.badgeBase} ${BADGE_CLASSES[meta.tone]}`}>{meta.label}</span>
-        </div>
-
-        <InfoRow label="License Plate" value={p.licensePlate || '-'} />
-        <InfoRow label="Valid From" value={fmt(p.startDate)} />
-        <InfoRow label="Valid Until" value={fmt(p.endDate)} />
-        <InfoRow label="Amount Paid" value={`${Number(p.amountPaid || 0).toLocaleString('vi-VN')} VND`} />
-
-        <div className={styles.actionRow}>
-          {p.status.toLowerCase() === 'pending_payment' && onPay && (
-            <button type="button" className="btn btn-primary btn-sm rounded-pill px-3" onClick={onPay}>
-              <i className="bi bi-credit-card me-1" />Pay Now
-            </button>
-          )}
-          {showManage && (
-            <Link to="/customer/my-passes" className="btn btn-outline-primary btn-sm rounded-pill px-3">
-              <i className="bi bi-sliders me-1" />Manage
-            </Link>
-          )}
-          <button type="button" className="btn btn-outline-danger btn-sm rounded-pill px-3" onClick={onReport}>
-            <i className="bi bi-exclamation-triangle me-1" />Report Issue
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className={styles.infoRow}>
-      <span className={styles.infoLabel}>{label}</span>
-      <span className={styles.infoValue}>{value}</span>
     </div>
   )
 }

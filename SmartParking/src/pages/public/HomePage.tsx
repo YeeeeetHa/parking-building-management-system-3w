@@ -448,7 +448,7 @@ export default function HomePage() {
                 </>
               ) : (
                 <>
-                  <Link to="/customer/book" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
+                  <Link to={isCustomerAuthenticated ? '/customer/member-book' : '/customer/book'} className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                     <i className="bi bi-calendar-check-fill" /> Book a Slot
                   </Link>
                   <Link to="/customer/track" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
