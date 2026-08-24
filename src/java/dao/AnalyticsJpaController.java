@@ -374,6 +374,22 @@ public class AnalyticsJpaController implements Serializable {
             params.add(filter.getVehicleTypeId());
         }
         data.vehicles = intValue(scalar(em, sql, params));
+
+        params = dateParams(filter);
+        StringBuilder vehicleTypeSql = new StringBuilder(
+                "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*) "
+                + "FROM dbo.Vehicle v LEFT JOIN dbo.Vehicle_type vt "
+                + "ON vt.vehicle_type_id = v.vehicle_type_id "
+                + "WHERE v.created_at >= ? AND v.created_at < ?");
+        if (filter.getVehicleTypeId() != null) {
+            vehicleTypeSql.append(" AND v.vehicle_type_id = ?");
+            params.add(filter.getVehicleTypeId());
+        }
+        vehicleTypeSql.append(" GROUP BY COALESCE(vt.type_name, 'Unknown') ORDER BY COUNT(*) DESC");
+        for (Object[] row : listRows(em, vehicleTypeSql.toString(), params)) {
+            data.registeredVehicleTypes.add(
+                    new NamedMetricRow(text(row[0]), intValue(row[1]), BigDecimal.ZERO));
+        }
     }
 
     private void loadSessionMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
@@ -1500,6 +1516,8 @@ public class AnalyticsJpaController implements Serializable {
         public final MonthlyPassMetrics monthlyPasses = new MonthlyPassMetrics();
         public final List<ZoneRow> zones = new ArrayList<ZoneRow>();
         public final List<NamedMetricRow> vehicleTypes = new ArrayList<NamedMetricRow>();
+        public final List<NamedMetricRow> registeredVehicleTypes =
+                new ArrayList<NamedMetricRow>();
         public final List<ActiveVehicleRow> activeVehicles = new ArrayList<ActiveVehicleRow>();
         public final List<ActivityRow> activities = new ArrayList<ActivityRow>();
         public DashboardData(AnalyticsFilter filter) {

@@ -144,6 +144,8 @@ final class AnalyticsSupport {
                 .append("\"active\":").append(data.monthlyPasses.active).append("},");
         json.append("\"vehicleTypes\":{\"total\":").append(vehicleTotal).append(",\"items\":");
         appendNamedRows(json, data.vehicleTypes).append("},");
+        json.append("\"registeredVehicleTypes\":");
+        appendNamedRows(json, data.registeredVehicleTypes).append(',');
         json.append("\"zones\":[");
         for (int i = 0; i < data.zones.size(); i++) {
             if (i > 0) json.append(',');
