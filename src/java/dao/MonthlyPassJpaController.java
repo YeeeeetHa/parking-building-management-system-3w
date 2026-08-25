@@ -5,15 +5,25 @@
 package dao;
 
 import dao.exceptions.NonexistentEntityException;
+import dto.Customer;
 import dto.MonthlyPass;
+import dto.Paymentmethod;
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.EntityNotFoundException;
 import javax.persistence.Query;
+import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Expression;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.JoinType;
+import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
 
 /**
@@ -510,5 +520,176 @@ public class MonthlyPassJpaController implements Serializable {
         } finally {
             em.close();
         }
+    }
+
+    /**
+     * Filter payload for the admin issued-pass directory. Null/empty fields are ignored.
+     */
+    public static class DirectoryFilter {
+        public String queryText;
+        public String status;
+        public String vehicleTypeName;
+        public String paymentMethodName;
+        public Date startDate;
+        public Date endExclusive;
+        public BigDecimal minPrice;
+        public BigDecimal maxPrice;
+    }
+
+    /**
+     * Unfiltered KPI metrics for the admin summary cards.
+     */
+    public static class DirectoryStats {
+        public int active;
+        public BigDecimal revenue = BigDecimal.ZERO;
+        public int total;
+    }
+
+    /**
+     * Counts passes matching the directory filter (same predicates as {@link #findDirectoryPage}).
+     */
+    public int countDirectory(DirectoryFilter filter) {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaBuilder cb = em.getCriteriaBuilder();
+            CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+            Root<MonthlyPass> pass = cq.from(MonthlyPass.class);
+            cq.select(cb.count(pass));
+            List<Predicate> predicates = directoryPredicates(cb, pass, filter);
+            if (!predicates.isEmpty()) {
+                cq.where(predicates.toArray(new Predicate[0]));
+            }
+            Long count = em.createQuery(cq).getSingleResult();
+            return count == null ? 0 : count.intValue();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Returns one page of passes matching the directory filter, newest first.
+     */
+    public List<MonthlyPass> findDirectoryPage(DirectoryFilter filter, int firstResult, int maxResults) {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaBuilder cb = em.getCriteriaBuilder();
+            CriteriaQuery<MonthlyPass> cq = cb.createQuery(MonthlyPass.class);
+            Root<MonthlyPass> pass = cq.from(MonthlyPass.class);
+            pass.fetch("customer", JoinType.LEFT);
+            pass.fetch("plan", JoinType.LEFT);
+            pass.fetch("vehicleType", JoinType.LEFT);
+            pass.fetch("paymentMethod", JoinType.LEFT);
+            cq.select(pass).distinct(true);
+            List<Predicate> predicates = directoryPredicates(cb, pass, filter);
+            if (!predicates.isEmpty()) {
+                cq.where(predicates.toArray(new Predicate[0]));
+            }
+            cq.orderBy(cb.desc(pass.get("createdAt")), cb.desc(pass.get("passId")));
+            Query query = em.createQuery(cq);
+            query.setFirstResult(Math.max(0, firstResult));
+            query.setMaxResults(Math.max(1, maxResults));
+            @SuppressWarnings("unchecked")
+            List<MonthlyPass> results = query.getResultList();
+            return results;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Unfiltered counts used by the Issued Subscriptions KPI cards.
+     */
+    public DirectoryStats loadDirectoryStats() {
+        DirectoryStats stats = new DirectoryStats();
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaBuilder cb = em.getCriteriaBuilder();
+
+            CriteriaQuery<Long> totalQuery = cb.createQuery(Long.class);
+            totalQuery.select(cb.count(totalQuery.from(MonthlyPass.class)));
+            Long total = em.createQuery(totalQuery).getSingleResult();
+            stats.total = total == null ? 0 : total.intValue();
+
+            CriteriaQuery<Long> activeQuery = cb.createQuery(Long.class);
+            Root<MonthlyPass> activeRoot = activeQuery.from(MonthlyPass.class);
+            activeQuery.select(cb.count(activeRoot));
+            activeQuery.where(cb.equal(cb.upper(cb.coalesce(activeRoot.<String>get("status"), cb.literal(""))), "ACTIVE"));
+            Long active = em.createQuery(activeQuery).getSingleResult();
+            stats.active = active == null ? 0 : active.intValue();
+
+            CriteriaQuery<BigDecimal> revenueQuery = cb.createQuery(BigDecimal.class);
+            Root<MonthlyPass> revenueRoot = revenueQuery.from(MonthlyPass.class);
+            Expression<BigDecimal> amount = cb.coalesce(
+                    revenueRoot.<BigDecimal>get("totalPaid"),
+                    revenueRoot.<BigDecimal>get("pricePaid"));
+            amount = cb.coalesce(amount, cb.literal(BigDecimal.ZERO));
+            revenueQuery.select(cb.sum(amount));
+            BigDecimal revenue = em.createQuery(revenueQuery).getSingleResult();
+            stats.revenue = revenue == null ? BigDecimal.ZERO : revenue;
+            return stats;
+        } finally {
+            em.close();
+        }
+    }
+
+    private List<Predicate> directoryPredicates(CriteriaBuilder cb, Root<MonthlyPass> pass, DirectoryFilter filter) {
+        List<Predicate> predicates = new ArrayList<Predicate>();
+        if (filter == null) {
+            return predicates;
+        }
+
+        if (filter.queryText != null && !filter.queryText.trim().isEmpty()) {
+            String pattern = "%" + escapeLike(filter.queryText.trim().toLowerCase(Locale.ROOT)) + "%";
+            Join<MonthlyPass, Customer> owner = pass.join("customer", JoinType.LEFT);
+            Expression<String> passCode = cb.lower(cb.coalesce(pass.<String>get("passCode"), cb.literal("")));
+            Expression<String> plate = cb.lower(cb.coalesce(pass.<String>get("licensePlate"), cb.literal("")));
+            Expression<String> ownerName = cb.lower(cb.coalesce(owner.<String>get("name"), cb.literal("")));
+            Expression<String> ownerEmail = cb.lower(cb.coalesce(owner.<String>get("email"), cb.literal("")));
+            predicates.add(cb.or(
+                    cb.like(passCode, pattern, '\\'),
+                    cb.like(plate, pattern, '\\'),
+                    cb.like(ownerName, pattern, '\\'),
+                    cb.like(ownerEmail, pattern, '\\')
+            ));
+        }
+
+        if (filter.status != null && !filter.status.trim().isEmpty()) {
+            predicates.add(cb.equal(
+                    cb.upper(cb.coalesce(pass.<String>get("status"), cb.literal(""))),
+                    filter.status.trim().toUpperCase(Locale.ROOT)));
+        }
+
+        if (filter.vehicleTypeName != null && !filter.vehicleTypeName.trim().isEmpty()) {
+            predicates.add(cb.equal(
+                    cb.lower(cb.coalesce(pass.get("vehicleType").<String>get("typeName"), cb.literal(""))),
+                    filter.vehicleTypeName.trim().toLowerCase(Locale.ROOT)));
+        }
+
+        if (filter.paymentMethodName != null && !filter.paymentMethodName.trim().isEmpty()) {
+            Join<MonthlyPass, Paymentmethod> method = pass.join("paymentMethod", JoinType.LEFT);
+            predicates.add(cb.equal(
+                    cb.lower(cb.coalesce(method.<String>get("methodName"), cb.literal(""))),
+                    filter.paymentMethodName.trim().toLowerCase(Locale.ROOT)));
+        }
+
+        if (filter.startDate != null) {
+            predicates.add(cb.greaterThanOrEqualTo(pass.<Date>get("startDate"), filter.startDate));
+        }
+        if (filter.endExclusive != null) {
+            predicates.add(cb.lessThan(pass.<Date>get("endDate"), filter.endExclusive));
+        }
+
+        if (filter.minPrice != null) {
+            predicates.add(cb.greaterThanOrEqualTo(pass.<BigDecimal>get("pricePaid"), filter.minPrice));
+        }
+        if (filter.maxPrice != null) {
+            predicates.add(cb.lessThanOrEqualTo(pass.<BigDecimal>get("pricePaid"), filter.maxPrice));
+        }
+        return predicates;
+    }
+
+    private static String escapeLike(String raw) {
+        if (raw == null) return "";
+        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

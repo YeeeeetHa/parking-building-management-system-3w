@@ -4,8 +4,11 @@ import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
@@ -209,18 +212,40 @@ public final class MonthlyPassSupport {
 
     public static String passesToJson(List<MonthlyPass> list) {
         if (list == null) return "[]";
+        Map<String, dto.Vehicle> vehiclesByPlate = lookupVehiclesByPlate(list);
         StringBuilder sb = new StringBuilder("[");
         boolean first = true;
         for (MonthlyPass m : list) {
             if (!first) sb.append(",");
             first = false;
-            sb.append(passToJson(m));
+            dto.Vehicle vehicle = null;
+            if (m != null && m.getLicensePlate() != null) {
+                vehicle = vehiclesByPlate.get(m.getLicensePlate());
+            }
+            sb.append(passToJson(m, vehicle));
         }
         sb.append("]");
         return sb.toString();
     }
 
     public static String passToJson(MonthlyPass m) {
+        dto.Vehicle vehicle = null;
+        if (m != null && m.getLicensePlate() != null && !m.getLicensePlate().trim().isEmpty()) {
+            try {
+                List<String> plates = new ArrayList<String>(1);
+                plates.add(m.getLicensePlate());
+                List<dto.Vehicle> found = JpaFactory.getVehicleController().findByLicensePlates(plates);
+                if (!found.isEmpty()) {
+                    vehicle = found.get(0);
+                }
+            } catch (Exception ex) {
+                // ignore lookup failures; serialize without model/color
+            }
+        }
+        return passToJson(m, vehicle);
+    }
+
+    private static String passToJson(MonthlyPass m, dto.Vehicle vehicle) {
         if (m == null) return "null";
         StringBuilder sb = new StringBuilder("{");
         String vehicleTypeName = m.getVehicleType() != null ? m.getVehicleType().getTypeName() : "";
@@ -229,22 +254,9 @@ public final class MonthlyPassSupport {
 
         String model = "";
         String color = "";
-        if (m.getLicensePlate() != null) {
-            javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
-            try {
-                List<dto.Vehicle> vList = em.createNamedQuery("Vehicle.findByLicensePlate", dto.Vehicle.class)
-                        .setParameter("licensePlate", m.getLicensePlate())
-                        .getResultList();
-                if (!vList.isEmpty()) {
-                    dto.Vehicle v = vList.get(0);
-                    if (v.getModel() != null) model = v.getModel();
-                    if (v.getColor() != null) color = v.getColor();
-                }
-            } catch (Exception ex) {
-                // ignore
-            } finally {
-                em.close();
-            }
+        if (vehicle != null) {
+            if (vehicle.getModel() != null) model = vehicle.getModel();
+            if (vehicle.getColor() != null) color = vehicle.getColor();
         }
 
         sb.append("\"passId\":").append(m.getPassId())
@@ -272,5 +284,31 @@ public final class MonthlyPassSupport {
         }
         sb.append("}");
         return sb.toString();
+    }
+
+    private static Map<String, dto.Vehicle> lookupVehiclesByPlate(List<MonthlyPass> list) {
+        Map<String, dto.Vehicle> byPlate = new HashMap<String, dto.Vehicle>();
+        List<String> plates = new ArrayList<String>();
+        for (MonthlyPass m : list) {
+            if (m == null || m.getLicensePlate() == null) continue;
+            String plate = m.getLicensePlate();
+            if (plate.trim().isEmpty() || plates.contains(plate)) continue;
+            plates.add(plate);
+        }
+        if (plates.isEmpty()) {
+            return byPlate;
+        }
+        try {
+            List<dto.Vehicle> vehicles = JpaFactory.getVehicleController().findByLicensePlates(plates);
+            for (dto.Vehicle vehicle : vehicles) {
+                if (vehicle == null || vehicle.getLicensePlate() == null) continue;
+                if (!byPlate.containsKey(vehicle.getLicensePlate())) {
+                    byPlate.put(vehicle.getLicensePlate(), vehicle);
+                }
+            }
+        } catch (Exception ex) {
+            // serialize without model/color when lookup fails
+        }
+        return byPlate;
     }
 }

@@ -3,6 +3,33 @@ import { useSearchParams } from 'react-router-dom'
 import { requestJson } from '../pages/admin/adminApi'
 import type { MonthlyPassRecord, PassPlanRecord, VehicleTypeOption } from '../types/monthlyPass'
 
+const SEARCH_DEBOUNCE_MS = 300
+const EMPTY_STATS = { active: 0, revenue: 0, total: 0 }
+
+type PassDirectoryStats = {
+  active: number
+  revenue: number
+  total: number
+}
+
+type PassListResponse = {
+  success?: boolean
+  passes?: MonthlyPassRecord[]
+  page?: number
+  pageSize?: number
+  total?: number
+  totalPages?: number
+  stats?: PassDirectoryStats
+  message?: string
+}
+
+function isAbortError(error: unknown) {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError')
+    || (error instanceof Error && error.name === 'AbortError')
+  )
+}
+
 /* ── Default vehicle types (fallback when API is unavailable) ─────────────── */
 const DEFAULT_VEHICLE_TYPES: VehicleTypeOption[] = [
   { vehicleTypeId: 1, typeName: 'Motorbike' },
@@ -66,6 +93,7 @@ export default function useMonthlyPassAdmin() {
 
   // ── Passes filter state ────────────────────────────────────────────────
   const [searchTerm, setSearchTerm] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [vehicleTypeFilter, setVehicleTypeFilter] = useState('ALL')
   const [paymentMethodFilter, setPaymentMethodFilter] = useState('ALL')
@@ -73,6 +101,11 @@ export default function useMonthlyPassAdmin() {
   const [endDateFilter, setEndDateFilter] = useState('')
   const [minPriceFilter, setMinPriceFilter] = useState('')
   const [maxPriceFilter, setMaxPriceFilter] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+  const [stats, setStats] = useState<PassDirectoryStats>(EMPTY_STATS)
   const [processingId, setProcessingId] = useState<number | null>(null)
 
   // ── Issue modal state ──────────────────────────────────────────────────
@@ -110,35 +143,87 @@ export default function useMonthlyPassAdmin() {
   }, [alertMsg.message])
 
   // ── Data loading ───────────────────────────────────────────────────────
-  const loadData = useCallback(async (silent = false) => {
+  const loadPasses = useCallback(async (silent = false, signal?: AbortSignal) => {
     if (!silent) setLoading(true)
     try {
-      if (activeTab === 'passes') {
-        const data = await requestJson<{ success?: boolean; passes?: MonthlyPassRecord[]; message?: string }>('/api/v1/monthly-pass/all')
-        if (data.success) {
-          setPasses(data.passes || [])
-          setAlertMsg(current => current.type === 'danger' ? { message: '', type: 'success' } : current)
-        } else {
-          throw new Error(data.message || 'Could not load monthly pass repository.')
+      const params = new URLSearchParams()
+      params.set('page', String(page))
+      params.set('pageSize', String(pageSize))
+      const query = debouncedSearch.trim()
+      if (query) params.set('q', query)
+      if (statusFilter && statusFilter !== 'ALL') params.set('status', statusFilter)
+      if (vehicleTypeFilter && vehicleTypeFilter !== 'ALL') params.set('vehicleType', vehicleTypeFilter)
+      if (paymentMethodFilter && paymentMethodFilter !== 'ALL') params.set('paymentMethod', paymentMethodFilter)
+      if (startDateFilter) params.set('startDate', startDateFilter)
+      if (endDateFilter) params.set('endDate', endDateFilter)
+      if (minPriceFilter) params.set('minPrice', minPriceFilter)
+      if (maxPriceFilter) params.set('maxPrice', maxPriceFilter)
+
+      const data = await requestJson<PassListResponse>(`/api/v1/monthly-pass/all?${params.toString()}`, {
+        method: 'GET',
+        signal,
+      })
+      if (signal?.aborted) return
+      if (data.success) {
+        const nextPasses = Array.isArray(data.passes) ? data.passes : []
+        setPasses(nextPasses)
+        const nextTotal = typeof data.total === 'number' ? data.total : nextPasses.length
+        setTotal(nextTotal)
+        setTotalPages(typeof data.totalPages === 'number' ? data.totalPages : 0)
+        if (data.stats) {
+          setStats({
+            active: data.stats.active ?? 0,
+            revenue: data.stats.revenue ?? 0,
+            total: data.stats.total ?? 0,
+          })
         }
+        if (nextPasses.length === 0 && page > 1 && nextTotal > 0) {
+          setPage((current) => Math.max(1, current - 1))
+        } else if (typeof data.page === 'number' && data.page !== page) {
+          setPage(data.page)
+        }
+        setAlertMsg(current => current.type === 'danger' ? { message: '', type: 'success' } : current)
       } else {
-        const data = await requestJson<{ success?: boolean; plans?: PassPlanRecord[]; message?: string }>('/api/v1/monthly-pass/all-plans')
-        if (data.success) {
-          setPlans(data.plans || [])
-          setAlertMsg(current => current.type === 'danger' ? { message: '', type: 'success' } : current)
-        } else {
-          throw new Error(data.message || 'Could not load subscription plans.')
-        }
+        throw new Error(data.message || 'Could not load monthly pass repository.')
       }
-    } catch (err: any) {
-      const message = err?.message === 'Failed to fetch'
+    } catch (err: unknown) {
+      if (isAbortError(err) || signal?.aborted) return
+      const message = err instanceof Error && err.message === 'Failed to fetch'
         ? 'Cannot reach the monthly-pass service. Check that the backend is running, then select Refresh.'
-        : err?.message || 'Server communication failed.'
+        : err instanceof Error ? err.message : 'Server communication failed.'
       showAlert(message, 'danger')
     } finally {
-      setLoading(false)
+      if (!signal?.aborted && !silent) setLoading(false)
     }
-  }, [activeTab, showAlert])
+  }, [page, pageSize, debouncedSearch, statusFilter, vehicleTypeFilter, paymentMethodFilter, startDateFilter, endDateFilter, minPriceFilter, maxPriceFilter, showAlert])
+
+  const loadPlans = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    try {
+      const data = await requestJson<{ success?: boolean; plans?: PassPlanRecord[]; message?: string }>('/api/v1/monthly-pass/all-plans')
+      if (data.success) {
+        setPlans(data.plans || [])
+        setAlertMsg(current => current.type === 'danger' ? { message: '', type: 'success' } : current)
+      } else {
+        throw new Error(data.message || 'Could not load subscription plans.')
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error && err.message === 'Failed to fetch'
+        ? 'Cannot reach the monthly-pass service. Check that the backend is running, then select Refresh.'
+        : err instanceof Error ? err.message : 'Server communication failed.'
+      showAlert(message, 'danger')
+    } finally {
+      if (!silent) setLoading(false)
+    }
+  }, [showAlert])
+
+  const loadData = useCallback(async (silent = false) => {
+    if (activeTab === 'passes') {
+      await loadPasses(silent)
+    } else {
+      await loadPlans(silent)
+    }
+  }, [activeTab, loadPasses, loadPlans])
 
   // ── Fetch vehicle types on mount ───────────────────────────────────────
   useEffect(() => {
@@ -162,10 +247,26 @@ export default function useMonthlyPassAdmin() {
     void fetchVehicleTypes()
   }, [])
 
-  // ── Auto-load data ─────────────────────────────────────────────────────
   useEffect(() => {
-    void loadData()
-  }, [loadData])
+    const timer = window.setTimeout(() => setDebouncedSearch(searchTerm), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [searchTerm])
+
+  useEffect(() => {
+    setPage(1)
+  }, [debouncedSearch, statusFilter, vehicleTypeFilter, paymentMethodFilter, startDateFilter, endDateFilter, minPriceFilter, maxPriceFilter, pageSize])
+
+  useEffect(() => {
+    if (activeTab !== 'passes') return
+    const controller = new AbortController()
+    void loadPasses(false, controller.signal)
+    return () => controller.abort()
+  }, [activeTab, loadPasses])
+
+  useEffect(() => {
+    if (activeTab !== 'plans') return
+    void loadPlans()
+  }, [activeTab, loadPlans])
 
   // ── Issue Modal ────────────────────────────────────────────────────────
   const openIssueModal = async () => {
@@ -343,54 +444,6 @@ export default function useMonthlyPassAdmin() {
     }
   }
 
-  // ── Derived values ─────────────────────────────────────────────────────
-  const filteredPasses = passes.filter(p => {
-    const q = searchTerm.toLowerCase().trim()
-    const matchesSearch = !q ||
-                          p.passCode.toLowerCase().includes(q) ||
-                          p.licensePlate.toLowerCase().includes(q) ||
-                          (p.customerName || '').toLowerCase().includes(q) ||
-                          (p.customerEmail || '').toLowerCase().includes(q)
-
-    const matchesStatus = statusFilter === 'ALL' || p.status.toUpperCase() === statusFilter.toUpperCase()
-    const matchesVehicleType = vehicleTypeFilter === 'ALL' || String(p.vehicleType).toUpperCase() === vehicleTypeFilter.toUpperCase()
-    const matchesPaymentMethod = paymentMethodFilter === 'ALL' || String(p.paymentMethod).toUpperCase() === paymentMethodFilter.toUpperCase()
-
-    let matchesDate = true
-    if (startDateFilter) {
-      const filterStart = new Date(startDateFilter).getTime()
-      const passStart = p.startDate ? new Date(p.startDate).getTime() : 0
-      if (passStart < filterStart) matchesDate = false
-    }
-    if (endDateFilter) {
-      const filterEnd = new Date(endDateFilter).getTime() + 86400000
-      const passEnd = p.endDate ? new Date(p.endDate).getTime() : 0
-      if (passEnd > filterEnd) matchesDate = false
-    }
-
-    let matchesPrice = true
-    const price = p.amountPaid ?? 0
-    if (minPriceFilter) {
-      const min = Number(minPriceFilter)
-      if (Number.isFinite(min) && price < min) matchesPrice = false
-    }
-    if (maxPriceFilter) {
-      const max = Number(maxPriceFilter)
-      if (Number.isFinite(max) && price > max) matchesPrice = false
-    }
-
-    return matchesSearch && matchesStatus && matchesVehicleType && matchesPaymentMethod && matchesDate && matchesPrice
-  })
-
-  filteredPasses.sort((a, b) => {
-    const timeA = a.createdAt ? new Date(a.createdAt).getTime() : (a.startDate ? new Date(a.startDate).getTime() : 0)
-    const timeB = b.createdAt ? new Date(b.createdAt).getTime() : (b.startDate ? new Date(b.startDate).getTime() : 0)
-    return timeB - timeA
-  })
-
-  const activeCount = passes.filter(p => p.status.toUpperCase() === 'ACTIVE').length
-  const totalRevenue = passes.reduce((acc, p) => acc + (p.totalPaid ?? p.amountPaid ?? 0), 0)
-
   // ── Return ─────────────────────────────────────────────────────────────
   return {
     // Tab
@@ -406,6 +459,9 @@ export default function useMonthlyPassAdmin() {
     endDateFilter, setEndDateFilter,
     minPriceFilter, setMinPriceFilter,
     maxPriceFilter, setMaxPriceFilter,
+    page, setPage,
+    pageSize, setPageSize,
+    total, totalPages,
     processingId,
     handleDeactivate,
     // Issue modal
@@ -425,6 +481,9 @@ export default function useMonthlyPassAdmin() {
     // Vehicle types
     vehicleTypes,
     // Derived
-    filteredPasses, activeCount, totalRevenue,
+    filteredPasses: passes,
+    activeCount: stats.active,
+    totalRevenue: stats.revenue,
+    totalRecords: stats.total,
   }
 }

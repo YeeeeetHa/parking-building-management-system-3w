@@ -19,7 +19,7 @@ export default function AdminMonthlyPassesPage() {
 
   const {
     activeTab, setActiveTab,
-    passes, plans, loading, alertMsg, loadData,
+    plans, loading, alertMsg, loadData,
     searchTerm, setSearchTerm,
     statusFilter, setStatusFilter,
     vehicleTypeFilter, setVehicleTypeFilter,
@@ -28,6 +28,9 @@ export default function AdminMonthlyPassesPage() {
     endDateFilter, setEndDateFilter,
     minPriceFilter, setMinPriceFilter,
     maxPriceFilter, setMaxPriceFilter,
+    page, setPage,
+    pageSize, setPageSize,
+    total, totalPages,
     processingId,
     handleDeactivate,
     issueModalOpen, setIssueModalOpen, issuePlans,
@@ -46,7 +49,7 @@ export default function AdminMonthlyPassesPage() {
     openPlanModal, handleSavePlan,
     handleTogglePlanStatus,
     vehicleTypes,
-    filteredPasses, activeCount, totalRevenue,
+    filteredPasses, activeCount, totalRevenue, totalRecords,
   } = useMonthlyPassAdmin()
 
   const pageActions = (
@@ -124,7 +127,7 @@ export default function AdminMonthlyPassesPage() {
             <MonthlyPassSummaryCards
               activeCount={activeCount}
               totalRevenue={totalRevenue}
-              totalRecords={passes.length}
+              totalRecords={totalRecords}
             />
             <PassesTable
               passes={filteredPasses}
@@ -137,6 +140,10 @@ export default function AdminMonthlyPassesPage() {
               endDateFilter={endDateFilter}
               minPriceFilter={minPriceFilter}
               maxPriceFilter={maxPriceFilter}
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              totalPages={totalPages}
               processingId={processingId}
               onSearchChange={setSearchTerm}
               onFilterChange={setStatusFilter}
@@ -146,6 +153,8 @@ export default function AdminMonthlyPassesPage() {
               onEndDateFilterChange={setEndDateFilter}
               onMinPriceFilterChange={setMinPriceFilter}
               onMaxPriceFilterChange={setMaxPriceFilter}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
               onRefresh={() => loadData(true)}
               onDeactivate={handleDeactivate}
             />

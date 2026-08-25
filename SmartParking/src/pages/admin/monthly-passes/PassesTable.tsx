@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { translatePlanName } from '../../../utils/monthlyPassI18n'
 import type { MonthlyPassRecord } from '../../../types/monthlyPass'
+import { AdminPagination } from '../adminShared'
+
+const PASS_PAGE_SIZE_OPTIONS = [10, 25, 50]
 
 interface PassesTableProps {
   passes: MonthlyPassRecord[]
@@ -13,6 +16,10 @@ interface PassesTableProps {
   endDateFilter: string
   minPriceFilter: string
   maxPriceFilter: string
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
   processingId: number | null
   onSearchChange: (value: string) => void
   onFilterChange: (value: string) => void
@@ -22,6 +29,8 @@ interface PassesTableProps {
   onEndDateFilterChange: (value: string) => void
   onMinPriceFilterChange: (value: string) => void
   onMaxPriceFilterChange: (value: string) => void
+  onPageChange: (page: number) => void
+  onPageSizeChange: (size: number) => void
   onRefresh: () => void
   onDeactivate: (pass: MonthlyPassRecord) => void
 }
@@ -41,6 +50,10 @@ export default function PassesTable({
   endDateFilter,
   minPriceFilter,
   maxPriceFilter,
+  page,
+  pageSize,
+  total,
+  totalPages,
   processingId,
   onSearchChange,
   onFilterChange,
@@ -50,6 +63,8 @@ export default function PassesTable({
   onEndDateFilterChange,
   onMinPriceFilterChange,
   onMaxPriceFilterChange,
+  onPageChange,
+  onPageSizeChange,
   onRefresh,
   onDeactivate,
 }: PassesTableProps) {
@@ -219,13 +234,19 @@ export default function PassesTable({
 
       {/* ── Table body ───────────────────────────────────────────────── */}
       <div className="card-body p-0">
-        {loading ? (
+        {loading && passes.length === 0 ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" role="status"></div>
             <p className="text-muted mt-2 small">Loading pass database…</p>
           </div>
         ) : passes.length > 0 ? (
-          <div className="table-responsive">
+          <>
+          <div className="table-responsive position-relative">
+            {loading && (
+              <div className="sp-customer-table-overlay" aria-hidden="true">
+                <div className="spinner-border spinner-border-sm text-primary" role="status"></div>
+              </div>
+            )}
             {/*
               Row font scaled to 0.78rem so all columns fit without a horizontal scrollbar.
               Icons use bi-* at the same font size; badge sizes are explicitly constrained.
@@ -341,11 +362,38 @@ export default function PassesTable({
               </tbody>
             </table>
           </div>
+          <div className="px-4 py-3 border-top">
+            <AdminPagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              totalPages={totalPages}
+              pageSizeOptions={PASS_PAGE_SIZE_OPTIONS}
+              summaryLabel="passes"
+              onPageChange={onPageChange}
+              onPageSizeChange={onPageSizeChange}
+            />
+          </div>
+          </>
         ) : (
+          <>
           <div className="text-center py-5 text-muted">
             <i className="bi bi-upc-scan fs-1 d-block mb-2 text-secondary"></i>
             No monthly pass records found matching your filter criteria.
           </div>
+          <div className="px-4 py-3 border-top">
+            <AdminPagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              totalPages={totalPages}
+              pageSizeOptions={PASS_PAGE_SIZE_OPTIONS}
+              summaryLabel="passes"
+              onPageChange={onPageChange}
+              onPageSizeChange={onPageSizeChange}
+            />
+          </div>
+          </>
         )}
       </div>
     </div>

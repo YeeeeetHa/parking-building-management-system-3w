@@ -10,6 +10,7 @@ import dto.Vehicletype;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import javax.persistence.EntityManager;
@@ -313,6 +314,25 @@ public class VehicleJpaController implements Serializable {
                     "SELECT v FROM Vehicle v WHERE v.customerId.customerId = :customerId",
                     Vehicle.class)
                     .setParameter("customerId", customerId)
+                    .getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Loads vehicles whose license plates match any of the given values, in one query.
+     */
+    public List<Vehicle> findByLicensePlates(List<String> licensePlates) {
+        if (licensePlates == null || licensePlates.isEmpty()) {
+            return Collections.emptyList();
+        }
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(
+                    "SELECT v FROM Vehicle v WHERE v.licensePlate IN :plates",
+                    Vehicle.class)
+                    .setParameter("plates", licensePlates)
                     .getResultList();
         } finally {
             em.close();
