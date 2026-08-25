@@ -156,8 +156,8 @@ public final class CustomerIssueSupport {
             session.append("\"status\":\"").append(escape(booking.getStatus())).append("\",");
             session.append("\"paymentMethod\":\"").append(escape(booking.getPaymentMethod())).append("\",");
             session.append("\"entryTime\":\"").append(formatDate(ticket != null ? ticket.getEntryTime() : null)).append("\",");
-            session.append("expectedCheckOutAt\":\"").append(formatDate(ticket != null ? ticket.getExpectedCheckOutAt() : null)).append("\",");
-            session.append("departureTime\":\"").append(formatDate(booking.getDepartureTime())).append("\"");
+            session.append("\"expectedCheckOutAt\":\"").append(formatDate(ticket != null ? ticket.getExpectedCheckOutAt() : null)).append("\",");
+            session.append("\"departureTime\":\"").append(formatDate(booking.getDepartureTime())).append("\"");
         } else if (issue.getPass() != null) {
             MonthlyPass pass = issue.getPass();
             session.append("\"passId\":").append(pass.getPassId()).append(',');
