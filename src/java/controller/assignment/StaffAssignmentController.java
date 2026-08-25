@@ -656,6 +656,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
                         reason = "POST_FULL";
                     } else if (validationError.startsWith("SHIFT_ENDED:")) {
                         reason = "SHIFT_ENDED";
+                    } else if (validationError.startsWith("SHIFT_STARTED:")) {
+                        reason = "SHIFT_STARTED";
                     }
                     result.addError(staffIds.get(s), dates.get(d), reason);
                     continue;
@@ -736,6 +738,11 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "MISSING_FLOOR");
                 continue;
             }
+            if (StaffAssignmentSupport.shiftHasStarted(payload.startAt)) {
+                result.skipped++;
+                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "SHIFT_STARTED");
+                continue;
+            }
             if (StaffAssignmentSupport.shiftHasEnded(payload.endAt)) {
                 result.skipped++;
                 result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "SHIFT_ENDED");
@@ -751,6 +758,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
                     reason = "POST_FULL";
                 } else if (validationError.startsWith("SHIFT_ENDED:")) {
                     reason = "SHIFT_ENDED";
+                } else if (validationError.startsWith("SHIFT_STARTED:")) {
+                    reason = "SHIFT_STARTED";
                 }
                 result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), reason);
                 continue;
@@ -864,6 +873,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 message = validationError.substring("POST_FULL:".length());
             } else if (validationError.startsWith("SHIFT_ENDED:")) {
                 message = validationError.substring("SHIFT_ENDED:".length());
+            } else if (validationError.startsWith("SHIFT_STARTED:")) {
+                message = validationError.substring("SHIFT_STARTED:".length());
             }
             writeError(response, status, message);
             return;
@@ -906,6 +917,11 @@ public class StaffAssignmentController extends BaseHttpServlet {
         }
         // validateReferences only sees the incoming window, so a finished shift could be
         // edited by supplying a future endAt. Judge the row by the hours it already has.
+        if (StaffAssignmentSupport.shiftHasStarted(existing.getStartAt())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Cannot edit a shift that has already started.");
+            return;
+        }
         if (StaffAssignmentSupport.shiftHasEnded(existing.getEndAt())) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Cannot edit a shift that has already ended.");
@@ -931,6 +947,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 message = validationError.substring("POST_FULL:".length());
             } else if (validationError.startsWith("SHIFT_ENDED:")) {
                 message = validationError.substring("SHIFT_ENDED:".length());
+            } else if (validationError.startsWith("SHIFT_STARTED:")) {
+                message = validationError.substring("SHIFT_STARTED:".length());
             }
             writeError(response, status, message);
             return;
@@ -983,9 +1001,20 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "Assignment not found.");
                 return;
             }
-            if (StaffAssignmentSupport.shiftHasEnded(existing.getEndAt())) {
+            String effective = StaffAssignmentSupport.effectiveStatus(existing);
+            if ("ON_DUTY".equals(effective)) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Cannot remove a shift that is currently on duty.");
+                return;
+            }
+            if ("DONE".equals(effective)) {
                 writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                         "Cannot remove a shift that has already ended.");
+                return;
+            }
+            if ("REMOVED".equals(effective)) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "This shift has already been removed.");
                 return;
             }
         }
@@ -1018,9 +1047,10 @@ public class StaffAssignmentController extends BaseHttpServlet {
                         "Only ACTIVE assignments can be completed.");
                 return;
             }
-            if ("CANCEL_REQUIRES_SCHEDULED_OR_ACTIVE".equals(code)) {
+            if ("CANCEL_REQUIRES_SCHEDULED".equals(code)
+                    || "CANCEL_REQUIRES_SCHEDULED_OR_ACTIVE".equals(code)) {
                 writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Only SCHEDULED or ACTIVE assignments can be cancelled.");
+                        "Only SCHEDULED assignments can be cancelled.");
                 return;
             }
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid status transition.");
@@ -1188,6 +1218,9 @@ public class StaffAssignmentController extends BaseHttpServlet {
         if (assignmentDao.hasOverlap(payload.staffId, payload.startAt, payload.endAt, excludeAssignmentId)) {
             return "OVERLAP:This staff already has an overlapping SCHEDULED or ACTIVE shift.";
         }
+        if (StaffAssignmentSupport.shiftHasStarted(payload.startAt)) {
+            return "SHIFT_STARTED:Cannot assign a shift that has already started.";
+        }
         if (StaffAssignmentSupport.shiftHasEnded(payload.endAt)) {
             return "SHIFT_ENDED:Cannot assign a shift that has already ended.";
         }
@@ -1263,30 +1296,28 @@ public class StaffAssignmentController extends BaseHttpServlet {
     /**
      * Active templates plus inactive ones that still have an assignment in this
      * week so deactivated shifts do not vanish from Coverage / By staff.
+     * Always reloads catalog rows so a stale assignment join cannot keep
+     * {@code isActive=false} after the database was updated.
      */
     private List<Shifttemplate> templatesForBoard(List<Staffassignment> rows) {
-        List<Shifttemplate> templates = new ArrayList<Shifttemplate>(templateDao.list(true));
-        Set<Integer> seen = new HashSet<Integer>();
-        for (int i = 0; i < templates.size(); i++) {
-            Integer id = templates.get(i).getShiftTemplateId();
-            if (id != null) {
-                seen.add(id);
-            }
-        }
+        Set<Integer> usedIds = new HashSet<Integer>();
         for (int i = 0; i < rows.size(); i++) {
             Staffassignment row = rows.get(i);
             if (StaffAssignmentSupport.isCancelled(row)) {
                 continue;
             }
-            Shifttemplate template = row.getShiftTemplateId();
-            if (template == null || template.getShiftTemplateId() == null) {
-                continue;
+            Shifttemplate linked = row.getShiftTemplateId();
+            if (linked != null && linked.getShiftTemplateId() != null) {
+                usedIds.add(linked.getShiftTemplateId());
             }
-            if (seen.contains(template.getShiftTemplateId())) {
-                continue;
+        }
+        List<Shifttemplate> all = templateDao.list(false);
+        List<Shifttemplate> templates = new ArrayList<Shifttemplate>();
+        for (int i = 0; i < all.size(); i++) {
+            Shifttemplate template = all.get(i);
+            if (template.isActive() || usedIds.contains(template.getShiftTemplateId())) {
+                templates.add(template);
             }
-            templates.add(template);
-            seen.add(template.getShiftTemplateId());
         }
         Collections.sort(templates, new Comparator<Shifttemplate>() {
             @Override
@@ -1365,7 +1396,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
                         }
                     }
                     String phase = StaffAssignmentSupport.cellPhase(cellStart, cellEnd);
-                    boolean assignable = template.isActive() && !"ENDED".equals(phase);
+                    boolean assignable = template.isActive() && "UPCOMING".equals(phase);
 
                     String status = "OPEN";
                     if (matches.size() == 1) {
@@ -1375,7 +1406,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
                     }
                     if ("OPEN".equals(status) && assignable) {
                         open++;
-                    } else if ("OPEN".equals(status) && "ENDED".equals(phase)) {
+                    } else if ("OPEN".equals(status) && !"UPCOMING".equals(phase)) {
                         missed++;
                     } else if (!"OPEN".equals(status)) {
                         filled++;

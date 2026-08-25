@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { formatDate, requestJson, titleCase, apiUrl } from './adminApi'
-import { AdminLayout, Alert, Modal, ModalHeader } from './adminShared'
+import { AdminLayout, AdminPagination, Alert, Modal, ModalHeader } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -56,6 +56,25 @@ type AlertState = {
 
 const CUSTOMERS_API = '/api/v1/admin/customers'
 const EXCEPTIONS_API = '/api/v1/admin/refund-exceptions'
+const CUSTOMER_PAGE_SIZE_OPTIONS = [10, 25, 50]
+const SEARCH_DEBOUNCE_MS = 300
+
+type CustomerListResponse = {
+  success: boolean
+  customers: CustomerSummary[]
+  page?: number
+  pageSize?: number
+  total?: number
+  totalPages?: number
+  message?: string
+}
+
+function isAbortError(error: unknown) {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError')
+    || (error instanceof Error && error.name === 'AbortError')
+  )
+}
 
 /* ── Component Definition ───────────────────────────────────────────────── */
 
@@ -69,12 +88,17 @@ export default function CustomerManagementPage() {
   const isManager = role === 'manager'
   const [customers, setCustomers] = useState<CustomerSummary[]>([])
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [startDateFilter, setStartDateFilter] = useState('')
   const [endDateFilter, setEndDateFilter] = useState('')
   const [minBookingsFilter, setMinBookingsFilter] = useState('')
   const [minPassesFilter, setMinPassesFilter] = useState('')
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
   const [loading, setLoading] = useState(true)
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
 
@@ -187,24 +211,56 @@ export default function CustomerManagementPage() {
     return () => window.clearTimeout(timer)
   }, [alert.message])
 
-  const loadCustomers = useCallback(async (silent = false) => {
+  const loadCustomers = useCallback(async (silent = false, signal?: AbortSignal) => {
     if (!silent) setLoading(true)
     try {
-      const res = await requestJson<{ success: boolean; customers: CustomerSummary[]; message?: string }>(CUSTOMERS_API)
+      const params = new URLSearchParams()
+      params.set('page', String(page))
+      params.set('pageSize', String(pageSize))
+      const query = debouncedSearch.trim()
+      if (query) params.set('q', query)
+      if (statusFilter && statusFilter !== 'all') params.set('status', statusFilter)
+      if (startDateFilter) params.set('startDate', startDateFilter)
+      if (endDateFilter) params.set('endDate', endDateFilter)
+      if (minBookingsFilter !== '') params.set('minBookings', minBookingsFilter)
+      if (minPassesFilter !== '') params.set('minPasses', minPassesFilter)
+
+      const res = await requestJson<CustomerListResponse>(`${CUSTOMERS_API}?${params.toString()}`, { signal })
+      if (signal?.aborted) return
       if (res.success && Array.isArray(res.customers)) {
         setCustomers(res.customers)
+        const nextTotal = typeof res.total === 'number' ? res.total : res.customers.length
+        setTotal(nextTotal)
+        setTotalPages(typeof res.totalPages === 'number' ? res.totalPages : 0)
+        if (res.customers.length === 0 && page > 1 && nextTotal > 0) {
+          setPage((current) => Math.max(1, current - 1))
+        } else if (typeof res.page === 'number' && res.page !== page) {
+          setPage(res.page)
+        }
       } else {
         throw new Error(res.message || 'Unable to fetch customer repository.')
       }
     } catch (error) {
+      if (isAbortError(error) || signal?.aborted) return
       showAlert(error instanceof Error ? error.message : 'Error loading customers.', 'danger')
     } finally {
-      setLoading(false)
+      if (!signal?.aborted && !silent) setLoading(false)
     }
-  }, [showAlert])
+  }, [page, pageSize, debouncedSearch, statusFilter, startDateFilter, endDateFilter, minBookingsFilter, minPassesFilter, showAlert])
 
   useEffect(() => {
-    void loadCustomers()
+    const timer = window.setTimeout(() => setDebouncedSearch(search), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  useEffect(() => {
+    setPage(1)
+  }, [debouncedSearch, statusFilter, startDateFilter, endDateFilter, minBookingsFilter, minPassesFilter, pageSize])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadCustomers(false, controller.signal)
+    return () => controller.abort()
   }, [loadCustomers])
 
   const loadPlateApprovals = useCallback(async (silent = false) => {
@@ -379,41 +435,6 @@ export default function CustomerManagementPage() {
     }
   }
 
-  const filteredCustomers = useMemo(() => {
-    return customers.filter((c) => {
-      const query = search.trim().toLowerCase()
-      const matchesSearch = !query || c.name.toLowerCase().includes(query) ||
-        c.email.toLowerCase().includes(query)
-      const matchesStatus = statusFilter === 'all' || c.status.toLowerCase() === statusFilter.toLowerCase()
-
-      let matchesDate = true
-      if (startDateFilter) {
-        const filterStart = new Date(startDateFilter).getTime()
-        const cDate = c.createdAt ? new Date(c.createdAt).getTime() : 0
-        if (cDate < filterStart) matchesDate = false
-      }
-      if (endDateFilter) {
-        const filterEnd = new Date(endDateFilter).getTime() + 86400000
-        const cDate = c.createdAt ? new Date(c.createdAt).getTime() : 0
-        if (cDate > filterEnd) matchesDate = false
-      }
-
-      let matchesBookings = true
-      if (minBookingsFilter) {
-        const min = Number(minBookingsFilter)
-        if (Number.isFinite(min) && (c.totalBookings || 0) < min) matchesBookings = false
-      }
-
-      let matchesPasses = true
-      if (minPassesFilter) {
-        const min = Number(minPassesFilter)
-        if (Number.isFinite(min) && (c.totalPasses || 0) < min) matchesPasses = false
-      }
-
-      return matchesSearch && matchesStatus && matchesDate && matchesBookings && matchesPasses
-    })
-  }, [customers, search, statusFilter, startDateFilter, endDateFilter, minBookingsFilter, minPassesFilter])
-
   const getStatusBadge = (status: string) => {
     const s = status.toLowerCase()
     if (s === 'active') return <span className="badge bg-success bg-opacity-10 text-success px-3 py-2 border border-success border-opacity-25 rounded-pill">Active</span>
@@ -518,7 +539,7 @@ export default function CustomerManagementPage() {
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
                   >
-                    <option value="all">All Statuses ({customers.length})</option>
+                    <option value="all">All Statuses</option>
                     <option value="active">Active Accounts</option>
                     <option value="suspended">Suspended Accounts</option>
                     <option value="blacklisted">Blacklisted Accounts</option>
@@ -596,7 +617,12 @@ export default function CustomerManagementPage() {
           </div>
 
           <div className="card-body p-0">
-            <div className="table-responsive">
+            <div className="table-responsive position-relative">
+              {loading && customers.length > 0 && (
+                <div className="sp-customer-table-overlay" aria-hidden="true">
+                  <div className="spinner-border spinner-border-sm text-primary" role="status"></div>
+                </div>
+              )}
               <table className="table table-hover align-middle mb-0">
                 <thead className="bg-light text-secondary small text-uppercase">
                   <tr>
@@ -608,14 +634,14 @@ export default function CustomerManagementPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {loading ? (
+                  {loading && customers.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="text-center py-5">
                         <div className="spinner-border text-primary me-2" role="status"></div>
                         <span className="text-secondary">Loading customer accounts repository...</span>
                       </td>
                     </tr>
-                  ) : filteredCustomers.length === 0 ? (
+                  ) : customers.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="text-center py-5 text-secondary">
                         <i className="bi bi-person-x fs-1 d-block mb-2 text-muted"></i>
@@ -623,7 +649,7 @@ export default function CustomerManagementPage() {
                       </td>
                     </tr>
                   ) : (
-                    filteredCustomers.map((c) => (
+                    customers.map((c) => (
                       <tr key={c.customerId} style={{ cursor: 'pointer' }} onClick={() => openDetailModal(c.customerId)}>
                         <td className="ps-4 py-3">
                           <div className="d-flex align-items-center gap-3">
@@ -705,9 +731,20 @@ export default function CustomerManagementPage() {
               </table>
             </div>
           </div>
-          <div className="card-footer bg-transparent py-3 text-muted small d-flex justify-content-between align-items-center">
-            <span>Showing {filteredCustomers.length} of {customers.length} total registered accounts</span>
-            <span>Click any table row to inspect exhaustive reservation & pass logs</span>
+          <div className="card-footer bg-transparent py-3">
+            <AdminPagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              totalPages={totalPages}
+              pageSizeOptions={CUSTOMER_PAGE_SIZE_OPTIONS}
+              summaryLabel="accounts"
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+            />
           </div>
         </div>
       ) : (

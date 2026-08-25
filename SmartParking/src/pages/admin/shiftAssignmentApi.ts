@@ -401,14 +401,6 @@ export async function updateShiftTemplate(id: number, body: {
   })
 }
 
-export async function deactivateShiftTemplate(id: number): Promise<ShiftTemplate> {
-  const data = await requestJson<{ success: boolean; template: ShiftTemplate }>(
-    `${TEMPLATES_API}/${id}/deactivate`,
-    { method: 'POST' },
-  )
-  return data.template
-}
-
 export async function createAssignment(body: {
   staffId: number
   buildingId: number

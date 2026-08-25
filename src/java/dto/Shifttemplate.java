@@ -2,7 +2,10 @@ package dto;
 
 import java.io.Serializable;
 import java.util.Date;
+import javax.persistence.Access;
+import javax.persistence.AccessType;
 import javax.persistence.Basic;
+import javax.persistence.Cacheable;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
@@ -17,6 +20,8 @@ import javax.xml.bind.annotation.XmlRootElement;
  * Reusable shift hours catalog. Maps to {@code dbo.Shift_template}.
  */
 @Entity
+@Cacheable(false)
+@Access(AccessType.FIELD)
 @Table(name = "Shift_template")
 @XmlRootElement
 public class Shifttemplate implements Serializable {

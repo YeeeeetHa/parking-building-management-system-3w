@@ -316,6 +316,114 @@ export function ModalHeader({ close, title }: { close: () => void; title: string
   )
 }
 
+function buildPageWindow(current: number, totalPages: number): Array<number | 'ellipsis'> {
+  if (totalPages <= 7) {
+    return Array.from({ length: Math.max(0, totalPages) }, (_, i) => i + 1)
+  }
+  const pages = new Set<number>()
+  pages.add(1)
+  pages.add(totalPages)
+  for (let p = current - 1; p <= current + 1; p++) {
+    if (p >= 1 && p <= totalPages) pages.add(p)
+  }
+  const sorted = [...pages].sort((a, b) => a - b)
+  const items: Array<number | 'ellipsis'> = []
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) items.push('ellipsis')
+    items.push(sorted[i])
+  }
+  return items
+}
+
+/**
+ * Windowed pager + page-size selector for admin tables.
+ * Hides page buttons when there is only one page; summary and size control stay visible.
+ */
+export function AdminPagination({
+  page,
+  pageSize,
+  total,
+  totalPages,
+  onPageChange,
+  onPageSizeChange,
+  pageSizeOptions = [10, 25, 50],
+  summaryLabel = 'accounts',
+}: {
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+  onPageChange: (page: number) => void
+  onPageSizeChange: (size: number) => void
+  pageSizeOptions?: number[]
+  summaryLabel?: string
+}) {
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1
+  const to = Math.min(page * pageSize, total)
+  const items = buildPageWindow(page, totalPages)
+
+  return (
+    <div className="sp-admin-pagination">
+      <span className="sp-admin-pagination-summary text-muted small">
+        Showing {from}-{to} of {total} {summaryLabel}
+      </span>
+      {totalPages > 1 && (
+        <ul className="pagination pagination-sm m-0">
+          <li className={`page-item ${page <= 1 ? 'disabled' : ''}`}>
+            <button
+              type="button"
+              className="page-link"
+              aria-label="Previous page"
+              disabled={page <= 1}
+              onClick={() => onPageChange(page - 1)}
+            >
+              &laquo;
+            </button>
+          </li>
+          {items.map((item, index) =>
+            item === 'ellipsis' ? (
+              <li key={`ellipsis-${index}`} className="page-item disabled">
+                <span className="page-link">&hellip;</span>
+              </li>
+            ) : (
+              <li key={item} className={`page-item ${page === item ? 'active' : ''}`}>
+                <button type="button" className="page-link" onClick={() => onPageChange(item)}>
+                  {item}
+                </button>
+              </li>
+            ),
+          )}
+          <li className={`page-item ${page >= totalPages ? 'disabled' : ''}`}>
+            <button
+              type="button"
+              className="page-link"
+              aria-label="Next page"
+              disabled={page >= totalPages}
+              onClick={() => onPageChange(page + 1)}
+            >
+              &raquo;
+            </button>
+          </li>
+        </ul>
+      )}
+      <label className="sp-admin-pagination-size small text-muted mb-0 d-flex align-items-center gap-2">
+        <span className="text-nowrap">Rows</span>
+        <select
+          className="form-select form-select-sm"
+          style={{ width: '4.75rem' }}
+          value={pageSize}
+          onChange={(e) => onPageSizeChange(Number(e.target.value))}
+          aria-label="Rows per page"
+        >
+          {pageSizeOptions.map((size) => (
+            <option key={size} value={size}>{size}</option>
+          ))}
+        </select>
+      </label>
+    </div>
+  )
+}
+
 /**
  * Shared modal footer with Cancel + Save button pair.
  * Standardizes the duplicated footer pattern across 5+ admin pages.

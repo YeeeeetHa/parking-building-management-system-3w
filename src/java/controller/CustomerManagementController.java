@@ -11,7 +11,10 @@ import utils.JpaFactory;
 import utils.SessionManager;
 
 import java.io.IOException;
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Scanner;
@@ -29,7 +32,7 @@ import javax.servlet.http.HttpServletResponse;
  *
  * <p>Endpoints available:
  * <ul>
- *   <li>GET  /api/v1/admin/customers — retrieves full directory of customer accounts with usage metrics</li>
+ *   <li>GET  /api/v1/admin/customers — retrieves a paginated directory of customer accounts with usage metrics</li>
  *   <li>GET  /api/v1/admin/customers/detail?id=XXX — retrieves in-depth history and linked records for an individual account</li>
  *   <li>POST /api/v1/admin/customers/status — modifies account status (ACTIVE, SUSPENDED, LOCKED) and clears security lockouts when reactivated</li>
  *   <li>POST /api/v1/admin/customers/blacklist — records customer identifiers and registered vehicle plates into the facility blacklist</li>
@@ -75,7 +78,7 @@ public class CustomerManagementController extends HttpServlet {
             if (pathInfo.equals("/detail") || (request.getParameter("id") != null && !request.getParameter("id").trim().isEmpty())) {
                 handleViewCustomerDetail(request, response);
             } else if (pathInfo.isEmpty() || pathInfo.equals("/") || pathInfo.equals("/list")) {
-                handleListAllCustomers(response);
+                handleListAllCustomers(request, response);
             } else {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown customer management endpoint requested.");
             }
@@ -114,18 +117,54 @@ public class CustomerManagementController extends HttpServlet {
     }
 
     /**
-     * Aggregates and returns the complete registry of registered customer profiles along with calculated engagement metrics.
+     * Returns one page of the customer directory with engagement metrics.
+     * Query params: page, pageSize, q, status, startDate, endDate, minBookings, minPasses.
      */
-    private void handleListAllCustomers(HttpServletResponse response) throws Exception {
-        List<Customer> customers = customerDao.findCustomerEntities();
+    private void handleListAllCustomers(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        int pageSize = parsePositiveInt(request.getParameter("pageSize"), 10, 50);
+        int page = parsePositiveInt(request.getParameter("page"), 1, Integer.MAX_VALUE);
+
+        CustomerJpaController.DirectoryFilter filter = new CustomerJpaController.DirectoryFilter();
+        String q = request.getParameter("q");
+        if (q != null && !q.trim().isEmpty()) {
+            filter.queryText = q.trim();
+        }
+        filter.status = mapStatusFilter(request.getParameter("status"));
+        filter.startDate = parseDateParam(request.getParameter("startDate"), false);
+        filter.endExclusive = parseDateParam(request.getParameter("endDate"), true);
+        filter.minBookings = parseOptionalNonNegativeInt(request.getParameter("minBookings"));
+        filter.minPasses = parseOptionalNonNegativeInt(request.getParameter("minPasses"));
+
+        int total = customerDao.countDirectory(filter);
+        int totalPages = total == 0 ? 0 : (int) Math.ceil(total / (double) pageSize);
+        if (totalPages > 0 && page > totalPages) {
+            page = totalPages;
+        } else if (total == 0) {
+            page = 1;
+        }
+
+        int firstResult = (page - 1) * pageSize;
+        List<Customer> customers = total == 0
+                ? new ArrayList<Customer>()
+                : customerDao.findDirectoryPage(filter, firstResult, pageSize);
+
+        List<Integer> ids = new ArrayList<Integer>(customers.size());
+        for (Customer c : customers) {
+            if (c.getCustomerId() != null) {
+                ids.add(c.getCustomerId());
+            }
+        }
+        CustomerJpaController.ActivityCounts activity = customerDao.countActivityByCustomerIds(ids);
+
         StringBuilder json = new StringBuilder("{\"success\":true,\"customers\":[");
         boolean first = true;
+        Date now = new Date();
         for (Customer c : customers) {
             if (!first) json.append(",");
             first = false;
-            int totalBookings = c.getBookingList() != null ? c.getBookingList().size() : 0;
-            int totalPasses = c.getMonthlyPassList() != null ? c.getMonthlyPassList().size() : 0;
-            boolean isLocked = c.getLockedUntil() != null && c.getLockedUntil().after(new Date());
+            int totalBookings = activity.bookingsFor(c.getCustomerId());
+            int totalPasses = activity.passesFor(c.getCustomerId());
+            boolean isLocked = c.getLockedUntil() != null && c.getLockedUntil().after(now);
 
             json.append("{")
                 .append("\"customerId\":").append(c.getCustomerId()).append(",")
@@ -139,7 +178,12 @@ public class CustomerManagementController extends HttpServlet {
                 .append("\"createdAt\":\"").append(formatTimestamp(c.getCreatedAt())).append("\"")
                 .append("}");
         }
-        json.append("]}");
+        json.append("],")
+            .append("\"page\":").append(page).append(",")
+            .append("\"pageSize\":").append(pageSize).append(",")
+            .append("\"total\":").append(total).append(",")
+            .append("\"totalPages\":").append(totalPages)
+            .append("}");
         response.getWriter().write(json.toString());
     }
 
@@ -344,6 +388,53 @@ public class CustomerManagementController extends HttpServlet {
         try (Scanner sc = new Scanner(req.getInputStream(), "UTF-8")) {
             return sc.useDelimiter("\\A").hasNext() ? sc.next() : "";
         }
+    }
+
+    private int parsePositiveInt(String raw, int defaultValue, int max) {
+        if (raw == null || raw.trim().isEmpty()) return defaultValue;
+        try {
+            int value = Integer.parseInt(raw.trim());
+            if (value < 1) return defaultValue;
+            return Math.min(value, max);
+        } catch (NumberFormatException ignored) {
+            return defaultValue;
+        }
+    }
+
+    private Integer parseOptionalNonNegativeInt(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return value < 0 ? null : Integer.valueOf(value);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private Date parseDateParam(String raw, boolean endExclusive) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        try {
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd");
+            fmt.setLenient(false);
+            Date parsed = fmt.parse(raw.trim());
+            if (!endExclusive) return parsed;
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(parsed);
+            cal.add(Calendar.DATE, 1);
+            return cal.getTime();
+        } catch (ParseException ignored) {
+            return null;
+        }
+    }
+
+    private String mapStatusFilter(String raw) {
+        if (raw == null) return null;
+        String status = raw.trim().toLowerCase();
+        if (status.isEmpty() || status.equals("all")) return null;
+        if (status.equals("active")) return "ACTIVE";
+        if (status.equals("suspended")) return "SUSPENDED";
+        if (status.equals("blacklisted") || status.equals("locked")) return "LOCKED";
+        return null;
     }
 
     private String parseJsonAttribute(String jsonBody, String attributeName) {

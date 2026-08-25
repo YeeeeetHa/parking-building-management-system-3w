@@ -408,6 +408,11 @@ final class StaffAssignmentSupport {
         return endAt != null && !endAt.after(new Date());
     }
 
+    /** True when the shift has already started (startAt is not after now). */
+    static boolean shiftHasStarted(Date startAt) {
+        return startAt != null && !startAt.after(new Date());
+    }
+
     /** UPCOMING (now before start), LIVE (in window), or ENDED (now at or after end). */
     static String cellPhase(Date startAt, Date endAt) {
         Date now = new Date();

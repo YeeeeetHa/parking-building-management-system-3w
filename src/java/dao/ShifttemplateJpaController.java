@@ -4,6 +4,8 @@ import dto.Shifttemplate;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
+import javax.persistence.CacheRetrieveMode;
+import javax.persistence.CacheStoreMode;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.TypedQuery;
@@ -25,19 +27,31 @@ public class ShifttemplateJpaController implements Serializable {
         return emf.createEntityManager();
     }
 
+    private void evictCache() {
+        if (emf != null && emf.getCache() != null) {
+            emf.getCache().evict(Shifttemplate.class);
+        }
+    }
+
     public Shifttemplate find(Integer id) {
         if (id == null) {
             return null;
         }
+        evictCache();
         EntityManager em = getEntityManager();
         try {
-            return em.find(Shifttemplate.class, id);
+            Shifttemplate template = em.find(Shifttemplate.class, id);
+            if (template != null) {
+                em.refresh(template);
+            }
+            return template;
         } finally {
             em.close();
         }
     }
 
     public List<Shifttemplate> list(boolean activeOnly) {
+        evictCache();
         EntityManager em = getEntityManager();
         try {
             String jpql = "SELECT t FROM Shifttemplate t";
@@ -46,6 +60,8 @@ public class ShifttemplateJpaController implements Serializable {
             }
             jpql += " ORDER BY t.sortOrder ASC, t.name ASC";
             TypedQuery<Shifttemplate> query = em.createQuery(jpql, Shifttemplate.class);
+            query.setHint("javax.persistence.cache.retrieveMode", CacheRetrieveMode.BYPASS);
+            query.setHint("javax.persistence.cache.storeMode", CacheStoreMode.REFRESH);
             if (activeOnly) {
                 query.setParameter("active", Boolean.TRUE);
             }
@@ -152,6 +168,7 @@ public class ShifttemplateJpaController implements Serializable {
             template.setUpdatedAt(now);
             em.persist(template);
             em.getTransaction().commit();
+            evictCache();
             return find(template.getShiftTemplateId());
         } catch (RuntimeException ex) {
             if (em.getTransaction().isActive()) {
@@ -184,6 +201,7 @@ public class ShifttemplateJpaController implements Serializable {
             template.setUpdatedAt(new Date());
             em.merge(template);
             em.getTransaction().commit();
+            evictCache();
             return find(id);
         } catch (RuntimeException ex) {
             if (em.getTransaction().isActive()) {
@@ -208,6 +226,7 @@ public class ShifttemplateJpaController implements Serializable {
             template.setUpdatedAt(new Date());
             em.merge(template);
             em.getTransaction().commit();
+            evictCache();
             return find(id);
         } catch (RuntimeException ex) {
             if (em.getTransaction().isActive()) {

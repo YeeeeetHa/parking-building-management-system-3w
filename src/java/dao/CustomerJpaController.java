@@ -3,7 +3,9 @@ package dao;
 import dao.exceptions.IllegalOrphanException;
 import dao.exceptions.NonexistentEntityException;
 import dao.exceptions.PreexistingEntityException;
+import dto.Booking;
 import dto.Customer;
+import dto.MonthlyPass;
 import dto.Vehicle;
 import utils.JpaFactory;
 import utils.PasswordUtils;
@@ -11,13 +13,20 @@ import utils.PasswordUtils;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.EntityNotFoundException;
 import javax.persistence.Query;
+import javax.persistence.criteria.AbstractQuery;
+import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Expression;
+import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
+import javax.persistence.criteria.Subquery;
 
 /**
  * JPA controller for managing {@link Customer} entity persistence.
@@ -272,6 +281,171 @@ public class CustomerJpaController implements Serializable {
         } finally {
             em.close();
         }
+    }
+
+    /**
+     * Filter payload for the admin customer directory. Null/empty fields are ignored.
+     * {@code queryText} is matched against name and email (case-insensitive LIKE).
+     * {@code status} is the persisted status code (e.g. ACTIVE). Dates use {@code createdAt}.
+     */
+    public static class DirectoryFilter {
+        public String queryText;
+        public String status;
+        public Date startDate;
+        public Date endExclusive;
+        public Integer minBookings;
+        public Integer minPasses;
+    }
+
+    /**
+     * Booking and monthly-pass counts keyed by customer id. Missing keys mean zero.
+     */
+    public static class ActivityCounts {
+        private final Map<Integer, Integer> bookingCounts = new HashMap<Integer, Integer>();
+        private final Map<Integer, Integer> passCounts = new HashMap<Integer, Integer>();
+
+        public int bookingsFor(Integer customerId) {
+            Integer value = bookingCounts.get(customerId);
+            return value == null ? 0 : value.intValue();
+        }
+
+        public int passesFor(Integer customerId) {
+            Integer value = passCounts.get(customerId);
+            return value == null ? 0 : value.intValue();
+        }
+    }
+
+    /**
+     * Counts customers matching the directory filter (same predicates as {@link #findDirectoryPage}).
+     */
+    public int countDirectory(DirectoryFilter filter) {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaBuilder cb = em.getCriteriaBuilder();
+            CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+            Root<Customer> customer = cq.from(Customer.class);
+            cq.select(cb.count(customer));
+            List<Predicate> predicates = directoryPredicates(cb, cq, customer, filter);
+            if (!predicates.isEmpty()) {
+                cq.where(predicates.toArray(new Predicate[0]));
+            }
+            Long count = em.createQuery(cq).getSingleResult();
+            return count == null ? 0 : count.intValue();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Returns one page of customers matching the directory filter, newest first.
+     * Does not initialize booking or monthly-pass collections.
+     */
+    public List<Customer> findDirectoryPage(DirectoryFilter filter, int firstResult, int maxResults) {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaBuilder cb = em.getCriteriaBuilder();
+            CriteriaQuery<Customer> cq = cb.createQuery(Customer.class);
+            Root<Customer> customer = cq.from(Customer.class);
+            cq.select(customer);
+            List<Predicate> predicates = directoryPredicates(cb, cq, customer, filter);
+            if (!predicates.isEmpty()) {
+                cq.where(predicates.toArray(new Predicate[0]));
+            }
+            cq.orderBy(cb.desc(customer.get("createdAt")), cb.desc(customer.get("customerId")));
+            Query query = em.createQuery(cq);
+            query.setFirstResult(Math.max(0, firstResult));
+            query.setMaxResults(Math.max(1, maxResults));
+            @SuppressWarnings("unchecked")
+            List<Customer> results = query.getResultList();
+            return results;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Batch-counts bookings and monthly passes for the given customer ids (two GROUP BY queries).
+     */
+    public ActivityCounts countActivityByCustomerIds(List<Integer> ids) {
+        ActivityCounts counts = new ActivityCounts();
+        if (ids == null || ids.isEmpty()) {
+            return counts;
+        }
+        EntityManager em = getEntityManager();
+        try {
+            List<Object[]> bookingRows = em.createQuery(
+                    "SELECT b.customer.customerId, COUNT(b) FROM Booking b WHERE b.customer.customerId IN :ids GROUP BY b.customer.customerId",
+                    Object[].class)
+                    .setParameter("ids", ids)
+                    .getResultList();
+            for (Object[] row : bookingRows) {
+                if (row[0] == null) continue;
+                counts.bookingCounts.put((Integer) row[0], ((Number) row[1]).intValue());
+            }
+
+            List<Object[]> passRows = em.createQuery(
+                    "SELECT p.customer.customerId, COUNT(p) FROM MonthlyPass p WHERE p.customer.customerId IN :ids GROUP BY p.customer.customerId",
+                    Object[].class)
+                    .setParameter("ids", ids)
+                    .getResultList();
+            for (Object[] row : passRows) {
+                if (row[0] == null) continue;
+                counts.passCounts.put((Integer) row[0], ((Number) row[1]).intValue());
+            }
+            return counts;
+        } finally {
+            em.close();
+        }
+    }
+
+    private List<Predicate> directoryPredicates(CriteriaBuilder cb, AbstractQuery<?> query,
+            Root<Customer> customer, DirectoryFilter filter) {
+        List<Predicate> predicates = new ArrayList<Predicate>();
+        if (filter == null) {
+            return predicates;
+        }
+
+        if (filter.queryText != null && !filter.queryText.trim().isEmpty()) {
+            String pattern = "%" + escapeLike(filter.queryText.trim().toLowerCase()) + "%";
+            Expression<String> nameExpr = cb.lower(cb.coalesce(customer.<String>get("name"), cb.literal("")));
+            Expression<String> emailExpr = cb.lower(cb.coalesce(customer.<String>get("email"), cb.literal("")));
+            predicates.add(cb.or(
+                    cb.like(nameExpr, pattern, '\\'),
+                    cb.like(emailExpr, pattern, '\\')
+            ));
+        }
+
+        if (filter.status != null && !filter.status.trim().isEmpty()) {
+            predicates.add(cb.equal(cb.upper(customer.get("status")), filter.status.trim().toUpperCase()));
+        }
+
+        if (filter.startDate != null) {
+            predicates.add(cb.greaterThanOrEqualTo(customer.<Date>get("createdAt"), filter.startDate));
+        }
+        if (filter.endExclusive != null) {
+            predicates.add(cb.lessThan(customer.<Date>get("createdAt"), filter.endExclusive));
+        }
+
+        if (filter.minBookings != null) {
+            Subquery<Long> bookingCount = query.subquery(Long.class);
+            Root<Booking> booking = bookingCount.from(Booking.class);
+            bookingCount.select(cb.count(booking));
+            bookingCount.where(cb.equal(booking.get("customer"), customer));
+            predicates.add(cb.ge(bookingCount, filter.minBookings.longValue()));
+        }
+        if (filter.minPasses != null) {
+            Subquery<Long> passCount = query.subquery(Long.class);
+            Root<MonthlyPass> pass = passCount.from(MonthlyPass.class);
+            passCount.select(cb.count(pass));
+            passCount.where(cb.equal(pass.get("customer"), customer));
+            predicates.add(cb.ge(passCount, filter.minPasses.longValue()));
+        }
+        return predicates;
+    }
+
+    private static String escapeLike(String raw) {
+        if (raw == null) return "";
+        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     /* ── Authentication & Lockout Operations ─────────────────────────────────── */

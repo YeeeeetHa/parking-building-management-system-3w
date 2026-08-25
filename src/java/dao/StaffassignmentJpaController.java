@@ -171,9 +171,9 @@ public class StaffassignmentJpaController implements Serializable {
                     throw new IllegalStateException("COMPLETE_REQUIRES_ACTIVE");
                 }
             } else if (STATUS_CANCELLED.equals(target)) {
-                if (STATUS_CANCELLED.equals(current)) {
+                if (!STATUS_SCHEDULED.equals(current)) {
                     em.getTransaction().rollback();
-                    throw new IllegalStateException("CANCEL_REQUIRES_SCHEDULED_OR_ACTIVE");
+                    throw new IllegalStateException("CANCEL_REQUIRES_SCHEDULED");
                 }
             } else {
                 em.getTransaction().rollback();
