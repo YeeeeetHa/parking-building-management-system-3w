@@ -949,8 +949,19 @@ public class TicketJpaController implements Serializable {
                     return buildFaceVerifyRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
                             entryTimestamp, checkoutAt, checkoutFee, java.math.BigDecimal.ZERO, settledAmount,
                             customerName, expectedPlate, bookedVehicleType, ticketStatus, customerId,
-                            paymentMethod);
+                            paymentMethod, false);
                 }
+            }
+
+            if (isMonthlyPass && !trustedStaffCheckout && !decisionPaid && !decisionUnpaid) {
+                // No payment is due for a monthly pass, but the attendant must
+                // still verify the driver's face against the check-in photo
+                // before the barrier opens.
+                em.getTransaction().rollback();
+                return buildFaceVerifyRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
+                        entryTimestamp, checkoutAt, checkoutFee, java.math.BigDecimal.ZERO,
+                        java.math.BigDecimal.ZERO, customerName, expectedPlate, bookedVehicleType,
+                        ticketStatus, customerId, paymentMethod, true);
             }
 
             int checkoutRows = em.createNativeQuery(
@@ -1148,13 +1159,16 @@ public class TicketJpaController implements Serializable {
             java.sql.Timestamp targetTimestamp, java.sql.Timestamp entryTimestamp, java.sql.Timestamp checkoutAt,
             PricingrulesJpaController.FeeBreakdown fee, java.math.BigDecimal remainingDue, java.math.BigDecimal settledAmount,
             String customerName, String licensePlate, String vehicleType, String ticketStatus,
-            Integer customerId, String paymentMethod) {
+            Integer customerId, String paymentMethod, boolean monthlyPass) {
         ScanResult result = buildPaymentRequiredResult(ticketId, bookingId, slotCode,
                 targetTimestamp, entryTimestamp, checkoutAt, fee, remainingDue, settledAmount,
                 customerName, licensePlate, vehicleType, ticketStatus, customerId, paymentMethod);
         result.errorCode = "FACE_VERIFY_REQUIRED";
         result.action = "FACE_VERIFY_REQUIRED";
-        result.message = "VNPay booking settled online. Verify the customer face before opening the barrier, then Continue checkout or Refuse Mismatch.";
+        result.monthlyPass = monthlyPass;
+        result.message = monthlyPass
+                ? "Monthly pass booking - no payment due. Verify the customer face before opening the barrier, then Continue checkout or Refuse Mismatch."
+                : "VNPay booking settled online. Verify the customer face before opening the barrier, then Continue checkout or Refuse Mismatch.";
         return result;
     }
 
@@ -1325,6 +1339,7 @@ public class TicketJpaController implements Serializable {
         private Object debtAmount;
         private boolean accountCustomer;
         private String paymentMethod;
+        private boolean monthlyPass;
 
         private ScanResult() {}
 
@@ -1367,6 +1382,7 @@ public class TicketJpaController implements Serializable {
         public Object getDebtAmount() { return debtAmount; }
         public boolean isAccountCustomer() { return accountCustomer; }
         public String getPaymentMethod() { return paymentMethod; }
+        public boolean isMonthlyPass() { return monthlyPass; }
     }
 
     /* ── Integration Payments ───────────────────────── */

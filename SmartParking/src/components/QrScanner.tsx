@@ -32,6 +32,7 @@ type ScanResult = {
   refundAmount?: number
   refundPercent?: number
   paymentMethod?: string
+  monthlyPass?: boolean
 }
 
 type CameraDevice = {
@@ -611,9 +612,11 @@ export default function QrScanner() {
       if (isPaymentRequired || isFaceVerifyRequired) {
         setAwaitingDecision(true)
         setPendingDecisionQr(qrText)
-        const options = isVnpayMethod(errorData?.paymentMethod)
-          ? 'VNPay booking. Verify the customer face, then Continue the checkout — or press Refuse Mismatch if the face does not match.'
-          : 'Choose Cash Paid or Unpaid. Unpaid checkout creates a debt and financial blacklist immediately.'
+        const options = errorData?.monthlyPass
+          ? 'Monthly pass booking. Verify the customer face, then Continue the checkout — or press Refuse Mismatch if the face does not match.'
+          : isVnpayMethod(errorData?.paymentMethod)
+            ? 'VNPay booking. Verify the customer face, then Continue the checkout — or press Refuse Mismatch if the face does not match.'
+            : 'Choose Cash Paid or Unpaid. Unpaid checkout creates a debt and financial blacklist immediately.'
         showError(
           isFaceVerifyRequired ? 'Face verification required' : 'Payment required',
           options,
@@ -787,9 +790,10 @@ export default function QrScanner() {
           ? `Relocation window (${RELOCATE_WINDOW_MINUTES} min after check-in) has passed.`
           : ''
 
-  // VNPay online bookings get their own decision buttons at checkout:
-  // Continue (staff verified the face) and Refuse Mismatch (face mismatch).
-  const vnpayBooking = awaitingDecision && isVnpayMethod(scanData?.paymentMethod)
+  // VNPay online / monthly-pass bookings get their own decision buttons at
+  // checkout: Continue (staff verified the face) and Refuse Mismatch (face mismatch).
+  const faceVerifyBooking = awaitingDecision
+    && (isVnpayMethod(scanData?.paymentMethod) || scanData?.monthlyPass === true)
 
   return (
     <>
@@ -860,7 +864,7 @@ export default function QrScanner() {
 
                 {awaitingDecision && (
                   <div className="d-flex gap-2 mt-3 flex-wrap">
-                    {vnpayBooking ? (
+                    {faceVerifyBooking ? (
                       <>
                         <button className="btn btn-success fw-bold flex-grow-1" onClick={() => handleDecision('paid')}>
                           Continue
