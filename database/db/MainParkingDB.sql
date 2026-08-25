@@ -998,6 +998,7 @@ CREATE TABLE [dbo].[Customer_issue](
                         CONSTRAINT [DF_CustomerIssue_priority] DEFAULT ('medium'),
     [staff_response]    [nvarchar](1000) NULL,
     [staff_note]        [nvarchar](1000) NULL,
+    [staff_action]      [varchar](20) NULL,
     [handled_by_staff_id] [int] NULL,
     [created_at]        [datetime2] NOT NULL
                         CONSTRAINT [DF_CustomerIssue_created_at] DEFAULT SYSDATETIME(),
@@ -1022,6 +1023,9 @@ CREATE INDEX [IX_CustomerIssue_booking]      ON [dbo].[Customer_issue]([booking_
 
 ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_status]
     CHECK ([status] IN ('open','in_progress','resolved','rejected','closed','escalated'));
+
+ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_staff_action]
+    CHECK ([staff_action] IS NULL OR [staff_action] IN ('relocate','checkout','reject'));
 
 ALTER TABLE [dbo].[Customer_issue] WITH CHECK ADD CONSTRAINT [CK_CustomerIssue_priority]
     CHECK ([priority] IN ('low','medium','high','critical'));

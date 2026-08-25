@@ -82,10 +82,12 @@ public class CustomerIssueJpaController implements Serializable {
     }
 
     /**
-     * Returns every issue ordered by newest first. Used as the base list for
-     * the staff queue (filters are applied by the controller).
+     * Returns every issue in creation order (issue id ascending). Used as the
+     * base list for the staff queue — the UI leaves the list unsorted until
+     * the staff member picks a sort option; filters are applied by the
+     * controller.
      *
-     * @return all customer issues, newest first
+     * @return all customer issues in creation order
      */
     public List<Customerissue> findAllIssues() {
         EntityManager em = getEntityManager();
@@ -93,8 +95,7 @@ public class CustomerIssueJpaController implements Serializable {
             CriteriaQuery<Customerissue> cq = em.getCriteriaBuilder().createQuery(Customerissue.class);
             Root<Customerissue> root = cq.from(Customerissue.class);
             cq.select(root)
-              .orderBy(em.getCriteriaBuilder().desc(root.get("createdAt")),
-                       em.getCriteriaBuilder().desc(root.get("customerIssueId")));
+              .orderBy(em.getCriteriaBuilder().asc(root.get("customerIssueId")));
             return em.createQuery(cq).getResultList();
         } finally {
             em.close();
@@ -170,6 +171,52 @@ public class CustomerIssueJpaController implements Serializable {
             if (status != null && !status.trim().isEmpty()) {
                 issue.setStatus(status);
             }
+            issue.setStaffResponse(staffResponse);
+            issue.setStaffNote(staffNote);
+            if (handledBy != null) {
+                issue.setHandledBy(handledBy);
+            }
+            issue.setUpdatedAt(new Date());
+            if ("resolved".equalsIgnoreCase(status) && issue.getResolvedAt() == null) {
+                issue.setResolvedAt(new Date());
+            }
+            em.getTransaction().commit();
+            return issue;
+        } catch (RuntimeException exception) {
+            if (em.getTransaction().isActive()) em.getTransaction().rollback();
+            throw exception;
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Applies a terminal staff action to an issue: the target status, the
+     * action that produced it (relocate / checkout / reject), the optional
+     * staff response and note, and the handling staff member.
+     *
+     * @param id the issue identifier
+     * @param status the target status
+     * @param staffAction the action that was performed
+     * @param staffResponse the optional customer-visible response
+     * @param staffNote the optional internal note
+     * @param handledBy the handling staff member, or {@code null}
+     * @return the updated issue, or {@code null} when not found
+     */
+    public Customerissue applyAction(Integer id, String status, String staffAction,
+            String staffResponse, String staffNote, dto.Staff handledBy) {
+        EntityManager em = getEntityManager();
+        try {
+            em.getTransaction().begin();
+            Customerissue issue = em.find(Customerissue.class, id);
+            if (issue == null) {
+                em.getTransaction().rollback();
+                return null;
+            }
+            if (status != null && !status.trim().isEmpty()) {
+                issue.setStatus(status);
+            }
+            issue.setStaffAction(staffAction);
             issue.setStaffResponse(staffResponse);
             issue.setStaffNote(staffNote);
             if (handledBy != null) {
