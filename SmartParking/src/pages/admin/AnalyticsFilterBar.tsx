@@ -141,22 +141,22 @@ export default function AnalyticsFilterBar({
               <i className="bi bi-infinity me-1" />All times
             </button>
           </div>
-          <div className="sp-filter-field sp-filter-button-field">
+          <div className="sp-filter-field sp-filter-apply-group">
+            <div className="sp-filter-reload-wrapper">
+              <button
+                type="button"
+                className="btn btn-link p-0 sp-filter-reload-link"
+                disabled={loading}
+                onClick={onReset}
+                aria-label="Reset filters"
+                title="Reset filters"
+              >
+                <i className="bi bi-arrow-counterclockwise me-1" />Reset
+              </button>
+            </div>
             <button type="button" className="btn sp-filter-apply w-100" disabled={loading} onClick={() => onSubmit()}>
               <i className="bi bi-funnel-fill me-1" />
-              {loading ? 'Loading...' : 'Apply Filters'}
-            </button>
-          </div>
-          <div className="sp-filter-field sp-filter-button-field">
-            <button
-              type="button"
-              className="btn sp-filter-reset"
-              disabled={loading}
-              onClick={onReset}
-              aria-label="Reset filters"
-              title="Reset filters"
-            >
-              <i className="bi bi-arrow-counterclockwise" />
+              {loading ? '...' : 'Apply Filters'}
             </button>
           </div>
       </div>

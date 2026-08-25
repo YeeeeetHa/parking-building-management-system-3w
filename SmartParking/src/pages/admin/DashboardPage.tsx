@@ -176,7 +176,7 @@ export default function DashboardPage() {
                 <div className="sp-visual-stat-copy">
                   <span>Total revenue</span>
                   <strong>{formatVnd(data.revenue.settledAmount)}</strong>
-                  <small>of income in his period.</small>
+                  <small>of income in this period.</small>
                   <div className="sp-revenue-overview-sources" aria-label="Revenue sources">
                     <div>
                       <span><i className="bi bi-ticket-perforated-fill" /> Parking</span>
