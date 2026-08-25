@@ -160,8 +160,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
   if (s === 'OCCUPIED') {
     return {
       label: 'Occupied',
+      tableLabel: 'Occupied',
       fullLabel: hasFutureBooking && futureBooking ? `Occupied (Next in ${formatCountdown(futureBooking.minutesUntilStart)})` : 'Occupied',
       badgeClass: 'bg-danger text-white',
+      tableBadgeClass: 'bg-danger text-white',
       cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
       dotColor: '#dc3545',
       isUpcoming: false,
@@ -175,8 +177,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
   if (isActive === false) {
     return {
       label: 'Inactive',
+      tableLabel: 'Inactive',
       fullLabel: 'Inactive',
       badgeClass: 'bg-secondary text-white',
+      tableBadgeClass: 'bg-secondary text-white',
       cardClass: 'border-secondary-subtle bg-light opacity-75',
       dotColor: '#6c757d',
       isUpcoming: false,
@@ -195,9 +199,12 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       const cd = formatCountdown(mins)
       return {
         label: `in ${cd}`,
+        tableLabel: 'Reserved',
         fullLabel: `Reserved (in ${cd})`,
         badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+        tableBadgeClass: 'bg-warning text-dark border border-warning fw-semibold',
         badgeStyle: { backgroundColor: '#fef08a' },
+        tableBadgeStyle: { backgroundColor: '#fef08a' },
         cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
         cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
         dotColor: '#eab308',
@@ -210,9 +217,12 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       const overdueCd = formatCountdown(mins)
       return {
         label: `Overdue (+${overdueCd})`,
+        tableLabel: 'Overdue Arrival',
         fullLabel: `Overdue Reservation (+${overdueCd})`,
         badgeClass: 'text-white fw-bold shadow-sm',
+        tableBadgeClass: 'text-white fw-semibold shadow-sm',
         badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
+        tableBadgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
         cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
         cardStyle: { borderColor: '#fdba74', backgroundColor: '#fff7ed' },
         dotColor: '#ea580c',
@@ -225,9 +235,12 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     if (isAwaiting) {
       return {
         label: 'Awaiting',
+        tableLabel: 'Awaiting Arrival',
         fullLabel: 'Reserved (Awaiting Arrival)',
         badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+        tableBadgeClass: 'bg-warning text-dark border border-warning fw-semibold',
         badgeStyle: { backgroundColor: '#fde047' },
+        tableBadgeStyle: { backgroundColor: '#fde047' },
         cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
         cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
         dotColor: '#eab308',
@@ -239,8 +252,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     // Manual hold / unattached
     return {
       label: 'Reserved',
+      tableLabel: 'Reserved',
       fullLabel: 'Reserved',
       badgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
+      tableBadgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
       cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
       cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
       dotColor: '#eab308',
@@ -252,9 +267,12 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
   if (s === 'MAINTENANCE') {
     return {
       label: 'Maintenance',
+      tableLabel: 'Maintenance',
       fullLabel: 'Maintenance',
       badgeClass: 'text-white',
+      tableBadgeClass: 'text-white',
       badgeStyle: { backgroundColor: '#7c3aed' },
+      tableBadgeStyle: { backgroundColor: '#7c3aed' },
       cardClass: 'border-purple-subtle bg-purple-subtle',
       cardStyle: { borderColor: '#c4b5fd', backgroundColor: '#faf5ff' },
       dotColor: '#7c3aed',
@@ -270,8 +288,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     if (isOverdue) {
       return {
         label: `Overdue (+${cd})`,
-        fullLabel: `Overdue Reservation (+${cd})`,
+        tableLabel: 'Available',
+        fullLabel: `Available (Overdue Reservation +${cd})`,
         badgeClass: 'text-white fw-bold shadow-sm',
+        tableBadgeClass: 'bg-success-subtle text-success border border-success-subtle',
         badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
         cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
         cardStyle: { borderColor: '#fdba74', backgroundColor: '#fff7ed' },
@@ -283,8 +303,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     }
     return {
       label: `in ${cd}`,
-      fullLabel: `Upcoming (in ${cd})`,
+      tableLabel: 'Available',
+      fullLabel: `Available (Upcoming in ${cd})`,
       badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+      tableBadgeClass: 'bg-success-subtle text-success border border-success-subtle',
       badgeStyle: { backgroundColor: '#fef08a' },
       cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
       cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
@@ -296,8 +318,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
 
   return {
     label: 'Available',
+    tableLabel: 'Available',
     fullLabel: 'Available',
     badgeClass: 'bg-success-subtle text-success border border-success-subtle',
+    tableBadgeClass: 'bg-success-subtle text-success border border-success-subtle',
     cardClass: 'border-success-subtle bg-white',
     dotColor: '#16a34a',
     isUpcoming: false,
@@ -308,14 +332,14 @@ function formatFullDateTime(dateStr?: string): string {
   if (!dateStr) return '—'
   const d = new Date(dateStr)
   if (isNaN(d.getTime())) return dateStr
-  return d.toLocaleString(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const y = d.getFullYear()
+  const m = pad(d.getMonth() + 1)
+  const day = pad(d.getDate())
+  const hr = pad(d.getHours())
+  const min = pad(d.getMinutes())
+  const sec = pad(d.getSeconds())
+  return `${day}/${m}/${y} ${hr}:${min}:${sec}`
 }
 
 /* ── Main Tab Component ──────────────────────────────────────────── */
@@ -1243,15 +1267,15 @@ export default function SlotManagementTab({
                       /* ── Table View by Zone ────────────────────── */
                       <div className="table-responsive">
                         <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: '0.84rem' }}>
-                          <thead className="table-light">
+                          <thead className="table-light text-uppercase text-secondary" style={{ fontSize: '0.67rem', letterSpacing: '0.01em', fontWeight: 600 }}>
                             <tr>
-                              <th style={{ width: '36px' }} className="text-center">#</th>
-                              <th>Slot Code</th>
-                              <th>Vehicle Type</th>
-                              <th>Operational Status</th>
-                              <th>Active Reservation / Occupant</th>
-                              <th>Created Date & Time</th>
-                              <th className="text-end pe-2">Actions</th>
+                              <th style={{ width: '38px' }} className="text-center">#</th>
+                              <th style={{ width: '110px', whiteSpace: 'nowrap' }}>Slot Code</th>
+                              <th style={{ width: '130px', whiteSpace: 'nowrap' }}>Vehicle Type</th>
+                              <th style={{ width: '145px', whiteSpace: 'nowrap' }}>Operational Status</th>
+                              <th style={{ whiteSpace: 'nowrap' }}>Active Reservation / Occupant</th>
+                              <th style={{ width: '160px', whiteSpace: 'nowrap' }}>Created Date & Time</th>
+                              <th style={{ width: '100px', whiteSpace: 'nowrap' }} className="text-end pe-2">Actions</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1274,26 +1298,29 @@ export default function SlotManagementTab({
                                       onChange={() => s.slotId && sel.toggleSlotSelection(s.slotId)}
                                     />
                                   </td>
-                                  <td>
+                                  <td className="text-nowrap pe-3">
                                     <span className="fw-bold font-monospace text-dark">{s.slotCode}</span>
                                   </td>
-                                  <td>
-                                    <span className="d-flex align-items-center gap-1.5">
-                                      <i className={`bi ${typeInfo.icon} text-secondary`}></i>
+                                  <td className="text-nowrap">
+                                    <span className="d-inline-flex align-items-center" style={{ whiteSpace: 'nowrap' }}>
+                                      <i className={`bi ${typeInfo.icon} text-secondary`} style={{ fontSize: '0.9rem', marginRight: '5px' }}></i>
                                       <span>{typeInfo.name}</span>
                                     </span>
                                   </td>
-                                  <td>
-                                    <span className={`badge ${statusInfo.badgeClass}`} style={statusInfo.badgeStyle}>
-                                      {statusInfo.label}
+                                  <td className="text-nowrap">
+                                    <span
+                                      className={`badge ${statusInfo.tableBadgeClass || statusInfo.badgeClass}`}
+                                      style={statusInfo.tableBadgeStyle || statusInfo.badgeStyle}
+                                    >
+                                      {statusInfo.tableLabel || statusInfo.label}
                                     </span>
                                   </td>
                                   <td>
                                     <div className="d-flex flex-wrap align-items-center gap-1">
                                       {isOccupiedOrReserved && (
                                         <button
-                                          className="btn btn-xs btn-outline-primary py-0 px-2"
-                                          style={{ fontSize: '0.72rem' }}
+                                          className="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold"
+                                          style={{ fontSize: '0.72rem', height: '22px' }}
                                           onClick={() => void openSessionModal(s)}
                                         >
                                           <i className="bi bi-eye me-1"></i>Inspect Session
@@ -1310,8 +1337,8 @@ export default function SlotManagementTab({
                                       )}
                                     </div>
                                   </td>
-                                  <td>
-                                    <span className="text-muted small font-monospace">
+                                  <td className="text-nowrap">
+                                    <span className="text-muted small font-monospace" style={{ whiteSpace: 'nowrap' }}>
                                       {formatFullDateTime(s.createdAt)}
                                     </span>
                                   </td>
