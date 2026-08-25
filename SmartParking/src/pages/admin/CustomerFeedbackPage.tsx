@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from './adminApi'
-import { AdminLayout, Alert, AttachmentLightbox, MessageModal, Modal, ModalHeader } from './adminShared'
+import { AdminLayout, AdminPagination, Alert, AttachmentLightbox, MessageModal, Modal, ModalHeader } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -37,6 +37,24 @@ const STATUS_TABS = [
   { value: 'confirmed', label: 'Confirmed' },
   { value: 'rejected', label: 'Rejected' },
 ]
+const FEEDBACK_PAGE_SIZE_OPTIONS = [10, 25, 50]
+
+type FeedbackListResponse = {
+  success: boolean
+  feedbacks: FeedbackRecord[]
+  page?: number
+  pageSize?: number
+  total?: number
+  totalPages?: number
+  message?: string
+}
+
+function isAbortError(error: unknown) {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError')
+    || (error instanceof Error && error.name === 'AbortError')
+  )
+}
 
 /* ── Component Definition ───────────────────────────────────────────────── */
 
@@ -59,10 +77,17 @@ export default function CustomerFeedbackPage() {
   const [filterDateFrom, setFilterDateFrom] = useState('')
   // Holds the state for filterDateTo and tracks its changes
   const [filterDateTo, setFilterDateTo] = useState('')
+  const [appliedType, setAppliedType] = useState('')
+  const [appliedDateFrom, setAppliedDateFrom] = useState('')
+  const [appliedDateTo, setAppliedDateTo] = useState('')
   // Holds the state for sortOrder and tracks its changes
   const [sortOrder, setSortOrder] = useState<'id' | 'newest' | 'oldest'>('id')
   // Holds the active status tab filter
   const [filterStatus, setFilterStatus] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
 
   // Global notification banner state displayed above the page filters
   // Holds the state for globalAlert and tracks its changes
@@ -89,60 +114,76 @@ export default function CustomerFeedbackPage() {
   // Fetches customer feedback items matching active filter criteria
   /* ── Event Handler ───────────────────────── */
   // Manages the loadFeedbacks execution logic
-  const loadFeedbacks = async (statusOverride?: string) => {
-    setLoading(true)
+  const loadFeedbacks = useCallback(async (silent = false, signal?: AbortSignal) => {
+    if (!silent) setLoading(true)
     try {
       const params = new URLSearchParams()
-      const status = statusOverride !== undefined ? statusOverride : filterStatus
-      if (status) params.append('status', status)
-      if (filterType) params.append('type', filterType)
-      if (filterDateFrom) params.append('dateFrom', filterDateFrom)
-      if (filterDateTo) params.append('dateTo', filterDateTo)
+      params.set('page', String(page))
+      params.set('pageSize', String(pageSize))
+      params.set('sort', sortOrder)
+      if (filterStatus) params.set('status', filterStatus)
+      if (appliedType) params.set('type', appliedType)
+      if (appliedDateFrom) params.set('dateFrom', appliedDateFrom)
+      if (appliedDateTo) params.set('dateTo', appliedDateTo)
 
-      const res = await requestJson<FeedbackRecord[]>(`/api/feedback?${params.toString()}`)
-      setFeedbacks(res)
-    } catch (e: unknown) {
+      const res = await requestJson<FeedbackListResponse>(`/api/feedback?${params.toString()}`, { signal })
+      if (signal?.aborted) return
+      if (res.success && Array.isArray(res.feedbacks)) {
+        setFeedbacks(res.feedbacks)
+        const nextTotal = typeof res.total === 'number' ? res.total : res.feedbacks.length
+        setTotal(nextTotal)
+        setTotalPages(typeof res.totalPages === 'number' ? res.totalPages : 0)
+        if (res.feedbacks.length === 0 && page > 1 && nextTotal > 0) {
+          setPage((current) => Math.max(1, current - 1))
+        } else if (typeof res.page === 'number' && res.page !== page) {
+          setPage(res.page)
+        }
+      } else {
+        throw new Error(res.message || 'Could not load feedback data.')
+      }
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) return
       setGlobalAlert({
         type: 'danger',
         message: 'Could not load feedback data. Make sure you are logged in.',
       })
     } finally {
-      setLoading(false)
+      if (!signal?.aborted && !silent) setLoading(false)
     }
-  }
+  }, [page, pageSize, sortOrder, filterStatus, appliedType, appliedDateFrom, appliedDateTo])
 
-  // Initial load trigger on component mount
-  /* ── Effect Hook ───────────────────────── */
-  // Triggers on dependency changes to perform component side effects
   useEffect(() => {
-    loadFeedbacks()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+    setPage(1)
+  }, [sortOrder, filterStatus, appliedType, appliedDateFrom, appliedDateTo, pageSize])
 
-  /* ── Helper Functions & Event Handlers ──────────────────────────────────── */
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadFeedbacks(false, controller.signal)
+    return () => controller.abort()
+  }, [loadFeedbacks])
 
-  // Applies a status tab and reloads the list
   const applyStatusTab = (status: string) => {
     setFilterStatus(status)
-    loadFeedbacks(status)
+    setPage(1)
   }
 
-  // Resets all filter state fields to default empty values and refetches unfiltered list
-  /* ── Event Handler ───────────────────────── */
-  // Manages the resetFilters execution logic
+  const applyFilters = () => {
+    setAppliedType(filterType)
+    setAppliedDateFrom(filterDateFrom)
+    setAppliedDateTo(filterDateTo)
+    setPage(1)
+  }
+
   const resetFilters = () => {
     setFilterType('')
     setFilterDateFrom('')
     setFilterDateTo('')
+    setAppliedType('')
+    setAppliedDateFrom('')
+    setAppliedDateTo('')
     setSortOrder('id')
     setFilterStatus('')
-
-    setLoading(true)
-    requestJson<FeedbackRecord[]>('/api/feedback')
-      .then(setFeedbacks)
-      .catch(() =>
-        setGlobalAlert({ type: 'danger', message: 'Could not load feedback data.' })
-      )
-      .finally(() => setLoading(false))
+    setPage(1)
   }
 
   // Opens the detail modal populated with the selected feedback record
@@ -185,7 +226,7 @@ export default function CustomerFeedbackPage() {
       })
       setSelectedFeedback({ ...fb, status: 'Processing' })
       setDialog({ type: 'success', message: 'Feedback marked as Processing and the customer has been emailed.' })
-      loadFeedbacks()
+      void loadFeedbacks(true)
     } catch (e: unknown) {
       setDialog({ type: 'danger', message: e instanceof Error ? e.message : 'Could not update feedback.' })
     } finally {
@@ -214,22 +255,13 @@ export default function CustomerFeedbackPage() {
       setDecision('')
       setReply('')
       setDialog({ type: 'success', message: 'Feedback resolved and the customer has been emailed.' })
-      loadFeedbacks()
+      void loadFeedbacks(true)
     } catch (e: unknown) {
       setDialog({ type: 'danger', message: e instanceof Error ? e.message : 'Could not resolve feedback.' })
     } finally {
       setSaving(false)
     }
   }
-
-  // Derives the sorted feedback list based on the selected sort order
-  const sortedFeedbacks = [...feedbacks].sort((a, b) => {
-    if (sortOrder === 'id') return (a.feedbackId || 0) - (b.feedbackId || 0)
-    const dateA = a.createdAt || a.submittedAt || ''
-    const dateB = b.createdAt || b.submittedAt || ''
-    if (sortOrder === 'newest') return dateB.localeCompare(dateA)
-    return dateA.localeCompare(dateB)
-  })
 
   /* ── Render ─────────────────────────────────────────────────────────────── */
 
@@ -260,7 +292,10 @@ export default function CustomerFeedbackPage() {
             <select
               className="form-select form-select-sm"
               value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value as 'id' | 'newest' | 'oldest')}
+              onChange={(e) => {
+                setSortOrder(e.target.value as 'id' | 'newest' | 'oldest')
+                setPage(1)
+              }}
             >
               <option value="id">Feedback # (1 → n)</option>
               <option value="newest">Newest first</option>
@@ -320,7 +355,7 @@ export default function CustomerFeedbackPage() {
           <button
             className="btn btn-sm text-white"
             style={{ background: '#0f766e' }}
-            onClick={() => loadFeedbacks()}
+            onClick={applyFilters}
           >
             <i className="bi bi-funnel-fill me-1" /> Apply Filters
           </button>
@@ -353,11 +388,16 @@ export default function CustomerFeedbackPage() {
       <div className="bg-card-custom p-4 border rounded bg-white shadow-sm">
         <div className="d-flex justify-content-between align-items-center mb-3">
           <span className="fw-semibold" style={{ fontSize: '13px' }}>
-            {sortedFeedbacks.length} result{sortedFeedbacks.length !== 1 ? 's' : ''} found
+            {total} result{total !== 1 ? 's' : ''} found
           </span>
         </div>
 
-        <div className="table-responsive">
+        <div className="table-responsive position-relative">
+          {loading && feedbacks.length > 0 && (
+            <div className="sp-customer-table-overlay" aria-hidden="true">
+              <div className="spinner-border spinner-border-sm text-primary" role="status"></div>
+            </div>
+          )}
           <table className="table table-hover" style={{ fontSize: '13px' }}>
             <thead>
               <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
@@ -400,13 +440,13 @@ export default function CustomerFeedbackPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {loading && feedbacks.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-4">
                     Loading feedbacks...
                   </td>
                 </tr>
-              ) : sortedFeedbacks.length === 0 ? (
+              ) : feedbacks.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center text-muted py-4">
                     <i className="bi bi-chat-square-dots fs-3 d-block mb-2" />
@@ -414,7 +454,7 @@ export default function CustomerFeedbackPage() {
                   </td>
                 </tr>
               ) : (
-                sortedFeedbacks.map((fb) => (
+                feedbacks.map((fb) => (
                   <tr key={fb.feedbackId} style={{ cursor: 'pointer' }} onClick={() => openModal(fb)}>
                     <td className="text-muted">#{fb.feedbackId}</td>
                     <td>
@@ -431,6 +471,21 @@ export default function CustomerFeedbackPage() {
               )}
             </tbody>
           </table>
+        </div>
+        <div className="pt-3">
+          <AdminPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            totalPages={totalPages}
+            pageSizeOptions={FEEDBACK_PAGE_SIZE_OPTIONS}
+            summaryLabel="results"
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
+              setPage(1)
+            }}
+          />
         </div>
       </div>
 

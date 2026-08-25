@@ -5,12 +5,17 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import javax.servlet.ServletException;
@@ -324,76 +329,64 @@ public class FeedbackAPIController extends HttpServlet {
 
             if (requireFeedbackStaff(request, response) == null) return;
 
+            FeedbackJpaController.FeedbackFilter filter = new FeedbackJpaController.FeedbackFilter();
             String statusFilter = value(request, "status").toLowerCase(Locale.ROOT);
+            if (!statusFilter.isEmpty() && !"all".equals(statusFilter)) {
+                filter.status = statusFilter;
+            }
             String typeFilter = value(request, "type");
             if (typeFilter.isEmpty()) typeFilter = value(request, "feedbackType");
-            typeFilter = typeFilter.toLowerCase(Locale.ROOT);
+            if (!typeFilter.isEmpty()) {
+                filter.type = typeFilter;
+            }
             String dateFrom = value(request, "dateFrom");
             if (dateFrom.isEmpty()) dateFrom = value(request, "from");
             String dateTo = value(request, "dateTo");
             if (dateTo.isEmpty()) dateTo = value(request, "to");
+            filter.startDate = parseDateParam(dateFrom, false);
+            filter.endExclusive = parseDateParam(dateTo, true);
+            filter.sort = normalizeSort(value(request, "sort"));
 
-            Date fromDate = null, toDate = null;
-            SimpleDateFormat dateOnlyParser = new SimpleDateFormat("yyyy-MM-dd");
-            if (!dateFrom.isEmpty()) {
-                try { fromDate = dateOnlyParser.parse(dateFrom); } catch (Exception e) {}
-            }
-            if (!dateTo.isEmpty()) {
-                try {
-                    Date parsedTo = dateOnlyParser.parse(dateTo);
-                    java.util.Calendar cal = java.util.Calendar.getInstance();
-                    cal.setTime(parsedTo);
-                    cal.set(java.util.Calendar.HOUR_OF_DAY, 23);
-                    cal.set(java.util.Calendar.MINUTE, 59);
-                    cal.set(java.util.Calendar.SECOND, 59);
-                    cal.set(java.util.Calendar.MILLISECOND, 999);
-                    toDate = cal.getTime();
-                } catch (Exception e) {}
+            int pageSize = parsePositiveInt(value(request, "pageSize"), 10, 50);
+            int page = parsePositiveInt(value(request, "page"), 1, Integer.MAX_VALUE);
+
+            int total = feedbackDao.countDirectory(filter);
+            int totalPages = total == 0 ? 0 : (int) Math.ceil(total / (double) pageSize);
+            if (totalPages > 0 && page > totalPages) {
+                page = totalPages;
+            } else if (total == 0) {
+                page = 1;
             }
 
-            List<Feedback> items = feedbackDao.findFeedbackEntities();
+            int firstResult = (page - 1) * pageSize;
+            List<Feedback> items = total == 0
+                    ? new ArrayList<Feedback>()
+                    : feedbackDao.findDirectoryPage(filter, firstResult, pageSize);
 
-            java.util.Collections.sort(items, new java.util.Comparator<Feedback>() {
-                @Override
-                public int compare(Feedback f1, Feedback f2) {
-                    int id1 = f1.getFeedbackId() == null ? 0 : f1.getFeedbackId();
-                    int id2 = f2.getFeedbackId() == null ? 0 : f2.getFeedbackId();
-                    if (id1 != id2) return Integer.compare(id1, id2);
-                    if (f1.getCreatedAt() != null && f2.getCreatedAt() != null)
-                        return f1.getCreatedAt().compareTo(f2.getCreatedAt());
-                    return 0;
-                }
-            });
-
-            StringBuilder json = new StringBuilder("[");
+            List<Integer> ids = new ArrayList<Integer>(items.size());
             for (Feedback feedback : items) {
-                if (!statusFilter.isEmpty() && !"all".equals(statusFilter)) {
-                    String s = (feedback.getStatus() == null ? "" : feedback.getStatus())
-                            .toLowerCase(Locale.ROOT).replace('-', '_');
-                    String targetStatus = statusFilter.replace('-', '_');
-                    if (!s.equals(targetStatus)) {
-                        boolean match =
-                               (targetStatus.equals("open")       && (s.equals("open") || s.equals("new") || s.equals("pending")))
-                            || (targetStatus.equals("pending")    && (s.equals("new") || s.equals("open")))
-                            || (targetStatus.equals("processing") && (s.equals("processing") || s.equals("in_progress")))
-                            || (targetStatus.equals("in_progress") && s.equals("processing"))
-                            || (targetStatus.equals("confirmed")  && (s.equals("confirmed") || s.equals("resolved") || s.equals("closed") || s.equals("completed")))
-                            || (targetStatus.equals("resolved")   && (s.equals("closed") || s.equals("completed")))
-                            || (targetStatus.equals("rejected")   && s.equals("rejected"));
-                        if (!match) continue;
-                    }
+                if (feedback.getFeedbackId() != null) {
+                    ids.add(feedback.getFeedbackId());
                 }
-                if (!typeFilter.isEmpty() && (feedback.getFeedbackType() == null
-                        || !feedback.getFeedbackType().toLowerCase(Locale.ROOT).contains(typeFilter))) continue;
-
-                Date fbDate = feedback.getCreatedAt();
-                if (fromDate != null && (fbDate == null || fbDate.before(fromDate))) continue;
-                if (toDate != null && (fbDate == null || fbDate.after(toDate))) continue;
-
-                if (json.length() > 1) json.append(',');
-                appendFeedback(json, feedback, contextPath);
             }
-            response.getWriter().write(json.append(']').toString());
+            Map<Integer, List<FeedbackAttachment>> attachmentsByFeedback = groupAttachments(ids);
+
+            StringBuilder json = new StringBuilder("{\"success\":true,\"feedbacks\":[");
+            boolean first = true;
+            for (Feedback feedback : items) {
+                if (!first) json.append(',');
+                first = false;
+                List<FeedbackAttachment> atts = attachmentsByFeedback.get(feedback.getFeedbackId());
+                if (atts == null) atts = Collections.emptyList();
+                appendFeedback(json, feedback, contextPath, atts);
+            }
+            json.append("],")
+                .append("\"page\":").append(page).append(",")
+                .append("\"pageSize\":").append(pageSize).append(",")
+                .append("\"total\":").append(total).append(",")
+                .append("\"totalPages\":").append(totalPages)
+                .append("}");
+            response.getWriter().write(json.toString());
         } catch (RuntimeException exception) {
             handleError(response, "Unable to load feedback.", exception);
         }
@@ -503,6 +496,17 @@ public class FeedbackAPIController extends HttpServlet {
     /* ── Serialization ──────────────────────── */
 
     private void appendFeedback(StringBuilder json, Feedback feedback, String contextPath) {
+        List<FeedbackAttachment> atts;
+        try {
+            atts = attachmentDao.findByFeedbackId(feedback.getFeedbackId());
+        } catch (Exception ignored) {
+            atts = Collections.emptyList();
+        }
+        appendFeedback(json, feedback, contextPath, atts);
+    }
+
+    private void appendFeedback(StringBuilder json, Feedback feedback, String contextPath,
+            List<FeedbackAttachment> attachments) {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         String createdAtStr = feedback.getCreatedAt() != null ? sdf.format(feedback.getCreatedAt())
                 : (feedback.getUpdatedAt() != null ? sdf.format(feedback.getUpdatedAt()) : "");
@@ -523,12 +527,10 @@ public class FeedbackAPIController extends HttpServlet {
                 .append("\",\"staffNote\":\"").append(escape(feedback.getStaffNote()))
                 .append("\"");
 
-        // Include attachments array
-        try {
-            List<FeedbackAttachment> atts = attachmentDao.findByFeedbackId(feedback.getFeedbackId());
-            json.append(",\"attachments\":[");
-            boolean firstAtt = true;
-            for (FeedbackAttachment att : atts) {
+        json.append(",\"attachments\":[");
+        boolean firstAtt = true;
+        if (attachments != null) {
+            for (FeedbackAttachment att : attachments) {
                 if (!firstAtt) json.append(',');
                 firstAtt = false;
                 json.append("{\"attachmentId\":").append(att.getAttachmentId())
@@ -538,12 +540,63 @@ public class FeedbackAPIController extends HttpServlet {
                     .append("\",\"fileSize\":").append(att.getFileSize())
                     .append("}");
             }
-            json.append(']');
-        } catch (Exception ignored) {
-            json.append(",\"attachments\":[]");
         }
-
+        json.append(']');
         json.append('}');
+    }
+
+    private Map<Integer, List<FeedbackAttachment>> groupAttachments(List<Integer> ids) {
+        Map<Integer, List<FeedbackAttachment>> grouped = new HashMap<Integer, List<FeedbackAttachment>>();
+        if (ids == null || ids.isEmpty()) {
+            return grouped;
+        }
+        List<FeedbackAttachment> atts = attachmentDao.findByFeedbackIds(ids);
+        for (FeedbackAttachment att : atts) {
+            if (att.getFeedback() == null || att.getFeedback().getFeedbackId() == null) continue;
+            Integer feedbackId = att.getFeedback().getFeedbackId();
+            List<FeedbackAttachment> list = grouped.get(feedbackId);
+            if (list == null) {
+                list = new ArrayList<FeedbackAttachment>();
+                grouped.put(feedbackId, list);
+            }
+            list.add(att);
+        }
+        return grouped;
+    }
+
+    private int parsePositiveInt(String raw, int defaultValue, int max) {
+        if (raw == null || raw.trim().isEmpty()) return defaultValue;
+        try {
+            int value = Integer.parseInt(raw.trim());
+            if (value < 1) return defaultValue;
+            return Math.min(value, max);
+        } catch (NumberFormatException ignored) {
+            return defaultValue;
+        }
+    }
+
+    private Date parseDateParam(String raw, boolean endExclusive) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        try {
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd");
+            fmt.setLenient(false);
+            Date parsed = fmt.parse(raw.trim());
+            if (!endExclusive) return parsed;
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(parsed);
+            cal.add(Calendar.DATE, 1);
+            return cal.getTime();
+        } catch (ParseException ignored) {
+            return null;
+        }
+    }
+
+    private String normalizeSort(String raw) {
+        String sort = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        if ("newest".equals(sort) || "oldest".equals(sort) || "id".equals(sort)) {
+            return sort;
+        }
+        return "id";
     }
 
     /* ── Internal Utilities ─────────────────── */

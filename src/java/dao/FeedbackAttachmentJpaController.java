@@ -2,6 +2,7 @@ package dao;
 
 import dto.FeedbackAttachment;
 import java.io.Serializable;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.EntityManager;
@@ -76,6 +77,25 @@ public class FeedbackAttachmentJpaController implements Serializable {
               .where(em.getCriteriaBuilder().equal(root.get("feedback").get("feedbackId"), feedbackId))
               .orderBy(em.getCriteriaBuilder().asc(root.get("attachmentId")));
             return em.createQuery(cq).getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Finds attachments for many feedback ids in one query, ordered by feedback then attachment id.
+     */
+    public List<FeedbackAttachment> findByFeedbackIds(List<Integer> feedbackIds) {
+        if (feedbackIds == null || feedbackIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(
+                    "SELECT a FROM FeedbackAttachment a WHERE a.feedback.feedbackId IN :ids ORDER BY a.feedback.feedbackId ASC, a.attachmentId ASC",
+                    FeedbackAttachment.class)
+                    .setParameter("ids", feedbackIds)
+                    .getResultList();
         } finally {
             em.close();
         }
