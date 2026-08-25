@@ -955,11 +955,11 @@ public class ParkingslotJpaController implements Serializable {
 
             // Insert audit log
             em.createNativeQuery(SQLCommands.INSERT_SLOT_STATE_AUDIT)
-                    .setParameter("staffId", staffId)
-                    .setParameter("action", "SLOT_STATE_UPDATE")
-                    .setParameter("targetType", "Parking_slot")
-                    .setParameter("targetId", String.valueOf(slotId))
-                    .setParameter("detail", newState + " - " + reason)
+                    .setParameter(1, staffId)
+                    .setParameter(2, "SLOT_STATE_UPDATE")
+                    .setParameter(3, "Parking_slot")
+                    .setParameter(4, String.valueOf(slotId))
+                    .setParameter(5, newState + " - " + reason)
                     .executeUpdate();
 
             em.getTransaction().commit();

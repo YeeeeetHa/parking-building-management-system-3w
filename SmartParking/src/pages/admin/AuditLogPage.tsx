@@ -14,6 +14,73 @@ type AuditEntry = {
   staffEmail: string
 }
 
+const ALL_SYSTEM_ACTIONS = [
+  'LOGIN',
+  'LOGOUT',
+  'LOGIN_FAILED',
+  'LOGIN_LOCKED',
+  'LOGIN_BLOCKED',
+  'STAFF_CREATE',
+  'STAFF_UPDATE',
+  'STAFF_STATUS',
+  'STAFF_ROLE',
+  'CONFIG_UPDATE',
+  'PRICING_RULE_UPDATE',
+  'BLACKLIST_CREATED',
+  'BLACKLIST_UPDATED',
+  'BLACKLIST_REMOVED',
+  'BLACKLIST_REPORT_CREATED',
+  'BLACKLIST_REPORT_APPROVED',
+  'BLACKLIST_REPORT_REJECTED',
+  'OVERSTAY_DEBT_CANCELLED_BY_STAFF',
+  'OVERSTAY_DEBT_PAID_BY_STAFF',
+  'SLOT_CREATED',
+  'SLOT_STATUS_UPDATE',
+  'SLOT_REMOVED',
+  'SLOT_STATE_UPDATE',
+  'SLOT_BATCH_ACTIVATE',
+  'SLOT_BATCH_DEACTIVATE',
+  'SLOT_BATCH_MAINTENANCE',
+  'SLOT_BATCH_REASSIGN_AREA',
+  'SLOT_BATCH_SET_VEHICLE_TYPE',
+  'SLOT_BATCH_DELETE',
+  'BUILDING_CREATE',
+  'BUILDING_UPDATE',
+  'BUILDING_STATUS',
+  'FLOOR_CREATE',
+  'FLOOR_UPDATE',
+  'AREA_CREATE',
+  'AREA_UPDATE',
+  'BOOKING_APPROVE',
+  'BOOKING_CANCEL',
+  'BOOKING_RESCHEDULE',
+  'BOOKING_REMOVE',
+  'BOOKING_CHECK_IN',
+  'BOOKING_CHECK_OUT',
+  'SLOT_RELOCATE',
+  'QR_CHECK_IN',
+  'QR_CHECK_OUT',
+  'QR_SCAN_FAILED',
+  'FACE_CAPTURED_IN',
+  'FACE_CAPTURED_OUT',
+  'PAYMENT_COLLECTED',
+  'PAYMENT_VERIFIED',
+  'PAYMENT_OVERRIDE',
+  'MONTHLY_PASS_PLAN_CREATED',
+  'MONTHLY_PASS_PLAN_UPDATED',
+  'MONTHLY_PASS_STAFF_ISSUED',
+  'MONTHLY_PASS_DEACTIVATED',
+  'MONTHLY_PASS_CANCELLED',
+  'MONTHLY_PASS_SUSPENDED',
+  'MONTHLY_PASS_RESUMED',
+  'DAMAGE_INCIDENT_CREATED',
+  'DAMAGE_INCIDENT_UPDATED',
+  'CUSTOMER_ISSUE_CREATED',
+  'CUSTOMER_ISSUE_UPDATED',
+  'CUSTOMER_ISSUE_RESOLVED',
+  'CUSTOMER_ISSUE_CLOSED',
+]
+
 export default function AdminAuditLogPage() {
   const [logs, setLogs] = useState<AuditEntry[]>([])
   const [nameQuery, setNameQuery] = useState('')
@@ -42,12 +109,12 @@ export default function AdminAuditLogPage() {
     fetchLogs()
   }, [fetchLogs])
 
-  const uniqueActions = useMemo(() => {
-    const actions = new Set<string>()
+  const allActionOptions = useMemo(() => {
+    const actionSet = new Set<string>(ALL_SYSTEM_ACTIONS)
     logs.forEach((log) => {
-      if (log.action) actions.add(log.action)
+      if (log.action) actionSet.add(log.action)
     })
-    return Array.from(actions).sort()
+    return Array.from(actionSet).sort()
   }, [logs])
 
   const filteredLogs = useMemo(() => {
@@ -61,7 +128,7 @@ export default function AdminAuditLogPage() {
       }
 
       if (nq) {
-        const staffCombined = `${log.staffName || ''} ${log.staffEmail || ''}`.toLowerCase()
+        const staffCombined = `${log.staffName || 'system'} ${log.staffEmail || ''}`.toLowerCase()
         if (!staffCombined.includes(nq)) return false
       }
 
@@ -77,8 +144,9 @@ export default function AdminAuditLogPage() {
 
       if (startDate || endDate) {
         const logDateStr = log.createdAt ? log.createdAt.substring(0, 10) : ''
-        if (startDate && logDateStr && logDateStr < startDate) return false
-        if (endDate && logDateStr && logDateStr > endDate) return false
+        if (!logDateStr) return false
+        if (startDate && logDateStr < startDate) return false
+        if (endDate && logDateStr > endDate) return false
       }
 
       return true
@@ -106,13 +174,20 @@ export default function AdminAuditLogPage() {
           description="Review security events and administrative actions performed by staff."
         />
 
-        {/* Multi-field Filter Bar */}
+        {/* Multi-field Filter Bar - Strictly fits in one single row */}
         <div className="card shadow-sm border-0 mb-4 animate__animated animate__fadeIn" style={{ borderRadius: '12px', background: '#fff' }}>
           <div className="card-body p-3">
-            <div className="row g-2 align-items-end">
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(125px, 1.2fr) minmax(130px, 1.15fr) minmax(115px, 1.05fr) minmax(125px, 1.15fr) 130px 130px 92px',
+                gap: '0.5rem',
+                alignItems: 'end',
+              }}
+            >
               {/* Staff Name / Email search */}
-              <div className="col-12 col-md-4 col-xl-2">
-                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.72rem', letterSpacing: '0.03em' }}>
+              <div>
+                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
                   STAFF ACTOR
                 </label>
                 <div className="input-group input-group-sm">
@@ -127,9 +202,9 @@ export default function AdminAuditLogPage() {
                 </div>
               </div>
 
-              {/* Action Dropdown */}
-              <div className="col-12 col-md-4 col-xl-2">
-                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.72rem', letterSpacing: '0.03em' }}>
+              {/* Action Dropdown with ALL possible system actions */}
+              <div>
+                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
                   ACTION
                 </label>
                 <select
@@ -138,7 +213,7 @@ export default function AdminAuditLogPage() {
                   onChange={(e) => setActionFilter(e.target.value)}
                 >
                   <option value="ALL">All actions</option>
-                  {uniqueActions.map((act) => (
+                  {allActionOptions.map((act) => (
                     <option key={act} value={act}>
                       {act}
                     </option>
@@ -147,8 +222,8 @@ export default function AdminAuditLogPage() {
               </div>
 
               {/* Target Entity search */}
-              <div className="col-12 col-md-4 col-xl-2">
-                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.72rem', letterSpacing: '0.03em' }}>
+              <div>
+                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
                   TARGET ENTITY
                 </label>
                 <div className="input-group input-group-sm">
@@ -164,8 +239,8 @@ export default function AdminAuditLogPage() {
               </div>
 
               {/* Details search */}
-              <div className="col-12 col-md-4 col-xl-2">
-                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.72rem', letterSpacing: '0.03em' }}>
+              <div>
+                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
                   DETAILS
                 </label>
                 <div className="input-group input-group-sm">
@@ -173,53 +248,60 @@ export default function AdminAuditLogPage() {
                   <input
                     type="text"
                     className="form-control border-start-0"
-                    placeholder="Search detail content..."
+                    placeholder="Search details..."
                     value={detailQuery}
                     onChange={(e) => setDetailQuery(e.target.value)}
                   />
                 </div>
               </div>
 
-              {/* Date Filters */}
-              <div className="col-6 col-md-2 col-xl-1">
-                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.72rem', letterSpacing: '0.03em' }}>
+              {/* FROM Date Filter - Exact 130px */}
+              <div>
+                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
                   FROM
                 </label>
                 <input
                   type="date"
                   className="form-control form-control-sm"
+                  style={{ width: '100%' }}
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
                 />
               </div>
 
-              <div className="col-6 col-md-2 col-xl-1">
-                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.72rem', letterSpacing: '0.03em' }}>
+              {/* TO Date Filter - Exact 130px (identical to FROM) */}
+              <div>
+                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
                   TO
                 </label>
                 <input
                   type="date"
                   className="form-control form-control-sm"
+                  style={{ width: '100%' }}
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
                 />
               </div>
 
-              {/* Action Buttons */}
-              <div className="col-12 col-xl-2 d-flex gap-2 justify-content-end">
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-light border d-flex align-items-center gap-1"
-                    onClick={clearFilters}
-                    title="Clear all filters"
-                  >
-                    <i className="bi bi-x-circle" /> Reset
-                  </button>
-                )}
+              {/* Stacked Reset & Refresh Group */}
+              <div className="d-flex flex-column justify-content-end align-items-end" style={{ minHeight: '52px' }}>
+                <div style={{ height: '16px', marginBottom: '2px', display: 'flex', alignItems: 'center' }}>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      className="btn btn-link p-0 text-muted text-decoration-none d-inline-flex align-items-center gap-1"
+                      style={{ fontSize: '0.68rem', fontWeight: 700 }}
+                      onClick={clearFilters}
+                      title="Clear all filters"
+                    >
+                      <i className="bi bi-x-circle" /> Reset
+                    </button>
+                  )}
+                </div>
                 <button
                   type="button"
-                  className="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
+                  className="btn btn-sm btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-1"
+                  style={{ height: '32px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '7px' }}
                   onClick={fetchLogs}
                   disabled={loading}
                 >

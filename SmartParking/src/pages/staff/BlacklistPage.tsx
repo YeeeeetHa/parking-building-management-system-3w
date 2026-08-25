@@ -119,10 +119,27 @@ export default function BlacklistPage() {
   const [entries, setEntries] = useState<BlacklistEntry[]>([])
   const [debts, setDebts] = useState<OutstandingDebt[]>([])
   const [reports, setReports] = useState<BlacklistReport[]>([])
-  const [reportSearch, setReportSearch] = useState('')
+
+  // Violation reports filters
+  const [reportCustomerSearch, setReportCustomerSearch] = useState('')
+  const [reportReporterSearch, setReportReporterSearch] = useState('')
+  const [reportPlateSearch, setReportPlateSearch] = useState('')
+  const [reportEmailSearch, setReportEmailSearch] = useState('')
+  const [reportReasonSearch, setReportReasonSearch] = useState('')
   const [reportStatusFilter, setReportStatusFilter] = useState<'all' | ReportStatus>('all')
-  const [blacklistSearch, setBlacklistSearch] = useState('')
+  const [reportStartDate, setReportStartDate] = useState('')
+  const [reportEndDate, setReportEndDate] = useState('')
+
+  // Customer restrictions filters
+  const [resCustomerSearch, setResCustomerSearch] = useState('')
+  const [resPlateSearch, setResPlateSearch] = useState('')
+  const [resEmailSearch, setResEmailSearch] = useState('')
+  const [resReasonSearch, setResReasonSearch] = useState('')
   const [restrictionTypeFilter, setRestrictionTypeFilter] = useState<RestrictionTypeFilter>('all')
+  const [resStatusFilter, setResStatusFilter] = useState<string>('all')
+  const [resStartDate, setResStartDate] = useState('')
+  const [resEndDate, setResEndDate] = useState('')
+
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
@@ -141,9 +158,7 @@ export default function BlacklistPage() {
     if (!silent) setLoading(true)
     try {
       const blacklistRequest = requestJson<BlacklistResponse>(BLACKLIST_API)
-      const reportsRequest = canReview
-        ? requestJson<ReportsResponse>(`${BLACKLIST_API}/reports`)
-        : Promise.resolve<ReportsResponse>({ success: true, reports: [] })
+      const reportsRequest = requestJson<ReportsResponse>(`${BLACKLIST_API}/reports`).catch(() => ({ success: true, reports: [] }))
       const [blacklistResponse, reportsResponse] = await Promise.all([blacklistRequest, reportsRequest])
       setEntries(Array.isArray(blacklistResponse.entries) ? blacklistResponse.entries : [])
       setDebts(Array.isArray(blacklistResponse.debts) ? blacklistResponse.debts : [])
@@ -153,7 +168,7 @@ export default function BlacklistPage() {
     } finally {
       setLoading(false)
     }
-  }, [canReview, showAlert])
+  }, [showAlert])
 
   useEffect(() => { void loadData() }, [loadData])
 
@@ -210,40 +225,97 @@ export default function BlacklistPage() {
   }, [debts, entries])
 
   const filteredRows = useMemo(() => {
-    const query = blacklistSearch.trim().toLowerCase()
+    const custQ = resCustomerSearch.trim().toLowerCase()
+    const plateQ = resPlateSearch.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+    const emailQ = resEmailSearch.trim().toLowerCase()
+    const reasonQ = resReasonSearch.trim().toLowerCase()
+
     return restrictionRows.filter((row) => {
-      const matchesType = restrictionTypeFilter === 'all'
-        || (restrictionTypeFilter === 'violation' && row.kind === 'VIOLATION')
-        || (restrictionTypeFilter === 'debt' && row.kind === 'DEBT')
-      const matchesQuery = !query || [
-        row.customerName,
-        row.email,
-        row.licensePlate,
-        row.reason,
-        row.staffName,
-        row.status,
-        row.debt?.debtId,
-        row.debt?.bookingId,
-      ].some((value) => String(value || '').toLowerCase().includes(query))
-      return matchesType && matchesQuery
+      if (restrictionTypeFilter === 'violation' && row.kind !== 'VIOLATION') return false
+      if (restrictionTypeFilter === 'debt' && row.kind !== 'DEBT') return false
+      if (resStatusFilter !== 'all' && row.status !== resStatusFilter) return false
+
+      if (custQ && !String(row.customerName || '').toLowerCase().includes(custQ)) return false
+      if (emailQ && !String(row.email || '').toLowerCase().includes(emailQ)) return false
+      if (reasonQ && !String(row.reason || '').toLowerCase().includes(reasonQ)) return false
+
+      if (plateQ) {
+        const rawPlate = String(row.licensePlate || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+        if (!rawPlate.includes(plateQ)) return false
+      }
+
+      if (resStartDate || resEndDate) {
+        const rawDate = row.updatedAt || row.dueAt || row.debt?.createdAt || row.blacklistEntry?.createdAt || ''
+        const rDate = rawDate ? String(rawDate).substring(0, 10) : ''
+        if (!rDate) return false
+        if (resStartDate && rDate < resStartDate) return false
+        if (resEndDate && rDate > resEndDate) return false
+      }
+
+      return true
     })
-  }, [blacklistSearch, restrictionRows, restrictionTypeFilter])
+  }, [resCustomerSearch, resPlateSearch, resEmailSearch, resReasonSearch, restrictionRows, restrictionTypeFilter, resStatusFilter, resStartDate, resEndDate])
+
+  const hasActiveResFilters = Boolean(
+    resCustomerSearch || resPlateSearch || resEmailSearch || resReasonSearch || restrictionTypeFilter !== 'all' || resStatusFilter !== 'all' || resStartDate || resEndDate
+  )
+
+  const clearResFilters = () => {
+    setResCustomerSearch('')
+    setResPlateSearch('')
+    setResEmailSearch('')
+    setResReasonSearch('')
+    setRestrictionTypeFilter('all')
+    setResStatusFilter('all')
+    setResStartDate('')
+    setResEndDate('')
+  }
 
   const filteredReports = useMemo(() => {
-    const query = reportSearch.trim().toLowerCase()
+    const custQ = reportCustomerSearch.trim().toLowerCase()
+    const reporterQ = reportReporterSearch.trim().toLowerCase()
+    const plateQ = reportPlateSearch.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+    const emailQ = reportEmailSearch.trim().toLowerCase()
+    const reasonQ = reportReasonSearch.trim().toLowerCase()
+
     return reports.filter((report) => {
-      const matchesStatus = reportStatusFilter === 'all' || report.status === reportStatusFilter
-      const matchesQuery = !query || [
-        report.customerName,
-        report.email,
-        report.licensePlate,
-        report.reason,
-        report.status,
-        report.reportedByName,
-      ].some((value) => String(value || '').toLowerCase().includes(query))
-      return matchesStatus && matchesQuery
+      if (reportStatusFilter !== 'all' && report.status !== reportStatusFilter) return false
+
+      if (custQ && !String(report.customerName || '').toLowerCase().includes(custQ)) return false
+      if (reporterQ && !String(report.reportedByName || '').toLowerCase().includes(reporterQ)) return false
+      if (emailQ && !String(report.email || '').toLowerCase().includes(emailQ)) return false
+      if (reasonQ && !String(report.reason || '').toLowerCase().includes(reasonQ)) return false
+
+      if (plateQ) {
+        const rawPlate = String(report.licensePlate || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+        if (!rawPlate.includes(plateQ)) return false
+      }
+
+      if (reportStartDate || reportEndDate) {
+        const rDate = report.createdAt ? String(report.createdAt).substring(0, 10) : ''
+        if (!rDate) return false
+        if (reportStartDate && rDate < reportStartDate) return false
+        if (reportEndDate && rDate > reportEndDate) return false
+      }
+
+      return true
     })
-  }, [reportSearch, reportStatusFilter, reports])
+  }, [reportCustomerSearch, reportReporterSearch, reportPlateSearch, reportEmailSearch, reportReasonSearch, reportStatusFilter, reportStartDate, reportEndDate, reports])
+
+  const hasActiveReportFilters = Boolean(
+    reportCustomerSearch || reportReporterSearch || reportPlateSearch || reportEmailSearch || reportReasonSearch || reportStatusFilter !== 'all' || reportStartDate || reportEndDate
+  )
+
+  const clearReportFilters = () => {
+    setReportCustomerSearch('')
+    setReportReporterSearch('')
+    setReportPlateSearch('')
+    setReportEmailSearch('')
+    setReportReasonSearch('')
+    setReportStatusFilter('all')
+    setReportStartDate('')
+    setReportEndDate('')
+  }
 
   async function submitReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -260,16 +332,17 @@ export default function BlacklistPage() {
 
     setSubmitting(true)
     try {
-      await requestJson(`${BLACKLIST_API}/reports`, {
+      const response = await requestJson<{ success: boolean; message?: string }>(`${BLACKLIST_API}/reports`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
       })
+      if (!response.success) throw new Error(response.message || 'Unable to submit report.')
+      showAlert(response.message || 'Violation report submitted successfully.', 'success')
       setReportOpen(false)
       await loadData(true)
-      showAlert('Violation report submitted for review.', 'success')
     } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Unable to submit the report.', 'danger')
+      showAlert(error instanceof Error ? error.message : 'Unable to submit report.', 'danger')
     } finally {
       setSubmitting(false)
     }
@@ -278,30 +351,39 @@ export default function BlacklistPage() {
   async function reviewReport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!reviewTarget) return
-    const values = Object.fromEntries(new FormData(event.currentTarget).entries()) as Record<string, string>
+    const form = event.currentTarget
+    const values = Object.fromEntries(new FormData(form).entries()) as Record<string, string>
+    const body = new URLSearchParams({
+      decision: reviewTarget.decision,
+      reviewNote: values.reviewNote.trim(),
+    })
+
     setSubmitting(true)
     try {
-      await requestJson(`${BLACKLIST_API}/reports/review`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body: new URLSearchParams({
-          reportId: String(reviewTarget.report.reportId),
-          decision: reviewTarget.decision,
-          reviewNote: values.reviewNote.trim(),
-        }),
-      })
-      const approved = reviewTarget.decision === 'APPROVE'
+      const response = await requestJson<{ success: boolean; message?: string }>(
+        `${BLACKLIST_API}/reports/review`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            reportId: String(reviewTarget.report.reportId),
+            decision: reviewTarget.decision,
+            reviewNote: values.reviewNote.trim(),
+          }).toString(),
+        },
+      )
+      if (!response.success) throw new Error(response.message || 'Unable to review report.')
+      showAlert(response.message || 'Report reviewed successfully.', 'success')
       setReviewTarget(null)
       await loadData(true)
-      showAlert(approved ? 'Report approved and blacklist updated.' : 'Report rejected.', 'success')
     } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Unable to review the report.', 'danger')
+      showAlert(error instanceof Error ? error.message : 'Unable to review report.', 'danger')
     } finally {
       setSubmitting(false)
     }
   }
 
-  async function submitEntry(event: FormEvent<HTMLFormElement>, entry?: BlacklistEntry) {
+  async function submitEntry(event: FormEvent<HTMLFormElement>, existing?: BlacklistEntry) {
     event.preventDefault()
     const form = event.currentTarget
     const values = Object.fromEntries(new FormData(form).entries()) as Record<string, string>
@@ -311,56 +393,54 @@ export default function BlacklistPage() {
       licensePlate: values.licensePlate.trim().toUpperCase(),
       reason: values.reason.trim(),
     })
-    if (entry) body.set('blacklistId', String(entry.blacklistId))
+    if (existing) body.set('blacklistId', String(existing.blacklistId))
 
     setSubmitting(true)
     try {
-      await requestJson(entry ? `${BLACKLIST_API}/update` : BLACKLIST_API, {
+      const url = existing ? `${BLACKLIST_API}/update` : BLACKLIST_API
+      const response = await requestJson<{ success: boolean; message?: string }>(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-        body,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
       })
+      if (!response.success) throw new Error(response.message || 'Unable to save blacklist entry.')
+      showAlert(response.message || 'Blacklist entry saved successfully.', 'success')
       setAddOpen(false)
       setEditing(null)
       await loadData(true)
-      showAlert(entry ? 'Blacklist entry updated.' : 'Customer added directly to the blacklist.', 'success')
     } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Unable to save the blacklist entry.', 'danger')
+      showAlert(error instanceof Error ? error.message : 'Unable to save blacklist entry.', 'danger')
     } finally {
       setSubmitting(false)
     }
   }
 
   async function removeRestriction(row: RestrictionRow) {
-    const isDebt = row.kind === 'DEBT' && Boolean(row.debt?.debtId)
-    const confirmation = isDebt
-      ? `Delete debt #${row.debt?.debtId} for ${row.customerName}? The debt will be cancelled and its financial blacklist restriction removed.`
-      : `Remove ${row.customerName} from the blacklist? They will be allowed to book and check in again.`
-    if (!window.confirm(confirmation)) return
+    const isDebt = row.kind === 'DEBT'
+    const promptMessage = isDebt
+      ? `Clear debt record #${row.debt?.debtId || row.blacklistEntry?.sourceDebtId} for ${row.customerName}?`
+      : `Remove customer ${row.customerName} from blacklist?`
+    if (!window.confirm(promptMessage)) return
 
     setSubmitting(true)
     try {
-      if (isDebt) {
-        await requestJson(`${BLACKLIST_API}/debt/delete`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-          body: new URLSearchParams({ debtId: String(row.debt!.debtId) }),
-        })
-        showAlert('Debt cancelled and financial blacklist removed.', 'success')
-      } else if (row.blacklistEntry) {
-        await requestJson(`${BLACKLIST_API}/delete`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-          body: new URLSearchParams({ blacklistId: String(row.blacklistEntry.blacklistId) }),
-        })
-        showAlert('Customer removed from the blacklist.', 'success')
-      } else {
-        throw new Error('This restriction cannot be deleted because its source record is unavailable.')
-      }
+      const url = isDebt ? `${BLACKLIST_API}/debt/delete` : `${BLACKLIST_API}/delete`
+      const body = new URLSearchParams(
+        isDebt
+          ? { debtId: String(row.debt?.debtId || row.blacklistEntry?.sourceDebtId) }
+          : { blacklistId: String(row.blacklistEntry?.blacklistId) }
+      )
+      const response = await requestJson<{ success: boolean; message?: string }>(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      })
+      if (!response.success) throw new Error(response.message || 'Unable to delete restriction.')
+      showAlert(response.message || 'Restriction removed successfully.', 'success')
       if (detailsRow?.key === row.key) closeDetails()
       await loadData(true)
     } catch (error) {
-      showAlert(error instanceof Error ? error.message : 'Unable to delete this restriction.', 'danger')
+      showAlert(error instanceof Error ? error.message : 'Unable to delete restriction.', 'danger')
     } finally {
       setSubmitting(false)
     }
@@ -370,14 +450,22 @@ export default function BlacklistPage() {
     setDetailsRow(row)
     setFaceEvidence(null)
     setFaceError('')
+
+    const bookingId = row.debt?.bookingId || row.blacklistEntry?.sourceDebtId
+    const ticketId = row.debt?.ticketId
+    const email = row.email
+    const licensePlate = row.licensePlate
+
     setFaceLoading(true)
     const parameters = new URLSearchParams()
-    if (row.debt?.ticketId) {
-      parameters.set('ticketId', String(row.debt.ticketId))
-    } else {
-      if (row.email) parameters.set('email', row.email)
-      if (row.licensePlate) parameters.set('licensePlate', row.licensePlate)
+    if (ticketId) {
+      parameters.set('ticketId', String(ticketId))
+    } else if (bookingId) {
+      parameters.set('bookingId', String(bookingId))
     }
+    if (email) parameters.set('email', email)
+    if (licensePlate) parameters.set('licensePlate', licensePlate)
+
     try {
       setFaceEvidence(await requestJson<FaceEvidence>(`/api/v1/scan/face?${parameters}`))
     } catch (error) {
@@ -434,29 +522,138 @@ export default function BlacklistPage() {
               {canReview ? 'Review evidence before an offender is officially blocked.' : 'You can follow the status of reports submitted by you.'}
             </small>
           </div>
-          <div className={styles.reportFilters}>
-            <input
-              className="form-control form-control-sm"
-              type="search"
-              aria-label="Search violation reports"
-              value={reportSearch}
-              onChange={(event) => setReportSearch(event.target.value)}
-              placeholder="Search name, email, plate, reason"
-            />
-            <select
-              className="form-select form-select-sm"
-              aria-label="Filter violation reports by status"
-              value={reportStatusFilter}
-              onChange={(event) => setReportStatusFilter(event.target.value as 'all' | ReportStatus)}
-            >
-              <option value="all">All statuses</option>
-              <option value="PENDING">Pending</option>
-              <option value="APPROVED">Approved</option>
-              <option value="REJECTED">Rejected</option>
-            </select>
-            <button type="button" className="btn btn-light border btn-sm" onClick={() => void loadData()}>
-              <i className="bi bi-arrow-clockwise me-1" />Refresh
-            </button>
+          <span className="badge bg-light text-secondary border">
+            {filteredReports.length} / {reports.length} reports
+          </span>
+        </div>
+
+        <div className="p-3 bg-light rounded-3 mb-3 border">
+          {/* Row 1: Enlarged Text Searches */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1.15fr 1.05fr 1fr 1.15fr 1.45fr',
+              gap: '0.6rem',
+              marginBottom: '0.6rem',
+            }}
+          >
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>CUSTOMER</label>
+              <input
+                className="form-control form-control-sm"
+                type="text"
+                value={reportCustomerSearch}
+                onChange={(e) => setReportCustomerSearch(e.target.value)}
+                placeholder="Search customer..."
+              />
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>REPORTER</label>
+              <input
+                className="form-control form-control-sm"
+                type="text"
+                value={reportReporterSearch}
+                onChange={(e) => setReportReporterSearch(e.target.value)}
+                placeholder="Search reporter..."
+              />
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>LICENSE PLATE</label>
+              <input
+                className="form-control form-control-sm text-uppercase font-monospace"
+                type="text"
+                value={reportPlateSearch}
+                onChange={(e) => setReportPlateSearch(e.target.value)}
+                placeholder="e.g. 29A-123.45"
+              />
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>EMAIL</label>
+              <input
+                className="form-control form-control-sm"
+                type="text"
+                value={reportEmailSearch}
+                onChange={(e) => setReportEmailSearch(e.target.value)}
+                placeholder="Search email..."
+              />
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>VIOLATION REASON</label>
+              <input
+                className="form-control form-control-sm"
+                type="text"
+                value={reportReasonSearch}
+                onChange={(e) => setReportReasonSearch(e.target.value)}
+                placeholder="Search reason..."
+              />
+            </div>
+          </div>
+
+          {/* Row 2: Status, Date Filters, and Buttons */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(140px, 1.2fr) 140px 140px 1fr 95px',
+              gap: '0.6rem',
+              alignItems: 'end',
+            }}
+          >
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>STATUS</label>
+              <select
+                className="form-select form-select-sm"
+                value={reportStatusFilter}
+                onChange={(e) => setReportStatusFilter(e.target.value as 'all' | ReportStatus)}
+              >
+                <option value="all">All statuses</option>
+                <option value="PENDING">Pending</option>
+                <option value="APPROVED">Approved</option>
+                <option value="REJECTED">Rejected</option>
+              </select>
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>FROM</label>
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                style={{ width: '100%' }}
+                value={reportStartDate}
+                onChange={(e) => setReportStartDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>TO</label>
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                style={{ width: '100%' }}
+                value={reportEndDate}
+                onChange={(e) => setReportEndDate(e.target.value)}
+              />
+            </div>
+            <div />
+            <div className="d-flex flex-column justify-content-end align-items-end" style={{ minHeight: '48px' }}>
+              <div style={{ height: '16px', marginBottom: '2px' }}>
+                {hasActiveReportFilters && (
+                  <button
+                    type="button"
+                    className="btn btn-link p-0 text-muted text-decoration-none d-inline-flex align-items-center gap-1"
+                    style={{ fontSize: '0.68rem', fontWeight: 700 }}
+                    onClick={clearReportFilters}
+                  >
+                    <i className="bi bi-x-circle" /> Reset
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-1"
+                style={{ height: '32px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '7px' }}
+                onClick={() => void loadData()}
+              >
+                <i className="bi bi-arrow-clockwise" /> Refresh
+              </button>
+            </div>
           </div>
         </div>
 
@@ -464,18 +661,18 @@ export default function BlacklistPage() {
           <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
             <thead className="table-light text-secondary">
               <tr>
-                <th style={{ width: '180px' }}>Customer</th>
-                <th style={{ width: '130px' }}>License Plate</th>
-                <th style={{ width: '180px' }}>Email</th>
+                <th style={{ width: '160px' }}>Customer</th>
+                <th style={{ width: '120px' }}>License Plate</th>
+                <th style={{ width: '170px' }}>Email</th>
                 <th>Violation / Evidence</th>
-                <th style={{ width: '150px' }}>Reporter</th>
-                <th style={{ width: '100px' }}>Status</th>
-                {canReview && <th className="text-end" style={{ width: '140px' }}>Review</th>}
+                <th style={{ width: '140px' }}>Reporter</th>
+                <th style={{ width: '95px' }}>Status</th>
+                {canReview && <th className="text-end" style={{ width: '90px' }}>Review</th>}
               </tr>
             </thead>
             <tbody>
               {loading && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">Loading reports...</td></tr>}
-              {!loading && filteredReports.length === 0 && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">No violation reports found.</td></tr>}
+              {!loading && filteredReports.length === 0 && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">No violation reports found matching criteria.</td></tr>}
               {!loading && filteredReports.map((report) => (
                 <tr key={report.reportId}>
                   <td>
@@ -495,7 +692,7 @@ export default function BlacklistPage() {
                   </td>
                   <td>
                     {report.email ? (
-                      <span className="text-muted small text-truncate d-inline-block" style={{ maxWidth: '170px', fontSize: '0.76rem' }} title={report.email}>
+                      <span className="text-muted small text-truncate d-inline-block" style={{ maxWidth: '160px', fontSize: '0.75rem' }} title={report.email}>
                         {report.email}
                       </span>
                     ) : (
@@ -506,7 +703,7 @@ export default function BlacklistPage() {
                     <div className="text-secondary small">{report.reason}</div>
                     {report.evidenceUrl && (
                       <a href={report.evidenceUrl} target="_blank" rel="noreferrer" className="small d-inline-flex align-items-center gap-1 mt-1 text-decoration-none">
-                        <span>Open evidence</span> <i className="bi bi-box-arrow-up-right" style={{ fontSize: '0.7rem' }} />
+                        <span>Open evidence</span> <i className="bi bi-box-arrow-up-right" style={{ fontSize: '0.68rem' }} />
                       </a>
                     )}
                     {report.reviewNote && <div className="text-muted mt-1" style={{ fontSize: '0.72rem' }}>Review note: {report.reviewNote}</div>}
@@ -517,13 +714,23 @@ export default function BlacklistPage() {
                   </td>
                   <td><StatusBadge status={report.status} /></td>
                   {canReview && (
-                    <td className="text-end text-nowrap">
+                    <td className="text-end text-nowrap" style={{ width: '90px' }}>
                       {report.status === 'PENDING' ? (
-                        <div className="d-flex justify-content-end gap-1">
-                          <button type="button" className="btn btn-sm btn-success px-2 py-0.5" style={{ fontSize: '0.72rem' }} onClick={() => setReviewTarget({ report, decision: 'APPROVE' })}>
+                        <div className="d-flex flex-column gap-1 align-items-end">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-success w-100 py-0 px-1"
+                            style={{ fontSize: '0.7rem', height: '22px', lineHeight: '20px' }}
+                            onClick={() => setReviewTarget({ report, decision: 'APPROVE' })}
+                          >
                             Approve
                           </button>
-                          <button type="button" className="btn btn-sm btn-outline-danger px-2 py-0.5" style={{ fontSize: '0.72rem' }} onClick={() => setReviewTarget({ report, decision: 'REJECT' })}>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-danger w-100 py-0 px-1"
+                            style={{ fontSize: '0.7rem', height: '22px', lineHeight: '20px' }}
+                            onClick={() => setReviewTarget({ report, decision: 'REJECT' })}
+                          >
                             Reject
                           </button>
                         </div>
@@ -540,65 +747,164 @@ export default function BlacklistPage() {
       </section>}
 
       <section className="sp-card p-4">
-        <div className={`${styles.filterHeader} mb-3`}>
+        <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
           <div>
             <h2 className="h5 m-0 fw-bold text-dark">Customer restrictions &amp; debts</h2>
             <small className="text-muted">Violation blocks and outstanding debts are combined without duplicating financial blacklist rows.</small>
           </div>
-          <div className={styles.filterControls}>
-            <div className={styles.searchField}>
-              <i className="bi bi-search" aria-hidden="true" />
+          <span className="badge bg-light text-secondary border">
+            {filteredRows.length} / {restrictionRows.length} restrictions
+          </span>
+        </div>
+
+        <div className="p-3 bg-light rounded-3 mb-3 border">
+          {/* Row 1: Enlarged Text Searches */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1.2fr 1fr 1.2fr 1.5fr',
+              gap: '0.6rem',
+              marginBottom: '0.6rem',
+            }}
+          >
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>CUSTOMER</label>
               <input
                 className="form-control form-control-sm"
-                type="search"
-                aria-label="Search customer restrictions and debts"
-                value={blacklistSearch}
-                onChange={(event) => setBlacklistSearch(event.target.value)}
-                placeholder="Search customer, identifier, debt, reason"
+                type="text"
+                value={resCustomerSearch}
+                onChange={(e) => setResCustomerSearch(e.target.value)}
+                placeholder="Search name..."
               />
             </div>
-            <select
-              className={`form-select form-select-sm ${styles.identifierSelect}`}
-              aria-label="Filter restrictions by type"
-              value={restrictionTypeFilter}
-              onChange={(event) => setRestrictionTypeFilter(event.target.value as RestrictionTypeFilter)}
-            >
-              <option value="all">All types</option>
-              <option value="violation">Violations</option>
-              <option value="debt">Customer debts</option>
-            </select>
-            {(blacklistSearch || restrictionTypeFilter !== 'all') && (
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>LICENSE PLATE</label>
+              <input
+                className="form-control form-control-sm text-uppercase font-monospace"
+                type="text"
+                value={resPlateSearch}
+                onChange={(e) => setResPlateSearch(e.target.value)}
+                placeholder="e.g. 60-AA 12345"
+              />
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>EMAIL</label>
+              <input
+                className="form-control form-control-sm"
+                type="text"
+                value={resEmailSearch}
+                onChange={(e) => setResEmailSearch(e.target.value)}
+                placeholder="Search email..."
+              />
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>DETAILS / REASON</label>
+              <input
+                className="form-control form-control-sm"
+                type="text"
+                value={resReasonSearch}
+                onChange={(e) => setResReasonSearch(e.target.value)}
+                placeholder="Search details or reason..."
+              />
+            </div>
+          </div>
+
+          {/* Row 2: Type, Status, Date Filters, and Buttons */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(130px, 1.1fr) minmax(130px, 1.1fr) 140px 140px 1fr 95px',
+              gap: '0.6rem',
+              alignItems: 'end',
+            }}
+          >
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>TYPE</label>
+              <select
+                className="form-select form-select-sm"
+                value={restrictionTypeFilter}
+                onChange={(e) => setRestrictionTypeFilter(e.target.value as RestrictionTypeFilter)}
+              >
+                <option value="all">All types</option>
+                <option value="violation">Violations</option>
+                <option value="debt">Customer debts</option>
+              </select>
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>STATUS</label>
+              <select
+                className="form-select form-select-sm"
+                value={resStatusFilter}
+                onChange={(e) => setResStatusFilter(e.target.value)}
+              >
+                <option value="all">All statuses</option>
+                <option value="BLOCKED">Blocked</option>
+                <option value="PENDING">Pending</option>
+                <option value="BLACKLISTED">Overdue · Blocked</option>
+              </select>
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>FROM</label>
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                style={{ width: '100%' }}
+                value={resStartDate}
+                onChange={(e) => setResStartDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>TO</label>
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                style={{ width: '100%' }}
+                value={resEndDate}
+                onChange={(e) => setResEndDate(e.target.value)}
+              />
+            </div>
+            <div />
+            <div className="d-flex flex-column justify-content-end align-items-end" style={{ minHeight: '48px' }}>
+              <div style={{ height: '16px', marginBottom: '2px' }}>
+                {hasActiveResFilters && (
+                  <button
+                    type="button"
+                    className="btn btn-link p-0 text-muted text-decoration-none d-inline-flex align-items-center gap-1"
+                    style={{ fontSize: '0.68rem', fontWeight: 700 }}
+                    onClick={clearResFilters}
+                  >
+                    <i className="bi bi-x-circle" /> Reset
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
-                className="btn btn-light border btn-sm"
-                onClick={() => {
-                  setBlacklistSearch('')
-                  setRestrictionTypeFilter('all')
-                }}
+                className="btn btn-sm btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-1"
+                style={{ height: '32px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '7px' }}
+                onClick={() => void loadData()}
               >
-                <i className="bi bi-x-lg me-1" />Clear
+                <i className="bi bi-arrow-clockwise" /> Refresh
               </button>
-            )}
-            <span className={styles.resultCount}>{filteredRows.length} / {restrictionRows.length}</span>
+            </div>
           </div>
         </div>
         <div className="sp-table-wrap">
           <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
             <thead className="table-light text-secondary">
               <tr>
-                <th style={{ width: '170px' }}>Customer</th>
-                <th style={{ width: '90px' }}>Type</th>
-                <th style={{ width: '130px' }}>License Plate</th>
-                <th style={{ width: '180px' }}>Email</th>
+                <th style={{ width: '150px' }}>Customer</th>
+                <th style={{ width: '80px' }}>Type</th>
+                <th style={{ width: '115px' }}>License Plate</th>
+                <th style={{ width: '160px' }}>Email</th>
                 <th>Details / Reason</th>
-                <th style={{ width: '135px' }}>Status / Date</th>
-                <th style={{ width: '110px' }}>Staff</th>
-                <th className="text-end" style={{ width: '150px' }}>Actions</th>
+                <th style={{ width: '120px' }}>Status / Date</th>
+                <th style={{ width: '85px' }}>Staff</th>
+                <th className="text-end" style={{ width: '85px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading && <tr><td colSpan={8} className="text-center text-muted py-4">Loading restrictions and debts...</td></tr>}
-              {!loading && filteredRows.length === 0 && <tr><td colSpan={8} className="text-center text-muted py-4">No restrictions or outstanding debts found.</td></tr>}
+              {!loading && filteredRows.length === 0 && <tr><td colSpan={8} className="text-center text-muted py-4">No restrictions or outstanding debts found matching criteria.</td></tr>}
               {!loading && filteredRows.map((row) => (
                 <tr key={row.key}>
                   <td>
@@ -621,7 +927,7 @@ export default function BlacklistPage() {
                   </td>
                   <td>
                     {row.email ? (
-                      <span className="text-muted small text-truncate d-inline-block" style={{ maxWidth: '170px', fontSize: '0.76rem' }} title={row.email}>
+                      <span className="text-muted small text-truncate d-inline-block" style={{ maxWidth: '155px', fontSize: '0.75rem' }} title={row.email}>
                         {row.email}
                       </span>
                     ) : (
@@ -643,18 +949,35 @@ export default function BlacklistPage() {
                     </div>
                   </td>
                   <td><span className="small text-secondary">{row.kind === 'DEBT' ? 'System' : (row.staffName || '-')}</span></td>
-                  <td className="text-end text-nowrap">
-                    <div className="d-flex justify-content-end gap-1">
-                      <button type="button" className="btn btn-sm btn-outline-primary px-2 py-0.5" style={{ fontSize: '0.72rem' }} onClick={() => void openDetails(row)}>
+                  <td className="text-end text-nowrap" style={{ width: '85px' }}>
+                    <div className="d-flex flex-column gap-1 align-items-end">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-primary w-100 py-0 px-1"
+                        style={{ fontSize: '0.7rem', height: '22px', lineHeight: '20px' }}
+                        onClick={() => void openDetails(row)}
+                      >
                         <i className="bi bi-eye-fill me-1" />Details
                       </button>
                       {canReview && row.kind === 'VIOLATION' && row.blacklistEntry && (
-                        <button type="button" className="btn btn-sm btn-light border px-2 py-0.5" style={{ fontSize: '0.72rem' }} onClick={() => setEditing(row.blacklistEntry!)} disabled={submitting}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-light border w-100 py-0 px-1"
+                          style={{ fontSize: '0.7rem', height: '22px', lineHeight: '20px' }}
+                          onClick={() => setEditing(row.blacklistEntry!)}
+                          disabled={submitting}
+                        >
                           <i className="bi bi-pencil-square me-1" />Edit
                         </button>
                       )}
                       {canReview && (
-                        <button type="button" className="btn btn-sm btn-outline-danger px-2 py-0.5" style={{ fontSize: '0.72rem' }} onClick={() => void removeRestriction(row)} disabled={submitting}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-danger w-100 py-0 px-1"
+                          style={{ fontSize: '0.7rem', height: '22px', lineHeight: '20px' }}
+                          onClick={() => void removeRestriction(row)}
+                          disabled={submitting}
+                        >
                           <i className="bi bi-trash3 me-1" />Delete
                         </button>
                       )}
@@ -763,6 +1086,7 @@ function RestrictionDetailsModal({
         {!loading && error && <div className="alert alert-warning mb-0">{error}</div>}
         {!loading && !error && <div className={styles.photoGrid}>
           <FacePhoto label="Check-in face" image={evidence?.checkInFace} icon="bi-person-bounding-box" />
+          <FacePhoto label="Check-out face" image={evidence?.checkOutFace} icon="bi-person-check" />
         </div>}
       </section>
     </div>
