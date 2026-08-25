@@ -138,6 +138,8 @@ public class QRScanController extends HttpServlet {
                         + "\"customerName\":\"" + escapeJson(result.getCustomerName()) + "\","
                         + "\"licensePlate\":\"" + escapeJson(result.getLicensePlate()) + "\","
                         + "\"vehicleType\":\"" + escapeJson(result.getVehicleType()) + "\","
+                        + "\"paymentMethod\":\"" + escapeJson(result.getPaymentMethod()) + "\","
+                        + "\"monthlyPass\":" + result.isMonthlyPass() + ","
                         + "\"targetTime\":\"" + escapeJson(result.getTargetTime()) + "\","
                         + "\"entryTime\":\"" + escapeJson(result.getEntryTime()) + "\","
                         + "\"exitTime\":\"" + escapeJson(result.getExitTime()) + "\","

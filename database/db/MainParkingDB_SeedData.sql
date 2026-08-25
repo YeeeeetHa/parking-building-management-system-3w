@@ -1545,10 +1545,13 @@
     -- =====================================================================
     -- 12. Refund_exception (3 refund-log samples only inserted if the table
     --     exists, i.e. the 2026-07-10_refund_exception.sql migration has been
-    --     run). The admin Refund Logs page (/admin/refund-exceptions) shows
-    --     customers who refunded a VNPay-paid booking: "Refunded" means the
+    --     run). The admin Refund Logs page (/admin/refund-exceptions) derives
+    --     its display status from exception_category/exception_type
+    --     (RefundExceptionController.refundStatus): "Refunded" means the
     --     customer cancelled before arrival; "Auto-Canceled" means they did
     --     not cancel before arrival / check-in time.
+    --     The stored status column must instead use the workflow statuses
+    --     enforced by CK_RefundException_status ('resolved'/'cancelled').
     -- =====================================================================
     IF OBJECT_ID('dbo.Refund_exception', 'U') IS NOT NULL
     BEGIN
@@ -1562,23 +1565,23 @@
             -- Tran Thu Ha paid via VNPay and cancelled well before arrival
             -- (>= 24h), so the full 80,000 VND was refunded (100%).
             (1, 2, NULL, 2, N'Tran Thu Ha', N'phamankhangcm@gmail.com', N'30G-456.78', 'VNPay',
-            80000.00, 80000.00, N'Customer refunded before arrival time (100% refund)', 'customer_cancellation', N'Refund of booking #2', 'refunded', 0,
+            80000.00, 80000.00, N'Customer refunded before arrival time (100% refund)', 'customer_cancellation', N'Refund of booking #2', 'resolved', 0,
             NULL, 1, NULL,
-            DATEADD(hour, -3, SYSDATETIME()), DATEADD(hour, -3, SYSDATETIME()), NULL),
+            DATEADD(hour, -3, SYSDATETIME()), DATEADD(hour, -3, SYSDATETIME()), DATEADD(hour, -3, SYSDATETIME())),
 
             -- Dang Thanh Nam did not cancel before arrival / check-in, so the
             -- booking was auto-canceled and nothing was refunded (0%).
             (2, 6, NULL, 6, N'Dang Thanh Nam', N'thanhnam@gmail.com', N'60C-345.67', 'VNPay',
-            58000.00, 0.00, N'Customer did not cancel before arrival or check-in time; booking auto-canceled', 'auto_cancelled', N'Refund of booking #6', 'auto_canceled', 0,
+            58000.00, 0.00, N'Customer did not cancel before arrival or check-in time; booking auto-canceled', 'auto_cancelled', N'Refund of booking #6', 'cancelled', 0,
             NULL, NULL, NULL,
             DATEADD(day, -1, SYSDATETIME()), DATEADD(day, -1, SYSDATETIME()), NULL),
 
             -- Ta Minh Khoa cancelled less than 24h before arrival, so 75% of
             -- the 100,000 VND payment was refunded.
             (3, 10, NULL, 3, N'Ta Minh Khoa', N'minhkhoa@gmail.com', N'88A-567.89', 'VNPay',
-            100000.00, 75000.00, N'Customer refunded before arrival time (75% refund)', 'customer_cancellation', N'Refund of booking #10', 'refunded', 0,
+            100000.00, 75000.00, N'Customer refunded before arrival time (75% refund)', 'customer_cancellation', N'Refund of booking #10', 'resolved', 0,
             NULL, NULL, NULL,
-            DATEADD(day, -2, SYSDATETIME()), DATEADD(day, -2, SYSDATETIME()), NULL);
+            DATEADD(day, -2, SYSDATETIME()), DATEADD(day, -2, SYSDATETIME()), DATEADD(day, -2, SYSDATETIME()));
 
         SET IDENTITY_INSERT dbo.Refund_exception OFF;
     END
@@ -1647,12 +1650,12 @@
     IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'EARLY_CHECK_IN_MINUTES')
     BEGIN
         INSERT INTO dbo.SystemConfig (config_key, config_value)
-        VALUES ('EARLY_CHECK_IN_MINUTES', '30');
+        VALUES ('EARLY_CHECK_IN_MINUTES', '15');
     END
     ELSE
     BEGIN
         UPDATE dbo.SystemConfig
-        SET config_value = '30', updated_at = SYSDATETIME()
+        SET config_value = '15', updated_at = SYSDATETIME()
         WHERE config_key = 'EARLY_CHECK_IN_MINUTES';
     END;
 
