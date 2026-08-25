@@ -13,10 +13,10 @@ export default function PageTransition({ children }: PageTransitionProps) {
     if (!location.hash) {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
     }
-  }, [location.pathname, location.search, location.hash])
+  }, [location.pathname])
 
   return (
-    <div key={`${location.pathname}${location.search}`} className={styles.page}>
+    <div key={location.pathname} className={styles.page}>
       {children}
     </div>
   )
