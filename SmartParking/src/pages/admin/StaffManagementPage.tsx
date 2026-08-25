@@ -14,45 +14,60 @@ type Staff = {
   status: string
 }
 
+type StaffMetrics = {
+  totalStaff: number
+  activeStaff: number
+  lockedStaff: number
+  deletedStaff: number
+  loginsToday: number
+  adminsCount: number
+  managersCount: number
+  staffCount: number
+}
+
+type StaffApiResponse = {
+  success?: boolean
+  metrics?: StaffMetrics
+  staff?: Staff[]
+}
+
 type AlertState = {
   message: string
   type: 'danger' | 'success'
 }
 
 const STAFF_API = '/api/v1/staff'
-const ROLES = ['admin', 'manager', 'staff', 'attendant']
+const ROLES = ['admin', 'manager', 'staff']
 
 /* ── Component Definition ───────────────────────────────────────────────── */
 
-/* ── Component Definition ───────────────────────── */
-// Defines the AdminStaffManagementPage component, managing its local state and rendering
 export default function AdminStaffManagementPage() {
   /* ── State Initialization ───────────────────────────────────────────────── */
 
-  // Staff account collection fetched from backend
-  // Holds the state for staff and tracks its changes
   const [staff, setStaff] = useState<Staff[]>([])
-  // Search query filter input value
-  // Holds the state for search and tracks its changes
-  const [search, setSearch] = useState('')
-  // Loading indicator for staff table requests
-  // Holds the state for loading and tracks its changes
+  const [metrics, setMetrics] = useState<StaffMetrics | null>(null)
   const [loading, setLoading] = useState(true)
-  // Global alert message container state
-  // Holds the state for alert and tracks its changes
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
-  // Modal visibility state for adding new staff
-  // Holds the state for addOpen and tracks its changes
+
+  // Multi-field search and filter states
+  const [nameSearch, setNameSearch] = useState('')
+  const [phoneSearch, setPhoneSearch] = useState('')
+  const [emailSearch, setEmailSearch] = useState('')
+  const [roleFilter, setRoleFilter] = useState('ALL')
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+
+  // Modals & Action States
   const [addOpen, setAddOpen] = useState(false)
-  // Selected staff record for editing modal
-  // Holds the state for editing and tracks its changes
   const [editing, setEditing] = useState<Staff | null>(null)
-  // Submission indicator state for modal forms
-  // Holds the state for submitting and tracks its changes
+  const [removing, setRemoving] = useState<Staff | null>(null)
+  const [removeReason, setRemoveReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  // Per-field validation error messages for the Add Staff form
+  const [removeSubmitting, setRemoveSubmitting] = useState(false)
+
+  // Validation error states
   const [addErrors, setAddErrors] = useState<Record<string, string>>({})
-  // Per-field validation error messages for the Edit Staff form
   const [editErrors, setEditErrors] = useState<Record<string, string>>({})
 
   // Helper callback for displaying alert notifications
@@ -63,27 +78,26 @@ export default function AdminStaffManagementPage() {
 
   /* ── Data Fetching Hooks & Side Effects ─────────────────────────────────── */
 
-  // Automatically clears alert message after 3.6 seconds
-  /* ── Effect Hook ───────────────────────── */
-  // Triggers on dependency changes to perform component side effects
   useEffect(() => {
     if (!alert.message) return
-    const timer = window.setTimeout(() => setAlert((value) => ({ ...value, message: '' })), 3600)
-    /* ── Render ───────────────────────── */
-    // Renders the user interface and passes down props
+    const timer = window.setTimeout(() => setAlert((value) => ({ ...value, message: '' })), 4000)
     return () => window.clearTimeout(timer)
   }, [alert.message])
 
-  // Fetches list of staff members from API endpoint
   const loadStaff = useCallback(
     async (silent = false) => {
       if (!silent) setLoading(true)
       try {
-        const rows = await requestJson<Staff[]>(STAFF_API)
-        setStaff(Array.isArray(rows) ? rows : [])
+        const res = await requestJson<Staff[] | StaffApiResponse>(STAFF_API)
+        if (Array.isArray(res)) {
+          setStaff(res)
+        } else if (res && Array.isArray(res.staff)) {
+          setStaff(res.staff)
+          if (res.metrics) setMetrics(res.metrics)
+        }
       } catch (error) {
         showAlert(
-          error instanceof Error ? error.message : 'Could not load staff.',
+          error instanceof Error ? error.message : 'Could not load staff accounts.',
           'danger'
         )
       } finally {
@@ -93,42 +107,81 @@ export default function AdminStaffManagementPage() {
     [showAlert]
   )
 
-  // Initial load trigger to fetch staff accounts
-  /* ── Effect Hook ───────────────────────── */
-  // Triggers on dependency changes to perform component side effects
   useEffect(() => {
     void loadStaff()
   }, [loadStaff])
 
-  /* ── Computed Properties ────────────────────────────────────────────────── */
+  /* ── Filter & Search Logic ──────────────────────────────────────────────── */
 
-  // Filters staff records based on search query matching name, email, phone, role, or status
   const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    return query
-      ? staff.filter((row) =>
-          [row.name, row.email, row.phone, row.role, row.status].some((value) =>
-            String(value || '').toLowerCase().includes(query)
-          )
-        )
-      : staff
-  }, [search, staff])
+    const qName = nameSearch.trim().toLowerCase()
+    const qPhone = phoneSearch.trim().toLowerCase()
+    const qEmail = emailSearch.trim().toLowerCase()
+    const rFilter = roleFilter.toUpperCase()
+    const sFilter = statusFilter.toUpperCase()
 
-  // Count of staff accounts currently marked active
-  const activeCount = staff.filter((row) => row.status.toLowerCase() === 'active').length
+    return staff.filter((row) => {
+      if (qName && !row.name.toLowerCase().includes(qName)) return false
+      if (qPhone && !(row.phone || '').toLowerCase().includes(qPhone)) return false
+      if (qEmail && !row.email.toLowerCase().includes(qEmail)) return false
 
-  /* ── Helper Functions & Event Handlers ──────────────────────────────────── */
+      if (rFilter !== 'ALL' && row.role.toUpperCase() !== rFilter) return false
 
-  /**
-   * Validates staff form fields against business rules.
-   *
-   * @param fields the raw form values
-   * @returns a map of field-name → error message (empty when valid)
-   */
+      const rowStatus = (row.status || 'ACTIVE').toUpperCase()
+      if (sFilter === 'ACTIVE' && rowStatus !== 'ACTIVE') return false
+      if (sFilter === 'LOCKED' && rowStatus !== 'INACTIVE' && rowStatus !== 'LOCKED') return false
+      if (sFilter === 'DELETED' && rowStatus !== 'DELETED' && rowStatus !== 'REMOVED') return false
+
+      if (startDate || endDate) {
+        if (!row.create_at) return false
+        const rowDate = row.create_at.substring(0, 10)
+        if (startDate && rowDate < startDate) return false
+        if (endDate && rowDate > endDate) return false
+      }
+
+      return true
+    })
+  }, [staff, nameSearch, phoneSearch, emailSearch, roleFilter, statusFilter, startDate, endDate])
+
+  function resetFilters() {
+    setNameSearch('')
+    setPhoneSearch('')
+    setEmailSearch('')
+    setRoleFilter('ALL')
+    setStatusFilter('ALL')
+    setStartDate('')
+    setEndDate('')
+  }
+
+  // Calculated counts fallback
+  const activeCount = useMemo(
+    () => staff.filter((r) => r.status.toLowerCase() === 'active').length,
+    [staff]
+  )
+  const lockedCount = useMemo(
+    () => staff.filter((r) => r.status.toLowerCase() === 'inactive' || r.status.toLowerCase() === 'locked').length,
+    [staff]
+  )
+  const totalCount = staff.length
+
+  const adminsCount = useMemo(
+    () => staff.filter((r) => r.role.toLowerCase() === 'admin').length,
+    [staff]
+  )
+  const managersCount = useMemo(
+    () => staff.filter((r) => r.role.toLowerCase() === 'manager').length,
+    [staff]
+  )
+  const staffCount = useMemo(
+    () => staff.filter((r) => r.role.toLowerCase() === 'staff' || r.role.toLowerCase() === 'attendant').length,
+    [staff]
+  )
+
+  /* ── Form Validation ────────────────────────────────────────────────────── */
+
   function validateStaffForm(fields: Record<string, string>): Record<string, string> {
     const errors: Record<string, string> = {}
 
-    // Name: only letters and spaces, at least 2 characters
     const name = (fields.name || '').trim()
     if (!name) {
       errors.name = 'Name is required.'
@@ -138,13 +191,11 @@ export default function AdminStaffManagementPage() {
       errors.name = 'Name may only contain letters and spaces.'
     }
 
-    // Phone: 10-11 digits only (optional)
     const phone = (fields.phone || '').trim()
     if (phone && !/^\d{10,11}$/.test(phone)) {
       errors.phone = 'Phone must be 10 or 11 digits.'
     }
 
-    // Email: required, valid format
     const email = (fields.email || '').trim()
     if (!email) {
       errors.email = 'Email is required.'
@@ -155,9 +206,8 @@ export default function AdminStaffManagementPage() {
     return errors
   }
 
-  // Submits payload to create a new staff account
-  /* ── Event Handler ───────────────────────── */
-  // Handles the createStaff action, processes inputs and state
+  /* ── Event Handlers ─────────────────────────────────────────────────────── */
+
   async function createStaff(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
@@ -186,9 +236,6 @@ export default function AdminStaffManagementPage() {
     }
   }
 
-  // Submits updated information for an existing staff member
-  /* ── Event Handler ───────────────────────── */
-  // Handles the updateStaff action, processes inputs and state
   async function updateStaff(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!editing) return
@@ -205,7 +252,7 @@ export default function AdminStaffManagementPage() {
       })
       setEditing(null)
       await loadStaff(true)
-      showAlert('Staff information updated.', 'success')
+      showAlert('Staff information updated successfully.', 'success')
     } catch (error) {
       showAlert(
         error instanceof Error ? error.message : 'Could not update staff.',
@@ -216,12 +263,10 @@ export default function AdminStaffManagementPage() {
     }
   }
 
-  // Toggles lock/unlock status of a staff member account
-  /* ── Event Handler ───────────────────────── */
-  // Handles the toggleLock action, processes inputs and state
   async function toggleLock(row: Staff) {
-    const action = row.status.toLowerCase() === 'active' ? 'lock' : 'unlock'
-    if (!window.confirm(`Are you sure you want to ${action} this account?`)) return
+    const isCurrentlyActive = row.status.toLowerCase() === 'active'
+    const action = isCurrentlyActive ? 'lock' : 'unlock'
+    if (!window.confirm(`Are you sure you want to ${action} ${row.name}'s account?`)) return
     try {
       await requestJson(`${STAFF_API}/lock`, {
         method: 'POST',
@@ -229,45 +274,116 @@ export default function AdminStaffManagementPage() {
         body: new URLSearchParams({ staff_id: String(row.staff_id), action }),
       })
       await loadStaff(true)
-      showAlert(`Staff account ${action}ed.`, 'success')
+      showAlert(`Staff account ${action}ed successfully.`, 'success')
     } catch (error) {
       showAlert(
-        error instanceof Error ? error.message : `Could not ${action} staff.`,
+        error instanceof Error ? error.message : `Could not ${action} staff account.`,
         'danger'
       )
     }
   }
 
-  // Updates role assigned to a staff member with optimistic state update
-  /* ── Event Handler ───────────────────────── */
-  // Handles the changeRole action, processes inputs and state
-  async function changeRole(row: Staff, role: string) {
-    const previous = row.role
-    setStaff((rows) =>
-      rows.map((item) => (item.staff_id === row.staff_id ? { ...item, role } : item))
-    )
+  async function handleConfirmRemove(event: FormEvent) {
+    event.preventDefault()
+    if (!removing) return
+    const reason = removeReason.trim()
+    if (!reason) {
+      showAlert('Please provide a reason for account removal.', 'danger')
+      return
+    }
+
+    setRemoveSubmitting(true)
     try {
-      await requestJson(`${STAFF_API}/role`, {
+      await requestJson(`${STAFF_API}/remove`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ staff_id: String(row.staff_id), role }),
+        body: new URLSearchParams({
+          staff_id: String(removing.staff_id),
+          reason: reason,
+        }),
       })
-      showAlert('Staff role updated.', 'success')
+      setRemoving(null)
+      setRemoveReason('')
+      await loadStaff(true)
+      showAlert(`Staff account for ${removing.name} has been removed. Deactivation email delivered.`, 'success')
     } catch (error) {
-      setStaff((rows) =>
-        rows.map((item) => (item.staff_id === row.staff_id ? { ...item, role: previous } : item))
-      )
       showAlert(
-        error instanceof Error ? error.message : 'Could not update role.',
+        error instanceof Error ? error.message : 'Could not remove staff account.',
         'danger'
+      )
+    } finally {
+      setRemoveSubmitting(false)
+    }
+  }
+
+  /* ── Render Helpers ─────────────────────────────────────────────────────── */
+
+  function renderRoleBadge(role: string) {
+    const r = (role || '').toLowerCase()
+    switch (r) {
+      case 'admin':
+        return (
+          <span
+            className="badge rounded-pill px-2 py-1 fw-semibold d-inline-flex align-items-center"
+            style={{ backgroundColor: '#f3e8ff', color: '#6b21a8', border: '1px solid #e9d5ff', fontSize: '0.74rem' }}
+          >
+            <i className="bi bi-shield-lock-fill me-1" />
+            Admin
+          </span>
+        )
+      case 'manager':
+        return (
+          <span
+            className="badge rounded-pill px-2 py-1 fw-semibold d-inline-flex align-items-center"
+            style={{ backgroundColor: '#e0f2fe', color: '#0369a1', border: '1px solid #bae6fd', fontSize: '0.74rem' }}
+          >
+            <i className="bi bi-briefcase-fill me-1" />
+            Manager
+          </span>
+        )
+      case 'staff':
+      case 'attendant':
+      default:
+        return (
+          <span
+            className="badge rounded-pill px-2 py-1 fw-semibold d-inline-flex align-items-center"
+            style={{ backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontSize: '0.74rem' }}
+          >
+            <i className="bi bi-person-workspace me-1" />
+            Staff
+          </span>
+        )
+    }
+  }
+
+  function renderStatusBadge(status: string) {
+    const s = (status || '').toLowerCase()
+    if (s === 'active') {
+      return (
+        <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 d-inline-flex align-items-center" style={{ fontSize: '0.74rem' }}>
+          <i className="bi bi-check-circle-fill me-1" />
+          Active
+        </span>
+      )
+    } else if (s === 'deleted' || s === 'removed') {
+      return (
+        <span className="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1 d-inline-flex align-items-center" style={{ fontSize: '0.74rem' }}>
+          <i className="bi bi-trash-fill me-1" />
+          Deleted
+        </span>
+      )
+    } else {
+      return (
+        <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 d-inline-flex align-items-center" style={{ fontSize: '0.74rem' }}>
+          <i className="bi bi-lock-fill me-1" />
+          Locked
+        </span>
       )
     }
   }
 
   /* ── Render ─────────────────────────────────────────────────────────────── */
 
-  /* ── Render ───────────────────────── */
-  // Renders the user interface and passes down props
   return (
     <AdminLayout>
       <header className="sp-page-header">
@@ -283,118 +399,330 @@ export default function AdminStaffManagementPage() {
 
       <Alert message={alert.message} type={alert.type} />
 
+      {/* Top 4 Stat Metric Cards (Clean, standard SmartParking card style) */}
       <section className="row g-3 my-1 mb-4">
-        <Stat label="Total Staff" value={staff.length} />
-        <Stat label="Active" value={activeCount} color="text-success" />
-        <Stat label="Locked" value={staff.length - activeCount} color="text-danger" />
-        <div className="col-md-3">
-          <div className="sp-card p-4 h-100">
-            <label htmlFor="staffSearch" className="small text-muted fw-bold text-uppercase mb-2">
-              Search
-            </label>
-            <input
-              id="staffSearch"
-              className="form-control"
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Name, email, phone"
-            />
+        <div className="col-6 col-md-3">
+          <div className="sp-card p-3 h-100">
+            <span className="small text-muted fw-bold text-uppercase d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              Total Staff
+            </span>
+            <h2 className="fs-2 fw-bold my-1 text-dark">{metrics?.totalStaff ?? totalCount}</h2>
+            <small className="text-muted" style={{ fontSize: '0.73rem' }}>All registered employees</small>
+          </div>
+        </div>
+
+        <div className="col-6 col-md-3">
+          <div className="sp-card p-3 h-100">
+            <span className="small text-muted fw-bold text-uppercase d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              Active Staff
+            </span>
+            <h2 className="fs-2 fw-bold my-1 text-success">{metrics?.activeStaff ?? activeCount}</h2>
+            <small className="text-muted" style={{ fontSize: '0.73rem' }}>Operational & authorized</small>
+          </div>
+        </div>
+
+        <div className="col-6 col-md-3">
+          <div className="sp-card p-3 h-100">
+            <span className="small text-muted fw-bold text-uppercase d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              Locked
+            </span>
+            <h2 className="fs-2 fw-bold my-1 text-danger">{metrics?.lockedStaff ?? lockedCount}</h2>
+            <small className="text-muted" style={{ fontSize: '0.73rem' }}>Suspended access</small>
+          </div>
+        </div>
+
+        <div className="col-6 col-md-3">
+          <div className="sp-card p-3 h-100">
+            <span className="small text-muted fw-bold text-uppercase d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              Logins Today
+            </span>
+            <h2 className="fs-2 fw-bold my-1 text-info">{metrics?.loginsToday ?? 0}</h2>
+            <small className="text-muted" style={{ fontSize: '0.73rem' }}>Recorded in audit logs</small>
           </div>
         </div>
       </section>
 
+      {/* Main Staff Accounts Table & Filter Toolbar */}
       <section className="sp-card p-4">
-        <div className="d-flex justify-content-between align-items-center mb-3">
-          <h2 className="h5 m-0 fw-bold text-dark">Employee Accounts</h2>
-          <button
-            type="button"
-            className="btn btn-light border btn-sm"
-            onClick={() => void loadStaff()}
-          >
-            <i className="bi bi-arrow-clockwise me-1" />
-            Refresh
-          </button>
+        {/* Header with Title and Top-Right Role Counts Summary */}
+        <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <div>
+            <h2 className="h5 m-0 fw-bold text-dark">Employee Accounts</h2>
+            <p className="text-muted small mb-0 mt-1">
+              Showing {filtered.length} of {staff.length} registered staff members
+            </p>
+          </div>
+          <div className="d-flex align-items-center gap-2">
+            <span
+              className="badge px-2 py-1 fw-semibold"
+              style={{ backgroundColor: '#f3e8ff', color: '#6b21a8', border: '1px solid #e9d5ff', fontSize: '0.75rem' }}
+            >
+              <i className="bi bi-shield-lock-fill me-1" />
+              <strong>{metrics?.adminsCount ?? adminsCount}</strong> Admin{(metrics?.adminsCount ?? adminsCount) === 1 ? '' : 's'}
+            </span>
+            <span
+              className="badge px-2 py-1 fw-semibold"
+              style={{ backgroundColor: '#e0f2fe', color: '#0369a1', border: '1px solid #bae6fd', fontSize: '0.75rem' }}
+            >
+              <i className="bi bi-briefcase-fill me-1" />
+              <strong>{metrics?.managersCount ?? managersCount}</strong> Manager{(metrics?.managersCount ?? managersCount) === 1 ? '' : 's'}
+            </span>
+            <span
+              className="badge px-2 py-1 fw-semibold"
+              style={{ backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontSize: '0.75rem' }}
+            >
+              <i className="bi bi-person-workspace me-1" />
+              <strong>{metrics?.staffCount ?? staffCount}</strong> Staff
+            </span>
+          </div>
         </div>
 
+        {/* Two-Row Filter Suite */}
+        {/* Row 1: Search Inputs */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: '8px',
+            marginBottom: '8px',
+          }}
+        >
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              NAME
+            </label>
+            <div className="input-group input-group-sm">
+              <span className="input-group-text bg-white text-muted border-end-0" style={{ padding: '0.25rem 0.5rem' }}>
+                <i className="bi bi-person" />
+              </span>
+              <input
+                type="search"
+                className="form-control form-control-sm border-start-0"
+                placeholder="Search staff name..."
+                value={nameSearch}
+                onChange={(e) => setNameSearch(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+              />
+            </div>
+          </div>
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              PHONE
+            </label>
+            <div className="input-group input-group-sm">
+              <span className="input-group-text bg-white text-muted border-end-0" style={{ padding: '0.25rem 0.5rem' }}>
+                <i className="bi bi-telephone" />
+              </span>
+              <input
+                type="search"
+                className="form-control form-control-sm border-start-0"
+                placeholder="Search phone number..."
+                value={phoneSearch}
+                onChange={(e) => setPhoneSearch(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+              />
+            </div>
+          </div>
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              EMAIL
+            </label>
+            <div className="input-group input-group-sm">
+              <span className="input-group-text bg-white text-muted border-end-0" style={{ padding: '0.25rem 0.5rem' }}>
+                <i className="bi bi-envelope" />
+              </span>
+              <input
+                type="search"
+                className="form-control form-control-sm border-start-0"
+                placeholder="Search email address..."
+                value={emailSearch}
+                onChange={(e) => setEmailSearch(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: Dropdowns, Dates, Spacer, and Stacked Buttons */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(120px, 1.1fr) minmax(120px, 1.1fr) minmax(140px, 1.3fr) minmax(140px, 1.3fr) 1fr auto',
+            gap: '8px',
+            alignItems: 'end',
+            marginBottom: '14px',
+          }}
+        >
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              ROLE
+            </label>
+            <select
+              className="form-select form-select-sm"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              style={{ fontSize: '0.8rem' }}
+            >
+              <option value="ALL">All Roles</option>
+              <option value="ADMIN">Admin</option>
+              <option value="MANAGER">Manager</option>
+              <option value="STAFF">Staff</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              STATUS
+            </label>
+            <select
+              className="form-select form-select-sm"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              style={{ fontSize: '0.8rem' }}
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="ACTIVE">Active</option>
+              <option value="LOCKED">Locked</option>
+              <option value="DELETED">Deleted</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              CREATED FROM
+            </label>
+            <input
+              type="date"
+              className="form-control form-control-sm"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              style={{ fontSize: '0.8rem' }}
+              title="Filter by account creation start date"
+            />
+          </div>
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
+              CREATED TO
+            </label>
+            <input
+              type="date"
+              className="form-control form-control-sm"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              style={{ fontSize: '0.8rem' }}
+              title="Filter by account creation end date"
+            />
+          </div>
+          <div />
+          <div className="d-flex flex-column align-items-end justify-content-end" style={{ minWidth: '88px' }}>
+            <button
+              type="button"
+              className="btn btn-link btn-sm p-0 text-decoration-none text-muted mb-1"
+              onClick={resetFilters}
+              style={{ fontSize: '0.73rem', lineHeight: '1' }}
+            >
+              <i className="bi bi-x-circle me-1" />
+              Reset
+            </button>
+            <button
+              type="button"
+              className="btn btn-light border btn-sm w-100 d-flex align-items-center justify-content-center"
+              onClick={() => void loadStaff()}
+              style={{ fontSize: '0.78rem', padding: '0.2rem 0.5rem' }}
+            >
+              <i className="bi bi-arrow-clockwise me-1" />
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        {/* Data Table */}
         <div className="sp-table-wrap">
-          <table className="table table-hover align-middle">
+          <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.81rem' }}>
             <thead className="table-light">
-              <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th className="text-end">Actions</th>
+              <tr style={{ fontSize: '0.73rem', letterSpacing: '0.5px' }}>
+                <th style={{ width: '45px' }}>ID</th>
+                <th>NAME</th>
+                <th>PHONE</th>
+                <th>EMAIL</th>
+                <th style={{ width: '85px' }}>ROLE</th>
+                <th style={{ width: '85px' }}>STATUS</th>
+                <th style={{ width: '150px' }}>CREATED AT</th>
+                <th className="text-end" style={{ width: '95px' }}>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
               {loading && (
                 <tr>
                   <td colSpan={8} className="text-center text-muted py-4">
-                    Loading staff...
+                    <div className="spinner-border spinner-border-sm text-primary me-2" role="status" />
+                    Loading staff accounts...
                   </td>
                 </tr>
               )}
               {!loading && !filtered.length && (
                 <tr>
                   <td colSpan={8} className="text-center text-muted py-4">
-                    No staff found.
+                    <i className="bi bi-inbox fs-4 d-block mb-1 text-secondary" />
+                    No staff members match the selected filters.
                   </td>
                 </tr>
               )}
               {!loading &&
                 filtered.map((row) => {
-                  const active = row.status.toLowerCase() === 'active'
-                  /* ── Render ───────────────────────── */
-                  // Renders the user interface and passes down props
+                  const isActive = row.status.toLowerCase() === 'active'
+                  const isDeleted = row.status.toLowerCase() === 'deleted' || row.status.toLowerCase() === 'removed'
+
                   return (
                     <tr key={row.staff_id}>
-                      <td className="fw-semibold">#{row.staff_id}</td>
-                      <td>{row.name}</td>
+                      <td className="fw-bold text-muted">#{row.staff_id}</td>
+                      <td className="fw-semibold text-dark">{row.name}</td>
                       <td>{row.phone || '-'}</td>
                       <td>{row.email}</td>
-                      <td>
-                        <select
-                          className="form-select form-select-sm"
-                          aria-label={`Role for ${row.name}`}
-                          value={row.role.toLowerCase()}
-                          onChange={(event) => void changeRole(row, event.target.value)}
-                        >
-                          {ROLES.map((role) => (
-                            <option key={role} value={role}>
-                              {titleCase(role)}
-                            </option>
-                          ))}
-                        </select>
+                      <td>{renderRoleBadge(row.role)}</td>
+                      <td>{renderStatusBadge(row.status)}</td>
+                      <td className="text-muted text-nowrap" style={{ fontSize: '0.76rem' }}>
+                        {formatDate(row.create_at)}
                       </td>
-                      <td>
-                        <span className={`sp-status-dot${active ? ' active' : ''}`} />
-                        {active ? 'Active' : 'Locked'}
-                      </td>
-                      <td>{formatDate(row.create_at)}</td>
-                      <td className="text-end text-nowrap">
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-light border me-1"
-                          onClick={() => setEditing(row)}
-                        >
-                          <i className="bi bi-pencil-square me-1" />
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className={`btn btn-sm ${
-                            active ? 'btn-outline-danger' : 'btn-outline-success'
-                          }`}
-                          onClick={() => void toggleLock(row)}
-                        >
-                          <i className={`bi ${active ? 'bi-lock-fill' : 'bi-unlock-fill'} me-1`} />
-                          {active ? 'Lock' : 'Unlock'}
-                        </button>
+                      <td className="text-end" style={{ paddingRight: '8px' }}>
+                        {!isDeleted ? (
+                          <div className="d-flex flex-column gap-1 align-items-end" style={{ width: '84px', marginLeft: 'auto' }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-light border w-100 d-flex align-items-center justify-content-center"
+                              style={{ fontSize: '0.71rem', padding: '0.15rem 0.35rem' }}
+                              onClick={() => setEditing(row)}
+                              title="Edit Profile & Role"
+                            >
+                              <i className="bi bi-pencil-square me-1" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn btn-sm w-100 d-flex align-items-center justify-content-center ${
+                                isActive ? 'btn-outline-danger' : 'btn-outline-success'
+                              }`}
+                              style={{ fontSize: '0.71rem', padding: '0.15rem 0.35rem' }}
+                              onClick={() => void toggleLock(row)}
+                              title={isActive ? 'Lock Account' : 'Unlock Account'}
+                            >
+                              <i className={`bi ${isActive ? 'bi-lock-fill' : 'bi-unlock-fill'} me-1`} />
+                              {isActive ? 'Lock' : 'Unlock'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-secondary w-100 d-flex align-items-center justify-content-center"
+                              style={{ fontSize: '0.71rem', padding: '0.15rem 0.35rem' }}
+                              onClick={() => { setRemoving(row); setRemoveReason('') }}
+                              title="Remove Account"
+                            >
+                              <i className="bi bi-trash3 me-1 text-danger" />
+                              Remove
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-muted small fst-italic" style={{ fontSize: '0.73rem' }}>
+                            Deactivated
+                          </span>
+                        )}
                       </td>
                     </tr>
                   )
@@ -404,18 +732,19 @@ export default function AdminStaffManagementPage() {
         </div>
       </section>
 
+      {/* Add Staff Modal */}
       {addOpen && (
         <Modal onClose={() => { setAddOpen(false); setAddErrors({}) }}>
           <form onSubmit={createStaff}>
-            <ModalHeader title="Add Staff" close={() => { setAddOpen(false); setAddErrors({}) }} />
+            <ModalHeader title="Add Staff Member" close={() => { setAddOpen(false); setAddErrors({}) }} />
             <div className="sp-modal-body">
-              <Field id="addName" name="name" label="Name" maxLength={100} required error={addErrors.name} />
-              <Field id="addPhone" name="phone" label="Phone" maxLength={15} error={addErrors.phone} />
-              <Field id="addEmail" name="email" label="Email" type="email" maxLength={100} required error={addErrors.email} />
+              <Field id="addName" name="name" label="Full Name" maxLength={100} required error={addErrors.name} />
+              <Field id="addPhone" name="phone" label="Phone Number" maxLength={15} error={addErrors.phone} />
+              <Field id="addEmail" name="email" label="Email Address" type="email" maxLength={100} required error={addErrors.email} />
               <label className="form-label fw-semibold" htmlFor="addRole">
-                Role
+                Assigned Role <span className="text-danger">*</span>
               </label>
-              <select className="form-select mb-3" id="addRole" name="role" defaultValue="manager">
+              <select className="form-select mb-3" id="addRole" name="role" defaultValue="staff">
                 {ROLES.map((role) => (
                   <option key={role} value={role}>
                     {titleCase(role)}
@@ -425,7 +754,7 @@ export default function AdminStaffManagementPage() {
               <Field
                 id="addPassword"
                 name="password"
-                label="Password"
+                label="Initial Password"
                 type="password"
                 minLength={3}
                 maxLength={30}
@@ -433,21 +762,22 @@ export default function AdminStaffManagementPage() {
                 last
               />
             </div>
-            <ModalFooter close={() => setAddOpen(false)} busy={submitting} label="Create" />
+            <ModalFooter close={() => setAddOpen(false)} busy={submitting} label="Create Account" />
           </form>
         </Modal>
       )}
 
+      {/* Edit Staff Modal (Includes Safe Role Modification) */}
       {editing && (
         <Modal onClose={() => { setEditing(null); setEditErrors({}) }}>
           <form onSubmit={updateStaff}>
-            <ModalHeader title="Edit Staff" close={() => { setEditing(null); setEditErrors({}) }} />
+            <ModalHeader title="Edit Staff Member" close={() => { setEditing(null); setEditErrors({}) }} />
             <div className="sp-modal-body">
               <input type="hidden" name="staff_id" value={editing.staff_id} />
               <Field
                 id="editName"
                 name="name"
-                label="Name"
+                label="Full Name"
                 maxLength={100}
                 defaultValue={editing.name}
                 required
@@ -456,7 +786,7 @@ export default function AdminStaffManagementPage() {
               <Field
                 id="editPhone"
                 name="phone"
-                label="Phone"
+                label="Phone Number"
                 maxLength={15}
                 defaultValue={editing.phone || ''}
                 error={editErrors.phone}
@@ -464,16 +794,105 @@ export default function AdminStaffManagementPage() {
               <Field
                 id="editEmail"
                 name="email"
-                label="Email"
+                label="Email Address"
                 type="email"
                 maxLength={100}
                 defaultValue={editing.email}
                 required
                 error={editErrors.email}
-                last
               />
+              <label className="form-label fw-semibold" htmlFor="editRole">
+                Assigned Role <span className="text-danger">*</span>
+              </label>
+              <select
+                className="form-select mb-3"
+                id="editRole"
+                name="role"
+                defaultValue={editing.role.toLowerCase() === 'attendant' ? 'staff' : editing.role.toLowerCase()}
+              >
+                {ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {titleCase(role)}
+                  </option>
+                ))}
+              </select>
             </div>
-            <ModalFooter close={() => setEditing(null)} busy={submitting} label="Save" />
+            <ModalFooter close={() => setEditing(null)} busy={submitting} label="Save Changes" />
+          </form>
+        </Modal>
+      )}
+
+      {/* Remove Staff Account Modal (Requires Reason, Sends Email) */}
+      {removing && (
+        <Modal onClose={() => { setRemoving(null); setRemoveReason('') }}>
+          <form onSubmit={handleConfirmRemove}>
+            <ModalHeader title="Remove Staff Account" close={() => { setRemoving(null); setRemoveReason('') }} />
+            <div className="sp-modal-body">
+              <div className="alert alert-danger d-flex align-items-start gap-2 mb-3" style={{ fontSize: '0.85rem' }}>
+                <i className="bi bi-exclamation-triangle-fill fs-5 mt-1 flex-shrink-0" />
+                <div>
+                  <strong>Warning: Deactivating Employee Account</strong>
+                  <p className="mb-0 mt-1">
+                    You are about to remove <strong>{removing.name}</strong> ({removing.email}). This will deactivate their login access and send an official notification email to their address with the reason provided below.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mb-3 p-3 bg-light rounded border" style={{ fontSize: '0.82rem' }}>
+                <div className="row g-2">
+                  <div className="col-4 text-muted fw-bold">EMPLOYEE:</div>
+                  <div className="col-8 fw-semibold text-dark">{removing.name} (ID #{removing.staff_id})</div>
+                  <div className="col-4 text-muted fw-bold">ROLE:</div>
+                  <div className="col-8">{titleCase(removing.role)}</div>
+                  <div className="col-4 text-muted fw-bold">EMAIL:</div>
+                  <div className="col-8 text-break">{removing.email}</div>
+                </div>
+              </div>
+
+              <label className="form-label fw-semibold" htmlFor="removalReason">
+                Reason for Account Removal <span className="text-danger">*</span>
+              </label>
+              <textarea
+                id="removalReason"
+                className="form-control"
+                rows={3}
+                value={removeReason}
+                onChange={(e) => setRemoveReason(e.target.value)}
+                placeholder="Please explain the reason for deactivating this account (e.g. contract termination, resignation, policy violation)..."
+                required
+                maxLength={500}
+              />
+              <div className="form-text text-muted mt-1" style={{ fontSize: '0.75rem' }}>
+                This reason will be included in the deactivation email sent to <strong>{removing.email}</strong> and saved to audit logs.
+              </div>
+            </div>
+            <div className="modal-footer border-top px-4 py-3 d-flex justify-content-between">
+              <button
+                type="button"
+                className="btn btn-light border"
+                onClick={() => { setRemoving(null); setRemoveReason('') }}
+                disabled={removeSubmitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-danger"
+                disabled={removeSubmitting || !removeReason.trim()}
+              >
+                {removeSubmitting ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true" />
+                    Removing...
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-trash3-fill me-1" />
+                    Confirm Removal
+                  </>
+                )}
+              </button>
+            </div>
           </form>
         </Modal>
       )}
@@ -481,43 +900,14 @@ export default function AdminStaffManagementPage() {
   )
 }
 
-/* ── Helper Components ──────────────────────────────────────────────────── */
+/* ── Helper Input Component ──────────────────────────────────────────────── */
 
-// Renders metric stat summary cards
-/* ── Event Handler ───────────────────────── */
-// Handles the Stat action, processes inputs and state
-function Stat({
-  color = 'text-dark',
-  label,
-  value,
-}: {
-  color?: string
-  label: string
-  value: number
-}) {
-  /* ── Render ───────────────────────── */
-  // Renders the user interface and passes down props
-  return (
-    <div className="col-md-3">
-      <div className="sp-card p-4 h-100">
-        <span className="small text-muted fw-bold text-uppercase">{label}</span>
-        <h2 className={`fs-2 fw-bold my-2 ${color}`}>{value}</h2>
-      </div>
-    </div>
-  )
-}
-
-// Custom input field component wrapper with standard label, styling, and inline error
-/* ── Event Handler ───────────────────────── */
-// Handles the Field action, processes inputs and state
 function Field({
   error,
   last = false,
   label,
   ...props
 }: React.InputHTMLAttributes<HTMLInputElement> & { error?: string; label: string; last?: boolean }) {
-  /* ── Render ───────────────────────── */
-  // Renders the user interface and passes down props
   return (
     <>
       <label className="form-label fw-semibold" htmlFor={props.id}>

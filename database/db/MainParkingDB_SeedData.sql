@@ -15,6 +15,24 @@
     EXEC sp_MSforeachtable "ALTER TABLE ? NOCHECK CONSTRAINT ALL";
     GO
 
+    IF OBJECT_ID('dbo.System_notification', 'U') IS NOT NULL BEGIN DELETE FROM dbo.System_notification; DBCC CHECKIDENT ('dbo.System_notification', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Issue_attachment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Issue_attachment; DBCC CHECKIDENT ('dbo.Issue_attachment', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.CustomerIssueAttachment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.CustomerIssueAttachment; DBCC CHECKIDENT ('dbo.CustomerIssueAttachment', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Customer_issue', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Customer_issue; DBCC CHECKIDENT ('dbo.Customer_issue', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Overstay_debt', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Overstay_debt; DBCC CHECKIDENT ('dbo.Overstay_debt', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Blacklist_report', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Blacklist_report; DBCC CHECKIDENT ('dbo.Blacklist_report', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Staff_assignment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Staff_assignment; DBCC CHECKIDENT ('dbo.Staff_assignment', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Shift_template', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Shift_template; DBCC CHECKIDENT ('dbo.Shift_template', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Vehicle_ownership_history', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Vehicle_ownership_history; DBCC CHECKIDENT ('dbo.Vehicle_ownership_history', RESEED, 0); END
+    GO
     IF OBJECT_ID('dbo.Payment_status_history', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Payment_status_history; DBCC CHECKIDENT ('dbo.Payment_status_history', RESEED, 0); END
     GO
     IF OBJECT_ID('dbo.Payment_status_override', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Payment_status_override; DBCC CHECKIDENT ('dbo.Payment_status_override', RESEED, 0); END
@@ -79,9 +97,6 @@
     IF OBJECT_ID('dbo.SystemConfig', 'U') IS NOT NULL BEGIN DELETE FROM dbo.SystemConfig; END
     GO
 
-    EXEC sp_MSforeachtable "ALTER TABLE ? WITH CHECK CHECK CONSTRAINT ALL";
-    GO
-
     -- =====================================================================
     -- 1. Staff
     --    Rows are inserted in role order: Admin → Manager → Staff → Attendant.
@@ -102,12 +117,11 @@
     INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (6, N'Do Thi Phuong', '0912345678', 'dothif@email.com', 'Staff', '2025-03-01 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
     INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (7, N'Bui Van Giang', '0987654321', 'buivang@email.com', 'Staff', '2025-04-15 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
     INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (11, N'Vo Minh Tam', '0912456789', 'vominhtam@email.com', 'Staff', '2026-07-20 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
-    -- Attendant
-    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (12, N'Tran Van Bao', '0911222333', 'bruhfunnty@gmail.com', 'attendant', '2026-07-21 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
-    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (13, N'Le Thi Ngoc', '0911222334', 'lethingoc.att@email.com', 'attendant', '2026-07-22 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
-    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (14, N'Pham Van Hoa', '0911222335', 'phamvanhoa.att@email.com', 'attendant', '2026-07-23 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
-    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (15, N'Nguyen Thi Mai', '0911222336', 'nguyenthimai.att@email.com', 'attendant', '2026-07-24 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
-    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (16, N'Do Van Phat', '0911222337', 'dovanphat.att@email.com', 'attendant', '2026-07-25 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
+    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (12, N'Tran Van Bao', '0911222333', 'bruhfunnty@gmail.com', 'Staff', '2026-07-21 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
+    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (13, N'Le Thi Ngoc', '0911222334', 'lethingoc.att@email.com', 'Staff', '2026-07-22 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
+    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (14, N'Pham Van Hoa', '0911222335', 'phamvanhoa.att@email.com', 'Staff', '2026-07-23 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
+    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (15, N'Nguyen Thi Mai', '0911222336', 'nguyenthimai.att@email.com', 'Staff', '2026-07-24 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
+    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (16, N'Do Van Phat', '0911222337', 'dovanphat.att@email.com', 'Staff', '2026-07-25 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
     SET IDENTITY_INSERT [dbo].[Staff] OFF
     GO
 
@@ -2288,6 +2302,12 @@ GO
 
         PRINT 'Successfully aligned all demo bookings and session timestamps dynamically!';
     END;
+    GO
+
+    -- =====================================================================
+    -- Re-enable all database foreign key and check constraints
+    -- =====================================================================
+    EXEC sp_MSforeachtable "ALTER TABLE ? WITH CHECK CHECK CONSTRAINT ALL";
     GO
 
 
