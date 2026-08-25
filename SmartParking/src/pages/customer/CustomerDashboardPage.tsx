@@ -1204,7 +1204,6 @@ export default function CustomerDashboardPage() {
                           <td className="fw-bold text-danger">{Number(debt.amount).toLocaleString('vi-VN')} VND</td>
                           <td>
                             {new Date(debt.dueAt).toLocaleString('vi-VN')}
-                            {overdue && <div className="small text-danger fw-semibold">Deadline passed</div>}
                           </td>
                           <td>
                             <span className={`badge ${debt.status === 'BLACKLISTED' ? 'bg-danger' : overdue ? 'bg-warning text-dark' : 'bg-info text-dark'}`}>
@@ -1276,8 +1275,8 @@ export default function CustomerDashboardPage() {
             <Link to="/customer/my-bookings-passes" className={styles.actionBtn}>
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-journal-check"></i></div>
               <div className={styles.actionText}>
-                <h4>My Bookings &amp; Passes</h4>
-                <p>Use an active booking or report an issue against any booking or pass.</p>
+                <h4>My Bookings</h4>
+                <p>Use an active booking or report an issue against any booking.</p>
               </div>
             </Link>
 

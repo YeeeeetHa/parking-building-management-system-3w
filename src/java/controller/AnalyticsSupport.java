@@ -29,7 +29,7 @@ final class AnalyticsSupport {
         boolean allTimes = parseBoolean(request.getParameter("allTimes"));
         LocalDate start = allTimes ? LocalDate.of(1900, 1, 1)
                 : parseDate(request.getParameter("startDate"), today.minusDays(29), "startDate");
-        LocalDate end = allTimes ? today
+        LocalDate end = allTimes ? LocalDate.of(2099, 12, 31)
                 : parseDate(request.getParameter("endDate"), today, "endDate");
         return new AnalyticsFilter(start, end,
                 optionalInt(request.getParameter("buildingId"), "buildingId"),
@@ -144,6 +144,8 @@ final class AnalyticsSupport {
                 .append("\"active\":").append(data.monthlyPasses.active).append("},");
         json.append("\"vehicleTypes\":{\"total\":").append(vehicleTotal).append(",\"items\":");
         appendNamedRows(json, data.vehicleTypes).append("},");
+        json.append("\"registeredVehicleTypes\":");
+        appendNamedRows(json, data.registeredVehicleTypes).append(',');
         json.append("\"zones\":[");
         for (int i = 0; i < data.zones.size(); i++) {
             if (i > 0) json.append(',');

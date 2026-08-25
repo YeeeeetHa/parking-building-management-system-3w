@@ -29,13 +29,15 @@ const PRICING_API = '/api/v1/admin/pricing-rules'
 // Predefined metadata for configurable system parameters
 const PARAMETERS = [
   { key: 'EARLY_CHECK_IN_MINUTES', label: 'Early Check-In Window (Minutes)', description: 'How early a customer can check in before their booked arrival time.', type: 'number' },
-  { key: 'FREE_CANCELLATION_MINUTES', label: 'Free Cancellation Window (Minutes)', description: 'Full-refund cancellation allowed up to this many minutes before arrival. After this window, fees may be retained.', type: 'number', min: 0, max: 1440 },
+  { key: 'REFUND_FULL_REFUND_HOURS', label: 'Full Refund Threshold (Hours)', description: 'Hours before arrival at or beyond which a VNPay booking receives the full refund percent.', type: 'number', min: 0, max: 720 },
+  { key: 'REFUND_FULL_PERCENT', label: 'Full Refund Percent', description: 'Refund percent for cancellations at least the full refund threshold before arrival.', type: 'number', min: 0, max: 100 },
+  { key: 'REFUND_PARTIAL_PERCENT', label: 'Partial Refund Percent', description: 'Refund percent for cancellations inside the full refund threshold but before arrival.', type: 'number', min: 0, max: 100 },
   { key: 'BOOKING_LEAD_MINUTES', label: 'Booking Lead Time (Minutes)', description: 'Minimum minutes before arrival that a booking must be created. The backend enforces this rule.', type: 'number', min: 1, max: 1440 },
   { key: 'BOOKING_UI_BUFFER_MINUTES', label: 'Booking UI Buffer (Minutes)', description: 'Completion buffer shown in the customer UI. This buffer is already included inside the configured booking lead time.', type: 'number', min: 0, max: 1440 },
   { key: 'BOOKING_TURNAROUND_BUFFER_MINUTES', label: 'Booking Turnaround Buffer (Minutes)', description: 'Minimum gap between consecutive bookings on the same space. Enforced by the backend overlap check to prevent back-to-back bookings.', type: 'number', min: 0, max: 1440 },
   { key: 'CAPACITY_THRESHOLD', label: 'Capacity Warning Threshold (%)', description: 'Percentage at which a zone triggers near-full alerts for staff.', type: 'number' },
   { key: 'CURRENCY_SYMBOL', label: 'Global Currency Format Token', description: 'Currency symbol shown on all prices, invoices, and receipts.', type: 'text' },
-  { key: 'GRACE_PERIOD_MINUTES', label: 'Arrival / Checkout Grace Window (Minutes)', description: 'Free minutes after expected departure before overstay penalties start accruing.', type: 'number' },
+  { key: 'GRACE_PERIOD_MINUTES', label: 'Arrival / Checkout Grace Window (Minutes)', description: 'Time of allowed late Check-in and Check-out (Minutes)', type: 'number' },
   { key: 'BILLING_ROUNDING_MINUTES', label: 'Billing Rounding Unit (Minutes)', description: 'Parking duration is rounded up to this billing unit before the first/subsequent-hour tariff is applied.', type: 'number', min: 1, max: 60 },
   { key: 'MAX_OVERDUE_DAYS', label: 'Maximum Overdue Days', description: 'Days a vehicle can stay past departure before being flagged as abandoned.', type: 'number' },
   { key: 'MAX_OVERNIGHT_CHARGE', label: 'Maximum Capped Overnight Flat Fee', description: 'Ceiling on overnight charges — customers are never billed more than this for a single overnight stay.', type: 'money' },

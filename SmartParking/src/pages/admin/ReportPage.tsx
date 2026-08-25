@@ -13,18 +13,12 @@ import {
   formatVnd,
   type AnalyticsFilterOptions,
   type AnalyticsFilters,
-  type MetricRow,
 } from './analytics'
 
-type TimeRow = MetricRow & { period: string }
+type TimeRow = { period: string; count: number; revenue: number }
 type TrendMode = 'day' | 'week' | 'month'
 type ComparisonMode = 'day' | 'month' | 'year'
-
-type ComparisonSelection = {
-  mode: ComparisonMode
-  first: string
-  second: string
-}
+type RevenueGroup = 'all' | 'parking' | 'subscription'
 
 type TransactionHistoryItem = {
   id: string
@@ -39,9 +33,6 @@ type TransactionHistoryItem = {
 type ReportData = {
   startDate: string
   endDate: string
-  totalSessions: number
-  activeSessions: number
-  completedSessions: number
   revenue: {
     bookingTransactions: number
     bookingAmount: number
@@ -52,18 +43,12 @@ type ReportData = {
     settledTransactions: number
     settledAmount: number
   }
-  byDay: TimeRow[]
-  byWeek: TimeRow[]
-  byMonth: TimeRow[]
   nonMonthlyPassByDay: TimeRow[]
   nonMonthlyPassByWeek: TimeRow[]
   nonMonthlyPassByMonth: TimeRow[]
   monthlyPassByDay: TimeRow[]
   monthlyPassByWeek: TimeRow[]
   monthlyPassByMonth: TimeRow[]
-  comparisonByDay: TimeRow[]
-  comparisonByMonth: TimeRow[]
-  comparisonByYear: TimeRow[]
   selectedComparison: TimeRow[]
   transactionHistory: TransactionHistoryItem[]
 }
@@ -75,14 +60,9 @@ export default function AdminReportPage() {
   })
   const [options, setOptions] = useState<AnalyticsFilterOptions | null>(null)
   const [report, setReport] = useState<ReportData | null>(null)
-  const [chartReport, setChartReport] = useState<ReportData | null>(null)
-  const [trendMode, setTrendMode] = useState<TrendMode>('day')
-  const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('month')
-  const [comparisonFirst, setComparisonFirst] = useState(() => comparisonDefaults('month').first)
-  const [comparisonSecond, setComparisonSecond] = useState(() => comparisonDefaults('month').second)
-  const [comparisonResultMode, setComparisonResultMode] = useState<ComparisonMode>('month')
+  const [bookingTrendMode, setBookingTrendMode] = useState<TrendMode>('day')
+  const [passTrendMode, setPassTrendMode] = useState<TrendMode>('day')
   const [loading, setLoading] = useState(false)
-  const [chartLoading, setChartLoading] = useState(false)
   const [error, setError] = useState('')
 
   const runFilteredReport = useCallback(async (selectedFilters = filters) => {
@@ -94,7 +74,7 @@ export default function AdminReportPage() {
     }
     setLoading(true)
     try {
-      const query = analyticsQuery(selectedFilters)
+      const query = analyticsQuery({ ...selectedFilters, revenueSource: '' })
       setReport(await requestJson<ReportData>(`/api/v1/admin/reports?${query}`))
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Report generation failed.')
@@ -102,30 +82,6 @@ export default function AdminReportPage() {
       setLoading(false)
     }
   }, [filters])
-
-  const runChartReport = useCallback(async (
-    selectedComparison: ComparisonSelection = {
-      mode: comparisonMode,
-      first: comparisonFirst,
-      second: comparisonSecond,
-    },
-  ) => {
-    setError('')
-    setChartLoading(true)
-    try {
-      const unfiltered = { ...defaultAnalyticsFilters(), allTimes: true }
-      const query = new URLSearchParams(analyticsQuery(unfiltered))
-      query.set('compareMode', selectedComparison.mode)
-      query.set('compareFirst', selectedComparison.first)
-      query.set('compareSecond', selectedComparison.second)
-      setChartReport(await requestJson<ReportData>(`/api/v1/admin/reports?${query}`))
-      setComparisonResultMode(selectedComparison.mode)
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Revenue charts failed to load.')
-    } finally {
-      setChartLoading(false)
-    }
-  }, [comparisonFirst, comparisonMode, comparisonSecond])
 
   useEffect(() => {
     requestJson<AnalyticsFilterOptions>('/api/v1/admin/analytics/filters')
@@ -137,46 +93,16 @@ export default function AdminReportPage() {
 
   useEffect(() => {
     void runFilteredReport()
-    void runChartReport()
   }, []) // oxlint-disable-line react-hooks/exhaustive-deps
 
-  const trendSeries = useMemo(() => {
-    if (!chartReport) return []
-    const nonMonthlyRows = trendMode === 'day'
-      ? chartReport.nonMonthlyPassByDay
-      : trendMode === 'week' ? chartReport.nonMonthlyPassByWeek : chartReport.nonMonthlyPassByMonth
-    const monthlyRows = trendMode === 'day'
-      ? chartReport.monthlyPassByDay
-      : trendMode === 'week' ? chartReport.monthlyPassByWeek : chartReport.monthlyPassByMonth
-    const toChartData = (rows: TimeRow[]): ChartDatum[] => rows.map((row) => ({
-      label: row.period,
-      value: row.revenue,
-      meta: `${row.count} transactions`,
-    }))
-    return [
-      { label: 'Parking', color: '#0f766e', data: toChartData(nonMonthlyRows) },
-      { label: 'Subscriptions', color: '#7c3aed', data: toChartData(monthlyRows) },
-    ]
-  }, [chartReport, trendMode])
-
-  const comparisonRows = useMemo(() => {
-    if (!chartReport) return []
-    return chartReport.selectedComparison || []
-  }, [chartReport])
-
-  const comparisonMax = Math.max(...comparisonRows.map((row) => row.revenue), 1)
-  const previousComparison = comparisonRows[0]?.revenue || 0
-  const currentComparison = comparisonRows[1]?.revenue || 0
-  const comparisonChange = previousComparison
-    ? ((currentComparison - previousComparison) / previousComparison) * 100
-    : currentComparison ? null : 0
-
-  function changeComparisonMode(mode: ComparisonMode) {
-    const defaults = comparisonDefaults(mode)
-    setComparisonMode(mode)
-    setComparisonFirst(defaults.first)
-    setComparisonSecond(defaults.second)
-  }
+  const bookingTrend = useMemo(
+    () => toChartData(selectTrendRows(report, 'booking', bookingTrendMode)),
+    [bookingTrendMode, report],
+  )
+  const passTrend = useMemo(
+    () => toChartData(selectTrendRows(report, 'pass', passTrendMode)),
+    [passTrendMode, report],
+  )
 
   function resetFilters() {
     const defaults = defaultAnalyticsFilters()
@@ -185,17 +111,20 @@ export default function AdminReportPage() {
     void runFilteredReport(reset)
   }
 
+  const bookingShare = shareOf(report?.revenue.bookingAmount, report?.revenue.settledAmount)
+  const passShare = shareOf(report?.revenue.monthlyPassAmount, report?.revenue.settledAmount)
+
   return (
     <AdminLayout>
       <header className="sp-page-header">
         <div>
           <h1>Analytics & Reports</h1>
-          <p>Verified revenue and real parking sessions grouped for operations review.</p>
+          <p>Track total revenue and compare the performance of each revenue source.</p>
         </div>
       </header>
 
       <Alert message={error} />
-      <section className="sp-card sp-report-filtered-block" aria-label="Filtered revenue and payment history">
+      <section className="sp-card sp-report-filtered-block" aria-label="Filtered revenue report">
         <AnalyticsFilterBar
           filters={filters}
           loading={loading}
@@ -203,165 +132,375 @@ export default function AdminReportPage() {
           onChange={setFilters}
           onReset={resetFilters}
           onSubmit={(selectedFilters) => void runFilteredReport(selectedFilters)}
+          showRevenueSource={false}
         />
 
         {!report && loading && <div className="sp-loading-state"><span className="spinner-border spinner-border-sm" /> Generating report...</div>}
 
         {report && (
-          <section className="sp-report-summary-grid">
+          <div className={`sp-report-content ${loading ? 'is-loading' : ''}`} aria-live="polite">
             <AnalyticsCard
-              className="sp-revenue-spotlight sp-report-total-revenue sp-report-summary-revenue"
+              className="sp-revenue-spotlight sp-report-total-overview"
               title="Total revenue"
-              subtitle="Verified booking and subscriptions payments."
+              subtitle="Verified revenue across booking and monthly-pass payments."
             >
-              <div className="sp-report-total-revenue-body">
-                <div className="sp-revenue-main">
+              <div className="sp-report-total-overview-body">
+                <div className="sp-report-total-amount">
                   <span><i className="bi bi-wallet2" /></span>
-                  <div><strong>{formatVnd(report.revenue.settledAmount)}</strong></div>
-                </div>
-                <div className="sp-revenue-breakdown">
                   <div>
-                    <span className="sp-exception-icon"><i className="bi bi-ticket-perforated-fill" /></span>
-                    <span>Booking revenue<small>{report.revenue.bookingTransactions} payments</small></span>
-                    <strong>{formatVnd(report.revenue.bookingAmount)}</strong>
+                    <small>Total revenue</small>
+                    <strong>{formatVnd(report.revenue.settledAmount)}</strong>
+                    <p>{formatReportRange(filters, report)}</p>
+                  </div>
+                </div>
+                <div className="sp-report-total-facts">
+                  <div>
+                    <span>Transactions</span>
+                    <strong>{report.revenue.settledTransactions}</strong>
+                    <small>Settled payments</small>
                   </div>
                   <div>
-                    <span className="sp-exception-icon"><i className="bi bi-calendar2-check-fill" /></span>
-                    <span>Monthly-pass revenue<small>{report.revenue.monthlyPassPurchases} subscriptions · {report.revenue.monthlyPassRenewals} renewals</small></span>
-                    <strong>{formatVnd(report.revenue.monthlyPassAmount)}</strong>
+                    <span>Parking</span>
+                    <strong>{bookingShare.toFixed(1)}%</strong>
+                    <small>{formatVnd(report.revenue.bookingAmount)}</small>
+                  </div>
+                  <div>
+                    <span>Subscription</span>
+                    <strong>{passShare.toFixed(1)}%</strong>
+                    <small>{formatVnd(report.revenue.monthlyPassAmount)}</small>
                   </div>
                 </div>
               </div>
             </AnalyticsCard>
 
-            <AnalyticsCard
-              className="sp-transaction-history-card"
-              title="Payment & subscription history"
-              subtitle="Filtered payment, pass subscriptions and renewal details."
-            >
-              <div className="sp-transaction-summary">
-                <span><i className="bi bi-receipt-cutoff" /></span>
-                <div>
-                  <small>Total transactions</small>
-                  <strong>{report.revenue.settledTransactions}</strong>
-                  <p>{report.revenue.bookingTransactions} booking payments · {report.revenue.monthlyPassPurchases} subscriptions · {report.revenue.monthlyPassRenewals} renewals</p>
-                </div>
-              </div>
-              <div className="sp-transaction-history">
-                {report.transactionHistory.length ? report.transactionHistory.map((item) => (
-                  <article key={item.id} className="sp-transaction-history-item">
-                    <span className={`sp-transaction-type sp-transaction-${item.type.toLowerCase()}`}>
-                      <i className={`bi ${item.type === 'PAYMENT' ? 'bi-credit-card-fill' : item.type === 'RENEWAL' ? 'bi-arrow-repeat' : 'bi-calendar2-check-fill'}`} />
-                    </span>
-                    <div>
-                      <div><strong>{item.customer}</strong><b>{formatVnd(item.amount)}</b></div>
-                      <p>{item.detail}</p>
-                      <small>{item.type} · {item.licensePlate} · {item.createdAt}</small>
-                    </div>
-                  </article>
-                )) : (
-                  <div className="sp-transaction-history-empty"><i className="bi bi-receipt" />No payment or subscription history for these filters.</div>
-                )}
-              </div>
-            </AnalyticsCard>
-          </section>
+            <section className="sp-report-source-grid" aria-label="Revenue by source">
+              <RevenueSourceCard
+                accent="booking"
+                amount={report.revenue.bookingAmount}
+                icon="bi-ticket-perforated-fill"
+                mode={bookingTrendMode}
+                onModeChange={setBookingTrendMode}
+                series={{ label: 'Parking', color: '#0f8f83', data: bookingTrend }}
+                subtitle="Walk-in, booking and parking-related payments."
+                title="Parking revenue"
+                transactionLabel="payments"
+                transactionHistory={report.transactionHistory.filter((item) => item.type === 'PAYMENT')}
+                transactions={report.revenue.bookingTransactions}
+              />
+
+              <RevenueSourceCard
+                accent="pass"
+                amount={report.revenue.monthlyPassAmount}
+                icon="bi-calendar2-check-fill"
+                mode={passTrendMode}
+                onModeChange={setPassTrendMode}
+                series={{ label: 'Subscription', color: '#7c3aed', data: passTrend }}
+                subtitle="New monthly-pass subscriptions and renewals."
+                title="Subscription revenue"
+                transactionLabel={`${report.revenue.monthlyPassPurchases} new · ${report.revenue.monthlyPassRenewals} renewals`}
+                transactionHistory={report.transactionHistory.filter((item) => item.type !== 'PAYMENT')}
+                transactions={report.revenue.monthlyPassTransactions}
+              />
+            </section>
+          </div>
         )}
       </section>
 
-      {!chartReport && chartLoading && <div className="sp-loading-state"><span className="spinner-border spinner-border-sm" /> Loading revenue charts...</div>}
-
-      {chartReport && (
-          <section className="sp-report-chart-grid">
-            <AnalyticsCard
-              className="sp-trend-card"
-              title="Revenue trend"
-              subtitle="System-wide trend independent of the revenue and history filters above."
-              action={
-                <div className="sp-chart-tabs" role="group" aria-label="Revenue grouping">
-                  {(['day', 'week', 'month'] as TrendMode[]).map((mode) => (
-                    <button key={mode} type="button" className={trendMode === mode ? 'active' : ''} onClick={() => setTrendMode(mode)}>
-                      {mode[0].toUpperCase() + mode.slice(1)}
-                    </button>
-                  ))}
-                </div>
-              }
-            >
-              <div className="sp-trend-main-chart">
-                <MultiLineChart series={trendSeries} formatValue={formatVnd} />
-              </div>
-            </AnalyticsCard>
-
-            <AnalyticsCard
-              className="sp-comparison-card"
-              title="Revenue comparison"
-              subtitle="Compare system-wide revenue for any two calendar periods."
-              action={(
-                  <div className="sp-comparison-tabs" role="group" aria-label="Comparison period">
-                    {(['day', 'month', 'year'] as ComparisonMode[]).map((mode) => (
-                      <button key={mode} type="button" className={comparisonMode === mode ? 'active' : ''} onClick={() => changeComparisonMode(mode)}>
-                        {mode[0].toUpperCase() + mode.slice(1)}
-                      </button>
-                    ))}
-                  </div>
-              )}
-            >
-              <div className="sp-comparison-controls">
-                <label>
-                  <span>Period A</span>
-                  <input
-                    type={comparisonInputType(comparisonMode)}
-                    min={comparisonMode === 'year' ? '1900' : undefined}
-                    value={comparisonFirst}
-                    onChange={(event) => setComparisonFirst(event.target.value)}
-                  />
-                </label>
-                <label>
-                  <span>Period B</span>
-                  <input
-                    type={comparisonInputType(comparisonMode)}
-                    min={comparisonMode === 'year' ? '1900' : undefined}
-                    value={comparisonSecond}
-                    onChange={(event) => setComparisonSecond(event.target.value)}
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => void runChartReport({ mode: comparisonMode, first: comparisonFirst, second: comparisonSecond })}
-                  disabled={chartLoading || !comparisonFirst || !comparisonSecond}
-                >
-                  <i className="bi bi-bar-chart-fill" /> {chartLoading ? 'Comparing...' : 'Compare'}
-                </button>
-              </div>
-
-              <div className="sp-comparison-bars">
-                {comparisonRows.map((row, index) => (
-                  <div className="sp-comparison-column" key={row.period}>
-                    <strong>{formatVnd(row.revenue)}</strong>
-                    <div className="sp-comparison-track">
-                      <span
-                        className={index === comparisonRows.length - 1 ? 'current' : ''}
-                        style={{ height: `${Math.max(row.revenue ? 8 : 2, (row.revenue / comparisonMax) * 100)}%` }}
-                      />
-                    </div>
-                    <b>{formatComparisonPeriod(row.period, comparisonResultMode)}</b>
-                    <small>{row.count} transactions</small>
-                  </div>
-                ))}
-              </div>
-
-              <div className={`sp-comparison-change ${comparisonChange !== null && comparisonChange < 0 ? 'negative' : ''}`}>
-                <i className={`bi ${comparisonChange !== null && comparisonChange < 0 ? 'bi-arrow-down-right' : 'bi-arrow-up-right'}`} />
-                <span>
-                  {comparisonChange === null
-                    ? 'New revenue compared with a zero previous period'
-                    : `${Math.abs(comparisonChange).toFixed(1)}% ${comparisonChange < 0 ? 'decrease' : 'increase'} from previous period`}
-                </span>
-              </div>
-            </AnalyticsCard>
-          </section>
-      )}
+      <section className="sp-source-comparison-grid sp-source-comparison-single" aria-label="Revenue comparison">
+        <RevenueComparisonCard onError={setError} />
+      </section>
     </AdminLayout>
   )
+}
+
+function RevenueSourceCard({
+  accent,
+  amount,
+  icon,
+  mode,
+  onModeChange,
+  series,
+  subtitle,
+  title,
+  transactionHistory,
+  transactionLabel,
+  transactions,
+}: {
+  accent: 'booking' | 'pass'
+  amount: number
+  icon: string
+  mode: TrendMode
+  onModeChange: (mode: TrendMode) => void
+  series: { label: string; color: string; data: ChartDatum[] }
+  subtitle: string
+  title: string
+  transactionHistory: TransactionHistoryItem[]
+  transactionLabel: string
+  transactions: number
+}) {
+  return (
+    <AnalyticsCard
+      className={`sp-report-source-card sp-report-source-${accent}`}
+      title={title}
+      subtitle={subtitle}
+    >
+      <div className="sp-report-source-top-grid">
+        <div className="sp-report-source-kpi">
+          <span className="sp-report-source-icon"><i className={`bi ${icon}`} /></span>
+          <div>
+            <small>Total revenue</small>
+            <strong>{formatVnd(amount)}</strong>
+          </div>
+          <div className="sp-report-source-transactions">
+            <strong>{transactions}</strong>
+            <span>{transactionLabel}</span>
+          </div>
+        </div>
+        <section className="sp-compact-history" aria-label={`${title} transaction history`}>
+          <header>
+            <div>
+              <strong>Transaction history</strong>
+              <small>Latest activity within the selected filters</small>
+            </div>
+            <span>{transactionHistory.length}</span>
+          </header>
+          <div className="sp-compact-history-list">
+            {transactionHistory.length ? transactionHistory.map((item) => (
+              <article key={item.id} className="sp-compact-history-item">
+                <span className="sp-compact-history-icon">
+                  <i className={`bi ${item.type === 'PAYMENT' ? 'bi-credit-card-fill' : item.type === 'RENEWAL' ? 'bi-arrow-repeat' : 'bi-calendar2-check-fill'}`} />
+                </span>
+                <div>
+                  <div><strong>{item.customer}</strong><b>{formatVnd(item.amount)}</b></div>
+                  <p>{item.detail}</p>
+                  <small>{item.licensePlate} · {formatTransactionTime(item.createdAt)}</small>
+                </div>
+              </article>
+            )) : (
+              <div className="sp-compact-history-empty"><i className="bi bi-receipt" />No transactions for this source.</div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <section className="sp-report-source-trend-panel">
+        <div className="sp-report-source-trend-header">
+          <div>
+            <strong>Revenue trend</strong>
+            <small>Performance within the selected filters</small>
+          </div>
+          <TrendTabs mode={mode} onChange={onModeChange} label={`${title} grouping`} />
+        </div>
+        <MultiLineChart series={[series]} formatValue={formatVnd} />
+      </section>
+    </AnalyticsCard>
+  )
+}
+
+function RevenueComparisonCard({ onError }: { onError: (message: string) => void }) {
+  const initial = comparisonDefaults('month')
+  const [source, setSource] = useState<RevenueGroup>('all')
+  const [mode, setMode] = useState<ComparisonMode>('month')
+  const [first, setFirst] = useState(initial.first)
+  const [second, setSecond] = useState(initial.second)
+  const [resultMode, setResultMode] = useState<ComparisonMode>('month')
+  const [rows, setRows] = useState<TimeRow[]>([])
+  const [loading, setLoading] = useState(false)
+
+  async function compare(
+    selection: { mode: ComparisonMode; first: string; second: string } = { mode, first, second },
+    selectedSource = source,
+  ) {
+    setLoading(true)
+    try {
+      setRows(await loadSourceComparison(selectedSource, selection.mode, selection.first, selection.second))
+      setResultMode(selection.mode)
+    } catch (requestError) {
+      onError(requestError instanceof Error ? requestError.message : 'Revenue comparison failed to load.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void compare({ mode: 'month', first: initial.first, second: initial.second })
+  }, []) // oxlint-disable-line react-hooks/exhaustive-deps
+
+  function changeMode(nextMode: ComparisonMode) {
+    const next = comparisonDefaults(nextMode)
+    setMode(nextMode)
+    setFirst(next.first)
+    setSecond(next.second)
+  }
+
+  function changeSource(nextSource: RevenueGroup) {
+    setSource(nextSource)
+    setRows([])
+    void compare({ mode, first, second }, nextSource)
+  }
+
+  const max = Math.max(...rows.map((row) => row.revenue), 1)
+  const previous = rows[0]?.revenue || 0
+  const current = rows[1]?.revenue || 0
+  const change = previous ? ((current - previous) / previous) * 100 : current ? null : 0
+
+  return (
+    <AnalyticsCard
+      className={`sp-comparison-card sp-source-comparison-card sp-source-comparison-${source}`}
+      title="Revenue comparison"
+      subtitle="Compare all revenue or focus on a single revenue source."
+      action={(
+        <div className="sp-comparison-source-tabs" role="group" aria-label="Revenue source">
+          {(['all', 'parking', 'subscription'] as RevenueGroup[]).map((item) => (
+            <button key={item} type="button" className={source === item ? 'active' : ''} onClick={() => changeSource(item)}>
+              {item === 'subscription' ? 'Subscriptions' : item[0].toUpperCase() + item.slice(1)}
+            </button>
+          ))}
+        </div>
+      )}
+    >
+      <div className="sp-source-comparison-label">
+        <span><i className={`bi ${source === 'all' ? 'bi-wallet2' : source === 'parking' ? 'bi-ticket-perforated-fill' : 'bi-calendar2-check-fill'}`} /></span>
+        <div><small>Comparing</small><strong>{source === 'all' ? 'All revenue' : source === 'parking' ? 'Parking' : 'Subscriptions'}</strong></div>
+        <div className="sp-comparison-tabs" role="group" aria-label="Comparison period">
+          {(['day', 'month', 'year'] as ComparisonMode[]).map((item) => (
+            <button key={item} type="button" className={mode === item ? 'active' : ''} onClick={() => changeMode(item)}>
+              {item[0].toUpperCase() + item.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="sp-comparison-controls">
+        <label>
+          <span>Period A</span>
+          <input
+            type={comparisonInputType(mode)}
+            min={mode === 'year' ? '1900' : undefined}
+            value={first}
+            onChange={(event) => setFirst(event.target.value)}
+          />
+        </label>
+        <label>
+          <span>Period B</span>
+          <input
+            type={comparisonInputType(mode)}
+            min={mode === 'year' ? '1900' : undefined}
+            value={second}
+            onChange={(event) => setSecond(event.target.value)}
+          />
+        </label>
+        <button type="button" onClick={() => void compare()} disabled={loading || !first || !second}>
+          <i className="bi bi-bar-chart-fill" /> {loading ? 'Comparing...' : 'Compare'}
+        </button>
+      </div>
+
+      <div className="sp-comparison-bars">
+        {rows.map((row, index) => (
+          <div className="sp-comparison-column" key={`${row.period}-${index}`}>
+            <strong>{formatVnd(row.revenue)}</strong>
+            <div className="sp-comparison-track">
+              <span
+                className={index === rows.length - 1 ? 'current' : ''}
+                style={{ height: `${Math.max(row.revenue ? 8 : 2, (row.revenue / max) * 100)}%` }}
+              />
+            </div>
+            <b>{formatComparisonPeriod(row.period, resultMode)}</b>
+            <small>{row.count} transactions</small>
+          </div>
+        ))}
+      </div>
+
+      <div className={`sp-comparison-change ${change !== null && change < 0 ? 'negative' : ''}`}>
+        <i className={`bi ${change !== null && change < 0 ? 'bi-arrow-down-right' : 'bi-arrow-up-right'}`} />
+        <span>
+          {change === null
+            ? 'New revenue compared with a zero previous period'
+            : `${Math.abs(change).toFixed(1)}% ${change < 0 ? 'decrease' : 'increase'} from previous period`}
+        </span>
+      </div>
+    </AnalyticsCard>
+  )
+}
+
+function TrendTabs({ mode, onChange, label }: { mode: TrendMode; onChange: (mode: TrendMode) => void; label: string }) {
+  return (
+    <div className="sp-chart-tabs" role="group" aria-label={label}>
+      {(['day', 'week', 'month'] as TrendMode[]).map((item) => (
+        <button key={item} type="button" className={mode === item ? 'active' : ''} onClick={() => onChange(item)}>
+          {item[0].toUpperCase() + item.slice(1)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function selectTrendRows(report: ReportData | null, source: 'booking' | 'pass', mode: TrendMode) {
+  if (!report) return []
+  if (source === 'booking') {
+    if (mode === 'day') return report.nonMonthlyPassByDay
+    if (mode === 'week') return report.nonMonthlyPassByWeek
+    return report.nonMonthlyPassByMonth
+  }
+  if (mode === 'day') return report.monthlyPassByDay
+  if (mode === 'week') return report.monthlyPassByWeek
+  return report.monthlyPassByMonth
+}
+
+function toChartData(rows: TimeRow[]): ChartDatum[] {
+  return rows.map((row) => ({
+    label: row.period,
+    value: row.revenue,
+    meta: `${row.count} transactions`,
+  }))
+}
+
+function shareOf(amount = 0, total = 0) {
+  if (!total) return 0
+  return Math.max(0, Math.min(100, (amount / total) * 100))
+}
+
+function formatReportRange(filters: AnalyticsFilters, report: ReportData) {
+  if (filters.allTimes) return 'All-time revenue'
+  return `${formatShortDate(report.startDate)} – ${formatShortDate(report.endDate)}`
+}
+
+function formatShortDate(value: string) {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Intl.DateTimeFormat('en', { day: '2-digit', month: 'short', year: 'numeric' })
+    .format(new Date(year, month - 1, day))
+}
+
+async function loadSourceComparison(
+  source: RevenueGroup,
+  mode: ComparisonMode,
+  first: string,
+  second: string,
+) {
+  const revenueSources = source === 'all'
+    ? ['']
+    : source === 'subscription' ? ['MONTHLY_PASS'] : ['', 'MONTHLY_PASS']
+  const reports = await Promise.all(revenueSources.map(async (revenueSource) => {
+    const base = { ...defaultAnalyticsFilters(), allTimes: true, revenueSource }
+    const query = new URLSearchParams(analyticsQuery(base))
+    query.set('compareMode', mode)
+    query.set('compareFirst', first)
+    query.set('compareSecond', second)
+    return requestJson<ReportData>(`/api/v1/admin/reports?${query}`)
+  }))
+
+  return [first, second].map((period) => {
+    const combined = reports[0].selectedComparison.find((candidate) => candidate.period === period)
+    if (source === 'all' || source === 'subscription') {
+      return { period, count: combined?.count || 0, revenue: combined?.revenue || 0 }
+    }
+    const subscription = reports[1].selectedComparison.find((candidate) => candidate.period === period)
+    return {
+      period,
+      count: Math.max(0, (combined?.count || 0) - (subscription?.count || 0)),
+      revenue: (combined?.revenue || 0) - (subscription?.revenue || 0),
+    }
+  })
 }
 
 function formatComparisonPeriod(value: string, mode: ComparisonMode) {
@@ -382,7 +521,7 @@ function comparisonInputType(mode: ComparisonMode) {
   return 'number'
 }
 
-function comparisonDefaults(mode: ComparisonMode): Omit<ComparisonSelection, 'mode'> {
+function comparisonDefaults(mode: ComparisonMode) {
   const current = new Date()
   const previous = new Date(current)
   if (mode === 'day') previous.setDate(previous.getDate() - 1)
@@ -395,4 +534,16 @@ function comparisonDefaults(mode: ComparisonMode): Omit<ComparisonSelection, 'mo
     return `${date.getFullYear()}-${month}-${String(date.getDate()).padStart(2, '0')}`
   }
   return { first: value(previous), second: value(current) }
+}
+
+function formatTransactionTime(value: string) {
+  const normalized = value.includes('T') ? value : value.replace(' ', 'T')
+  const date = new Date(normalized)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('en', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
 }

@@ -1,9 +1,10 @@
 /* Reliability & Accessibility Improvements: Enforced proper semantic ARIA roles across icons and interactive elements. Linked form inputs with descriptive hint/error blocks via aria-describedby for screen reader compatibility. */
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import { apiUrl } from '../admin/adminApi'
 import SuccessOverlay from '../../components/SuccessOverlay'
+import CaptchaWidget from '../../components/booking/CaptchaWidget'
 import styles from './CustomerAuth.module.css'
 
 /**
@@ -30,12 +31,40 @@ export default function CustomerRegisterPage() {
   const [overlayShow, setOverlayShow] = useState(false)
   const [overlaySubtitle, setOverlaySubtitle] = useState('Redirecting you to sign in with your new account…')
 
+  // Math CAPTCHA before creating an account
+  const [captchaEnabled, setCaptchaEnabled] = useState(false)
+  const [captchaToken, setCaptchaToken] = useState('')
+  const [captchaQuestion, setCaptchaQuestion] = useState('')
+  const [captchaAnswer, setCaptchaAnswer] = useState('')
+
   // Auto-redirect if already logged in
   useEffect(() => {
     if (isAuthenticated) {
       navigate('/customer/dashboard', { replace: true })
     }
   }, [isAuthenticated, navigate])
+
+  /* ── CAPTCHA (security verification) ──────────────────────────────────── */
+  const loadCaptcha = useCallback(async () => {
+    try {
+      const res = await fetch(apiUrl('/api/v1/customer/auth/captcha'))
+      if (res.ok) {
+        const data = await res.json()
+        if (data.success) {
+          setCaptchaEnabled(data.captchaEnabled || false)
+          setCaptchaToken(data.captchaToken || '')
+          setCaptchaQuestion(data.question || '')
+          setCaptchaAnswer('')
+        }
+      }
+    } catch {
+      // CAPTCHA unavailable — registration will still be allowed
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadCaptcha()
+  }, [loadCaptcha])
 
   // Field verification and constraint checking
   const validate = (): boolean => {
@@ -69,6 +98,10 @@ export default function CustomerRegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validate()) return
+    if (captchaEnabled && !captchaAnswer.trim()) {
+      setErrorMsg('Please solve the security verification before creating your account.')
+      return
+    }
 
     setLoading(true)
     setErrorMsg('')
@@ -78,6 +111,8 @@ export default function CustomerRegisterPage() {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         password: password,
+        captchaToken,
+        captchaAnswer: captchaAnswer.trim(),
       })
 
       const res = await fetch(apiUrl('/api/v1/customer/auth/register'), {
@@ -104,6 +139,8 @@ export default function CustomerRegisterPage() {
         }, hasOutstandingFee ? 4500 : 1500)
       } else {
         setErrorMsg(data.message || 'Registration failed. Email may already be in use.')
+        // CAPTCHA tokens are single-use, so issue a fresh challenge on failure
+        void loadCaptcha()
       }
     } catch {
       setErrorMsg('Server connection error. Please try again later.')
@@ -228,6 +265,16 @@ export default function CustomerRegisterPage() {
             </div>
           </div>
           {passErr && <div id="reg-password-error" className={`${styles.errorText} mb-3`} aria-live="polite"><i aria-hidden="true" className="bi bi-x-circle"></i> {passErr}</div>}
+
+          {/* Security verification */}
+          {captchaEnabled && (
+            <CaptchaWidget
+              question={captchaQuestion}
+              answer={captchaAnswer}
+              onAnswerChange={setCaptchaAnswer}
+              onRefresh={loadCaptcha}
+            />
+          )}
 
           <button type="submit" className={`${styles.submitBtn} mt-2`} disabled={loading || overlayShow}>
             {loading ? (

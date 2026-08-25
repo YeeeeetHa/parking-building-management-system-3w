@@ -35,12 +35,14 @@ The repository contains two applications that run together during development:
 - Hold a slot temporarily while completing a booking.
 - Prevent overlapping bookings for the same vehicle or slot.
 - Validate customer details and Vietnamese license-plate formats.
+- Complete public forms (registration, tracking, feedback, cancellation) protected by visual CAPTCHA challenges to prevent automated spam.
 - Calculate quotes from vehicle type, duration, pricing rules, and system configuration.
-- Pay by cash or online via VNPay.
+- Pay by cash or online via VNPay with optional face verification.
 - Receive and display a QR parking ticket.
 - Track or cancel a booking using customer information (with pre-filled contact details for logged-in users).
-- Submit feedback with auto-filled customer profile details.
+- Submit feedback with auto-filled customer profile details and attachments.
 - Register customer accounts, log in with password or Google OAuth (with RS256 token and anti-replay nonce verification).
+- Self-service customer dashboard for managing registered vehicles, dispute records, and parking history.
 - Purchase 30-day monthly parking passes with ANPR recognition across vehicle categories.
 - Self-service monthly pass portal: pause, resume, renew (+30 days), change registered license plate, or cancel subscriptions.
 - Seamless cross-tab session persistence for logged-in customer and staff sessions.
@@ -49,14 +51,16 @@ The repository contains two applications that run together during development:
 ### Staff operations
 
 - Sign in with a staff account or a linked Google account.
-- View the operational dashboard and booking ledger.
-- Scan QR tickets and perform check-in/check-out.
+- View the categorized operational dashboard (occupancy, awaiting arrivals, upcoming schedule in 24h, future bookings, maintenance, customer signals).
+- Scan QR tickets, perform gate check-in/check-out, and verify driver face evidence.
 - Relocate active bookings when permitted.
 - Track vehicles currently inside the facility.
+- Manage customer operational issues queue and assign staff handlers.
+- Track customer overstay debts and manage blacklisted accounts.
 
 ### Manager and administrator operations
 
-- View occupancy, revenue, traffic, and operational reports.
+- View occupancy, revenue, traffic, comparative periods, and operational reports.
 - Manage parking-slot operational states and pricing rules.
 - Manage facility floors, zones (areas), slots, and vehicle types (administrator only).
 - Configure zone map layouts (`Motorbike Compact`, `Standard Car`, `Large SUV / Truck`, `VIP & EV Charging`, `Hybrid / Mixed Vehicles`).
@@ -64,8 +68,9 @@ The repository contains two applications that run together during development:
 - Perform bulk addition of sequential slots (with 3-digit `xxx` code formatting and a 999-slot capacity limit per zone).
 - Execute batch actions (enable, disable, maintenance, set available, delete, reassign zone, change vehicle type) on multi-selected slots.
 - Real-time slot status polling with operational status controls (available, reserved, occupied, maintenance, inactive).
-- Manage system configuration and exception/refund workflows.
+- Manage system configuration and exception/refund workflows with automated policy validation.
 - Review and update customer feedback with staff notes and extended processing statuses (`pending`, `in_progress`, `resolved`, `rejected`, `open`, `closed`).
+- Record and investigate physical damage incidents with photo attachments and responsible-party determination.
 - Create, edit, lock, unlock, and re-role staff accounts (administrator only).
 - Record important actions in the audit log.
 
@@ -308,24 +313,30 @@ Staff login creates a random 256-bit opaque token. The backend accepts it throug
 | Route | Purpose |
 |---|---|
 | `/` | Public home and availability overview |
-| `/login` | Staff login and Google sign-in |
+| `/login` | Staff and customer login with Google OAuth |
+| `/customer/register` | Customer account registration |
+| `/customer/dashboard` | Customer dashboard, vehicles, and dispute center |
+| `/customer/my-passes` | Customer active/expired monthly passes |
 | `/forgot-password`, `/reset-password` | OTP password recovery |
 | `/customer/book` | Search, hold, and book a slot |
 | `/customer/booking-qr` | Display a booking ticket and QR code |
-| `/customer/track` | Track bookings |
-| `/customer/cancel-booking` | Customer cancellation |
-| `/customer/feedback` | Submit feedback |
+| `/customer/track` | Track bookings with CAPTCHA verification |
+| `/customer/cancel-booking` | Customer cancellation with CAPTCHA validation |
+| `/customer/feedback` | Submit customer feedback with attachments |
 | `/staff/dashboard` | Staff operational dashboard |
 | `/staff/walk-in` | Staff-operated walk-in booking, ticket, and immediate check-in |
-| `/staff/qr-scanner` | QR-based entry/exit operations |
-| `/admin/dashboard` | Manager/admin overview |
-| `/admin/bookings` | Booking management |
+| `/staff/qr-scanner` | QR and face-based entry/exit operations |
+| `/staff/issues` | Customer operational issues queue |
+| `/staff/blacklist` | Blacklisted accounts and overstay debt tracking |
+| `/admin/dashboard` | Manager/admin operational overview |
+| `/admin/bookings` | Booking management ledger |
 | `/admin/facility` | Facility management (floors, zones, slots, vehicle types) |
 | `/admin/staff-management` | Staff administration |
-| `/admin/customer-feedback` | Feedback management |
-| `/admin/refund-exceptions` | Exception/refund queue |
-| `/admin/reports` | Revenue and traffic reports |
+| `/admin/customer-feedback` | Feedback management and supervisor review |
+| `/admin/refund-exceptions` | Exception and refund workflow queue |
+| `/admin/reports` | Revenue, traffic, and comparison reports |
 | `/admin/vehicle-tracking` | Active vehicle tracking |
+| `/admin/damage-incidents` | Facility damage incident tracking |
 | `/admin/system-config` | Runtime business configuration |
 
 ### Backend API summary
@@ -334,18 +345,21 @@ Base URL: `http://localhost:8080/Parking_Slot`
 
 | Group | Endpoint | Purpose |
 |---|---|---|
-| Auth | `POST /api/v1/auth/login` | Staff password login |
+| Auth | `POST /api/v1/auth/login` | Staff and customer password login |
 | Auth | `GET/POST /api/v1/auth/google` | Google client config and token exchange |
+| Auth | `GET /api/v1/auth/captcha` | Generate registration CAPTCHA |
 | Auth | `POST /api/v1/auth/logout` | Revoke the current session |
 | Auth | `POST /api/v1/auth/forgot-password` | Send reset OTP |
 | Auth | `POST /api/v1/auth/verify-otp` | Verify reset OTP |
 | Auth | `POST /api/v1/auth/reset-password` | Store a new password |
+| Customer | `/api/v1/customer/auth/*` | Customer profile, registered vehicles, disputes |
 | Public | `GET /api/v1/slots/summary` | Capacity summary |
 | Public | `POST /api/v1/slots/ai-pick` | Recommend an available slot |
 | Slot | `GET /api/v1/slots/status` | Authenticated legacy slot status list |
 | Public | `GET /api/v1/vehicle-types` | Vehicle types and base prices |
 | Public | `GET /api/v1/pricing-rules/public` | Active public pricing rules |
 | Booking | `GET /api/v1/bookings/track` | Track customer bookings |
+| Booking | `GET /api/v1/bookings/track/captcha` | Generate tracking CAPTCHA |
 | Booking | `GET /api/v1/bookings/list` | Operational booking ledger |
 | Booking | `POST /api/v1/bookings/checkin` | Check in a booking |
 | Booking | `POST /api/v1/bookings/checkout` | Check out a booking |
@@ -354,6 +368,7 @@ Base URL: `http://localhost:8080/Parking_Slot`
 | Booking | `PUT /api/v1/bookings/edit` | Edit a booking |
 | Booking | `DELETE /api/v1/bookings/cancel` | Manager cancellation |
 | Booking | `POST /api/v1/bookings/customer-cancel` | Public customer cancellation |
+| Monthly Pass | `/api/v1/monthly-passes/*` | Monthly pass plans, purchase, renewal, plate update |
 | Walk-in | `GET /api/v1/walk-ins/slots` | List live compatible slots for authorized staff |
 | Walk-in | `POST /api/v1/walk-ins` | Atomically create and check in a walk-in vehicle |
 | Payment | `GET /api/v1/payment/slots` | Find compatible slots |
@@ -378,8 +393,12 @@ Base URL: `http://localhost:8080/Parking_Slot`
 | Analytics | `GET /api/v1/staff/dashboard` | Filtered occupancy, session, customer, vehicle, revenue, adjustment, and pass metrics |
 | Admin | `/api/v1/admin/refund-exceptions/*` | Manage exception/refund records |
 | Admin | `/api/v1/staff`, `/lock`, `/role` | Manage staff accounts |
-| Other | `POST /api/feedback` | Submit customer feedback |
-| Other | `POST /api/v1/assistant/chat` | Parking assistant chat |
+| Issues | `/api/v1/customer/issues/*` | Customer operational issue reporting, queues, and escalation |
+| Blacklist | `/api/v1/blacklist/*` | Customer account blacklisting and overstay debts |
+| Damage | `/api/v1/damage-incidents/*` | Vehicle damage incident logging and investigation |
+| Feedback | `POST /api/feedback` | Submit customer feedback |
+| Feedback | `GET /api/feedback/captcha` | Generate feedback CAPTCHA |
+| Assistant | `POST /api/v1/assistant/chat` | Parking assistant chat |
 
 Import `docs/SmartParking.postman_collection.json` for request examples and a smoke-test workflow.
 
@@ -389,13 +408,13 @@ The main schema includes:
 
 | Area | Tables |
 |---|---|
-| People and vehicles | `Staff`, `Vehicle`, `Vehicle_type` |
-| Parking inventory | `Floor`, `Parking_area`, `Parking_slot`, `Slot_hold` |
-| Booking lifecycle | `Booking`, `Ticket`, `Parking_log` |
-| Billing | `Payment`, `Payment_method`, `Pricing_rules` |
-| Operations | `Feedback`, `Refund_exception`, `Revenue_adjustment`, `SystemConfig`, `Audit_log` |
+| People and vehicles | `Customer`, `Staff`, `Vehicle`, `Vehicle_type`, `Vehicle_ownership_history` |
+| Parking inventory | `Building`, `Floor`, `Parking_area`, `Parking_slot`, `Slot_hold` |
+| Booking & gate access | `Booking`, `Ticket`, `QR_card`, `QR_card_session`, `Parking_log` |
+| Billing & passes | `Payment`, `Payment_method`, `Pricing_rules`, `Monthly_pass`, `Monthly_pass_plan`, `Monthly_pass_renewal` |
+| Operations & signals | `Customer_issue`, `Issue_attachment`, `Feedback`, `FeedbackAttachment`, `Refund_exception`, `Revenue_adjustment`, `Blacklist`, `Overstay_debt`, `SystemConfig`, `Audit_log` |
 
-`dbo.Customer` table creation DDL and seed data are archived under `database/outdated/Customer_outdated.sql` as customer details are tracked directly inside `dbo.Booking`.
+Customer details and accounts are managed in `dbo.Customer`, linking vehicle ownership, subscriptions, and dispute records.
 
 Seed data is for local development only. It includes shared/plain-text development passwords that are accepted for backward compatibility. New and reset passwords are stored with PBKDF2-HMAC-SHA256.
 

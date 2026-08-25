@@ -11,11 +11,13 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import controller.payment.PaymentSupport;
 import dao.BookingJpaController.BookingOperationResult;
 import dao.BookingJpaController.CustomerCancellationSummary;
 import dto.Booking;
 import dto.Customer;
 import utils.GmailNotifier;
+import utils.JpaFactory;
 import utils.OtpStore;
 
 /**
@@ -126,6 +128,17 @@ public class BookingTrackController extends BookingBaseServlet {
             return;
         }
 
+        // Guests (no signed-in account) must pass the math CAPTCHA before an OTP is sent.
+        boolean isGuest = resolveCustomerId(request) == null;
+        if (isGuest && PaymentSupport.captchaEnabled()
+                && !utils.CaptchaStore.getInstance().verifyCaptcha(
+                        trim(request.getParameter("captchaToken")),
+                        trim(request.getParameter("captchaAnswer")))) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Security verification failed. Please solve the math question and try again.");
+            return;
+        }
+
         try {
             List<Booking> bookings = bookingDao.findBookingsForTracking(query);
             Booking target = firstBookingWithEmail(bookings);
@@ -140,13 +153,22 @@ public class BookingTrackController extends BookingBaseServlet {
             log("[DEVELOPMENT] Booking track OTP for " + email + " is: " + otp);
             System.out.println("[DEVELOPMENT] Booking track OTP for " + email + " is: " + otp);
 
-            if (!GmailNotifier.sendBookingTrackOtp(email, target.getCustomerName(), otp)) {
-                writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                        "OTP email could not be sent. Check SMTP configuration and try again.");
-                return;
-            }
-
+            // Store the OTP immediately and respond without blocking on SMTP delivery.
             OtpStore.store(trackOtpKey(email), otp, TRACK_OTP_EXPIRY_SECONDS);
+            final String recipientEmail = email;
+            final String customerName = target.getCustomerName();
+            final String otpCode = otp;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        GmailNotifier.sendBookingTrackOtp(recipientEmail, customerName, otpCode);
+                    } catch (Exception ignored) {
+                        log("Failed to send booking tracking OTP email for " + recipientEmail, ignored);
+                    }
+                }
+            }, "booking-track-otp-" + recipientEmail).start();
+
             response.getWriter().write("{\"success\":true,\"maskedEmail\":\"" + escapeJson(maskEmail(email))
                     + "\",\"message\":\"OTP sent.\"}");
         } catch (Exception exception) {
@@ -236,7 +258,12 @@ public class BookingTrackController extends BookingBaseServlet {
             }
 
             long diffMs = targetTime.getTime() - now.getTime();
-            double refundPct = diffMs >= 24L * 60L * 60L * 1000L ? 1.0 : 0.75;
+            int fullRefundHours = readRefundConfig("REFUND_FULL_REFUND_HOURS", 24, 0, 720);
+            int fullPercent = readRefundConfig("REFUND_FULL_PERCENT", 100, 0, 100);
+            int partialPercent = readRefundConfig("REFUND_PARTIAL_PERCENT", 75, 0, 100);
+            long thresholdMs = fullRefundHours * 60L * 60L * 1000L;
+            int refundPercent = diffMs >= thresholdMs ? fullPercent : partialPercent;
+            double refundPct = refundPercent / 100.0d;
 
             BookingOperationResult result = bookingDao.customerCancel(bookingId, refundPct);
             if (!result.isSuccess()) {
@@ -260,6 +287,30 @@ public class BookingTrackController extends BookingBaseServlet {
                     + ",\"message\":\"Booking cancelled successfully.\"}");
         } catch (Exception exception) {
             handleServerError(response, "Unable to cancel booking.", exception);
+        }
+    }
+
+    /**
+     * Reads an integer refund policy value from SystemConfig.
+     * Falls back to the default when the key is missing, unparsable,
+     * or out of the allowed range (clamped to [min, max]).
+     *
+     * @param key the SystemConfig key
+     * @param fallback value used when the key is absent or invalid
+     * @param min minimum allowed value
+     * @param max maximum allowed value
+     * @return the clamped config value
+     */
+    private int readRefundConfig(String key, int fallback, int min, int max) {
+        try {
+            String raw = JpaFactory.getSystemConfigController().getValue(key);
+            if (raw == null) {
+                return fallback;
+            }
+            int value = Integer.parseInt(raw.trim());
+            return Math.max(min, Math.min(max, value));
+        } catch (Exception ignored) {
+            return fallback;
         }
     }
 }

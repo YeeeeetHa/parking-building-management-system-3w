@@ -15,6 +15,45 @@
     EXEC sp_MSforeachtable "ALTER TABLE ? NOCHECK CONSTRAINT ALL";
     GO
 
+    IF OBJECT_ID('dbo.System_notification', 'U') IS NOT NULL BEGIN DELETE FROM dbo.System_notification; DBCC CHECKIDENT ('dbo.System_notification', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Issue_attachment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Issue_attachment; DBCC CHECKIDENT ('dbo.Issue_attachment', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.CustomerIssueAttachment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.CustomerIssueAttachment; DBCC CHECKIDENT ('dbo.CustomerIssueAttachment', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Customer_issue', 'U') IS NOT NULL
+    BEGIN
+        DELETE FROM dbo.Customer_issue;
+        DBCC CHECKIDENT ('dbo.Customer_issue', RESEED, 0);
+        -- SQL Server starts a table that has NEVER contained a row at the
+        -- reseed value itself (0), which would make the next created issue
+        -- #0 instead of #1. Inserting and removing one dummy row forces the
+        -- next generated customer_issue_id to be 1. All constraints are
+        -- disabled during this reset pass (see step 0), so the dummy row
+        -- needs no real customer or booking.
+        IF IDENT_CURRENT('dbo.Customer_issue') = 0
+           AND NOT EXISTS (SELECT 1 FROM dbo.Customer_issue)
+        BEGIN
+            SET IDENTITY_INSERT dbo.Customer_issue ON;
+            INSERT INTO dbo.Customer_issue
+                (customer_issue_id, customer_id, issue_type, [status], priority)
+            VALUES (1, 1, 'other', 'closed', 'low');
+            SET IDENTITY_INSERT dbo.Customer_issue OFF;
+            DELETE FROM dbo.Customer_issue;
+            DBCC CHECKIDENT ('dbo.Customer_issue', RESEED, 0);
+        END
+    END
+    GO
+    IF OBJECT_ID('dbo.Overstay_debt', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Overstay_debt; DBCC CHECKIDENT ('dbo.Overstay_debt', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Blacklist_report', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Blacklist_report; DBCC CHECKIDENT ('dbo.Blacklist_report', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Staff_assignment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Staff_assignment; DBCC CHECKIDENT ('dbo.Staff_assignment', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Shift_template', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Shift_template; DBCC CHECKIDENT ('dbo.Shift_template', RESEED, 0); END
+    GO
+    IF OBJECT_ID('dbo.Vehicle_ownership_history', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Vehicle_ownership_history; DBCC CHECKIDENT ('dbo.Vehicle_ownership_history', RESEED, 0); END
+    GO
     IF OBJECT_ID('dbo.Payment_status_history', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Payment_status_history; DBCC CHECKIDENT ('dbo.Payment_status_history', RESEED, 0); END
     GO
     IF OBJECT_ID('dbo.Payment_status_override', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Payment_status_override; DBCC CHECKIDENT ('dbo.Payment_status_override', RESEED, 0); END
@@ -79,9 +118,6 @@
     IF OBJECT_ID('dbo.SystemConfig', 'U') IS NOT NULL BEGIN DELETE FROM dbo.SystemConfig; END
     GO
 
-    EXEC sp_MSforeachtable "ALTER TABLE ? WITH CHECK CHECK CONSTRAINT ALL";
-    GO
-
     -- =====================================================================
     -- 1. Staff
     --    Rows are inserted in role order: Admin → Manager → Staff → Attendant.
@@ -102,12 +138,11 @@
     INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (6, N'Do Thi Phuong', '0912345678', 'dothif@email.com', 'Staff', '2025-03-01 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
     INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (7, N'Bui Van Giang', '0987654321', 'buivang@email.com', 'Staff', '2025-04-15 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
     INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (11, N'Vo Minh Tam', '0912456789', 'vominhtam@email.com', 'Staff', '2026-07-20 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
-    -- Attendant
-    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (12, N'Tran Van Bao', '0911222333', 'bruhfunnty@gmail.com', 'attendant', '2026-07-21 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
-    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (13, N'Le Thi Ngoc', '0911222334', 'lethingoc.att@email.com', 'attendant', '2026-07-22 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
-    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (14, N'Pham Van Hoa', '0911222335', 'phamvanhoa.att@email.com', 'attendant', '2026-07-23 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
-    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (15, N'Nguyen Thi Mai', '0911222336', 'nguyenthimai.att@email.com', 'attendant', '2026-07-24 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
-    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (16, N'Do Van Phat', '0911222337', 'dovanphat.att@email.com', 'attendant', '2026-07-25 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
+    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (12, N'Tran Van Bao', '0911222333', 'bruhfunnty@gmail.com', 'Staff', '2026-07-21 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
+    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (13, N'Le Thi Ngoc', '0911222334', 'lethingoc@email.com', 'Staff', '2026-07-22 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
+    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (14, N'Pham Van Hoa', '0911222335', 'phamvanhoa@email.com', 'Staff', '2026-07-23 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
+    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (15, N'Nguyen Thi Mai', '0911222336', 'nguyenthimai@email.com', 'Staff', '2026-07-24 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
+    INSERT INTO [dbo].[Staff] ([staff_id],[name],[phone],[email],[role],[create_at],[status],[password]) VALUES (16, N'Do Van Phat', '0911222337', 'dovanphat@email.com', 'Staff', '2026-07-25 08:00:00', 'active', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=')
     SET IDENTITY_INSERT [dbo].[Staff] OFF
     GO
 
@@ -132,7 +167,9 @@
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('CURRENCY_SYMBOL', 'VND');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('GRACE_PERIOD_MINUTES', '30');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BILLING_ROUNDING_MINUTES', '60');
-    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('FREE_CANCELLATION_MINUTES', '60');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('REFUND_FULL_REFUND_HOURS', '24');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('REFUND_FULL_PERCENT', '100');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('REFUND_PARTIAL_PERCENT', '75');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MAX_OVERDUE_DAYS', '7');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('OVERSTAY_PAYMENT_DEADLINE_DAYS', '7');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MAX_OVERNIGHT_CHARGE', '100000');
@@ -180,12 +217,12 @@
         first_hour_price, next_hour_price, max_daily_price, is_active,
         effective_from, effective_to)
     VALUES
-        (1, 1, 4000.00, 3000.00, 20000.00, 1, '2026-01-01', '2099-12-31'),
-        (2, 2, 6000.00, 5000.00, 40000.00, 1, '2026-01-01', '2099-12-31'),
-        (3, 3, 7000.00, 6000.00, 50000.00, 1, '2026-01-01', '2099-12-31'),
-        (4, 1, 3000.00, 2500.00, 18000.00, 0, '2025-01-01', '2025-12-31'),
-        (5, 2, 5000.00, 4000.00, 35000.00, 0, '2025-01-01', '2025-12-31'),
-        (6, 3, 6000.00, 5000.00, 45000.00, 0, '2025-01-01', '2025-12-31');
+        (1, 1, 14000.00, 13000.00, 30000.00, 1, '2026-01-01', '2099-12-31'),
+        (2, 2, 16000.00, 15000.00, 50000.00, 1, '2026-01-01', '2099-12-31'),
+        (3, 3, 17000.00, 16000.00, 60000.00, 1, '2026-01-01', '2099-12-31'),
+        (4, 1, 13000.00, 12500.00, 28000.00, 0, '2025-01-01', '2025-12-31'),
+        (5, 2, 15000.00, 14000.00, 45000.00, 0, '2025-01-01', '2025-12-31'),
+        (6, 3, 16000.00, 15000.00, 55000.00, 0, '2025-01-01', '2025-12-31');
     SET IDENTITY_INSERT dbo.Pricing_rules OFF;
     GO
 
@@ -1541,8 +1578,15 @@
     GO
 
     -- =====================================================================
-    -- 12. Refund_exception (2 samples only inserted if the table exists
-    --     i.e. the 2026-07-10_refund_exception.sql migration has been run)
+    -- 12. Refund_exception (3 refund-log samples only inserted if the table
+    --     exists, i.e. the 2026-07-10_refund_exception.sql migration has been
+    --     run). The admin Refund Logs page (/admin/refund-exceptions) derives
+    --     its display status from exception_category/exception_type
+    --     (RefundExceptionController.refundStatus): "Refunded" means the
+    --     customer cancelled before arrival; "Auto-Canceled" means they did
+    --     not cancel before arrival / check-in time.
+    --     The stored status column must instead use the workflow statuses
+    --     enforced by CK_RefundException_status ('resolved'/'cancelled').
     -- =====================================================================
     IF OBJECT_ID('dbo.Refund_exception', 'U') IS NOT NULL
     BEGIN
@@ -1550,23 +1594,29 @@
 
         INSERT INTO dbo.Refund_exception
             (refund_exception_id, booking_id, ticket_id, payment_id, customer_name, customer_email, license_plate, payment_method,
-            original_amount, refund_amount, refund_reason, exception_type, status, retry_count, staff_note,
+            original_amount, refund_amount, refund_reason, exception_type, title, status, retry_count, staff_note,
             created_by, handled_by, created_at, updated_at, resolved_at)
         VALUES
-            -- Tran Thu Ha paid via VNPay (booking_id 2, payment_id 2) but staff had to cancel
-            -- her booking, so the system flagged the 80,000 VND for a pending refund review.
-            (1, 2, NULL, 2, N'Tran Thu Ha', NULL, NULL, 'VNPay',
-            80000.00, 80000.00, N'Customer requested cancellation', 'payment_paid_booking_cancelled', 'pending_review', 0,
+            -- Tran Thu Ha paid via VNPay and cancelled well before arrival
+            -- (>= 24h), so the full 80,000 VND was refunded (100%).
+            (1, 2, NULL, 2, N'Tran Thu Ha', N'phamankhangcm@gmail.com', N'30G-456.78', 'VNPay',
+            80000.00, 80000.00, N'Customer refunded before arrival time (100% refund)', 'customer_cancellation', N'Refund of booking #2', 'resolved', 0,
             NULL, 1, NULL,
-            DATEADD(hour, -3, SYSDATETIME()), DATEADD(hour, -3, SYSDATETIME()), NULL),
+            DATEADD(hour, -3, SYSDATETIME()), DATEADD(hour, -3, SYSDATETIME()), DATEADD(hour, -3, SYSDATETIME())),
 
-            -- Nguyen Minh Anh already checked in (booking_id 3, payment_id 3) but there was
-            -- an issue with the slot. Manager flagged it for manual review.
-            (2, 3, NULL, 3, N'Nguyen Minh Anh', NULL, NULL, 'VNPay',
-            100000.00, 100000.00, N'Slot conflicted during check-in', 'checked_in_refund_review', 'manual_required', 0,
-            N'Customer checked in but slot assignment conflicted. Holding for manager decision.',
-            2, NULL,
-            DATEADD(day, -1, SYSDATETIME()), DATEADD(hour, -5, SYSDATETIME()), NULL);
+            -- Dang Thanh Nam did not cancel before arrival / check-in, so the
+            -- booking was auto-canceled and nothing was refunded (0%).
+            (2, 6, NULL, 6, N'Dang Thanh Nam', N'thanhnam@gmail.com', N'60C-345.67', 'VNPay',
+            58000.00, 0.00, N'Customer did not cancel before arrival or check-in time; booking auto-canceled', 'auto_cancelled', N'Refund of booking #6', 'cancelled', 0,
+            NULL, NULL, NULL,
+            DATEADD(day, -1, SYSDATETIME()), DATEADD(day, -1, SYSDATETIME()), NULL),
+
+            -- Ta Minh Khoa cancelled less than 24h before arrival, so 75% of
+            -- the 100,000 VND payment was refunded.
+            (3, 10, NULL, 3, N'Ta Minh Khoa', N'minhkhoa@gmail.com', N'88A-567.89', 'VNPay',
+            100000.00, 75000.00, N'Customer refunded before arrival time (75% refund)', 'customer_cancellation', N'Refund of booking #10', 'resolved', 0,
+            NULL, NULL, NULL,
+            DATEADD(day, -2, SYSDATETIME()), DATEADD(day, -2, SYSDATETIME()), DATEADD(day, -2, SYSDATETIME()));
 
         SET IDENTITY_INSERT dbo.Refund_exception OFF;
     END
@@ -1635,12 +1685,12 @@
     IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'EARLY_CHECK_IN_MINUTES')
     BEGIN
         INSERT INTO dbo.SystemConfig (config_key, config_value)
-        VALUES ('EARLY_CHECK_IN_MINUTES', '30');
+        VALUES ('EARLY_CHECK_IN_MINUTES', '15');
     END
     ELSE
     BEGIN
         UPDATE dbo.SystemConfig
-        SET config_value = '30', updated_at = SYSDATETIME()
+        SET config_value = '15', updated_at = SYSDATETIME()
         WHERE config_key = 'EARLY_CHECK_IN_MINUTES';
     END;
 
@@ -1698,16 +1748,22 @@
         WHERE config_key = 'FACE_IMAGE_RETENTION_DAYS';
     END;
 
-    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'FREE_CANCELLATION_MINUTES')
+    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'REFUND_FULL_REFUND_HOURS')
     BEGIN
         INSERT INTO dbo.SystemConfig (config_key, config_value)
-        VALUES ('FREE_CANCELLATION_MINUTES', '60');
-    END
-    ELSE
+        VALUES ('REFUND_FULL_REFUND_HOURS', '24');
+    END;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'REFUND_FULL_PERCENT')
     BEGIN
-        UPDATE dbo.SystemConfig
-        SET config_value = '60', updated_at = SYSDATETIME()
-        WHERE config_key = 'FREE_CANCELLATION_MINUTES';
+        INSERT INTO dbo.SystemConfig (config_key, config_value)
+        VALUES ('REFUND_FULL_PERCENT', '100');
+    END;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'REFUND_PARTIAL_PERCENT')
+    BEGIN
+        INSERT INTO dbo.SystemConfig (config_key, config_value)
+        VALUES ('REFUND_PARTIAL_PERCENT', '75');
     END;
 
     -- Booking lead time configuration (idempotent)
@@ -1786,9 +1842,31 @@
             (blacklist_id, customer_name, email, license_plate, reason,
             created_by_staff_id, created_at, updated_by_staff_id, updated_at)
         VALUES
-            (@seed_blacklist_id, N'Duong', 'tungduongcgz@icloud.com', '60AA12345', N'Vi phạm nội quy bãi đỗ',
+            (@seed_blacklist_id, N'Duong', 'tungduongcgz@icloud.com', '60AA12345', N'Violation of parking regulations and repeated unauthorized overnight stays',
             5, SYSDATETIME(), 5, SYSDATETIME());
         SET IDENTITY_INSERT dbo.Blacklist OFF;
+    END;
+    ELSE
+    BEGIN
+        UPDATE dbo.Blacklist
+        SET reason = N'Violation of parking regulations and repeated unauthorized overnight stays'
+        WHERE reason LIKE N'%Vi phạm%' OR reason LIKE N'%nội quy%';
+    END;
+    GO
+
+    -- =====================================================================
+    -- 13b. Blacklist Violation Reports Seed Data (Sample Pending Report)
+    -- =====================================================================
+    IF OBJECT_ID('dbo.Blacklist_report', 'U') IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM dbo.Blacklist_report WHERE email_normalized = 'vanlongnguyen@gmail.com' OR license_plate_normalized = '29A98765')
+    BEGIN
+        INSERT INTO dbo.Blacklist_report
+            (customer_name, email, license_plate, reason, evidence_url, booking_id, status, reported_by_staff_id, created_at)
+        VALUES
+            (N'Nguyen Van Long', 'vanlong.nguyen@gmail.com', '29A-987.65',
+             N'Repeatedly parked across two vehicle spaces in Zone A and ignored attendant warnings.',
+             'https://images.unsplash.com/photo-1590674899484-d5640e854abe?w=600',
+             NULL, 'PENDING', 5, DATEADD(hour, -4, SYSDATETIME()));
     END;
     GO
 
@@ -2014,7 +2092,49 @@ BEGIN TRY
     BEGIN
         DECLARE @month_key char(6) = CONVERT(char(6), @month, 112);
         DECLARE @marker varchar(100) = 'ANALYTICS_MONTHLY_' + @month_key;
-        DECLARE @plate varchar(20) = 'AN-' + @month_key;
+        DECLARE @cust_idx int = DATEDIFF(month, DATEFROMPARTS(2025, 1, 1), @month) % 12;
+        DECLARE @cust_name nvarchar(100) = CASE @cust_idx
+            WHEN 0 THEN N'Nguyen Quoc Bao'
+            WHEN 1 THEN N'Tran Minh Tri'
+            WHEN 2 THEN N'Le Thi Kim Ngan'
+            WHEN 3 THEN N'Pham Hoang Nam'
+            WHEN 4 THEN N'Hoang Duc Thang'
+            WHEN 5 THEN N'Vu Thi Ngoc Anh'
+            WHEN 6 THEN N'Do Van Tuan'
+            WHEN 7 THEN N'Ngo Thi Mai'
+            WHEN 8 THEN N'Dinh Van Hau'
+            WHEN 9 THEN N'Bui Thi Thao'
+            WHEN 10 THEN N'Dang Quoc Viet'
+            ELSE N'Nguyen Thanh Son'
+        END;
+        DECLARE @cust_email varchar(255) = CASE @cust_idx
+            WHEN 0 THEN 'quocbao.nguyen@gmail.com'
+            WHEN 1 THEN 'minhtri.tran@gmail.com'
+            WHEN 2 THEN 'kimngan.le@gmail.com'
+            WHEN 3 THEN 'hoangnam.pham@gmail.com'
+            WHEN 4 THEN 'ducthang.hoang@gmail.com'
+            WHEN 5 THEN 'ngocanh.vu@gmail.com'
+            WHEN 6 THEN 'dovantuan@gmail.com'
+            WHEN 7 THEN 'ngothimai@gmail.com'
+            WHEN 8 THEN 'dinhvanhau@gmail.com'
+            WHEN 9 THEN 'buithao@gmail.com'
+            WHEN 10 THEN 'quocviet.dang@gmail.com'
+            ELSE 'thanhson.nguyen@gmail.com'
+        END;
+        DECLARE @plate varchar(20) = CASE @cust_idx
+            WHEN 0 THEN '51F-123.45'
+            WHEN 1 THEN '30A-678.90'
+            WHEN 2 THEN '59E-234.56'
+            WHEN 3 THEN '29B-789.01'
+            WHEN 4 THEN '43C-345.67'
+            WHEN 5 THEN '60D-890.12'
+            WHEN 6 THEN '51G-456.78'
+            WHEN 7 THEN '30H-901.23'
+            WHEN 8 THEN '65K-567.89'
+            WHEN 9 THEN '79L-012.34'
+            WHEN 10 THEN '92M-678.90'
+            ELSE '51N-123.45'
+        END;
         DECLARE @entry_time datetime = DATEADD(hour, 9, CAST(DATEADD(day, 14, @month) AS datetime));
         DECLARE @checkout_time datetime = DATEADD(hour, 2, @entry_time);
         DECLARE @amount decimal(10, 2) = 30000.00
@@ -2038,12 +2158,21 @@ BEGIN TRY
                  status, payment_method, source_type, created_by_staff_id,
                  idempotency_key)
             VALUES
-                (N'Analytics Monthly Sample',
-                 'analytics-seed@example.test', @plate,
+                (@cust_name,
+                 @cust_email, @plate,
                  @vehicle_type_id, @slot_id, @entry_time, @checkout_time, @month,
                  'completed', 'Cash', 'CUSTOMER', @staff_id, @marker);
 
             SET @booking_id = CONVERT(int, SCOPE_IDENTITY());
+        END
+        ELSE
+        BEGIN
+            UPDATE dbo.Booking
+            SET customer_name = @cust_name,
+                customer_email = @cust_email,
+                license_plate = @plate
+            WHERE booking_id = @booking_id
+              AND (customer_name = N'Analytics Monthly Sample' OR customer_email = 'analytics-seed@example.test' OR license_plate LIKE 'AN-%');
         END;
 
         SELECT @ticket_id = t.ticket_id
@@ -2063,6 +2192,12 @@ BEGIN TRY
                  @checkout_time, @staff_id, N'Monthly analytics history seed');
 
             SET @ticket_id = CONVERT(int, SCOPE_IDENTITY());
+        END
+        ELSE
+        BEGIN
+            UPDATE dbo.Ticket
+            SET license_plate_snapshot = @plate
+            WHERE ticket_id = @ticket_id AND license_plate_snapshot LIKE 'AN-%';
         END;
 
         IF NOT EXISTS (
@@ -2188,6 +2323,12 @@ GO
 
         PRINT 'Successfully aligned all demo bookings and session timestamps dynamically!';
     END;
+    GO
+
+    -- =====================================================================
+    -- Re-enable all database foreign key and check constraints
+    -- =====================================================================
+    EXEC sp_MSforeachtable "ALTER TABLE ? WITH CHECK CHECK CONSTRAINT ALL";
     GO
 
 

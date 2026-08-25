@@ -340,8 +340,8 @@ public final class SQLCommands {
      * <p>Creates an audit record for a slot state change operation.</p>
      */
     public static final String INSERT_SLOT_STATE_AUDIT =
-        "INSERT INTO Auditlog (staffId, action, targetType, targetId, detail) "
-        + "VALUES (:staffId, :action, :targetType, :targetId, :detail)";
+        "INSERT INTO dbo.Audit_log (staff_id, action, target_type, target_id, detail, created_at) "
+        + "VALUES (?1, ?2, ?3, ?4, ?5, SYSDATETIME())";
 
     // =========================================================================
     // StaffManagementController  (/api/v1/staff, /api/v1/staff/lock, /api/v1/staff/role)

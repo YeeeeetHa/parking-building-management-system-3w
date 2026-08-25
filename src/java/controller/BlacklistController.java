@@ -44,7 +44,7 @@ public class BlacklistController extends HttpServlet {
     @Override
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
         response.setStatus(HttpServletResponse.SC_OK);
     }
@@ -59,8 +59,9 @@ public class BlacklistController extends HttpServlet {
         }
         try {
             if ("/reports".equals(request.getPathInfo())) {
-                if (!requireReviewer(auth, response)) return;
-                List<BlacklistReportRecord> reports = blacklist.findReports(null);
+                List<BlacklistReportRecord> reports = "staff".equalsIgnoreCase(auth.role)
+                        ? blacklist.findReports(auth.staffId)
+                        : blacklist.findReports(null);
                 StringBuilder reportJson = new StringBuilder("{\"success\":true,\"reports\":[");
                 for (int index = 0; index < reports.size(); index++) {
                     if (index > 0) reportJson.append(',');
@@ -157,6 +158,32 @@ public class BlacklistController extends HttpServlet {
     }
 
     @Override
+    protected void doPut(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        prepareJson(response);
+        request.setCharacterEncoding("UTF-8");
+        AuthContext auth = authenticate(request, response);
+        if (auth == null) return;
+        if (!requireReviewer(auth, response)) return;
+        handleUpdate(request, response, auth.staffId);
+    }
+
+    @Override
+    protected void doDelete(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        prepareJson(response);
+        AuthContext auth = authenticate(request, response);
+        if (auth == null) return;
+        if (!requireReviewer(auth, response)) return;
+        String action = request.getPathInfo();
+        if (action != null && (action.startsWith("/debt/") || action.startsWith("/overstay-debt/"))) {
+            handleDeleteDebt(request, response, auth.staffId);
+        } else {
+            handleDelete(request, response, auth.staffId);
+        }
+    }
+
+    @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         prepareJson(response);
@@ -170,18 +197,18 @@ public class BlacklistController extends HttpServlet {
         if (action == null || action.isEmpty() || "/".equals(action)) {
             if (!requireReviewer(auth, response)) return;
             handleCreate(request, response, auth.staffId);
-        } else if ("/update".equals(action)) {
+        } else if ("/update".equals(action) || (action != null && action.matches("^/\\d+$"))) {
             if (!requireReviewer(auth, response)) return;
             handleUpdate(request, response, auth.staffId);
-        } else if ("/delete".equals(action)) {
+        } else if ("/delete".equals(action) || (action != null && action.matches("^/delete/\\d+$"))) {
             if (!requireReviewer(auth, response)) return;
             handleDelete(request, response, auth.staffId);
-        } else if ("/debt/delete".equals(action)) {
+        } else if ("/debt/delete".equals(action) || (action != null && action.matches("^/debt/delete/\\d+$"))) {
             if (!requireReviewer(auth, response)) return;
             handleDeleteDebt(request, response, auth.staffId);
         } else if ("/reports".equals(action)) {
             handleCreateReport(request, response, auth.staffId);
-        } else if ("/reports/review".equals(action)) {
+        } else if ("/reports/review".equals(action) || (action != null && action.matches("^/reports/\\d+/review$"))) {
             if (!requireReviewer(auth, response)) return;
             handleReviewReport(request, response, auth.staffId);
         } else {
@@ -223,6 +250,12 @@ public class BlacklistController extends HttpServlet {
     private void handleReviewReport(HttpServletRequest request, HttpServletResponse response, int staffId)
             throws IOException {
         Integer reportId = parsePositiveId(request.getParameter("reportId"));
+        if (reportId == null && request.getPathInfo() != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/reports/(\\d+)/review$").matcher(request.getPathInfo());
+            if (m.find()) {
+                reportId = parsePositiveId(m.group(1));
+            }
+        }
         String decision = trim(request.getParameter("decision"));
         String reviewNote = trim(request.getParameter("reviewNote"));
         if (reportId == null) {
@@ -289,6 +322,12 @@ public class BlacklistController extends HttpServlet {
     private void handleUpdate(HttpServletRequest request, HttpServletResponse response, int staffId)
             throws IOException {
         Integer blacklistId = parsePositiveId(request.getParameter("blacklistId"));
+        if (blacklistId == null && request.getPathInfo() != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/(\\d+)$").matcher(request.getPathInfo());
+            if (m.find()) {
+                blacklistId = parsePositiveId(m.group(1));
+            }
+        }
         if (blacklistId == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_ID", "Invalid blacklist ID.");
             return;
@@ -315,6 +354,12 @@ public class BlacklistController extends HttpServlet {
     private void handleDelete(HttpServletRequest request, HttpServletResponse response, int staffId)
             throws IOException {
         String rawId = request.getParameter("blacklistId");
+        if (rawId == null && request.getPathInfo() != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/(?:delete/)?(-?\\d+)$").matcher(request.getPathInfo());
+            if (m.find()) {
+                rawId = m.group(1);
+            }
+        }
         Integer blacklistId = null;
         try {
             blacklistId = Integer.parseInt(rawId);
@@ -449,6 +494,12 @@ public class BlacklistController extends HttpServlet {
     private void handleDeleteDebt(HttpServletRequest request, HttpServletResponse response, int staffId)
             throws IOException {
         Integer debtId = parsePositiveId(request.getParameter("debtId"));
+        if (debtId == null && request.getPathInfo() != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/(?:(?:overstay-)?debt/(?:delete/)?)?(\\d+)$").matcher(request.getPathInfo());
+            if (m.find()) {
+                debtId = parsePositiveId(m.group(1));
+            }
+        }
         if (debtId == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_DEBT_ID",
                     "Invalid debt ID.");

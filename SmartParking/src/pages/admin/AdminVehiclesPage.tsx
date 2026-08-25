@@ -74,12 +74,30 @@ export default function AdminVehiclesPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [ownerFilter, setOwnerFilter] = useState('all')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
   const [stats, setStats] = useState<VehicleDirectoryStats>(EMPTY_STATS)
   const [vehicleTypes, setVehicleTypes] = useState<string[]>([])
+
+  const hasActiveFilters = Boolean(
+    searchQuery ||
+    typeFilter !== 'all' ||
+    ownerFilter !== 'all' ||
+    startDate ||
+    endDate
+  )
+
+  const resetFilters = () => {
+    setSearchQuery('')
+    setTypeFilter('all')
+    setOwnerFilter('all')
+    setStartDate('')
+    setEndDate('')
+  }
 
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleRecord | null>(null)
   const [historyModalOpen, setHistoryModalOpen] = useState(false)
@@ -94,6 +112,8 @@ export default function AdminVehiclesPage() {
       if (query) params.set('q', query)
       if (typeFilter && typeFilter !== 'all') params.set('vehicleType', typeFilter)
       if (ownerFilter && ownerFilter !== 'all') params.set('ownership', ownerFilter)
+      if (startDate) params.set('startDate', startDate)
+      if (endDate) params.set('endDate', endDate)
 
       const data = await requestJson<VehicleListResponse>(`${VEHICLES_API}?${params.toString()}`, {
         method: 'GET',
@@ -121,7 +141,7 @@ export default function AdminVehiclesPage() {
     } finally {
       if (!signal?.aborted && !silent) setLoading(false)
     }
-  }, [page, pageSize, debouncedSearch, typeFilter, ownerFilter])
+  }, [page, pageSize, debouncedSearch, typeFilter, ownerFilter, startDate, endDate])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(searchQuery), SEARCH_DEBOUNCE_MS)
@@ -130,7 +150,7 @@ export default function AdminVehiclesPage() {
 
   useEffect(() => {
     setPage(1)
-  }, [debouncedSearch, typeFilter, ownerFilter, pageSize])
+  }, [debouncedSearch, typeFilter, ownerFilter, startDate, endDate, pageSize])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -219,7 +239,7 @@ export default function AdminVehiclesPage() {
 
         {/* Filters Panel */}
         <div className="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
-          <div className="row g-3">
+          <div className="row g-3 mb-3">
             <div className="col-12 col-md-6">
               <label className="form-label text-muted small fw-semibold">Search Vehicles / Owners</label>
               <div className="input-group">
@@ -258,6 +278,66 @@ export default function AdminVehiclesPage() {
                 <option value="unowned">Unowned / Walk-in</option>
                 <option value="history">Has Transfer History</option>
               </select>
+            </div>
+          </div>
+
+          {/* Row 2: Date Filters & Action Controls */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(280px, 1.8fr) 1fr auto',
+              gap: '8px',
+              alignItems: 'end',
+            }}
+          >
+            <div>
+              <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                REGISTERED AT
+              </label>
+              <div className="d-flex align-items-center gap-1">
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  value={startDate}
+                  onChange={e => setStartDate(e.target.value)}
+                  style={{ fontSize: '0.8rem' }}
+                  title="Vehicle registration start date"
+                />
+                <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  value={endDate}
+                  onChange={e => setEndDate(e.target.value)}
+                  style={{ fontSize: '0.8rem' }}
+                  title="Vehicle registration end date"
+                />
+              </div>
+            </div>
+            <div />
+            <div className="d-flex flex-column justify-content-end align-items-end" style={{ minWidth: '88px', minHeight: '48px' }}>
+              <div style={{ height: '16px', marginBottom: '2px' }}>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm p-0 text-decoration-none text-muted d-inline-flex align-items-center gap-1"
+                    onClick={resetFilters}
+                    style={{ fontSize: '0.72rem', fontWeight: 600, lineHeight: '1' }}
+                  >
+                    <i className="bi bi-x-circle" />
+                    Reset
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline-primary btn-sm w-100 d-flex align-items-center justify-content-center"
+                onClick={() => void loadVehicles(true)}
+                style={{ fontSize: '0.78rem', height: '32px' }}
+              >
+                <i className="bi bi-arrow-clockwise me-1" />
+                Refresh
+              </button>
             </div>
           </div>
         </div>

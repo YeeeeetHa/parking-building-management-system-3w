@@ -322,33 +322,30 @@ export default function CustomerFeedbackPage() {
               <option value="Other">Other Feedback</option>
             </select>
           </div>
-          <div className="col-6 col-md-3 col-lg-2">
+          <div className="col-12 col-md-6 col-lg-4">
             <label
               className="form-label small fw-semibold text-uppercase text-muted mb-1"
               style={{ fontSize: '10px' }}
             >
-              DATE FROM
+              SUBMITTED AT
             </label>
-            <input
-              type="date"
-              className="form-control form-control-sm"
-              value={filterDateFrom}
-              onChange={(e) => setFilterDateFrom(e.target.value)}
-            />
-          </div>
-          <div className="col-6 col-md-3 col-lg-2">
-            <label
-              className="form-label small fw-semibold text-uppercase text-muted mb-1"
-              style={{ fontSize: '10px' }}
-            >
-              DATE TO
-            </label>
-            <input
-              type="date"
-              className="form-control form-control-sm"
-              value={filterDateTo}
-              onChange={(e) => setFilterDateTo(e.target.value)}
-            />
+            <div className="d-flex align-items-center gap-1">
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={filterDateFrom}
+                onChange={(e) => setFilterDateFrom(e.target.value)}
+                title="Feedback submission start date"
+              />
+              <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={filterDateTo}
+                onChange={(e) => setFilterDateTo(e.target.value)}
+                title="Feedback submission end date"
+              />
+            </div>
           </div>
         </div>
         <div className="d-flex gap-2 mt-3">

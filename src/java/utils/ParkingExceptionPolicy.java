@@ -66,6 +66,16 @@ public final class ParkingExceptionPolicy {
     }
 
     /**
+     * Checks whether a payment method is one of the VNPay variants.
+     *
+     * @param paymentMethod the raw payment method string
+     * @return true when the method is VNPay or VNPay_Sandbox
+     */
+    public static boolean isVnpayMethod(String paymentMethod) {
+        return "VNPay".equalsIgnoreCase(paymentMethod) || "VNPay_Sandbox".equalsIgnoreCase(paymentMethod);
+    }
+
+    /**
      * Evaluates whether a vehicle's actual arrival time is within the
      * acceptable window around the booked target time.
      *

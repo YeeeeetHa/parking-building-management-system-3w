@@ -69,7 +69,10 @@ export default function AdminBookingPage() {
               searchText={searchText}
               onSearchTypeChange={setSearchType}
               onSearchTextChange={setSearchText}
-              onRefresh={fetchBookings}
+              onRefresh={() => {
+                resetFilters()
+                fetchBookings()
+              }}
             />
             {headerAction}
           </div>
@@ -82,7 +85,6 @@ export default function AdminBookingPage() {
         <BookingFilterBar
           filters={filters}
           onChange={setFilters}
-          onReset={resetFilters}
         />
 
         {/* ── Status tabs ────────────────────────────────────────────── */}

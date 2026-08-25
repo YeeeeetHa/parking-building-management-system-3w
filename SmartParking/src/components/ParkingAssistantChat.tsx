@@ -68,6 +68,7 @@ export default function ParkingAssistantChat() {
   const [hasWelcomed, setHasWelcomed] = useState(false)
 
   /* ── Refs ───────────────────────── */
+  const chatBoxRef = useRef<HTMLDivElement>(null)
   // Used to manage vertical scrolling within the conversation body
   const bodyRef = useRef<HTMLDivElement>(null)
   // Used to enforce auto-focus functionality on the text input element
@@ -82,6 +83,30 @@ export default function ParkingAssistantChat() {
       bodyRef.current.scrollTop = bodyRef.current.scrollHeight
     }
   }, [messages])
+
+  // Handles Escape key press and outside clicks to close chat overlay gracefully
+  useEffect(() => {
+    if (!open) return
+
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (chatBoxRef.current && !chatBoxRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+
+    window.addEventListener('keydown', handleGlobalKeyDown)
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => {
+      window.removeEventListener('keydown', handleGlobalKeyDown)
+      document.removeEventListener('pointerdown', handlePointerDown)
+    }
+  }, [open])
 
   /* ── Handlers ───────────────────────── */
   
@@ -173,6 +198,7 @@ export default function ParkingAssistantChat() {
 
       {/* Main chat interface panel wrapper toggling open and hidden styles */}
       <section
+        ref={chatBoxRef}
         className={`${styles.chatBox} ${open ? styles.chatBoxOpen : styles.chatBoxHidden}`}
         aria-hidden={!open}
       >

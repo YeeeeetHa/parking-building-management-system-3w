@@ -914,7 +914,7 @@
                             "host": ["{{baseUrl}}"],
                             "path": ["api", "v1", "admin", "config"]
                         },
-                        "description": "Updates config. Keys: CAPACITY_THRESHOLD, EARLY_CHECK_IN_MINUTES, GRACE_PERIOD_MINUTES, FREE_CANCELLATION_MINUTES, MAX_OVERDUE_DAYS, MAX_OVERNIGHT_CHARGE, MIN_PARKING_FEE, OVERDUE_FEE_PER_HOUR, CURRENCY_SYMBOL, MAINTENANCE_MODE. Auth: admin."
+                        "description": "Updates config. Keys: CAPACITY_THRESHOLD, EARLY_CHECK_IN_MINUTES, GRACE_PERIOD_MINUTES, REFUND_FULL_REFUND_HOURS, REFUND_FULL_PERCENT, REFUND_PARTIAL_PERCENT, MAX_OVERDUE_DAYS, MAX_OVERNIGHT_CHARGE, MIN_PARKING_FEE, OVERDUE_FEE_PER_HOUR, CURRENCY_SYMBOL, MAINTENANCE_MODE. Auth: admin."
                     }
                 }
             ]

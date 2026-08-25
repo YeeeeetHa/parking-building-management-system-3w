@@ -76,6 +76,7 @@ public class ApiAuthFilter implements Filter {
                 || path.endsWith("/api/v1/bookings/track/account")
                 || path.endsWith("/api/v1/bookings/track/request-otp")
                 || path.endsWith("/api/v1/bookings/track/verify")
+                || path.endsWith("/api/v1/bookings/track/captcha")
                 || path.endsWith("/api/v1/bookings/customer-cancel")
                 || path.endsWith("/api/v1/slots/summary")
                 || path.endsWith("/api/v1/vehicle-types")
@@ -92,6 +93,8 @@ public class ApiAuthFilter implements Filter {
                 || path.contains("/api/v1/public/")
                 || path.contains("/api/v1/config/public")
                 || (path.contains("/api/v1/payment/") && !path.contains("/api/v1/payments/"))
+                // Guest feedback CAPTCHA challenge is public (like the booking one).
+                || path.endsWith("/api/v1/feedback/captcha")
                 // Customer debt endpoints self-authenticate; VNPay return is public.
                 || path.contains("/api/v1/overstay/")
                 || path.contains("/api/v1/ticket/")

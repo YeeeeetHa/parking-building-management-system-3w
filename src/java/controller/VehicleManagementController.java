@@ -12,8 +12,10 @@ import utils.JpaFactory;
 import utils.SessionManager;
 
 import java.io.IOException;
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -82,6 +84,8 @@ public class VehicleManagementController extends HttpServlet {
             if (!ownership.isEmpty() && !"all".equals(ownership)) {
                 filter.ownership = ownership;
             }
+            filter.startDate = parseDateParam(request.getParameter("startDate"), false);
+            filter.endExclusive = parseDateParam(request.getParameter("endDate"), true);
 
             int total = vehicleDao.countDirectory(filter);
             int totalPages = total == 0 ? 0 : (int) Math.ceil(total / (double) pageSize);
@@ -208,6 +212,22 @@ public class VehicleManagementController extends HttpServlet {
             list.add(h);
         }
         return grouped;
+    }
+
+    private Date parseDateParam(String raw, boolean endExclusive) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        try {
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd");
+            fmt.setLenient(false);
+            Date parsed = fmt.parse(raw.trim());
+            if (!endExclusive) return parsed;
+            Calendar cal = Calendar.getInstance();
+            cal.setTime(parsed);
+            cal.add(Calendar.DATE, 1);
+            return cal.getTime();
+        } catch (ParseException ignored) {
+            return null;
+        }
     }
 
     private int parsePositiveInt(String raw, int defaultValue, int max) {

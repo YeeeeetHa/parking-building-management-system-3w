@@ -121,6 +121,14 @@ public class Customerissue implements Serializable {
     private String staffNote;
 
     /**
+     * Action the staff member performed when closing the issue:
+     * relocate, checkout, or reject.
+     * Maps to the "staff_action" column.
+     */
+    @Column(name = "staff_action")
+    private String staffAction;
+
+    /**
      * Staff member who handled the issue.
      * Maps to the "handled_by_staff_id" foreign key column.
      */
@@ -196,6 +204,9 @@ public class Customerissue implements Serializable {
 
     public String getStaffNote() { return staffNote; }
     public void setStaffNote(String staffNote) { this.staffNote = staffNote; }
+
+    public String getStaffAction() { return staffAction; }
+    public void setStaffAction(String staffAction) { this.staffAction = staffAction; }
 
     public Staff getHandledBy() { return handledBy; }
     public void setHandledBy(Staff handledBy) { this.handledBy = handledBy; }

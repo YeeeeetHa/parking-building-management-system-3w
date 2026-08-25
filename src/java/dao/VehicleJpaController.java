@@ -11,6 +11,7 @@ import dto.Vehicletype;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import javax.persistence.EntityManager;
@@ -394,6 +395,8 @@ public class VehicleJpaController implements Serializable {
         public String queryText;
         public String vehicleTypeName;
         public String ownership;
+        public Date startDate;
+        public Date endExclusive;
     }
 
     /**
@@ -541,6 +544,13 @@ public class VehicleJpaController implements Serializable {
                 historyExists.where(cb.equal(history.get("vehicle"), vehicle));
                 predicates.add(cb.exists(historyExists));
             }
+        }
+
+        if (filter.startDate != null) {
+            predicates.add(cb.greaterThanOrEqualTo(vehicle.<Date>get("createdAt"), filter.startDate));
+        }
+        if (filter.endExclusive != null) {
+            predicates.add(cb.lessThan(vehicle.<Date>get("createdAt"), filter.endExclusive));
         }
         return predicates;
     }

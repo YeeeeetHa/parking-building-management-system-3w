@@ -27,6 +27,8 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
   const [nameFilter, setNameFilter] = useState('')
   const [addressFilter, setAddressFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
 
   const openCreate = () => {
     setEditing(null)
@@ -128,6 +130,24 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
     }
   }
 
+  const hasActiveFilters = Boolean(
+    codeFilter ||
+    nameFilter ||
+    addressFilter ||
+    statusFilter !== 'ALL' ||
+    startDate ||
+    endDate
+  )
+
+  const resetFilters = () => {
+    setCodeFilter('')
+    setNameFilter('')
+    setAddressFilter('')
+    setStatusFilter('ALL')
+    setStartDate('')
+    setEndDate('')
+  }
+
   // Filtered dataset
   const filteredBuildings = useMemo(() => {
     return buildings.filter(b => {
@@ -135,9 +155,17 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
       if (nameFilter && !b.name.toLowerCase().includes(nameFilter.trim().toLowerCase())) return false
       if (addressFilter && !(b.address || '').toLowerCase().includes(addressFilter.trim().toLowerCase())) return false
       if (statusFilter !== 'ALL' && (b.status || 'ACTIVE').toUpperCase() !== statusFilter) return false
+      if (startDate || endDate) {
+        if (!b.createdAt) return false
+        const bDate = typeof b.createdAt === 'string'
+          ? b.createdAt.substring(0, 10)
+          : new Date(b.createdAt).toISOString().substring(0, 10)
+        if (startDate && bDate < startDate) return false
+        if (endDate && bDate > endDate) return false
+      }
       return true
     })
-  }, [buildings, codeFilter, nameFilter, addressFilter, statusFilter])
+  }, [buildings, codeFilter, nameFilter, addressFilter, statusFilter, startDate, endDate])
 
   const columns = [
     {
@@ -303,47 +331,131 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
         </button>
       </div>
 
-      {/* Per-column filter bar */}
+      {/* Two-row filter bar */}
       <div className="bg-light p-3 border-bottom">
-        <div className="row g-2 align-items-center">
-          <div className="col-12 col-md-3">
+        {/* Row 1: Code, Name, Address */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+            gap: '8px',
+            marginBottom: '8px',
+          }}
+        >
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              CODE
+            </label>
             <input
               type="text"
               className="form-control form-control-sm"
-              placeholder="Filter Code..."
+              placeholder="Search code..."
               value={codeFilter}
               onChange={e => setCodeFilter(e.target.value)}
+              style={{ fontSize: '0.8rem' }}
             />
           </div>
-          <div className="col-12 col-md-3">
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              NAME
+            </label>
             <input
               type="text"
               className="form-control form-control-sm"
-              placeholder="Filter Name..."
+              placeholder="Search name..."
               value={nameFilter}
               onChange={e => setNameFilter(e.target.value)}
+              style={{ fontSize: '0.8rem' }}
             />
           </div>
-          <div className="col-12 col-md-3">
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              ADDRESS
+            </label>
             <input
               type="text"
               className="form-control form-control-sm"
-              placeholder="Filter Address..."
+              placeholder="Search address..."
               value={addressFilter}
               onChange={e => setAddressFilter(e.target.value)}
+              style={{ fontSize: '0.8rem' }}
             />
           </div>
-          <div className="col-12 col-md-3">
+        </div>
+
+        {/* Row 2: Status, Created At, Spacer, and Stacked Reset/Refresh */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(140px, 1fr) minmax(280px, 2fr) 1fr auto',
+            gap: '8px',
+            alignItems: 'end',
+          }}
+        >
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              STATUS
+            </label>
             <select
               className="form-select form-select-sm"
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
+              style={{ fontSize: '0.8rem' }}
             >
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">ACTIVE</option>
               <option value="INACTIVE">INACTIVE</option>
               <option value="REMOVED">REMOVED</option>
             </select>
+          </div>
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              CREATED AT
+            </label>
+            <div className="d-flex align-items-center gap-1">
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={startDate}
+                onChange={e => setStartDate(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+                title="Building creation start date"
+              />
+              <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={endDate}
+                onChange={e => setEndDate(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+                title="Building creation end date"
+              />
+            </div>
+          </div>
+          <div />
+          <div className="d-flex flex-column justify-content-end align-items-end" style={{ minWidth: '88px', minHeight: '48px' }}>
+            <div style={{ height: '16px', marginBottom: '2px' }}>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 text-decoration-none text-muted d-inline-flex align-items-center gap-1"
+                  onClick={resetFilters}
+                  style={{ fontSize: '0.72rem', fontWeight: 600, lineHeight: '1' }}
+                >
+                  <i className="bi bi-x-circle" />
+                  Reset
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline-primary btn-sm w-100 d-flex align-items-center justify-content-center"
+              onClick={() => void onRefresh()}
+              style={{ fontSize: '0.78rem', height: '32px' }}
+            >
+              <i className="bi bi-arrow-clockwise me-1" />
+              Refresh
+            </button>
           </div>
         </div>
       </div>

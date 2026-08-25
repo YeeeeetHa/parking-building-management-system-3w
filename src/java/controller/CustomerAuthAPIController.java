@@ -4,6 +4,7 @@
  */
 package controller;
 
+import controller.payment.PaymentSupport;
 import dao.CustomerJpaController;
 import dao.BookingJpaController;
 import dao.BlacklistJpaController;
@@ -377,10 +378,20 @@ public class CustomerAuthAPIController extends HttpServlet {
         String password = extractParam(request, body, "password");
         String identityCard = extractParam(request, body, "identityCard");
         String address = extractParam(request, body, "address");
+        String captchaToken = extractParam(request, body, "captchaToken");
+        String captchaAnswer = extractParam(request, body, "captchaAnswer");
 
         if (name == null || name.trim().isEmpty() || email == null || email.trim().isEmpty() ||
             password == null || password.trim().length() < 6) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Please provide a valid name, email, and password (at least 6 characters).");
+            return;
+        }
+
+        // Security verification (math CAPTCHA) for new account creation
+        if (PaymentSupport.captchaEnabled()
+                && !utils.CaptchaStore.getInstance().verifyCaptcha(captchaToken, captchaAnswer)) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Security verification failed. Please solve the math question and try again.");
             return;
         }
 
@@ -444,7 +455,9 @@ public class CustomerAuthAPIController extends HttpServlet {
             if (cust == null) {
                 // Just-In-Time automatic customer account creation via verified Gmail
                 cust = new Customer();
-                cust.setName(email.split("@")[0]);
+                String rawGoogleName = email.split("@")[0];
+                String googleName = rawGoogleName.replaceAll("\\d", "").replace(".", " ").trim().replaceAll("\\s+", " ");
+                cust.setName(googleName.isEmpty() ? rawGoogleName : googleName);
                 cust.setEmail(email);
                 cust.setPasswordHash(PasswordUtils.hash(TokenProvider.generateNewToken())); // Random secure hash for OAuth user
                 cust.setStatus("ACTIVE");

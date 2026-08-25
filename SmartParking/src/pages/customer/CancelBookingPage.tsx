@@ -16,6 +16,12 @@ interface CancelBookingData {
   paymentMethod: string
 }
 
+/* ── Refund policy fallbacks (mirror SystemConfig defaults) ─────────────── */
+
+const FALLBACK_FULL_REFUND_HOURS = 24
+const FALLBACK_FULL_PERCENT = 100
+const FALLBACK_PARTIAL_PERCENT = 75
+
 /* ── Component ──────────────────────────────────────────────────────────── */
 
 export default function CancelBookingPage() {
@@ -38,6 +44,13 @@ export default function CancelBookingPage() {
 
   // Holds the success summary message returned after a successful cancellation. Changes when the API confirms cancellation.
   const [successMsg, setSuccessMsg] = useState('')
+
+  // Holds the config-driven refund policy (threshold hours + tier percentages).
+  const [refundPolicy, setRefundPolicy] = useState({
+    fullRefundHours: FALLBACK_FULL_REFUND_HOURS,
+    fullPercent: FALLBACK_FULL_PERCENT,
+    partialPercent: FALLBACK_PARTIAL_PERCENT,
+  })
 
   /* ── Effects ──────────────────────────────────────────────────────────── */
 
@@ -101,6 +114,35 @@ export default function CancelBookingPage() {
     }
   }, [])
 
+  /**
+   * Loads the public refund policy configuration so the displayed tiers always
+   * match what the backend enforces. Falls back to the seeded defaults.
+   */
+  useEffect(() => {
+    fetch('/api/v1/config/public')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: Record<string, string> | null) => {
+        if (!data) return
+        const hours = parseInt(data.REFUND_FULL_REFUND_HOURS, 10)
+        const full = parseInt(data.REFUND_FULL_PERCENT, 10)
+        const partial = parseInt(data.REFUND_PARTIAL_PERCENT, 10)
+        setRefundPolicy({
+          fullRefundHours: Number.isFinite(hours)
+            ? Math.max(0, hours)
+            : FALLBACK_FULL_REFUND_HOURS,
+          fullPercent: Number.isFinite(full)
+            ? Math.min(100, Math.max(0, full))
+            : FALLBACK_FULL_PERCENT,
+          partialPercent: Number.isFinite(partial)
+            ? Math.min(100, Math.max(0, partial))
+            : FALLBACK_PARTIAL_PERCENT,
+        })
+      })
+      .catch(() => {
+        /* keep fallbacks */
+      })
+  }, [])
+
   /* ── Handlers ─────────────────────────────────────────────────────────── */
 
   /**
@@ -142,10 +184,12 @@ export default function CancelBookingPage() {
         const emailText = data.emailSent
           ? 'A confirmation email was sent.'
           : 'The cancellation was saved, but the confirmation email could not be sent.'
-        const paymentText =
-          data.refundPercentage > 0
+        const vnpayMethod = booking ? String(booking.paymentMethod).toLowerCase() === 'vnpay' : false
+        const paymentText = vnpayMethod
+          ? data.refundPercentage > 0
             ? `${data.refundPercentage}% refund: ${Number(data.refundAmount || 0).toLocaleString('vi-VN')} VND.`
-            : 'Cash-at-booth booking: no prepaid amount and no refund.'
+            : 'VNPay booking: cancelled without a refund for this cancellation window.'
+          : 'Cash-at-booth booking: no prepaid amount and no refund.'
 
         setSuccessMsg(`${paymentText} ${emailText}`)
         setBooking(null)
@@ -172,7 +216,11 @@ export default function CancelBookingPage() {
   const isVnpay = booking ? String(booking.paymentMethod).toLowerCase() === 'vnpay' : false
   const targetTimeObj = booking ? new Date(booking.targetTime) : new Date()
   const hoursRemaining = booking ? (targetTimeObj.getTime() - Date.now()) / 3600000 : 0
-  const estimatedRefund = isVnpay ? (hoursRemaining >= 24 ? 100 : 75) : 0
+  const estimatedRefund = isVnpay
+    ? hoursRemaining >= refundPolicy.fullRefundHours
+      ? refundPolicy.fullPercent
+      : refundPolicy.partialPercent
+    : 0
 
   return (
     <div className={styles.page}>
@@ -230,7 +278,7 @@ export default function CancelBookingPage() {
                         <span className="small text-secondary">{booking.areaCode}</span>
                       </div>
                     </div>
-                    {isVnpay ? (
+                    {isVnpay && estimatedRefund > 0 ? (
                       <span className="badge bg-danger px-3 py-2">{estimatedRefund}% refund</span>
                     ) : (
                       <span className="badge bg-secondary px-3 py-2">No refund</span>
@@ -270,12 +318,18 @@ export default function CancelBookingPage() {
                       Refund policy
                     </div>
                     <div className="d-flex justify-content-between small mb-1">
-                      <span>24 hours or more before arrival</span>
-                      <strong>100%</strong>
+                      <span>{refundPolicy.fullRefundHours} hours or more before arrival</span>
+                      <strong>
+                        {refundPolicy.fullPercent > 0 ? `${refundPolicy.fullPercent}%` : 'No refund'}
+                      </strong>
                     </div>
                     <div className="d-flex justify-content-between small">
-                      <span>Less than 24 hours before arrival</span>
-                      <strong>75%</strong>
+                      <span>Less than {refundPolicy.fullRefundHours} hours before arrival</span>
+                      <strong>
+                        {refundPolicy.partialPercent > 0
+                          ? `${refundPolicy.partialPercent}%`
+                          : 'No refund'}
+                      </strong>
                     </div>
                   </div>
                 ) : (

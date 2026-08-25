@@ -24,7 +24,7 @@ const navItems = [
   ['/admin/reports', 'bi-file-earmark-bar-graph-fill', 'Reports', ['manager']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
   ['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager']],
-  ['/admin/refund-exceptions', 'bi-exclamation-diamond-fill', 'Refund Exceptions', ['manager']],
+  ['/admin/refund-exceptions', 'bi-exclamation-diamond-fill', 'Refund Logs', ['manager']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
   ['/admin/shift-assignment', 'bi-calendar2-week-fill', 'Shift Assignment', ['manager']],
   ['/admin/staff-management', 'bi-people-fill', 'Staff Management', ['admin']],

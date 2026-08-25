@@ -17,6 +17,7 @@ import dao.AuditlogJpaController;
 import dao.StaffJpaController;
 import utils.SessionManager;
 import dto.Staff;
+import javax.persistence.EntityManager;
 
 // Project utilities
 import utils.AuthUtils;
@@ -40,7 +41,8 @@ import utils.PasswordUtils;
 @WebServlet(name = "StaffManagementController", urlPatterns = {
     "/api/v1/staff",
     "/api/v1/staff/lock",
-    "/api/v1/staff/role"
+    "/api/v1/staff/role",
+    "/api/v1/staff/remove"
 })
 public class StaffManagementController extends HttpServlet {
 
@@ -52,7 +54,7 @@ public class StaffManagementController extends HttpServlet {
     // ---------- HTTP method handlers ----------
 
     /**
-     * Handles GET requests to list all staff members.
+     * Handles GET requests to list all staff members and summary metrics.
      * Requires the admin role.
      *
      * @param request  the HTTP request containing the auth token
@@ -75,23 +77,69 @@ public class StaffManagementController extends HttpServlet {
         try {
             List<Staff> staffList = staffDao.getAllStaff();
 
-            StringBuilder json = new StringBuilder("[");
+            int loginsToday = 0;
+            javax.persistence.EntityManager em = staffDao.getEntityManager();
+            try {
+                javax.persistence.Query query = em.createNativeQuery(
+                        "SELECT COUNT(1) FROM dbo.Audit_log WHERE action = 'LOGIN' AND target_type = 'Staff' AND created_at >= CAST(GETDATE() AS DATE)");
+                Object result = query.getSingleResult();
+                if (result instanceof Number) {
+                    loginsToday = ((Number) result).intValue();
+                }
+            } catch (Exception ex) {
+                loginsToday = 0;
+            } finally {
+                em.close();
+            }
+
+            int activeCount = 0;
+            int lockedCount = 0;
+            int deletedCount = 0;
+            int adminsCount = 0;
+            int managersCount = 0;
+            int staffCount = 0;
+
+            for (Staff s : staffList) {
+                String st = s.getStatus() != null ? s.getStatus().trim().toLowerCase() : "active";
+                if ("active".equals(st)) activeCount++;
+                else if ("deleted".equals(st) || "removed".equals(st)) deletedCount++;
+                else lockedCount++;
+
+                String r = s.getRole() != null ? s.getRole().trim().toLowerCase() : "staff";
+                if ("admin".equals(r)) adminsCount++;
+                else if ("manager".equals(r)) managersCount++;
+                else staffCount++;
+            }
+
+            StringBuilder json = new StringBuilder("{\"success\":true,\"metrics\":{");
+            json.append("\"totalStaff\":").append(staffList.size())
+                .append(",\"activeStaff\":").append(activeCount)
+                .append(",\"lockedStaff\":").append(lockedCount)
+                .append(",\"deletedStaff\":").append(deletedCount)
+                .append(",\"loginsToday\":").append(loginsToday)
+                .append(",\"adminsCount\":").append(adminsCount)
+                .append(",\"managersCount\":").append(managersCount)
+                .append(",\"staffCount\":").append(staffCount)
+                .append("},\"staff\":[");
+
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
             boolean first = true;
             for (Staff s : staffList) {
                 if (!first) {
                     json.append(',');
                 }
                 first = false;
+                String createdAtStr = s.getCreateAt() != null ? sdf.format(s.getCreateAt()) : "";
                 json.append("{\"staff_id\":").append(s.getStaffId())
                     .append(",\"name\":\"").append(esc(s.getName())).append('"')
                     .append(",\"phone\":\"").append(esc(s.getPhone())).append('"')
                     .append(",\"email\":\"").append(esc(s.getEmail())).append('"')
                     .append(",\"role\":\"").append(esc(s.getRole())).append('"')
                     .append(",\"status\":\"").append(esc(s.getStatus())).append('"')
-                    .append(",\"create_at\":\"").append(s.getCreateAt()).append('"')
+                    .append(",\"create_at\":\"").append(createdAtStr).append('"')
                     .append('}');
             }
-            json.append(']');
+            json.append("]}");
 
             response.setStatus(HttpServletResponse.SC_OK);
             response.getWriter().print(json.toString());
@@ -104,7 +152,7 @@ public class StaffManagementController extends HttpServlet {
 
     /**
      * Handles POST requests for adding staff, locking/unlocking accounts,
-     * and changing roles. All operations require the admin role.
+     * removing accounts, and changing roles. All operations require the admin role.
      *
      * @param request  the HTTP request containing the operation parameters
      * @param response the HTTP response used to write the JSON result
@@ -130,6 +178,8 @@ public class StaffManagementController extends HttpServlet {
             handleLock(response, body, token);
         } else if (path.endsWith("/role")) {
             handleRoleChange(response, body, token);
+        } else if (path.endsWith("/remove")) {
+            handleRemove(response, body, token);
         } else {
             handleAdd(response, body, token);
         }
@@ -161,6 +211,31 @@ public class StaffManagementController extends HttpServlet {
     }
 
     /**
+     * Handles DELETE requests for removing staff members.
+     * Requires the admin role.
+     *
+     * @param request  the HTTP request
+     * @param response the HTTP response
+     * @throws ServletException if a servlet-specific error occurs
+     * @throws IOException      if an I/O error occurs
+     */
+    @Override
+    protected void doDelete(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        request.setCharacterEncoding("UTF-8");
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Access-Control-Allow-Origin", "*");
+
+        String token = authorize(request, response, "admin");
+        if (token == null) {
+            return;
+        }
+
+        String body = readBody(request);
+        handleRemove(response, body, token);
+    }
+
+    /**
      * Handles CORS preflight requests.
      *
      * @param request  the HTTP request
@@ -169,7 +244,7 @@ public class StaffManagementController extends HttpServlet {
     @Override
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
         response.setStatus(HttpServletResponse.SC_OK);
     }
@@ -202,7 +277,7 @@ public class StaffManagementController extends HttpServlet {
         role = role.trim().toLowerCase();
         if (!isValidRole(role)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Invalid role. Must be admin/manager/staff/attendant.");
+                    "Invalid role. Must be admin/manager/staff.");
             return;
         }
 
@@ -238,8 +313,8 @@ public class StaffManagementController extends HttpServlet {
     }
 
     /**
-     * Updates a staff member's profile (name, phone, email) after validating
-     * input and checking for duplicates.
+     * Updates a staff member's profile (name, phone, email, and role) after validating
+     * input and checking for duplicates and admin constraints.
      *
      * @param response the HTTP response to write the result to
      * @param body     the raw request body
@@ -252,6 +327,7 @@ public class StaffManagementController extends HttpServlet {
         String name  = paramFromBody(body, "name");
         String phone = paramFromBody(body, "phone");
         String email = paramFromBody(body, "email");
+        String role  = paramFromBody(body, "role");
 
         if (isBlank(staffIdStr) || isBlank(name) || isBlank(email)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
@@ -267,6 +343,20 @@ public class StaffManagementController extends HttpServlet {
                     "Invalid staff_id.");
             return;
         }
+
+        Staff target = staffDao.findStaff(staffId);
+        if (target == null) {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+            return;
+        }
+
+        if ("deleted".equalsIgnoreCase(target.getStatus())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot modify a deleted staff account.");
+            return;
+        }
+
+        String callerStaffIdStr = staffAuthDao.getStaffIdByToken(token);
+        Integer callerStaffId = callerStaffIdStr != null ? Integer.parseInt(callerStaffIdStr) : null;
 
         try {
             if (staffDao.staffExistsByNameOrEmailExcluding(
@@ -291,10 +381,37 @@ public class StaffManagementController extends HttpServlet {
                 return;
             }
 
+            // Handle optional role update in profile edit
+            if (role != null && !role.trim().isEmpty()) {
+                String newRole = role.trim().toLowerCase();
+                if (!isValidRole(newRole)) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Invalid role. Must be admin/manager/staff.");
+                    return;
+                }
+                if (!newRole.equalsIgnoreCase(target.getRole())) {
+                    if (callerStaffId != null && callerStaffId.intValue() == staffId) {
+                        writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                                "You cannot change your own administrator role.");
+                        return;
+                    }
+                    if ("admin".equalsIgnoreCase(target.getRole()) && !"admin".equalsIgnoreCase(newRole)) {
+                        long activeAdmins = countActiveAdmins();
+                        if (activeAdmins <= 1 && "active".equalsIgnoreCase(target.getStatus())) {
+                            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                                    "Cannot demote the last active administrator account.");
+                            return;
+                        }
+                    }
+                    staffDao.setStaffRole(staffId, newRole);
+                    recordAudit(token, "STAFF_ROLE", staffIdStr, newRole);
+                }
+            }
+
             recordAudit(token, "STAFF_UPDATE", staffIdStr, "profile updated");
 
             response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().print("{\"success\":true}");
+            response.getWriter().print("{\"success\":true,\"message\":\"Staff profile updated successfully.\"}");
         } catch (Exception e) {
             e.printStackTrace();
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -304,7 +421,7 @@ public class StaffManagementController extends HttpServlet {
     }
 
     /**
-     * Locks or unlocks a staff account.
+     * Locks or unlocks a staff account with self-lockout and last-admin safeguards.
      *
      * @param response the HTTP response to write the result to
      * @param body     the raw request body
@@ -335,6 +452,35 @@ public class StaffManagementController extends HttpServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Invalid staff_id.");
             return;
+        }
+
+        String callerStaffIdStr = staffAuthDao.getStaffIdByToken(token);
+        Integer callerStaffId = callerStaffIdStr != null ? Integer.parseInt(callerStaffIdStr) : null;
+        if (callerStaffId != null && callerStaffId.intValue() == staffId) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "You cannot lock your own administrator account.");
+            return;
+        }
+
+        Staff target = staffDao.findStaff(staffId);
+        if (target == null) {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+            return;
+        }
+
+        if ("deleted".equalsIgnoreCase(target.getStatus())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot modify a deleted staff account.");
+            return;
+        }
+
+        if ("lock".equalsIgnoreCase(action) && "admin".equalsIgnoreCase(target.getRole())
+                && "active".equalsIgnoreCase(target.getStatus())) {
+            long activeAdmins = countActiveAdmins();
+            if (activeAdmins <= 1) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Cannot lock the last active administrator account.");
+                return;
+            }
         }
 
         String newStatus = "unlock".equalsIgnoreCase(action) ? "active" : "inactive";
@@ -383,7 +529,7 @@ public class StaffManagementController extends HttpServlet {
         String role = newRole.trim().toLowerCase();
         if (!isValidRole(role)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Invalid role. Must be admin/manager/staff/attendant.");
+                    "Invalid role. Must be admin/manager/staff.");
             return;
         }
 
@@ -394,6 +540,35 @@ public class StaffManagementController extends HttpServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Invalid staff_id.");
             return;
+        }
+
+        String callerStaffIdStr = staffAuthDao.getStaffIdByToken(token);
+        Integer callerStaffId = callerStaffIdStr != null ? Integer.parseInt(callerStaffIdStr) : null;
+        if (callerStaffId != null && callerStaffId.intValue() == staffId) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "You cannot change your own administrator role.");
+            return;
+        }
+
+        Staff target = staffDao.findStaff(staffId);
+        if (target == null) {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+            return;
+        }
+
+        if ("deleted".equalsIgnoreCase(target.getStatus())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot modify a deleted staff account.");
+            return;
+        }
+
+        if ("admin".equalsIgnoreCase(target.getRole()) && !"admin".equalsIgnoreCase(role)
+                && "active".equalsIgnoreCase(target.getStatus())) {
+            long activeAdmins = countActiveAdmins();
+            if (activeAdmins <= 1) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Cannot demote the last active administrator account.");
+                return;
+            }
         }
 
         try {
@@ -415,6 +590,105 @@ public class StaffManagementController extends HttpServlet {
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             response.getWriter().print("{\"success\":false,\"message\":\""
                     + esc(e.getMessage()) + "\"}");
+        }
+    }
+
+    /**
+     * Soft-removes a staff member account and delivers an official deactivation reason email.
+     *
+     * @param response the HTTP response
+     * @param body     the request payload
+     * @param token    the authenticated admin token
+     * @throws IOException if an I/O error occurs
+     */
+    private void handleRemove(HttpServletResponse response, String body, String token)
+            throws IOException {
+        String staffIdStr = paramFromBody(body, "staff_id");
+        String reason     = paramFromBody(body, "reason");
+
+        if (isBlank(staffIdStr)) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "staff_id is required.");
+            return;
+        }
+
+        if (isBlank(reason)) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Reason for account removal is required.");
+            return;
+        }
+
+        int staffId;
+        try {
+            staffId = Integer.parseInt(staffIdStr);
+        } catch (NumberFormatException e) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid staff_id.");
+            return;
+        }
+
+        String callerStaffIdStr = staffAuthDao.getStaffIdByToken(token);
+        Integer callerStaffId = callerStaffIdStr != null ? Integer.parseInt(callerStaffIdStr) : null;
+        if (callerStaffId != null && callerStaffId.intValue() == staffId) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "You cannot remove your own administrator account.");
+            return;
+        }
+
+        Staff target = staffDao.findStaff(staffId);
+        if (target == null) {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+            return;
+        }
+
+        if ("deleted".equalsIgnoreCase(target.getStatus())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "This account is already removed.");
+            return;
+        }
+
+        if ("admin".equalsIgnoreCase(target.getRole()) && "active".equalsIgnoreCase(target.getStatus())) {
+            long activeAdmins = countActiveAdmins();
+            if (activeAdmins <= 1) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Cannot remove the last active administrator account.");
+                return;
+            }
+        }
+
+        try {
+            int updated = staffDao.setStaffStatus(staffId, "deleted");
+            if (updated == 0) {
+                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+                return;
+            }
+
+            try {
+                utils.GmailNotifier.sendStaffAccountRemovalHtml(target.getEmail(), target.getName(), reason.trim());
+            } catch (Exception mailEx) {
+                log("Failed to send staff account removal email", mailEx);
+            }
+
+            recordAudit(token, "STAFF_REMOVE", staffIdStr, "reason=" + reason.trim());
+
+            response.setStatus(HttpServletResponse.SC_OK);
+            response.getWriter().print("{\"success\":true,\"message\":\"Staff account removed and deactivation email sent.\"}");
+        } catch (Exception e) {
+            e.printStackTrace();
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            response.getWriter().print("{\"success\":false,\"message\":\"" + esc(e.getMessage()) + "\"}");
+        }
+    }
+
+    /**
+     * Returns the count of currently active administrator accounts.
+     */
+    private long countActiveAdmins() {
+        EntityManager em = staffDao.getEntityManager();
+        try {
+            return em.createQuery(
+                    "SELECT COUNT(s) FROM Staff s WHERE LOWER(s.role) = 'admin' AND LOWER(s.status) = 'active'", Long.class)
+                    .getSingleResult();
+        } catch (Exception e) {
+            return 1;
+        } finally {
+            em.close();
         }
     }
 
@@ -590,8 +864,8 @@ public class StaffManagementController extends HttpServlet {
      * @return {@code true} if the role is valid
      */
     private boolean isValidRole(String role) {
-        return "admin".equals(role) || "manager".equals(role)
-                || "staff".equals(role) || "attendant".equals(role);
+        return "admin".equalsIgnoreCase(role) || "manager".equalsIgnoreCase(role)
+                || "staff".equalsIgnoreCase(role);
     }
 }
 

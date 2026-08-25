@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { requestJson, formatDate } from '../admin/adminApi'
 import { AdminLayout, Alert, AttachmentLightbox, Modal, ModalHeader, Toast } from '../admin/adminShared'
 
@@ -17,6 +17,7 @@ type SessionInfo = {
   status?: string
   entryTime?: string
   expectedCheckOutAt?: string
+  departureTime?: string
   startDate?: string
   endDate?: string
 }
@@ -37,6 +38,7 @@ type CustomerIssue = {
   priority: string
   staffResponse: string
   staffNote: string
+  staffAction: string
   bookingId: number | null
   passId: number | null
   ticketId: number | null
@@ -47,6 +49,12 @@ type CustomerIssue = {
   resolvedAt: string
   session: SessionInfo
   attachments: IssueAttachment[]
+}
+
+type RelocateSlot = {
+  slotId: number
+  slotCode: string
+  areaCode: string
 }
 
 const ISSUE_LABELS: Record<string, string> = {
@@ -89,6 +97,11 @@ function priorityBadge(priority: string) {
 
 const PRIORITY_RANK: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 }
 
+function timeOf(value: string): number {
+  const time = new Date(value).getTime()
+  return Number.isNaN(time) ? 0 : time
+}
+
 const STATUS_TABS = [
   { value: '', label: 'All' },
   { value: 'open', label: 'Open' },
@@ -114,7 +127,7 @@ export default function CustomerIssuesPage() {
   const [filterType, setFilterType] = useState('')
   const [filterPriority, setFilterPriority] = useState('')
   const [filterQ, setFilterQ] = useState('')
-  const [sortByPriority, setSortByPriority] = useState(false)
+  const [sortMode, setSortMode] = useState<'' | 'newest' | 'priority-desc'>('')
 
   const [selected, setSelected] = useState<CustomerIssue | null>(null)
   const [previewAttachment, setPreviewAttachment] = useState<IssueAttachment | null>(null)
@@ -126,11 +139,28 @@ export default function CustomerIssuesPage() {
   const [checkoutConfirm, setCheckoutConfirm] = useState(false)
   const [checkoutResult, setCheckoutResult] = useState<{ tone: 'success' | 'warning' | 'danger'; message: string } | null>(null)
 
+  // Issue-type action flow (Relocate / Check-out / Reject)
+  // Pressing Yes on an action only marks the pending status in the UI;
+  // everything is persisted when the staff presses "Save reply / note".
+  const [confirmAction, setConfirmAction] = useState<'' | 'relocate' | 'checkout' | 'reject'>('')
+  const [pendingAction, setPendingAction] = useState<'' | 'relocate' | 'checkout' | 'reject'>('')
+  const [checkoutDecision, setCheckoutDecision] = useState<'' | 'paid' | 'unpaid'>('')
+  const [relocateSuggestions, setRelocateSuggestions] = useState<RelocateSlot[]>([])
+  const [relocateIndex, setRelocateIndex] = useState(0)
+  const [relocateMessage, setRelocateMessage] = useState('')
+  const [relocateSlot, setRelocateSlot] = useState<RelocateSlot | null>(null)
+
   const selectedStatus = (selected?.status || '').toLowerCase()
   const isFinal = selectedStatus === 'resolved' || selectedStatus === 'rejected'
+  const issueType = (selected?.issueType || '').toLowerCase()
+  const isRelocateIssue = issueType === 'occupied_slot' || issueType === 'slot_maintenance'
+  const isCheckoutIssue = issueType === 'cannot_checkout' || issueType === 'lost_ticket'
+  const isActionIssue = isRelocateIssue || isCheckoutIssue
+  const pendingStatus = pendingAction ? (pendingAction === 'reject' ? 'rejected' : 'resolved') : ''
+  const actionLocked = busy || !!pendingAction || isFinal
 
-  const load = async (statusOverride?: string) => {
-    setLoading(true)
+  const load = async (statusOverride?: string, silent = false) => {
+    if (!silent) setLoading(true)
     try {
       const params = new URLSearchParams()
       const status = statusOverride !== undefined ? statusOverride : filterStatus
@@ -139,24 +169,41 @@ export default function CustomerIssuesPage() {
       if (filterPriority) params.append('priority', filterPriority)
       if (filterQ.trim()) params.append('q', filterQ.trim())
       const data = await requestJson<{ success: boolean; items: CustomerIssue[] }>(`/api/v1/staff/issues?${params.toString()}`)
-      setIssues(data.items || [])
+      if (!Array.isArray(data.items)) {
+        throw new Error('The issues API returned an unexpected response.')
+      }
+      setIssues(data.items)
     } catch (e: unknown) {
       setGlobalAlert({ type: 'danger', message: (e as Error).message || 'Could not load issues.' })
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
-  useEffect(() => { void load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep the latest load bound to the current filter state for the auto-refresh timer.
+  const loadRef = useRef(load)
+  loadRef.current = load
+
+  useEffect(() => {
+    void load()
+    const timer = setInterval(() => { void loadRef.current(undefined, true) }, 15000)
+    return () => clearInterval(timer)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const applyStatusTab = (status: string) => {
     setFilterStatus(status)
     void load(status)
   }
 
-  const displayedIssues = sortByPriority
-    ? [...issues].sort((a, b) => (PRIORITY_RANK[(b.priority || '').toLowerCase()] || 0) - (PRIORITY_RANK[(a.priority || '').toLowerCase()] || 0))
-    : issues
+  const displayedIssues = useMemo(() => {
+    if (sortMode === 'priority-desc') {
+      return [...issues].sort((a, b) => (PRIORITY_RANK[(b.priority || '').toLowerCase()] || 0) - (PRIORITY_RANK[(a.priority || '').toLowerCase()] || 0))
+    }
+    if (sortMode === 'newest') {
+      return [...issues].sort((a, b) => timeOf(b.createdAt) - timeOf(a.createdAt))
+    }
+    return issues
+  }, [issues, sortMode])
 
   function openDetail(issue: CustomerIssue) {
     setSelected(issue)
@@ -164,6 +211,13 @@ export default function CustomerIssuesPage() {
     setNoteText(issue.staffNote || '')
     setSuggestion(null)
     setStatusChoice('')
+    setConfirmAction('')
+    setPendingAction('')
+    setCheckoutDecision('')
+    setRelocateSuggestions([])
+    setRelocateIndex(0)
+    setRelocateMessage('')
+    setRelocateSlot(null)
   }
 
   async function saveReply(e: FormEvent) {
@@ -171,18 +225,59 @@ export default function CustomerIssuesPage() {
     if (!selected) return
     setBusy(true)
     try {
-      await requestJson(`/api/v1/staff/issues/update/${selected.customerIssueId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          status: statusChoice || (replyText ? 'in_progress' : selected.status),
-          staffResponse: replyText,
-          staffNote: noteText,
-        }),
-      })
-      setSelected(null)
-      setToast({ type: 'success', message: `Issue #${selected.customerIssueId} updated.` })
-      load()
+      if (isActionIssue && pendingAction) {
+        if (pendingAction === 'relocate' && relocateSuggestions.length > 0 && !relocateSlot) {
+          setToast({ type: 'danger', message: 'Please select a destination slot before saving.' })
+          return
+        }
+        if (pendingAction === 'checkout' && !checkoutDecision) {
+          setCheckoutConfirm(true)
+          setToast({ type: 'danger', message: 'Please choose the checkout payment first.' })
+          return
+        }
+        await requestJson<{ success: boolean; status: string; staffAction: string }>(
+          `/api/v1/staff/issues/action/${selected.customerIssueId}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: pendingAction, staffResponse: replyText, staffNote: noteText }),
+          },
+        )
+        if (pendingAction === 'relocate' && relocateSlot && selected.session?.bookingId) {
+          await requestJson(`/api/v1/bookings/relocate?bookingId=${selected.session.bookingId}&newSlotId=${relocateSlot.slotId}&reason=${encodeURIComponent('Customer issue relocation')}`, { method: 'POST' })
+        }
+        if (pendingAction === 'checkout') {
+          const decision = checkoutDecision
+          if (!decision) {
+            setCheckoutConfirm(true)
+            setToast({ type: 'danger', message: 'Please choose the checkout payment first.' })
+            return
+          }
+          setSelected({ ...selected, status: 'resolved', staffAction: 'checkout' })
+          setPendingAction('')
+          setConfirmAction('')
+          setToast({ type: 'success', message: `Issue #${selected.customerIssueId} updated.` })
+          load()
+          await performCheckout(decision)
+          return
+        }
+        setSelected(null)
+        setToast({ type: 'success', message: `Issue #${selected.customerIssueId} ${pendingAction === 'reject' ? 'rejected' : 'resolved'}.` })
+        load()
+      } else {
+        await requestJson(`/api/v1/staff/issues/update/${selected.customerIssueId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status: statusChoice || (replyText ? 'in_progress' : selected.status),
+            staffResponse: replyText,
+            staffNote: noteText,
+          }),
+        })
+        setSelected(null)
+        setToast({ type: 'success', message: `Issue #${selected.customerIssueId} updated.` })
+        load()
+      }
     } catch (e: unknown) {
       setToast({ type: 'danger', message: (e as Error).message || 'Could not save.' })
     } finally {
@@ -190,7 +285,7 @@ export default function CustomerIssuesPage() {
     }
   }
 
-  async function checkout(paymentDecision: 'paid' | 'unpaid') {
+  async function performCheckout(paymentDecision: 'paid' | 'unpaid') {
     if (!selected?.session?.bookingId) return
     setBusy(true)
     try {
@@ -218,6 +313,20 @@ export default function CustomerIssuesPage() {
       setCheckoutResult({ tone: 'danger', message: (e as Error).message || 'Check-out failed.' })
     } finally {
       setBusy(false)
+    }
+  }
+
+  /**
+   * The "Choose Checkout Payment" pop-up. For the issue-action flow the
+   * decision is stored and the check-out runs on Save; for the generic
+   * linked-session flow the check-out runs immediately.
+   */
+  function chooseCheckoutDecision(decision: 'paid' | 'unpaid') {
+    if (pendingAction === 'checkout') {
+      setCheckoutDecision(decision)
+      setCheckoutConfirm(false)
+    } else {
+      void performCheckout(decision)
     }
   }
 
@@ -257,8 +366,45 @@ export default function CustomerIssuesPage() {
     }
   }
 
+  /**
+   * "Yes" on the confirm box: only marks the action as pending in the UI
+   * (the status badge updates, buttons lock). The backend call happens in
+   * saveReply when the staff presses "Save reply / note".
+   */
+  function confirmPendingAction() {
+    const action = confirmAction
+    if (!action) return
+    setConfirmAction('')
+    setPendingAction(action)
+    setRelocateSlot(null)
+    if (action === 'reject') {
+      // Auto-fill the customer-visible reply; staff can still edit it.
+      setReplyText('Your issue has been reviewed and found no issue related to the problem.')
+    } else if (action === 'checkout') {
+      setReplyText('We have checked out your booking.')
+      setCheckoutDecision('')
+      setCheckoutConfirm(true)
+    }
+    if (action === 'relocate') void loadRelocateSuggestions()
+  }
+
+  async function loadRelocateSuggestions() {
+    if (!selected?.session?.bookingId) return
+    try {
+      const data = await requestJson<{ success: boolean; suggestions: RelocateSlot[]; message: string }>(
+        `/api/v1/bookings/relocate/suggest?bookingId=${selected.session.bookingId}`,
+      )
+      setRelocateSuggestions(data.suggestions || [])
+      setRelocateIndex(0)
+      setRelocateMessage(data.message || '')
+    } catch (e: unknown) {
+      setRelocateSuggestions([])
+      setRelocateMessage((e as Error).message || 'Could not load relocation suggestions.')
+    }
+  }
+
   const resetFilters = () => {
-    setFilterStatus(''); setFilterType(''); setFilterPriority(''); setFilterQ(''); setSortByPriority(false)
+    setFilterStatus(''); setFilterType(''); setFilterPriority(''); setFilterQ(''); setSortMode('')
     requestJson<{ success: boolean; items: CustomerIssue[] }>('/api/v1/staff/issues')
       .then((d) => setIssues(d.items || []))
       .catch(() => setGlobalAlert({ type: 'danger', message: 'Could not load issues.' }))
@@ -310,8 +456,9 @@ export default function CustomerIssuesPage() {
           </div>
           <div className="col-6 col-md-3 col-lg-2">
             <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>SORT BY</label>
-            <select className="form-select form-select-sm" value={sortByPriority ? 'priority-desc' : ''} onChange={(e) => setSortByPriority(e.target.value === 'priority-desc')}>
-              <option value="">Default (newest first)</option>
+            <select className="form-select form-select-sm" value={sortMode} onChange={(e) => setSortMode(e.target.value as '' | 'newest' | 'priority-desc')}>
+              <option value="">Default (no sorting)</option>
+              <option value="newest">Newest first</option>
               <option value="priority-desc">Priority: High → Low</option>
             </select>
           </div>
@@ -322,6 +469,9 @@ export default function CustomerIssuesPage() {
           <div className="col d-flex gap-2">
             <button className="btn btn-sm btn-outline-secondary" onClick={resetFilters}>Reset</button>
             <button className="btn btn-sm sp-btn-teal" onClick={() => load()}>Apply</button>
+            <button className="btn btn-sm btn-outline-primary" title="Refresh now (auto-refreshes every 15 seconds)" onClick={() => load()}>
+              <i className="bi bi-arrow-clockwise me-1" />Refresh
+            </button>
           </div>
         </div>
       </div>
@@ -430,16 +580,18 @@ export default function CustomerIssuesPage() {
                       <div className="col-6">Slot: <strong>{selected.session.slotCode || '-'}</strong> ({selected.session.areaCode || '-'})</div>
                       <div className="col-6">Status: <strong>{selected.session.status || '-'}</strong></div>
                       <div className="col-6">Entry: <strong>{formatDate(selected.session.entryTime)}</strong></div>
-                      <div className="col-6">Expected out: <strong>{formatDate(selected.session.expectedCheckOutAt)}</strong></div>
+                      <div className="col-6">Expected out: <strong>{formatDate(selected.session.departureTime || selected.session.expectedCheckOutAt)}</strong></div>
                     </div>
-                    <div className="d-flex gap-2 mt-3 flex-wrap">
-                      <button className="btn btn-sm btn-outline-dark" onClick={handleCheckoutClick} disabled={busy || !selected.session.bookingId}>
-                        <i className="bi bi-box-arrow-right me-1" />Check-out
-                      </button>
-                      <button className="btn btn-sm btn-outline-dark" onClick={suggestRelocate} disabled={busy}>
-                        <i className="bi bi-arrows-move me-1" />Relocate
-                      </button>
-                    </div>
+                    {!isActionIssue && (
+                      <div className="d-flex gap-2 mt-3 flex-wrap">
+                        <button className="btn btn-sm btn-outline-dark" onClick={handleCheckoutClick} disabled={busy || !selected.session.bookingId}>
+                          <i className="bi bi-box-arrow-right me-1" />Check-out
+                        </button>
+                        <button className="btn btn-sm btn-outline-dark" onClick={suggestRelocate} disabled={busy}>
+                          <i className="bi bi-arrows-move me-1" />Relocate
+                        </button>
+                      </div>
+                    )}
                     {suggestion && (
                       <div className="alert alert-info mt-3 mb-0 py-2 small">
                         {suggestion.slotId
@@ -460,26 +612,183 @@ export default function CustomerIssuesPage() {
               </div>
             )}
 
+            {isActionIssue && (
+              <div className="p-3 mb-3 rounded border" style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+                <h6 className="fw-bold mb-2">Action</h6>
+                <div className="d-flex gap-2 flex-wrap">
+                  {isRelocateIssue && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-primary"
+                      disabled={actionLocked || !selected.session?.bookingId}
+                      onClick={() => setConfirmAction('relocate')}
+                    >
+                      <i className="bi bi-arrows-move me-1" />Relocate
+                    </button>
+                  )}
+                  {isCheckoutIssue && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-primary"
+                      disabled={actionLocked || !selected.session?.bookingId}
+                      onClick={() => setConfirmAction('checkout')}
+                    >
+                      <i className="bi bi-box-arrow-right me-1" />Check-out
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-danger"
+                    disabled={actionLocked}
+                    onClick={() => setConfirmAction('reject')}
+                  >
+                    <i className="bi bi-x-circle me-1" />Reject
+                  </button>
+                </div>
+
+                {confirmAction && (
+                  <div className="alert alert-warning mt-3 mb-0 py-3">
+                    <p className="mb-2 small fw-semibold">
+                      Do you want to proceed with{' '}
+                      <strong>{confirmAction === 'relocate' ? 'Relocate' : confirmAction === 'checkout' ? 'Check-out' : 'Reject'}</strong>{' '}
+                      for issue #{selected.customerIssueId}?
+                    </p>
+                    <div className="d-flex gap-2">
+                      <button type="button" className="btn btn-sm sp-btn-teal" disabled={busy} onClick={confirmPendingAction}>
+                        Yes
+                      </button>
+                      <button type="button" className="btn btn-sm btn-outline-secondary" disabled={busy} onClick={() => setConfirmAction('')}>
+                        No
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {pendingAction === 'relocate' && relocateSlot && (
+                  <div className="alert alert-info mt-3 mb-0 py-2 small">
+                    Destination slot: <strong>{relocateSlot.slotCode}</strong> ({relocateSlot.areaCode}) —
+                    it will be applied together with the issue when you press “Save reply / note”.
+                    <button type="button" className="btn btn-sm btn-outline-secondary ms-2" disabled={busy} onClick={() => setRelocateSlot(null)}>
+                      Change slot
+                    </button>
+                  </div>
+                )}
+
+                {pendingAction === 'relocate' && !relocateSlot && (
+                  <div className="alert alert-info mt-3 mb-0 py-3">
+                    {relocateSuggestions.length > 0 ? (
+                      <>
+                        <div className="fw-semibold mb-1">
+                          Suggested slot: <strong>{relocateSuggestions[relocateIndex].slotCode}</strong> ({relocateSuggestions[relocateIndex].areaCode})
+                        </div>
+                        {relocateMessage && <div className="small text-muted mb-2">{relocateMessage}</div>}
+                        <div className="d-flex gap-2 flex-wrap align-items-center">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-secondary"
+                            disabled={busy || relocateIndex <= 0}
+                            onClick={() => setRelocateIndex((i) => Math.max(0, i - 1))}
+                          >
+                            <i className="bi bi-chevron-left me-1" />Previous
+                          </button>
+                          <span className="small text-muted">{relocateIndex + 1} / {relocateSuggestions.length}</span>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-secondary"
+                            disabled={busy || relocateIndex >= relocateSuggestions.length - 1}
+                            onClick={() => setRelocateIndex((i) => Math.min(relocateSuggestions.length - 1, i + 1))}
+                          >
+                            Next<i className="bi bi-chevron-right ms-1" />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary ms-2"
+                            disabled={busy}
+                            onClick={() => {
+                              const slot = relocateSuggestions[relocateIndex]
+                              setRelocateSlot(slot)
+                              // Auto-fill the customer-visible reply with the chosen slot;
+                              // staff can still edit it.
+                              setReplyText(`Your slot has been relocated to ${slot.slotCode}.`)
+                            }}
+                          >
+                            Select this slot
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="small">
+                        {relocateMessage || 'No available slot of this vehicle type.'}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {pendingAction === 'checkout' && (
+                  <div className="alert alert-info mt-3 mb-0 py-2 small">
+                    <i className="bi bi-box-arrow-right me-1" />
+                    {checkoutDecision
+                      ? <>Payment decision: <strong>{checkoutDecision === 'paid' ? 'Cash Paid' : 'Unpaid'}</strong> — the check-out will be completed when you press “Save reply / note”.</>
+                      : <>Choose the checkout payment to confirm, then press “Save reply / note”.</>}
+                    {checkoutDecision ? (
+                      <button type="button" className="btn btn-sm btn-outline-secondary ms-2" disabled={busy} onClick={() => setCheckoutConfirm(true)}>
+                        Change
+                      </button>
+                    ) : (
+                      <button type="button" className="btn btn-sm btn-outline-primary ms-2" disabled={busy} onClick={() => setCheckoutConfirm(true)}>
+                        Choose payment
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <form onSubmit={saveReply}>
               <div className="p-3 mb-3 rounded border" style={{ background: '#f8fafc' }}>
                 <label className="form-label fw-semibold mb-2">Report Issue Status</label>
-                <select
-                  className="form-select"
-                  style={{ maxWidth: '220px' }}
-                  value={statusChoice}
-                  onChange={(e) => setStatusChoice(e.target.value as '' | 'in_progress' | 'resolved' | 'rejected' | 'closed')}
-                  disabled={busy || isFinal}
-                >
-                  <option value="">Keep current status</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="resolved">Resolved</option>
-                  <option value="rejected">Rejected</option>
-                  <option value="closed">Closed</option>
-                </select>
-                {isFinal && (
-                  <div className="text-muted small mt-2">
-                    This issue has been {selected.status} and can no longer be edited.
-                  </div>
+                {isActionIssue ? (
+                  pendingAction || isFinal ? (
+                    <div className="d-flex align-items-center gap-2 flex-wrap">
+                      {statusBadge(pendingStatus || selected.status)}
+                      <span className="small text-muted">
+                        {pendingAction
+                          ? `Will be marked ${pendingStatus} when you press “Save reply / note”.`
+                          : selected.status.toLowerCase() === 'resolved'
+                            ? (selected.staffAction === 'relocate'
+                                ? 'Resolved by staff relocation.'
+                                : selected.staffAction === 'checkout'
+                                  ? 'Resolved by staff check-out.'
+                                  : 'This issue has been resolved.')
+                            : selected.status.toLowerCase() === 'rejected'
+                              ? 'This issue has been rejected.'
+                              : `This issue is marked as ${selected.status}.`}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="small text-muted">No action taken yet — press one of the action buttons above.</div>
+                  )
+                ) : (
+                  <>
+                    <select
+                      className="form-select"
+                      style={{ maxWidth: '220px' }}
+                      value={statusChoice}
+                      onChange={(e) => setStatusChoice(e.target.value as '' | 'in_progress' | 'resolved' | 'rejected' | 'closed')}
+                      disabled={busy || isFinal}
+                    >
+                      <option value="">Keep current status</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="resolved">Resolved</option>
+                      <option value="rejected">Rejected</option>
+                      <option value="closed">Closed</option>
+                    </select>
+                    {isFinal && (
+                      <div className="text-muted small mt-2">
+                        This issue has been {selected.status} and can no longer be edited.
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -487,8 +796,13 @@ export default function CustomerIssuesPage() {
               <textarea className="form-control mb-3" rows={2} value={replyText} onChange={(e) => setReplyText(e.target.value)} placeholder="e.g. Your car is at slot A-12…" disabled={busy || isFinal} />
               <label className="form-label fw-semibold">Internal note (staff only)</label>
               <textarea className="form-control mb-3" rows={2} value={noteText} onChange={(e) => setNoteText(e.target.value)} disabled={busy || isFinal} />
-              <div className="d-flex gap-2 flex-wrap">
+              <div className="d-flex gap-2 flex-wrap align-items-center">
                 <button type="submit" className="btn sp-btn-teal" disabled={busy || isFinal}>Save reply / note</button>
+                {pendingAction && (
+                  <span className="small text-muted">
+                    Saving will also apply the {pendingAction === 'reject' ? 'Reject' : pendingAction === 'relocate' ? 'Relocate' : 'Check-out'} action.
+                  </span>
+                )}
               </div>
             </form>
           </div>
@@ -524,10 +838,10 @@ export default function CustomerIssuesPage() {
               </div>
             </div>
             <div className="d-flex gap-2 flex-wrap">
-              <button className="btn btn-outline-warning fw-semibold flex-grow-1" onClick={() => void checkout('unpaid')} disabled={busy}>
+              <button className="btn btn-outline-warning fw-semibold flex-grow-1" onClick={() => chooseCheckoutDecision('unpaid')} disabled={busy}>
                 Unpaid
               </button>
-              <button className="btn btn-success fw-semibold flex-grow-1" onClick={() => void checkout('paid')} disabled={busy}>
+              <button className="btn btn-success fw-semibold flex-grow-1" onClick={() => chooseCheckoutDecision('paid')} disabled={busy}>
                 {busy ? 'Processing...' : 'Cash Paid'}
               </button>
             </div>

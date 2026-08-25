@@ -268,7 +268,7 @@ public class AnalyticsJpaController implements Serializable {
                 + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
                 + "AND (UPPER(LTRIM(RTRIM(s.status))) = 'OCCUPIED' OR filtered_ticket.ticket_id IS NOT NULL) THEN s.slot_id END), "
                 + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
-                + "AND UPPER(LTRIM(RTRIM(s.status))) = 'RESERVED' THEN s.slot_id END), "
+                + "AND (UPPER(LTRIM(RTRIM(s.status))) = 'RESERVED' OR (active_booking.booking_id IS NOT NULL AND filtered_ticket.ticket_id IS NULL)) THEN s.slot_id END), "
                 + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
                 + "AND UPPER(LTRIM(RTRIM(s.status))) = 'MAINTENANCE' THEN s.slot_id END), "
                 + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 0 "
@@ -282,6 +282,11 @@ public class AnalyticsJpaController implements Serializable {
                 + "'BOOKING_ID=' + CAST(filtered_booking.booking_id AS varchar(20)))) "
                 + "AND filtered_ticket.entry_time >= ? AND filtered_ticket.entry_time < ? "
                 + "AND filtered_ticket.check_out_time IS NULL "
+                + "LEFT JOIN dbo.Booking active_booking ON active_booking.slot_id = s.slot_id "
+                + "AND UPPER(LTRIM(RTRIM(active_booking.status))) IN ('ACTIVE', 'CONFIRMED', 'PENDING-APPROVAL', 'NEEDS-REVIEW') "
+                + "AND active_booking.target_time >= DATEADD(minute, -120, GETDATE()) "
+                + "AND active_booking.target_time <= DATEADD(hour, 24, GETDATE()) "
+                + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket tk WHERE tk.booking_id = active_booking.booking_id AND tk.check_out_time IS NOT NULL) "
                 + "WHERE UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED'" + where, params);
         data.slots.total = intValue(summary[0]);
         data.slots.occupied = intValue(summary[1]);
@@ -319,7 +324,8 @@ public class AnalyticsJpaController implements Serializable {
 
     private void loadReservationPipeline(EntityManager em, AnalyticsFilter filter, DashboardData data) {
         List<Object> params = new ArrayList<Object>();
-        String where = slotFilters(filter, params);
+        StringBuilder where = new StringBuilder();
+        appendFacilityFilters(where, params, filter, "f.building_id", "f.floor_id", "a.area_id", "COALESCE(b.vehicle_type_id, s.vehicle_type_id)");
         String sql = "SELECT "
                 + "COUNT(DISTINCT CASE WHEN b.target_time <= DATEADD(minute, 30, GETDATE()) "
                 + "  AND b.target_time >= DATEADD(minute, -15, GETDATE()) THEN b.booking_id END) AS awaiting_arrival, "
@@ -335,7 +341,7 @@ public class AnalyticsJpaController implements Serializable {
                 + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
                 + "WHERE UPPER(LTRIM(RTRIM(b.status))) IN ('ACTIVE', 'CONFIRMED', 'PENDING-APPROVAL', 'NEEDS-REVIEW') "
                 + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket t WHERE t.booking_id = b.booking_id AND t.check_out_time IS NOT NULL)"
-                + where;
+                + where.toString();
         Object[] row = singleRow(em, sql, params);
         data.reservations.awaitingArrival = intValue(row[0]);
         data.reservations.todayScheduled = intValue(row[1]);
@@ -368,6 +374,22 @@ public class AnalyticsJpaController implements Serializable {
             params.add(filter.getVehicleTypeId());
         }
         data.vehicles = intValue(scalar(em, sql, params));
+
+        params = dateParams(filter);
+        StringBuilder vehicleTypeSql = new StringBuilder(
+                "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*) "
+                + "FROM dbo.Vehicle v LEFT JOIN dbo.Vehicle_type vt "
+                + "ON vt.vehicle_type_id = v.vehicle_type_id "
+                + "WHERE v.created_at >= ? AND v.created_at < ?");
+        if (filter.getVehicleTypeId() != null) {
+            vehicleTypeSql.append(" AND v.vehicle_type_id = ?");
+            params.add(filter.getVehicleTypeId());
+        }
+        vehicleTypeSql.append(" GROUP BY COALESCE(vt.type_name, 'Unknown') ORDER BY COUNT(*) DESC");
+        for (Object[] row : listRows(em, vehicleTypeSql.toString(), params)) {
+            data.registeredVehicleTypes.add(
+                    new NamedMetricRow(text(row[0]), intValue(row[1]), BigDecimal.ZERO));
+        }
     }
 
     private void loadSessionMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
@@ -1494,6 +1516,8 @@ public class AnalyticsJpaController implements Serializable {
         public final MonthlyPassMetrics monthlyPasses = new MonthlyPassMetrics();
         public final List<ZoneRow> zones = new ArrayList<ZoneRow>();
         public final List<NamedMetricRow> vehicleTypes = new ArrayList<NamedMetricRow>();
+        public final List<NamedMetricRow> registeredVehicleTypes =
+                new ArrayList<NamedMetricRow>();
         public final List<ActiveVehicleRow> activeVehicles = new ArrayList<ActiveVehicleRow>();
         public final List<ActivityRow> activities = new ArrayList<ActivityRow>();
         public DashboardData(AnalyticsFilter filter) {

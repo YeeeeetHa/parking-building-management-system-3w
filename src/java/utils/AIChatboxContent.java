@@ -42,11 +42,15 @@ public class AIChatboxContent {
             + "details will appear.";
 
     public static final String ANSWER_CANCEL_REFUND =
-            "You can cancel a booking for free up to 60 minutes before your "
-            + "target arrival time. Open Track Your Booking, find your "
-            + "reservation, and follow the cancellation option shown there. "
-            + "If you need help with a payment or refund after the free window "
-            + "has passed, use Report an Issue so staff can review it.";
+            "You can cancel an active booking from Track Your Booking. "
+            + "Refunds apply to VNPay online payments only:\n"
+            + "  - A full refund (100%) applies when you cancel at least 24 "
+            + "hours before your arrival time.\n"
+            + "  - A partial refund (75%) applies for cancellations made less "
+            + "than 24 hours before arrival.\n"
+            + "Cash-at-booth bookings have no prepaid amount and are not "
+            + "refunded. If you need help with a payment or refund, use "
+            + "Report an Issue so staff can review it.";
 
     public static final String ANSWER_PRICING =
             "Parking rates are per vehicle type and are the same at any time "
@@ -108,9 +112,10 @@ public class AIChatboxContent {
             + "3. Select your arrival and expected departure time.\n"
             + "4. Choose an available slot.\n"
             + "5. Enter your details and select Cash or VNPay to confirm.\n"
-            + "You can cancel for free up to 60 minutes before your arrival "
-            + "time. Monthly passes and walk-in bookings at the gate are also "
-            + "available.";
+            + "VNPay bookings can be cancelled before arrival: a full refund "
+            + "applies at least 24 hours ahead, otherwise a 75% partial "
+            + "refund. Monthly passes and walk-in bookings at the gate are "
+            + "also available.";
 
     public static final String ANSWER_VEHICLE_TYPES =
             "SmartParking supports Motorbike, Sedan, and SUV parking. "
@@ -311,7 +316,10 @@ public class AIChatboxContent {
         kb.append("POLICIES: ");
         try {
             kb.append("grace period ").append(configDao.getValue("GRACE_PERIOD_MINUTES")).append(" min, ");
-            kb.append("free cancellation ").append(configDao.getValue("FREE_CANCELLATION_MINUTES")).append(" min before arrival, ");
+            kb.append("refund policy: VNPay cancellations refund ")
+              .append(configDao.getValue("REFUND_FULL_PERCENT")).append("% when cancelled at least ")
+              .append(configDao.getValue("REFUND_FULL_REFUND_HOURS")).append(" h before arrival, otherwise ")
+              .append(configDao.getValue("REFUND_PARTIAL_PERCENT")).append("%, ");
             kb.append("max overdue ").append(configDao.getValue("MAX_OVERDUE_DAYS")).append(" days, ");
             kb.append("booking lead ").append(configDao.getValue("BOOKING_LEAD_MINUTES")).append(" min. ");
         } catch (Exception ignored) {

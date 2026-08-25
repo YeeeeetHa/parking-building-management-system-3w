@@ -38,7 +38,14 @@ type DashboardData = {
     issues: number
     feedbacks: number
   }
-  revenue: { settledTransactions: number; settledAmount: number }
+  revenue: {
+    bookingTransactions: number
+    bookingAmount: number
+    monthlyPassTransactions: number
+    monthlyPassAmount: number
+    settledTransactions: number
+    settledAmount: number
+  }
   slots: {
     total: number
     available: number
@@ -55,6 +62,7 @@ type DashboardData = {
     overdue: number
   }
   sessions: { total: number; active: number; completed: number }
+  registeredVehicleTypes?: Array<{ label: string; count: number; revenue: number }>
   activeVehicles: ActiveVehicleItem[]
 }
 
@@ -162,14 +170,59 @@ export default function DashboardPage() {
         {data && (
           <div className="sp-dashboard-filtered-content">
           <section className="sp-visual-stat-grid sp-dashboard-stat-grid">
-            <Link className="sp-dashboard-card-link" to="/admin/reports"><VisualStat icon="bi-wallet2" label="Total revenue" value={formatVnd(data.revenue.settledAmount)} sub="Verified revenue in this period" tone="amber" /></Link>
-            <Link className="sp-dashboard-card-link" to="/admin/vehicles"><VisualStat icon="bi-car-front-fill" label="New registered vehicles" value={data.vehicles} sub="Vehicles added in this period" tone="violet" /></Link>
+            <Link className="sp-dashboard-card-link" to="/admin/reports">
+              <article className="sp-visual-stat sp-tone-amber sp-revenue-overview-stat">
+                <div className="sp-visual-stat-icon"><i className="bi bi-wallet2" /></div>
+                <div className="sp-visual-stat-copy">
+                  <span>Total revenue</span>
+                  <strong>{formatVnd(data.revenue.settledAmount)}</strong>
+                  <small>of income in this period.</small>
+                  <div className="sp-revenue-overview-sources" aria-label="Revenue sources">
+                    <div>
+                      <span><i className="bi bi-ticket-perforated-fill" /> Parking</span>
+                      <strong>{formatVnd(data.revenue.bookingAmount)}</strong>
+                    </div>
+                    <div>
+                      <span><i className="bi bi-calendar2-check-fill" /> Subscription</span>
+                      <strong>{formatVnd(data.revenue.monthlyPassAmount)}</strong>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </Link>
+            <Link className="sp-dashboard-card-link" to="/admin/vehicles">
+              <article className="sp-visual-stat sp-tone-violet sp-vehicle-overview-stat">
+                <div className="sp-visual-stat-icon"><i className="bi bi-car-front-fill" /></div>
+                <div className="sp-visual-stat-copy">
+                  <span>New vehicles registered</span>
+                  <strong>{data.vehicles}</strong>
+                  <small>Vehicles added in this period</small>
+                  <div className="sp-vehicle-type-breakdown" aria-label="New vehicles by type">
+                    {data.registeredVehicleTypes?.length ? data.registeredVehicleTypes.map((item) => (
+                      <div key={item.label} title={`${item.label}: ${item.count}`}>
+                        <span>{item.label}</span>
+                        <strong>{item.count}</strong>
+                      </div>
+                    )) : <small>No new vehicles by type</small>}
+                  </div>
+                </div>
+              </article>
+            </Link>
             <Link className="sp-dashboard-card-link" to="/admin/vehicle-tracking">
               <VisualStat
                 icon="bi-signpost-split-fill"
                 label="Parking sessions"
                 value={data.sessions.total}
-                sub="Vehicles checked in in this period"
+                sub={
+                  <span className="sp-session-breakdown-sub">
+                    <span className="badge bg-primary-subtle text-primary">
+                      <i className="bi bi-car-front-fill me-1" />{data.sessions.active} checking in
+                    </span>
+                    <span className="badge bg-slate-subtle text-slate me-1">
+                      <i className="bi bi-box-arrow-right me-1" />{data.sessions.completed} checked out
+                    </span>
+                  </span>
+                }
                 tone="teal"
               />
             </Link>
@@ -188,32 +241,42 @@ export default function DashboardPage() {
                   { label: 'Inactive', value: data.slots.inactive, color: '#64748b' },
                 ]}
               />
-              <div className="sp-card-footnote d-flex justify-content-between align-items-center">
-                <span><i className="bi bi-p-square-fill" /> {data.slots.total} slots total</span>
+              <div className="sp-card-footnote d-flex flex-column gap-1">
+                <div className="d-flex justify-content-between align-items-center">
+                  <span><i className="bi bi-p-square-fill me-1" /> {data.slots.total} slots total</span>
+                  {data.reservations && (
+                    <span className="text-warning-emphasis fw-semibold small">
+                      <i className="bi bi-clock-history me-1" />{data.reservations.awaitingArrival} awaiting arrival
+                    </span>
+                  )}
+                </div>
                 {data.reservations && (
-                  <span className="text-warning-emphasis fw-semibold small">
-                    <i className="bi bi-bookmark-check-fill me-1" />{data.reservations.awaitingArrival} awaiting • {data.reservations.todayScheduled} today
-                  </span>
+                  <div className="d-flex justify-content-between align-items-center pt-1 border-top small text-muted">
+                    <span><i className="bi bi-calendar-event me-1 text-teal" />Upcoming Bookings:</span>
+                    <span className="fw-semibold text-dark">
+                      {data.reservations.todayScheduled} in 24h • {data.reservations.advancePipeline || 0} future (24h+)
+                    </span>
+                  </div>
                 )}
               </div>
             </AnalyticsCard>
 
             <AnalyticsCard
               className="sp-operational-counts-card"
-              title="Operational counts & Pipeline"
-              subtitle="Reservation pipeline, registrations, debts, and issue signals."
+              title="Operational Overview"
+              subtitle="Customer accounts, feedback, issues, and exception signals."
             >
-              <div className="sp-operational-count-grid">
-                <OperationalCount icon="bi-clock-history" label="Awaiting Arrival" value={data.reservations?.awaitingArrival ?? data.slots.reserved} tone="amber" to="/admin/facility?tab=slots" />
-                <OperationalCount icon="bi-calendar-check" label="Today (24h)" value={data.reservations?.todayScheduled ?? 0} tone="teal" to="/admin/facility?tab=slots" />
-                <OperationalCount icon="bi-calendar-range" label="Advance Pipeline" value={data.reservations?.advancePipeline ?? 0} tone="blue" to="/admin/facility?tab=slots" />
-                <OperationalCount icon="bi-exclamation-triangle-fill" label="Overdue Arrival" value={data.reservations?.overdue ?? 0} tone={(data.reservations?.overdue ?? 0) > 0 ? 'rose' : 'slate'} to="/admin/facility?tab=slots" />
-                <OperationalCount icon="bi-people-fill" label="New customers" value={data.customers} tone="teal" to="/admin/customers" />
-                <OperationalCount icon="bi-arrow-counterclockwise" label="Refunded customers" value={data.operationalSignals.refundedCustomers} tone="amber" to="/admin/refund-exceptions" />
-                <OperationalCount icon="bi-shield-fill-x" label="Blacklisted accounts" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
-                <OperationalCount icon="bi-exclamation-diamond-fill" label="Issues" value={data.operationalSignals.issues} tone="violet" to="/staff/issues" />
-                <OperationalCount icon="bi-chat-left-text-fill" label="Feedbacks" value={data.operationalSignals.feedbacks} tone="blue" to="/admin/customer-feedback" />
-                <OperationalCount icon="bi-cash-coin" label="Customer debts" value={data.operationalSignals.customerDebts} tone="cyan" to="/staff/blacklist" />
+              <div className="sp-operational-categories">
+                <div className="sp-operational-category">
+                  <div className="sp-operational-count-grid sp-operational-customer-grid">
+                    <OperationalCount icon="bi-person-plus-fill" label="New Customers" value={data.customers} tone="teal" to="/admin/customers" />
+                    <OperationalCount icon="bi-chat-left-text-fill" label="Customer Feedback" value={data.operationalSignals.feedbacks} tone="blue" to="/admin/customer-feedback" />
+                    <OperationalCount icon="bi-exclamation-diamond-fill" label="Reported Issues" value={data.operationalSignals.issues} tone="violet" to="/staff/issues" />
+                    <OperationalCount icon="bi-shield-fill-x" label="Blacklisted Users" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
+                    <OperationalCount icon="bi-cash-coin" label="Unpaid Debts" value={data.operationalSignals.customerDebts} tone="cyan" to="/staff/blacklist" />
+                    <OperationalCount icon="bi-arrow-counterclockwise" label="Refund Requests" value={data.operationalSignals.refundedCustomers} tone="amber" to="/admin/refund-exceptions" />
+                  </div>
+                </div>
               </div>
             </AnalyticsCard>
 

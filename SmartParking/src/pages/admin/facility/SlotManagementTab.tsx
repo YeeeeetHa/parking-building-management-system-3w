@@ -160,8 +160,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
   if (s === 'OCCUPIED') {
     return {
       label: 'Occupied',
+      tableLabel: 'Occupied',
       fullLabel: hasFutureBooking && futureBooking ? `Occupied (Next in ${formatCountdown(futureBooking.minutesUntilStart)})` : 'Occupied',
       badgeClass: 'bg-danger text-white',
+      tableBadgeClass: 'bg-danger text-white',
       cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
       dotColor: '#dc3545',
       isUpcoming: false,
@@ -175,8 +177,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
   if (isActive === false) {
     return {
       label: 'Inactive',
+      tableLabel: 'Inactive',
       fullLabel: 'Inactive',
       badgeClass: 'bg-secondary text-white',
+      tableBadgeClass: 'bg-secondary text-white',
       cardClass: 'border-secondary-subtle bg-light opacity-75',
       dotColor: '#6c757d',
       isUpcoming: false,
@@ -195,9 +199,12 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       const cd = formatCountdown(mins)
       return {
         label: `in ${cd}`,
+        tableLabel: 'Reserved',
         fullLabel: `Reserved (in ${cd})`,
         badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+        tableBadgeClass: 'bg-warning text-dark border border-warning fw-semibold',
         badgeStyle: { backgroundColor: '#fef08a' },
+        tableBadgeStyle: { backgroundColor: '#fef08a' },
         cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
         cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
         dotColor: '#eab308',
@@ -210,9 +217,12 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       const overdueCd = formatCountdown(mins)
       return {
         label: `Overdue (+${overdueCd})`,
+        tableLabel: 'Overdue Arrival',
         fullLabel: `Overdue Reservation (+${overdueCd})`,
         badgeClass: 'text-white fw-bold shadow-sm',
+        tableBadgeClass: 'text-white fw-semibold shadow-sm',
         badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
+        tableBadgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
         cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
         cardStyle: { borderColor: '#fdba74', backgroundColor: '#fff7ed' },
         dotColor: '#ea580c',
@@ -225,9 +235,12 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     if (isAwaiting) {
       return {
         label: 'Awaiting',
+        tableLabel: 'Awaiting Arrival',
         fullLabel: 'Reserved (Awaiting Arrival)',
         badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+        tableBadgeClass: 'bg-warning text-dark border border-warning fw-semibold',
         badgeStyle: { backgroundColor: '#fde047' },
+        tableBadgeStyle: { backgroundColor: '#fde047' },
         cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
         cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
         dotColor: '#eab308',
@@ -239,8 +252,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     // Manual hold / unattached
     return {
       label: 'Reserved',
+      tableLabel: 'Reserved',
       fullLabel: 'Reserved',
       badgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
+      tableBadgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
       cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
       cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
       dotColor: '#eab308',
@@ -252,9 +267,12 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
   if (s === 'MAINTENANCE') {
     return {
       label: 'Maintenance',
+      tableLabel: 'Maintenance',
       fullLabel: 'Maintenance',
       badgeClass: 'text-white',
+      tableBadgeClass: 'text-white',
       badgeStyle: { backgroundColor: '#7c3aed' },
+      tableBadgeStyle: { backgroundColor: '#7c3aed' },
       cardClass: 'border-purple-subtle bg-purple-subtle',
       cardStyle: { borderColor: '#c4b5fd', backgroundColor: '#faf5ff' },
       dotColor: '#7c3aed',
@@ -270,8 +288,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     if (isOverdue) {
       return {
         label: `Overdue (+${cd})`,
-        fullLabel: `Overdue Reservation (+${cd})`,
+        tableLabel: 'Available',
+        fullLabel: `Available (Overdue Reservation +${cd})`,
         badgeClass: 'text-white fw-bold shadow-sm',
+        tableBadgeClass: 'bg-success-subtle text-success border border-success-subtle',
         badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
         cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
         cardStyle: { borderColor: '#fdba74', backgroundColor: '#fff7ed' },
@@ -283,8 +303,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     }
     return {
       label: `in ${cd}`,
-      fullLabel: `Upcoming (in ${cd})`,
+      tableLabel: 'Available',
+      fullLabel: `Available (Upcoming in ${cd})`,
       badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+      tableBadgeClass: 'bg-success-subtle text-success border border-success-subtle',
       badgeStyle: { backgroundColor: '#fef08a' },
       cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
       cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
@@ -296,8 +318,10 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
 
   return {
     label: 'Available',
+    tableLabel: 'Available',
     fullLabel: 'Available',
     badgeClass: 'bg-success-subtle text-success border border-success-subtle',
+    tableBadgeClass: 'bg-success-subtle text-success border border-success-subtle',
     cardClass: 'border-success-subtle bg-white',
     dotColor: '#16a34a',
     isUpcoming: false,
@@ -308,14 +332,14 @@ function formatFullDateTime(dateStr?: string): string {
   if (!dateStr) return '—'
   const d = new Date(dateStr)
   if (isNaN(d.getTime())) return dateStr
-  return d.toLocaleString(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const y = d.getFullYear()
+  const m = pad(d.getMonth() + 1)
+  const day = pad(d.getDate())
+  const hr = pad(d.getHours())
+  const min = pad(d.getMinutes())
+  const sec = pad(d.getSeconds())
+  return `${day}/${m}/${y} ${hr}:${min}:${sec}`
 }
 
 /* ── Main Tab Component ──────────────────────────────────────────── */
@@ -343,10 +367,31 @@ export default function SlotManagementTab({
 
   // Search & Filter States
   const [slotSearchQuery, setSlotSearchQuery] = useState('')
-  const [occupantSearchQuery, setOccupantSearchQuery] = useState('')
+  const [plateSearchQuery, setPlateSearchQuery] = useState('')
+  const [customerSearchQuery, setCustomerSearchQuery] = useState('')
   const [selectedBuildingFilter, setSelectedBuildingFilter] = useState<number | 'ALL'>('ALL')
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('ALL')
   const [selectedVehicleTypeFilter, setSelectedVehicleTypeFilter] = useState<string>('ALL')
+
+  const hasActiveFilters = Boolean(
+    slotSearchQuery ||
+    plateSearchQuery ||
+    customerSearchQuery ||
+    selectedBuildingFilter !== 'ALL' ||
+    sel.selectedZoneFilter !== 'ALL' ||
+    selectedStatusFilter !== 'ALL' ||
+    selectedVehicleTypeFilter !== 'ALL'
+  )
+
+  const resetFilters = () => {
+    setSlotSearchQuery('')
+    setPlateSearchQuery('')
+    setCustomerSearchQuery('')
+    setSelectedBuildingFilter('ALL')
+    sel.setSelectedZoneFilter('ALL')
+    setSelectedStatusFilter('ALL')
+    setSelectedVehicleTypeFilter('ALL')
+  }
 
   // Collapsible zone containers (closed by default)
   const [expandedZoneIds, setExpandedZoneIds] = useState<Set<number | 'unassigned'>>(new Set())
@@ -442,7 +487,8 @@ export default function SlotManagementTab({
   // Filtered slots list based on search and dropdown filters
   const filteredSlots = useMemo(() => {
     const slotQ = slotSearchQuery.trim().toLowerCase()
-    const occupantQ = occupantSearchQuery.trim().toLowerCase()
+    const plateQ = plateSearchQuery.trim().toLowerCase()
+    const customerQ = customerSearchQuery.trim().toLowerCase()
 
     return slots.filter(s => {
       // 1. Slot / Zone Search
@@ -453,27 +499,32 @@ export default function SlotManagementTab({
         if (!codeMatch && !areaMatch && !typeMatch) return false
       }
 
-      // 2. Occupant Info Search (Plate, Customer, Phone)
-      if (occupantQ) {
-        const futureCustomerMatch = s.futureBooking?.customerName?.toLowerCase().includes(occupantQ)
-        const futurePlateMatch = s.futureBooking?.licensePlate?.toLowerCase().includes(occupantQ)
-        const futurePhoneMatch = s.futureBooking?.customerPhone?.toLowerCase().includes(occupantQ)
-        if (!futureCustomerMatch && !futurePlateMatch && !futurePhoneMatch) return false
+      // 2. License Plate Search
+      if (plateQ) {
+        const futurePlateMatch = s.futureBooking?.licensePlate?.toLowerCase().includes(plateQ)
+        if (!futurePlateMatch) return false
       }
 
-      // 3. Building Filter
+      // 3. Customer Search (Name, Phone, Email)
+      if (customerQ) {
+        const futureCustomerMatch = s.futureBooking?.customerName?.toLowerCase().includes(customerQ)
+        const futurePhoneMatch = s.futureBooking?.customerPhone?.toLowerCase().includes(customerQ)
+        if (!futureCustomerMatch && !futurePhoneMatch) return false
+      }
+
+      // 4. Building Filter
       if (selectedBuildingFilter !== 'ALL') {
         const area = areas.find(a => a.areaId === s.areaId)
         const floor = floors.find(f => f.floorId === area?.floorId)
         if (floor?.buildingId !== selectedBuildingFilter) return false
       }
 
-      // 4. Zone Filter
+      // 5. Zone Filter
       if (sel.selectedZoneFilter !== 'ALL' && s.areaId !== sel.selectedZoneFilter) {
         return false
       }
 
-      // 5. Status Filter
+      // 6. Status Filter
       if (selectedStatusFilter !== 'ALL') {
         if (selectedStatusFilter === 'INACTIVE') {
           if (s.isActive !== false) return false
@@ -490,7 +541,7 @@ export default function SlotManagementTab({
         }
       }
 
-      // 6. Vehicle Type Filter
+      // 7. Vehicle Type Filter
       if (selectedVehicleTypeFilter !== 'ALL') {
         const t = (s.vehicleTypeName || s.slotType || '').toLowerCase()
         if (!t.includes(selectedVehicleTypeFilter.toLowerCase())) return false
@@ -498,7 +549,7 @@ export default function SlotManagementTab({
 
       return true
     })
-  }, [slots, slotSearchQuery, occupantSearchQuery, selectedBuildingFilter, sel.selectedZoneFilter, selectedStatusFilter, selectedVehicleTypeFilter, areas, floors])
+  }, [slots, slotSearchQuery, plateSearchQuery, customerSearchQuery, selectedBuildingFilter, sel.selectedZoneFilter, selectedStatusFilter, selectedVehicleTypeFilter, areas, floors])
 
   // Group filtered slots by area
   const visibleGroups = useMemo(() => {
@@ -724,13 +775,24 @@ export default function SlotManagementTab({
         </div>
       </div>
 
-      {/* ── Search & Filter Controls Toolbar (All on Same Row) ──── */}
+      {/* ── Search & Filter Controls Toolbar ──── */}
       <div className="p-3 bg-white border-bottom">
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-          {/* Left: Both Search Inputs on Same Row */}
-          <div className="d-flex flex-wrap align-items-center gap-2 flex-grow-1" style={{ minWidth: '320px', maxWidth: '640px' }}>
-            {/* 1. Slot / Zone Search */}
-            <div className="input-group input-group-sm flex-grow-1" style={{ minWidth: '180px' }}>
+        {/* Row 1: Search Inputs & Action Buttons (All on Same Row) */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(200px, 1.2fr) minmax(180px, 1fr) minmax(180px, 1fr) auto',
+            gap: '8px',
+            alignItems: 'end',
+            marginBottom: '10px',
+          }}
+        >
+          {/* 1. Slot / Zone Search */}
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              SLOT / ZONE
+            </label>
+            <div className="input-group input-group-sm">
               <span className="input-group-text bg-light border-end-0 px-2.5">
                 <i className="bi bi-search text-muted"></i>
               </span>
@@ -740,6 +802,7 @@ export default function SlotManagementTab({
                 placeholder="Search Slot, Zone..."
                 value={slotSearchQuery}
                 onChange={e => setSlotSearchQuery(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
               />
               {slotSearchQuery && (
                 <button className="btn btn-outline-secondary border-start-0" type="button" onClick={() => setSlotSearchQuery('')}>
@@ -747,36 +810,97 @@ export default function SlotManagementTab({
                 </button>
               )}
             </div>
+          </div>
 
-            {/* 2. Occupant Info Search */}
-            <div className="input-group input-group-sm flex-grow-1" style={{ minWidth: '180px' }}>
+          {/* 2. License Plate Search */}
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              LICENSE PLATE
+            </label>
+            <div className="input-group input-group-sm">
               <span className="input-group-text bg-light border-end-0 px-2.5">
-                <i className="bi bi-person-badge text-muted"></i>
+                <i className="bi bi-card-text text-muted"></i>
               </span>
               <input
                 type="text"
                 className="form-control border-start-0 ps-2"
-                placeholder="Search Plate, Customer..."
-                value={occupantSearchQuery}
-                onChange={e => setOccupantSearchQuery(e.target.value)}
+                placeholder="Search Plate..."
+                value={plateSearchQuery}
+                onChange={e => setPlateSearchQuery(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
               />
-              {occupantSearchQuery && (
-                <button className="btn btn-outline-secondary border-start-0" type="button" onClick={() => setOccupantSearchQuery('')}>
+              {plateSearchQuery && (
+                <button className="btn btn-outline-secondary border-start-0" type="button" onClick={() => setPlateSearchQuery('')}>
                   <i className="bi bi-x"></i>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Right: Dropdowns & Action Buttons */}
+          {/* 3. Customer Search */}
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              CUSTOMER
+            </label>
+            <div className="input-group input-group-sm">
+              <span className="input-group-text bg-light border-end-0 px-2.5">
+                <i className="bi bi-person-badge text-muted"></i>
+              </span>
+              <input
+                type="text"
+                className="form-control border-start-0 ps-2"
+                placeholder="Search Customer..."
+                value={customerSearchQuery}
+                onChange={e => setCustomerSearchQuery(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+              />
+              {customerSearchQuery && (
+                <button className="btn btn-outline-secondary border-start-0" type="button" onClick={() => setCustomerSearchQuery('')}>
+                  <i className="bi bi-x"></i>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Action Buttons: Stacked Reset and Refresh */}
+          <div className="d-flex flex-column justify-content-end align-items-end" style={{ minWidth: '88px', minHeight: '48px' }}>
+            <div style={{ height: '16px', marginBottom: '2px' }}>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 text-decoration-none text-muted d-inline-flex align-items-center gap-1"
+                  onClick={resetFilters}
+                  style={{ fontSize: '0.72rem', fontWeight: 600, lineHeight: '1' }}
+                >
+                  <i className="bi bi-x-circle" />
+                  Reset
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline-primary btn-sm w-100 d-flex align-items-center justify-content-center"
+              onClick={handleManualRefresh}
+              disabled={isRefreshing}
+              style={{ fontSize: '0.78rem', height: '32px' }}
+              title="Synchronize slot live statuses"
+            >
+              <i className={`bi bi-arrow-clockwise me-1 ${isRefreshing ? 'spinner-border spinner-border-sm' : ''}`} />
+              {isRefreshing ? 'Syncing...' : 'Refresh'}
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Dropdowns & Expand All Toggle */}
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1">
           <div className="d-flex flex-wrap align-items-center gap-2">
             {/* Building Filter */}
             {buildings && buildings.length > 0 && (
               <div className="d-flex align-items-center gap-1">
-                <label className="small text-muted mb-0 fw-semibold">Building:</label>
+                <label className="small text-muted mb-0 fw-semibold" style={{ fontSize: '0.75rem' }}>Building:</label>
                 <select
                   className="form-select form-select-sm"
-                  style={{ width: 'auto', minWidth: '120px' }}
+                  style={{ width: 'auto', minWidth: '125px', fontSize: '0.8rem' }}
                   value={selectedBuildingFilter}
                   onChange={e => {
                     const val = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value)
@@ -794,10 +918,10 @@ export default function SlotManagementTab({
 
             {/* Status Filter */}
             <div className="d-flex align-items-center gap-1">
-              <label className="small text-muted mb-0 fw-semibold">Status:</label>
+              <label className="small text-muted mb-0 fw-semibold" style={{ fontSize: '0.75rem' }}>Status:</label>
               <select
                 className="form-select form-select-sm"
-                style={{ width: 'auto', minWidth: '135px' }}
+                style={{ width: 'auto', minWidth: '135px', fontSize: '0.8rem' }}
                 value={selectedStatusFilter}
                 onChange={e => setSelectedStatusFilter(e.target.value)}
               >
@@ -812,10 +936,10 @@ export default function SlotManagementTab({
 
             {/* Vehicle Type Filter */}
             <div className="d-flex align-items-center gap-1">
-              <label className="small text-muted mb-0 fw-semibold">Type:</label>
+              <label className="small text-muted mb-0 fw-semibold" style={{ fontSize: '0.75rem' }}>Type:</label>
               <select
                 className="form-select form-select-sm"
-                style={{ width: 'auto', minWidth: '110px' }}
+                style={{ width: 'auto', minWidth: '110px', fontSize: '0.8rem' }}
                 value={selectedVehicleTypeFilter}
                 onChange={e => setSelectedVehicleTypeFilter(e.target.value)}
               >
@@ -825,36 +949,19 @@ export default function SlotManagementTab({
                 ))}
               </select>
             </div>
-
-            {/* Expand/Collapse All Zones Button */}
-            <button
-              type="button"
-              className="btn btn-outline-secondary btn-sm"
-              onClick={handleToggleExpandAll}
-              title={expandedZoneIds.size >= visibleGroups.length && visibleGroups.length > 0 ? 'Collapse All Zones' : 'Expand All Zones'}
-            >
-              <i className={`bi ${expandedZoneIds.size >= visibleGroups.length && visibleGroups.length > 0 ? 'bi-chevron-contract' : 'bi-chevron-expand'} me-1`}></i>
-              <span>{expandedZoneIds.size >= visibleGroups.length && visibleGroups.length > 0 ? 'Collapse All' : 'Expand All'}</span>
-            </button>
-
-            {/* Reset Filters */}
-            {(slotSearchQuery || occupantSearchQuery || selectedBuildingFilter !== 'ALL' || sel.selectedZoneFilter !== 'ALL' || selectedStatusFilter !== 'ALL' || selectedVehicleTypeFilter !== 'ALL') && (
-              <button
-                className="btn btn-outline-secondary btn-sm"
-                onClick={() => {
-                  setSlotSearchQuery('')
-                  setOccupantSearchQuery('')
-                  setSelectedBuildingFilter('ALL')
-                  sel.setSelectedZoneFilter('ALL')
-                  setSelectedStatusFilter('ALL')
-                  setSelectedVehicleTypeFilter('ALL')
-                }}
-                title="Reset all filters"
-              >
-                <i className="bi bi-arrow-counterclockwise me-1"></i>Reset
-              </button>
-            )}
           </div>
+
+          {/* Expand/Collapse All Zones Button */}
+          <button
+            type="button"
+            className="btn btn-outline-secondary btn-sm"
+            style={{ fontSize: '0.78rem' }}
+            onClick={handleToggleExpandAll}
+            title={expandedZoneIds.size >= visibleGroups.length && visibleGroups.length > 0 ? 'Collapse All Zones' : 'Expand All Zones'}
+          >
+            <i className={`bi ${expandedZoneIds.size >= visibleGroups.length && visibleGroups.length > 0 ? 'bi-chevron-contract' : 'bi-chevron-expand'} me-1`}></i>
+            <span>{expandedZoneIds.size >= visibleGroups.length && visibleGroups.length > 0 ? 'Collapse All' : 'Expand All'}</span>
+          </button>
         </div>
       </div>
 
@@ -1243,15 +1350,15 @@ export default function SlotManagementTab({
                       /* ── Table View by Zone ────────────────────── */
                       <div className="table-responsive">
                         <table className="table table-sm table-hover align-middle mb-0" style={{ fontSize: '0.84rem' }}>
-                          <thead className="table-light">
+                          <thead className="table-light text-uppercase text-secondary" style={{ fontSize: '0.67rem', letterSpacing: '0.01em', fontWeight: 600 }}>
                             <tr>
-                              <th style={{ width: '36px' }} className="text-center">#</th>
-                              <th>Slot Code</th>
-                              <th>Vehicle Type</th>
-                              <th>Operational Status</th>
-                              <th>Active Reservation / Occupant</th>
-                              <th>Created Date & Time</th>
-                              <th className="text-end pe-2">Actions</th>
+                              <th style={{ width: '38px' }} className="text-center">#</th>
+                              <th style={{ width: '110px', whiteSpace: 'nowrap' }}>Slot Code</th>
+                              <th style={{ width: '130px', whiteSpace: 'nowrap' }}>Vehicle Type</th>
+                              <th style={{ width: '145px', whiteSpace: 'nowrap' }}>Operational Status</th>
+                              <th style={{ whiteSpace: 'nowrap' }}>Active Reservation / Occupant</th>
+                              <th style={{ width: '160px', whiteSpace: 'nowrap' }}>Created Date & Time</th>
+                              <th style={{ width: '100px', whiteSpace: 'nowrap' }} className="text-end pe-2">Actions</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1274,26 +1381,29 @@ export default function SlotManagementTab({
                                       onChange={() => s.slotId && sel.toggleSlotSelection(s.slotId)}
                                     />
                                   </td>
-                                  <td>
+                                  <td className="text-nowrap pe-3">
                                     <span className="fw-bold font-monospace text-dark">{s.slotCode}</span>
                                   </td>
-                                  <td>
-                                    <span className="d-flex align-items-center gap-1.5">
-                                      <i className={`bi ${typeInfo.icon} text-secondary`}></i>
+                                  <td className="text-nowrap">
+                                    <span className="d-inline-flex align-items-center" style={{ whiteSpace: 'nowrap' }}>
+                                      <i className={`bi ${typeInfo.icon} text-secondary`} style={{ fontSize: '0.9rem', marginRight: '5px' }}></i>
                                       <span>{typeInfo.name}</span>
                                     </span>
                                   </td>
-                                  <td>
-                                    <span className={`badge ${statusInfo.badgeClass}`} style={statusInfo.badgeStyle}>
-                                      {statusInfo.label}
+                                  <td className="text-nowrap">
+                                    <span
+                                      className={`badge ${statusInfo.tableBadgeClass || statusInfo.badgeClass}`}
+                                      style={statusInfo.tableBadgeStyle || statusInfo.badgeStyle}
+                                    >
+                                      {statusInfo.tableLabel || statusInfo.label}
                                     </span>
                                   </td>
                                   <td>
                                     <div className="d-flex flex-wrap align-items-center gap-1">
                                       {isOccupiedOrReserved && (
                                         <button
-                                          className="btn btn-xs btn-outline-primary py-0 px-2"
-                                          style={{ fontSize: '0.72rem' }}
+                                          className="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold"
+                                          style={{ fontSize: '0.72rem', height: '22px' }}
                                           onClick={() => void openSessionModal(s)}
                                         >
                                           <i className="bi bi-eye me-1"></i>Inspect Session
@@ -1310,8 +1420,8 @@ export default function SlotManagementTab({
                                       )}
                                     </div>
                                   </td>
-                                  <td>
-                                    <span className="text-muted small font-monospace">
+                                  <td className="text-nowrap">
+                                    <span className="text-muted small font-monospace" style={{ whiteSpace: 'nowrap' }}>
                                       {formatFullDateTime(s.createdAt)}
                                     </span>
                                   </td>

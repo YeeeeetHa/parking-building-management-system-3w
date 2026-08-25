@@ -103,6 +103,7 @@ public final class CustomerIssueSupport {
         json.append("\"priority\":\"").append(escape(issue.getPriority())).append("\",");
         json.append("\"staffResponse\":\"").append(escape(issue.getStaffResponse())).append("\",");
         json.append("\"staffNote\":\"").append(escape(issue.getStaffNote())).append("\",");
+        json.append("\"staffAction\":\"").append(escape(issue.getStaffAction())).append("\",");
         json.append("\"bookingId\":").append(issue.getBooking() != null ? issue.getBooking().getBookingId() : null).append(',');
         json.append("\"passId\":").append(issue.getPass() != null ? issue.getPass().getPassId() : null).append(',');
         json.append("\"ticketId\":").append(issue.getTicket() != null ? issue.getTicket().getTicketId() : null).append(',');
@@ -155,7 +156,8 @@ public final class CustomerIssueSupport {
             session.append("\"status\":\"").append(escape(booking.getStatus())).append("\",");
             session.append("\"paymentMethod\":\"").append(escape(booking.getPaymentMethod())).append("\",");
             session.append("\"entryTime\":\"").append(formatDate(ticket != null ? ticket.getEntryTime() : null)).append("\",");
-            session.append("\"expectedCheckOutAt\":\"").append(formatDate(ticket != null ? ticket.getExpectedCheckOutAt() : null)).append("\"");
+            session.append("\"expectedCheckOutAt\":\"").append(formatDate(ticket != null ? ticket.getExpectedCheckOutAt() : null)).append("\",");
+            session.append("\"departureTime\":\"").append(formatDate(booking.getDepartureTime())).append("\"");
         } else if (issue.getPass() != null) {
             MonthlyPass pass = issue.getPass();
             session.append("\"passId\":").append(pass.getPassId()).append(',');
@@ -233,11 +235,21 @@ public final class CustomerIssueSupport {
 
     /* ── Parsing / body helpers ─────────────────────── */
 
-    /** Parses a single positive ID out of a path such as {@code "/12"}. */
+    /**
+     * Parses a single non-negative ID out of a path such as {@code "/12"}.
+     * Zero is tolerated so issues created while the identity was mis-seeded
+     * at 0 (see the seed script's reseed note) remain actionable in the UI.
+     */
     public static Integer parseId(String pathInfo) {
         String cleaned = trim(pathInfo);
         if (cleaned.startsWith("/")) cleaned = cleaned.substring(1);
-        return cleaned.contains("/") ? null : positiveInteger(cleaned);
+        if (cleaned.contains("/")) return null;
+        try {
+            int parsed = Integer.parseInt(cleaned);
+            return parsed >= 0 ? Integer.valueOf(parsed) : null;
+        } catch (NumberFormatException exception) {
+            return null;
+        }
     }
 
     public static Integer positiveInteger(String value) {

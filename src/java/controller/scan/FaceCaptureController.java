@@ -52,6 +52,12 @@ public class FaceCaptureController extends HttpServlet {
 
         int ticketId = parsePositiveInt(request.getParameter("ticketId"));
         if (ticketId <= 0) {
+            int bookingId = parsePositiveInt(request.getParameter("bookingId"));
+            if (bookingId > 0) {
+                ticketId = findTicketIdByBooking(bookingId);
+            }
+        }
+        if (ticketId <= 0) {
             ticketId = findLatestTicketId(request.getParameter("email"),
                     request.getParameter("licensePlate"));
         }
@@ -188,6 +194,22 @@ public class FaceCaptureController extends HttpServlet {
                 + ",\"checkInFace\":" + imageDataJson(checkIn)
                 + ",\"checkOutFace\":" + checkOutJson
                 + ",\"checkOutExit\":" + checkOutJson + "}";
+    }
+
+    private int findTicketIdByBooking(int bookingId) {
+        if (bookingId <= 0) return 0;
+        EntityManager em = ticketDao.getEntityManager();
+        try {
+            javax.persistence.Query query = em.createNativeQuery(
+                    "SELECT TOP 1 ticket_id FROM dbo.Ticket WHERE booking_id = ?1 ORDER BY ticket_id DESC");
+            query.setParameter(1, bookingId);
+            java.util.List rows = query.setMaxResults(1).getResultList();
+            return rows.isEmpty() ? 0 : ((Number) rows.get(0)).intValue();
+        } catch (Exception ex) {
+            return 0;
+        } finally {
+            em.close();
+        }
     }
 
     /** Resolves the newest matching gate session, preferring one with retained imagery. */
