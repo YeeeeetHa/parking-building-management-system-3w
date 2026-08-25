@@ -21,9 +21,11 @@ import {
   shiftDisplayName,
   shortShiftName,
   shortStaffName,
+  skipReasonLabel,
   startOfWeek,
   statusLabel,
   toDateKey,
+  updateAssignment,
   updateShiftTemplate,
   weekDays,
   type AssignmentBuilding,
@@ -31,6 +33,7 @@ import {
   type BoardCell,
   type BoardResponse,
   type BoardTemplate,
+  type BulkAssignResult,
   type EffectiveStatus,
   type ShiftTemplate,
   type StaffAssignment,
@@ -111,13 +114,19 @@ export default function ShiftAssignmentPage() {
   const [submitting, setSubmitting] = useState(false)
 
   const [fillCell, setFillCell] = useState<BoardCell | null>(null)
+  const [replaceRow, setReplaceRow] = useState<StaffAssignment | null>(null)
+  const [fillNote, setFillNote] = useState('')
   const [available, setAvailable] = useState<AvailableResponse>({ available: [], busy: [] })
   const [availableLoading, setAvailableLoading] = useState(false)
+  const [availableSearch, setAvailableSearch] = useState('')
   const [busyOpen, setBusyOpen] = useState(false)
   const [pickedStaffId, setPickedStaffId] = useState('')
+  const [floorFilter, setFloorFilter] = useState('')
+  const [idleStaffOnly, setIdleStaffOnly] = useState(false)
 
   const [removeRows, setRemoveRows] = useState<StaffAssignment[]>([])
   const [copyOpen, setCopyOpen] = useState(false)
+  const [copyResult, setCopyResult] = useState<BulkAssignResult | null>(null)
   const [manageOpen, setManageOpen] = useState(false)
   const [templates, setTemplates] = useState<ShiftTemplate[]>([])
   const [editingTemplate, setEditingTemplate] = useState<ShiftTemplate | null>(null)
@@ -195,10 +204,39 @@ export default function ShiftAssignmentPage() {
     void loadBoard()
   }, [loadBoard])
 
+  useEffect(() => {
+    setOpenOnly(false)
+    setIdleStaffOnly(false)
+  }, [weekStart, buildingId])
+
+  useEffect(() => {
+    setFloorFilter('')
+  }, [buildingId])
+
   const visibleTemplates = useMemo(() => {
     if (!shiftFilter) return board.templates
     return board.templates.filter((row) => String(row.shiftTemplateId) === shiftFilter)
   }, [board.templates, shiftFilter])
+
+  const visibleFloors = useMemo(() => {
+    if (!floorFilter) return board.floors
+    return board.floors.filter((row) => String(row.floorId) === floorFilter)
+  }, [board.floors, floorFilter])
+
+  const visibleStaff = useMemo(() => {
+    if (!idleStaffOnly) return board.staff
+    return board.staff.filter((person) => person.shiftsThisWeek === 0)
+  }, [board.staff, idleStaffOnly])
+
+  const filteredAvailable = useMemo(() => {
+    const query = availableSearch.trim().toLowerCase()
+    if (!query) return available.available
+    return available.available.filter((person) => {
+      const name = (person.name || '').toLowerCase()
+      const role = (person.role || '').toLowerCase()
+      return name.includes(query) || role.includes(query)
+    })
+  }, [available.available, availableSearch])
 
   const cellMap = useMemo(() => {
     const map = new Map<string, BoardCell>()
@@ -217,20 +255,32 @@ export default function ShiftAssignmentPage() {
     : undefined
   const fillFloor = fillCell
     ? board.floors.find((row) => row.floorId === fillCell.floorId)
-    : undefined
+    : replaceRow
+      ? board.floors.find((row) => row.floorId === replaceRow.floorId)
+      : undefined
+  const fillOpen = Boolean(fillCell || replaceRow)
 
-  const openFill = (cell: BoardCell) => {
-    if (!cellAssignable(cell)) return
-    setFillCell(cell)
+  const resetFill = () => {
+    setFillCell(null)
+    setReplaceRow(null)
+    setFillNote('')
+    setAvailableSearch('')
     setPickedStaffId('')
     setBusyOpen(false)
     setAvailable({ available: [], busy: [] })
+  }
+
+  const loadAvailableFor = (startAt: string, endAt: string, floorId: number) => {
+    setPickedStaffId('')
+    setBusyOpen(false)
+    setAvailableSearch('')
+    setAvailable({ available: [], busy: [] })
     setAvailableLoading(true)
     listAvailable({
-      startAt: cell.startAt,
-      endAt: cell.endAt,
+      startAt,
+      endAt,
       buildingId: Number(buildingId),
-      floorId: cell.floorId,
+      floorId,
       weekFrom: weekStart,
       weekTo: weekEnd,
     })
@@ -241,21 +291,56 @@ export default function ShiftAssignmentPage() {
       .finally(() => setAvailableLoading(false))
   }
 
+  const openFill = (cell: BoardCell) => {
+    if (!cellAssignable(cell)) return
+    setReplaceRow(null)
+    setFillCell(cell)
+    setFillNote('')
+    loadAvailableFor(cell.startAt, cell.endAt, cell.floorId)
+  }
+
+  const openReplace = (row: StaffAssignment) => {
+    if (!canRemove(row) || !row.floorId) return
+    setRemoveRows([])
+    setFillCell(null)
+    setReplaceRow(row)
+    setFillNote(row.note || '')
+    loadAvailableFor(row.startAt, row.endAt, row.floorId)
+  }
+
   const handleAssign = async (event: FormEvent) => {
     event.preventDefault()
-    if (!fillCell || !pickedStaffId || !buildingId) return
-    if (!cellAssignable(fillCell)) return
+    if (!pickedStaffId || !buildingId) return
+    if (replaceRow && !replaceRow.floorId) return
+    if (!replaceRow && (!fillCell || !cellAssignable(fillCell))) return
+    const note = fillNote.trim() || null
     setSubmitting(true)
     try {
-      await createAssignment({
-        staffId: Number(pickedStaffId),
-        buildingId: Number(buildingId),
-        floorId: fillCell.floorId,
-        shiftTemplateId: fillCell.shiftTemplateId,
-        date: fillCell.date,
-      })
-      setFillCell(null)
-      showAlert('Shift assigned.', 'success')
+      if (replaceRow && replaceRow.floorId) {
+        await updateAssignment(replaceRow.assignmentId, {
+          staffId: Number(pickedStaffId),
+          buildingId: replaceRow.buildingId,
+          floorId: replaceRow.floorId,
+          areaId: replaceRow.areaId,
+          dutyType: replaceRow.dutyType || 'BOTH',
+          startAt: replaceRow.startAt,
+          endAt: replaceRow.endAt,
+          note,
+        })
+        resetFill()
+        showAlert('Shift reassigned.', 'success')
+      } else if (fillCell) {
+        await createAssignment({
+          staffId: Number(pickedStaffId),
+          buildingId: Number(buildingId),
+          floorId: fillCell.floorId,
+          shiftTemplateId: fillCell.shiftTemplateId,
+          date: fillCell.date,
+          note,
+        })
+        resetFill()
+        showAlert('Shift assigned.', 'success')
+      }
       await loadBoard(true)
     } catch (error) {
       showAlert(error instanceof ApiError ? error.message : error instanceof Error ? error.message : 'Could not assign.', 'danger')
@@ -285,14 +370,15 @@ export default function ShiftAssignmentPage() {
     if (weekIsOver) {
       showAlert('This week is over. Nothing to fill.', 'danger')
       setCopyOpen(false)
+      setCopyResult(null)
       return
     }
     setSubmitting(true)
     try {
       const result = await copyWeek(addDays(weekStart, -7), weekStart, Number(buildingId))
-      setCopyOpen(false)
+      const errors = Array.isArray(result.errors) ? result.errors : []
       const stillOpen = result.openRemaining ?? 0
-      const tooLateSkips = (result.errors || []).filter((row) =>
+      const tooLateSkips = errors.filter((row) =>
         row.reason === 'SHIFT_ENDED' || row.reason === 'SHIFT_STARTED').length
       const skipNote = result.skipped
         ? `, skipped ${result.skipped}${tooLateSkips ? ` (${tooLateSkips} already started or ended)` : ''}`
@@ -301,6 +387,12 @@ export default function ShiftAssignmentPage() {
         `Filled ${result.created} post${result.created === 1 ? '' : 's'}${skipNote}${stillOpen ? `, ${stillOpen} still open` : ''}.`,
         result.created ? 'success' : 'danger',
       )
+      if (errors.length > 0) {
+        setCopyResult({ ...result, errors })
+      } else {
+        setCopyOpen(false)
+        setCopyResult(null)
+      }
       await loadBoard(true)
     } catch (error) {
       showAlert(error instanceof Error ? error.message : 'Fill from last week failed.', 'danger')
@@ -466,6 +558,13 @@ export default function ShiftAssignmentPage() {
       .sort((a, b) => a.floorCode.localeCompare(b.floorCode))
   }, [board.unmatched])
 
+  const visibleUnmatched = useMemo(() => {
+    if (!floorFilter) return unmatchedByFloor
+    const floor = board.floors.find((row) => String(row.floorId) === floorFilter)
+    if (!floor) return unmatchedByFloor
+    return unmatchedByFloor.filter((group) => group.floorCode === floor.floorCode)
+  }, [unmatchedByFloor, board.floors, floorFilter])
+
   const templateLabel = (templateId: number | null) => {
     const found = board.templates.find((row) => row.shiftTemplateId === templateId)
     return found ? shortShiftName(found.name) : 'Shift'
@@ -482,7 +581,10 @@ export default function ShiftAssignmentPage() {
           <button
             type="button"
             className="btn btn-outline-secondary"
-            onClick={() => setCopyOpen(true)}
+            onClick={() => {
+              setCopyResult(null)
+              setCopyOpen(true)
+            }}
             disabled={!buildingId || weekIsOver}
             title={weekIsOver ? 'This week is over. Nothing to fill.' : undefined}
           >
@@ -512,9 +614,20 @@ export default function ShiftAssignmentPage() {
             <strong>{board.summary.missed}</strong> missed
           </span>
         ) : null}
-        <span className="sp-shift-summary-item">
+        <button
+          type="button"
+          className={`sp-shift-summary-item${idleStaffOnly ? ' is-on' : ''}`}
+          onClick={() => {
+            if (idleStaffOnly) {
+              setIdleStaffOnly(false)
+              return
+            }
+            setView('staff')
+            setIdleStaffOnly(true)
+          }}
+        >
           <strong>{board.summary.staffWithNoShifts}</strong> staff with no shifts
-        </span>
+        </button>
         {board.summary.open === 0 && (board.summary.missed ?? 0) === 0 && board.summary.total > 0 ? (
           <span className="sp-shift-summary-ok">All posts covered</span>
         ) : null}
@@ -573,10 +686,7 @@ export default function ShiftAssignmentPage() {
           className="form-select form-select-sm"
           style={{ maxWidth: 220 }}
           value={buildingId}
-          onChange={(e) => {
-            setBuildingId(e.target.value)
-            setOpenOnly(false)
-          }}
+          onChange={(e) => setBuildingId(e.target.value)}
           required
         >
           {buildingOptions.length === 0 ? <option value="">No buildings</option> : null}
@@ -601,6 +711,17 @@ export default function ShiftAssignmentPage() {
           <option value="">Shift: All</option>
           {board.templates.map((row) => (
             <option key={row.shiftTemplateId} value={row.shiftTemplateId}>{row.name}</option>
+          ))}
+        </select>
+        <select
+          className="form-select form-select-sm"
+          style={{ maxWidth: 160 }}
+          value={floorFilter}
+          onChange={(e) => setFloorFilter(e.target.value)}
+        >
+          <option value="">Floor: All</option>
+          {board.floors.map((row) => (
+            <option key={row.floorId} value={row.floorId}>{row.floorCode}{row.name ? ` — ${row.name}` : ''}</option>
           ))}
         </select>
       </div>
@@ -637,7 +758,7 @@ export default function ShiftAssignmentPage() {
                     {template.hoursVary ? <span className="text-muted"> · mixed hours</span> : null}
                     {!template.isActive ? <span className="text-muted"> · inactive</span> : null}
                   </div>
-                  {board.floors.map((floor) => (
+                  {visibleFloors.map((floor) => (
                     <Fragment key={`${template.shiftTemplateId}-${floor.floorId}`}>
                       <div className="sp-week-rowhead">
                         <strong>{floor.floorCode}</strong>
@@ -683,7 +804,7 @@ export default function ShiftAssignmentPage() {
                     </div>
                   </div>
                 </div>
-                {board.floors.map((floor) => {
+                {visibleFloors.map((floor) => {
                   const cell = getCell(mobileDay, template.shiftTemplateId, floor.floorId)
                   const status = (cell?.status || 'OPEN').toUpperCase()
                   const assignment = cell?.assignments?.[0]
@@ -718,7 +839,7 @@ export default function ShiftAssignmentPage() {
             ))}
           </div>
 
-          {unmatchedByFloor.length > 0 ? (
+          {visibleUnmatched.length > 0 ? (
             <div className="sp-week-unmatched">
               <div className="sp-week-unmatched-head">
                 <strong>Other hours</strong>
@@ -727,7 +848,7 @@ export default function ShiftAssignmentPage() {
                   match any current shift type — custom hours, or hours changed after they were scheduled.
                 </span>
               </div>
-              {unmatchedByFloor.map((group) => (
+              {visibleUnmatched.map((group) => (
                 <div key={group.floorCode} className="sp-week-unmatched-group">
                   <span className="sp-week-unmatched-floor">{group.floorCode}</span>
                   <div className="sp-week-unmatched-items">
@@ -756,6 +877,8 @@ export default function ShiftAssignmentPage() {
             </div>
           ) : null}
         </>
+      ) : idleStaffOnly && visibleStaff.length === 0 ? (
+        <div className="text-muted py-4">Everyone on this roster has at least one shift this week.</div>
       ) : (
         <>
           <div className="sp-week-grid-wrap d-none d-lg-block">
@@ -770,7 +893,7 @@ export default function ShiftAssignmentPage() {
                   </div>
                 )
               })}
-              {board.staff.map((person) => (
+              {visibleStaff.map((person) => (
                 <Fragment key={person.staffId}>
                   <div className="sp-week-rowhead">
                     <strong>{person.name}</strong>
@@ -817,7 +940,7 @@ export default function ShiftAssignmentPage() {
                 )
               })}
             </div>
-            {board.staff.map((person) => {
+            {visibleStaff.map((person) => {
               const items = staffByDay.get(`${person.staffId}|${mobileDay}`) || []
               return (
                 <div key={person.staffId} className="sp-mobile-post-row">
@@ -841,18 +964,35 @@ export default function ShiftAssignmentPage() {
         </>
       )}
 
-      {fillCell && (
-        <Modal onClose={() => !submitting && setFillCell(null)}>
+      {fillOpen && (
+        <Modal onClose={() => !submitting && resetFill()}>
           <form onSubmit={(e) => void handleAssign(e)}>
-            <ModalHeader title="Fill post" close={() => !submitting && setFillCell(null)} />
+            <ModalHeader
+              title={replaceRow ? 'Replace staff' : 'Fill post'}
+              close={() => !submitting && resetFill()}
+            />
             <div className="sp-modal-body">
               <div className="sp-shift-locked mb-3">
-                <strong>{fillTemplate?.name || 'Shift'} {fillTemplate ? formatTemplateHours(fillTemplate) : ''}</strong>
+                <strong>
+                  {fillTemplate?.name || (replaceRow ? shiftDisplayName(replaceRow) : 'Shift')}{' '}
+                  {fillTemplate
+                    ? formatTemplateHours(fillTemplate)
+                    : replaceRow
+                      ? formatRangeClock(replaceRow.startAt, replaceRow.endAt)
+                      : ''}
+                </strong>
                 <span>
-                  {formatDayShort(fillCell.date).weekday} {formatDayShort(fillCell.date).date}
+                  {fillCell
+                    ? `${formatDayShort(fillCell.date).weekday} ${formatDayShort(fillCell.date).date}`
+                    : replaceRow
+                      ? assignmentDateLabel(replaceRow)
+                      : ''}
                   {selectedBuilding ? ` · ${selectedBuilding.code}` : ''}
-                  {fillFloor ? ` · ${fillFloor.floorCode}` : ''}
+                  {fillFloor ? ` · ${fillFloor.floorCode}` : replaceRow?.floorCode ? ` · ${replaceRow.floorCode}` : ''}
                 </span>
+                {replaceRow ? (
+                  <span>Currently: {replaceRow.staffName}</span>
+                ) : null}
               </div>
               {availableLoading ? (
                 <div className="text-muted">Checking who is free…</div>
@@ -861,8 +1001,18 @@ export default function ShiftAssignmentPage() {
               ) : (
                 <>
                   <div className="form-label fw-semibold">{available.available.length} people free this time</div>
+                  <input
+                    type="search"
+                    className="form-control form-control-sm sp-available-search"
+                    placeholder="Search name or role"
+                    value={availableSearch}
+                    onChange={(e) => setAvailableSearch(e.target.value)}
+                    aria-label="Search available staff"
+                  />
                   <div className="sp-available-list mb-3">
-                    {available.available.map((person) => (
+                    {filteredAvailable.length === 0 ? (
+                      <div className="text-muted py-2">No one matches that search.</div>
+                    ) : filteredAvailable.map((person) => (
                       <label key={person.staffId} className="sp-available-item">
                         <input
                           type="radio"
@@ -881,6 +1031,16 @@ export default function ShiftAssignmentPage() {
                   </div>
                 </>
               )}
+              <label className="form-label fw-semibold" htmlFor="fill-note">Note</label>
+              <textarea
+                id="fill-note"
+                className="form-control mb-3"
+                rows={2}
+                maxLength={500}
+                value={fillNote}
+                onChange={(e) => setFillNote(e.target.value)}
+                placeholder="Optional note for the audit trail."
+              />
               {available.busy.length ? (
                 <div>
                   <button type="button" className="btn btn-link p-0" onClick={() => setBusyOpen((v) => !v)}>
@@ -900,14 +1060,14 @@ export default function ShiftAssignmentPage() {
             </div>
             {available.available.length ? (
               <div className="sp-modal-footer">
-                <button type="button" className="btn btn-outline-secondary" onClick={() => setFillCell(null)} disabled={submitting}>Cancel</button>
+                <button type="button" className="btn btn-outline-secondary" onClick={() => resetFill()} disabled={submitting}>Cancel</button>
                 <button type="submit" className="btn sp-btn-teal" disabled={submitting || !pickedStaffId}>
-                  {submitting ? 'Saving...' : 'Assign'}
+                  {submitting ? 'Saving...' : replaceRow ? 'Replace' : 'Assign'}
                 </button>
               </div>
             ) : (
               <div className="sp-modal-footer">
-                <button type="button" className="btn btn-outline-secondary" onClick={() => setFillCell(null)}>Close</button>
+                <button type="button" className="btn btn-outline-secondary" onClick={() => resetFill()}>Close</button>
               </div>
             )}
           </form>
@@ -942,14 +1102,26 @@ export default function ShiftAssignmentPage() {
                   ) : null}
                   {row.note ? <div className="sp-shift-detail-extra">{row.note}</div> : null}
                   {removeRows.length > 1 && canRemove(row) ? (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-danger mt-3"
-                      disabled={submitting}
-                      onClick={() => void confirmRemove(row)}
-                    >
-                      Remove
-                    </button>
+                    <div className="d-flex flex-wrap gap-2 mt-3">
+                      {row.floorId ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-secondary"
+                          disabled={submitting}
+                          onClick={() => openReplace(row)}
+                        >
+                          Replace
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        disabled={submitting}
+                        onClick={() => void confirmRemove(row)}
+                      >
+                        Remove
+                      </button>
+                    </div>
                   ) : null}
                 </div>
               )
@@ -958,35 +1130,85 @@ export default function ShiftAssignmentPage() {
           <div className="sp-modal-footer">
             <button type="button" className="btn btn-outline-secondary" onClick={() => setRemoveRows([])}>Close</button>
             {removeRows.length === 1 && canRemove(removeRows[0]) ? (
-              <button
-                type="button"
-                className="btn btn-danger"
-                disabled={submitting}
-                onClick={() => void confirmRemove(removeRows[0])}
-              >
-                {submitting ? 'Removing...' : 'Remove'}
-              </button>
+              <>
+                {removeRows[0].floorId ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary"
+                    disabled={submitting}
+                    onClick={() => openReplace(removeRows[0])}
+                  >
+                    Replace
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={submitting}
+                  onClick={() => void confirmRemove(removeRows[0])}
+                >
+                  {submitting ? 'Removing...' : 'Remove'}
+                </button>
+              </>
             ) : null}
           </div>
         </Modal>
       )}
 
       {copyOpen && (
-        <Modal onClose={() => setCopyOpen(false)}>
-          <ModalHeader title="Fill from last week" close={() => setCopyOpen(false)} />
+        <Modal onClose={() => { if (!submitting) { setCopyOpen(false); setCopyResult(null) } }}>
+          <ModalHeader title="Fill from last week" close={() => { if (!submitting) { setCopyOpen(false); setCopyResult(null) } }} />
           <div className="sp-modal-body">
-            <p>
-              Copy {selectedBuilding ? <strong>{selectedBuilding.code}</strong> : 'this building'} posts from{' '}
-              <strong>{formatWeekLabel(addDays(weekStart, -7))}</strong> into{' '}
-              <strong>{formatWeekLabel(weekStart)}</strong>? People who overlap or posts already filled will be skipped.
-              Empty posts that have already started or ended are skipped.
-            </p>
+            {copyResult ? (
+              <>
+                <p className="mb-2">
+                  Filled {copyResult.created} post{copyResult.created === 1 ? '' : 's'}
+                  {copyResult.skipped ? `, skipped ${copyResult.skipped}` : ''}
+                  {copyResult.openRemaining ? `, ${copyResult.openRemaining} still open` : ''}.
+                </p>
+                {copyResult.errors.length > 0 ? (
+                  <>
+                    <div className="form-label fw-semibold mb-1">Skipped posts</div>
+                    <ul className="sp-copy-skip-list">
+                      {copyResult.errors.map((row, index) => {
+                        const dateKey = String(row.date || '').slice(0, 10)
+                        const day = dateKey ? formatDayShort(dateKey) : null
+                        const who = row.staffName || (row.staffId != null ? `Staff #${row.staffId}` : 'Unknown staff')
+                        const where = [row.floorCode, row.shiftName].filter(Boolean).join(' ')
+                        return (
+                          <li key={`${row.staffId || 'x'}-${row.date}-${row.reason}-${index}`}>
+                            {who}
+                            {day ? ` · ${day.weekday} ${day.date}` : row.date ? ` · ${row.date}` : ''}
+                            {where ? ` · ${where}` : ''}
+                            {' — '}
+                            {skipReasonLabel(row.reason)}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <p>
+                Copy {selectedBuilding ? <strong>{selectedBuilding.code}</strong> : 'this building'} posts from{' '}
+                <strong>{formatWeekLabel(addDays(weekStart, -7))}</strong> into{' '}
+                <strong>{formatWeekLabel(weekStart)}</strong>? People who overlap or posts already filled will be skipped.
+                Empty posts that have already started or ended are skipped.
+              </p>
+            )}
           </div>
           <div className="sp-modal-footer">
-            <button type="button" className="btn btn-outline-secondary" onClick={() => setCopyOpen(false)}>Cancel</button>
-            <button type="button" className="btn sp-btn-teal" disabled={submitting || weekIsOver} onClick={() => void handleCopyWeek()}>
-              {submitting ? 'Copying…' : 'Fill week'}
-            </button>
+            {copyResult ? (
+              <button type="button" className="btn btn-outline-secondary" onClick={() => { setCopyOpen(false); setCopyResult(null) }}>Close</button>
+            ) : (
+              <>
+                <button type="button" className="btn btn-outline-secondary" onClick={() => setCopyOpen(false)}>Cancel</button>
+                <button type="button" className="btn sp-btn-teal" disabled={submitting || weekIsOver} onClick={() => void handleCopyWeek()}>
+                  {submitting ? 'Copying…' : 'Fill week'}
+                </button>
+              </>
+            )}
           </div>
         </Modal>
       )}

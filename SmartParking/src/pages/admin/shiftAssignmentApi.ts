@@ -147,11 +147,42 @@ export type AssignmentArea = {
   floorId: number
 }
 
+export type BulkSkipReason =
+  | 'OVERLAP'
+  | 'POST_FULL'
+  | 'SHIFT_STARTED'
+  | 'SHIFT_ENDED'
+  | 'MISSING_FLOOR'
+  | 'INVALID'
+  | 'INVALID_TIME'
+  | string
+
+export type BulkAssignError = {
+  staffId: number | null
+  staffName?: string | null
+  date: string
+  reason: BulkSkipReason
+  floorCode?: string | null
+  shiftName?: string | null
+}
+
 export type BulkAssignResult = {
   created: number
   skipped: number
   openRemaining?: number
-  errors: Array<{ staffId: number | null; date: string; reason: string }>
+  errors: BulkAssignError[]
+}
+
+export function skipReasonLabel(reason: string): string {
+  const upper = (reason || '').toUpperCase()
+  if (upper === 'OVERLAP') return 'Already has an overlapping shift'
+  if (upper === 'POST_FULL') return 'Post already filled'
+  if (upper === 'SHIFT_STARTED') return 'Shift already started'
+  if (upper === 'SHIFT_ENDED') return 'Shift already ended'
+  if (upper === 'MISSING_FLOOR') return 'Missing floor'
+  if (upper === 'INVALID_TIME') return 'Invalid shift hours'
+  if (upper === 'INVALID') return 'Could not copy this post'
+  return reason || 'Skipped'
 }
 
 export function toDateKey(date: Date): string {
@@ -398,6 +429,32 @@ export async function updateShiftTemplate(id: number, body: {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+  })
+}
+
+export async function updateAssignment(id: number, body: {
+  staffId: number
+  buildingId: number
+  floorId: number
+  areaId?: number | null
+  dutyType?: string
+  startAt: string
+  endAt: string
+  note?: string | null
+}): Promise<StaffAssignment> {
+  return requestJson<StaffAssignment>(`${ASSIGNMENTS_API}/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      staffId: body.staffId,
+      buildingId: body.buildingId,
+      floorId: body.floorId,
+      areaId: body.areaId ?? null,
+      dutyType: body.dutyType || 'BOTH',
+      startAt: body.startAt,
+      endAt: body.endAt,
+      note: body.note ?? null,
+    }),
   })
 }
 

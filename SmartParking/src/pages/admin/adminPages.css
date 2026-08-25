@@ -3676,6 +3676,23 @@ button.sp-shift-summary-item.is-on {
   padding: 0.35rem 0.75rem;
 }
 
+.sp-available-search {
+  margin-bottom: 0.75rem;
+}
+
+.sp-copy-skip-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  max-height: 220px;
+  overflow-y: auto;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.sp-copy-skip-list li + li {
+  margin-top: 0.35rem;
+}
+
 .sp-available-item {
   display: flex;
   align-items: flex-start;

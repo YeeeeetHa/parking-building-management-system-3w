@@ -735,17 +735,17 @@ public class StaffAssignmentController extends BaseHttpServlet {
             payload.template = row.getShiftTemplateId();
             if (payload.floorId == null) {
                 result.skipped++;
-                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "MISSING_FLOOR");
+                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "MISSING_FLOOR", row);
                 continue;
             }
             if (StaffAssignmentSupport.shiftHasStarted(payload.startAt)) {
                 result.skipped++;
-                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "SHIFT_STARTED");
+                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "SHIFT_STARTED", row);
                 continue;
             }
             if (StaffAssignmentSupport.shiftHasEnded(payload.endAt)) {
                 result.skipped++;
-                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "SHIFT_ENDED");
+                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "SHIFT_ENDED", row);
                 continue;
             }
             String validationError = validateReferences(payload, null);
@@ -761,7 +761,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 } else if (validationError.startsWith("SHIFT_STARTED:")) {
                     reason = "SHIFT_STARTED";
                 }
-                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), reason);
+                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), reason, row);
                 continue;
             }
             assignmentDao.create(payload.staff, actor, payload.building, payload.floor, payload.area,
@@ -1278,13 +1278,39 @@ public class StaffAssignmentController extends BaseHttpServlet {
         private boolean firstError = true;
 
         void addError(Integer staffId, String date, String reason) {
+            addError(staffId, date, reason, null, null, null);
+        }
+
+        void addError(Integer staffId, String date, String reason, Staffassignment source) {
+            String staffName = null;
+            String floorCode = null;
+            String shiftName = null;
+            if (source != null) {
+                if (source.getStaffId() != null) {
+                    staffName = source.getStaffId().getName();
+                }
+                if (source.getFloorId() != null) {
+                    floorCode = source.getFloorId().getFloorCode();
+                }
+                if (source.getShiftTemplateId() != null) {
+                    shiftName = source.getShiftTemplateId().getName();
+                }
+            }
+            addError(staffId, date, reason, staffName, floorCode, shiftName);
+        }
+
+        void addError(Integer staffId, String date, String reason, String staffName,
+                String floorCode, String shiftName) {
             if (!firstError) {
                 errors.append(',');
             }
             firstError = false;
             errors.append("{\"staffId\":").append(staffId == null ? "null" : staffId)
+                    .append(",\"staffName\":").append(StaffAssignmentSupport.jsonString(staffName))
                     .append(",\"date\":").append(StaffAssignmentSupport.jsonString(date))
                     .append(",\"reason\":").append(StaffAssignmentSupport.jsonString(reason))
+                    .append(",\"floorCode\":").append(StaffAssignmentSupport.jsonString(floorCode))
+                    .append(",\"shiftName\":").append(StaffAssignmentSupport.jsonString(shiftName))
                     .append('}');
         }
 
