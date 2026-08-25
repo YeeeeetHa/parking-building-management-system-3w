@@ -1,6 +1,6 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { formatDate, requestJson, apiUrl } from './adminApi'
-import { AdminLayout, Alert, Modal } from './adminShared'
+import { AdminLayout, AdminPagination, Alert, Modal } from './adminShared'
 
 type VehicleOwner = {
   customerId: number
@@ -29,9 +29,40 @@ type VehicleRecord = {
   history: OwnershipHistoryItem[]
 }
 
+type VehicleDirectoryStats = {
+  total: number
+  cars: number
+  motorbikes: number
+  disputed: number
+}
+
+type VehicleListResponse = {
+  success: boolean
+  vehicles?: VehicleRecord[]
+  page?: number
+  pageSize?: number
+  total?: number
+  totalPages?: number
+  stats?: VehicleDirectoryStats
+  vehicleTypes?: string[]
+  message?: string
+}
+
 type AlertState = {
   message: string
   type: 'danger' | 'success'
+}
+
+const VEHICLES_API = '/api/v1/admin/vehicles'
+const VEHICLE_PAGE_SIZE_OPTIONS = [10, 25, 50]
+const SEARCH_DEBOUNCE_MS = 300
+const EMPTY_STATS: VehicleDirectoryStats = { total: 0, cars: 0, motorbikes: 0, disputed: 0 }
+
+function isAbortError(error: unknown) {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError')
+    || (error instanceof Error && error.name === 'AbortError')
+  )
 }
 
 export default function AdminVehiclesPage() {
@@ -39,92 +70,73 @@ export default function AdminVehiclesPage() {
   const [loading, setLoading] = useState(true)
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
 
-  // Filters state
   const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
-  const [ownerFilter, setOwnerFilter] = useState('all') // 'all', 'owned', 'unowned', 'history'
+  const [ownerFilter, setOwnerFilter] = useState('all')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+  const [stats, setStats] = useState<VehicleDirectoryStats>(EMPTY_STATS)
+  const [vehicleTypes, setVehicleTypes] = useState<string[]>([])
 
-  // Modal state
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleRecord | null>(null)
   const [historyModalOpen, setHistoryModalOpen] = useState(false)
 
-  // Fetch vehicles directory
-  const fetchVehicles = async () => {
-    setLoading(true)
+  const loadVehicles = useCallback(async (silent = false, signal?: AbortSignal) => {
+    if (!silent) setLoading(true)
     try {
-      const data = await requestJson<{ success: boolean; vehicles?: VehicleRecord[]; message?: string }>('/api/v1/admin/vehicles', { method: 'GET' })
-      if (data?.success && data?.vehicles) {
+      const params = new URLSearchParams()
+      params.set('page', String(page))
+      params.set('pageSize', String(pageSize))
+      const query = debouncedSearch.trim()
+      if (query) params.set('q', query)
+      if (typeFilter && typeFilter !== 'all') params.set('vehicleType', typeFilter)
+      if (ownerFilter && ownerFilter !== 'all') params.set('ownership', ownerFilter)
+
+      const data = await requestJson<VehicleListResponse>(`${VEHICLES_API}?${params.toString()}`, {
+        method: 'GET',
+        signal,
+      })
+      if (signal?.aborted) return
+      if (data?.success && Array.isArray(data.vehicles)) {
         setVehicles(data.vehicles)
+        const nextTotal = typeof data.total === 'number' ? data.total : data.vehicles.length
+        setTotal(nextTotal)
+        setTotalPages(typeof data.totalPages === 'number' ? data.totalPages : 0)
+        if (data.stats) setStats(data.stats)
+        if (Array.isArray(data.vehicleTypes)) setVehicleTypes(data.vehicleTypes)
+        if (data.vehicles.length === 0 && page > 1 && nextTotal > 0) {
+          setPage((current) => Math.max(1, current - 1))
+        } else if (typeof data.page === 'number' && data.page !== page) {
+          setPage(data.page)
+        }
       } else {
         setAlert({ message: data?.message || 'Failed to retrieve vehicles list.', type: 'danger' })
       }
     } catch (err) {
+      if (isAbortError(err) || signal?.aborted) return
       setAlert({ message: err instanceof Error ? err.message : 'Error fetching vehicles directory.', type: 'danger' })
     } finally {
-      setLoading(false)
+      if (!signal?.aborted && !silent) setLoading(false)
     }
-  }
+  }, [page, pageSize, debouncedSearch, typeFilter, ownerFilter])
 
   useEffect(() => {
-    fetchVehicles()
-  }, [])
+    const timer = window.setTimeout(() => setDebouncedSearch(searchQuery), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery])
 
-  // Derived metrics
-  const stats = useMemo(() => {
-    const total = vehicles.length
-    const cars = vehicles.filter(v => {
-      const name = v.vehicleTypeName?.toLowerCase() || ''
-      return name.includes('car') || name.includes('sedan') || name.includes('suv')
-    }).length
-    const motorbikes = vehicles.filter(v => v.vehicleTypeName?.toLowerCase().includes('moto') || v.vehicleTypeName?.toLowerCase().includes('bike')).length
-    const disputed = vehicles.filter(v => v.history && v.history.length > 0).length
-    return { total, cars, motorbikes, disputed }
-  }, [vehicles])
+  useEffect(() => {
+    setPage(1)
+  }, [debouncedSearch, typeFilter, ownerFilter, pageSize])
 
-  // Filtered list
-  const filteredVehicles = useMemo(() => {
-    const list = vehicles.filter(v => {
-      // 1. Search Query
-      const query = searchQuery.trim().toLowerCase()
-      const plateMatch = v.licensePlate?.toLowerCase().includes(query)
-      const modelMatch = v.model?.toLowerCase().includes(query)
-      const colorMatch = v.color?.toLowerCase().includes(query)
-      const ownerNameMatch = v.owner?.name?.toLowerCase().includes(query)
-      const ownerEmailMatch = v.owner?.email?.toLowerCase().includes(query)
-
-      const matchesSearch = !query || plateMatch || modelMatch || colorMatch || ownerNameMatch || ownerEmailMatch
-
-      // 2. Type Filter
-      const matchesType = typeFilter === 'all' || v.vehicleTypeName === typeFilter
-
-      // 3. Ownership Filter
-      let matchesOwner = true
-      if (ownerFilter === 'owned') {
-        matchesOwner = !!v.owner
-      } else if (ownerFilter === 'unowned') {
-        matchesOwner = !v.owner
-      } else if (ownerFilter === 'history') {
-        matchesOwner = v.history && v.history.length > 0
-      }
-
-      return matchesSearch && matchesType && matchesOwner
-    })
-
-    return list.sort((a, b) => {
-      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0
-      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0
-      return dateB - dateA
-    })
-  }, [vehicles, searchQuery, typeFilter, ownerFilter])
-
-  // Unique vehicle types for dropdown filter
-  const vehicleTypesList = useMemo(() => {
-    const types = new Set<string>()
-    vehicles.forEach(v => {
-      if (v.vehicleTypeName) types.add(v.vehicleTypeName)
-    })
-    return Array.from(types)
-  }, [vehicles])
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadVehicles(false, controller.signal)
+    return () => controller.abort()
+  }, [loadVehicles])
 
   const openHistoryModal = (vehicle: VehicleRecord) => {
     setSelectedVehicle(vehicle)
@@ -229,7 +241,7 @@ export default function AdminVehiclesPage() {
                 onChange={(e) => setTypeFilter(e.target.value)}
               >
                 <option value="all">All Types</option>
-                {vehicleTypesList.map(t => (
+                {vehicleTypes.map(t => (
                   <option key={t} value={t}>{t}</option>
                 ))}
               </select>
@@ -252,21 +264,44 @@ export default function AdminVehiclesPage() {
 
         {/* Vehicles Table Card */}
         <div className="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
-          {loading ? (
+          {loading && vehicles.length === 0 ? (
             <div className="text-center py-5">
               <div className="spinner-border text-primary" role="status">
                 <span className="visually-hidden">Loading...</span>
               </div>
               <p className="text-muted mt-2 small">Loading vehicles directory...</p>
             </div>
-          ) : filteredVehicles.length === 0 ? (
+          ) : vehicles.length === 0 ? (
+            <>
             <div className="text-center py-5">
               <i className="bi bi-car-front text-muted fs-1 d-block mb-2"></i>
               <h5 className="fw-semibold text-secondary">No Vehicles Found</h5>
               <p className="text-muted small mb-0">Try adjusting your filters or search terms.</p>
             </div>
+            <div className="px-4 py-3 border-top">
+              <AdminPagination
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                totalPages={totalPages}
+                pageSizeOptions={VEHICLE_PAGE_SIZE_OPTIONS}
+                summaryLabel="vehicles"
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size)
+                  setPage(1)
+                }}
+              />
+            </div>
+            </>
           ) : (
-            <div className="table-responsive">
+            <>
+            <div className="table-responsive position-relative">
+              {loading && (
+                <div className="sp-customer-table-overlay" aria-hidden="true">
+                  <div className="spinner-border spinner-border-sm text-primary" role="status"></div>
+                </div>
+              )}
               <table className="table table-hover align-middle mb-0 sp-hover-rows-table">
                 <thead className="table-light">
                   <tr>
@@ -280,7 +315,7 @@ export default function AdminVehiclesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredVehicles.map((v) => {
+                  {vehicles.map((v) => {
                     const hasHistory = v.history && v.history.length > 0
                     return (
                       <tr key={v.vehicleId} className="border-bottom border-light">
@@ -347,6 +382,22 @@ export default function AdminVehiclesPage() {
                 </tbody>
               </table>
             </div>
+            <div className="px-4 py-3 border-top">
+              <AdminPagination
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                totalPages={totalPages}
+                pageSizeOptions={VEHICLE_PAGE_SIZE_OPTIONS}
+                summaryLabel="vehicles"
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size)
+                  setPage(1)
+                }}
+              />
+            </div>
+            </>
           )}
         </div>
 

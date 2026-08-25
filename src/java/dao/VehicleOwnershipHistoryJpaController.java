@@ -2,6 +2,7 @@ package dao;
 
 import dto.VehicleOwnershipHistory;
 import java.io.Serializable;
+import java.util.Collections;
 import java.util.List;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
@@ -52,6 +53,25 @@ public class VehicleOwnershipHistoryJpaController implements Serializable {
             Query q = em.createNamedQuery("VehicleOwnershipHistory.findByVehicleId", VehicleOwnershipHistory.class);
             q.setParameter("vehicleId", vehicleId);
             return q.getResultList();
+        } finally {
+            em.close();
+        }
+    }
+
+    /**
+     * Loads ownership history for many vehicles in one query, newest change first per vehicle.
+     */
+    public List<VehicleOwnershipHistory> findHistoryByVehicleIds(List<Integer> vehicleIds) {
+        if (vehicleIds == null || vehicleIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        EntityManager em = getEntityManager();
+        try {
+            return em.createQuery(
+                    "SELECT h FROM VehicleOwnershipHistory h WHERE h.vehicle.vehicleId IN :ids ORDER BY h.vehicle.vehicleId ASC, h.changedAt DESC",
+                    VehicleOwnershipHistory.class)
+                    .setParameter("ids", vehicleIds)
+                    .getResultList();
         } finally {
             em.close();
         }

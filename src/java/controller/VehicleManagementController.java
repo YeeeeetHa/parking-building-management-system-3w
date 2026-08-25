@@ -2,17 +2,23 @@ package controller;
 
 import dao.VehicleJpaController;
 import dao.VehicleOwnershipHistoryJpaController;
+import dao.VehicletypeJpaController;
+import dto.Customer;
 import dto.Vehicle;
 import dto.VehicleOwnershipHistory;
-import dto.Customer;
+import dto.Vehicletype;
 import utils.AuthUtils;
 import utils.JpaFactory;
 import utils.SessionManager;
 
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -25,7 +31,7 @@ import javax.servlet.http.HttpServletResponse;
  *
  * <p>Endpoints available:
  * <ul>
- *   <li>GET /api/v1/admin/vehicles — retrieves full directory of registered vehicles and their history</li>
+ *   <li>GET /api/v1/admin/vehicles — retrieves a paginated directory of registered vehicles and their history</li>
  * </ul>
  * </p>
  */
@@ -38,6 +44,7 @@ public class VehicleManagementController extends HttpServlet {
 
     private final VehicleJpaController vehicleDao = JpaFactory.getVehicleController();
     private final VehicleOwnershipHistoryJpaController historyDao = JpaFactory.getVehicleOwnershipHistoryController();
+    private final VehicletypeJpaController vehicleTypeDao = JpaFactory.getVehicletypeController();
     private final SessionManager staffSessionStore = new SessionManager(JpaFactory.getStaffController());
 
     @Override
@@ -59,62 +66,163 @@ public class VehicleManagementController extends HttpServlet {
         }
 
         try {
-            List<Vehicle> vehicles = vehicleDao.findVehicleEntities();
+            int pageSize = parsePositiveInt(request.getParameter("pageSize"), 10, 50);
+            int page = parsePositiveInt(request.getParameter("page"), 1, Integer.MAX_VALUE);
+
+            VehicleJpaController.DirectoryFilter filter = new VehicleJpaController.DirectoryFilter();
+            String q = trim(request.getParameter("q"));
+            if (!q.isEmpty()) {
+                filter.queryText = q;
+            }
+            String vehicleType = trim(request.getParameter("vehicleType"));
+            if (!vehicleType.isEmpty() && !"all".equalsIgnoreCase(vehicleType)) {
+                filter.vehicleTypeName = vehicleType;
+            }
+            String ownership = trim(request.getParameter("ownership")).toLowerCase(Locale.ROOT);
+            if (!ownership.isEmpty() && !"all".equals(ownership)) {
+                filter.ownership = ownership;
+            }
+
+            int total = vehicleDao.countDirectory(filter);
+            int totalPages = total == 0 ? 0 : (int) Math.ceil(total / (double) pageSize);
+            if (totalPages > 0 && page > totalPages) {
+                page = totalPages;
+            } else if (total == 0) {
+                page = 1;
+            }
+
+            int firstResult = (page - 1) * pageSize;
+            List<Vehicle> vehicles = total == 0
+                    ? new ArrayList<Vehicle>()
+                    : vehicleDao.findDirectoryPage(filter, firstResult, pageSize);
+
+            List<Integer> ids = new ArrayList<Integer>(vehicles.size());
+            for (Vehicle v : vehicles) {
+                if (v.getVehicleId() != null) {
+                    ids.add(v.getVehicleId());
+                }
+            }
+            Map<Integer, List<VehicleOwnershipHistory>> historyByVehicle = groupHistory(ids);
+            VehicleJpaController.DirectoryStats stats = vehicleDao.loadDirectoryStats();
+
             StringBuilder json = new StringBuilder("{\"success\":true,\"vehicles\":[");
             boolean firstVeh = true;
             for (Vehicle v : vehicles) {
                 if (!firstVeh) json.append(",");
                 firstVeh = false;
-
-                json.append("{")
-                    .append("\"vehicleId\":").append(v.getVehicleId()).append(",")
-                    .append("\"licensePlate\":\"").append(escapeJson(v.getLicensePlate())).append("\",")
-                    .append("\"vehicleTypeId\":").append(v.getVehicleTypeId().getVehicleTypeId()).append(",")
-                    .append("\"vehicleTypeName\":\"").append(escapeJson(v.getVehicleTypeId().getTypeName())).append("\",")
-                    .append("\"model\":\"").append(v.getModel() != null ? escapeJson(v.getModel()) : "").append("\",")
-                    .append("\"color\":\"").append(v.getColor() != null ? escapeJson(v.getColor()) : "").append("\",")
-                    .append("\"registrationCard\":\"").append(v.getRegistrationCard() != null ? escapeJson(v.getRegistrationCard()) : "").append("\",")
-                    .append("\"createdAt\":\"").append(formatTimestamp(v.getCreatedAt())).append("\",");
-
-                // Owner details
-                Customer owner = v.getCustomerId();
-                if (owner != null) {
-                    json.append("\"owner\":{")
-                        .append("\"customerId\":").append(owner.getCustomerId()).append(",")
-                        .append("\"name\":\"").append(escapeJson(owner.getName())).append("\",")
-                        .append("\"email\":\"").append(escapeJson(owner.getEmail())).append("\"")
-                        .append("},");
-                } else {
-                    json.append("\"owner\":null,");
-                }
-
-                // Ownership History
-                List<VehicleOwnershipHistory> history = historyDao.findHistoryByVehicle(v.getVehicleId());
-                json.append("\"history\":[");
-                boolean firstHist = true;
-                if (history != null) {
-                    for (VehicleOwnershipHistory h : history) {
-                        if (!firstHist) json.append(",");
-                        firstHist = false;
-
-                        json.append("{")
-                            .append("\"historyId\":").append(h.getHistoryId()).append(",")
-                            .append("\"oldOwnerName\":\"").append(h.getOldCustomer() != null ? escapeJson(h.getOldCustomer().getName()) : "None").append("\",")
-                            .append("\"newOwnerName\":\"").append(h.getNewCustomer() != null ? escapeJson(h.getNewCustomer().getName()) : "None").append("\",")
-                            .append("\"changedAt\":\"").append(formatTimestamp(h.getChangedAt())).append("\",")
-                            .append("\"notes\":\"").append(h.getNotes() != null ? escapeJson(h.getNotes()) : "").append("\"")
-                            .append("}");
-                    }
-                }
-                json.append("]");
-
-                json.append("}");
+                appendVehicle(json, v, historyByVehicle.get(v.getVehicleId()));
+            }
+            json.append("],")
+                .append("\"page\":").append(page).append(",")
+                .append("\"pageSize\":").append(pageSize).append(",")
+                .append("\"total\":").append(total).append(",")
+                .append("\"totalPages\":").append(totalPages).append(",")
+                .append("\"stats\":{")
+                .append("\"total\":").append(stats.total).append(",")
+                .append("\"cars\":").append(stats.cars).append(",")
+                .append("\"motorbikes\":").append(stats.motorbikes).append(",")
+                .append("\"disputed\":").append(stats.disputed)
+                .append("},")
+                .append("\"vehicleTypes\":[");
+            boolean firstType = true;
+            List<Vehicletype> types = vehicleTypeDao.findVehicletypeEntities();
+            for (Vehicletype type : types) {
+                if (type == null || type.getTypeName() == null || type.getTypeName().trim().isEmpty()) continue;
+                if (!type.getIsActive()) continue;
+                if (!firstType) json.append(",");
+                firstType = false;
+                json.append("\"").append(escapeJson(type.getTypeName())).append("\"");
             }
             json.append("]}");
             response.getWriter().write(json.toString());
         } catch (Exception ex) {
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to fetch vehicle directory: " + ex.getMessage());
         }
+    }
+
+    private void appendVehicle(StringBuilder json, Vehicle v, List<VehicleOwnershipHistory> history) {
+        Integer typeId = 0;
+        String typeName = "";
+        if (v.getVehicleTypeId() != null) {
+            if (v.getVehicleTypeId().getVehicleTypeId() != null) {
+                typeId = v.getVehicleTypeId().getVehicleTypeId();
+            }
+            if (v.getVehicleTypeId().getTypeName() != null) {
+                typeName = v.getVehicleTypeId().getTypeName();
+            }
+        }
+
+        json.append("{")
+            .append("\"vehicleId\":").append(v.getVehicleId()).append(",")
+            .append("\"licensePlate\":\"").append(escapeJson(v.getLicensePlate())).append("\",")
+            .append("\"vehicleTypeId\":").append(typeId).append(",")
+            .append("\"vehicleTypeName\":\"").append(escapeJson(typeName)).append("\",")
+            .append("\"model\":\"").append(v.getModel() != null ? escapeJson(v.getModel()) : "").append("\",")
+            .append("\"color\":\"").append(v.getColor() != null ? escapeJson(v.getColor()) : "").append("\",")
+            .append("\"registrationCard\":\"").append(v.getRegistrationCard() != null ? escapeJson(v.getRegistrationCard()) : "").append("\",")
+            .append("\"createdAt\":\"").append(formatTimestamp(v.getCreatedAt())).append("\",");
+
+        Customer owner = v.getCustomerId();
+        if (owner != null) {
+            json.append("\"owner\":{")
+                .append("\"customerId\":").append(owner.getCustomerId()).append(",")
+                .append("\"name\":\"").append(escapeJson(owner.getName())).append("\",")
+                .append("\"email\":\"").append(escapeJson(owner.getEmail())).append("\"")
+                .append("},");
+        } else {
+            json.append("\"owner\":null,");
+        }
+
+        json.append("\"history\":[");
+        boolean firstHist = true;
+        if (history != null) {
+            for (VehicleOwnershipHistory h : history) {
+                if (!firstHist) json.append(",");
+                firstHist = false;
+                json.append("{")
+                    .append("\"historyId\":").append(h.getHistoryId()).append(",")
+                    .append("\"oldOwnerName\":\"").append(h.getOldCustomer() != null ? escapeJson(h.getOldCustomer().getName()) : "None").append("\",")
+                    .append("\"newOwnerName\":\"").append(h.getNewCustomer() != null ? escapeJson(h.getNewCustomer().getName()) : "None").append("\",")
+                    .append("\"changedAt\":\"").append(formatTimestamp(h.getChangedAt())).append("\",")
+                    .append("\"notes\":\"").append(h.getNotes() != null ? escapeJson(h.getNotes()) : "").append("\"")
+                    .append("}");
+            }
+        }
+        json.append("]}");
+    }
+
+    private Map<Integer, List<VehicleOwnershipHistory>> groupHistory(List<Integer> ids) {
+        Map<Integer, List<VehicleOwnershipHistory>> grouped = new HashMap<Integer, List<VehicleOwnershipHistory>>();
+        if (ids == null || ids.isEmpty()) {
+            return grouped;
+        }
+        List<VehicleOwnershipHistory> rows = historyDao.findHistoryByVehicleIds(ids);
+        for (VehicleOwnershipHistory h : rows) {
+            if (h.getVehicle() == null || h.getVehicle().getVehicleId() == null) continue;
+            Integer vehicleId = h.getVehicle().getVehicleId();
+            List<VehicleOwnershipHistory> list = grouped.get(vehicleId);
+            if (list == null) {
+                list = new ArrayList<VehicleOwnershipHistory>();
+                grouped.put(vehicleId, list);
+            }
+            list.add(h);
+        }
+        return grouped;
+    }
+
+    private int parsePositiveInt(String raw, int defaultValue, int max) {
+        if (raw == null || raw.trim().isEmpty()) return defaultValue;
+        try {
+            int value = Integer.parseInt(raw.trim());
+            if (value < 1) return defaultValue;
+            return Math.min(value, max);
+        } catch (NumberFormatException ignored) {
+            return defaultValue;
+        }
+    }
+
+    private String trim(String value) {
+        return value == null ? "" : value.trim();
     }
 
     private void prepareJsonResponse(HttpServletResponse response) {
