@@ -593,7 +593,7 @@ export default function BlacklistPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(140px, 1.2fr) 140px 140px 1fr 95px',
+              gridTemplateColumns: 'minmax(140px, 1.2fr) minmax(280px, 2fr) 1fr 95px',
               gap: '0.6rem',
               alignItems: 'end',
             }}
@@ -612,24 +612,24 @@ export default function BlacklistPage() {
               </select>
             </div>
             <div>
-              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>FROM</label>
-              <input
-                type="date"
-                className="form-control form-control-sm"
-                style={{ width: '100%' }}
-                value={reportStartDate}
-                onChange={(e) => setReportStartDate(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>TO</label>
-              <input
-                type="date"
-                className="form-control form-control-sm"
-                style={{ width: '100%' }}
-                value={reportEndDate}
-                onChange={(e) => setReportEndDate(e.target.value)}
-              />
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>REPORTED AT</label>
+              <div className="d-flex align-items-center gap-1">
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  value={reportStartDate}
+                  onChange={(e) => setReportStartDate(e.target.value)}
+                  title="Report submission start date"
+                />
+                <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  value={reportEndDate}
+                  onChange={(e) => setReportEndDate(e.target.value)}
+                  title="Report submission end date"
+                />
+              </div>
             </div>
             <div />
             <div className="d-flex flex-column justify-content-end align-items-end" style={{ minHeight: '48px' }}>
@@ -667,7 +667,7 @@ export default function BlacklistPage() {
                 <th>Violation / Evidence</th>
                 <th style={{ width: '140px' }}>Reporter</th>
                 <th style={{ width: '95px' }}>Status</th>
-                {canReview && <th className="text-end" style={{ width: '90px' }}>Review</th>}
+                {canReview && <th className="text-end pe-3" style={{ width: '95px' }}>Review</th>}
               </tr>
             </thead>
             <tbody>
@@ -809,11 +809,11 @@ export default function BlacklistPage() {
             </div>
           </div>
 
-          {/* Row 2: Type, Status, Date Filters, and Buttons */}
+          {/* Row 2: Status, Date Filters, and Buttons */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(130px, 1.1fr) minmax(130px, 1.1fr) 140px 140px 1fr 95px',
+              gridTemplateColumns: 'minmax(130px, 1fr) minmax(130px, 1fr) minmax(280px, 2fr) 1fr 95px',
               gap: '0.6rem',
               alignItems: 'end',
             }}
@@ -844,24 +844,24 @@ export default function BlacklistPage() {
               </select>
             </div>
             <div>
-              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>FROM</label>
-              <input
-                type="date"
-                className="form-control form-control-sm"
-                style={{ width: '100%' }}
-                value={resStartDate}
-                onChange={(e) => setResStartDate(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>TO</label>
-              <input
-                type="date"
-                className="form-control form-control-sm"
-                style={{ width: '100%' }}
-                value={resEndDate}
-                onChange={(e) => setResEndDate(e.target.value)}
-              />
+              <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem' }}>RESTRICTION DATE</label>
+              <div className="d-flex align-items-center gap-1">
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  value={resStartDate}
+                  onChange={(e) => setResStartDate(e.target.value)}
+                  title="Restriction record start date"
+                />
+                <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  value={resEndDate}
+                  onChange={(e) => setResEndDate(e.target.value)}
+                  title="Restriction record end date"
+                />
+              </div>
             </div>
             <div />
             <div className="d-flex flex-column justify-content-end align-items-end" style={{ minHeight: '48px' }}>
@@ -899,7 +899,7 @@ export default function BlacklistPage() {
                 <th>Details / Reason</th>
                 <th style={{ width: '120px' }}>Status / Date</th>
                 <th style={{ width: '85px' }}>Staff</th>
-                <th className="text-end" style={{ width: '85px' }}>Actions</th>
+                <th className="text-end pe-3" style={{ width: '95px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -1114,10 +1114,31 @@ function FacePhoto({ label, image, icon }: { label: string; image?: string | nul
 
 function validateIdentity(values: Record<string, string>) {
   const errors: Record<string, string> = {}
-  if (!(values.customerName || '').trim()) errors.customerName = 'Customer name is required.'
+  const name = (values.customerName || '').trim()
+  if (!name) {
+    errors.customerName = 'Customer name is required.'
+  } else if (name.length < 2) {
+    errors.customerName = 'Customer name must be at least 2 characters.'
+  } else if (!/^[A-Za-zÀ-ỹ\s]+$/.test(name)) {
+    errors.customerName = 'Customer name may only contain letters and spaces.'
+  }
+
   const email = (values.email || '').trim()
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = 'Please enter a valid email address.'
-  if (!email && !(values.licensePlate || '').trim()) errors.licensePlate = 'At least one identifier—email or license plate—is required.'
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.email = 'Please enter a valid email address.'
+  }
+
+  const plate = (values.licensePlate || '').trim().toUpperCase()
+  if (!email && !plate) {
+    errors.licensePlate = 'At least one identifier—email or license plate—is required.'
+  } else if (plate) {
+    const isMotorbike = /^[0-9]{2}[- ]?[A-Z][A-Z0-9][ -]?(?:[0-9]{4,5}|[0-9]{3}\.[0-9]{2})$/i.test(plate)
+    const isCar = /^[0-9]{2}[- ]?[A-Z]{1,2}[ -]?(?:[0-9]{4,5}|[0-9]{3}\.[0-9]{2})$/i.test(plate)
+    const isTemp = /^(?:T[0-9]{2}|TEMP|T)[- ]?(?:[A-Za-z0-9.-]{4,12})$/i.test(plate)
+    if (!isMotorbike && !isCar && !isTemp) {
+      errors.licensePlate = 'Invalid license plate format. Example: 29A-123.45, 59-C1 123.45, or TEMP-1234.'
+    }
+  }
   return errors
 }
 

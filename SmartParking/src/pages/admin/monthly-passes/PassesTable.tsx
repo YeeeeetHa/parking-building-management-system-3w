@@ -156,24 +156,25 @@ export default function PassesTable({
               </select>
             </div>
 
-            <div className="col-12 col-md-3">
-              <label className="form-label small fw-semibold text-secondary mb-1">Validity Start Date</label>
-              <input
-                type="date"
-                className="form-control form-control-sm"
-                value={startDateFilter}
-                onChange={e => onStartDateFilterChange(e.target.value)}
-              />
-            </div>
-
-            <div className="col-12 col-md-3">
-              <label className="form-label small fw-semibold text-secondary mb-1">Validity End Date</label>
-              <input
-                type="date"
-                className="form-control form-control-sm"
-                value={endDateFilter}
-                onChange={e => onEndDateFilterChange(e.target.value)}
-              />
+            <div className="col-12 col-md-6">
+              <label className="form-label small fw-semibold text-secondary mb-1">VALIDITY PERIOD</label>
+              <div className="d-flex align-items-center gap-1">
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  value={startDateFilter}
+                  onChange={e => onStartDateFilterChange(e.target.value)}
+                  title="Pass validity start date"
+                />
+                <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+                <input
+                  type="date"
+                  className="form-control form-control-sm"
+                  value={endDateFilter}
+                  onChange={e => onEndDateFilterChange(e.target.value)}
+                  title="Pass validity end date"
+                />
+              </div>
             </div>
 
             <div className="col-12 col-md-6">

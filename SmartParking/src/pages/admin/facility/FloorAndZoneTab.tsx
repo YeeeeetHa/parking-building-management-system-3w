@@ -206,27 +206,77 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
 
   // Floor filters
   const [floorCodeFilter, setFloorCodeFilter] = useState('')
+  const [floorNameFilter, setFloorNameFilter] = useState('')
   const [floorBuildingFilter, setFloorBuildingFilter] = useState('')
   const [floorStatusFilter, setFloorStatusFilter] = useState('ALL')
+  const [floorStartDate, setFloorStartDate] = useState('')
+  const [floorEndDate, setFloorEndDate] = useState('')
 
   // Zone filters
   const [areaCodeFilter, setAreaCodeFilter] = useState('')
   const [areaFloorFilter, setAreaFloorFilter] = useState('')
   const [areaVehicleTypeFilter, setAreaVehicleTypeFilter] = useState('')
   const [areaStatusFilter, setAreaStatusFilter] = useState('ALL')
+  const [areaStartDate, setAreaStartDate] = useState('')
+  const [areaEndDate, setAreaEndDate] = useState('')
 
   // Active status dropdown row ID for zones table
   const [openStatusDropdownAreaId, setOpenStatusDropdownAreaId] = useState<number | null>(null)
+
+  const hasActiveFloorFilters = Boolean(
+    floorCodeFilter ||
+    floorNameFilter ||
+    floorBuildingFilter ||
+    floorStatusFilter !== 'ALL' ||
+    floorStartDate ||
+    floorEndDate
+  )
+
+  const resetFloorFilters = () => {
+    setFloorCodeFilter('')
+    setFloorNameFilter('')
+    setFloorBuildingFilter('')
+    setFloorStatusFilter('ALL')
+    setFloorStartDate('')
+    setFloorEndDate('')
+  }
+
+  const hasActiveAreaFilters = Boolean(
+    areaCodeFilter ||
+    areaFloorFilter ||
+    areaVehicleTypeFilter ||
+    areaStatusFilter !== 'ALL' ||
+    areaStartDate ||
+    areaEndDate
+  )
+
+  const resetAreaFilters = () => {
+    setAreaCodeFilter('')
+    setAreaFloorFilter('')
+    setAreaVehicleTypeFilter('')
+    setAreaStatusFilter('ALL')
+    setAreaStartDate('')
+    setAreaEndDate('')
+  }
 
   // Filtered floors
   const filteredFloors = useMemo(() => {
     return floors.filter(f => {
       if (floorCodeFilter && !f.floorCode.toLowerCase().includes(floorCodeFilter.trim().toLowerCase())) return false
+      if (floorNameFilter && !(f.name || '').toLowerCase().includes(floorNameFilter.trim().toLowerCase())) return false
       if (floorBuildingFilter && !(f.buildingName || '').toLowerCase().includes(floorBuildingFilter.trim().toLowerCase())) return false
       if (floorStatusFilter !== 'ALL' && (f.status || (f.isActive ? 'ACTIVE' : 'INACTIVE')).toUpperCase() !== floorStatusFilter) return false
+      if (floorStartDate || floorEndDate) {
+        if (!f.createdAt) return false
+        const fDate = typeof f.createdAt === 'string'
+          ? f.createdAt.substring(0, 10)
+          : new Date(f.createdAt).toISOString().substring(0, 10)
+        if (floorStartDate && fDate < floorStartDate) return false
+        if (floorEndDate && fDate > floorEndDate) return false
+      }
       return true
     })
-  }, [floors, floorCodeFilter, floorBuildingFilter, floorStatusFilter])
+  }, [floors, floorCodeFilter, floorNameFilter, floorBuildingFilter, floorStatusFilter, floorStartDate, floorEndDate])
 
   // Filtered areas
   const filteredAreas = useMemo(() => {
@@ -238,9 +288,17 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
         if (areaVehicleTypeFilter !== 'HYBRID' && String(a.vehicleTypeId) !== areaVehicleTypeFilter) return false
       }
       if (areaStatusFilter !== 'ALL' && (a.status || (a.isActive ? 'ACTIVE' : 'INACTIVE')).toUpperCase() !== areaStatusFilter) return false
+      if (areaStartDate || areaEndDate) {
+        if (!a.createdAt) return false
+        const aDate = typeof a.createdAt === 'string'
+          ? a.createdAt.substring(0, 10)
+          : new Date(a.createdAt).toISOString().substring(0, 10)
+        if (areaStartDate && aDate < areaStartDate) return false
+        if (areaEndDate && aDate > areaEndDate) return false
+      }
       return true
     })
-  }, [areas, areaCodeFilter, areaFloorFilter, areaVehicleTypeFilter, areaStatusFilter])
+  }, [areas, areaCodeFilter, areaFloorFilter, areaVehicleTypeFilter, areaStatusFilter, areaStartDate, areaEndDate])
 
   const floorColumnsList = [
     {
@@ -565,38 +623,130 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
           </div>
 
           {/* Floor filters */}
-          {/* Floor filters */}
           <div className="bg-light p-3 border-bottom">
-            <div className="row g-2 align-items-center">
-              <div className="col-12 col-md-4">
+            {/* Row 1: Code, Name, Building */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                gap: '8px',
+                marginBottom: '8px',
+              }}
+            >
+              <div>
+                <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                  FLOOR CODE
+                </label>
                 <input
                   type="text"
                   className="form-control form-control-sm"
-                  placeholder="Filter Floor Code..."
+                  placeholder="Search code..."
                   value={floorCodeFilter}
                   onChange={e => setFloorCodeFilter(e.target.value)}
+                  style={{ fontSize: '0.8rem' }}
                 />
               </div>
-              <div className="col-12 col-md-5">
+              <div>
+                <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                  FLOOR NAME
+                </label>
                 <input
                   type="text"
                   className="form-control form-control-sm"
-                  placeholder="Filter Building..."
-                  value={floorBuildingFilter}
-                  onChange={e => setFloorBuildingFilter(e.target.value)}
+                  placeholder="Search name..."
+                  value={floorNameFilter}
+                  onChange={e => setFloorNameFilter(e.target.value)}
+                  style={{ fontSize: '0.8rem' }}
                 />
               </div>
-              <div className="col-12 col-md-3">
+              <div>
+                <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                  BUILDING
+                </label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  placeholder="Search building..."
+                  value={floorBuildingFilter}
+                  onChange={e => setFloorBuildingFilter(e.target.value)}
+                  style={{ fontSize: '0.8rem' }}
+                />
+              </div>
+            </div>
+
+            {/* Row 2: Status, Created At, Spacer, and Stacked Reset/Refresh */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(140px, 1fr) minmax(280px, 2fr) 1fr auto',
+                gap: '8px',
+                alignItems: 'end',
+              }}
+            >
+              <div>
+                <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                  STATUS
+                </label>
                 <select
                   className="form-select form-select-sm"
                   value={floorStatusFilter}
                   onChange={e => setFloorStatusFilter(e.target.value)}
+                  style={{ fontSize: '0.8rem' }}
                 >
                   <option value="ALL">All Floor Statuses</option>
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="INACTIVE">INACTIVE</option>
                   <option value="REMOVED">REMOVED</option>
                 </select>
+              </div>
+              <div>
+                <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                  CREATED AT
+                </label>
+                <div className="d-flex align-items-center gap-1">
+                  <input
+                    type="date"
+                    className="form-control form-control-sm"
+                    value={floorStartDate}
+                    onChange={e => setFloorStartDate(e.target.value)}
+                    style={{ fontSize: '0.8rem' }}
+                    title="Floor creation start date"
+                  />
+                  <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+                  <input
+                    type="date"
+                    className="form-control form-control-sm"
+                    value={floorEndDate}
+                    onChange={e => setFloorEndDate(e.target.value)}
+                    style={{ fontSize: '0.8rem' }}
+                    title="Floor creation end date"
+                  />
+                </div>
+              </div>
+              <div />
+              <div className="d-flex flex-column justify-content-end align-items-end" style={{ minWidth: '88px', minHeight: '48px' }}>
+                <div style={{ height: '16px', marginBottom: '2px' }}>
+                  {hasActiveFloorFilters && (
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 text-decoration-none text-muted d-inline-flex align-items-center gap-1"
+                      onClick={resetFloorFilters}
+                      style={{ fontSize: '0.72rem', fontWeight: 600, lineHeight: '1' }}
+                    >
+                      <i className="bi bi-x-circle" />
+                      Reset
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline-primary btn-sm w-100 d-flex align-items-center justify-content-center"
+                  onClick={() => void onRefresh()}
+                  style={{ fontSize: '0.78rem', height: '32px' }}
+                >
+                  <i className="bi bi-arrow-clockwise me-1" />
+                  Refresh
+                </button>
               </div>
             </div>
           </div>
@@ -626,30 +776,50 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
 
           {/* Zone filters */}
           <div className="bg-light p-3 border-bottom">
-            <div className="row g-2 align-items-center">
-              <div className="col-12 col-md-4">
+            {/* Row 1: Zone Code, Floor, Vehicle Type */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                gap: '8px',
+                marginBottom: '8px',
+              }}
+            >
+              <div>
+                <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                  ZONE CODE
+                </label>
                 <input
                   type="text"
                   className="form-control form-control-sm"
-                  placeholder="Filter Zone Code..."
+                  placeholder="Search code..."
                   value={areaCodeFilter}
                   onChange={e => setAreaCodeFilter(e.target.value)}
+                  style={{ fontSize: '0.8rem' }}
                 />
               </div>
-              <div className="col-12 col-md-3">
+              <div>
+                <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                  FLOOR
+                </label>
                 <input
                   type="text"
                   className="form-control form-control-sm"
-                  placeholder="Filter Floor..."
+                  placeholder="Search floor..."
                   value={areaFloorFilter}
                   onChange={e => setAreaFloorFilter(e.target.value)}
+                  style={{ fontSize: '0.8rem' }}
                 />
               </div>
-              <div className="col-12 col-md-3">
+              <div>
+                <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                  VEHICLE TYPE
+                </label>
                 <select
                   className="form-select form-select-sm"
                   value={areaVehicleTypeFilter}
                   onChange={e => setAreaVehicleTypeFilter(e.target.value)}
+                  style={{ fontSize: '0.8rem' }}
                 >
                   <option value="">All Vehicle Types</option>
                   <option value="HYBRID">Hybrid / Multi-Vehicle</option>
@@ -660,17 +830,81 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                   ))}
                 </select>
               </div>
-              <div className="col-12 col-md-2">
+            </div>
+
+            {/* Row 2: Status, Created At, Spacer, and Stacked Reset/Refresh */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(140px, 1fr) minmax(280px, 2fr) 1fr auto',
+                gap: '8px',
+                alignItems: 'end',
+              }}
+            >
+              <div>
+                <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                  STATUS
+                </label>
                 <select
                   className="form-select form-select-sm"
                   value={areaStatusFilter}
                   onChange={e => setAreaStatusFilter(e.target.value)}
+                  style={{ fontSize: '0.8rem' }}
                 >
                   <option value="ALL">All Statuses</option>
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="INACTIVE">INACTIVE</option>
                   <option value="REMOVED">REMOVED</option>
                 </select>
+              </div>
+              <div>
+                <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+                  CREATED AT
+                </label>
+                <div className="d-flex align-items-center gap-1">
+                  <input
+                    type="date"
+                    className="form-control form-control-sm"
+                    value={areaStartDate}
+                    onChange={e => setAreaStartDate(e.target.value)}
+                    style={{ fontSize: '0.8rem' }}
+                    title="Zone creation start date"
+                  />
+                  <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+                  <input
+                    type="date"
+                    className="form-control form-control-sm"
+                    value={areaEndDate}
+                    onChange={e => setAreaEndDate(e.target.value)}
+                    style={{ fontSize: '0.8rem' }}
+                    title="Zone creation end date"
+                  />
+                </div>
+              </div>
+              <div />
+              <div className="d-flex flex-column justify-content-end align-items-end" style={{ minWidth: '88px', minHeight: '48px' }}>
+                <div style={{ height: '16px', marginBottom: '2px' }}>
+                  {hasActiveAreaFilters && (
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 text-decoration-none text-muted d-inline-flex align-items-center gap-1"
+                      onClick={resetAreaFilters}
+                      style={{ fontSize: '0.72rem', fontWeight: 600, lineHeight: '1' }}
+                    >
+                      <i className="bi bi-x-circle" />
+                      Reset
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline-primary btn-sm w-100 d-flex align-items-center justify-content-center"
+                  onClick={() => void onRefresh()}
+                  style={{ fontSize: '0.78rem', height: '32px' }}
+                >
+                  <i className="bi bi-arrow-clockwise me-1" />
+                  Refresh
+                </button>
               </div>
             </div>
           </div>

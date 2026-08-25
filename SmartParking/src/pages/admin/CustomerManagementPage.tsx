@@ -539,23 +539,25 @@ export default function CustomerManagementPage() {
             </div>
             {showAdvanced && (
               <div className="row g-3 p-3 bg-light border-top animate__animated animate__fadeIn">
-                <div className="col-12 col-md-3">
-                  <label className="form-label small fw-semibold text-secondary mb-1">Joined Start Date</label>
-                  <input
-                    type="date"
-                    className="form-control form-control-sm"
-                    value={startDateFilter}
-                    onChange={e => setStartDateFilter(e.target.value)}
-                  />
-                </div>
-                <div className="col-12 col-md-3">
-                  <label className="form-label small fw-semibold text-secondary mb-1">Joined End Date</label>
-                  <input
-                    type="date"
-                    className="form-control form-control-sm"
-                    value={endDateFilter}
-                    onChange={e => setEndDateFilter(e.target.value)}
-                  />
+                <div className="col-12 col-md-5">
+                  <label className="form-label small fw-semibold text-secondary mb-1">CREATED AT</label>
+                  <div className="d-flex align-items-center gap-1">
+                    <input
+                      type="date"
+                      className="form-control form-control-sm"
+                      value={startDateFilter}
+                      onChange={e => setStartDateFilter(e.target.value)}
+                      title="Customer registration start date"
+                    />
+                    <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+                    <input
+                      type="date"
+                      className="form-control form-control-sm"
+                      value={endDateFilter}
+                      onChange={e => setEndDateFilter(e.target.value)}
+                      title="Customer registration end date"
+                    />
+                  </div>
                 </div>
                 <div className="col-12 col-md-3">
                   <label className="form-label small fw-semibold text-secondary mb-1">Min Bookings</label>

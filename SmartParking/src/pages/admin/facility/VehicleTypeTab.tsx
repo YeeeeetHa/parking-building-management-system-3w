@@ -156,11 +156,27 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
   // Filters
   const [nameFilter, setNameFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
 
   // Safe delete state
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [deleting, setDeleting] = useState<VehicleType | null>(null)
   const [fallbackVtId, setFallbackVtId] = useState<string>('')
+
+  const hasActiveFilters = Boolean(
+    nameFilter ||
+    statusFilter !== 'ALL' ||
+    startDate ||
+    endDate
+  )
+
+  const resetFilters = () => {
+    setNameFilter('')
+    setStatusFilter('ALL')
+    setStartDate('')
+    setEndDate('')
+  }
 
   // Filtered dataset
   const filteredVehicleTypes = useMemo(() => {
@@ -168,9 +184,17 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
       if (nameFilter && !v.typeName.toLowerCase().includes(nameFilter.trim().toLowerCase())) return false
       if (statusFilter === 'ACTIVE' && v.isActive === false) return false
       if (statusFilter === 'INACTIVE' && v.isActive !== false) return false
+      if (startDate || endDate) {
+        if (!v.createdAt) return false
+        const vDate = typeof v.createdAt === 'string'
+          ? v.createdAt.substring(0, 10)
+          : new Date(v.createdAt).toISOString().substring(0, 10)
+        if (startDate && vDate < startDate) return false
+        if (endDate && vDate > endDate) return false
+      }
       return true
     })
-  }, [vehicleTypes, nameFilter, statusFilter])
+  }, [vehicleTypes, nameFilter, statusFilter, startDate, endDate])
 
   /* ── Create / Edit ─────────────────────────────── */
   async function submit(e: FormEvent) {
@@ -274,28 +298,91 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
         </button>
       </div>
 
-      {/* ── Filters ───────────────────────────────── */}
+      {/* ── Filters (Single Row) ─────────────────── */}
       <div className="bg-light p-3 border-bottom">
-        <div className="row g-2 align-items-center">
-          <div className="col-12 col-md-7">
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(180px, 1.5fr) minmax(130px, 1fr) minmax(280px, 2fr) auto',
+            gap: '8px',
+            alignItems: 'end',
+          }}
+        >
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              TYPE NAME
+            </label>
             <input
               type="text"
               className="form-control form-control-sm"
-              placeholder="Filter Type Name..."
+              placeholder="Search type name..."
               value={nameFilter}
               onChange={e => setNameFilter(e.target.value)}
+              style={{ fontSize: '0.8rem' }}
             />
           </div>
-          <div className="col-12 col-md-5">
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              STATUS
+            </label>
             <select
               className="form-select form-select-sm"
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+              style={{ fontSize: '0.8rem' }}
             >
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">Active Only</option>
               <option value="INACTIVE">Inactive Only</option>
             </select>
+          </div>
+          <div>
+            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.7rem', letterSpacing: '0.5px' }}>
+              CREATED AT
+            </label>
+            <div className="d-flex align-items-center gap-1">
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={startDate}
+                onChange={e => setStartDate(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+                title="Vehicle type creation start date"
+              />
+              <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={endDate}
+                onChange={e => setEndDate(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+                title="Vehicle type creation end date"
+              />
+            </div>
+          </div>
+          <div className="d-flex flex-column justify-content-end align-items-end" style={{ minWidth: '88px', minHeight: '48px' }}>
+            <div style={{ height: '16px', marginBottom: '2px' }}>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 text-decoration-none text-muted d-inline-flex align-items-center gap-1"
+                  onClick={resetFilters}
+                  style={{ fontSize: '0.72rem', fontWeight: 600, lineHeight: '1' }}
+                >
+                  <i className="bi bi-x-circle" />
+                  Reset
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline-primary btn-sm w-100 d-flex align-items-center justify-content-center"
+              onClick={() => void onRefresh()}
+              style={{ fontSize: '0.78rem', height: '32px' }}
+            >
+              <i className="bi bi-arrow-clockwise me-1" />
+              Refresh
+            </button>
           </div>
         </div>
       </div>

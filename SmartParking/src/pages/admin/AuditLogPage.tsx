@@ -180,7 +180,7 @@ export default function AdminAuditLogPage() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(125px, 1.2fr) minmax(130px, 1.15fr) minmax(115px, 1.05fr) minmax(125px, 1.15fr) 130px 130px 92px',
+                gridTemplateColumns: 'minmax(125px, 1.2fr) minmax(130px, 1.15fr) minmax(115px, 1.05fr) minmax(125px, 1.15fr) minmax(260px, 2.2fr) 92px',
                 gap: '0.5rem',
                 alignItems: 'end',
               }}
@@ -255,32 +255,28 @@ export default function AdminAuditLogPage() {
                 </div>
               </div>
 
-              {/* FROM Date Filter - Exact 130px */}
+              {/* LOGGED AT Date Range Filter */}
               <div>
                 <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
-                  FROM
+                  LOGGED AT
                 </label>
-                <input
-                  type="date"
-                  className="form-control form-control-sm"
-                  style={{ width: '100%' }}
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                />
-              </div>
-
-              {/* TO Date Filter - Exact 130px (identical to FROM) */}
-              <div>
-                <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
-                  TO
-                </label>
-                <input
-                  type="date"
-                  className="form-control form-control-sm"
-                  style={{ width: '100%' }}
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                />
+                <div className="d-flex align-items-center gap-1">
+                  <input
+                    type="date"
+                    className="form-control form-control-sm"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    title="Audit log start date"
+                  />
+                  <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+                  <input
+                    type="date"
+                    className="form-control form-control-sm"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    title="Audit log end date"
+                  />
+                </div>
               </div>
 
               {/* Stacked Reset & Refresh Group */}

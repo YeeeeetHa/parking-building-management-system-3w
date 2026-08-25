@@ -143,6 +143,16 @@ export default function AdminStaffManagementPage() {
     })
   }, [staff, nameSearch, phoneSearch, emailSearch, roleFilter, statusFilter, startDate, endDate])
 
+  const hasActiveFilters = Boolean(
+    nameSearch ||
+    phoneSearch ||
+    emailSearch ||
+    roleFilter !== 'ALL' ||
+    statusFilter !== 'ALL' ||
+    startDate ||
+    endDate
+  )
+
   function resetFilters() {
     setNameSearch('')
     setPhoneSearch('')
@@ -547,7 +557,7 @@ export default function AdminStaffManagementPage() {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'minmax(120px, 1.1fr) minmax(120px, 1.1fr) minmax(140px, 1.3fr) minmax(140px, 1.3fr) 1fr auto',
+            gridTemplateColumns: 'minmax(130px, 1fr) minmax(130px, 1fr) minmax(280px, 2.2fr) 1fr auto',
             gap: '8px',
             alignItems: 'end',
             marginBottom: '14px',
@@ -587,46 +597,48 @@ export default function AdminStaffManagementPage() {
           </div>
           <div>
             <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
-              CREATED FROM
+              CREATED AT
             </label>
-            <input
-              type="date"
-              className="form-control form-control-sm"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              style={{ fontSize: '0.8rem' }}
-              title="Filter by account creation start date"
-            />
-          </div>
-          <div>
-            <label className="text-muted small fw-bold mb-1 d-block" style={{ fontSize: '0.72rem', letterSpacing: '0.5px' }}>
-              CREATED TO
-            </label>
-            <input
-              type="date"
-              className="form-control form-control-sm"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              style={{ fontSize: '0.8rem' }}
-              title="Filter by account creation end date"
-            />
+            <div className="d-flex align-items-center gap-1">
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+                title="Account creation start date"
+              />
+              <span className="text-muted small fw-bold px-1" style={{ fontSize: '0.75rem' }}>→</span>
+              <input
+                type="date"
+                className="form-control form-control-sm"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                style={{ fontSize: '0.8rem' }}
+                title="Account creation end date"
+              />
+            </div>
           </div>
           <div />
-          <div className="d-flex flex-column align-items-end justify-content-end" style={{ minWidth: '88px' }}>
-            <button
-              type="button"
-              className="btn btn-link btn-sm p-0 text-decoration-none text-muted mb-1"
-              onClick={resetFilters}
-              style={{ fontSize: '0.73rem', lineHeight: '1' }}
-            >
-              <i className="bi bi-x-circle me-1" />
-              Reset
-            </button>
+          <div className="d-flex flex-column justify-content-end align-items-end" style={{ minWidth: '88px', minHeight: '48px' }}>
+            <div style={{ height: '16px', marginBottom: '2px' }}>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 text-decoration-none text-muted d-inline-flex align-items-center gap-1"
+                  onClick={resetFilters}
+                  style={{ fontSize: '0.72rem', fontWeight: 600, lineHeight: '1' }}
+                >
+                  <i className="bi bi-x-circle" />
+                  Reset
+                </button>
+              )}
+            </div>
             <button
               type="button"
               className="btn btn-light border btn-sm w-100 d-flex align-items-center justify-content-center"
               onClick={() => void loadStaff()}
-              style={{ fontSize: '0.78rem', padding: '0.2rem 0.5rem' }}
+              style={{ fontSize: '0.78rem', padding: '0.2rem 0.5rem', height: '32px' }}
             >
               <i className="bi bi-arrow-clockwise me-1" />
               Refresh
@@ -646,7 +658,7 @@ export default function AdminStaffManagementPage() {
                 <th style={{ width: '85px' }}>ROLE</th>
                 <th style={{ width: '85px' }}>STATUS</th>
                 <th style={{ width: '150px' }}>CREATED AT</th>
-                <th className="text-end" style={{ width: '95px' }}>ACTIONS</th>
+                <th className="text-end pe-3" style={{ width: '100px' }}>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
@@ -682,7 +694,7 @@ export default function AdminStaffManagementPage() {
                       <td className="text-muted text-nowrap" style={{ fontSize: '0.76rem' }}>
                         {formatDate(row.create_at)}
                       </td>
-                      <td className="text-end" style={{ paddingRight: '8px' }}>
+                      <td className="text-end pe-2" style={{ width: '100px' }}>
                         {!isDeleted ? (
                           <div className="d-flex flex-column gap-1 align-items-end" style={{ width: '84px', marginLeft: 'auto' }}>
                             <button
