@@ -121,33 +121,35 @@ export default function MyBookingsPassesPage() {
     }
   }, [isAuthenticated, navigate, location.pathname, location.search])
 
+  const loadBookings = useCallback(async (silent = false) => {
+    if (!isAuthenticated || !token) return
+    if (!silent) {
+      setLoading(true)
+      setError('')
+    }
+    try {
+      const bookRes = await fetch(apiUrl('/api/v1/customer/auth/bookings'), { headers: authHeaders })
+
+      if (bookRes.ok) {
+        const data = await bookRes.json()
+        if (data.success && Array.isArray(data.bookings)) setBookings(data.bookings)
+      }
+    } catch {
+      if (!silent) setError('Could not load your bookings.')
+    } finally {
+      if (!silent) setLoading(false)
+    }
+  }, [isAuthenticated, token, authHeaders])
+
   useEffect(() => {
     if (!isAuthenticated || !token) {
       setLoading(false)
       return
     }
-    let cancelled = false
-
-    const load = async () => {
-      setLoading(true)
-      setError('')
-      try {
-        const bookRes = await fetch(apiUrl('/api/v1/customer/auth/bookings'), { headers: authHeaders })
-
-        if (bookRes.ok) {
-          const data = await bookRes.json()
-          if (data.success && Array.isArray(data.bookings)) setBookings(data.bookings)
-        }
-      } catch {
-        if (!cancelled) setError('Could not load your bookings.')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-
-    load()
-    return () => { cancelled = true }
-  }, [isAuthenticated, token, authHeaders])
+    void loadBookings()
+    const timer = setInterval(() => { void loadBookings(true) }, 15000)
+    return () => clearInterval(timer)
+  }, [isAuthenticated, token, loadBookings])
 
   const activeBookings = bookings.filter((b) => ACTIVE_BOOKING.includes(String(b.status).toLowerCase()))
   const finishedBookings = bookings.filter((b) => !ACTIVE_BOOKING.includes(String(b.status).toLowerCase()))
@@ -314,6 +316,14 @@ export default function MyBookingsPassesPage() {
             </div>
 
             <div className="d-flex gap-2 align-items-center">
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
+                title="Refresh now (auto-refreshes every 15 seconds)"
+                onClick={() => void loadBookings()}
+              >
+                <i className="bi bi-arrow-clockwise" /> Refresh
+              </button>
               <label htmlFor="typeFilter" className="small fw-semibold text-muted mb-0">Filter Type:</label>
               <select
                 id="typeFilter"

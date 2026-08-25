@@ -353,10 +353,6 @@ export default function BlacklistPage() {
     if (!reviewTarget) return
     const form = event.currentTarget
     const values = Object.fromEntries(new FormData(form).entries()) as Record<string, string>
-    const body = new URLSearchParams({
-      decision: reviewTarget.decision,
-      reviewNote: values.reviewNote.trim(),
-    })
 
     setSubmitting(true)
     try {

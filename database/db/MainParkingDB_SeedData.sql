@@ -21,7 +21,28 @@
     GO
     IF OBJECT_ID('dbo.CustomerIssueAttachment', 'U') IS NOT NULL BEGIN DELETE FROM dbo.CustomerIssueAttachment; DBCC CHECKIDENT ('dbo.CustomerIssueAttachment', RESEED, 0); END
     GO
-    IF OBJECT_ID('dbo.Customer_issue', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Customer_issue; DBCC CHECKIDENT ('dbo.Customer_issue', RESEED, 0); END
+    IF OBJECT_ID('dbo.Customer_issue', 'U') IS NOT NULL
+    BEGIN
+        DELETE FROM dbo.Customer_issue;
+        DBCC CHECKIDENT ('dbo.Customer_issue', RESEED, 0);
+        -- SQL Server starts a table that has NEVER contained a row at the
+        -- reseed value itself (0), which would make the next created issue
+        -- #0 instead of #1. Inserting and removing one dummy row forces the
+        -- next generated customer_issue_id to be 1. All constraints are
+        -- disabled during this reset pass (see step 0), so the dummy row
+        -- needs no real customer or booking.
+        IF IDENT_CURRENT('dbo.Customer_issue') = 0
+           AND NOT EXISTS (SELECT 1 FROM dbo.Customer_issue)
+        BEGIN
+            SET IDENTITY_INSERT dbo.Customer_issue ON;
+            INSERT INTO dbo.Customer_issue
+                (customer_issue_id, customer_id, issue_type, [status], priority)
+            VALUES (1, 1, 'other', 'closed', 'low');
+            SET IDENTITY_INSERT dbo.Customer_issue OFF;
+            DELETE FROM dbo.Customer_issue;
+            DBCC CHECKIDENT ('dbo.Customer_issue', RESEED, 0);
+        END
+    END
     GO
     IF OBJECT_ID('dbo.Overstay_debt', 'U') IS NOT NULL BEGIN DELETE FROM dbo.Overstay_debt; DBCC CHECKIDENT ('dbo.Overstay_debt', RESEED, 0); END
     GO

@@ -90,31 +90,6 @@ export default function BookingFilterBar({ filters, onChange }: BookingFilterBar
   )
 }
 
-function FilterInput({
-  className = 'col-12 col-md-3 col-xl-2 sp-filter-field',
-  label,
-  value,
-  onChange,
-}: {
-  className?: string
-  label: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <div className={className}>
-      <label className="form-label mb-1 text-uppercase text-muted" style={{ fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.03em' }}>{label}</label>
-      <input
-        type="date"
-        className="form-control form-control-sm"
-        style={{ fontSize: '0.78rem', height: '31px' }}
-        value={value}
-        onChange={event => onChange(event.target.value)}
-      />
-    </div>
-  )
-}
-
 function FilterSelect({
   children,
   className = 'col-12 col-md-3 col-xl-2 sp-filter-field',
