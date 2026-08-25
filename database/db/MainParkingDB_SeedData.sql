@@ -1807,9 +1807,31 @@
             (blacklist_id, customer_name, email, license_plate, reason,
             created_by_staff_id, created_at, updated_by_staff_id, updated_at)
         VALUES
-            (@seed_blacklist_id, N'Duong', 'tungduongcgz@icloud.com', '60AA12345', N'Vi phạm nội quy bãi đỗ',
+            (@seed_blacklist_id, N'Duong', 'tungduongcgz@icloud.com', '60AA12345', N'Violation of parking regulations and repeated unauthorized overnight stays',
             5, SYSDATETIME(), 5, SYSDATETIME());
         SET IDENTITY_INSERT dbo.Blacklist OFF;
+    END;
+    ELSE
+    BEGIN
+        UPDATE dbo.Blacklist
+        SET reason = N'Violation of parking regulations and repeated unauthorized overnight stays'
+        WHERE reason LIKE N'%Vi phạm%' OR reason LIKE N'%nội quy%';
+    END;
+    GO
+
+    -- =====================================================================
+    -- 13b. Blacklist Violation Reports Seed Data (Sample Pending Report)
+    -- =====================================================================
+    IF OBJECT_ID('dbo.Blacklist_report', 'U') IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM dbo.Blacklist_report WHERE email_normalized = 'vanlongnguyen@gmail.com' OR license_plate_normalized = '29A98765')
+    BEGIN
+        INSERT INTO dbo.Blacklist_report
+            (customer_name, email, license_plate, reason, evidence_url, booking_id, status, reported_by_staff_id, created_at)
+        VALUES
+            (N'Nguyen Van Long', 'vanlong.nguyen@gmail.com', '29A-987.65',
+             N'Repeatedly parked across two vehicle spaces in Zone A and ignored attendant warnings.',
+             'https://images.unsplash.com/photo-1590674899484-d5640e854abe?w=600',
+             NULL, 'PENDING', 5, DATEADD(hour, -4, SYSDATETIME()));
     END;
     GO
 
@@ -2035,7 +2057,49 @@ BEGIN TRY
     BEGIN
         DECLARE @month_key char(6) = CONVERT(char(6), @month, 112);
         DECLARE @marker varchar(100) = 'ANALYTICS_MONTHLY_' + @month_key;
-        DECLARE @plate varchar(20) = 'AN-' + @month_key;
+        DECLARE @cust_idx int = DATEDIFF(month, DATEFROMPARTS(2025, 1, 1), @month) % 12;
+        DECLARE @cust_name nvarchar(100) = CASE @cust_idx
+            WHEN 0 THEN N'Nguyen Quoc Bao'
+            WHEN 1 THEN N'Tran Minh Tri'
+            WHEN 2 THEN N'Le Thi Kim Ngan'
+            WHEN 3 THEN N'Pham Hoang Nam'
+            WHEN 4 THEN N'Hoang Duc Thang'
+            WHEN 5 THEN N'Vu Thi Ngoc Anh'
+            WHEN 6 THEN N'Do Van Tuan'
+            WHEN 7 THEN N'Ngo Thi Mai'
+            WHEN 8 THEN N'Dinh Van Hau'
+            WHEN 9 THEN N'Bui Thi Thao'
+            WHEN 10 THEN N'Dang Quoc Viet'
+            ELSE N'Nguyen Thanh Son'
+        END;
+        DECLARE @cust_email varchar(255) = CASE @cust_idx
+            WHEN 0 THEN 'quocbao.nguyen@gmail.com'
+            WHEN 1 THEN 'minhtri.tran@gmail.com'
+            WHEN 2 THEN 'kimngan.le@gmail.com'
+            WHEN 3 THEN 'hoangnam.pham@gmail.com'
+            WHEN 4 THEN 'ducthang.hoang@gmail.com'
+            WHEN 5 THEN 'ngocanh.vu@gmail.com'
+            WHEN 6 THEN 'dovantuan@gmail.com'
+            WHEN 7 THEN 'ngothimai@gmail.com'
+            WHEN 8 THEN 'dinhvanhau@gmail.com'
+            WHEN 9 THEN 'buithao@gmail.com'
+            WHEN 10 THEN 'quocviet.dang@gmail.com'
+            ELSE 'thanhson.nguyen@gmail.com'
+        END;
+        DECLARE @plate varchar(20) = CASE @cust_idx
+            WHEN 0 THEN '51F-123.45'
+            WHEN 1 THEN '30A-678.90'
+            WHEN 2 THEN '59E-234.56'
+            WHEN 3 THEN '29B-789.01'
+            WHEN 4 THEN '43C-345.67'
+            WHEN 5 THEN '60D-890.12'
+            WHEN 6 THEN '51G-456.78'
+            WHEN 7 THEN '30H-901.23'
+            WHEN 8 THEN '65K-567.89'
+            WHEN 9 THEN '79L-012.34'
+            WHEN 10 THEN '92M-678.90'
+            ELSE '51N-123.45'
+        END;
         DECLARE @entry_time datetime = DATEADD(hour, 9, CAST(DATEADD(day, 14, @month) AS datetime));
         DECLARE @checkout_time datetime = DATEADD(hour, 2, @entry_time);
         DECLARE @amount decimal(10, 2) = 30000.00
@@ -2059,12 +2123,21 @@ BEGIN TRY
                  status, payment_method, source_type, created_by_staff_id,
                  idempotency_key)
             VALUES
-                (N'Analytics Monthly Sample',
-                 'analytics-seed@example.test', @plate,
+                (@cust_name,
+                 @cust_email, @plate,
                  @vehicle_type_id, @slot_id, @entry_time, @checkout_time, @month,
                  'completed', 'Cash', 'CUSTOMER', @staff_id, @marker);
 
             SET @booking_id = CONVERT(int, SCOPE_IDENTITY());
+        END
+        ELSE
+        BEGIN
+            UPDATE dbo.Booking
+            SET customer_name = @cust_name,
+                customer_email = @cust_email,
+                license_plate = @plate
+            WHERE booking_id = @booking_id
+              AND (customer_name = N'Analytics Monthly Sample' OR customer_email = 'analytics-seed@example.test' OR license_plate LIKE 'AN-%');
         END;
 
         SELECT @ticket_id = t.ticket_id
@@ -2084,6 +2157,12 @@ BEGIN TRY
                  @checkout_time, @staff_id, N'Monthly analytics history seed');
 
             SET @ticket_id = CONVERT(int, SCOPE_IDENTITY());
+        END
+        ELSE
+        BEGIN
+            UPDATE dbo.Ticket
+            SET license_plate_snapshot = @plate
+            WHERE ticket_id = @ticket_id AND license_plate_snapshot LIKE 'AN-%';
         END;
 
         IF NOT EXISTS (

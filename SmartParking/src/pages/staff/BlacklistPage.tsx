@@ -461,34 +461,77 @@ export default function BlacklistPage() {
         </div>
 
         <div className="sp-table-wrap">
-          <table className="table table-hover align-middle">
-            <thead className="table-light"><tr>
-              <th>Customer</th><th>Identifiers</th><th>Violation / evidence</th><th>Reporter</th><th>Status</th>
-              {canReview && <th className="text-end">Review</th>}
-            </tr></thead>
+          <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
+            <thead className="table-light text-secondary">
+              <tr>
+                <th style={{ width: '180px' }}>Customer</th>
+                <th style={{ width: '130px' }}>License Plate</th>
+                <th style={{ width: '180px' }}>Email</th>
+                <th>Violation / Evidence</th>
+                <th style={{ width: '150px' }}>Reporter</th>
+                <th style={{ width: '100px' }}>Status</th>
+                {canReview && <th className="text-end" style={{ width: '140px' }}>Review</th>}
+              </tr>
+            </thead>
             <tbody>
-              {loading && <tr><td colSpan={canReview ? 6 : 5} className="text-center text-muted py-4">Loading reports...</td></tr>}
-              {!loading && filteredReports.length === 0 && <tr><td colSpan={canReview ? 6 : 5} className="text-center text-muted py-4">No violation reports found.</td></tr>}
+              {loading && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">Loading reports...</td></tr>}
+              {!loading && filteredReports.length === 0 && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">No violation reports found.</td></tr>}
               {!loading && filteredReports.map((report) => (
                 <tr key={report.reportId}>
-                  <td><strong>{report.customerName}</strong><div className="small text-muted">Report #{report.reportId}{report.bookingId ? ` · Booking #${report.bookingId}` : ''}</div></td>
                   <td>
-                    {report.email && <div><i className="bi bi-envelope me-2" />{report.email}</div>}
-                    {report.licensePlate && <div className="mt-1"><i className="bi bi-car-front me-2" /><code>{report.licensePlate}</code></div>}
+                    <strong className="text-dark">{report.customerName}</strong>
+                    <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                      Report #{report.reportId}{report.bookingId ? ` · Booking #${report.bookingId}` : ''}
+                    </div>
                   </td>
-                  <td style={{ maxWidth: '340px' }}>
-                    <div>{report.reason}</div>
-                    {report.evidenceUrl && <a href={report.evidenceUrl} target="_blank" rel="noreferrer" className="small">Open evidence <i className="bi bi-box-arrow-up-right" /></a>}
-                    {report.reviewNote && <div className="small text-muted mt-1">Review note: {report.reviewNote}</div>}
+                  <td>
+                    {report.licensePlate ? (
+                      <span className="badge bg-light text-dark border font-monospace px-2 py-1" style={{ fontSize: '0.74rem' }}>
+                        {formatBlacklistLicensePlate(report.licensePlate)}
+                      </span>
+                    ) : (
+                      <span className="text-muted small">-</span>
+                    )}
                   </td>
-                  <td>{report.reportedByName || '-'}<div className="small text-muted">{formatDate(report.createdAt)}</div></td>
+                  <td>
+                    {report.email ? (
+                      <span className="text-muted small text-truncate d-inline-block" style={{ maxWidth: '170px', fontSize: '0.76rem' }} title={report.email}>
+                        {report.email}
+                      </span>
+                    ) : (
+                      <span className="text-muted small">-</span>
+                    )}
+                  </td>
+                  <td>
+                    <div className="text-secondary small">{report.reason}</div>
+                    {report.evidenceUrl && (
+                      <a href={report.evidenceUrl} target="_blank" rel="noreferrer" className="small d-inline-flex align-items-center gap-1 mt-1 text-decoration-none">
+                        <span>Open evidence</span> <i className="bi bi-box-arrow-up-right" style={{ fontSize: '0.7rem' }} />
+                      </a>
+                    )}
+                    {report.reviewNote && <div className="text-muted mt-1" style={{ fontSize: '0.72rem' }}>Review note: {report.reviewNote}</div>}
+                  </td>
+                  <td>
+                    <div className="small text-dark fw-semibold">{report.reportedByName || '-'}</div>
+                    <div className="text-muted" style={{ fontSize: '0.72rem' }}>{formatDate(report.createdAt)}</div>
+                  </td>
                   <td><StatusBadge status={report.status} /></td>
-                  {canReview && <td className="text-end text-nowrap">
-                    {report.status === 'PENDING' ? <>
-                      <button type="button" className="btn btn-sm btn-success me-1" onClick={() => setReviewTarget({ report, decision: 'APPROVE' })}>Approve</button>
-                      <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setReviewTarget({ report, decision: 'REJECT' })}>Reject</button>
-                    </> : <span className="small text-muted">{report.reviewedByName || '-'}</span>}
-                  </td>}
+                  {canReview && (
+                    <td className="text-end text-nowrap">
+                      {report.status === 'PENDING' ? (
+                        <div className="d-flex justify-content-end gap-1">
+                          <button type="button" className="btn btn-sm btn-success px-2 py-0.5" style={{ fontSize: '0.72rem' }} onClick={() => setReviewTarget({ report, decision: 'APPROVE' })}>
+                            Approve
+                          </button>
+                          <button type="button" className="btn btn-sm btn-outline-danger px-2 py-0.5" style={{ fontSize: '0.72rem' }} onClick={() => setReviewTarget({ report, decision: 'REJECT' })}>
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-muted" style={{ fontSize: '0.74rem' }}>{report.reviewedByName || '-'}</span>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -540,49 +583,82 @@ export default function BlacklistPage() {
           </div>
         </div>
         <div className="sp-table-wrap">
-          <table className="table table-hover align-middle">
-            <thead className="table-light"><tr>
-              <th>Customer</th><th>Type</th><th>Plate / Email</th><th>Details</th><th>Status / Date</th><th>Staff</th>
-              <th className="text-end">Actions</th>
-            </tr></thead>
+          <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
+            <thead className="table-light text-secondary">
+              <tr>
+                <th style={{ width: '170px' }}>Customer</th>
+                <th style={{ width: '90px' }}>Type</th>
+                <th style={{ width: '130px' }}>License Plate</th>
+                <th style={{ width: '180px' }}>Email</th>
+                <th>Details / Reason</th>
+                <th style={{ width: '135px' }}>Status / Date</th>
+                <th style={{ width: '110px' }}>Staff</th>
+                <th className="text-end" style={{ width: '150px' }}>Actions</th>
+              </tr>
+            </thead>
             <tbody>
-              {loading && <tr><td colSpan={7} className="text-center text-muted py-4">Loading restrictions and debts...</td></tr>}
-              {!loading && filteredRows.length === 0 && <tr><td colSpan={7} className="text-center text-muted py-4">No restrictions or outstanding debts found.</td></tr>}
+              {loading && <tr><td colSpan={8} className="text-center text-muted py-4">Loading restrictions and debts...</td></tr>}
+              {!loading && filteredRows.length === 0 && <tr><td colSpan={8} className="text-center text-muted py-4">No restrictions or outstanding debts found.</td></tr>}
               {!loading && filteredRows.map((row) => (
                 <tr key={row.key}>
                   <td>
-                    <strong>{row.customerName}</strong>
-                    <div className="small text-muted">
+                    <strong className="text-dark">{row.customerName}</strong>
+                    <div className="text-muted" style={{ fontSize: '0.72rem' }}>
                       {row.kind === 'DEBT'
                         ? `Debt #${row.debt?.debtId || row.blacklistEntry?.sourceDebtId || '-'}`
                         : `Blacklist #${row.blacklistEntry?.blacklistId || '-'}`}
                     </div>
                   </td>
                   <td><RestrictionTypeBadge kind={row.kind} /></td>
-                  <td className="text-nowrap"><code>{formatIdentifiers(row.licensePlate, row.email)}</code></td>
-                  <td style={{ maxWidth: '320px' }}>
+                  <td>
+                    {row.licensePlate ? (
+                      <span className="badge bg-light text-dark border font-monospace px-2 py-1" style={{ fontSize: '0.74rem' }}>
+                        {formatBlacklistLicensePlate(row.licensePlate)}
+                      </span>
+                    ) : (
+                      <span className="text-muted small">-</span>
+                    )}
+                  </td>
+                  <td>
+                    {row.email ? (
+                      <span className="text-muted small text-truncate d-inline-block" style={{ maxWidth: '170px', fontSize: '0.76rem' }} title={row.email}>
+                        {row.email}
+                      </span>
+                    ) : (
+                      <span className="text-muted small">-</span>
+                    )}
+                  </td>
+                  <td>
                     {row.kind === 'DEBT'
                       ? (row.debt ? <>
-                        <strong className="text-danger">{Number(row.amount).toLocaleString('vi-VN')} VND</strong>
-                        <div className="small text-muted">Booking #{row.debt.bookingId}{row.debt.ticketId ? ` · Ticket #${row.debt.ticketId}` : ''}</div>
-                      </> : <span className="text-muted">{row.reason || 'Debt details unavailable'}</span>)
-                      : (row.reason || '-')}
+                        <strong className="text-danger small">{Number(row.amount).toLocaleString('vi-VN')} VND</strong>
+                        <div className="text-muted" style={{ fontSize: '0.72rem' }}>Booking #{row.debt.bookingId}{row.debt.ticketId ? ` · Ticket #${row.debt.ticketId}` : ''}</div>
+                      </> : <span className="text-muted small">{row.reason || 'Debt details unavailable'}</span>)
+                      : <span className="text-secondary small">{row.reason || '-'}</span>}
                   </td>
                   <td>
                     <RestrictionStatusBadge status={row.status} />
-                    <div className="small text-muted mt-1">{row.kind === 'DEBT' ? `Due ${formatDate(row.dueAt)}` : formatDate(row.updatedAt)}</div>
+                    <div className="text-muted" style={{ fontSize: '0.72rem', marginTop: '2px' }}>
+                      {row.kind === 'DEBT' ? `Due ${formatDate(row.dueAt)}` : formatDate(row.updatedAt)}
+                    </div>
                   </td>
-                  <td>{row.kind === 'DEBT' ? 'System' : (row.staffName || '-')}</td>
+                  <td><span className="small text-secondary">{row.kind === 'DEBT' ? 'System' : (row.staffName || '-')}</span></td>
                   <td className="text-end text-nowrap">
-                    <button type="button" className="btn btn-sm btn-outline-primary me-1" onClick={() => void openDetails(row)}>
-                      <i className="bi bi-eye-fill me-1" />Details
-                    </button>
-                    {canReview && row.kind === 'VIOLATION' && row.blacklistEntry && (
-                      <button type="button" className="btn btn-sm btn-light border me-1" onClick={() => setEditing(row.blacklistEntry!)} disabled={submitting}><i className="bi bi-pencil-square me-1" />Edit</button>
-                    )}
-                    {canReview && (
-                      <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => void removeRestriction(row)} disabled={submitting}><i className="bi bi-trash3 me-1" />Delete</button>
-                    )}
+                    <div className="d-flex justify-content-end gap-1">
+                      <button type="button" className="btn btn-sm btn-outline-primary px-2 py-0.5" style={{ fontSize: '0.72rem' }} onClick={() => void openDetails(row)}>
+                        <i className="bi bi-eye-fill me-1" />Details
+                      </button>
+                      {canReview && row.kind === 'VIOLATION' && row.blacklistEntry && (
+                        <button type="button" className="btn btn-sm btn-light border px-2 py-0.5" style={{ fontSize: '0.72rem' }} onClick={() => setEditing(row.blacklistEntry!)} disabled={submitting}>
+                          <i className="bi bi-pencil-square me-1" />Edit
+                        </button>
+                      )}
+                      {canReview && (
+                        <button type="button" className="btn btn-sm btn-outline-danger px-2 py-0.5" style={{ fontSize: '0.72rem' }} onClick={() => void removeRestriction(row)} disabled={submitting}>
+                          <i className="bi bi-trash3 me-1" />Delete
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
