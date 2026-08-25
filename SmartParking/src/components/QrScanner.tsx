@@ -31,6 +31,7 @@ type ScanResult = {
   debtAmount?: number | null
   refundAmount?: number
   refundPercent?: number
+  paymentMethod?: string
 }
 
 type CameraDevice = {
@@ -241,6 +242,11 @@ export default function QrScanner() {
     if (key && SCAN_ERROR_MESSAGES[key]) return SCAN_ERROR_MESSAGES[key]
     if (fallback && !fallback.includes('Mã QR')) return fallback
     return fallback || 'Scan rejected.'
+  }
+
+  const isVnpayMethod = (method?: string) => {
+    const normalized = String(method || '').trim().toLowerCase()
+    return normalized === 'vnpay' || normalized === 'vnpay_sandbox'
   }
 
   const showError = (title: string, message: string, data?: ScanResult) => {
@@ -600,12 +606,19 @@ export default function QrScanner() {
       const apiMessage = err.message || 'API error'
       const errorData = err instanceof ApiError ? err.data : undefined
       const isPaymentRequired = apiMessage.includes('PAYMENT_REQUIRED') || (errorData && errorData.action === 'PAYMENT_REQUIRED')
+      const isFaceVerifyRequired = apiMessage.includes('FACE_VERIFY_REQUIRED') || (errorData && errorData.action === 'FACE_VERIFY_REQUIRED')
 
-      if (isPaymentRequired) {
+      if (isPaymentRequired || isFaceVerifyRequired) {
         setAwaitingDecision(true)
         setPendingDecisionQr(qrText)
-        const options = 'Choose Cash Paid or Unpaid. Unpaid checkout creates a debt and financial blacklist immediately.'
-        showError('Payment required', options, errorData || { action: 'PAYMENT_REQUIRED' })
+        const options = isVnpayMethod(errorData?.paymentMethod)
+          ? 'VNPay booking. Verify the customer face, then Continue the checkout — or press Refuse Mismatch if the face does not match.'
+          : 'Choose Cash Paid or Unpaid. Unpaid checkout creates a debt and financial blacklist immediately.'
+        showError(
+          isFaceVerifyRequired ? 'Face verification required' : 'Payment required',
+          options,
+          errorData || { action: isFaceVerifyRequired ? 'FACE_VERIFY_REQUIRED' : 'PAYMENT_REQUIRED' }
+        )
         if (errorData?.ticketId) {
           await loadStoredFace(String(errorData.ticketId))
           // Automatically capture and save the check-out face immediately on scan!
@@ -774,6 +787,10 @@ export default function QrScanner() {
           ? `Relocation window (${RELOCATE_WINDOW_MINUTES} min after check-in) has passed.`
           : ''
 
+  // VNPay online bookings get their own decision buttons at checkout:
+  // Continue (staff verified the face) and Refuse Mismatch (face mismatch).
+  const vnpayBooking = awaitingDecision && isVnpayMethod(scanData?.paymentMethod)
+
   return (
     <>
       {scriptError && (
@@ -843,15 +860,28 @@ export default function QrScanner() {
 
                 {awaitingDecision && (
                   <div className="d-flex gap-2 mt-3 flex-wrap">
-                    <button className="btn btn-success fw-bold flex-grow-1" onClick={() => handleDecision('paid')}>
-                      Cash Paid
-                    </button>
-                    <button className="btn btn-outline-warning fw-bold flex-grow-1" onClick={() => void handleUnpaid()}>
-                      Unpaid
-                    </button>
-                    <button className="btn btn-danger fw-bold flex-grow-1" onClick={() => handleDecision('refuse')}>
-                      Refuse Exit (Mismatch)
-                    </button>
+                    {vnpayBooking ? (
+                      <>
+                        <button className="btn btn-success fw-bold flex-grow-1" onClick={() => handleDecision('paid')}>
+                          Continue
+                        </button>
+                        <button className="btn btn-danger fw-bold flex-grow-1" onClick={() => handleDecision('refuse')}>
+                          Refuse Mismatch
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button className="btn btn-success fw-bold flex-grow-1" onClick={() => handleDecision('paid')}>
+                          Cash Paid
+                        </button>
+                        <button className="btn btn-outline-warning fw-bold flex-grow-1" onClick={() => void handleUnpaid()}>
+                          Unpaid
+                        </button>
+                        <button className="btn btn-danger fw-bold flex-grow-1" onClick={() => handleDecision('refuse')}>
+                          Refuse Exit (Mismatch)
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
 

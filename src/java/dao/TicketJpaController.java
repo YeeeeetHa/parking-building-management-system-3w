@@ -917,10 +917,13 @@ public class TicketJpaController implements Serializable {
                     em.getTransaction().rollback();
                     return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
                             entryTimestamp, checkoutAt, checkoutFee, remainingDue, settledAmount, customerName,
-                            expectedPlate, bookedVehicleType, ticketStatus, customerId);
+                            expectedPlate, bookedVehicleType, ticketStatus, customerId, paymentMethod);
                 }
                 if (!isPaid && decisionPaid) {
-                    checkoutPaymentMethod = "Cash";
+                    // A VNPay booking was already settled online; keep its
+                    // payment method instead of relabelling the balance as cash.
+                    checkoutPaymentMethod = utils.ParkingExceptionPolicy.isVnpayMethod(paymentMethod)
+                            ? "VNPay" : "Cash";
                     markManualPaymentReceived(em, ticketId, remainingDue, staffId, checkoutPaymentMethod);
                     isPaid = true;
                 }
@@ -930,11 +933,23 @@ public class TicketJpaController implements Serializable {
                         return buildPaymentRequiredResult(ticketId, bookingId, slotCode,
                                 targetTimestamp, entryTimestamp, checkoutAt, checkoutFee, remainingDue,
                                 settledAmount, customerName, expectedPlate, bookedVehicleType,
-                                ticketStatus, customerId);
+                                ticketStatus, customerId, paymentMethod);
                     }
                     checkoutPaymentMethod = "Cash";
                     unpaidDebt = createCashDebtAndBlacklist(em, bookingId, ticketId, customerId,
                             customerName, customerEmail, expectedPlate, remainingDue, checkoutAt, staffId);
+                }
+                if (isPaid && !trustedStaffCheckout
+                        && utils.ParkingExceptionPolicy.isVnpayMethod(paymentMethod)
+                        && !decisionPaid && !decisionUnpaid) {
+                    // The booking was already settled online, so no payment is due.
+                    // Still pause the checkout so the attendant verifies the driver's
+                    // face against the check-in photo before the barrier opens.
+                    em.getTransaction().rollback();
+                    return buildFaceVerifyRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
+                            entryTimestamp, checkoutAt, checkoutFee, java.math.BigDecimal.ZERO, settledAmount,
+                            customerName, expectedPlate, bookedVehicleType, ticketStatus, customerId,
+                            paymentMethod);
                 }
             }
 
@@ -1100,7 +1115,7 @@ public class TicketJpaController implements Serializable {
             java.sql.Timestamp targetTimestamp, java.sql.Timestamp entryTimestamp, java.sql.Timestamp checkoutAt,
             PricingrulesJpaController.FeeBreakdown fee, java.math.BigDecimal remainingDue, java.math.BigDecimal settledAmount,
             String customerName, String licensePlate, String vehicleType, String ticketStatus,
-            Integer customerId) {
+            Integer customerId, String paymentMethod) {
         java.math.BigDecimal finalAmount = fee != null && fee.finalAmount != null ? fee.finalAmount : java.math.BigDecimal.ZERO;
         java.math.BigDecimal overdueAmount = fee != null && fee.overdueFee != null ? fee.overdueFee : java.math.BigDecimal.ZERO;
         String feeMsg;
@@ -1125,6 +1140,21 @@ public class TicketJpaController implements Serializable {
         result.parkingFee = remainingDue != null ? remainingDue : finalAmount;
         result.overdueFee = overdueAmount;
         result.accountCustomer = customerId != null;
+        result.paymentMethod = paymentMethod;
+        return result;
+    }
+
+    private ScanResult buildFaceVerifyRequiredResult(int ticketId, int bookingId, String slotCode,
+            java.sql.Timestamp targetTimestamp, java.sql.Timestamp entryTimestamp, java.sql.Timestamp checkoutAt,
+            PricingrulesJpaController.FeeBreakdown fee, java.math.BigDecimal remainingDue, java.math.BigDecimal settledAmount,
+            String customerName, String licensePlate, String vehicleType, String ticketStatus,
+            Integer customerId, String paymentMethod) {
+        ScanResult result = buildPaymentRequiredResult(ticketId, bookingId, slotCode,
+                targetTimestamp, entryTimestamp, checkoutAt, fee, remainingDue, settledAmount,
+                customerName, licensePlate, vehicleType, ticketStatus, customerId, paymentMethod);
+        result.errorCode = "FACE_VERIFY_REQUIRED";
+        result.action = "FACE_VERIFY_REQUIRED";
+        result.message = "VNPay booking settled online. Verify the customer face before opening the barrier, then Continue checkout or Refuse Mismatch.";
         return result;
     }
 
@@ -1294,6 +1324,7 @@ public class TicketJpaController implements Serializable {
         private String dueAt;
         private Object debtAmount;
         private boolean accountCustomer;
+        private String paymentMethod;
 
         private ScanResult() {}
 
@@ -1335,6 +1366,7 @@ public class TicketJpaController implements Serializable {
         public String getDueAt() { return dueAt; }
         public Object getDebtAmount() { return debtAmount; }
         public boolean isAccountCustomer() { return accountCustomer; }
+        public String getPaymentMethod() { return paymentMethod; }
     }
 
     /* ── Integration Payments ───────────────────────── */

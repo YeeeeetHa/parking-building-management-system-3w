@@ -37,7 +37,7 @@ const PARAMETERS = [
   { key: 'BOOKING_TURNAROUND_BUFFER_MINUTES', label: 'Booking Turnaround Buffer (Minutes)', description: 'Minimum gap between consecutive bookings on the same space. Enforced by the backend overlap check to prevent back-to-back bookings.', type: 'number', min: 0, max: 1440 },
   { key: 'CAPACITY_THRESHOLD', label: 'Capacity Warning Threshold (%)', description: 'Percentage at which a zone triggers near-full alerts for staff.', type: 'number' },
   { key: 'CURRENCY_SYMBOL', label: 'Global Currency Format Token', description: 'Currency symbol shown on all prices, invoices, and receipts.', type: 'text' },
-  { key: 'GRACE_PERIOD_MINUTES', label: 'Arrival / Checkout Grace Window (Minutes)', description: 'Free minutes after expected departure before overstay penalties start accruing.', type: 'number' },
+  { key: 'GRACE_PERIOD_MINUTES', label: 'Arrival / Checkout Grace Window (Minutes)', description: 'Time of allowed late Check-in and Check-out (Minutes)', type: 'number' },
   { key: 'BILLING_ROUNDING_MINUTES', label: 'Billing Rounding Unit (Minutes)', description: 'Parking duration is rounded up to this billing unit before the first/subsequent-hour tariff is applied.', type: 'number', min: 1, max: 60 },
   { key: 'MAX_OVERDUE_DAYS', label: 'Maximum Overdue Days', description: 'Days a vehicle can stay past departure before being flagged as abandoned.', type: 'number' },
   { key: 'MAX_OVERNIGHT_CHARGE', label: 'Maximum Capped Overnight Flat Fee', description: 'Ceiling on overnight charges — customers are never billed more than this for a single overnight stay.', type: 'money' },
