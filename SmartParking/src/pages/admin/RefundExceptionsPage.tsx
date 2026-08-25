@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { formatDate, requestJson, titleCase } from './adminApi'
-import { AdminLayout, Alert, Modal, ModalHeader } from './adminShared'
+import { AdminLayout, AdminPagination, Alert, Modal, ModalHeader } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -35,12 +35,30 @@ type Filters = {
   status: string
 }
 
+type ListResponse = {
+  items?: ExceptionItem[]
+  page?: number
+  pageSize?: number
+  total?: number
+  totalPages?: number
+  message?: string
+}
+
 type ActionState = {
   action: string
   id: string
 } | null
 
 const API = '/api/v1/admin/refund-exceptions'
+const SEARCH_DEBOUNCE_MS = 300
+const PAGE_SIZE_OPTIONS = [10, 25, 50]
+
+function isAbortError(error: unknown) {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError')
+    || (error instanceof Error && error.name === 'AbortError')
+  )
+}
 
 // Allowed workflow transition actions mapped per status
 const ACTIONS: Record<string, string[]> = {
@@ -100,8 +118,11 @@ export default function AdminRefundExceptionsPage() {
   // Active filter criteria state for listing operational exceptions
   // Holds the state for filters and tracks its changes
   const [filters, setFilters] = useState<Filters>({ q: '', category: 'refund', status: '', priority: '' })
-  // Exception list collection
-  // Holds the state for items and tracks its changes
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
   const [items, setItems] = useState<ExceptionItem[]>([])
   // Loading and error indicators for list operations
   // Holds the state for loading and tracks its changes
@@ -145,35 +166,52 @@ export default function AdminRefundExceptionsPage() {
 
   /* ── Data Fetching Hooks & Side Effects ─────────────────────────────────── */
 
-  // Loads exception records matching active search and filter criteria
-  const load = useCallback(async (current: Filters) => {
-    setLoading(true)
+  const load = useCallback(async (silent = false, signal?: AbortSignal) => {
+    if (!silent) setLoading(true)
     setLoadError('')
     const params = new URLSearchParams()
-    Object.entries(current).forEach(([key, value]) => {
-      if (value.trim()) params.set(key, value.trim())
-    })
+    params.set('page', String(page))
+    params.set('pageSize', String(pageSize))
+    const query = debouncedSearch.trim()
+    if (query) params.set('q', query)
+    if (filters.status.trim()) params.set('status', filters.status.trim())
+    if (filters.priority.trim()) params.set('priority', filters.priority.trim())
+    if (filters.category.trim()) params.set('category', filters.category.trim())
     try {
-      const data = await requestJson<{ items?: ExceptionItem[] }>(
-        `${API}${params.size ? `?${params}` : ''}`
-      )
-      setItems(Array.isArray(data.items) ? data.items : [])
+      const data = await requestJson<ListResponse>(`${API}?${params.toString()}`, { signal })
+      if (signal?.aborted) return
+      const nextItems = Array.isArray(data.items) ? data.items : []
+      setItems(nextItems)
+      const nextTotal = typeof data.total === 'number' ? data.total : nextItems.length
+      setTotal(nextTotal)
+      setTotalPages(typeof data.totalPages === 'number' ? data.totalPages : 0)
+      if (nextItems.length === 0 && page > 1 && nextTotal > 0) {
+        setPage((current) => Math.max(1, current - 1))
+      } else if (typeof data.page === 'number' && data.page !== page) {
+        setPage(data.page)
+      }
     } catch (error) {
+      if (isAbortError(error) || signal?.aborted) return
       setLoadError(error instanceof Error ? error.message : 'Could not load refund exceptions.')
     } finally {
-      setLoading(false)
+      if (!signal?.aborted && !silent) setLoading(false)
     }
-  }, [])
+  }, [page, pageSize, debouncedSearch, filters.status, filters.priority, filters.category])
 
-  // Debounced search trigger when filter values change
-  /* ── Effect Hook ───────────────────────── */
-  // Triggers on dependency changes to perform component side effects
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(filters), filters.q ? 250 : 0)
-    /* ── Render ───────────────────────── */
-    // Renders the user interface and passes down props
+    const timer = window.setTimeout(() => setDebouncedSearch(filters.q), SEARCH_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
-  }, [filters, load])
+  }, [filters.q])
+
+  useEffect(() => {
+    setPage(1)
+  }, [debouncedSearch, filters.status, filters.priority, filters.category, pageSize])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void load(false, controller.signal)
+    return () => controller.abort()
+  }, [load])
 
   // Automatically clears toast message after 3.5 seconds
   /* ── Effect Hook ───────────────────────── */
@@ -212,7 +250,7 @@ export default function AdminRefundExceptionsPage() {
       })
       form.reset()
       setCreateOpen(false)
-      await load(filters)
+      await load()
       setToast('Refund exception created successfully.')
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : 'Could not create exception.')
@@ -304,7 +342,7 @@ export default function AdminRefundExceptionsPage() {
       setToast(`${data.message || 'Exception updated.'}${email}`)
       setActionState(null)
       setDetail(null)
-      await load(filters)
+      await load()
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Could not update exception.')
     } finally {
@@ -390,7 +428,7 @@ export default function AdminRefundExceptionsPage() {
             <button
               type="button"
               className="btn btn-outline-secondary"
-              onClick={() => void load(filters)}
+              onClick={() => void load()}
             >
               <i className="bi bi-arrow-clockwise me-1" />
               Reload
@@ -400,13 +438,37 @@ export default function AdminRefundExceptionsPage() {
       </section>
 
       <section className="sp-panel overflow-visible">
-        {loading && <div className="sp-empty-state">Loading refund exceptions...</div>}
-        {!loading && loadError && <div className="sp-empty-state text-danger">{loadError}</div>}
-        {!loading && !loadError && !items.length && (
-          <div className="sp-empty-state">No refund exceptions found.</div>
+        {loadError && !loading && (
+          <div className="sp-empty-state text-danger">{loadError}</div>
         )}
-        {!loading && !loadError && items.length > 0 && (
-          <div className="sp-table-wrap">
+        {loading && items.length === 0 && !loadError && (
+          <div className="sp-empty-state">Loading refund exceptions...</div>
+        )}
+        {(!loading || items.length > 0) && !loadError && items.length === 0 && (
+          <>
+            <div className="sp-empty-state">No refund exceptions found.</div>
+            <div className="px-4 py-3 border-top">
+              <AdminPagination
+                page={page}
+                pageSize={pageSize}
+                total={total}
+                totalPages={totalPages}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
+                summaryLabel="exceptions"
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
+            </div>
+          </>
+        )}
+        {items.length > 0 && !loadError && (
+          <>
+          <div className="sp-table-wrap position-relative">
+            {loading && (
+              <div className="sp-customer-table-overlay" aria-hidden="true">
+                <div className="spinner-border spinner-border-sm text-primary" role="status"></div>
+              </div>
+            )}
             <table className="table table-hover align-middle mb-0">
               <thead className="table-light">
                 <tr>
@@ -494,6 +556,19 @@ export default function AdminRefundExceptionsPage() {
               </tbody>
             </table>
           </div>
+          <div className="px-4 py-3 border-top">
+            <AdminPagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              totalPages={totalPages}
+              pageSizeOptions={PAGE_SIZE_OPTIONS}
+              summaryLabel="exceptions"
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
+          </div>
+          </>
         )}
       </section>
 

@@ -9,7 +9,12 @@ import dao.exceptions.PreexistingEntityException;
 import java.io.Serializable;
 import javax.persistence.Query;
 import javax.persistence.EntityNotFoundException;
+import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Expression;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.JoinType;
+import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
 import dto.Booking;
 import dto.Payment;
@@ -20,6 +25,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.TypedQuery;
@@ -291,37 +297,167 @@ public class RefundexceptionJpaController implements Serializable {
     }
 
     /**
-     * Lists refund exceptions and applies request filters.
-     *
-     * @param status optional status
-     * @param type optional exception type
-     * @param paymentMethod optional payment method
-     * @param category optional category
-     * @param priority optional priority
-     * @param query optional search text
-     * @return matching refund exceptions
+     * Filter payload for the admin refund-exception directory. Null/empty fields are ignored.
+     */
+    public static class DirectoryFilter {
+        public String queryText;
+        public String status;
+        public String exceptionType;
+        public String paymentMethod;
+        public String category;
+        public String priority;
+    }
+
+    /**
+     * Lists refund exceptions matching the request filters (no pagination).
      */
     public List<Refundexception> list(String status, String type, String paymentMethod,
             String category, String priority, String query) {
+        return findDirectoryPage(toFilter(status, type, paymentMethod, category, priority, query), 0, -1);
+    }
+
+    /**
+     * Counts exceptions matching the directory filter (same predicates as {@link #findDirectoryPage}).
+     */
+    public int countDirectory(DirectoryFilter filter) {
         EntityManager em = getEntityManager();
         try {
-            List<Refundexception> rows = em.createQuery(constants.SQLCommands.REFUND_EXCEPTION_LIST,
-                    Refundexception.class).getResultList();
-            List<Refundexception> filtered = new ArrayList<Refundexception>();
-            for (Refundexception item : rows) {
-                if (!matches(status, item.getStatus()) || !matches(type, item.getExceptionType())
-                        || !matches(paymentMethod, item.getPaymentMethod())
-                        || !matches(category, item.getExceptionCategory())
-                        || !matches(priority, item.getPriority())
-                        || !matchesSearch(query, item)) {
-                    continue;
-                }
-                filtered.add(item);
+            CriteriaBuilder cb = em.getCriteriaBuilder();
+            CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+            Root<Refundexception> root = cq.from(Refundexception.class);
+            cq.select(cb.count(root));
+            List<Predicate> predicates = directoryPredicates(cb, root, filter);
+            if (!predicates.isEmpty()) {
+                cq.where(predicates.toArray(new Predicate[0]));
             }
-            return filtered;
+            Long count = em.createQuery(cq).getSingleResult();
+            return count == null ? 0 : count.intValue();
         } finally {
             em.close();
         }
+    }
+
+    /**
+     * Returns one page of exceptions matching the directory filter, newest first.
+     * When {@code maxResults} is {@code <= 0}, no row limit is applied (legacy full list).
+     */
+    public List<Refundexception> findDirectoryPage(DirectoryFilter filter, int firstResult, int maxResults) {
+        EntityManager em = getEntityManager();
+        try {
+            CriteriaBuilder cb = em.getCriteriaBuilder();
+            CriteriaQuery<Refundexception> cq = cb.createQuery(Refundexception.class);
+            Root<Refundexception> root = cq.from(Refundexception.class);
+            root.fetch("bookingId", JoinType.LEFT);
+            root.fetch("ticketId", JoinType.LEFT);
+            root.fetch("paymentId", JoinType.LEFT);
+            root.fetch("createdBy", JoinType.LEFT);
+            root.fetch("handledBy", JoinType.LEFT);
+            cq.select(root).distinct(true);
+            List<Predicate> predicates = directoryPredicates(cb, root, filter);
+            if (!predicates.isEmpty()) {
+                cq.where(predicates.toArray(new Predicate[0]));
+            }
+            cq.orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("refundExceptionId")));
+            Query query = em.createQuery(cq);
+            query.setFirstResult(Math.max(0, firstResult));
+            if (maxResults > 0) {
+                query.setMaxResults(maxResults);
+            }
+            @SuppressWarnings("unchecked")
+            List<Refundexception> results = query.getResultList();
+            return results;
+        } finally {
+            em.close();
+        }
+    }
+
+    public static DirectoryFilter toFilter(String status, String type, String paymentMethod,
+            String category, String priority, String query) {
+        DirectoryFilter filter = new DirectoryFilter();
+        if (status != null && !status.trim().isEmpty()) {
+            filter.status = status.trim();
+        }
+        if (type != null && !type.trim().isEmpty()) {
+            filter.exceptionType = type.trim();
+        }
+        if (paymentMethod != null && !paymentMethod.trim().isEmpty()) {
+            filter.paymentMethod = paymentMethod.trim();
+        }
+        if (category != null && !category.trim().isEmpty()) {
+            filter.category = category.trim();
+        }
+        if (priority != null && !priority.trim().isEmpty()) {
+            filter.priority = priority.trim();
+        }
+        if (query != null && !query.trim().isEmpty()) {
+            filter.queryText = query.trim();
+        }
+        return filter;
+    }
+
+    private List<Predicate> directoryPredicates(CriteriaBuilder cb, Root<Refundexception> root,
+            DirectoryFilter filter) {
+        List<Predicate> predicates = new ArrayList<Predicate>();
+        if (filter == null) {
+            return predicates;
+        }
+
+        if (filter.queryText != null && !filter.queryText.trim().isEmpty()) {
+            String raw = filter.queryText.trim();
+            String pattern = "%" + escapeLike(raw.toLowerCase(Locale.ROOT)) + "%";
+            Join<Refundexception, Booking> booking = root.join("bookingId", JoinType.LEFT);
+            Expression<String> title = cb.lower(cb.coalesce(root.<String>get("title"), cb.literal("")));
+            Expression<String> description = cb.lower(cb.coalesce(root.<String>get("description"), cb.literal("")));
+            Expression<String> referenceId = cb.lower(cb.coalesce(root.<String>get("referenceId"), cb.literal("")));
+            Expression<String> customerName = cb.lower(cb.coalesce(root.<String>get("customerName"), cb.literal("")));
+            Expression<String> customerEmail = cb.lower(cb.coalesce(root.<String>get("customerEmail"), cb.literal("")));
+            Expression<String> plate = cb.lower(cb.coalesce(root.<String>get("licensePlate"), cb.literal("")));
+            List<Predicate> search = new ArrayList<Predicate>();
+            search.add(cb.like(title, pattern, '\\'));
+            search.add(cb.like(description, pattern, '\\'));
+            search.add(cb.like(referenceId, pattern, '\\'));
+            search.add(cb.like(customerName, pattern, '\\'));
+            search.add(cb.like(customerEmail, pattern, '\\'));
+            search.add(cb.like(plate, pattern, '\\'));
+            if (isAllDigits(raw)) {
+                try {
+                    search.add(cb.equal(booking.get("bookingId"), Integer.valueOf(raw)));
+                } catch (NumberFormatException ignored) {
+                    // ignore overflow
+                }
+            }
+            predicates.add(cb.or(search.toArray(new Predicate[0])));
+        }
+
+        addEqualsIgnoreCase(cb, predicates, root, "status", filter.status);
+        addEqualsIgnoreCase(cb, predicates, root, "exceptionType", filter.exceptionType);
+        addEqualsIgnoreCase(cb, predicates, root, "paymentMethod", filter.paymentMethod);
+        addEqualsIgnoreCase(cb, predicates, root, "exceptionCategory", filter.category);
+        addEqualsIgnoreCase(cb, predicates, root, "priority", filter.priority);
+        return predicates;
+    }
+
+    private void addEqualsIgnoreCase(CriteriaBuilder cb, List<Predicate> predicates,
+            Root<Refundexception> root, String field, String expected) {
+        if (expected == null || expected.trim().isEmpty()) {
+            return;
+        }
+        predicates.add(cb.equal(
+                cb.lower(cb.coalesce(root.<String>get(field), cb.literal(""))),
+                expected.trim().toLowerCase(Locale.ROOT)));
+    }
+
+    private static boolean isAllDigits(String raw) {
+        if (raw == null || raw.isEmpty()) return false;
+        for (int i = 0; i < raw.length(); i++) {
+            if (!Character.isDigit(raw.charAt(i))) return false;
+        }
+        return true;
+    }
+
+    private static String escapeLike(String raw) {
+        if (raw == null) return "";
+        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     /**

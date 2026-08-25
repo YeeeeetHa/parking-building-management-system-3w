@@ -81,14 +81,7 @@ public class RefundExceptionController extends HttpServlet {
         String pathInfo = request.getPathInfo();
         try {
             if (pathInfo == null || "/".equals(pathInfo)) {
-                List<Refundexception> items = refundDao.list(
-                        request.getParameter("status"),
-                        request.getParameter("type"),
-                        request.getParameter("payment"),
-                        request.getParameter("category"),
-                        request.getParameter("priority"),
-                        request.getParameter("q"));
-                writeJson(response, HttpServletResponse.SC_OK, listJson(items));
+                handleList(request, response);
                 return;
             }
 
@@ -285,18 +278,76 @@ public class RefundExceptionController extends HttpServlet {
     }
 
     /**
+     * Lists exceptions. Paginated envelope when {@code page} or {@code pageSize} is present;
+     * otherwise returns all matching rows for Customer Management plate approvals.
+     */
+    private void handleList(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        RefundexceptionJpaController.DirectoryFilter filter = RefundexceptionJpaController.toFilter(
+                request.getParameter("status"),
+                request.getParameter("type"),
+                request.getParameter("payment"),
+                request.getParameter("category"),
+                request.getParameter("priority"),
+                request.getParameter("q"));
+
+        boolean paginate = request.getParameter("page") != null || request.getParameter("pageSize") != null;
+        if (!paginate) {
+            List<Refundexception> items = refundDao.findDirectoryPage(filter, 0, -1);
+            writeJson(response, HttpServletResponse.SC_OK, listJson(items));
+            return;
+        }
+
+        int pageSize = parsePositiveInt(request.getParameter("pageSize"), 10, 50);
+        int page = parsePositiveInt(request.getParameter("page"), 1, Integer.MAX_VALUE);
+        int total = refundDao.countDirectory(filter);
+        int totalPages = total == 0 ? 0 : (int) Math.ceil(total / (double) pageSize);
+        if (totalPages > 0 && page > totalPages) {
+            page = totalPages;
+        } else if (total == 0) {
+            page = 1;
+        }
+        int firstResult = (page - 1) * pageSize;
+        List<Refundexception> items = total == 0
+                ? new java.util.ArrayList<Refundexception>()
+                : refundDao.findDirectoryPage(filter, firstResult, pageSize);
+        writeJson(response, HttpServletResponse.SC_OK, listJson(items, page, pageSize, total, totalPages));
+    }
+
+    /**
      * Creates list JSON.
      *
      * @param items refund exceptions
      * @return JSON body
      */
     private String listJson(List<Refundexception> items) {
+        return listJson(items, -1, -1, -1, -1);
+    }
+
+    private String listJson(List<Refundexception> items, int page, int pageSize, int total, int totalPages) {
         StringBuilder json = new StringBuilder("{\"success\":true,\"items\":[");
         for (int i = 0; i < items.size(); i++) {
             if (i > 0) json.append(',');
             json.append(itemJson(items.get(i)));
         }
-        return json.append("]}").toString();
+        json.append(']');
+        if (page >= 0) {
+            json.append(",\"page\":").append(page)
+                .append(",\"pageSize\":").append(pageSize)
+                .append(",\"total\":").append(total)
+                .append(",\"totalPages\":").append(totalPages);
+        }
+        return json.append('}').toString();
+    }
+
+    private int parsePositiveInt(String raw, int defaultValue, int max) {
+        if (raw == null || raw.trim().isEmpty()) return defaultValue;
+        try {
+            int value = Integer.parseInt(raw.trim());
+            if (value < 1) return defaultValue;
+            return Math.min(value, max);
+        } catch (NumberFormatException ignored) {
+            return defaultValue;
+        }
     }
 
     /**
