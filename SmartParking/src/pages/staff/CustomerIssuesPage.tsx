@@ -169,7 +169,10 @@ export default function CustomerIssuesPage() {
       if (filterPriority) params.append('priority', filterPriority)
       if (filterQ.trim()) params.append('q', filterQ.trim())
       const data = await requestJson<{ success: boolean; items: CustomerIssue[] }>(`/api/v1/staff/issues?${params.toString()}`)
-      setIssues(data.items || [])
+      if (!Array.isArray(data.items)) {
+        throw new Error('The issues API returned an unexpected response.')
+      }
+      setIssues(data.items)
     } catch (e: unknown) {
       setGlobalAlert({ type: 'danger', message: (e as Error).message || 'Could not load issues.' })
     } finally {
