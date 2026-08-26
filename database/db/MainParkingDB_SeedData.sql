@@ -165,7 +165,7 @@
     -- =====================================================================
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('CAPACITY_THRESHOLD', '80');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('CURRENCY_SYMBOL', 'VND');
-    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('GRACE_PERIOD_MINUTES', '30');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('GRACE_PERIOD_MINUTES', '15');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BILLING_ROUNDING_MINUTES', '60');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('REFUND_FULL_REFUND_HOURS', '24');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('REFUND_FULL_PERCENT', '100');
@@ -1685,24 +1685,24 @@
     IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'EARLY_CHECK_IN_MINUTES')
     BEGIN
         INSERT INTO dbo.SystemConfig (config_key, config_value)
-        VALUES ('EARLY_CHECK_IN_MINUTES', '15');
+        VALUES ('EARLY_CHECK_IN_MINUTES', '45');
     END
     ELSE
     BEGIN
         UPDATE dbo.SystemConfig
-        SET config_value = '15', updated_at = SYSDATETIME()
+        SET config_value = '45', updated_at = SYSDATETIME()
         WHERE config_key = 'EARLY_CHECK_IN_MINUTES';
     END;
 
     IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'GRACE_PERIOD_MINUTES')
     BEGIN
         INSERT INTO dbo.SystemConfig (config_key, config_value)
-        VALUES ('GRACE_PERIOD_MINUTES', '30');
+        VALUES ('GRACE_PERIOD_MINUTES', '15');
     END
     ELSE
     BEGIN
         UPDATE dbo.SystemConfig
-        SET config_value = '30', updated_at = SYSDATETIME()
+        SET config_value = '15', updated_at = SYSDATETIME()
         WHERE config_key = 'GRACE_PERIOD_MINUTES';
     END;
 
