@@ -1,5 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { LayoutGroup, motion, useReducedMotion } from 'framer-motion'
 import { useSlotSummary } from '../../hooks/useSlotSummary'
 import { usePricingRules } from '../../hooks/usePricingRules'
 import { useCustomerAuth, clearCustomerAuth } from '../../hooks/useCustomerAuth'
@@ -7,6 +8,7 @@ import { useAuth, clearAuth } from '../../hooks/useAuth'
 import type { SlotSummary } from '../../types/slot'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
+import { pageEase } from '../../motion/presets'
 import styles from './HomePage.module.css'
 
 /* ── Constants ──────────────────────────────────────────────────── */
@@ -105,6 +107,7 @@ export default function HomePage() {
       : '/admin/dashboard'
   const { data: slotData, error: slotError, loading: slotLoading, lastUpdated } = useSlotSummary()
   const { data: pricingData, error: pricingError, loading: pricingLoading } = usePricingRules()
+  const reduceMotion = useReducedMotion() === true
 
   /* ── Scroll spy ─────────────────────────────────────────────── */
   // Tracks the current scroll position to highlight the active navigation section.
@@ -156,8 +159,17 @@ export default function HomePage() {
   const handleHomeScroll = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [])
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' })
+  }, [reduceMotion])
+
+  const handleSectionScroll = useCallback((event: MouseEvent<HTMLAnchorElement>, sectionId: string) => {
+    event.preventDefault()
+    const target = document.getElementById(sectionId)
+    if (!target) return
+    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+    window.history.replaceState(null, '', `#${sectionId}`)
+    setActiveNav(sectionId)
+  }, [reduceMotion])
 
   // Attaches a scroll listener to determine which section is currently in view and updates the navigation state accordingly.
   useEffect(() => {
@@ -258,18 +270,30 @@ export default function HomePage() {
           </div>
         </Link>
 
+        <LayoutGroup id="home-nav">
         <div className={`${styles.navLinks} d-none d-lg-flex`}>
-          {NAV_SECTIONS.map(s => (
-            <a
-              key={s.id || 'home'}
-              href={s.id ? `#${s.id}` : '/'}
-              className={activeNav === s.id ? styles.active : ''}
-              onClick={s.id ? undefined : handleHomeScroll}
-            >
-              {s.label}
-            </a>
-          ))}
+          {NAV_SECTIONS.map(s => {
+            const isActive = activeNav === s.id
+            return (
+              <a
+                key={s.id || 'home'}
+                href={s.id ? `#${s.id}` : '/'}
+                className={`${styles.navLink} ${isActive ? styles.active : ''}`}
+                onClick={s.id ? (event) => handleSectionScroll(event, s.id) : handleHomeScroll}
+              >
+                {isActive ? (
+                  <motion.span
+                    layoutId={reduceMotion ? undefined : 'home-nav-pill'}
+                    className={styles.navPill}
+                    transition={reduceMotion ? { duration: 0 } : { duration: 0.38, ease: pageEase }}
+                  />
+                ) : null}
+                <span className={styles.navLinkLabel}>{s.label}</span>
+              </a>
+            )
+          })}
         </div>
+        </LayoutGroup>
 
         <div className={styles.navRight}>
           {isCustomerAuthenticated && customer ? (
