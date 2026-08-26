@@ -258,6 +258,22 @@ export default function CustomerDashboardPage() {
   const [savingPassword, setSavingPassword] = useState(false)
   const [toast, setToast] = useState<{ type: 'success' | 'danger' | 'warning'; message: string } | null>(null)
 
+  // Email change OTP state
+  const [changeEmailOtp, setChangeEmailOtp] = useState('')
+  const [changeEmailOtpSent, setChangeEmailOtpSent] = useState(false)
+  const [sendingChangeEmailOtp, setSendingChangeEmailOtp] = useState(false)
+  const [changeEmailOtpTimer, setChangeEmailOtpTimer] = useState(0)
+  const [changeEmailOtpSuccessMsg, setChangeEmailOtpSuccessMsg] = useState('')
+  const [changeEmailOtpErr, setChangeEmailOtpErr] = useState('')
+
+  // Countdown timer for email change OTP
+  useEffect(() => {
+    if (changeEmailOtpTimer > 0) {
+      const timer = setTimeout(() => setChangeEmailOtpTimer(changeEmailOtpTimer - 1), 1000)
+      return () => clearTimeout(timer)
+    }
+  }, [changeEmailOtpTimer])
+
   useEffect(() => {
     if (toast) {
       const timer = window.setTimeout(() => setToast(null), 3500)
@@ -724,10 +740,54 @@ export default function CustomerDashboardPage() {
     }
   }, [customer])
 
+  // Send OTP for email change
+  const handleSendChangeEmailOtp = async () => {
+    setProfileErrors({})
+    setChangeEmailOtpSuccessMsg('')
+    setChangeEmailOtpErr('')
+    setToast(null)
+
+    const emailErr = validateEmail(profileForm.email)
+    if (emailErr) {
+      setProfileErrors({ email: emailErr })
+      return
+    }
+
+    if (profileForm.email.trim().toLowerCase() === customer?.email?.trim().toLowerCase()) {
+      setProfileErrors({ email: 'Please enter a different email address.' })
+      return
+    }
+
+    setSendingChangeEmailOtp(true)
+    try {
+      const res = await fetch(apiUrl('/api/v1/customer/auth/send-change-email-otp'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token || ''}`,
+        },
+        body: JSON.stringify({ email: profileForm.email.trim().toLowerCase() }),
+      })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        setChangeEmailOtpSent(true)
+        setChangeEmailOtpSuccessMsg('Verification code sent to your new email.')
+        setChangeEmailOtpTimer(60)
+      } else {
+        setToast({ type: 'danger', message: data.message || 'Failed to send verification code.' })
+      }
+    } catch {
+      setToast({ type: 'danger', message: 'Failed to send verification code. Check server connection.' })
+    } finally {
+      setSendingChangeEmailOtp(false)
+    }
+  }
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     setToast(null)
     setProfileErrors({})
+    setChangeEmailOtpErr('')
 
     const errors: Record<string, string> = {}
     const nameErr = validateName(profileForm.name)
@@ -744,6 +804,19 @@ export default function CustomerDashboardPage() {
       setProfileErrors(errors)
       return
     }
+
+    const emailChanged = profileForm.email.trim().toLowerCase() !== customer?.email?.trim().toLowerCase()
+    if (emailChanged) {
+      if (!changeEmailOtpSent) {
+        setToast({ type: 'danger', message: 'Please request a verification code and verify your new email first.' })
+        return
+      }
+      if (!changeEmailOtp.trim()) {
+        setChangeEmailOtpErr('Verification code is required.')
+        return
+      }
+    }
+
     setSavingProfile(true)
     try {
       const res = await fetch(apiUrl('/api/v1/customer/auth/profile'), {
@@ -752,7 +825,10 @@ export default function CustomerDashboardPage() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token || ''}`,
         },
-        body: JSON.stringify(profileForm),
+        body: JSON.stringify({
+          ...profileForm,
+          otp: changeEmailOtp.trim()
+        }),
       })
       if (res.status === 401) {
         clearCustomerAuth()
@@ -1697,17 +1773,70 @@ export default function CustomerDashboardPage() {
                             <div className="col-md-6">
                               <div className={styles.formGroup}>
                                 <label htmlFor="profEmail">Email Address *</label>
-                                <input
-                                  id="profEmail"
-                                  type="email"
-                                  className={`${styles.inputDark} ${profileErrors.email ? styles.inputInvalid : ''}`}
-                                  placeholder="you@example.com"
-                                  value={profileForm.email}
-                                  onChange={(e) => { setProfileForm({ ...profileForm, email: e.target.value }); if (profileErrors.email) setProfileErrors(p => ({ ...p, email: '' })) }}
-                                />
+                                <div className="d-flex gap-2">
+                                  <input
+                                    id="profEmail"
+                                    type="email"
+                                    className={`${styles.inputDark} ${profileErrors.email ? styles.inputInvalid : ''}`}
+                                    placeholder="you@example.com"
+                                    value={profileForm.email}
+                                    onChange={(e) => {
+                                      setProfileForm({ ...profileForm, email: e.target.value });
+                                      if (profileErrors.email) setProfileErrors(p => ({ ...p, email: '' }));
+                                      setChangeEmailOtpSent(false);
+                                      setChangeEmailOtpSuccessMsg('');
+                                    }}
+                                    style={{ flex: 1 }}
+                                    disabled={changeEmailOtpSent && changeEmailOtpTimer > 0}
+                                  />
+                                  {profileForm.email.trim().toLowerCase() !== customer?.email?.trim().toLowerCase() && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline-info"
+                                      style={{
+                                        borderColor: '#14b8a6',
+                                        color: '#14b8a6',
+                                        fontWeight: 600,
+                                        minWidth: '110px',
+                                      }}
+                                      onClick={handleSendChangeEmailOtp}
+                                      disabled={sendingChangeEmailOtp || changeEmailOtpTimer > 0}
+                                    >
+                                      {sendingChangeEmailOtp ? (
+                                        <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                      ) : changeEmailOtpTimer > 0 ? (
+                                        `Resend (${changeEmailOtpTimer}s)`
+                                      ) : (
+                                        'Send Code'
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
                                 {profileErrors.email && <div className={styles.fieldError}>{profileErrors.email}</div>}
+                                {changeEmailOtpSuccessMsg && <div className="text-success small mt-1"><i aria-hidden="true" className="bi bi-check-circle-fill"></i> {changeEmailOtpSuccessMsg}</div>}
                               </div>
                             </div>
+
+                            {profileForm.email.trim().toLowerCase() !== customer?.email?.trim().toLowerCase() && changeEmailOtpSent && (
+                              <div className="col-md-6">
+                                <div className={styles.formGroup}>
+                                  <label htmlFor="changeEmailOtp">Verification Code (OTP)</label>
+                                  <input
+                                    id="changeEmailOtp"
+                                    type="text"
+                                    className={`${styles.inputDark} ${changeEmailOtpErr ? styles.inputInvalid : ''}`}
+                                    placeholder="Enter 6-digit code"
+                                    maxLength={6}
+                                    value={changeEmailOtp}
+                                    onChange={(e) => {
+                                      setChangeEmailOtp(e.target.value);
+                                      setChangeEmailOtpErr('');
+                                    }}
+                                  />
+                                  {changeEmailOtpErr && <div className={styles.fieldError}>{changeEmailOtpErr}</div>}
+                                </div>
+                              </div>
+                            )}
                             <div className="col-md-6">
                               <div className={styles.formGroup}>
                                 <label htmlFor="profIdentity">Citizen ID / Passport</label>

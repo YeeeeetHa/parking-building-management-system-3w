@@ -189,6 +189,102 @@ public final class EmailService {
         }
     }
 
+    public boolean sendCustomerRegisterOtp(String toEmail, String displayName, String otpCode) {
+        String name    = blank(displayName) ? "there" : sanitizeLine(displayName);
+        String subject = "SmartParking - Account verification code";
+        String htmlBody = buildCustomerRegisterOtpHtml(name, sanitizeLine(otpCode));
+
+        if (!validContent(toEmail, subject, htmlBody)) return false;
+        if (mockAcceptedOtp(toEmail, otpCode)) return true;
+        if (!configured()) return false;
+
+        Session session = smtpSession(smtpProperties());
+        try {
+            MimeMessage message = new MimeMessage(session);
+            message.setFrom(new InternetAddress(settings.getFromEmail(),
+                    settings.getFromName(), StandardCharsets.UTF_8.name()));
+            message.setRecipient(Message.RecipientType.TO, new InternetAddress(toEmail, true));
+            message.setSubject(sanitizeLine(subject), StandardCharsets.UTF_8.name());
+            message.setContent(htmlBody, "text/html; charset=utf-8");
+            message.setSentDate(new Date());
+            return deliver(session, message);
+        } catch (Exception exception) {
+            LOGGER.log(Level.SEVERE,
+                    "Customer registration OTP email could not be sent: " + safeError(exception), exception);
+            return false;
+        }
+    }
+
+    private static String buildCustomerRegisterOtpHtml(String displayName, String otpCode) {
+        return "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
+                + "<div style=\"max-width:560px;margin:32px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
+                + "<div style=\"background:#0f8b82;color:#fff;padding:24px 28px\">"
+                + "<div style=\"font-size:22px;font-weight:700\">SmartParking</div>"
+                + "<div style=\"margin-top:4px;opacity:.88;font-size:14px\">Account verification</div>"
+                + "</div>"
+                + "<div style=\"padding:28px 28px 24px\">"
+                + "<p style=\"margin:0 0 14px\">Hello " + esc(displayName) + ",</p>"
+                + "<p style=\"margin:0 0 20px;color:#334155\">Use the verification code below to complete creating your SmartParking customer account. This code expires in <strong>5 minutes</strong>.</p>"
+                + "<div style=\"background:#eef9f8;border:1px solid #99d9d4;border-radius:10px;padding:22px 0;text-align:center;margin:0 0 22px\">"
+                + "<div style=\"font-size:13px;color:#667085;margin-bottom:8px;letter-spacing:.5px\">VERIFICATION CODE</div>"
+                + "<div style=\"font-size:40px;font-weight:700;letter-spacing:10px;color:#0a6e68\">"
+                + esc(otpCode)
+                + "</div></div>"
+                + "<p style=\"font-size:13px;color:#667085\">&#9679; This code is valid for 5 minutes only.</p>"
+                + "<p style=\"font-size:13px;color:#667085\">&#9679; Do not share this code with anyone.</p>"
+                + "<p style=\"font-size:13px;color:#667085\">&#9679; If you did not request this registration, you can safely ignore this email.</p>"
+                + "</div></div>"
+                + "</body></html>";
+    }
+
+    public boolean sendCustomerEmailChangeOtp(String toEmail, String displayName, String otpCode) {
+        String name    = blank(displayName) ? "there" : sanitizeLine(displayName);
+        String subject = "SmartParking - Email change verification code";
+        String htmlBody = buildCustomerEmailChangeOtpHtml(name, sanitizeLine(otpCode));
+
+        if (!validContent(toEmail, subject, htmlBody)) return false;
+        if (mockAcceptedOtp(toEmail, otpCode)) return true;
+        if (!configured()) return false;
+
+        Session session = smtpSession(smtpProperties());
+        try {
+            MimeMessage message = new MimeMessage(session);
+            message.setFrom(new InternetAddress(settings.getFromEmail(),
+                    settings.getFromName(), StandardCharsets.UTF_8.name()));
+            message.setRecipient(Message.RecipientType.TO, new InternetAddress(toEmail, true));
+            message.setSubject(sanitizeLine(subject), StandardCharsets.UTF_8.name());
+            message.setContent(htmlBody, "text/html; charset=utf-8");
+            message.setSentDate(new Date());
+            return deliver(session, message);
+        } catch (Exception exception) {
+            LOGGER.log(Level.SEVERE,
+                    "Customer email change OTP email could not be sent: " + safeError(exception), exception);
+            return false;
+        }
+    }
+
+    private static String buildCustomerEmailChangeOtpHtml(String displayName, String otpCode) {
+        return "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
+                + "<div style=\"max-width:560px;margin:32px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
+                + "<div style=\"background:#0f8b82;color:#fff;padding:24px 28px\">"
+                + "<div style=\"font-size:22px;font-weight:700\">SmartParking</div>"
+                + "<div style=\"margin-top:4px;opacity:.88;font-size:14px\">Email change verification</div>"
+                + "</div>"
+                + "<div style=\"padding:28px 28px 24px\">"
+                + "<p style=\"margin:0 0 14px\">Hello " + esc(displayName) + ",</p>"
+                + "<p style=\"margin:0 0 20px;color:#334155\">Use the verification code below to complete changing your SmartParking account email. This code expires in <strong>5 minutes</strong>.</p>"
+                + "<div style=\"background:#eef9f8;border:1px solid #99d9d4;border-radius:10px;padding:22px 0;text-align:center;margin:0 0 22px\">"
+                + "<div style=\"font-size:13px;color:#667085;margin-bottom:8px;letter-spacing:.5px\">VERIFICATION CODE</div>"
+                + "<div style=\"font-size:40px;font-weight:700;letter-spacing:10px;color:#0a6e68\">"
+                + esc(otpCode)
+                + "</div></div>"
+                + "<p style=\"font-size:13px;color:#667085\">&#9679; This code is valid for 5 minutes only.</p>"
+                + "<p style=\"font-size:13px;color:#667085\">&#9679; Do not share this code with anyone.</p>"
+                + "<p style=\"font-size:13px;color:#667085\">&#9679; If you did not request this change, you can safely ignore this email.</p>"
+                + "</div></div>"
+                + "</body></html>";
+    }
+
     /** Escapes HTML special characters for safe embedding in the email body. */
     private static String esc(String value) {
         if (value == null) return "";
