@@ -63,7 +63,11 @@ public class OverstayDebtJpaController implements Serializable {
         debt.setCustomerName(customerName);
         debt.setCustomerEmail(customerEmail);
         debt.setLicensePlate(licensePlate);
-        debt.setAmount(amount);
+        BigDecimal finalAmount = amount;
+        if (finalAmount != null && finalAmount.compareTo(BigDecimal.ZERO) > 0 && finalAmount.compareTo(new BigDecimal("10000")) < 0) {
+            finalAmount = new BigDecimal("10000");
+        }
+        debt.setAmount(finalAmount);
         debt.setDueAt(dueAt);
         debt.setStatus("PENDING");
         return create(debt);

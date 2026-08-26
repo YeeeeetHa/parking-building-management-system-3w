@@ -1075,7 +1075,11 @@ public class TicketJpaController implements Serializable {
                 ? "Customer" : customerName.trim());
         debt.setCustomerEmail(BlacklistJpaController.normalizeEmail(customerEmail));
         debt.setLicensePlate(BlacklistJpaController.normalizePlate(licensePlate));
-        debt.setAmount(amount);
+        BigDecimal finalAmount = amount;
+        if (finalAmount != null && finalAmount.compareTo(BigDecimal.ZERO) > 0 && finalAmount.compareTo(new BigDecimal("10000")) < 0) {
+            finalAmount = new BigDecimal("10000");
+        }
+        debt.setAmount(finalAmount);
         debt.setDueAt(new java.util.Date(checkoutAt.getTime()));
         debt.setStatus("BLACKLISTED");
         debt.setCreatedAt(new java.util.Date(checkoutAt.getTime()));

@@ -1280,10 +1280,10 @@ export default function CustomerDashboardPage() {
                           <td className="fw-bold">#{debt.debtId}</td>
                           <td>#{debt.bookingId}</td>
                            <td className="fw-bold text-danger">
-                             {Number(debt.amount) < 10000 ? '10.000' : Number(debt.amount).toLocaleString('vi-VN')} VND
-                             {Number(debt.amount) < 10000 && (
+                             {Number(debt.amount).toLocaleString('vi-VN')} VND
+                             {Number(debt.amount) === 10000 && (
                                <span className="d-block text-warning small fw-normal" style={{ fontSize: '0.7rem', marginTop: '2px' }}>
-                                 <i className="bi bi-info-circle me-1"></i> Adjusted to VNPay min (10,000 VND)
+                                 <i className="bi bi-info-circle me-1"></i> Minimum fee is 10,000 VND
                                </span>
                              )}
                            </td>
