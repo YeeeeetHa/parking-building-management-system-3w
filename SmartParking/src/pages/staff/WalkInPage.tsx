@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState, useMemo, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useMemo, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import FormCard from '../../components/FormCard'
 import PageHeader from '../../components/PageHeader'
+import SlotMap from '../../components/booking/SlotMap'
+import bookingStyles from '../../components/booking/bookingComponents.module.css'
+import { MOTORBIKE_BAY_SIZE, CAR_BAY_SIZE } from '../../constants/bookingConstants'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
+import { formatLicensePlateInput, getPlateRule } from '../../utils/bookingUtils'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { ApiError, requestJson } from '../admin/adminApi'
 import QRCode from 'qrcode'
@@ -13,6 +17,15 @@ type SlotOption = {
   slotCode: string
   slotType: string
   areaCode: string
+  status: string
+  areaId: string
+  mapLayout: string
+  floorId: string
+  floorName: string
+  floorCode: string
+  buildingId: string
+  buildingCode: string
+  buildingName: string
 }
 
 type SlotsResponse = {
@@ -48,106 +61,9 @@ function newIdempotencyKey() {
   return `walkin-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-function formatLicensePlateInput(rawValue: string, vehicleTypeId: string) {
-  const upper = rawValue.toUpperCase()
-  // Check if it's a temporary plate (starts with T or TEMP) and format accordingly
-  if (/^T/i.test(upper)) {
-    const clean = upper.replace(/[^0-9A-Z]/g, "");
-    
-    // 1. Starts with TEMP
-    if (clean.startsWith("TEMP")) {
-      const rest = clean.slice(4).slice(0, 12);
-      return rest ? `TEMP-${rest}` : "TEMP";
-    }
-    
-    // 2. Starts with T followed by 2 digits (e.g. T51)
-    const matchT2 = clean.match(/^T([0-9]{0,2})/);
-    if (matchT2 && matchT2[1].length === 2) {
-      const prefix = "T" + matchT2[1];
-      const rest = clean.slice(3);
-      if (rest) {
-        if (/^[0-9]+$/.test(rest)) {
-          if (rest.length <= 3) {
-            return `${prefix}-${rest}`;
-          } else {
-            const firstThree = rest.slice(0, 3);
-            const lastTwo = rest.slice(3, 5);
-            return `${prefix}-${firstThree}.${lastTwo}`;
-          }
-        } else {
-          return `${prefix}-${rest.slice(0, 12)}`;
-        }
-      }
-      return prefix;
-    }
-    
-    // 3. Starts with T followed by non-digits, or just T
-    const matchT1 = clean.match(/^T[0-9]?$/);
-    if (matchT1) {
-      return clean;
-    }
-    
-    // Otherwise it is T + letters, format as T-rest
-    const rest = clean.slice(1).slice(0, 12);
-    return rest ? `T-${rest}` : "T";
-  }
-  const compact = upper.replace(/[^A-Z0-9]/g, '').slice(0, 9)
-  const area = compact.slice(0, 2).replace(/\D/g, '')
-  const tail = compact.slice(2)
-
-  if (vehicleTypeId === '1') {
-    const firstSeriesCharacter = tail.slice(0, 1).replace(/[^A-Z]/g, '')
-    const secondSeriesCharacter = firstSeriesCharacter
-      ? tail.slice(1, 2).replace(/[^A-Z0-9]/g, '')
-      : ''
-    const series = firstSeriesCharacter + secondSeriesCharacter
-    const numbers = tail.slice(series.length).replace(/\D/g, '').slice(0, 5)
-    let formattedNumbers = numbers
-    if (numbers.length === 5) {
-      formattedNumbers = numbers.slice(0, 3) + "." + numbers.slice(3)
-    }
-    return area
-      + (series ? `-${series}` : '')
-      + (formattedNumbers ? ` ${formattedNumbers}` : '')
-  }
-
-  const series = tail.match(/^[A-Z]{0,2}/)?.[0] ?? ''
-  const numbers = tail.slice(series.length).replace(/\D/g, '').slice(0, 5)
-  let formattedNumbers = numbers
-  if (numbers.length === 5) {
-    formattedNumbers = numbers.slice(0, 3) + "." + numbers.slice(3)
-  }
-  return area
-    + (series ? `-${series}` : '')
-    + (formattedNumbers ? `-${formattedNumbers}` : '')
-}
-
-function isValidFormattedLicensePlate(value: string, vehicleTypeId: string) {
-  const plate = value.trim().toUpperCase()
-  const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
-  if (tempPattern.test(plate)) {
-    return true
-  }
-  return vehicleTypeId === '1'
-    ? /^\d{2}-[A-Z][A-Z0-9] (?:\d{4,5}|\d{3}\.\d{2})$/.test(plate)
-    : /^\d{2}-[A-Z]{1,2}-(?:\d{4,5}|\d{3}\.\d{2})$/.test(plate)
-}
-
-function toBackendCompatibleLicensePlate(value: string, vehicleTypeId: string) {
-  const plate = value.trim().toUpperCase()
-  const tempPattern = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
-  if (tempPattern.test(plate)) {
-    return plate
-  }
-  if (vehicleTypeId === '1') return plate
-
-  const compact = value.toUpperCase().replace(/[^A-Z0-9]/g, '')
-  const area = compact.slice(0, 2)
-  const tail = compact.slice(2)
-  const series = tail.match(/^[A-Z]{1,2}/)?.[0] ?? ''
-  const numbers = tail.slice(series.length)
-  return `${area}${series}-${numbers}`
-}
+// License plate formatting and validation are shared with the customer book
+// page (utils/bookingUtils): cars/SUVs format as 29A-123.45 and motorbikes as
+// 59-C1 123.45.
 
 // Physical QR Card validation removed.
 
@@ -169,26 +85,127 @@ export default function StaffWalkInPage() {
   const [faceImage, setFaceImage] = useState('')
   const [capturingFace, setCapturingFace] = useState(false)
   const [currentZone, setCurrentZone] = useState<string | null>(null)
+  const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>(null)
+  const [selectedFloorId, setSelectedFloorId] = useState<string | null>(null)
+  const [mapScale, setMapScale] = useState(1)
+  const mapOuterRef = useRef<HTMLDivElement | null>(null)
+  const mapInnerRef = useRef<HTMLDivElement | null>(null)
+  const autoScaled = useRef(false)
 
-  const zones = useMemo(() => {
-    const allZones = slots.map((s) => s.areaCode)
-    return Array.from(new Set(allZones)).sort()
-  }, [slots])
+  type WalkInBuilding = { buildingId: string; buildingCode: string; buildingName: string }
+  type WalkInFloor = { floorId: string; floorCode: string; floorName: string; buildingId: string }
+  type WalkInZone = {
+    areaId: string
+    areaCode: string
+    floorId: string
+    floorCode: string
+    floorName: string
+    buildingId: string
+    buildingCode: string
+    buildingName: string
+    mapLayout: string
+    slotType: string
+  }
 
-  const zoneSlots = useMemo(() => {
-    return currentZone ? slots.filter((s) => s.areaCode === currentZone) : []
-  }, [slots, currentZone])
-
-  useEffect(() => {
-    if (slots.length > 0) {
-      setCurrentZone((current) => {
-        const hasCurrent = slots.some((s) => s.areaCode === current)
-        return hasCurrent ? current : slots[0].areaCode
-      })
-    } else {
-      setCurrentZone(null)
+  // Same building → floor → zone hierarchy the customer book page derives
+  // from the flat slot list returned by the backend.
+  const hierarchy = useMemo(() => {
+    const zoneMap = new Map<string, WalkInZone>()
+    const buildingMap = new Map<string, WalkInBuilding>()
+    const floorMap = new Map<string, WalkInFloor>()
+    slots.forEach((slot) => {
+      const areaId = slot.areaId || slot.areaCode
+      const floorId = slot.floorId || ''
+      const buildingId = slot.buildingId || ''
+      if (!zoneMap.has(areaId)) {
+        zoneMap.set(areaId, {
+          areaId,
+          areaCode: slot.areaCode,
+          floorId,
+          floorCode: slot.floorCode || '',
+          floorName: slot.floorName || '',
+          buildingId,
+          buildingCode: slot.buildingCode || '',
+          buildingName: slot.buildingName || '',
+          mapLayout: slot.mapLayout || 'STANDARD_CAR',
+          slotType: slot.slotType,
+        })
+      }
+      if (buildingId && !buildingMap.has(buildingId)) {
+        buildingMap.set(buildingId, {
+          buildingId,
+          buildingCode: slot.buildingCode || '',
+          buildingName: slot.buildingName || '',
+        })
+      }
+      if (floorId && !floorMap.has(floorId)) {
+        floorMap.set(floorId, {
+          floorId,
+          floorCode: slot.floorCode || '',
+          floorName: slot.floorName || '',
+          buildingId,
+        })
+      }
+    })
+    return {
+      zones: Array.from(zoneMap.values()),
+      buildings: Array.from(buildingMap.values()),
+      floors: Array.from(floorMap.values()),
     }
   }, [slots])
+
+  const filteredFloors = useMemo(
+    () => hierarchy.floors.filter((floor) => !selectedBuildingId || floor.buildingId === selectedBuildingId),
+    [hierarchy.floors, selectedBuildingId],
+  )
+
+  const filteredZones = useMemo(
+    () => hierarchy.zones.filter(
+      (zone) =>
+        (!selectedBuildingId || zone.buildingId === selectedBuildingId) &&
+        (!selectedFloorId || zone.floorId === selectedFloorId),
+    ),
+    [hierarchy.zones, selectedBuildingId, selectedFloorId],
+  )
+
+  const zoneSlots = useMemo(() => {
+    return currentZone
+      ? slots.filter((slot) => (slot.areaId || slot.areaCode) === currentZone)
+      : []
+  }, [slots, currentZone])
+
+  const emptySlots = useMemo(
+    () => slots.filter((slot) => String(slot.status ?? '').trim().toLowerCase() === 'empty'),
+    [slots],
+  )
+
+  useEffect(() => {
+    if (slots.length === 0) {
+      setCurrentZone(null)
+      setSelectedBuildingId(null)
+      setSelectedFloorId(null)
+      return
+    }
+    const nextBuilding = selectedBuildingId && hierarchy.buildings.some((b) => b.buildingId === selectedBuildingId)
+      ? selectedBuildingId
+      : hierarchy.buildings[0]?.buildingId ?? null
+    const nextFloor = selectedFloorId && hierarchy.floors.some(
+      (floor) => floor.floorId === selectedFloorId && (!nextBuilding || floor.buildingId === nextBuilding),
+    )
+      ? selectedFloorId
+      : hierarchy.floors.find((floor) => !nextBuilding || floor.buildingId === nextBuilding)?.floorId ?? null
+    const nextZone = currentZone && hierarchy.zones.some((zone) => zone.areaId === currentZone)
+      ? currentZone
+      : hierarchy.zones.find(
+          (zone) =>
+            (!nextBuilding || zone.buildingId === nextBuilding) &&
+            (!nextFloor || zone.floorId === nextFloor),
+        )?.areaId ?? hierarchy.zones[0]?.areaId ?? null
+    setSelectedBuildingId(nextBuilding)
+    setSelectedFloorId(nextFloor)
+    setCurrentZone(nextZone)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slots, hierarchy])
 
   const idempotencyKey = useRef<string | null>(null)
   const faceVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -213,7 +230,8 @@ export default function StaffWalkInPage() {
         `/api/v1/walk-ins/slots?vehicleTypeId=${encodeURIComponent(typeId)}`,
       )
       setSlots(response.slots)
-      setSlotId((current) => response.slots.some((slot) => String(slot.slotId) === current) ? current : '')
+      setSlotId((current) => response.slots.some((slot) => String(slot.slotId) === current
+        && String(slot.status ?? '').trim().toLowerCase() === 'empty') ? current : '')
     } catch (err) {
       setSlots([])
       setSlotId('')
@@ -231,19 +249,59 @@ export default function StaffWalkInPage() {
       const response = await requestJson<SlotsResponse>(
         `/api/v1/walk-ins/slots/auto-pick?vehicleTypeId=${encodeURIComponent(vehicleTypeId)}`,
       )
-      setSlots(response.slots)
-      if (response.slots.length > 0) {
-        setSlotId(String(response.slots[0].slotId))
-        setCurrentZone(response.slots[0].areaCode)
-      } else {
+      const candidates = response.slots
+      if (candidates.length === 0) {
         setError('No compatible slot found for auto-select.')
+        return
       }
+      const picked = candidates[0]
+      setSlots((current) => (current.some((slot) => slot.slotId === picked.slotId) ? current : [picked, ...current]))
+      setSlotId(String(picked.slotId))
+      setCurrentZone(picked.areaId || picked.areaCode)
+      if (picked.buildingId) setSelectedBuildingId(picked.buildingId)
+      if (picked.floorId) setSelectedFloorId(picked.floorId)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to auto-select a slot.')
     } finally {
       setAutoPicking(false)
     }
   }
+
+  function handleBuildingChange(buildingId: string) {
+    setSelectedBuildingId(buildingId || null)
+    const buildingFloors = hierarchy.floors.filter((floor) => floor.buildingId === buildingId)
+    const firstFloorId = buildingFloors[0]?.floorId ?? null
+    setSelectedFloorId(firstFloorId)
+    const firstZone = hierarchy.zones.find(
+      (zone) => zone.buildingId === buildingId && (firstFloorId ? zone.floorId === firstFloorId : true),
+    )
+    setCurrentZone(firstZone?.areaId ?? null)
+  }
+
+  function handleFloorChange(floorId: string) {
+    setSelectedFloorId(floorId || null)
+    const firstZone = hierarchy.zones.find(
+      (zone) => zone.buildingId === selectedBuildingId && (floorId ? zone.floorId === floorId : true),
+    )
+    setCurrentZone(firstZone?.areaId ?? null)
+  }
+
+  // Auto-scale the slot map to fit, mirroring the customer book page.
+  useLayoutEffect(() => {
+    if (autoScaled.current || !mapOuterRef.current || !mapInnerRef.current) return
+    if (slots.length === 0 || loadingSlots) return
+    const outerWidth = mapOuterRef.current.clientWidth
+    const innerWidth = mapInnerRef.current.scrollWidth
+    if (innerWidth > 0 && outerWidth > 0) {
+      if (innerWidth > outerWidth) {
+        const neededScale = +(outerWidth / innerWidth).toFixed(2)
+        setMapScale(Math.max(0.4, neededScale - 0.05))
+      } else {
+        setMapScale(1)
+      }
+      autoScaled.current = true
+    }
+  }, [slots, loadingSlots])
 
   useEffect(() => {
     return () => {
@@ -450,6 +508,18 @@ export default function StaffWalkInPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    // Only the real submit button may trigger a walk-in; stray button clicks
+    // (e.g. slot-map buttons) must never create a check-in.
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
+    if (submitter && submitter.type !== 'submit') {
+      return
+    }
+    const selectedSlot = slots.find((slot) => String(slot.slotId) === slotId)
+    if (!selectedSlot || String(selectedSlot.status ?? '').trim().toLowerCase() !== 'empty') {
+      setError('The selected slot is no longer available. Pick an available (green) slot.')
+      void loadSlots(vehicleTypeId)
+      return
+    }
     if (!vehicleTypeId || !slotId || !licensePlate.trim() || !email.trim()) {
       setError('Enter the vehicle details, customer email, and select an available slot.')
       return
@@ -460,10 +530,10 @@ export default function StaffWalkInPage() {
       return
     }
 
-    const plateExample = vehicleTypeId === '1' ? '51-AA 12345' : '60-A 12544'
-    const nextLicensePlateError = isValidFormattedLicensePlate(licensePlate, vehicleTypeId)
+    const plateRule = getPlateRule(vehicleTypeId)
+    const nextLicensePlateError = plateRule.pattern.test(licensePlate.trim())
       ? ''
-      : `Enter a plate matching the selected vehicle type, for example ${plateExample}.`
+      : `Enter a plate matching the selected vehicle type, for example ${plateRule.example}.`
     setLicensePlateError(nextLicensePlateError)
     if (nextLicensePlateError) {
       setError('Please correct the highlighted fields before creating the ticket.')
@@ -483,7 +553,7 @@ export default function StaffWalkInPage() {
     const body = new URLSearchParams({
       customerName: customerName.trim(),
       email: email.trim().toLowerCase(),
-      licensePlate: toBackendCompatibleLicensePlate(licensePlate, vehicleTypeId),
+      licensePlate: formatLicensePlateInput(licensePlate, vehicleTypeId),
       vehicleTypeId,
       slotId,
       qrCardText: '',
@@ -603,6 +673,12 @@ export default function StaffWalkInPage() {
     void loadSlots(vehicleTypeId)
   }
 
+  const zoneSlotType = zoneSlots[0]?.slotType || ''
+  const isMotorbikeZone = /motor|bike/i.test(zoneSlotType)
+  const isSuvTruckZone = /suv|truck|van/i.test(zoneSlotType)
+  const isVipEvZone = /ev|vip/i.test(zoneSlotType)
+  const baySize = isMotorbikeZone ? MOTORBIKE_BAY_SIZE : isSuvTruckZone ? 6 : CAR_BAY_SIZE
+
   return (
     <>
         <PageHeader
@@ -618,7 +694,7 @@ export default function StaffWalkInPage() {
         )}
 
         {!result ? (
-          <FormCard maxWidth="960px">
+          <FormCard maxWidth="1280px">
             <div className={styles.flowLabel}>
               <span className="badge text-bg-primary">Walk-in</span>
               <span>Staff-operated immediate entry</span>
@@ -695,7 +771,7 @@ export default function StaffWalkInPage() {
                       setBlacklistErrors((current) => ({ ...current, licensePlate: undefined }))
                     }}
                     onBlur={() => { void validateBlacklist(false, true) }}
-                    placeholder={vehicleTypeId === '1' ? '51-AA 12345' : '60-A 12544'}
+                    placeholder={vehicleTypeId ? getPlateRule(vehicleTypeId).example : '51-AA 12345'}
                     aria-invalid={Boolean(blacklistErrors.licensePlate || licensePlateError)}
                   />
                   {(blacklistErrors.licensePlate || licensePlateError) && (
@@ -705,22 +781,24 @@ export default function StaffWalkInPage() {
                 <div className="col-12">
                   <div className="d-flex align-items-center justify-content-between gap-3 mb-2">
                     <label className="form-label fw-semibold mb-0" htmlFor="walk-in-slot">Available slot</label>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-primary"
-                      disabled={!vehicleTypeId || loadingSlots || autoPicking}
-                      onClick={() => void autoPickSlot()}
-                    >
-                      <i className="bi bi-magic me-1" /> Auto-select
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-secondary"
-                      disabled={!vehicleTypeId || loadingSlots}
-                      onClick={() => void loadSlots(vehicleTypeId)}
-                    >
-                      <i className="bi bi-arrow-clockwise me-1" /> Refresh
-                    </button>
+                    <div className="d-flex gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-primary"
+                        disabled={!vehicleTypeId || loadingSlots || autoPicking}
+                        onClick={() => void autoPickSlot()}
+                      >
+                        <i className="bi bi-magic me-1" /> Auto-select
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-secondary"
+                        disabled={!vehicleTypeId || loadingSlots}
+                        onClick={() => void loadSlots(vehicleTypeId)}
+                      >
+                        <i className="bi bi-arrow-clockwise me-1" /> Refresh
+                      </button>
+                    </div>
                   </div>
                   {loadingSlots ? (
                     <div className="text-center py-3 text-muted border rounded-3 bg-light">
@@ -737,32 +815,96 @@ export default function StaffWalkInPage() {
                     </div>
                   ) : (
                     <>
-                      {zones.length > 1 && (
-                        <div className={styles.floorNav}>
-                          {zones.map((zone) => (
+                      <div className="row g-2 mb-2">
+                        <div className="col-md-6">
+                          <label className="form-label fw-semibold" style={{ fontSize: "0.78rem" }} htmlFor="walk-in-building">
+                            Building
+                          </label>
+                          <select
+                            id="walk-in-building"
+                            className="form-select"
+                            value={selectedBuildingId ?? ""}
+                            onChange={(event) => handleBuildingChange(event.target.value)}
+                          >
+                            <option value="">All buildings</option>
+                            {hierarchy.buildings.map((building) => (
+                              <option key={building.buildingId} value={building.buildingId}>
+                                {building.buildingName || building.buildingCode || `Building ${building.buildingId}`}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="col-md-6">
+                          <label className="form-label fw-semibold" style={{ fontSize: "0.78rem" }} htmlFor="walk-in-floor">
+                            Floor
+                          </label>
+                          <select
+                            id="walk-in-floor"
+                            className="form-select"
+                            value={selectedFloorId ?? ""}
+                            onChange={(event) => handleFloorChange(event.target.value)}
+                          >
+                            <option value="">All floors</option>
+                            {filteredFloors.map((floor) => (
+                              <option key={floor.floorId} value={floor.floorId}>
+                                {floor.floorName || floor.floorCode || `Floor ${floor.floorId}`}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {filteredZones.length > 1 && (
+                        <div className={bookingStyles.floorNav}>
+                          {filteredZones.map((zone) => (
                             <button
-                              key={zone}
+                              key={zone.areaId}
                               type="button"
-                              className={`${styles.floorPill} ${currentZone === zone ? styles.floorPillActive : ""}`}
-                              onClick={() => setCurrentZone(zone)}
+                              className={`${bookingStyles.floorPill} ${currentZone === zone.areaId ? bookingStyles.floorPillActive : ""}`}
+                              onClick={() => setCurrentZone(zone.areaId)}
                             >
-                              Zone {zone}
+                              Zone {zone.areaCode}
                             </button>
                           ))}
                         </div>
                       )}
-                      <div className={styles.slotGrid}>
-                        {zoneSlots.map((slot) => (
-                          <button
-                            key={slot.slotId}
-                            type="button"
-                            className={`${styles.slotButton} ${String(slot.slotId) === slotId ? styles.slotButtonActive : ""}`}
-                            onClick={() => { markRequestChanged(); setSlotId(String(slot.slotId)) }}
-                          >
-                            {slot.slotCode}
-                          </button>
-                        ))}
+
+                      {emptySlots.length === 0 && (
+                        <div className="alert alert-warning py-2 px-3 mb-2 rounded-3" role="alert">
+                          <i className="bi bi-exclamation-triangle me-1" /> No slots are currently available — reserved and occupied slots are shown for reference.
+                        </div>
+                      )}
+
+                      <div className={bookingStyles.mapOuter} ref={mapOuterRef}>
+                        <div
+                          className={bookingStyles.mapInner}
+                          ref={mapInnerRef}
+                          style={{ transform: `scale(${mapScale})` }}
+                        >
+                          <SlotMap
+                            zoneSlots={zoneSlots}
+                            baySize={baySize}
+                            mapLayout={zoneSlots[0]?.mapLayout}
+                            isMotorbike={isMotorbikeZone}
+                            isSuvTruck={isSuvTruckZone}
+                            isVipEv={isVipEvZone}
+                            selectedSlotId={slotId ? Number(slotId) : null}
+                            onSelectSlot={(selectedSlot) => {
+                              markRequestChanged()
+                              setSlotId(String(selectedSlot.slotId))
+                            }}
+                          />
+                        </div>
                       </div>
+
+                      <div className="d-flex flex-wrap gap-3 mt-2 small text-muted" style={{ fontSize: "0.72rem" }}>
+                        <span><span className={bookingStyles.legendDot} style={{ background: "#dcfce7", border: "1px solid #86efac" }} /> Available</span>
+                        <span><span className={bookingStyles.legendDot} style={{ background: "var(--sp-primary)" }} /> Selected</span>
+                        <span><span className={bookingStyles.legendDot} style={{ background: "#fee2e2", border: "1px solid #fca5a5" }} /> Occupied</span>
+                        <span><span className={bookingStyles.legendDot} style={{ background: "#fef3c7", border: "1px solid #fcd34d" }} /> Reserved</span>
+                        <span><span className={bookingStyles.legendDot} style={{ background: "#f1f5f9", border: "1px solid #cbd5e1" }} /> Unavailable</span>
+                      </div>
+
                       {slotId && (
                         (() => {
                           const selectedSlot = slots.find((s) => String(s.slotId) === slotId)
@@ -779,6 +921,8 @@ export default function StaffWalkInPage() {
                               <div className="small text-muted">
                                 <i className="bi bi-geo-alt me-1" />
                                 Zone {selectedSlot.areaCode}
+                                {selectedSlot.floorName ? ` · ${selectedSlot.floorName}` : ""}
+                                {selectedSlot.buildingName ? ` · ${selectedSlot.buildingName}` : ""}
                               </div>
                             </div>
                           )
@@ -862,7 +1006,7 @@ export default function StaffWalkInPage() {
               <button
                 type="submit"
                 className="btn btn-primary w-100 fw-bold"
-                disabled={submitting || slots.length === 0 || !slotId
+                disabled={submitting || !slotId
                   || Boolean(blacklistErrors.email || blacklistErrors.licensePlate)}
               >
                 {submitting ? <><span className="spinner-border spinner-border-sm me-2" />Completing check-in...</>

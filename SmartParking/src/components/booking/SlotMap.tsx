@@ -66,6 +66,8 @@ export default function SlotMap({
       maintenance: styles.slotBtnMaintenance,
       out: styles.slotBtnOut,
       service: styles.slotBtnService,
+      disabled: styles.slotBtnMaintenance,
+      removed: styles.slotBtnMaintenance,
     };
     const isSelected = selectedSlotId === s.slotId;
     const statusClass = isSelected
@@ -76,6 +78,7 @@ export default function SlotMap({
       <button
         key={s.slotId}
         id={`slot-${s.slotId}`}
+        type="button"
         className={`${styles.slotBtn} ${statusClass}`}
         disabled={disabled}
         onClick={() => { if (!readonly) onSelectSlot(s); }}

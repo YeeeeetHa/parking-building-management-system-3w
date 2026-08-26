@@ -64,11 +64,7 @@ public class WalkInController extends HttpServlet {
             StringBuilder json = new StringBuilder("{\"success\":true,\"slots\":[");
             for (int i = 0; i < slots.size(); i++) {
                 if (i > 0) json.append(',');
-                SlotOption slot = slots.get(i);
-                json.append("{\"slotId\":").append(slot.getSlotId())
-                        .append(",\"slotCode\":\"").append(escapeJson(slot.getSlotCode()))
-                        .append("\",\"slotType\":\"").append(escapeJson(slot.getSlotType()))
-                        .append("\",\"areaCode\":\"").append(escapeJson(slot.getAreaCode())).append("\"}");
+                json.append(slotJson(slots.get(i)));
             }
             response.getWriter().write(json.append("]}").toString());
         } catch (RuntimeException exception) {
@@ -118,10 +114,13 @@ public class WalkInController extends HttpServlet {
             for (int i = 0; i < rows.size(); i++) {
                 if (i > 0) json.append(',');
                 Object[] row = rows.get(i);
-                json.append("{\"slotId\":").append(row[0])
-                        .append(",\"slotCode\":\"").append(escapeJson(row[1] == null ? "" : row[1].toString()))
-                        .append("\",\"slotType\":\"").append(escapeJson(row[6] == null ? "" : row[6].toString()))
-                        .append("\",\"areaCode\":\"").append(escapeJson(row[2] == null ? "" : row[2].toString())).append("\"}");
+                // Row: [slotId, slotCode, areaId, areaCode, floorId, floorName,
+                //       buildingName, slotType, buildingId, buildingCode,
+                //       floorCode, mapLayout, status]
+                json.append(slotJson(new SlotOption(
+                        toInt(row[0]), str(row[1]), str(row[7]), str(row[3]), str(row[12]),
+                        toInt(row[2]), str(row[11]), toInt(row[4]), str(row[5]), str(row[10]),
+                        toInt(row[8]), str(row[9]), str(row[6]))));
             }
             response.getWriter().write(json.append("]}").toString());
         } catch (RuntimeException exception) {
@@ -244,6 +243,38 @@ public class WalkInController extends HttpServlet {
 
     private String trim(String value) {
         return value == null ? null : value.trim();
+    }
+
+    private String str(Object value) {
+        return value == null ? "" : value.toString();
+    }
+
+    private int toInt(Object value) {
+        if (value == null) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(value.toString().trim());
+        } catch (RuntimeException exception) {
+            return 0;
+        }
+    }
+
+    private String slotJson(SlotOption slot) {
+        return "{\"slotId\":" + slot.getSlotId()
+                + ",\"slotCode\":\"" + escapeJson(slot.getSlotCode())
+                + "\",\"slotType\":\"" + escapeJson(slot.getSlotType())
+                + "\",\"status\":\"" + escapeJson(slot.getStatus())
+                + "\",\"areaId\":\"" + (slot.getAreaId() > 0 ? String.valueOf(slot.getAreaId()) : "")
+                + "\",\"areaCode\":\"" + escapeJson(slot.getAreaCode())
+                + "\",\"mapLayout\":\"" + escapeJson(slot.getMapLayout())
+                + "\",\"floorId\":\"" + (slot.getFloorId() > 0 ? String.valueOf(slot.getFloorId()) : "")
+                + "\",\"floorName\":\"" + escapeJson(slot.getFloorName())
+                + "\",\"floorCode\":\"" + escapeJson(slot.getFloorCode())
+                + "\",\"buildingId\":\"" + (slot.getBuildingId() > 0 ? String.valueOf(slot.getBuildingId()) : "")
+                + "\",\"buildingCode\":\"" + escapeJson(slot.getBuildingCode())
+                + "\",\"buildingName\":\"" + escapeJson(slot.getBuildingName())
+                + "\"}";
     }
 
     private String escapeJson(String value) {

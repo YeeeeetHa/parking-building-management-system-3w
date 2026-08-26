@@ -7,6 +7,7 @@ import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.EntityTransaction;
 import utils.QRUtils;
+import utils.PasswordUtils;
 import utils.WalkInRequestValidator;
 
 /**
@@ -24,27 +25,54 @@ public class WalkInJpaController implements Serializable {
     public List<SlotOption> findAvailableSlots(int vehicleTypeId) {
         EntityManager em = emf.createEntityManager();
         try {
+            // Returns every active slot matching the vehicle type with a map
+            // status so the staff map can render Reserved/Occupied slots as
+            // disabled (like the customer map). Only 'empty' slots are
+            // selectable; createAndCheckIn re-validates availability in its
+            // transaction.
             List rows = em.createNativeQuery(
-                    "SELECT ps.slot_id, ps.slot_code, ps.slot_type, pa.area_code "
+                    "SELECT ps.slot_id, ps.slot_code, ps.slot_type, "
+                    + "CASE "
+                    + "WHEN LOWER(LTRIM(RTRIM(ps.status))) IN ('maintenance', 'out of service') THEN ps.status "
+                    + "WHEN EXISTS (SELECT 1 FROM dbo.Booking bk "
+                    + "WHERE bk.slot_id = ps.slot_id "
+                    + "AND LOWER(LTRIM(RTRIM(bk.status))) IN ('active','occupied','pending-approval','needs-review') "
+                    + "AND bk.target_time < DATEADD(hour, 2, GETDATE()) "
+                    + "AND COALESCE(bk.departure_time, DATEADD(hour, 2, bk.target_time)) > GETDATE()) "
+                    + "THEN 'Reserved' "
+                    + "WHEN EXISTS (SELECT 1 FROM dbo.Ticket t JOIN dbo.Booking bk2 ON t.booking_id = bk2.booking_id "
+                    + "WHERE bk2.slot_id = ps.slot_id AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED')) "
+                    + "THEN 'Reserved' "
+                    + "WHEN EXISTS (SELECT 1 FROM dbo.Slot_hold sh "
+                    + "WHERE sh.slot_id = ps.slot_id "
+                    + "AND LOWER(LTRIM(RTRIM(sh.status))) = 'active' AND sh.hold_until > GETDATE()) "
+                    + "THEN 'Reserved' "
+                    + "ELSE ps.status END AS map_status, "
+                    + "pa.area_id, pa.area_code, COALESCE(pa.map_layout, 'STANDARD_CAR'), "
+                    + "fl.floor_id, COALESCE(fl.name, fl.floor_code, ''), fl.floor_code, "
+                    + "b.building_id, COALESCE(b.code, ''), COALESCE(b.name, '') "
                     + "FROM dbo.Parking_slot ps "
                     + "JOIN dbo.Parking_area pa ON pa.area_id = ps.area_id "
+                    + "LEFT JOIN dbo.Floor fl ON pa.floor_id = fl.floor_id "
+                    + "LEFT JOIN dbo.Building b ON fl.building_id = b.building_id "
                     + "JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = ? "
-                    + "WHERE LOWER(LTRIM(RTRIM(ps.status))) = 'empty' "
-                    + "AND LOWER(LTRIM(RTRIM(ps.slot_type))) = LOWER(LTRIM(RTRIM(vt.type_name))) "
-                    + "AND NOT EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.slot_id = ps.slot_id "
-                    + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
-                    + "AND b.target_time < DATEADD(hour, 2, GETDATE()) "
-                    + "AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > GETDATE()) "
-                    + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket t JOIN dbo.Booking b2 ON t.booking_id = b2.booking_id "
-                    + "WHERE b2.slot_id = ps.slot_id AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
-                    + "AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED')) "
-                    + "ORDER BY pa.area_code, ps.slot_code")
+                    + "WHERE LOWER(LTRIM(RTRIM(ps.slot_type))) = LOWER(LTRIM(RTRIM(vt.type_name))) "
+                    + "AND COALESCE(ps.is_active, 1) = 1 "
+                    + "AND LOWER(LTRIM(RTRIM(COALESCE(ps.status, '')))) <> 'removed' "
+                    + "AND COALESCE(pa.is_active, 1) = 1 "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(pa.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(fl.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(b.status, 'ACTIVE')))) = 'ACTIVE' "
+                    + "ORDER BY b.code, pa.area_code, ps.slot_code")
                     .setParameter(1, vehicleTypeId)
                     .getResultList();
             List<SlotOption> options = new ArrayList<SlotOption>();
             for (Object value : rows) {
                 Object[] row = (Object[]) value;
-                options.add(new SlotOption(toInt(row[0]), string(row[1]), string(row[2]), string(row[3])));
+                options.add(new SlotOption(toInt(row[0]), string(row[1]), string(row[2]), string(row[5]),
+                        string(row[3]), toInt(row[4]), string(row[6]), toInt(row[7]), string(row[8]),
+                        string(row[9]), toInt(row[10]), string(row[11]), string(row[12])));
             }
             return options;
         } finally {
@@ -412,11 +440,16 @@ public class WalkInJpaController implements Serializable {
             }
             return customerId;
         }
+        // password_hash is NOT NULL with no default: new walk-in customers get
+        // a random PBKDF2 hash so the row is valid but the account cannot be
+        // signed into (a password reset is required to log in).
+        String placeholderHash = PasswordUtils.hash(java.util.UUID.randomUUID().toString());
         return toInt(em.createNativeQuery(
-                "INSERT INTO dbo.Customer (name, email, address, created_at) "
-                + "OUTPUT INSERTED.customer_id VALUES (?, ?, NULL, GETDATE())")
+                "INSERT INTO dbo.Customer (name, email, password_hash, address, created_at) "
+                + "OUTPUT INSERTED.customer_id VALUES (?, ?, ?, NULL, GETDATE())")
                 .setParameter(1, name)
                 .setParameter(2, email)
+                .setParameter(3, placeholderHash)
                 .getSingleResult());
     }
 
@@ -511,18 +544,47 @@ public class WalkInJpaController implements Serializable {
         private final String slotCode;
         private final String slotType;
         private final String areaCode;
+        private final String status;
+        private final int areaId;
+        private final String mapLayout;
+        private final int floorId;
+        private final String floorName;
+        private final String floorCode;
+        private final int buildingId;
+        private final String buildingCode;
+        private final String buildingName;
 
-        public SlotOption(int slotId, String slotCode, String slotType, String areaCode) {
+        public SlotOption(int slotId, String slotCode, String slotType, String areaCode, String status,
+                int areaId, String mapLayout, int floorId, String floorName, String floorCode,
+                int buildingId, String buildingCode, String buildingName) {
             this.slotId = slotId;
             this.slotCode = slotCode;
             this.slotType = slotType;
             this.areaCode = areaCode;
+            this.status = status;
+            this.areaId = areaId;
+            this.mapLayout = mapLayout;
+            this.floorId = floorId;
+            this.floorName = floorName;
+            this.floorCode = floorCode;
+            this.buildingId = buildingId;
+            this.buildingCode = buildingCode;
+            this.buildingName = buildingName;
         }
 
         public int getSlotId() { return slotId; }
         public String getSlotCode() { return slotCode; }
         public String getSlotType() { return slotType; }
         public String getAreaCode() { return areaCode; }
+        public String getStatus() { return status; }
+        public int getAreaId() { return areaId; }
+        public String getMapLayout() { return mapLayout; }
+        public int getFloorId() { return floorId; }
+        public String getFloorName() { return floorName; }
+        public String getFloorCode() { return floorCode; }
+        public int getBuildingId() { return buildingId; }
+        public String getBuildingCode() { return buildingCode; }
+        public String getBuildingName() { return buildingName; }
     }
 
     public static final class QrCardOption {
