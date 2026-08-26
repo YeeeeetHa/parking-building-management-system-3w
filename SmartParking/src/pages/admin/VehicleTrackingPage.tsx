@@ -549,14 +549,6 @@ export default function VehicleTrackingPage() {
                             <i className="bi bi-images me-1"></i>
                             Evidence
                           </button>
-                          {status.text === 'Inside' && (
-                            <button
-                              className="btn btn-sm btn-outline-primary"
-                              onClick={() => openRelocation(v.booking_id, v.slot_code, v.vehicle_type)}
-                            >
-                              Move slot
-                            </button>
-                          )}
                         </div>
                       </td>
                     </tr>
