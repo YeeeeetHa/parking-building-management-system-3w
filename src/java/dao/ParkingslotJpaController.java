@@ -648,7 +648,8 @@ public class ParkingslotJpaController implements Serializable {
      * when it is physically empty/available, active, vehicle-type compatible,
      * has no live booking overlapping the padded window, and is not in the
      * excluded list. Rows are
-     * {@code [slotId, slotCode, areaId, areaCode, floorId, floorName, buildingName, slotType]}
+     * {@code [slotId, slotCode, areaId, areaCode, floorId, floorName, buildingName, slotType,
+     * buildingId, buildingCode, floorCode, mapLayout, status]}
      * ordered by area code then slot code, limited to {@code limit}.</p>
      *
      * @param vehicleTypeId the customer's vehicle type
@@ -675,7 +676,9 @@ public class ParkingslotJpaController implements Serializable {
 
             StringBuilder sql = new StringBuilder();
             sql.append("SELECT s.slot_id, s.slot_code, a.area_id, a.area_code, a.floor_id, ")
-               .append("COALESCE(f.name, f.floor_code, ''), COALESCE(b.name, ''), s.slot_type ")
+               .append("COALESCE(f.name, f.floor_code, ''), COALESCE(b.name, ''), s.slot_type, ")
+               .append("COALESCE(b.building_id, 0), COALESCE(b.code, ''), COALESCE(f.floor_code, ''), ")
+               .append("COALESCE(a.map_layout, 'STANDARD_CAR'), s.status ")
                .append("FROM dbo.Parking_slot s ")
                .append("JOIN dbo.Parking_area a ON s.area_id = a.area_id ")
                .append("LEFT JOIN dbo.Floor f ON a.floor_id = f.floor_id ")
