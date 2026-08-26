@@ -281,7 +281,7 @@ export default function VehicleTrackingPage() {
       
       // Auto-select the first compatible slot if available
       if (compatible.length > 0) setRelocateNewSlot(String(compatible[0].slotId))
-    } catch (e) {
+    } catch {
       // If fetching slots fails, provide an empty list
       setCompatibleSlots([])
     }
@@ -541,15 +541,24 @@ export default function VehicleTrackingPage() {
                       </td>
                       <td>
                         <div className="d-flex flex-wrap gap-2">
-                          <button
-                            className="btn btn-sm btn-outline-secondary"
-                            onClick={() => openEvidence(v)}
+                           <button
+                             className="btn btn-sm btn-outline-secondary"
+                             onClick={() => openEvidence(v)}
                             disabled={!v.ticket_id}
                           >
                             <i className="bi bi-images me-1"></i>
-                            Evidence
-                          </button>
-                        </div>
+                             Evidence
+                           </button>
+                           {getStatusCategory(v) === 'inside' && v.booking_id ? (
+                             <button
+                               className="btn btn-sm btn-outline-primary"
+                               onClick={() => void openRelocation(v.booking_id, v.slot_code, v.vehicle_type)}
+                             >
+                               <i className="bi bi-arrow-left-right me-1"></i>
+                               Move
+                             </button>
+                           ) : null}
+                         </div>
                       </td>
                     </tr>
                   )
