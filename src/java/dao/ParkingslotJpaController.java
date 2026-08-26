@@ -443,7 +443,7 @@ public class ParkingslotJpaController implements Serializable {
     public int[] getSlotSummaryTotals() {
         EntityManager em = getEntityManager();
         try {
-            List<Object[]> rows = em.createQuery(constants.SQLCommands.SLOT_SUMMARY_TOTALS, Object[].class)
+            List<Object[]> rows = em.createNativeQuery(constants.SQLCommands.SLOT_SUMMARY_TOTALS)
                 .getResultList();
 
             if (rows.isEmpty()) {
@@ -504,7 +504,7 @@ public class ParkingslotJpaController implements Serializable {
     public List<Object[]> getSlotZoneBreakdown() {
         EntityManager em = getEntityManager();
         try {
-            return em.createQuery(constants.SQLCommands.SLOT_SUMMARY_ZONE_BREAKDOWN, Object[].class)
+            return em.createNativeQuery(constants.SQLCommands.SLOT_SUMMARY_ZONE_BREAKDOWN)
                 .getResultList();
         } finally {
             em.close();

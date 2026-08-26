@@ -176,6 +176,22 @@ public class GeminiChatAssistant {
             return AIChatboxContent.ANSWER_QR_CHECKIN;
         }
 
+        if (containsAny(normalized,
+                "privacy", "private", "personal information", "personal data",
+                "data protection", "what data", "information we collect",
+                "bao mat", "bảo mật", "rieng tu", "riêng tư",
+                "thong tin ca nhan", "thông tin cá nhân")) {
+            return AIChatboxContent.buildPrivacyPolicyAnswer(configDao);
+        }
+
+        if (containsAny(normalized,
+                "terms of service", "term of service", "service terms",
+                "terms and conditions", "terms & conditions", "terms &amp; conditions",
+                "acceptable use", "eligibility", "acceptance", "rules", "rule",
+                "dieu khoan", "điều khoản", "quy dinh", "quy định")) {
+            return AIChatboxContent.ANSWER_TERMS_OF_SERVICE;
+        }
+
         if (containsAny(normalized, "hello", "hi", "hey", "help", "xin chao", "xin chào", "tro giup", "trợ giúp")) {
             return AIChatboxContent.ANSWER_GREETING;
         }
