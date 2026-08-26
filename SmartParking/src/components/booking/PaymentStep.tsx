@@ -121,6 +121,11 @@ export default function PaymentStep({
                     : "Unavailable"}
             </strong>
           </div>
+          {quoteAmount !== null && quoteAmount === 10000 && (
+            <div className="text-warning small text-end mt-1" style={{ fontSize: "0.75rem", fontWeight: 500 }}>
+              <i className="bi bi-info-circle me-1"></i> Minimum parking fee is 10,000 VND
+            </div>
+          )}
         </div>
 
         {isMonthlyPass ? (

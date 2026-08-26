@@ -267,6 +267,10 @@ public class CustomerAuthAPIController extends HttpServlet {
             handleLogin(request, response, body);
         } else if (pathInfo.equals("/register")) {
             handleRegister(request, response, body);
+        } else if (pathInfo.equals("/send-register-otp")) {
+            handleSendRegisterOtp(request, response, body);
+        } else if (pathInfo.equals("/send-change-email-otp")) {
+            handleSendChangeEmailOtp(request, response, body);
         } else if (pathInfo.equals("/google") || pathInfo.equals("/google-login")) {
             handleGoogleLogin(request, response, body);
         } else if (pathInfo.equals("/forgot-password")) {
@@ -387,6 +391,21 @@ public class CustomerAuthAPIController extends HttpServlet {
             return;
         }
 
+        String otp = extractParam(request, body, "otp");
+        if (otp == null || otp.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Verification code (OTP) is required.");
+            return;
+        }
+
+        OtpStore.VerifyResult otpResult = OtpStore.verify("reg:" + email.trim().toLowerCase(), otp.trim());
+        if (otpResult == OtpStore.VerifyResult.EXPIRED) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Verification code has expired. Please request a new code.");
+            return;
+        } else if (otpResult != OtpStore.VerifyResult.VALID) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid verification code.");
+            return;
+        }
+
         // Security verification (math CAPTCHA) for new account creation
         if (PaymentSupport.captchaEnabled()
                 && !utils.CaptchaStore.getInstance().verifyCaptcha(captchaToken, captchaAnswer)) {
@@ -399,6 +418,14 @@ public class CustomerAuthAPIController extends HttpServlet {
         if (customerDao.findByEmail(email) != null) {
             writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
             return;
+        }
+
+        if (identityCard != null && !identityCard.trim().isEmpty()) {
+            Customer existingId = customerDao.findByIdentityCard(identityCard.trim());
+            if (existingId != null) {
+                writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this Citizen ID / Passport already exists.");
+                return;
+            }
         }
 
         try {
@@ -422,6 +449,92 @@ public class CustomerAuthAPIController extends HttpServlet {
         } catch (Exception ex) {
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Registration failed: " + ex.getMessage());
         }
+    }
+
+    private void handleSendRegisterOtp(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String clientIp = getClientIp(request);
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
+            response.setStatus(429);
+            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many attempts. Please wait 10 minutes.\"}");
+            return;
+        }
+
+        String name = extractParam(request, body, "name");
+        String email = extractParam(request, body, "email");
+
+        if (email == null || email.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Email is required.");
+            return;
+        }
+        email = email.trim().toLowerCase();
+
+        if (customerDao.findByEmail(email) != null) {
+            writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
+            return;
+        }
+
+        String displayName = (name == null || name.trim().isEmpty()) ? "there" : name.trim();
+        String otp = String.valueOf(100000 + OTP_RANDOM.nextInt(900000));
+        log("Registration OTP issued for " + email);
+
+        if (!GmailNotifier.sendCustomerRegisterOtp(email, displayName, otp)) {
+            writeError(response, HttpServletResponse.SC_OK, "Verification email could not be sent. Check SMTP settings.");
+            return;
+        }
+
+        OtpStore.store("reg:" + email, otp, 300);
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.getWriter().write("{\"success\":true,\"message\":\"Verification code sent to your email.\",\"email\":\"" + escape(email) + "\"}");
+    }
+
+    private void handleSendChangeEmailOtp(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
+        String clientIp = getClientIp(request);
+        if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
+            response.setStatus(429);
+            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many attempts. Please wait 10 minutes.\"}");
+            return;
+        }
+
+        String token = extractToken(request);
+        Integer customerId = token != null ? sessionStore.getCustomerIdByToken(token) : null;
+        if (customerId == null) {
+            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            return;
+        }
+        Customer cust = customerDao.findCustomer(customerId);
+        if (cust == null || !"ACTIVE".equalsIgnoreCase(cust.getStatus())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            return;
+        }
+
+        String newEmail = extractParam(request, body, "email");
+        if (newEmail == null || newEmail.trim().isEmpty()) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "New email address is required.");
+            return;
+        }
+        newEmail = newEmail.trim().toLowerCase();
+
+        if (newEmail.equals(cust.getEmail().trim().toLowerCase())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Please enter a different email address.");
+            return;
+        }
+
+        if (customerDao.findByEmail(newEmail) != null) {
+            writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
+            return;
+        }
+
+        String otp = String.valueOf(100000 + OTP_RANDOM.nextInt(900000));
+        log("Email change OTP issued for customer " + cust.getEmail() + " to new email " + newEmail);
+
+        if (!GmailNotifier.sendCustomerEmailChangeOtp(newEmail, cust.getName(), otp)) {
+            writeError(response, HttpServletResponse.SC_OK, "Verification email could not be sent. Check SMTP settings.");
+            return;
+        }
+
+        OtpStore.store("change-email:" + cust.getEmail().trim().toLowerCase() + ":" + newEmail, otp, 300);
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.getWriter().write("{\"success\":true,\"message\":\"Verification code sent to your new email.\",\"email\":\"" + escape(newEmail) + "\"}");
     }
 
     private void handleGoogleLogin(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
@@ -510,7 +623,7 @@ public class CustomerAuthAPIController extends HttpServlet {
         log("Password reset OTP successfully issued for account associated with " + targetEmail);
 
         if (!GmailNotifier.sendCustomerPasswordResetOtp(targetEmail, cust.getName(), otp)) {
-            writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+            writeError(response, HttpServletResponse.SC_OK,
                     "OTP email could not be sent. Check SMTP configuration and try again.");
             return;
         }
@@ -621,6 +734,23 @@ public class CustomerAuthAPIController extends HttpServlet {
 
         if (email != null) {
             String cleanEmail = email.trim().toLowerCase();
+            if (!cleanEmail.equals(cust.getEmail().trim().toLowerCase())) {
+                String otp = extractParam(request, body, "otp");
+                if (otp == null || otp.trim().isEmpty()) {
+                    writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Verification code (OTP) is required to change your email address.");
+                    return;
+                }
+
+                OtpStore.VerifyResult otpResult = OtpStore.verify("change-email:" + cust.getEmail().trim().toLowerCase() + ":" + cleanEmail, otp.trim());
+                if (otpResult == OtpStore.VerifyResult.EXPIRED) {
+                    writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Verification code has expired. Please request a new code.");
+                    return;
+                } else if (otpResult != OtpStore.VerifyResult.VALID) {
+                    writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid verification code.");
+                    return;
+                }
+            }
+
             Customer existing = customerDao.findByEmail(cleanEmail);
             if (existing != null && !existing.getCustomerId().equals(cust.getCustomerId())) {
                 writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
@@ -630,7 +760,19 @@ public class CustomerAuthAPIController extends HttpServlet {
         }
 
         if (name != null) cust.setName(name.trim());
-        if (identityCard != null) cust.setIdentityCard(identityCard.trim());
+        if (identityCard != null && !identityCard.trim().isEmpty()) {
+            String cleanId = identityCard.trim();
+            if (!cleanId.equals(cust.getIdentityCard())) {
+                Customer existingId = customerDao.findByIdentityCard(cleanId);
+                if (existingId != null && !existingId.getCustomerId().equals(cust.getCustomerId())) {
+                    writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this Citizen ID / Passport already exists.");
+                    return;
+                }
+            }
+            cust.setIdentityCard(cleanId);
+        } else if (identityCard != null) {
+            cust.setIdentityCard(null);
+        }
         if (address != null) cust.setAddress(address.trim());
 
         try {
@@ -1349,7 +1491,16 @@ public class CustomerAuthAPIController extends HttpServlet {
             }
         } catch (Exception ex) {
             log("Unable to update vehicle details", ex);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update vehicle details.");
+            Throwable t = ex;
+            while (t.getCause() != null) {
+                t = t.getCause();
+            }
+            String msg = t.getMessage();
+            if (msg != null && (msg.contains("UQ_Vehicle_Plate") || msg.contains("duplicate key"))) {
+                writeError(response, HttpServletResponse.SC_CONFLICT, "This vehicle plate is already registered to another owner.");
+            } else {
+                writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update vehicle details: " + ex.getMessage());
+            }
         }
     }
 

@@ -170,6 +170,16 @@ public final class GmailNotifier {
         return EMAIL_SERVICE.sendCustomerOtpEmail(recipient, name, otp);
     }
 
+    /** Sends a registration OTP verification email to a customer. */
+    public static boolean sendCustomerRegisterOtp(String recipient, String name, String otp) {
+        return EMAIL_SERVICE.sendCustomerRegisterOtp(recipient, name, otp);
+    }
+
+    /** Sends an email change OTP verification email to a customer. */
+    public static boolean sendCustomerEmailChangeOtp(String recipient, String name, String otp) {
+        return EMAIL_SERVICE.sendCustomerEmailChangeOtp(recipient, name, otp);
+    }
+
     /** Sends a verification code before exposing customer booking tracking data. */
     public static boolean sendBookingTrackOtp(String recipient, String name, String otp) {
         String subject = "SmartParking - Booking lookup code";
@@ -267,6 +277,11 @@ public final class GmailNotifier {
                     + row("Departure", booking.getDepartureTime() != null ? new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(booking.getDepartureTime()) : "")
                     + row("Payment", payment + " - " + amountText)
                     + row("Ticket status", ticket.getStatus())
+                    + "</div>"
+                    + "<div style=\"background:#f8fafc;border:1px dashed #b6c4c9;border-radius:10px;padding:14px 18px;margin:0 0 20px 0\">"
+                    + "<div style=\"font-size:13px;font-weight:700;color:#172033;margin-bottom:6px\">Manual check-out code (QR payload)</div>"
+                    + "<div style=\"font-family:Consolas,Menlo,monospace;font-size:13px;color:#0f3d5c;word-break:break-all;background:#ffffff;border:1px solid #dbe5e8;border-radius:6px;padding:10px 12px\">" + html(ticket.getQrText()) + "</div>"
+                    + "<div style=\"margin-top:6px;font-size:12px;color:#667085\">If you cannot scan your QR, give this code to the staff for manual check-out. Do not share it with anyone.</div>"
                     + "</div>"
                     + "<div style=\"text-align:center;margin:24px 0\"><a href=\"" + html(useLink)
                     + "\" style=\"display:inline-block;background:#0f8b82;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px\">Use booking</a>"
@@ -418,6 +433,69 @@ public final class GmailNotifier {
      * @param body      the plain-text email body
      * @return true if the email was delivered to Gmail's SMTP server
      */
+    /**
+     * Sends an email notification to the old owner of a vehicle whose ownership
+     * has been transferred to another user.
+     *
+     * @param recipient the old owner's email address
+     * @param name      the old owner's name
+     * @param licensePlate the license plate of the vehicle
+     * @return true if sent successfully
+     */
+    public static boolean sendVehicleTransferOldOwner(String recipient, String name, String licensePlate) {
+        if (blank(recipient)) return false;
+        String subject = "SmartParking - Vehicle Ownership Transfer Notice";
+        String html = "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
+                + "<div style=\"max-width:600px;margin:24px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
+                + "<div style=\"background:#d92d20;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
+                + "<div style=\"margin-top:5px;opacity:.9\">Vehicle Ownership Transfer Notice</div></div>"
+                + "<div style=\"padding:26px 28px\"><p>Hello <strong>" + html(name) + "</strong>,</p>"
+                + "<p>This is to inform you that the ownership of the vehicle with license plate <b>" + html(licensePlate) + "</b> has been transferred to another customer account following a dispute/proof verification review.</p>"
+                + "<div style=\"background:#fff1f2;border:1px solid #fecdd3;border-radius:10px;padding:16px;margin:20px 0\">"
+                + "<div style=\"color:#b42318;font-weight:700;margin-bottom:6px\">Impact on your account:</div>"
+                + "<ul style=\"margin:0;padding-left:20px;color:#475467;line-height:1.5\">"
+                + "<li>This vehicle is no longer registered under your account.</li>"
+                + "<li>Any active or pending monthly passes associated with this license plate have been cancelled.</li>"
+                + "<li>Any active or pending bookings for this license plate have been cancelled.</li>"
+                + "</ul>"
+                + "</div>"
+                + "<p style=\"font-size:13px;color:#667085\">If you believe this transfer was made in error or have any questions, please contact our support team immediately.</p>"
+                + "<div style=\"margin-top:24px;font-size:13px;color:#98a2b3\">SmartParking Administration</div>"
+                + "</div></div></body></html>";
+        return EMAIL_SERVICE.sendHtml(recipient, subject, html);
+    }
+
+    /**
+     * Sends an email notification to the new owner of a vehicle whose ownership
+     * transfer request has been approved.
+     *
+     * @param recipient the new owner's email address
+     * @param name      the new owner's name
+     * @param licensePlate the license plate of the vehicle
+     * @return true if sent successfully
+     */
+    public static boolean sendVehicleTransferNewOwner(String recipient, String name, String licensePlate) {
+        if (blank(recipient)) return false;
+        String subject = "SmartParking - Vehicle Ownership Transfer Approved";
+        String html = "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
+                + "<div style=\"max-width:600px;margin:24px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
+                + "<div style=\"background:#0f8b82;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
+                + "<div style=\"margin-top:5px;opacity:.9\">Ownership Transfer Approved</div></div>"
+                + "<div style=\"padding:26px 28px\"><p>Hello <strong>" + html(name) + "</strong>,</p>"
+                + "<p>Great news! Your vehicle ownership dispute and transfer request for license plate <b>" + html(licensePlate) + "</b> has been reviewed and <b>approved</b> by our manager.</p>"
+                + "<div style=\"background:#eef9f8;border:1px solid #bfe4e0;border-radius:10px;padding:16px;margin:20px 0\">"
+                + "<div style=\"color:#0a6e68;font-weight:700;margin-bottom:6px\">Transfer Details:</div>"
+                + "<ul style=\"margin:0;padding-left:20px;color:#334155;line-height:1.5\">"
+                + "<li>Vehicle with plate <b>" + html(licensePlate) + "</b> is now successfully registered to your account.</li>"
+                + "<li>Any of your pending monthly passes or bookings for this plate have been activated.</li>"
+                + "</ul>"
+                + "</div>"
+                + "<p style=\"font-size:13px;color:#667085\">You can now view this vehicle and manage your monthly passes directly from your Customer Dashboard.</p>"
+                + "<div style=\"margin-top:24px;font-size:13px;color:#98a2b3\">SmartParking Administration</div>"
+                + "</div></div></body></html>";
+        return EMAIL_SERVICE.sendHtml(recipient, subject, html);
+    }
+
     private static boolean send(String recipient, String subject, String body) {
         return EMAIL_SERVICE.sendPlainText(recipient, subject, body);
     }

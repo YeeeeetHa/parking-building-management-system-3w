@@ -46,6 +46,8 @@ public class TicketJpaController implements Serializable {
     }
     private EntityManagerFactory emf = null;
 
+    private static final Object TICKET_LOCK = new Object();
+
     /**
      * Instantiates a new EntityManager from the assigned factory.
      * Starts the persistence scope needed for interactions.
@@ -1073,7 +1075,11 @@ public class TicketJpaController implements Serializable {
                 ? "Customer" : customerName.trim());
         debt.setCustomerEmail(BlacklistJpaController.normalizeEmail(customerEmail));
         debt.setLicensePlate(BlacklistJpaController.normalizePlate(licensePlate));
-        debt.setAmount(amount);
+        BigDecimal finalAmount = amount;
+        if (finalAmount != null && finalAmount.compareTo(BigDecimal.ZERO) > 0 && finalAmount.compareTo(new BigDecimal("10000")) < 0) {
+            finalAmount = new BigDecimal("10000");
+        }
+        debt.setAmount(finalAmount);
         debt.setDueAt(new java.util.Date(checkoutAt.getTime()));
         debt.setStatus("BLACKLISTED");
         debt.setCreatedAt(new java.util.Date(checkoutAt.getTime()));
@@ -1420,97 +1426,99 @@ public class TicketJpaController implements Serializable {
 
     private TicketView createBookingTicket(int bookingId, String paymentMethod, long amount,
             boolean paid, Integer monthlyPassId) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-            // Validate potential collision preventing duplicate tickets mapping identical bookings
-            TicketView existing = findByBookingIdInTx(em, bookingId);
-            if (existing != null) {
-                if (monthlyPassId != null) {
-                    attachMonthlyPass(em, existing.ticketId, monthlyPassId);
-                } else {
-                    ensurePayment(em, existing.ticketId, paymentMethod, amount, paid);
+        synchronized (TICKET_LOCK) {
+            EntityManager em = getEntityManager();
+            try {
+                em.getTransaction().begin();
+                // Validate potential collision preventing duplicate tickets mapping identical bookings
+                TicketView existing = findByBookingIdInTx(em, bookingId);
+                if (existing != null) {
+                    if (monthlyPassId != null) {
+                        attachMonthlyPass(em, existing.ticketId, monthlyPassId);
+                    } else {
+                        ensurePayment(em, existing.ticketId, paymentMethod, amount, paid);
+                    }
+                    // Backfill the short code + claim token for confirmation emails.
+                    String code = existing.getTicketCode();
+                    String claim = existing.getClaimToken();
+                    if (string(code).isEmpty() || string(claim).isEmpty()) {
+                        code = QRUtils.generateTicketCode();
+                        claim = QRUtils.generateToken();
+                        em.createNativeQuery(
+                                "UPDATE dbo.Ticket SET ticket_code = ?, guest_claim_token = ? WHERE ticket_id = ?")
+                                .setParameter(1, code)
+                                .setParameter(2, claim)
+                                .setParameter(3, existing.ticketId)
+                                .executeUpdate();
+                        existing.setTicketCode(code);
+                        existing.setClaimToken(claim);
+                    }
+                    em.getTransaction().commit();
+                    existing.newlyCreated = false;
+                    return existing;
                 }
-                // Backfill the short code + claim token for confirmation emails.
-                String code = existing.getTicketCode();
-                String claim = existing.getClaimToken();
-                if (string(code).isEmpty() || string(claim).isEmpty()) {
-                    code = QRUtils.generateTicketCode();
-                    claim = QRUtils.generateToken();
-                    em.createNativeQuery(
-                            "UPDATE dbo.Ticket SET ticket_code = ?, guest_claim_token = ? WHERE ticket_id = ?")
-                            .setParameter(1, code)
-                            .setParameter(2, claim)
-                            .setParameter(3, existing.ticketId)
-                            .executeUpdate();
-                    existing.setTicketCode(code);
-                    existing.setClaimToken(claim);
+
+                // Extract essential parameters natively eliminating overhead mapping full entities
+                List rows = em.createNativeQuery(SQLCommands.PAYMENT_BOOKING_TICKET_SOURCE_NATIVE)
+                        .setParameter(1, bookingId)
+                        .getResultList();
+                if (rows.isEmpty()) {
+                    em.getTransaction().rollback();
+                    return null;
+                }
+
+                // Inject core database components directly guaranteeing sequential consistency
+                Object[] bookingRow = (Object[]) rows.get(0);
+
+                // Short human code + guest claim token are generated before the INSERT
+                // so the static QR token can be derived deterministically from the code.
+                String ticketCode = QRUtils.generateTicketCode();
+                String claimToken = QRUtils.generateToken();
+                String token = QRUtils.deriveToken(ticketCode);
+                Query insertTicket = em.createNativeQuery(monthlyPassId == null
+                        ? SQLCommands.PAYMENT_INSERT_TICKET_NATIVE
+                        : SQLCommands.PAYMENT_INSERT_MONTHLY_PASS_TICKET_NATIVE)
+                        .setParameter(1, bookingId)
+                        .setParameter(2, bookingRow[2])
+                        .setParameter(3, token)
+                        .setParameter(4, "BOOKING_ID=" + bookingId);
+                if (monthlyPassId != null) {
+                    insertTicket.setParameter(5, monthlyPassId);
+                }
+                Object idValue = insertTicket.getSingleResult();
+                int ticketId = toInt(idValue);
+
+                // Build the visual QR from the derived static token and persist it
+                // together with the short code + guest claim token.
+                String qrText = QRUtils.buildQrText(ticketId, token);
+                em.createNativeQuery(
+                        "UPDATE dbo.Ticket SET qr_code = ?, ticket_code = ?, guest_claim_token = ? WHERE ticket_id = ?")
+                        .setParameter(1, qrText)
+                        .setParameter(2, ticketCode)
+                        .setParameter(3, claimToken)
+                        .setParameter(4, ticketId)
+                        .executeUpdate();
+
+                // Monthly passes are the financial authorization themselves. Other
+                // bookings keep the existing per-ticket payment workflow.
+                if (monthlyPassId == null) {
+                    ensurePayment(em, ticketId, paymentMethod, amount, paid);
                 }
                 em.getTransaction().commit();
-                existing.newlyCreated = false;
-                return existing;
+
+                TicketView view = new TicketView(ticketId, bookingId, qrText, "ACTIVE", string(bookingRow[1]));
+                view.setTicketCode(ticketCode);
+                view.setClaimToken(claimToken);
+                view.newlyCreated = true;
+                return view;
+            } catch (RuntimeException exception) {
+                if (em.getTransaction().isActive()) {
+                    em.getTransaction().rollback();
+                }
+                throw exception;
+            } finally {
+                em.close();
             }
-
-            // Extract essential parameters natively eliminating overhead mapping full entities
-            List rows = em.createNativeQuery(SQLCommands.PAYMENT_BOOKING_TICKET_SOURCE_NATIVE)
-                    .setParameter(1, bookingId)
-                    .getResultList();
-            if (rows.isEmpty()) {
-                em.getTransaction().rollback();
-                return null;
-            }
-
-            // Inject core database components directly guaranteeing sequential consistency
-            Object[] bookingRow = (Object[]) rows.get(0);
-
-            // Short human code + guest claim token are generated before the INSERT
-            // so the static QR token can be derived deterministically from the code.
-            String ticketCode = QRUtils.generateTicketCode();
-            String claimToken = QRUtils.generateToken();
-            String token = QRUtils.deriveToken(ticketCode);
-            Query insertTicket = em.createNativeQuery(monthlyPassId == null
-                    ? SQLCommands.PAYMENT_INSERT_TICKET_NATIVE
-                    : SQLCommands.PAYMENT_INSERT_MONTHLY_PASS_TICKET_NATIVE)
-                    .setParameter(1, bookingId)
-                    .setParameter(2, bookingRow[2])
-                    .setParameter(3, token)
-                    .setParameter(4, "BOOKING_ID=" + bookingId);
-            if (monthlyPassId != null) {
-                insertTicket.setParameter(5, monthlyPassId);
-            }
-            Object idValue = insertTicket.getSingleResult();
-            int ticketId = toInt(idValue);
-
-            // Build the visual QR from the derived static token and persist it
-            // together with the short code + guest claim token.
-            String qrText = QRUtils.buildQrText(ticketId, token);
-            em.createNativeQuery(
-                    "UPDATE dbo.Ticket SET qr_code = ?, ticket_code = ?, guest_claim_token = ? WHERE ticket_id = ?")
-                    .setParameter(1, qrText)
-                    .setParameter(2, ticketCode)
-                    .setParameter(3, claimToken)
-                    .setParameter(4, ticketId)
-                    .executeUpdate();
-
-            // Monthly passes are the financial authorization themselves. Other
-            // bookings keep the existing per-ticket payment workflow.
-            if (monthlyPassId == null) {
-                ensurePayment(em, ticketId, paymentMethod, amount, paid);
-            }
-            em.getTransaction().commit();
-
-            TicketView view = new TicketView(ticketId, bookingId, qrText, "ACTIVE", string(bookingRow[1]));
-            view.setTicketCode(ticketCode);
-            view.setClaimToken(claimToken);
-            view.newlyCreated = true;
-            return view;
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw exception;
-        } finally {
-            em.close();
         }
     }
 

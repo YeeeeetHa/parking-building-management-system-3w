@@ -35,6 +35,9 @@ public final class FeeCalculator {
         BigDecimal overdue = nonNegative(overdueFee);
         BigDecimal appliedDiscount = nonNegative(discount);
         BigDecimal minimum = nonNegative(minimumFee);
+        if (minimum.compareTo(new BigDecimal("10000")) < 0) {
+            minimum = new BigDecimal("10000");
+        }
         BigDecimal beforeMinimum = parkingAmount.add(peak).add(overdue).subtract(appliedDiscount)
                 .max(BigDecimal.ZERO);
         BigDecimal minimumAdjustment = beforeMinimum.compareTo(minimum) < 0

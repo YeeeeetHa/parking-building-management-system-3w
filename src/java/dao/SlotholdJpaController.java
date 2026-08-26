@@ -214,7 +214,10 @@ public class SlotholdJpaController implements Serializable {
                     + "AND COALESCE(pa.is_active, 1) = 1 "
                     + "AND UPPER(LTRIM(RTRIM(COALESCE(pa.status, 'ACTIVE')))) = 'ACTIVE' "
                     + "AND UPPER(LTRIM(RTRIM(COALESCE(fl.status, 'ACTIVE')))) = 'ACTIVE' "
-                    + "AND UPPER(LTRIM(RTRIM(COALESCE(bd.status, 'ACTIVE')))) = 'ACTIVE')")
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(bd.status, 'ACTIVE')))) = 'ACTIVE')"
+                    + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket t JOIN dbo.Booking b2 ON t.booking_id = b2.booking_id "
+                    + "WHERE b2.slot_id = ? AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED'))")
                     .setParameter(1, slotId)
                     .setParameter(2, holdToken)
                     .setParameter(3, arrivalTime)
@@ -231,6 +234,7 @@ public class SlotholdJpaController implements Serializable {
                     .setParameter(14, bufferMinutes)
                     .setParameter(15, arrivalTime)
                     .setParameter(16, slotId)
+                    .setParameter(17, slotId)
                     .getResultList();
             if (rows.isEmpty()) {
                 em.getTransaction().rollback();

@@ -306,8 +306,8 @@ export default function SlotSelectionStep({
             }}
           >
             <option value="1">Motorbike</option>
-            <option value="2">Sedan / Car</option>
-            <option value="3">Truck</option>
+            <option value="2">Sedan</option>
+            <option value="3">SUV</option>
           </select>
         </div>
 

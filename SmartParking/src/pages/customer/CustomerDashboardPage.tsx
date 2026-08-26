@@ -163,8 +163,8 @@ export default function CustomerDashboardPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const tabParam = searchParams.get('tab') as 'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings' | null
-  const VALID_CUSTOMER_DASHBOARD_TABS = ['bookings', 'passes', 'vehicles', 'feedback', 'settings'] as const
+  const tabParam = searchParams.get('tab') as 'bookings' | 'history' | 'passes' | 'vehicles' | 'feedback' | 'settings' | null
+  const VALID_CUSTOMER_DASHBOARD_TABS = ['bookings', 'history', 'passes', 'vehicles', 'feedback', 'settings'] as const
   type CustomerDashboardTab = typeof VALID_CUSTOMER_DASHBOARD_TABS[number]
   const { isAuthenticated, customer, token } = useCustomerAuth()
 
@@ -218,15 +218,27 @@ export default function CustomerDashboardPage() {
     })
   }, [vehicles])
 
-  const filteredBookings = bookings.filter((b) => {
-    if (bookingTypeFilter === 'all') return true
-    if (bookingTypeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
-    if (bookingTypeFilter === 'monthly_pass') return b.bookingType === 'MONTHLY_PASS'
-    if (bookingTypeFilter === 'online') {
-      return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
-    }
-    return true
-  }).sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
+   const activeBookingsCount = useMemo(() => {
+     return bookings.filter(b => ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase())).length
+   }, [bookings])
+
+   const historyBookingsCount = useMemo(() => {
+     return bookings.filter(b => !['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase())).length
+   }, [bookings])
+
+   const filteredBookings = bookings.filter((b) => {
+     const isActive = ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase())
+     if (activeTab === 'bookings' && !isActive) return false
+     if (activeTab === 'history' && isActive) return false
+
+     if (bookingTypeFilter === 'all') return true
+     if (bookingTypeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
+     if (bookingTypeFilter === 'monthly_pass') return b.bookingType === 'MONTHLY_PASS'
+     if (bookingTypeFilter === 'online') {
+       return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
+     }
+     return true
+   }).sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
   const { data: vehicleTypes, loading: vehicleTypesLoading } = useVehicleTypes()
   const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
   const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
@@ -258,6 +270,22 @@ export default function CustomerDashboardPage() {
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
   const [toast, setToast] = useState<{ type: 'success' | 'danger' | 'warning'; message: string } | null>(null)
+
+  // Email change OTP state
+  const [changeEmailOtp, setChangeEmailOtp] = useState('')
+  const [changeEmailOtpSent, setChangeEmailOtpSent] = useState(false)
+  const [sendingChangeEmailOtp, setSendingChangeEmailOtp] = useState(false)
+  const [changeEmailOtpTimer, setChangeEmailOtpTimer] = useState(0)
+  const [changeEmailOtpSuccessMsg, setChangeEmailOtpSuccessMsg] = useState('')
+  const [changeEmailOtpErr, setChangeEmailOtpErr] = useState('')
+
+  // Countdown timer for email change OTP
+  useEffect(() => {
+    if (changeEmailOtpTimer > 0) {
+      const timer = setTimeout(() => setChangeEmailOtpTimer(changeEmailOtpTimer - 1), 1000)
+      return () => clearTimeout(timer)
+    }
+  }, [changeEmailOtpTimer])
 
   useEffect(() => {
     if (toast) {
@@ -725,10 +753,54 @@ export default function CustomerDashboardPage() {
     }
   }, [customer])
 
+  // Send OTP for email change
+  const handleSendChangeEmailOtp = async () => {
+    setProfileErrors({})
+    setChangeEmailOtpSuccessMsg('')
+    setChangeEmailOtpErr('')
+    setToast(null)
+
+    const emailErr = validateEmail(profileForm.email)
+    if (emailErr) {
+      setProfileErrors({ email: emailErr })
+      return
+    }
+
+    if (profileForm.email.trim().toLowerCase() === customer?.email?.trim().toLowerCase()) {
+      setProfileErrors({ email: 'Please enter a different email address.' })
+      return
+    }
+
+    setSendingChangeEmailOtp(true)
+    try {
+      const res = await fetch(apiUrl('/api/v1/customer/auth/send-change-email-otp'), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token || ''}`,
+        },
+        body: JSON.stringify({ email: profileForm.email.trim().toLowerCase() }),
+      })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        setChangeEmailOtpSent(true)
+        setChangeEmailOtpSuccessMsg('Verification code sent to your new email.')
+        setChangeEmailOtpTimer(60)
+      } else {
+        setToast({ type: 'danger', message: data.message || 'Failed to send verification code.' })
+      }
+    } catch {
+      setToast({ type: 'danger', message: 'Failed to send verification code. Check server connection.' })
+    } finally {
+      setSendingChangeEmailOtp(false)
+    }
+  }
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     setToast(null)
     setProfileErrors({})
+    setChangeEmailOtpErr('')
 
     const errors: Record<string, string> = {}
     const nameErr = validateName(profileForm.name)
@@ -745,6 +817,19 @@ export default function CustomerDashboardPage() {
       setProfileErrors(errors)
       return
     }
+
+    const emailChanged = profileForm.email.trim().toLowerCase() !== customer?.email?.trim().toLowerCase()
+    if (emailChanged) {
+      if (!changeEmailOtpSent) {
+        setToast({ type: 'danger', message: 'Please request a verification code and verify your new email first.' })
+        return
+      }
+      if (!changeEmailOtp.trim()) {
+        setChangeEmailOtpErr('Verification code is required.')
+        return
+      }
+    }
+
     setSavingProfile(true)
     try {
       const res = await fetch(apiUrl('/api/v1/customer/auth/profile'), {
@@ -753,7 +838,10 @@ export default function CustomerDashboardPage() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token || ''}`,
         },
-        body: JSON.stringify(profileForm),
+        body: JSON.stringify({
+          ...profileForm,
+          otp: changeEmailOtp.trim()
+        }),
       })
       if (res.status === 401) {
         clearCustomerAuth()
@@ -1192,7 +1280,14 @@ export default function CustomerDashboardPage() {
                         <tr key={debt.debtId}>
                           <td className="fw-bold">#{debt.debtId}</td>
                           <td>#{debt.bookingId}</td>
-                          <td className="fw-bold text-danger">{Number(debt.amount).toLocaleString('vi-VN')} VND</td>
+                           <td className="fw-bold text-danger">
+                             {Number(debt.amount).toLocaleString('vi-VN')} VND
+                             {Number(debt.amount) === 10000 && (
+                               <span className="d-block text-warning small fw-normal" style={{ fontSize: '0.7rem', marginTop: '2px' }}>
+                                 <i className="bi bi-info-circle me-1"></i> Minimum fee is 10,000 VND
+                               </span>
+                             )}
+                           </td>
                           <td>
                             {new Date(debt.dueAt).toLocaleString('vi-VN')}
                           </td>
@@ -1294,7 +1389,19 @@ export default function CustomerDashboardPage() {
                 onClick={() => setActiveTab('bookings')}
               >
                 <i className="bi bi-journal-check me-2"></i>
-                My Bookings ({bookings.length})
+                My Bookings ({activeBookingsCount})
+              </button>
+              <button
+                id="dashboard-tab-history"
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'history'}
+                aria-controls="dashboard-tab-panel"
+                className={`${styles.tabBtn} ${activeTab === 'history' ? styles.tabActive : ''}`}
+                onClick={() => setActiveTab('history')}
+              >
+                <i className="bi bi-clock-history me-2"></i>
+                Parking History ({historyBookingsCount})
               </button>
               <button
                 id="dashboard-tab-passes"
@@ -1362,10 +1469,12 @@ export default function CustomerDashboardPage() {
                   </div>
                 ) : (
                   <>
-                    {activeTab === 'bookings' && (
+                    {(activeTab === 'bookings' || activeTab === 'history') && (
                       <>
                         <div className="mb-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
-                          <h5 className="fw-bold m-0 text-dark" style={{ fontSize: '1.1rem' }}>Parking Bookings Ledger</h5>
+                          <h5 className="fw-bold m-0 text-dark" style={{ fontSize: '1.1rem' }}>
+                            {activeTab === 'bookings' ? 'Parking Bookings Ledger' : 'Parking Session History'}
+                          </h5>
                           <div className="d-flex gap-2 align-items-center">
                             <label htmlFor="dashboardBookingFilter" className="small fw-semibold text-muted mb-0">Filter Type:</label>
                             <select
@@ -1414,16 +1523,16 @@ export default function CustomerDashboardPage() {
                               ))}
                             </tbody>
                           </table>
-                        ) : bookings.length > 0 ? (
+                        ) : (bookings.filter(b => (activeTab === 'bookings' ? ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase()) : !['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase()))).length > 0) ? (
                           <div className={styles.emptyState}>
                             <i className="bi bi-folder2-open"></i>
-                            <p>No bookings matching the selected filter.</p>
+                            <p>No records matching the selected filter.</p>
                           </div>
                         ) : (
                           <div className={styles.emptyState}>
                             <i className="bi bi-folder2-open"></i>
-                            <p>No parking bookings linked to your account yet.</p>
-                            <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>
+                            <p>{activeTab === 'bookings' ? 'No active parking bookings linked to your account yet.' : 'No completed or historical parking logs found.'}</p>
+                            {activeTab === 'bookings' && <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>}
                           </div>
                         )}
                       </>
@@ -1698,17 +1807,87 @@ export default function CustomerDashboardPage() {
                             <div className="col-md-6">
                               <div className={styles.formGroup}>
                                 <label htmlFor="profEmail">Email Address *</label>
-                                <input
-                                  id="profEmail"
-                                  type="email"
-                                  className={`${styles.inputDark} ${profileErrors.email ? styles.inputInvalid : ''}`}
-                                  placeholder="you@example.com"
-                                  value={profileForm.email}
-                                  onChange={(e) => { setProfileForm({ ...profileForm, email: e.target.value }); if (profileErrors.email) setProfileErrors(p => ({ ...p, email: '' })) }}
-                                />
+                                <div className="d-flex gap-2">
+                                  <input
+                                    id="profEmail"
+                                    type="email"
+                                    className={`${styles.inputDark} ${profileErrors.email ? styles.inputInvalid : ''}`}
+                                    placeholder="you@example.com"
+                                    value={profileForm.email}
+                                    onChange={(e) => {
+                                      setProfileForm({ ...profileForm, email: e.target.value });
+                                      if (profileErrors.email) setProfileErrors(p => ({ ...p, email: '' }));
+                                      setChangeEmailOtpSent(false);
+                                      setChangeEmailOtpSuccessMsg('');
+                                      setChangeEmailOtpTimer(0);
+                                    }}
+                                    style={{ flex: 1 }}
+                                  />
+                                  {profileForm.email.trim().toLowerCase() !== customer?.email?.trim().toLowerCase() && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline-info"
+                                      style={{
+                                        borderColor: '#14b8a6',
+                                        color: '#14b8a6',
+                                        fontWeight: 600,
+                                        minWidth: '110px',
+                                      }}
+                                      onClick={handleSendChangeEmailOtp}
+                                      disabled={sendingChangeEmailOtp || changeEmailOtpTimer > 0}
+                                    >
+                                      {sendingChangeEmailOtp ? (
+                                        <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                      ) : changeEmailOtpTimer > 0 ? (
+                                        `Resend (${changeEmailOtpTimer}s)`
+                                      ) : (
+                                        'Send Code'
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+                                {profileForm.email.trim().toLowerCase() !== customer?.email?.trim().toLowerCase() && (
+                                  <div className="mt-1">
+                                    <button
+                                      type="button"
+                                      className="btn btn-link btn-sm text-decoration-none p-0"
+                                      style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 500 }}
+                                      onClick={() => {
+                                        setProfileForm({ ...profileForm, email: customer.email });
+                                        setChangeEmailOtpSent(false);
+                                        setChangeEmailOtpSuccessMsg('');
+                                        setChangeEmailOtpTimer(0);
+                                      }}
+                                    >
+                                      <i className="bi bi-x-circle me-1"></i> Cancel Change
+                                    </button>
+                                  </div>
+                                )}
                                 {profileErrors.email && <div className={styles.fieldError}>{profileErrors.email}</div>}
+                                {changeEmailOtpSuccessMsg && <div className="text-success small mt-1"><i aria-hidden="true" className="bi bi-check-circle-fill"></i> {changeEmailOtpSuccessMsg}</div>}
                               </div>
                             </div>
+
+                            {profileForm.email.trim().toLowerCase() !== customer?.email?.trim().toLowerCase() && changeEmailOtpSent && (
+                              <div className="col-md-6">
+                                <div className={styles.formGroup}>
+                                  <label htmlFor="changeEmailOtp">Verification Code (OTP)</label>
+                                  <input
+                                    id="changeEmailOtp"
+                                    type="text"
+                                    className={`${styles.inputDark} ${changeEmailOtpErr ? styles.inputInvalid : ''}`}
+                                    placeholder="Enter 6-digit code"
+                                    maxLength={6}
+                                    value={changeEmailOtp}
+                                    onChange={(e) => {
+                                      setChangeEmailOtp(e.target.value);
+                                      setChangeEmailOtpErr('');
+                                    }}
+                                  />
+                                  {changeEmailOtpErr && <div className={styles.fieldError}>{changeEmailOtpErr}</div>}
+                                </div>
+                              </div>
+                            )}
                             <div className="col-md-6">
                               <div className={styles.formGroup}>
                                 <label htmlFor="profIdentity">Citizen ID / Passport</label>

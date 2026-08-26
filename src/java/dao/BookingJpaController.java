@@ -549,9 +549,12 @@ public class BookingJpaController implements Serializable {
             }
             Long slotConflicts = ((Number) em.createNativeQuery(
                     "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE slot_id = ? "
-                    + "AND LOWER(LTRIM(RTRIM(status))) IN ('active','occupied','pending-approval','needs-review') "
+                    + "AND ( (LOWER(LTRIM(RTRIM(status))) IN ('active','occupied','pending-approval','needs-review') "
                     + "AND target_time < DATEADD(minute, ?, ?) "
-                    + "AND DATEADD(minute, -?, ?) < COALESCE(departure_time, DATEADD(hour, 2, target_time))")
+                    + "AND DATEADD(minute, -?, ?) < COALESCE(departure_time, DATEADD(hour, 2, target_time))) "
+                    + "OR EXISTS (SELECT 1 FROM dbo.Ticket t WHERE t.booking_id = dbo.Booking.booking_id "
+                    + "AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED')) )")
                     .setParameter(1, booking.getSlotId().getSlotId())
                     .setParameter(2, bufferMinutes)
                     .setParameter(3, booking.getDepartureTime())
