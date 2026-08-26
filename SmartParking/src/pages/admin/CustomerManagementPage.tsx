@@ -172,7 +172,7 @@ export default function CustomerManagementPage() {
     })
   }, [plateApprovals, approvalsStatusFilter])
 
-  const { sortedItems: sortedPlateApprovals, sortKey: approvalsSortKey, sortDir: approvalsSortDir, handleSort: handleApprovalsSort, setSortDir: setApprovalsSortDir } = useTableSort(
+  const { sortedItems: sortedPlateApprovals, sortKey: approvalsSortKey, sortDir: approvalsSortDir, handleSort: handleApprovalsSort, setSortKey: setApprovalsSortKey, setSortDir: setApprovalsSortDir } = useTableSort(
     filteredPlateApprovals,
     'created_at',
     'desc'
@@ -794,10 +794,10 @@ export default function CustomerManagementPage() {
                   type="button"
                   className="btn btn-light btn-sm rounded-circle p-1 d-inline-flex align-items-center justify-content-center border"
                   style={{ width: '32px', height: '32px' }}
-                  onClick={() => setApprovalsSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                  title={`Toggle order (currently ${approvalsSortOrder.toUpperCase()})`}
+                  onClick={() => setApprovalsSortDir(prev => prev === 'asc' ? 'desc' : 'asc')}
+                  title={`Toggle order (currently ${approvalsSortDir.toUpperCase()})`}
                 >
-                  <i className={`bi ${approvalsSortOrder === 'asc' ? 'bi-sort-up' : 'bi-sort-down'} fs-5`}></i>
+                  <i className={`bi ${approvalsSortDir === 'asc' ? 'bi-sort-up' : 'bi-sort-down'} fs-5`}></i>
                 </button>
 
                 <button

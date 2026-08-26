@@ -549,6 +549,15 @@ export default function VehicleTrackingPage() {
                             <i className="bi bi-images me-1"></i>
                             Evidence
                           </button>
+                          {v.booking_id && getStatusCategory(v) === 'inside' && (
+                            <button
+                              className="btn btn-sm btn-outline-primary"
+                              onClick={() => openRelocation(v.booking_id, v.slot_code || 'Unassigned', v.vehicle_type || '')}
+                            >
+                              <i className="bi bi-arrow-left-right me-1"></i>
+                              Relocate
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

@@ -267,7 +267,7 @@ export default function BlacklistPage() {
       status: (r) => r.debt?.status || 'ACTIVE',
       kind: (r) => r.kind,
       reason: (r) => r.reason || '',
-      createdByName: (r) => r.createdByName || '',
+      createdByName: (r) => r.staffName || '',
     }
   )
 

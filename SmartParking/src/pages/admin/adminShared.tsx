@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { clearAuth, getAuthToken, readSession, requestJson } from './adminApi'
@@ -511,7 +511,8 @@ export function AttachmentLightbox({ fileName, filePath, fileType, onClose }: {
 
 /* ── Universal Table Sorting Helpers ────────────────────────── */
 
-export { useTableSort, type SortDirection } from '../../hooks/useTableSort'
+import { useTableSort, type SortDirection } from '../../hooks/useTableSort'
+export { useTableSort, type SortDirection }
 
 export function ThSort({
   label,

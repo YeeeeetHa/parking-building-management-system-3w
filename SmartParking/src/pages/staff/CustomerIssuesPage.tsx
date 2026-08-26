@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { requestJson, formatDate } from '../admin/adminApi'
 import { AdminLayout, Alert, AttachmentLightbox, Modal, ModalHeader, Toast, ThSort, useTableSort } from '../admin/adminShared'
 
@@ -97,10 +97,6 @@ function priorityBadge(priority: string) {
 
 const PRIORITY_RANK: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 }
 
-function timeOf(value: string): number {
-  const time = new Date(value).getTime()
-  return Number.isNaN(time) ? 0 : time
-}
 
 const STATUS_TABS = [
   { value: '', label: 'All' },

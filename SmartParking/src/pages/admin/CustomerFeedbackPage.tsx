@@ -87,6 +87,7 @@ export default function CustomerFeedbackPage() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
   const { sortedItems: sortedFeedbacks, sortKey, sortDir, handleSort } = useTableSort(feedbacks, 'createdAt', 'desc')
 
   // Global notification banner state displayed above the page filters
