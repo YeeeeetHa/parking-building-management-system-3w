@@ -1640,91 +1640,18 @@ export default function SlotManagementTab({
 
       {/* ── Single Slot Modal ────────────────────────────── */}
       {slotCrud.modalOpen && (
-        <Modal onClose={slotCrud.close}>
+        <Modal onClose={slotCrud.close} className={slotCrud.editing ? 'sp-modal-sm' : ''}>
           <form onSubmit={slotCrud.submit}>
             <ModalHeader close={slotCrud.close} title={slotCrud.editing ? `Edit Slot ${slotCrud.editing.slotCode}` : 'Create Parking Slot'} />
             <div className="p-3">
               {slotCrud.editing ? (
-                <div className="mb-3">
-                  <label className="form-label fw-bold">Target Zone (Area)</label>
-                  <div className="form-control bg-light text-muted d-flex align-items-center justify-content-between">
-                    <span>
-                      <i className="bi bi-geo-alt-fill me-1.5 text-secondary"></i>
-                      {areas.find(a => a.areaId === slotCrud.editing?.areaId)?.areaCode || slotCrud.editing?.areaCode || 'Assigned Zone'}
-                      {' '}(Floor: {floors.find(f => f.floorId === (areas.find(a => a.areaId === slotCrud.editing?.areaId)?.floorId))?.floorCode || '—'})
-                    </span>
-                    <span className="badge bg-secondary-subtle text-secondary border">Fixed Location</span>
-                  </div>
+                <>
+                  {/* Hidden metadata preserving slot's physical zone and vehicle type */}
                   <input type="hidden" name="areaId" value={String(slotCrud.editing.areaId || '')} />
-                  <div className="form-text text-muted small mt-1">Physical slot location is fixed to its designated zone.</div>
-                </div>
-              ) : (
-                <div className="mb-3">
-                  <label className="form-label fw-bold">Target Zone (Area) *</label>
-                  <select
-                    name="areaId"
-                    required
-                    className="form-select"
-                    value={selectedSingleAreaId}
-                    onChange={e => setSelectedSingleAreaId(Number(e.target.value))}
-                  >
-                    <option value="">-- Select target zone --</option>
-                    {areas.filter(a => a.status === 'ACTIVE').map(a => (
-                      <option key={a.areaId} value={a.areaId}>
-                        {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {slotCrud.editing ? (
-                <div className="mb-3">
-                  <label className="form-label fw-bold">Designated Vehicle Type</label>
-                  <div className="form-control bg-light text-muted d-flex align-items-center justify-content-between">
-                    <span>
-                      <i className={`bi ${formatSlotVehicleType(slotCrud.editing.vehicleTypeName || slotCrud.editing.slotType).icon} me-1.5 text-secondary`}></i>
-                      {formatSlotVehicleType(slotCrud.editing.vehicleTypeName || slotCrud.editing.slotType).name}
-                    </span>
-                    <span className="badge bg-secondary-subtle text-secondary border">Fixed Specification</span>
-                  </div>
                   <input type="hidden" name="vehicleTypeId" value={slotCrud.editing.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : ''} />
                   <input type="hidden" name="slotType" value={slotCrud.editing.slotType || ''} />
-                  <div className="form-text text-muted small mt-1">Slot dimensions and vehicle specifications are physically fixed for this slot.</div>
-                </div>
-              ) : (
-                <div className="mb-3">
-                  <label className="form-label fw-bold">Vehicle Type</label>
-                  <select
-                    name="vehicleTypeId"
-                    className="form-select"
-                    defaultValue=""
-                    required={!singleDedicatedVt}
-                    key={`single-vt-${selectedSingleAreaId}-new`}
-                  >
-                    {singleDedicatedVt ? (
-                      <option value="">-- Use zone default ({singleDedicatedVt.typeName}) --</option>
-                    ) : (
-                      <>
-                        <option value="">-- Select vehicle type (Required) --</option>
-                        {concreteVehicleTypes.map(v => (
-                          <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
-                        ))}
-                      </>
-                    )}
-                  </select>
-                  <div className="form-text text-muted small mt-1">
-                    {singleDedicatedVt
-                      ? `This zone is dedicated to ${singleDedicatedVt.typeName}. Slots will inherit this type.`
-                      : 'Hybrid zone: Select the vehicle type for this slot.'}
-                  </div>
-                </div>
-              )}
 
-              {/* Status Selector */}
-              {slotCrud.editing && (() => {
-                const editStatus = (slotCrud.editing.status || '').trim().toUpperCase()
-                return (
+                  {/* Operational Status */}
                   <div className="mb-3">
                     <label className="form-label fw-bold">Operational Status</label>
                     <select
@@ -1733,7 +1660,7 @@ export default function SlotManagementTab({
                       defaultValue={
                         slotCrud.editing.isActive === false
                           ? 'Disabled'
-                          : editStatus === 'MAINTENANCE'
+                          : (slotCrud.editing.status || '').trim().toUpperCase() === 'MAINTENANCE'
                           ? 'Maintenance'
                           : 'Available'
                       }
@@ -1743,26 +1670,81 @@ export default function SlotManagementTab({
                       <option value="Disabled">⚫ Disabled (Inactive)</option>
                     </select>
                   </div>
-                )
-              })()}
 
-              <div className="mb-3">
-                <label className="form-label">{slotCrud.editing ? 'Slot Code *' : 'Custom Slot Code (Optional)'}</label>
-                <input
-                  name="slotCode"
-                  defaultValue={slotCrud.editing?.slotCode ?? ''}
-                  className="form-control"
-                  placeholder={slotCrud.editing ? 'e.g. A-101' : 'Leave blank to auto-generate next in sequence (e.g. A-005)'}
-                  required={!!slotCrud.editing}
-                />
-              </div>
+                  {/* Slot Code */}
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Slot Code *</label>
+                    <input
+                      name="slotCode"
+                      defaultValue={slotCrud.editing.slotCode ?? ''}
+                      className="form-control font-monospace fw-semibold"
+                      placeholder="e.g. A-101"
+                      required
+                    />
+                  </div>
 
-              {slotCrud.editing?.createdAt && (
-                <div className="mb-3">
-                  <span className="text-muted small">
-                    <i className="bi bi-calendar3 me-1"></i>Created At: {formatFullDateTime(slotCrud.editing.createdAt)}
-                  </span>
-                </div>
+                  {slotCrud.editing.createdAt && (
+                    <div className="text-muted small d-flex align-items-center gap-1 mt-2">
+                      <i className="bi bi-calendar3"></i>Created At: {formatFullDateTime(slotCrud.editing.createdAt)}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Target Zone (Area) *</label>
+                    <select
+                      name="areaId"
+                      required
+                      className="form-select"
+                      value={selectedSingleAreaId}
+                      onChange={e => setSelectedSingleAreaId(Number(e.target.value))}
+                    >
+                      <option value="">-- Select target zone --</option>
+                      {areas.filter(a => a.status === 'ACTIVE').map(a => (
+                        <option key={a.areaId} value={a.areaId}>
+                          {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Vehicle Type</label>
+                    <select
+                      name="vehicleTypeId"
+                      className="form-select"
+                      defaultValue=""
+                      required={!singleDedicatedVt}
+                      key={`single-vt-${selectedSingleAreaId}-new`}
+                    >
+                      {singleDedicatedVt ? (
+                        <option value="">-- Use zone default ({singleDedicatedVt.typeName}) --</option>
+                      ) : (
+                        <>
+                          <option value="">-- Select vehicle type (Required) --</option>
+                          {concreteVehicleTypes.map(v => (
+                            <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
+                          ))}
+                        </>
+                      )}
+                    </select>
+                    <div className="form-text text-muted small mt-1">
+                      {singleDedicatedVt
+                        ? `This zone is dedicated to ${singleDedicatedVt.typeName}. Slots will inherit this type.`
+                        : 'Hybrid zone: Select the vehicle type for this slot.'}
+                    </div>
+                  </div>
+
+                  <div className="mb-3">
+                    <label className="form-label">Custom Slot Code (Optional)</label>
+                    <input
+                      name="slotCode"
+                      className="form-control"
+                      placeholder="Leave blank to auto-generate next in sequence (e.g. A-005)"
+                    />
+                  </div>
+                </>
               )}
             </div>
             <ModalFooter busy={false} close={slotCrud.close} label={slotCrud.editing ? 'Save Changes' : 'Create Slot'} />

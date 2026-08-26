@@ -560,6 +560,10 @@ body:has(.sp-admin-page) #root {
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
+.sp-modal-sm {
+  width: min(420px, 92vw);
+}
+
 .sp-modal-lg {
   width: min(820px, 100%);
 }
