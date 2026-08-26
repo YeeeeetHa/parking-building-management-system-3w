@@ -73,9 +73,9 @@ public class PricingRulePublicController extends HttpServlet {
 
                 RuleEntry entry = new RuleEntry();
                 entry.ruleId = rule.getRuleId();
-                entry.firstHourPrice = rule.getFirstHourPrice();
-                entry.nextHourPrice = rule.getNextHourPrice();
-                entry.maxDailyPrice = rule.getMaxDailyPrice();
+                entry.firstHourPrice = securePrice(rule.getFirstHourPrice());
+                entry.nextHourPrice = securePrice(rule.getNextHourPrice());
+                entry.maxDailyPrice = securePrice(rule.getMaxDailyPrice());
 
                 group.rules.append(group.ruleCount > 0 ? "," : "");
                 group.rules.append("{")
@@ -127,6 +127,13 @@ public class PricingRulePublicController extends HttpServlet {
     private String escapeJson(String value) {
         if (value == null) return "";
         return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    private java.math.BigDecimal securePrice(java.math.BigDecimal price) {
+        if (price == null || price.compareTo(new java.math.BigDecimal("10000")) < 0) {
+            return new java.math.BigDecimal("10000");
+        }
+        return price;
     }
 
     /* ── Inner helper types ─────────────────── */
