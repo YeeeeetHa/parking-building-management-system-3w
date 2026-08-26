@@ -54,42 +54,46 @@ export default function AdminFacilityManagementPage() {
 
       {/* ── Top Mini-Tabs Navigation ─────────────────────────────── */}
       <div className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 pb-2 border-bottom sp-account-safe-header">
-        <ul className="nav nav-pills gap-2">
-          <li className="nav-item">
-            <button
-              className={`nav-link fw-semibold px-3 ${activeTab === 'buildings' ? 'active' : 'btn-light'}`}
-              onClick={() => setActiveTab('buildings')}
-            >
-              <i className="bi bi-building me-2"></i>Buildings ({buildings.length})
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              className={`nav-link fw-semibold px-3 ${activeTab === 'floors' ? 'active' : 'btn-light'}`}
-              onClick={() => setActiveTab('floors')}
-            >
-              <i className="bi bi-layers me-2"></i>Floors & Zones ({floors.length} / {areas.length})
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              className={`nav-link fw-semibold px-3 ${activeTab === 'slots' ? 'active' : 'btn-light'}`}
-              onClick={() => setActiveTab('slots')}
-            >
-              <i className="bi bi-grid-3x3-gap me-2"></i>Parking Slots ({slots.length})
-            </button>
-          </li>
-          <li className="nav-item">
-            <button
-              className={`nav-link fw-semibold px-3 ${activeTab === 'vehicle-types' ? 'active' : 'btn-light'}`}
-              onClick={() => setActiveTab('vehicle-types')}
-            >
-              <i className="bi bi-truck me-2"></i>Vehicle Types ({vehicleTypes.length})
-            </button>
-          </li>
-        </ul>
-        <button className="btn btn-outline-primary btn-sm" onClick={() => void loadAll()}>
-          <i className="bi bi-arrow-clockwise me-1"></i>Refresh
+        <div className="sp-subtabs" role="tablist" aria-label="Facility management subtabs">
+          <button
+            type="button"
+            className={`sp-subtab-btn ${activeTab === 'buildings' ? 'active' : ''}`}
+            onClick={() => setActiveTab('buildings')}
+            role="tab"
+            aria-selected={activeTab === 'buildings'}
+          >
+            <i className="bi bi-building"></i>Buildings ({buildings.length})
+          </button>
+          <button
+            type="button"
+            className={`sp-subtab-btn ${activeTab === 'floors' ? 'active' : ''}`}
+            onClick={() => setActiveTab('floors')}
+            role="tab"
+            aria-selected={activeTab === 'floors'}
+          >
+            <i className="bi bi-layers"></i>Floors & Zones ({floors.length} / {areas.length})
+          </button>
+          <button
+            type="button"
+            className={`sp-subtab-btn ${activeTab === 'slots' ? 'active' : ''}`}
+            onClick={() => setActiveTab('slots')}
+            role="tab"
+            aria-selected={activeTab === 'slots'}
+          >
+            <i className="bi bi-grid-3x3-gap"></i>Parking Slots ({slots.length})
+          </button>
+          <button
+            type="button"
+            className={`sp-subtab-btn ${activeTab === 'vehicle-types' ? 'active' : ''}`}
+            onClick={() => setActiveTab('vehicle-types')}
+            role="tab"
+            aria-selected={activeTab === 'vehicle-types'}
+          >
+            <i className="bi bi-truck"></i>Vehicle Types ({vehicleTypes.length})
+          </button>
+        </div>
+        <button className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1" onClick={() => void loadAll()}>
+          <i className="bi bi-arrow-clockwise"></i>Refresh
         </button>
       </div>
 

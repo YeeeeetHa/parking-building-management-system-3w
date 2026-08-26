@@ -478,28 +478,28 @@ export default function CustomerManagementPage() {
       </div>
 
       {/* Sub tabs for Customer Accounts and Special Plate Approvals */}
-      <ul className="nav nav-tabs mb-4 border-bottom-0">
-        <li className="nav-item">
+      <div className="mb-4">
+        <div className="sp-subtabs" role="tablist" aria-label="Customer management subtabs">
           <button
             type="button"
-            className={`nav-link fw-semibold px-4 py-2 border-0 rounded-0 ${activeSubTab === 'accounts' ? 'active border-bottom border-primary border-3 text-primary bg-transparent' : 'text-secondary bg-transparent'}`}
+            className={`sp-subtab-btn ${activeSubTab === 'accounts' ? 'active' : ''}`}
             onClick={() => setActiveSubTab('accounts')}
-            style={{ borderBottom: activeSubTab === 'accounts' ? '3px solid var(--bs-primary)' : 'none' }}
+            role="tab"
+            aria-selected={activeSubTab === 'accounts'}
           >
-            <i className="bi bi-people-fill me-2"></i>Customer Accounts
+            <i className="bi bi-people-fill"></i>Customer Accounts
           </button>
-        </li>
-        <li className="nav-item">
           <button
             type="button"
-            className={`nav-link fw-semibold px-4 py-2 border-0 rounded-0 ${activeSubTab === 'approvals' ? 'active border-bottom border-primary border-3 text-primary bg-transparent' : 'text-secondary bg-transparent'}`}
+            className={`sp-subtab-btn ${activeSubTab === 'approvals' ? 'active' : ''}`}
             onClick={() => setActiveSubTab('approvals')}
-            style={{ borderBottom: activeSubTab === 'approvals' ? '3px solid var(--bs-primary)' : 'none' }}
+            role="tab"
+            aria-selected={activeSubTab === 'approvals'}
           >
-            <i className="bi bi-shield-check me-2"></i>Special Plate Approvals & Disputes
+            <i className="bi bi-shield-check"></i>Special Plate Approvals & Disputes
           </button>
-        </li>
-      </ul>
+        </div>
+      </div>
 
       {alert.message && (
         <div className="mb-4">

@@ -90,24 +90,24 @@ export default function AdminMonthlyPassesPage() {
             </p>
           </div>
           <div className="sp-monthly-controls">
-            <div className="sp-monthly-tabs" role="tablist" aria-label="Monthly pass management views">
+            <div className="sp-subtabs" role="tablist" aria-label="Monthly pass management views">
               <button
                 type="button"
-                className={`btn btn-sm px-4 rounded-pill fw-semibold ${activeTab === 'passes' ? 'btn-dark' : 'btn-light text-secondary'}`}
+                className={`sp-subtab-btn ${activeTab === 'passes' ? 'active' : ''}`}
                 onClick={() => setActiveTab('passes')}
                 role="tab"
                 aria-selected={activeTab === 'passes'}
               >
-                <i className="bi bi-card-checklist me-2"></i>Issued Subscriptions
+                <i className="bi bi-card-checklist"></i>Issued Subscriptions
               </button>
               <button
                 type="button"
-                className={`btn btn-sm px-4 rounded-pill fw-semibold ${activeTab === 'plans' ? 'btn-dark' : 'btn-light text-secondary'}`}
+                className={`sp-subtab-btn ${activeTab === 'plans' ? 'active' : ''}`}
                 onClick={() => setActiveTab('plans')}
                 role="tab"
                 aria-selected={activeTab === 'plans'}
               >
-                <i className="bi bi-tags-fill me-2"></i>Pricing & Plan Tiers
+                <i className="bi bi-tags-fill"></i>Pricing & Plan Tiers
               </button>
             </div>
             <div className="sp-monthly-actions">{pageActions}</div>
