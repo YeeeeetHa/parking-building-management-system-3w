@@ -495,6 +495,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
         }
         Integer buildingId = StaffAssignmentSupport.positiveInteger(request.getParameter("buildingId"));
         Integer floorId = StaffAssignmentSupport.positiveInteger(request.getParameter("floorId"));
+        Integer shiftTemplateId = StaffAssignmentSupport.positiveInteger(request.getParameter("shiftTemplateId"));
         Date weekFrom = StaffAssignmentSupport.parseDate(request.getParameter("weekFrom"));
         Date weekTo = StaffAssignmentSupport.parseDate(request.getParameter("weekTo"));
         if (weekFrom == null) {
@@ -521,7 +522,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
             int shiftsThisWeek = countShiftsThisWeek(weekRows, staffId, weekFromBound, weekToBound);
             Staffassignment onPost = null;
             if (buildingId != null && floorId != null) {
-                onPost = assignmentDao.findPostAssignmentForStaff(staffId, buildingId, floorId, startAt, endAt);
+                onPost = assignmentDao.findPostAssignmentForStaff(staffId, buildingId, floorId, startAt, endAt,
+                        shiftTemplateId);
             }
             if (onPost != null) {
                 if (!firstBusy) {
@@ -619,6 +621,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 StaffAssignmentSupport.value(request, body, "floorId"));
         Integer areaId = StaffAssignmentSupport.positiveInteger(
                 StaffAssignmentSupport.value(request, body, "areaId"));
+        Integer templateId = StaffAssignmentSupport.positiveInteger(
+                StaffAssignmentSupport.value(request, body, "shiftTemplateId"));
         String preset = StaffAssignmentSupport.trim(
                 StaffAssignmentSupport.value(request, body, "preset")).toLowerCase(Locale.ROOT);
         String startTime = StaffAssignmentSupport.trim(StaffAssignmentSupport.value(request, body, "startTime"));
@@ -629,14 +633,56 @@ public class StaffAssignmentController extends BaseHttpServlet {
             return;
         }
 
+        Shifttemplate template = null;
+        if (templateId != null) {
+            template = templateDao.find(templateId);
+            if (template == null) {
+                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Shift template not found.");
+                return;
+            }
+            if (!template.isActive()) {
+                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Shift template is not active.");
+                return;
+            }
+        }
+
+        Building building = buildingDao.findBuilding(buildingId);
+        if (building == null) {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Building not found.");
+            return;
+        }
+        if (building.getStatus() != null && !"ACTIVE".equalsIgnoreCase(building.getStatus().trim())) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Building is not active.");
+            return;
+        }
+
+        Floor floorMeta = assignmentDao.findFloorWithBuilding(floorId);
+        String floorCode = floorMeta == null ? null : floorMeta.getFloorCode();
+        String shiftName = template == null ? null : template.getName();
+        Map<Integer, String> staffNames = new HashMap<Integer, String>();
+        for (int s = 0; s < staffIds.size(); s++) {
+            Staff person = staffDao.findStaff(staffIds.get(s));
+            if (person != null) {
+                staffNames.put(staffIds.get(s), person.getName());
+            }
+        }
+
         BulkResult result = new BulkResult();
+        Date rangeFrom = null;
         for (int s = 0; s < staffIds.size(); s++) {
             for (int d = 0; d < dates.size(); d++) {
-                Date[] range = resolveShiftRange(dates.get(d), preset, startTime, endTime);
+                Date[] range = template != null
+                        ? rangeFromTemplateDate(dates.get(d), template)
+                        : resolveShiftRange(dates.get(d), preset, startTime, endTime);
                 if (range == null) {
                     result.skipped++;
-                    result.addError(staffIds.get(s), dates.get(d), "INVALID_TIME");
+                    result.addError(staffIds.get(s), dates.get(d), "INVALID_TIME",
+                            staffNames.get(staffIds.get(s)), floorCode, shiftName);
                     continue;
+                }
+                Date dayStart = StaffAssignmentSupport.startOfDay(range[0]);
+                if (rangeFrom == null || dayStart.before(rangeFrom)) {
+                    rangeFrom = dayStart;
                 }
                 AssignmentPayload payload = new AssignmentPayload();
                 payload.staffId = staffIds.get(s);
@@ -646,6 +692,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 payload.dutyType = "BOTH";
                 payload.startAt = range[0];
                 payload.endAt = range[1];
+                payload.template = template;
                 String validationError = validateReferences(payload, null);
                 if (validationError != null) {
                     result.skipped++;
@@ -659,17 +706,25 @@ public class StaffAssignmentController extends BaseHttpServlet {
                     } else if (validationError.startsWith("SHIFT_STARTED:")) {
                         reason = "SHIFT_STARTED";
                     }
-                    result.addError(staffIds.get(s), dates.get(d), reason);
+                    result.addError(staffIds.get(s), dates.get(d), reason,
+                            staffNames.get(staffIds.get(s)), floorCode, shiftName);
                     continue;
                 }
                 assignmentDao.create(payload.staff, actor, payload.building, payload.floor, payload.area,
-                        payload.dutyType, payload.startAt, payload.endAt, null);
+                        payload.dutyType, payload.startAt, payload.endAt, null, payload.template);
                 result.created++;
             }
         }
+        if (rangeFrom != null) {
+            Date weekFrom = StaffAssignmentSupport.startOfIsoWeek(rangeFrom);
+            Date weekTo = StaffAssignmentSupport.addDays(weekFrom, 6);
+            BoardSnapshot board = buildBoard(building, weekFrom, weekTo);
+            result.openRemaining = board.open;
+        }
         try {
             auditDao.record(actor.getStaffId(), "STAFF_ASSIGNMENT_BULK", "Staff_assignment",
-                    null, "created=" + result.created + "; skipped=" + result.skipped);
+                    null, "created=" + result.created + "; skipped=" + result.skipped
+                    + "; buildingId=" + buildingId);
         } catch (RuntimeException exception) {
             log("Bulk assign succeeded but audit logging failed", exception);
         }
@@ -779,6 +834,14 @@ public class StaffAssignmentController extends BaseHttpServlet {
             log("Copy-week succeeded but audit logging failed", exception);
         }
         writeBulkResult(response, result);
+    }
+
+    private Date[] rangeFromTemplateDate(String dateKey, Shifttemplate template) {
+        Date day = StaffAssignmentSupport.parseDate(dateKey);
+        if (day == null) {
+            return null;
+        }
+        return StaffAssignmentSupport.rangeFromTemplate(template, StaffAssignmentSupport.startOfDay(day));
     }
 
     private Date[] resolveShiftRange(String dateKey, String preset, String startTime, String endTime) {
@@ -933,6 +996,9 @@ public class StaffAssignmentController extends BaseHttpServlet {
         if (payload.errorMessage != null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, payload.errorMessage);
             return;
+        }
+        if (payload.template == null) {
+            payload.template = existing.getShiftTemplateId();
         }
 
         String validationError = validateReferences(payload, id);
@@ -1225,7 +1291,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
             return "SHIFT_ENDED:Cannot assign a shift that has already ended.";
         }
         if (assignmentDao.isPostFilled(payload.buildingId, payload.floorId, payload.startAt, payload.endAt,
-                excludeAssignmentId)) {
+                excludeAssignmentId, payload.template == null ? null : payload.template.getShiftTemplateId())) {
             return "POST_FULL:This post is already filled.";
         }
 
