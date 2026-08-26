@@ -117,9 +117,12 @@ public final class SQLCommands {
     public static final String BOOKING_SLOT_CONFLICT =
         "SELECT COUNT(b) FROM Booking b WHERE b.slotId.slotId = :slotId "
         + "AND b.bookingId <> :bookingId "
-        + "AND LOWER(b.status) IN ('active', 'occupied', 'pending-approval', 'needs-review') "
+        + "AND ( (LOWER(b.status) IN ('active', 'occupied', 'pending-approval', 'needs-review') "
         + "AND b.targetTime < :departureTime "
-        + "AND (b.departureTime IS NULL OR b.departureTime > :targetTime)";
+        + "AND (b.departureTime IS NULL OR b.departureTime > :targetTime)) "
+        + "OR EXISTS (SELECT t FROM Ticket t WHERE t.bookingId = b.bookingId "
+        + "AND t.entryTime IS NOT NULL AND t.checkOutTime IS NULL "
+        + "AND UPPER(t.status) NOT IN ('CANCELLED','EXPIRED')) )";
 
     /**
      * <b>Controller:</b> {@code BookingAPIController}

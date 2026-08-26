@@ -242,6 +242,11 @@ public final class GmailNotifier {
                     + row("Payment", payment + " - " + amountText)
                     + row("Ticket status", ticket.getStatus())
                     + "</div>"
+                    + "<div style=\"background:#f8fafc;border:1px dashed #b6c4c9;border-radius:10px;padding:14px 18px;margin:0 0 20px 0\">"
+                    + "<div style=\"font-size:13px;font-weight:700;color:#172033;margin-bottom:6px\">Manual check-out code (QR payload)</div>"
+                    + "<div style=\"font-family:Consolas,Menlo,monospace;font-size:13px;color:#0f3d5c;word-break:break-all;background:#ffffff;border:1px solid #dbe5e8;border-radius:6px;padding:10px 12px\">" + html(ticket.getQrText()) + "</div>"
+                    + "<div style=\"margin-top:6px;font-size:12px;color:#667085\">If you cannot scan your QR, give this code to the staff for manual check-out. Do not share it with anyone.</div>"
+                    + "</div>"
                     + "<div style=\"text-align:center;margin:24px 0\"><a href=\"" + html(useLink)
                     + "\" style=\"display:inline-block;background:#0f8b82;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px\">Use booking</a>"
                     + "<div style=\"margin-top:10px;font-size:12px;color:#667085\">This QR is valid for your entire stay — do not share this email.</div></div>"
