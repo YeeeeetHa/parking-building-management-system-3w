@@ -30,7 +30,7 @@ export default function MaintenanceScreen() {
             <a href="/" className="btn btn-outline-secondary btn-sm">
               Back to Home
             </a>
-            <a href="/customer/track" className="btn btn-sm text-white" style={{ background: "#0f766e" }}>
+            <a href="/customer/track" className="btn btn-sm text-white" style={{ background: "var(--sp-primary)" }}>
               Track My Booking
             </a>
           </div>

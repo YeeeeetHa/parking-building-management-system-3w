@@ -27,7 +27,7 @@ export default function StepProgress({
               width: "12px",
               height: "12px",
               borderRadius: "50%",
-              background: currentStep >= i + 1 ? "var(--sp-primary, #0f766e)" : "#e2e8f0",
+              background: currentStep >= i + 1 ? "var(--sp-primary)" : "#e2e8f0",
               transition: "background 0.3s",
             }}
           />
@@ -47,7 +47,7 @@ export default function StepProgress({
           style={{
             height: "5px",
             borderRadius: "999px",
-            background: currentStep >= i + 1 ? "var(--sp-primary, #0f766e)" : "#e2e8f0",
+            background: currentStep >= i + 1 ? "var(--sp-primary)" : "#e2e8f0",
             transition: "background 0.3s",
           }}
         />

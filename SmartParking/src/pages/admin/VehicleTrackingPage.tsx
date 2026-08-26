@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AdminLayout, Modal } from './adminShared'
+import { Modal } from './adminShared'
 import { requestJson, formatDate } from './adminApi'
 
 // Define the shape of our vehicle record returned by the backend
@@ -381,7 +381,7 @@ export default function VehicleTrackingPage() {
   /* ── Render ───────────────────────── */
   // Renders the user interface and passes down props
   return (
-    <AdminLayout>
+    <>
       {/* Top Header section containing the title */}
       <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
         <div>
@@ -549,13 +549,12 @@ export default function VehicleTrackingPage() {
                             <i className="bi bi-images me-1"></i>
                             Evidence
                           </button>
-                          {v.booking_id && getStatusCategory(v) === 'inside' && (
+                          {status.text === 'Inside' && (
                             <button
                               className="btn btn-sm btn-outline-primary"
-                              onClick={() => openRelocation(v.booking_id, v.slot_code || 'Unassigned', v.vehicle_type || '')}
+                              onClick={() => openRelocation(v.booking_id, v.slot_code, v.vehicle_type)}
                             >
-                              <i className="bi bi-arrow-left-right me-1"></i>
-                              Relocate
+                              Move slot
                             </button>
                           )}
                         </div>
@@ -700,6 +699,6 @@ export default function VehicleTrackingPage() {
           </div>
         </Modal>
       )}
-    </AdminLayout>
+    </>
   )
 }

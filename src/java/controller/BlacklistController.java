@@ -21,6 +21,8 @@ import javax.persistence.EntityManager;
 import service.OverstayDebtService;
 import service.OverstayDebtService.SettlementResult;
 import utils.AuthUtils;
+import utils.DebtPaymentInstructions;
+import utils.GmailNotifier;
 import utils.InputValidator;
 import utils.JpaFactory;
 import utils.SessionManager;
@@ -206,6 +208,8 @@ public class BlacklistController extends HttpServlet {
         } else if ("/debt/delete".equals(action) || (action != null && action.matches("^/debt/delete/\\d+$"))) {
             if (!requireReviewer(auth, response)) return;
             handleDeleteDebt(request, response, auth.staffId);
+        } else if ("/debt/payment-request".equals(action)) {
+            handleSendDebtPaymentRequest(request, response, auth.staffId);
         } else if ("/reports".equals(action)) {
             handleCreateReport(request, response, auth.staffId);
         } else if ("/reports/review".equals(action) || (action != null && action.matches("^/reports/\\d+/review$"))) {
@@ -530,6 +534,48 @@ public class BlacklistController extends HttpServlet {
         }
     }
 
+    private void handleSendDebtPaymentRequest(HttpServletRequest request,
+            HttpServletResponse response, int staffId) throws IOException {
+        Integer debtId = parsePositiveId(request.getParameter("debtId"));
+        if (debtId == null) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_DEBT_ID",
+                    "Invalid debt ID.");
+            return;
+        }
+        try {
+            OverstayDebt debt = debts.findById(debtId.intValue());
+            if (debt == null) {
+                writeError(response, HttpServletResponse.SC_NOT_FOUND, "DEBT_NOT_FOUND",
+                        "Debt was not found.");
+                return;
+            }
+            if (!DebtPaymentInstructions.isEligible(debt)) {
+                writeError(response, HttpServletResponse.SC_CONFLICT, "PAYMENT_REQUEST_NOT_ELIGIBLE",
+                        "Payment requests are available only for active debts with a valid email address.");
+                return;
+            }
+            if (!GmailNotifier.sendGuestDebtPaymentRequest(debt)) {
+                writeError(response, HttpServletResponse.SC_BAD_GATEWAY, "EMAIL_DELIVERY_FAILED",
+                        "Unable to deliver the payment request email. Check the SMTP configuration and try again.");
+                return;
+            }
+            try {
+                JpaFactory.getAuditlogController().record(Integer.valueOf(staffId),
+                        "GUEST_DEBT_PAYMENT_REQUEST_SENT", "OverstayDebt", String.valueOf(debtId),
+                        "recipient=" + debt.getCustomerEmail() + "; reference="
+                                + DebtPaymentInstructions.reference(debt));
+            } catch (RuntimeException auditException) {
+                log("Payment request sent but audit logging failed", auditException);
+            }
+            response.getWriter().write("{\"success\":true,\"message\":\"Payment request sent to "
+                    + escapeJson(debt.getCustomerEmail()) + ".\",\"debtId\":" + debtId + "}");
+        } catch (RuntimeException exception) {
+            log("Unable to send guest debt payment request", exception);
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "SYSTEM_UNAVAILABLE", "Unable to send this payment request.");
+        }
+    }
+
     private void appendRecord(StringBuilder json, BlacklistRecord record) {
         json.append('{').append("\"blacklistId\":").append(record.getBlacklistId()).append(',');
         appendString(json, "customerName", record.getCustomerName()).append(',');
@@ -560,7 +606,19 @@ public class BlacklistController extends HttpServlet {
         appendString(json, "dueAt", formatDate(debt.getDueAt())).append(',');
         appendString(json, "status", debt.getStatus()).append(',');
         json.append("\"blacklistId\":").append(nullableNumber(debt.getBlacklistId())).append(',');
-        appendString(json, "createdAt", formatDate(debt.getCreatedAt()));
+        appendString(json, "createdAt", formatDate(debt.getCreatedAt())).append(',');
+        if (DebtPaymentInstructions.isEligible(debt)) {
+            json.append("\"paymentRequest\":{");
+            appendString(json, "bankName", DebtPaymentInstructions.BANK_NAME).append(',');
+            appendString(json, "accountName", DebtPaymentInstructions.ACCOUNT_NAME).append(',');
+            appendString(json, "accountNumber", DebtPaymentInstructions.ACCOUNT_NUMBER).append(',');
+            appendString(json, "reference", DebtPaymentInstructions.reference(debt)).append(',');
+            appendString(json, "reason", DebtPaymentInstructions.reason(debt)).append(',');
+            appendString(json, "qrPayload", DebtPaymentInstructions.qrPayload(debt));
+            json.append('}');
+        } else {
+            json.append("\"paymentRequest\":null");
+        }
         json.append('}');
     }
 

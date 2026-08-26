@@ -448,7 +448,7 @@ export default function MyBookingsPassesPage() {
                 </div>
                 <div className="modal-footer">
                   <button type="button" className="btn btn-outline-secondary" onClick={() => setTarget(null)} disabled={submitting}>Cancel</button>
-                  <button type="submit" className="btn text-white" style={{ background: '#0f766e' }} disabled={submitting}>
+                  <button type="submit" className="btn text-white" style={{ background: 'var(--sp-primary)' }} disabled={submitting}>
                     {submitting ? 'Submitting…' : 'Submit Issue'}
                   </button>
                 </div>

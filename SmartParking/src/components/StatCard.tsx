@@ -34,7 +34,7 @@ export default function StatCard({
         </span>
         <h3
           className={`fs-2 fw-bold my-2 text-break ${color}`}
-          style={!color ? { color: "var(--sp-primary, #0f766e)" } : undefined}
+          style={!color ? { color: "var(--sp-primary)" } : undefined}
         >
           {value}
         </h3>

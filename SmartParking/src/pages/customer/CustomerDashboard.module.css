@@ -1,18 +1,20 @@
 .dashboardContainer {
   min-height: 100vh;
   background: transparent;
-  color: #0f172a;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  color: var(--sp-ink);
+  font-family: var(--sans);
   padding-bottom: 4rem;
 }
 
 .dashboardHeader {
-  background: linear-gradient(135deg, #0f766e 0%, #0d9488 40%, #0284c7 100%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  background:
+    radial-gradient(circle at 88% 8%, rgba(var(--sp-primary-rgb), 0.4), transparent 36%),
+    linear-gradient(135deg, #1A1A1A 0%, #2C281F 100%);
+  border-bottom: 1px solid rgba(197, 160, 89, 0.28);
   padding: 2.2rem 0;
   position: relative;
   overflow: hidden;
-  color: #ffffff;
+  color: #FFFCFA;
 }
 
 .heroContent {
@@ -30,7 +32,7 @@
   height: 62px;
   border-radius: 50%;
   background: #ffffff;
-  color: #0f766e;
+  color: var(--sp-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -106,8 +108,8 @@
 
 .statCard:hover {
   transform: translateY(-3px);
-  border-color: #0f766e;
-  box-shadow: 0 10px 25px rgba(15, 118, 110, 0.12);
+  border-color: var(--sp-primary);
+  box-shadow: 0 10px 25px rgba(var(--sp-primary-rgb), 0.12);
 }
 
 .statInfo h3 {
@@ -187,26 +189,26 @@
 .actionBtn:hover {
   background: #ffffff;
   transform: translateY(-3px);
-  border-color: #0f766e;
-  box-shadow: 0 12px 25px -5px rgba(15, 118, 110, 0.15);
-  color: #0f766e;
+  border-color: var(--sp-primary);
+  box-shadow: 0 12px 25px -5px rgba(var(--sp-primary-rgb), 0.15);
+  color: var(--sp-primary);
 }
 
 .actionBtn:hover::before {
-  background: linear-gradient(90deg, #0f766e, #0ea5e9);
+  background: linear-gradient(90deg, var(--sp-primary), #0ea5e9);
 }
 
 .actionIcon {
   width: 42px;
   height: 42px;
   border-radius: 10px;
-  background: #f0fdfa;
-  border: 1px solid #ccfbf1;
+  background: var(--sp-primary-soft);
+  border: 1px solid var(--sp-primary-soft);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.25rem;
-  color: #0f766e;
+  color: var(--sp-primary);
 }
 
 .actionText h4 {
@@ -282,9 +284,9 @@
 }
 
 .tabActive {
-  background: #0f766e !important;
-  color: #ffffff !important;
-  border: 1px solid #0f766e !important;
+  background: var(--sp-primary) !important;
+  color: var(--sp-ink) !important;
+  border: 1px solid var(--sp-primary) !important;
 }
 
 .badgeCount {
@@ -382,9 +384,9 @@
 .timerTag {
   font-size: 1.3rem;
   font-weight: 800;
-  color: #0f766e;
-  background: #f0fdfa;
-  border: 1px solid #ccfbf1;
+  color: var(--sp-primary);
+  background: var(--sp-primary-soft);
+  border: 1px solid var(--sp-primary-soft);
   padding: 0.4rem 1rem;
   border-radius: 12px;
 }
@@ -410,8 +412,8 @@
 
 .planCard:hover {
   transform: translateY(-5px);
-  border-color: #0f766e;
-  box-shadow: 0 15px 30px -10px rgba(15, 118, 110, 0.2);
+  border-color: var(--sp-primary);
+  box-shadow: 0 15px 30px -10px rgba(var(--sp-primary-rgb), 0.2);
 }
 
 .planName {
@@ -424,7 +426,7 @@
 .planPrice {
   font-size: 2.2rem;
   font-weight: 800;
-  color: #0f766e;
+  color: var(--sp-primary);
   margin: 1rem 0 0.5rem 0;
 }
 
@@ -459,7 +461,7 @@
 }
 
 .planList i {
-  color: #0f766e;
+  color: var(--sp-primary);
   font-size: 1.1rem;
 }
 
@@ -468,8 +470,8 @@
   padding: 0.85rem;
   border: none;
   border-radius: 12px;
-  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
-  color: #ffffff;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
   font-weight: 700;
   cursor: pointer;
   transition: all 0.2s;
@@ -479,9 +481,10 @@
 }
 
 .purchaseBtn:hover {
-  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.4);
+  box-shadow: 0 8px 20px rgba(var(--sp-primary-rgb), 0.4);
   transform: translateY(-2px);
-  color: #ffffff;
+  color: var(--sp-ink);
+  background: var(--sp-primary-dark);
 }
 
 .passActionGroup {
@@ -772,9 +775,9 @@
 
 .inputDark:focus {
   outline: none;
-  border-color: #0f766e;
+  border-color: var(--sp-primary);
   background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
+  box-shadow: 0 0 0 3px rgba(var(--sp-primary-rgb), 0.15);
 }
 
 .inputInvalid {
@@ -802,8 +805,8 @@
 }
 
 .btnSave {
-  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
-  color: #ffffff;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
   font-weight: 700;
   font-size: 0.92rem;
   padding: 0.7rem 1.6rem;
@@ -819,8 +822,8 @@
 
 .btnSave:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.4);
-  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(var(--sp-primary-rgb), 0.4);
+  color: var(--sp-ink);
 }
 
 .btnSave:disabled {
@@ -829,8 +832,8 @@
 }
 
 .btnPassword {
-  background: linear-gradient(135deg, #0f766e 0%, #0ea5e9 100%);
-  color: #ffffff;
+  background: var(--sp-ink);
+  color: var(--sp-primary);
   font-weight: 700;
   font-size: 0.92rem;
   padding: 0.7rem 1.6rem;
@@ -846,8 +849,8 @@
 
 .btnPassword:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(14, 165, 233, 0.4);
-  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(26, 26, 26, 0.28);
+  color: var(--sp-primary);
 }
 
 .btnPassword:disabled {

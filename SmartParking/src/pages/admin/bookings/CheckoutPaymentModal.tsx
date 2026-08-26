@@ -1,5 +1,6 @@
 import { Modal } from '../adminShared'
 import { getBadgeProps, getBookingStatusText } from '../../../utils/bookingAdminUtils'
+import { formatPaymentMethodLabel } from '../../../utils/paymentMethod'
 import type { Booking } from '../../../types/bookingAdmin'
 
 interface CheckoutPaymentModalProps {
@@ -62,7 +63,7 @@ export default function CheckoutPaymentModal({
             label="Reserved Window"
             value={`${formatTime(booking.targetTime)} → ${formatTime(booking.departureTime)}`}
           />
-          <InfoRow label="Payment Method" value={booking.paymentMethod || 'Cash'} />
+          <InfoRow label="Payment Method" value={formatPaymentMethodLabel(booking.paymentMethod)} />
           <div className="d-flex justify-content-between align-items-center py-2">
             <span className="text-muted small">Status</span>
             <span className={`badge ${badge.className}`}>{getBookingStatusText(booking)}</span>

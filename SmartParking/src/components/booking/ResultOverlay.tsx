@@ -32,7 +32,7 @@ export default function ResultOverlay({ overlay, qrTicket, onCloseQr }: ResultOv
         <Link to="/" className="btn btn-sm btn-outline-secondary">
           Back to Home
         </Link>
-        <Link to="/customer/track" className="btn btn-sm text-white" style={{ background: "#0f766e" }}>
+        <Link to="/customer/track" className="btn btn-sm text-white" style={{ background: "var(--sp-primary)" }}>
           Track My Booking
         </Link>
       </div>
@@ -54,7 +54,7 @@ export default function ResultOverlay({ overlay, qrTicket, onCloseQr }: ResultOv
                     if (ctx) {
                       c.width = 200;
                       c.height = 200;
-                      ctx.fillStyle = "#0f766e";
+                      ctx.fillStyle = '#1A1A1A';
                       ctx.fillRect(0, 0, 200, 200);
                       ctx.fillStyle = "#fff";
                       ctx.font = "600 11px monospace";

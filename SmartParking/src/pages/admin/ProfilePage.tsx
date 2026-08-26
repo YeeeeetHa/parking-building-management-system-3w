@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { clearAuth, requestJson } from './adminApi'
-import { AdminLayout } from './adminShared'
 
 /* ── Types & Interfaces ─────────────────────────────────────────────────── */
 
@@ -205,7 +204,7 @@ export default function ProfilePage() {
   /* ── Render ───────────────────────── */
   // Renders the user interface and passes down props
   return (
-    <AdminLayout>
+    <>
       <header className="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4 sp-account-safe-header">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Account</h1>
@@ -284,7 +283,7 @@ export default function ProfilePage() {
             <div className="col-md-2 d-grid">
               <button
                 className="btn btn-teal text-white fw-bold"
-                style={{ backgroundColor: '#0f766e', border: 'none' }}
+                style={{ backgroundColor: 'var(--sp-primary)', border: 'none' }}
                 onClick={handleSaveContact}
                 disabled={savingContact}
               >
@@ -341,7 +340,7 @@ export default function ProfilePage() {
             <div className="col-12 col-md-3 d-grid gap-2 mt-3">
               <button
                 className="btn btn-teal text-white fw-bold"
-                style={{ backgroundColor: '#0f766e', border: 'none' }}
+                style={{ backgroundColor: 'var(--sp-primary)', border: 'none' }}
                 onClick={handleChangePassword}
                 disabled={savingPassword}
               >
@@ -373,6 +372,6 @@ export default function ProfilePage() {
           </div>
         </section>
       )}
-    </AdminLayout>
+    </>
   )
 }

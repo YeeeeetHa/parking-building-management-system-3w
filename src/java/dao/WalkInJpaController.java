@@ -35,6 +35,9 @@ public class WalkInJpaController implements Serializable {
                     + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
                     + "AND b.target_time < DATEADD(hour, 2, GETDATE()) "
                     + "AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > GETDATE()) "
+                    + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket t JOIN dbo.Booking b2 ON t.booking_id = b2.booking_id "
+                    + "WHERE b2.slot_id = ps.slot_id AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED')) "
                     + "ORDER BY pa.area_code, ps.slot_code")
                     .setParameter(1, vehicleTypeId)
                     .getResultList();

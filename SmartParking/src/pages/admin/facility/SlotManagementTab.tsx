@@ -3,6 +3,7 @@ import { requestJson } from '../adminApi'
 import { Modal, ModalHeader, ModalFooter, ThSort } from '../adminShared'
 import { BASE } from './types'
 import { useSlotSelection } from './useSlotSelection'
+import { formatPaymentMethodLabel } from '../../../utils/paymentMethod'
 import type { Building, Floor, Area, Slot, VehicleType, SlotFutureBooking } from './types'
 
 interface Props {
@@ -2074,7 +2075,7 @@ export default function SlotManagementTab({
                       <div className="col-6"><span className="text-muted d-block">Ticket ID</span><code>{sessionData.ticketCode}</code></div>
                     )}
                     {sessionData.paymentMethod && (
-                      <div className="col-6"><span className="text-muted d-block">Payment Method</span><span className="badge bg-secondary">{sessionData.paymentMethod}</span></div>
+                      <div className="col-6"><span className="text-muted d-block">Payment Method</span><span className="badge bg-secondary">{formatPaymentMethodLabel(sessionData.paymentMethod)}</span></div>
                     )}
                   </div>
                 </div>

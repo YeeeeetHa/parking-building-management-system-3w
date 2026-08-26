@@ -191,6 +191,42 @@ public final class GmailNotifier {
         return send(recipient, subject, body);
     }
 
+    /** Sends demo bank-transfer instructions for a guest booking debt. */
+    public static boolean sendGuestDebtPaymentRequest(dto.OverstayDebt debt) {
+        if (!DebtPaymentInstructions.isEligible(debt)) return false;
+        try {
+            String amountText = NumberFormat.getCurrencyInstance(new Locale("vi", "VN"))
+                    .format(debt.getAmount());
+            String reference = DebtPaymentInstructions.reference(debt);
+            byte[] qrBytes = QrCodePng.generate(DebtPaymentInstructions.qrPayload(debt), 6, 2);
+            String subject = "SmartParking - Payment request for debt #" + debt.getOverstayDebtId();
+            String html = "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
+                    + "<div style=\"max-width:600px;margin:24px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
+                    + "<div style=\"background:#0f8b82;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
+                    + "<div style=\"margin-top:5px;opacity:.9\">Outstanding parking debt</div></div>"
+                    + "<div style=\"padding:26px 28px\"><p>Hello <strong>" + html(debt.getCustomerName()) + "</strong>,</p>"
+                    + "<p>Our records show an outstanding parking charge. Please review the details below.</p>"
+                    + "<div style=\"background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:18px;margin:20px 0\">"
+                    + row("Reason", DebtPaymentInstructions.reason(debt))
+                    + row("Amount", amountText)
+                    + row("Payment deadline", debt.getDueAt() == null ? "" : new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(debt.getDueAt()))
+                    + row("Bank", DebtPaymentInstructions.BANK_NAME)
+                    + row("Account name", DebtPaymentInstructions.ACCOUNT_NAME)
+                    + row("Account number", DebtPaymentInstructions.ACCOUNT_NUMBER)
+                    + row("Transfer reference", reference)
+                    + "</div>"
+                    + "<div style=\"text-align:center;margin:22px 0\"><div style=\"font-weight:700;color:#0f766e;margin-bottom:8px\">Payment QR</div>"
+                    + "<img src=\"cid:debt-payment-qr\" width=\"190\" height=\"190\" style=\"border:1px solid #dbe5e8;padding:8px;background:#fff;border-radius:10px\" alt=\"Payment QR\" /></div>"
+                    + "<p style=\"font-size:13px;color:#667085\">If you believe this request is incorrect, contact SmartParking staff and quote " + html(reference) + ".</p>"
+                    + "</div></div></body></html>";
+            return EMAIL_SERVICE.sendHtmlWithInlinePng(debt.getCustomerEmail(), subject, html,
+                    qrBytes, "debt-payment-qr", "debt-payment-qr.png");
+        } catch (Exception exception) {
+            LOGGER.log(Level.SEVERE, "Guest debt payment request could not be prepared.", exception);
+            return false;
+        }
+    }
+
     /**
      * Sends the customer a full ticket receipt with an embedded, scannable QR (JPA-compatible).
      */
@@ -200,7 +236,7 @@ public final class GmailNotifier {
             String slot = !blank(ticket.getSlotCode()) ? ticket.getSlotCode() : (booking.getSlotId() != null ? booking.getSlotId().getSlotCode() : "");
             String vehicleType = (booking.getVehicleTypeId() != null && !blank(booking.getVehicleTypeId().getTypeName()))
                     ? booking.getVehicleTypeId().getTypeName() : "";
-            String payment = safe(booking.getPaymentMethod());
+            String payment = displayPaymentMethod(booking.getPaymentMethod());
             String amountText = NumberFormat.getCurrencyInstance(new Locale("vi", "VN"))
                     .format(Math.max(0L, amount));
             String useLink = siteBaseUrl() + "/customer/use?code="
@@ -241,6 +277,11 @@ public final class GmailNotifier {
                     + row("Departure", booking.getDepartureTime() != null ? new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(booking.getDepartureTime()) : "")
                     + row("Payment", payment + " - " + amountText)
                     + row("Ticket status", ticket.getStatus())
+                    + "</div>"
+                    + "<div style=\"background:#f8fafc;border:1px dashed #b6c4c9;border-radius:10px;padding:14px 18px;margin:0 0 20px 0\">"
+                    + "<div style=\"font-size:13px;font-weight:700;color:#172033;margin-bottom:6px\">Manual check-out code (QR payload)</div>"
+                    + "<div style=\"font-family:Consolas,Menlo,monospace;font-size:13px;color:#0f3d5c;word-break:break-all;background:#ffffff;border:1px solid #dbe5e8;border-radius:6px;padding:10px 12px\">" + html(ticket.getQrText()) + "</div>"
+                    + "<div style=\"margin-top:6px;font-size:12px;color:#667085\">If you cannot scan your QR, give this code to the staff for manual check-out. Do not share it with anyone.</div>"
                     + "</div>"
                     + "<div style=\"text-align:center;margin:24px 0\"><a href=\"" + html(useLink)
                     + "\" style=\"display:inline-block;background:#0f8b82;color:#ffffff;text-decoration:none;font-weight:700;padding:14px 28px;border-radius:8px\">Use booking</a>"
@@ -305,7 +346,7 @@ public final class GmailNotifier {
                     + row("Vehicle type", vehicleType)
                     + row("Parking slot", slot)
                     + row("Arrival Window", booking.getTargetTime() != null ? new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(booking.getTargetTime()) : "")
-                    + row("Payment Method", safe(booking.getPaymentMethod()))
+                    + row("Payment Method", displayPaymentMethod(booking.getPaymentMethod()))
                     + row("Refund Rate", refundPercentText)
                     + row("Refund Amount", refundAmtText)
                     + "</div>"
@@ -478,6 +519,14 @@ public final class GmailNotifier {
         if (blank(value)) return "Updated";
         String normalized = safe(value).replace('_', ' ').replace('-', ' ');
         return Character.toUpperCase(normalized.charAt(0)) + normalized.substring(1);
+    }
+
+    private static String displayPaymentMethod(String value) {
+        String normalized = safe(value).trim().replace(' ', '_').replace('-', '_');
+        if ("VNPAY".equalsIgnoreCase(normalized) || "VNPAY_SANDBOX".equalsIgnoreCase(normalized)) {
+            return "VNPay";
+        }
+        return blank(value) ? "Cash" : safe(value).replace('_', ' ');
     }
 
     private static String safe(String value) { return value == null ? "" : value.replace("\r", " ").replace("\n", " "); }

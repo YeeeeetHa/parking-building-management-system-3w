@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from './adminApi'
-import { AdminLayout, AdminPagination, Alert, AttachmentLightbox, MessageModal, Modal, ModalHeader, ThSort, useTableSort } from './adminShared'
+import { AdminPagination, Alert, AttachmentLightbox, MessageModal, Modal, ModalHeader, ThSort, useTableSort } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -133,7 +133,9 @@ export default function CustomerFeedbackPage() {
         setFeedbacks(res.feedbacks)
         const nextTotal = typeof res.total === 'number' ? res.total : res.feedbacks.length
         setTotal(nextTotal)
-        setTotalPages(typeof res.totalPages === 'number' ? res.totalPages : 0)
+        setTotalPages(typeof res.totalPages === 'number'
+          ? Math.max(0, res.totalPages)
+          : Math.ceil(nextTotal / pageSize))
         if (res.feedbacks.length === 0 && page > 1 && nextTotal > 0) {
           setPage((current) => Math.max(1, current - 1))
         } else if (typeof res.page === 'number' && res.page !== page) {
@@ -269,7 +271,7 @@ export default function CustomerFeedbackPage() {
   /* ── Render ───────────────────────── */
   // Renders the user interface and passes down props
   return (
-    <AdminLayout>
+    <>
       <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Customer Feedback & Report</h1>
@@ -352,7 +354,7 @@ export default function CustomerFeedbackPage() {
         <div className="d-flex gap-2 mt-3">
           <button
             className="btn btn-sm text-white"
-            style={{ background: '#0f766e' }}
+            style={{ background: 'var(--sp-primary)' }}
             onClick={applyFilters}
           >
             <i className="bi bi-funnel-fill me-1" /> Apply Filters
@@ -374,7 +376,7 @@ export default function CustomerFeedbackPage() {
               key={tab.value || 'all'}
               type="button"
               className={`btn btn-sm fw-semibold ${isActive ? 'text-white' : 'btn-outline-secondary'}`}
-              style={isActive ? { background: '#0f766e', borderColor: '#0f766e' } : undefined}
+              style={isActive ? { background: 'var(--sp-primary)', borderColor: 'var(--sp-primary)' } : undefined}
               onClick={() => applyStatusTab(tab.value)}
             >
               {tab.label}
@@ -571,7 +573,7 @@ export default function CustomerFeedbackPage() {
                 <button
                   type="button"
                   className="btn btn-sm text-white"
-                  style={{ background: '#0f766e' }}
+                  style={{ background: 'var(--sp-primary)' }}
                   onClick={() => markReceived(selectedFeedback)}
                   disabled={saving}
                 >
@@ -619,7 +621,7 @@ export default function CustomerFeedbackPage() {
                 <button
                   type="button"
                   className="btn btn-sm text-white"
-                  style={{ background: '#0f766e' }}
+                  style={{ background: 'var(--sp-primary)' }}
                   onClick={() => saveResolution(selectedFeedback)}
                   disabled={saving}
                 >
@@ -667,6 +669,6 @@ export default function CustomerFeedbackPage() {
           onClose={() => setDialog(null)}
         />
       )}
-    </AdminLayout>
+    </>
   )
 }

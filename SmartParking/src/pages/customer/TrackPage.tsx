@@ -5,6 +5,7 @@ import NavBar from '../../components/NavBar'
 import FormCard from '../../components/FormCard'
 import CaptchaWidget from '../../components/booking/CaptchaWidget'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
+import { formatPaymentMethodLabel, isVnpayPaymentMethod } from '../../utils/paymentMethod'
 import styles from './TrackPage.module.css'
 
 /* ── Types & Interfaces ─────────────────────────────────────────────────── */
@@ -453,7 +454,7 @@ export default function CustomerTrackPage() {
               {/* Renders the primary action button to trigger the search */}
               <button
                 className="btn text-white w-100 fw-semibold"
-                style={{ background: '#0f766e' }}
+                style={{ background: 'var(--sp-primary)' }}
                 onClick={otpRequested ? verifyOtp : requestOtp}
                 disabled={loading}
               >
@@ -591,12 +592,12 @@ function BookingCard({
         <div className={styles.infoRow}>
           <span className={styles.infoLabel}>Payment</span>
           <span className={styles.infoValue}>
-            {b.paymentMethod === 'VNPay' ? (
+            {isVnpayPaymentMethod(b.paymentMethod) ? (
               <i className="bi bi-credit-card me-1 text-warning" />
             ) : (
               <i className="bi bi-cash me-1 text-success" />
             )}
-            {b.paymentMethod}
+            {formatPaymentMethodLabel(b.paymentMethod)}
           </span>
         </div>
 

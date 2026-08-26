@@ -4,10 +4,10 @@
   align-items: center;
   justify-content: center;
   background:
-    linear-gradient(125deg, rgba(5, 18, 29, 0.86) 0%, rgba(12, 38, 49, 0.72) 48%, rgba(15, 118, 110, 0.46) 100%),
+    linear-gradient(125deg, rgba(26, 26, 26, 0.88) 0%, rgba(26, 26, 26, 0.72) 48%, rgba(var(--sp-primary-rgb), 0.38) 100%),
     url('../../assets/parking-auth-background.png') center / cover no-repeat fixed;
   padding: 2.5rem 1rem;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--sans);
   position: relative;
   overflow: hidden;
 }
@@ -48,12 +48,12 @@
   justify-content: center;
   width: 64px;
   height: 64px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #0f766e 0%, #0ea5e9 100%);
-  box-shadow: 0 10px 20px -5px rgba(15, 118, 110, 0.35);
+  border-radius: 4px;
+  background: var(--sp-primary);
+  box-shadow: 0 10px 20px -5px rgba(var(--sp-primary-rgb), 0.35);
   font-size: 1.8rem;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--sp-ink);
   margin-bottom: 1rem;
 }
 
@@ -118,13 +118,13 @@
 }
 
 .inputField:focus {
-  border-color: #0f766e;
+  border-color: var(--sp-primary);
   background: #ffffff;
-  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.12);
+  box-shadow: 0 0 0 4px rgba(var(--sp-primary-rgb), 0.12);
 }
 
 .inputField:focus + .inputIcon {
-  color: #0f766e;
+  color: var(--sp-primary);
 }
 
 .eyeButton {
@@ -171,7 +171,7 @@
 .checkbox {
   width: 18px;
   height: 18px;
-  accent-color: #0f766e;
+  accent-color: var(--sp-primary);
   border-radius: 4px;
   cursor: pointer;
 }
@@ -179,14 +179,14 @@
 .submitBtn {
   width: 100%;
   padding: 0.9rem;
-  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
-  color: white;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
   font-weight: 700;
   font-size: 1rem;
   border: none;
   border-radius: 12px;
   cursor: pointer;
-  box-shadow: 0 10px 20px -5px rgba(15, 118, 110, 0.35);
+  box-shadow: 0 10px 20px -5px rgba(var(--sp-primary-rgb), 0.35);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
   display: flex;
   align-items: center;
@@ -196,7 +196,7 @@
 
 .submitBtn:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 14px 24px -5px rgba(15, 118, 110, 0.45);
+  box-shadow: 0 14px 24px -5px rgba(var(--sp-primary-rgb), 0.45);
 }
 
 .submitBtn:active:not(:disabled) {
@@ -255,7 +255,7 @@
 }
 
 .navLink {
-  color: #0f766e;
+  color: var(--sp-primary);
   font-weight: 700;
   text-decoration: none;
   transition: color 0.2s;
@@ -263,7 +263,7 @@
 }
 
 .navLink:hover {
-  color: #0d9488;
+  color: var(--sp-primary-dark);
   text-decoration: underline;
 }
 

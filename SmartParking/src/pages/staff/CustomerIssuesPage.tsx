@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { requestJson, formatDate } from '../admin/adminApi'
-import { AdminLayout, Alert, AttachmentLightbox, Modal, ModalHeader, Toast, ThSort, useTableSort } from '../admin/adminShared'
+import { Alert, AttachmentLightbox, Modal, ModalHeader, Toast, ThSort, useTableSort } from '../admin/adminShared'
+import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -407,7 +408,7 @@ export default function CustomerIssuesPage() {
   }
 
   return (
-    <AdminLayout>
+    <>
       <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Customer Issues</h1>
@@ -416,7 +417,7 @@ export default function CustomerIssuesPage() {
       </header>
 
       {globalAlert && <Alert type={globalAlert.type} message={globalAlert.message} />}
-      {toast && <Toast type={toast.type} message={toast.message} />}
+      <Toast type={toast?.type ?? 'success'} message={toast?.message ?? ''} />
 
       <>
       <div className="bg-card-custom p-4 mb-4 border rounded bg-white shadow-sm">
@@ -480,7 +481,7 @@ export default function CustomerIssuesPage() {
               key={tab.value || 'all'}
               type="button"
               className={`btn btn-sm fw-semibold ${isActive ? 'text-white' : 'btn-outline-secondary'}`}
-              style={isActive ? { background: '#0f766e', borderColor: '#0f766e' } : undefined}
+              style={isActive ? { background: 'var(--sp-primary)', borderColor: 'var(--sp-primary)' } : undefined}
               onClick={() => applyStatusTab(tab.value)}
             >
               {tab.label}
@@ -838,7 +839,7 @@ export default function CustomerIssuesPage() {
               </div>
               <div className="d-flex justify-content-between py-1">
                 <span className="text-muted">Payment Method</span>
-                <strong>{selected.session?.paymentMethod || 'Cash'}</strong>
+                <strong>{formatPaymentMethodLabel(selected.session?.paymentMethod)}</strong>
               </div>
             </div>
             <div className="d-flex gap-2 flex-wrap">
@@ -873,6 +874,6 @@ export default function CustomerIssuesPage() {
         />
       )}
       </>
-    </AdminLayout>
+    </>
   )
 }

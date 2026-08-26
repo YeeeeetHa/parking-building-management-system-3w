@@ -10,6 +10,7 @@ import { apiUrl } from '../admin/adminApi'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
+import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 import { formatPlanName } from '../../utils/monthlyPassI18n'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import styles from './CustomerDashboard.module.css'
@@ -1211,7 +1212,7 @@ export default function CustomerDashboardPage() {
                 <h4 className="fw-bold text-dark"><i className="bi bi-info-circle me-2 text-warning"></i> No Active Monthly Pass</h4>
                 <p className="text-secondary mb-0">Upgrade to a monthly subscription to park faster and save on daily parking fees.</p>
               </div>
-              <Link to="/customer/my-passes#plans" className="btn btn-teal fw-bold px-4 py-2 rounded-3 text-white" style={{ background: '#0f766e' }}>
+              <Link to="/customer/my-passes#plans" className="btn btn-teal fw-bold px-4 py-2 rounded-3 text-white" style={{ background: 'var(--sp-primary)' }}>
                 View Plans
               </Link>
             </div>
@@ -1345,7 +1346,7 @@ export default function CustomerDashboardPage() {
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-ticket-perforated-fill"></i></div>
               <div className={styles.actionText}>
                 <h4>Monthly Passes</h4>
-                <p>Purchase passes securely through the VNPay Sandbox test gateway.</p>
+                <p>Purchase passes securely through VNPay.</p>
               </div>
             </Link>
 
@@ -1463,7 +1464,7 @@ export default function CustomerDashboardPage() {
               >
                 {loading ? (
                   <div className="text-center py-5">
-                    <div className="spinner-border text-teal" style={{ color: '#0f766e' }} role="status"></div>
+                    <div className="spinner-border text-teal" style={{ color: 'var(--sp-primary)' }} role="status"></div>
                     <p className="text-muted mt-2 mb-0">Loading account data…</p>
                   </div>
                 ) : (
@@ -1516,7 +1517,7 @@ export default function CustomerDashboardPage() {
                                     </span>
                                   </td>
                                   <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
-                                  <td>{b.paymentMethod}</td>
+                                  <td>{formatPaymentMethodLabel(b.paymentMethod)}</td>
                                   <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
                                 </tr>
                               ))}
@@ -1560,7 +1561,7 @@ export default function CustomerDashboardPage() {
                                 <td className="font-monospace text-warning">{p.licensePlate}</td>
                                 <td>{p.startDate.split(' ')[0]} ➔ {p.endDate.split(' ')[0]}</td>
                                 <td className="fw-bold text-success">{p.amountPaid.toLocaleString()} VND</td>
-                                <td>{p.paymentMethod}</td>
+                                <td>{formatPaymentMethodLabel(p.paymentMethod, 'Online')}</td>
                                 <td><span className={getStatusBadge(p.status)}>{p.status}</span></td>
                                 <td className="text-end">
                                   {/* Link through to the full self-service portal for this pass */}
@@ -1781,7 +1782,7 @@ export default function CustomerDashboardPage() {
                     {activeTab === 'settings' && customer && (
                       <div className={styles.settingsForm}>
                         <h3 className={styles.sectionTitleSm}>
-                          <i className="bi bi-person-lines-fill" style={{ color: '#14b8a6' }} />
+                          <i className="bi bi-person-lines-fill" style={{ color: 'var(--sp-primary)' }} />
                           Personal & Contact Details
                         </h3>
                         <p className={styles.sectionDescSm}>

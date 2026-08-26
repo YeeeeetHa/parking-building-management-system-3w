@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -49,24 +50,45 @@ public class AuditLogController extends HttpServlet {
         }
 
         try {
-            List<Auditlog> logs = auditDao.findAuditlogEntities();
-            
-            // Sort by createdAt desc, then auditId desc
-            Collections.sort(logs, new Comparator<Auditlog>() {
-                @Override
-                public int compare(Auditlog o1, Auditlog o2) {
-                    if (o1.getCreatedAt() != null && o2.getCreatedAt() != null) {
-                        int comp = o2.getCreatedAt().compareTo(o1.getCreatedAt());
-                        if (comp != 0) {
-                            return comp;
-                        }
-                    }
-                    return Integer.compare(o2.getAuditId(), o1.getAuditId());
-                }
-            });
+            boolean paginate = request.getParameter("page") != null || request.getParameter("pageSize") != null || request.getParameter("q") != null;
+
+            int pageSize = parsePositiveInt(request.getParameter("pageSize"), 25, 100);
+            int page = parsePositiveInt(request.getParameter("page"), 1, Integer.MAX_VALUE);
+
+            AuditlogJpaController.AuditLogFilter filter = new AuditlogJpaController.AuditLogFilter();
+            filter.actorQuery = request.getParameter("actorQuery");
+            if (filter.actorQuery == null) filter.actorQuery = request.getParameter("q");
+            filter.action = request.getParameter("action");
+            filter.targetQuery = request.getParameter("targetQuery");
+            filter.detailQuery = request.getParameter("detailQuery");
+            filter.startDate = parseDateParam(request.getParameter("startDate"), false);
+            filter.endDateExclusive = parseDateParam(request.getParameter("endDate"), true);
+            filter.sortKey = request.getParameter("sortKey");
+            filter.sortDir = request.getParameter("sortDir");
+
+            int total = auditDao.countDirectory(filter);
+            int totalPages = total == 0 ? 0 : (int) Math.ceil(total / (double) pageSize);
+            if (totalPages > 0 && page > totalPages) {
+                page = totalPages;
+            } else if (total == 0) {
+                page = 1;
+            }
+
+            int firstResult = (page - 1) * pageSize;
+            List<Auditlog> logs = auditDao.findDirectoryPage(filter, firstResult, pageSize);
 
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-            StringBuilder json = new StringBuilder("[");
+            StringBuilder json = new StringBuilder();
+            if (paginate) {
+                json.append("{\"success\":true,\"total\":").append(total)
+                    .append(",\"page\":").append(page)
+                    .append(",\"pageSize\":").append(pageSize)
+                    .append(",\"totalPages\":").append(totalPages)
+                    .append(",\"items\":[");
+            } else {
+                json.append("[");
+            }
+
             boolean first = true;
             for (Auditlog log : logs) {
                 if (!first) {
@@ -92,7 +114,12 @@ public class AuditLogController extends HttpServlet {
                     .append(",\"staffEmail\":\"").append(esc(staffEmail)).append('"')
                     .append('}');
             }
-            json.append(']');
+
+            if (paginate) {
+                json.append("]}");
+            } else {
+                json.append(']');
+            }
 
             response.setStatus(HttpServletResponse.SC_OK);
             response.getWriter().print(json.toString());
@@ -100,6 +127,35 @@ public class AuditLogController extends HttpServlet {
             e.printStackTrace();
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             response.getWriter().print("{\"success\":false,\"message\":\"Server error.\"}");
+        }
+    }
+
+    private Date parseDateParam(String val, boolean isEndExclusive) {
+        if (val == null || val.trim().isEmpty()) return null;
+        try {
+            SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd");
+            Date d = df.parse(val.trim());
+            if (isEndExclusive) {
+                java.util.Calendar cal = java.util.Calendar.getInstance();
+                cal.setTime(d);
+                cal.add(java.util.Calendar.DATE, 1);
+                return cal.getTime();
+            }
+            return d;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private int parsePositiveInt(String val, int fallback, int max) {
+        if (val == null || val.trim().isEmpty()) return fallback;
+        try {
+            int parsed = Integer.parseInt(val.trim());
+            if (parsed < 1) return fallback;
+            if (max > 0 && parsed > max) return max;
+            return parsed;
+        } catch (Exception e) {
+            return fallback;
         }
     }
 

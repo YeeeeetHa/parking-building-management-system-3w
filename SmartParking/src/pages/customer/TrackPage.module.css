@@ -50,7 +50,7 @@
 .eyebrow {
   display: inline-block;
   margin-bottom: 0.55rem;
-  color: #0f766e;
+  color: var(--sp-primary);
   font-family: var(--heading);
   font-size: 0.72rem;
   font-weight: 800;

@@ -135,7 +135,7 @@ public class MonthlyPassPurchaseController extends HttpServlet {
                         "Thanh toan ve thang " + cleanPlate, returnUrl, MonthlyPassSupport.getClientIp(request));
                 response.setStatus(HttpServletResponse.SC_CREATED);
                 response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,"
-                        + "\"message\":\"Redirecting to VNPay Sandbox\",\"paymentUrl\":\"" + paymentUrl
+                        + "\"message\":\"Redirecting to VNPay\",\"paymentUrl\":\"" + paymentUrl
                         + "\",\"pass\":" + MonthlyPassSupport.passToJson(pass) + "}");
                 return;
             }

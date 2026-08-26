@@ -190,7 +190,7 @@ export default function ReportIssuePage() {
         <NavBar />
         <h1 className="h3 fw-bold">Report an Issue</h1>
         <p className="text-muted">Sign in to your customer account to report an issue against your bookings or passes.</p>
-        <Link to="/customer/login" className="btn btn-teal px-4 text-white" style={{ background: '#0f766e' }}>Customer Login</Link>
+        <Link to="/customer/login" className="btn btn-teal px-4 text-white" style={{ background: 'var(--sp-primary)' }}>Customer Login</Link>
       </div>
     )
   }
@@ -381,7 +381,7 @@ export default function ReportIssuePage() {
                 </div>
                 <div className="modal-footer">
                   <button type="button" className="btn btn-outline-secondary" onClick={() => setTarget(null)} disabled={submitting}>Cancel</button>
-                  <button type="submit" className="btn text-white" style={{ background: '#0f766e' }} disabled={submitting}>
+                  <button type="submit" className="btn text-white" style={{ background: 'var(--sp-primary)' }} disabled={submitting}>
                     {submitting ? 'Submitting…' : 'Submit Issue'}
                   </button>
                 </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { formatDate, requestJson, apiUrl } from './adminApi'
-import { AdminLayout, AdminPagination, Alert, Modal, AttachmentLightbox } from './adminShared'
+import { AdminPagination, Alert, Modal, AttachmentLightbox } from './adminShared'
 
 type VehicleOwner = {
   customerId: number
@@ -165,7 +165,7 @@ export default function AdminVehiclesPage() {
   }
 
   return (
-    <AdminLayout>
+    <>
       <div className="container-fluid px-0 pb-4 sp-vehicles-page">
         {/* Header */}
         <div className="sp-account-safe-header mb-4">
@@ -576,6 +576,6 @@ export default function AdminVehiclesPage() {
           />
         )}
       </div>
-    </AdminLayout>
+    </>
   )
 }

@@ -28,7 +28,7 @@ export default function VerifyOtpStep({
   return (
     <div style={{ animation: 'reveal .25s ease both' }}>
       <div className="d-flex align-items-center gap-3 mb-4 p-3 rounded-3" style={{ background: '#f0fdfa', border: '1px solid #cde8e4' }}>
-        <i className="bi bi-envelope-check-fill" style={{ color: '#0f766e', fontSize: '20px' }} />
+        <i className="bi bi-envelope-check-fill" style={{ color: 'var(--sp-primary)', fontSize: '20px' }} />
         <div>
           <div style={{ color: '#64748b', fontSize: '12px' }}>Code sent to</div>
           <div className="fw-bold" style={{ overflowWrap: 'anywhere' }}>{accountEmail}</div>
@@ -60,7 +60,7 @@ export default function VerifyOtpStep({
         <span>{resendSeconds > 0 ? `You can resend in ${resendSeconds}s` : 'Did not receive the code?'}</span>
         <button
           className="btn btn-link p-0 fw-bold text-decoration-none"
-          style={{ color: resendSeconds > 0 ? '#94a3b8' : '#0f766e' }}
+          style={{ color: resendSeconds > 0 ? '#94a3b8' : 'var(--sp-primary)' }}
           onClick={() => onResend()}
           disabled={resendSeconds > 0 || loading}
         >
@@ -70,7 +70,7 @@ export default function VerifyOtpStep({
 
       <button
         className="btn w-100 fw-bold text-white d-flex justify-content-center align-items-center"
-        style={{ minHeight: '48px', background: '#0f766e', borderRadius: '10px' }}
+        style={{ minHeight: '48px', background: 'var(--sp-primary)', borderRadius: '10px' }}
         onClick={onVerify}
         disabled={loading || otp.length !== 6}
       >

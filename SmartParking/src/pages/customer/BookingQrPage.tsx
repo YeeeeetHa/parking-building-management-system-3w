@@ -133,7 +133,7 @@ export default function CustomerBookingQrPage() {
       if (ctx) {
         canvas.width = 320
         canvas.height = 320
-        ctx.fillStyle = '#0f766e'
+        ctx.fillStyle = '#1A1A1A'
         ctx.fillRect(0, 0, 320, 320)
         ctx.fillStyle = '#fff'
         ctx.font = '600 12px monospace'

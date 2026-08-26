@@ -21,7 +21,7 @@ export default function BookingStatusTabs({ active, count, onChange }: BookingSt
               key={tab.value || 'all'}
               type="button"
               className={`btn btn-sm fw-semibold rounded-pill px-3 py-1 ${isActive ? 'text-white shadow-sm' : 'btn-outline-secondary border-0 bg-white shadow-sm'}`}
-              style={isActive ? { background: '#0f766e', borderColor: '#0f766e', fontSize: '0.78rem' } : { color: '#475569', fontSize: '0.78rem' }}
+              style={isActive ? { background: 'var(--sp-primary)', borderColor: 'var(--sp-primary)', fontSize: '0.78rem' } : { color: '#475569', fontSize: '0.78rem' }}
               onClick={() => onChange(tab.value)}
             >
               {tab.label}

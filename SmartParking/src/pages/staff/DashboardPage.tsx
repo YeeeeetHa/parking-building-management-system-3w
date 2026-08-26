@@ -5,7 +5,6 @@ import StatCard from '../../components/StatCard'
 import { useAuth } from '../../hooks/useAuth'
 import { requestJson } from '../admin/adminApi'
 import { DonutChart } from '../admin/AnalyticsCharts'
-import { AdminLayout } from '../admin/adminShared'
 import {
   addDays,
   effectiveOf,
@@ -207,7 +206,7 @@ export default function StaffDashboardPage() {
   /* ── Render ───────────────────────── */
 
   return (
-    <AdminLayout>
+    <>
         <PageHeader
           title="Staff Dashboard"
           description="Internal operations"
@@ -337,7 +336,7 @@ export default function StaffDashboardPage() {
                       centerLabel="occupied"
                       centerValue={`${occupancyRate}%`}
                       data={[
-                        { label: 'Available', value: data.slots.available, color: '#14b8a6' },
+                        { label: 'Available', value: data.slots.available, color: 'var(--sp-primary)' },
                         { label: 'Occupied', value: data.slots.occupied, color: '#ef4444' },
                         { label: 'Reserved', value: data.slots.reserved, color: '#f59e0b' },
                         { label: 'Maintenance', value: data.slots.maintenance, color: '#8b5cf6' },
@@ -373,7 +372,7 @@ export default function StaffDashboardPage() {
               <button
                 key={z}
                 className={`btn btn-sm rounded-pill fw-semibold border ${z === previewCurrentZone ? 'btn-teal text-white' : 'btn-light text-secondary'}`}
-                style={z === previewCurrentZone ? { backgroundColor: '#0f766e', borderColor: '#0f766e' } : {}}
+                style={z === previewCurrentZone ? { backgroundColor: 'var(--sp-primary)', borderColor: 'var(--sp-primary)' } : {}}
                 onClick={() => setPreviewCurrentZone(z)}
               >
                 {z}
@@ -467,6 +466,6 @@ export default function StaffDashboardPage() {
             </div>
           </div>
         </div>}
-    </AdminLayout>
+    </>
   )
 }

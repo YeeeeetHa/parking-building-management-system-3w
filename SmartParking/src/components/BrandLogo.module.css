@@ -6,28 +6,29 @@
 .brandIcon {
   width: 36px;
   height: 36px;
-  background: linear-gradient(145deg, #14b8a6, var(--sp-primary-dark, #0b5d57));
-  color: #fff;
-  border-radius: 11px;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
+  border-radius: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
   font-size: 15px;
+  font-family: var(--heading);
   flex-shrink: 0;
-  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.2);
+  box-shadow: 0 8px 18px rgba(var(--sp-primary-rgb), 0.28);
 }
 
 .brandName {
   font-size: 15px;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--sp-ink);
   font-family: var(--heading);
   letter-spacing: -0.02em;
 }
 
 .brandSub {
   font-size: 10px;
-  color: #94a3b8;
+  color: var(--sp-muted);
   margin-top: 1px;
 }

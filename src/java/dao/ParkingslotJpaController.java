@@ -443,7 +443,7 @@ public class ParkingslotJpaController implements Serializable {
     public int[] getSlotSummaryTotals() {
         EntityManager em = getEntityManager();
         try {
-            List<Object[]> rows = em.createQuery(constants.SQLCommands.SLOT_SUMMARY_TOTALS, Object[].class)
+            List<Object[]> rows = em.createNativeQuery(constants.SQLCommands.SLOT_SUMMARY_TOTALS)
                 .getResultList();
 
             if (rows.isEmpty()) {
@@ -504,7 +504,7 @@ public class ParkingslotJpaController implements Serializable {
     public List<Object[]> getSlotZoneBreakdown() {
         EntityManager em = getEntityManager();
         try {
-            return em.createQuery(constants.SQLCommands.SLOT_SUMMARY_ZONE_BREAKDOWN, Object[].class)
+            return em.createNativeQuery(constants.SQLCommands.SLOT_SUMMARY_ZONE_BREAKDOWN)
                 .getResultList();
         } finally {
             em.close();
@@ -574,6 +574,10 @@ public class ParkingslotJpaController implements Serializable {
                     + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
                     + "AND b.target_time < DATEADD(minute, ?, ?) "
                     + "AND DATEADD(minute, -?, ?) < COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time))) "
+                    + "THEN 'Reserved' "
+                    + "WHEN EXISTS (SELECT 1 FROM dbo.Ticket t JOIN dbo.Booking b ON t.booking_id = b.booking_id "
+                    + "WHERE b.slot_id = s.slot_id AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED')) "
                     + "THEN 'Reserved' ELSE 'Empty' END"
                     + locationCols
                     + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id"
@@ -668,6 +672,11 @@ public class ParkingslotJpaController implements Serializable {
                .append("    AND LOWER(LTRIM(RTRIM(bk.status))) IN ('active','occupied','pending-approval','needs-review') ")
                .append("    AND bk.target_time < ?3 ")
                .append("    AND COALESCE(bk.departure_time, DATEADD(hour, 2, bk.target_time)) > ?4")
+               .append(") ")
+               .append("AND NOT EXISTS (")
+               .append("    SELECT 1 FROM dbo.Ticket t JOIN dbo.Booking bk2 ON t.booking_id = bk2.booking_id ")
+               .append("    WHERE bk2.slot_id = s.slot_id AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL ")
+               .append("    AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED')")
                .append(") ")
                .append("AND NOT EXISTS (")
                .append("    SELECT 1 FROM dbo.Slot_hold sh ")
