@@ -162,8 +162,8 @@ export default function CustomerDashboardPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const tabParam = searchParams.get('tab') as 'bookings' | 'passes' | 'vehicles' | 'feedback' | 'settings' | null
-  const VALID_CUSTOMER_DASHBOARD_TABS = ['bookings', 'passes', 'vehicles', 'feedback', 'settings'] as const
+  const tabParam = searchParams.get('tab') as 'bookings' | 'history' | 'passes' | 'vehicles' | 'feedback' | 'settings' | null
+  const VALID_CUSTOMER_DASHBOARD_TABS = ['bookings', 'history', 'passes', 'vehicles', 'feedback', 'settings'] as const
   type CustomerDashboardTab = typeof VALID_CUSTOMER_DASHBOARD_TABS[number]
   const { isAuthenticated, customer, token } = useCustomerAuth()
 
@@ -217,15 +217,27 @@ export default function CustomerDashboardPage() {
     })
   }, [vehicles])
 
-  const filteredBookings = bookings.filter((b) => {
-    if (bookingTypeFilter === 'all') return true
-    if (bookingTypeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
-    if (bookingTypeFilter === 'monthly_pass') return b.bookingType === 'MONTHLY_PASS'
-    if (bookingTypeFilter === 'online') {
-      return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
-    }
-    return true
-  }).sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
+   const activeBookingsCount = useMemo(() => {
+     return bookings.filter(b => ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase())).length
+   }, [bookings])
+
+   const historyBookingsCount = useMemo(() => {
+     return bookings.filter(b => !['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase())).length
+   }, [bookings])
+
+   const filteredBookings = bookings.filter((b) => {
+     const isActive = ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase())
+     if (activeTab === 'bookings' && !isActive) return false
+     if (activeTab === 'history' && isActive) return false
+
+     if (bookingTypeFilter === 'all') return true
+     if (bookingTypeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
+     if (bookingTypeFilter === 'monthly_pass') return b.bookingType === 'MONTHLY_PASS'
+     if (bookingTypeFilter === 'online') {
+       return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
+     }
+     return true
+   }).sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
   const { data: vehicleTypes, loading: vehicleTypesLoading } = useVehicleTypes()
   const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
   const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
@@ -1369,7 +1381,19 @@ export default function CustomerDashboardPage() {
                 onClick={() => setActiveTab('bookings')}
               >
                 <i className="bi bi-journal-check me-2"></i>
-                My Bookings ({bookings.length})
+                My Bookings ({activeBookingsCount})
+              </button>
+              <button
+                id="dashboard-tab-history"
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'history'}
+                aria-controls="dashboard-tab-panel"
+                className={`${styles.tabBtn} ${activeTab === 'history' ? styles.tabActive : ''}`}
+                onClick={() => setActiveTab('history')}
+              >
+                <i className="bi bi-clock-history me-2"></i>
+                Parking History ({historyBookingsCount})
               </button>
               <button
                 id="dashboard-tab-passes"
@@ -1437,10 +1461,12 @@ export default function CustomerDashboardPage() {
                   </div>
                 ) : (
                   <>
-                    {activeTab === 'bookings' && (
+                    {(activeTab === 'bookings' || activeTab === 'history') && (
                       <>
                         <div className="mb-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
-                          <h5 className="fw-bold m-0 text-dark" style={{ fontSize: '1.1rem' }}>Parking Bookings Ledger</h5>
+                          <h5 className="fw-bold m-0 text-dark" style={{ fontSize: '1.1rem' }}>
+                            {activeTab === 'bookings' ? 'Parking Bookings Ledger' : 'Parking Session History'}
+                          </h5>
                           <div className="d-flex gap-2 align-items-center">
                             <label htmlFor="dashboardBookingFilter" className="small fw-semibold text-muted mb-0">Filter Type:</label>
                             <select
@@ -1489,16 +1515,16 @@ export default function CustomerDashboardPage() {
                               ))}
                             </tbody>
                           </table>
-                        ) : bookings.length > 0 ? (
+                        ) : (bookings.filter(b => (activeTab === 'bookings' ? ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase()) : !['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase()))).length > 0) ? (
                           <div className={styles.emptyState}>
                             <i className="bi bi-folder2-open"></i>
-                            <p>No bookings matching the selected filter.</p>
+                            <p>No records matching the selected filter.</p>
                           </div>
                         ) : (
                           <div className={styles.emptyState}>
                             <i className="bi bi-folder2-open"></i>
-                            <p>No parking bookings linked to your account yet.</p>
-                            <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>
+                            <p>{activeTab === 'bookings' ? 'No active parking bookings linked to your account yet.' : 'No completed or historical parking logs found.'}</p>
+                            {activeTab === 'bookings' && <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>}
                           </div>
                         )}
                       </>
