@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { formatDate, requestJson, titleCase } from './adminApi'
 import { Alert, Modal, ModalFooter, ModalHeader, ThSort, useTableSort } from './adminShared'
 
@@ -7,6 +8,7 @@ import { Alert, Modal, ModalFooter, ModalHeader, ThSort, useTableSort } from './
 type Staff = {
   create_at?: string
   email: string
+  is_online?: boolean
   name: string
   phone?: string
   role: string
@@ -42,6 +44,8 @@ const ROLES = ['admin', 'manager', 'staff']
 /* ── Component Definition ───────────────────────────────────────────────── */
 
 export default function AdminStaffManagementPage() {
+  const navigate = useNavigate()
+
   /* ── State Initialization ───────────────────────────────────────────────── */
 
   const [staff, setStaff] = useState<Staff[]>([])
@@ -69,6 +73,18 @@ export default function AdminStaffManagementPage() {
   // Validation error states
   const [addErrors, setAddErrors] = useState<Record<string, string>>({})
   const [editErrors, setEditErrors] = useState<Record<string, string>>({})
+
+  // Logged-in administrator ID from active session
+  const currentAdminId = useMemo(() => {
+    try {
+      const raw = sessionStorage.getItem('sp_session') || localStorage.getItem('sp_session')
+      if (raw) {
+        const s = JSON.parse(raw)
+        return s?.staff_id != null ? Number(s.staff_id) : null
+      }
+    } catch {}
+    return null
+  }, [])
 
   // Helper callback for displaying alert notifications
   const showAlert = useCallback(
@@ -371,30 +387,45 @@ export default function AdminStaffManagementPage() {
     }
   }
 
-  function renderStatusBadge(status: string) {
+  function renderStatusBadge(status: string, isOnline?: boolean) {
     const s = (status || '').toLowerCase()
-    if (s === 'active') {
-      return (
-        <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 d-inline-flex align-items-center" style={{ fontSize: '0.74rem' }}>
-          <i className="bi bi-check-circle-fill me-1" />
-          Active
-        </span>
-      )
-    } else if (s === 'deleted' || s === 'removed') {
-      return (
-        <span className="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1 d-inline-flex align-items-center" style={{ fontSize: '0.74rem' }}>
-          <i className="bi bi-trash-fill me-1" />
-          Deleted
-        </span>
-      )
-    } else {
-      return (
-        <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 d-inline-flex align-items-center" style={{ fontSize: '0.74rem' }}>
-          <i className="bi bi-lock-fill me-1" />
-          Locked
-        </span>
-      )
-    }
+    return (
+      <div className="d-flex flex-column gap-1 align-items-start">
+        {s === 'active' ? (
+          <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 d-inline-flex align-items-center" style={{ fontSize: '0.74rem' }}>
+            <i className="bi bi-check-circle-fill me-1" />
+            Active
+          </span>
+        ) : s === 'deleted' || s === 'removed' ? (
+          <span className="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1 d-inline-flex align-items-center" style={{ fontSize: '0.74rem' }}>
+            <i className="bi bi-trash-fill me-1" />
+            Deleted
+          </span>
+        ) : (
+          <span className="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 d-inline-flex align-items-center" style={{ fontSize: '0.74rem' }}>
+            <i className="bi bi-lock-fill me-1" />
+            Locked
+          </span>
+        )}
+        {s === 'active' && (
+          <span
+            className={`badge ${
+              isOnline
+                ? 'bg-success-subtle text-success border border-success-subtle'
+                : 'bg-light text-muted border'
+            } d-inline-flex align-items-center`}
+            style={{ fontSize: '0.67rem', padding: '0.12rem 0.38rem' }}
+            title={isOnline ? 'Currently active online session' : 'Currently offline'}
+          >
+            <i
+              className={`bi ${isOnline ? 'bi-circle-fill text-success' : 'bi-circle text-muted'} me-1`}
+              style={{ fontSize: '0.52rem' }}
+            />
+            {isOnline ? 'Online' : 'Offline'}
+          </span>
+        )}
+      </div>
+    )
   }
 
   /* ── Render ─────────────────────────────────────────────────────────────── */
@@ -656,14 +687,14 @@ export default function AdminStaffManagementPage() {
           <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.81rem' }}>
             <thead className="table-light">
               <tr style={{ fontSize: '0.73rem', letterSpacing: '0.5px' }}>
-                <ThSort label="ID" sortKey="staff_id" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '60px' }} />
+                <ThSort label="ID" sortKey="staff_id" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '50px' }} />
                 <ThSort label="NAME" sortKey="name" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
-                <ThSort label="PHONE" sortKey="phone" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '130px' }} />
+                <ThSort label="PHONE" sortKey="phone" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '115px' }} />
                 <ThSort label="EMAIL" sortKey="email" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
-                <ThSort label="ROLE" sortKey="role" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '95px' }} />
-                <ThSort label="STATUS" sortKey="status" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '95px' }} />
-                <ThSort label="CREATED AT" sortKey="create_at" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '150px' }} />
-                <th className="text-end pe-3" style={{ width: '100px' }}>ACTIONS</th>
+                <ThSort label="ROLE" sortKey="role" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '90px' }} />
+                <ThSort label="STATUS" sortKey="status" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '90px' }} />
+                <ThSort label="CREATED AT" sortKey="create_at" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '135px' }} />
+                <th className="text-end pe-3" style={{ width: '90px' }}>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
@@ -687,29 +718,64 @@ export default function AdminStaffManagementPage() {
                 sortedStaff.map((row) => {
                   const isActive = row.status.toLowerCase() === 'active'
                   const isDeleted = row.status.toLowerCase() === 'deleted' || row.status.toLowerCase() === 'removed'
+                  const isSelf = currentAdminId != null && row.staff_id === currentAdminId
+                  const isPeerAdmin = (row.role || '').toLowerCase() === 'admin' && !isSelf
+                  const isOnline = Boolean(row.is_online)
 
                   return (
                     <tr key={row.staff_id}>
                       <td className="fw-bold text-muted">#{row.staff_id}</td>
-                      <td className="fw-semibold text-dark">{row.name}</td>
+                      <td className="fw-semibold text-dark">
+                        <div className="d-flex align-items-center gap-1 flex-wrap">
+                          <span>{row.name}</span>
+                          {isSelf && (
+                            <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: '0.67rem' }}>
+                              You
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td>{row.phone || '-'}</td>
-                      <td>{row.email}</td>
+                      <td style={{ wordBreak: 'break-all' }}>{row.email}</td>
                       <td>{renderRoleBadge(row.role)}</td>
-                      <td>{renderStatusBadge(row.status)}</td>
+                      <td>{renderStatusBadge(row.status, isOnline)}</td>
                       <td className="text-muted text-nowrap" style={{ fontSize: '0.76rem' }}>
                         {formatDate(row.create_at)}
                       </td>
-                      <td className="text-end pe-2" style={{ width: '100px' }}>
-                        {!isDeleted ? (
-                          <div className="d-flex flex-column gap-1 align-items-end" style={{ width: '84px', marginLeft: 'auto' }}>
+                      <td className="text-end pe-2" style={{ width: '90px' }}>
+                        {isPeerAdmin ? (
+                          <span
+                            className="badge bg-secondary-subtle text-secondary border d-inline-flex align-items-center justify-content-center"
+                            style={{ fontSize: '0.69rem', padding: '0.22rem 0.4rem', whiteSpace: 'nowrap' }}
+                            title="Admin Protected — Administrator accounts cannot be modified or managed by peer administrators."
+                          >
+                            <i className="bi bi-shield-lock me-1" />
+                            Protected
+                          </span>
+                        ) : isSelf ? (
+                          <div className="d-flex flex-column gap-1 align-items-end" style={{ width: '76px', marginLeft: 'auto' }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-light border w-100 d-flex align-items-center justify-content-center"
+                              style={{ fontSize: '0.71rem', padding: '0.15rem 0.35rem' }}
+                              onClick={() => navigate('/admin/profile')}
+                              title="Go to your personal Profile settings"
+                            >
+                              <i className="bi bi-person-gear me-1 text-primary" />
+                              Profile
+                            </button>
+                          </div>
+                        ) : !isDeleted ? (
+                          <div className="d-flex flex-column gap-1 align-items-end" style={{ width: '76px', marginLeft: 'auto' }}>
                             <button
                               type="button"
                               className="btn btn-sm btn-light border w-100 d-flex align-items-center justify-content-center"
                               style={{ fontSize: '0.71rem', padding: '0.15rem 0.35rem' }}
                               onClick={() => setEditing(row)}
-                              title="Edit Profile & Role"
+                              disabled={isOnline}
+                              title={isOnline ? 'Cannot edit account details while staff member is actively online.' : 'Edit Profile & Role'}
                             >
-                              <i className="bi bi-pencil-square me-1" />
+                              <i className={`bi ${isOnline ? 'bi-lock-fill me-1 text-muted' : 'bi-pencil-square me-1'}`} />
                               Edit
                             </button>
                             <button

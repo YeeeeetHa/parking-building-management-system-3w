@@ -122,6 +122,7 @@ public class StaffManagementController extends HttpServlet {
                 .append(",\"staffCount\":").append(staffCount)
                 .append("},\"staff\":[");
 
+            java.util.Set<Integer> onlineStaffIds = SessionManager.getOnlineStaffIds();
             java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
             boolean first = true;
             for (Staff s : staffList) {
@@ -129,6 +130,7 @@ public class StaffManagementController extends HttpServlet {
                     json.append(',');
                 }
                 first = false;
+                boolean isOnline = onlineStaffIds.contains(s.getStaffId());
                 String createdAtStr = s.getCreateAt() != null ? sdf.format(s.getCreateAt()) : "";
                 json.append("{\"staff_id\":").append(s.getStaffId())
                     .append(",\"name\":\"").append(esc(s.getName())).append('"')
@@ -136,6 +138,7 @@ public class StaffManagementController extends HttpServlet {
                     .append(",\"email\":\"").append(esc(s.getEmail())).append('"')
                     .append(",\"role\":\"").append(esc(s.getRole())).append('"')
                     .append(",\"status\":\"").append(esc(s.getStatus())).append('"')
+                    .append(",\"is_online\":").append(isOnline)
                     .append(",\"create_at\":\"").append(createdAtStr).append('"')
                     .append('}');
             }
@@ -358,6 +361,18 @@ public class StaffManagementController extends HttpServlet {
         String callerStaffIdStr = staffAuthDao.getStaffIdByToken(token);
         Integer callerStaffId = callerStaffIdStr != null ? Integer.parseInt(callerStaffIdStr) : null;
 
+        // Admin peer protection: Admins cannot modify peer admin accounts
+        if ("admin".equalsIgnoreCase(target.getRole()) && (callerStaffId == null || callerStaffId.intValue() != staffId)) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Administrators cannot modify peer admin accounts.");
+            return;
+        }
+
+        // Online concurrency guard: Cannot edit profile while staff member has an active online session
+        if (SessionManager.isStaffOnline(staffId)) {
+            writeError(response, HttpServletResponse.SC_CONFLICT, "Cannot edit profile while staff member has an active online session.");
+            return;
+        }
+
         try {
             if (staffDao.staffExistsByNameOrEmailExcluding(
                     name.trim(), email.trim().toLowerCase(), staffId)) {
@@ -468,6 +483,11 @@ public class StaffManagementController extends HttpServlet {
             return;
         }
 
+        if ("admin".equalsIgnoreCase(target.getRole()) && (callerStaffId == null || callerStaffId.intValue() != staffId)) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Administrators cannot lock peer admin accounts.");
+            return;
+        }
+
         if ("deleted".equalsIgnoreCase(target.getStatus())) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot modify a deleted staff account.");
             return;
@@ -556,6 +576,11 @@ public class StaffManagementController extends HttpServlet {
             return;
         }
 
+        if ("admin".equalsIgnoreCase(target.getRole()) && (callerStaffId == null || callerStaffId.intValue() != staffId)) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Administrators cannot change roles of peer admin accounts.");
+            return;
+        }
+
         if ("deleted".equalsIgnoreCase(target.getStatus())) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot modify a deleted staff account.");
             return;
@@ -635,6 +660,12 @@ public class StaffManagementController extends HttpServlet {
         Staff target = staffDao.findStaff(staffId);
         if (target == null) {
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+            return;
+        }
+
+        if ("admin".equalsIgnoreCase(target.getRole())) {
+            writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Administrators cannot remove peer admin accounts.");
             return;
         }
 

@@ -956,9 +956,13 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                 <label className="form-label fw-bold">Parent Building *</label>
                 <select name="buildingId" className="form-select" defaultValue={floorCrud.editing?.buildingId ?? ''} required>
                   <option value="">-- Select Building --</option>
-                  {buildings?.filter(b => b.status === 'ACTIVE' || b.buildingId === floorCrud.editing?.buildingId).map(b => (
-                    <option key={b.buildingId} value={b.buildingId}>{b.code} - {b.name}</option>
-                  ))}
+                  {buildings
+                    ?.filter(b => b.status === 'ACTIVE' || b.buildingId === floorCrud.editing?.buildingId)
+                    .slice()
+                    .sort((a, b) => (a.code || '').localeCompare(b.code || '', undefined, { numeric: true }))
+                    .map(b => (
+                      <option key={b.buildingId} value={b.buildingId}>{b.code} - {b.name}</option>
+                    ))}
                 </select>
               </div>
               <div className="mb-3">
@@ -989,9 +993,13 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                 <label className="form-label fw-bold">Parent Floor *</label>
                 <select name="floorId" className="form-select" defaultValue={areaCrud.editing?.floorId ?? ''} required>
                   <option value="">-- Select Floor --</option>
-                  {floors.filter(f => f.status === 'ACTIVE' || f.floorId === areaCrud.editing?.floorId).map(f => (
-                    <option key={f.floorId} value={f.floorId}>{f.floorCode} - {f.name || 'Floor'}</option>
-                  ))}
+                  {floors
+                    .filter(f => f.status === 'ACTIVE' || f.floorId === areaCrud.editing?.floorId)
+                    .slice()
+                    .sort((a, b) => (a.floorCode || '').localeCompare(b.floorCode || '', undefined, { numeric: true }))
+                    .map(f => (
+                      <option key={f.floorId} value={f.floorId}>{f.floorCode} - {f.name || 'Floor'}</option>
+                    ))}
                 </select>
               </div>
               <div className="mb-3">

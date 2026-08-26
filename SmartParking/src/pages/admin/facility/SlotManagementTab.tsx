@@ -1089,9 +1089,12 @@ export default function SlotManagementTab({
                   }}
                 >
                   <option value="ALL">All Buildings</option>
-                  {buildings.map(b => (
-                    <option key={b.buildingId} value={b.buildingId}>{b.code} - {b.name}</option>
-                  ))}
+                  {buildings
+                    .slice()
+                    .sort((a, b) => (a.code || '').localeCompare(b.code || '', undefined, { numeric: true }))
+                    .map(b => (
+                      <option key={b.buildingId} value={b.buildingId}>{b.code} - {b.name}</option>
+                    ))}
                 </select>
               </div>
             )}
@@ -1116,9 +1119,12 @@ export default function SlotManagementTab({
                         const floor = floors.find(f => f.floorId === a.floorId)
                         return floor?.buildingId === selectedBuildingFilter
                       })
-                  ).map(a => (
-                    <option key={a.areaId} value={a.areaId}>Zone {a.areaCode}</option>
-                  ))}
+                  )
+                    .slice()
+                    .sort((a, b) => (a.areaCode || '').localeCompare(b.areaCode || '', undefined, { numeric: true }))
+                    .map(a => (
+                      <option key={a.areaId} value={a.areaId}>Zone {a.areaCode}</option>
+                    ))}
                 </select>
               </div>
             )}
@@ -1256,9 +1262,13 @@ export default function SlotManagementTab({
             const isExpanded = expandedZoneIds.has(zoneKey)
             const zoneName = group.area ? group.area.areaCode : 'Unassigned Slots'
             const floorCode = group.area ? floors.find(f => f.floorId === group.area?.floorId)?.floorCode : null
-            const zoneVehicleTypeName = group.area?.vehicleTypeId != null
+            const isHybridZone = group.area?.vehicleTypeId == null
+            const rawZoneTypeName = !isHybridZone
               ? (vehicleTypes.find(v => v.vehicleTypeId === group.area?.vehicleTypeId)?.typeName || 'Designated Vehicle')
               : 'Hybrid / Mixed'
+            const zoneVtInfo = !isHybridZone
+              ? formatSlotVehicleType(rawZoneTypeName)
+              : { name: 'Hybrid / Mixed', icon: 'bi-shuffle' }
             const allZoneSelected =
               group.slots.length > 0 && group.slots.every(s => s.slotId != null && sel.selectedSlotIds.has(s.slotId))
 
@@ -1306,15 +1316,11 @@ export default function SlotManagementTab({
                     <span className="fw-bold text-dark fs-6">Zone {zoneName}</span>
                     {floorCode && <span className="badge bg-secondary-subtle text-secondary border">{floorCode}</span>}
                     <span
-                      className={`badge ${
-                        group.area?.vehicleTypeId != null
-                          ? 'bg-primary-subtle text-primary border border-primary-subtle'
-                          : 'bg-info-subtle text-info-emphasis border border-info-subtle'
-                      }`}
+                      className="badge bg-primary-subtle text-primary border border-primary-subtle"
                       style={{ fontSize: '0.72rem' }}
                     >
-                      <i className={`bi ${group.area?.vehicleTypeId != null ? 'bi-car-front me-1' : 'bi-shuffle me-1'}`}></i>
-                      {zoneVehicleTypeName}
+                      <i className={`bi ${zoneVtInfo.icon} me-1`}></i>
+                      {zoneVtInfo.name}
                     </span>
                   </div>
 
@@ -1802,11 +1808,15 @@ export default function SlotManagementTab({
                   onChange={e => setSelectedBulkAreaId(Number(e.target.value))}
                 >
                   <option value="">-- Select target zone --</option>
-                  {areas.filter(a => a.status === 'ACTIVE').map(a => (
-                    <option key={a.areaId} value={a.areaId}>
-                      {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
-                    </option>
-                  ))}
+                  {areas
+                    .filter(a => a.status === 'ACTIVE')
+                    .slice()
+                    .sort((a, b) => (a.areaCode || '').localeCompare(b.areaCode || '', undefined, { numeric: true }))
+                    .map(a => (
+                      <option key={a.areaId} value={a.areaId}>
+                        {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
+                      </option>
+                    ))}
                 </select>
               </div>
 
@@ -1860,50 +1870,116 @@ export default function SlotManagementTab({
             <ModalHeader close={slotCrud.close} title={slotCrud.editing ? `Edit Slot ${slotCrud.editing.slotCode}` : 'Create Parking Slot'} />
             <div className="p-3">
               {slotCrud.editing ? (
-                <>
-                  {/* Hidden metadata preserving slot's physical zone and vehicle type */}
-                  <input type="hidden" name="areaId" value={String(slotCrud.editing.areaId || '')} />
-                  <input type="hidden" name="vehicleTypeId" value={slotCrud.editing.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : ''} />
-                  <input type="hidden" name="slotType" value={slotCrud.editing.slotType || ''} />
+                (() => {
+                  const editSlotArea = areas.find(a => a.areaId === slotCrud.editing?.areaId)
+                  const isHybridZone = editSlotArea ? editSlotArea.vehicleTypeId == null : false
+                  const dedicatedVt = editSlotArea?.vehicleTypeId != null
+                    ? vehicleTypes.find(v => v.vehicleTypeId === editSlotArea.vehicleTypeId)
+                    : null
+                  const currentVtId = slotCrud.editing.vehicleTypeId != null
+                    ? String(slotCrud.editing.vehicleTypeId)
+                    : (concreteVehicleTypes.find(v => v.typeName?.toLowerCase() === (slotCrud.editing?.slotType || '').toLowerCase())?.vehicleTypeId != null
+                        ? String(concreteVehicleTypes.find(v => v.typeName?.toLowerCase() === (slotCrud.editing?.slotType || '').toLowerCase())!.vehicleTypeId)
+                        : '')
 
-                  {/* Operational Status */}
-                  <div className="mb-3">
-                    <label className="form-label fw-bold">Operational Status</label>
-                    <select
-                      name="status"
-                      className="form-select"
-                      defaultValue={
-                        slotCrud.editing.isActive === false
-                          ? 'Disabled'
-                          : (slotCrud.editing.status || '').trim().toUpperCase() === 'MAINTENANCE'
-                          ? 'Maintenance'
-                          : 'Available'
-                      }
-                    >
-                      <option value="Available">🟢 Available (Active for booking)</option>
-                      <option value="Maintenance">🟣 Maintenance (Temporarily offline)</option>
-                      <option value="Disabled">⚫ Disabled (Inactive)</option>
-                    </select>
-                  </div>
+                  return (
+                    <>
+                      {/* Hidden metadata preserving slot's physical zone */}
+                      <input type="hidden" name="areaId" value={String(slotCrud.editing.areaId || '')} />
 
-                  {/* Slot Code */}
-                  <div className="mb-3">
-                    <label className="form-label fw-bold">Slot Code *</label>
-                    <input
-                      name="slotCode"
-                      defaultValue={slotCrud.editing.slotCode ?? ''}
-                      className="form-control font-monospace fw-semibold"
-                      placeholder="e.g. A-101"
-                      required
-                    />
-                  </div>
+                      {/* Vehicle Type: Editable if Hybrid Zone, Locked Single View if Dedicated Zone */}
+                      {isHybridZone ? (
+                        <div className="mb-3">
+                          <div className="d-flex align-items-center justify-content-between mb-1">
+                            <label className="form-label fw-bold mb-0">Vehicle Type *</label>
+                            <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: '0.72rem' }}>
+                              <i className="bi bi-shuffle me-1"></i>Hybrid Zone
+                            </span>
+                          </div>
+                          <select
+                            name="vehicleTypeId"
+                            className="form-select"
+                            required
+                            defaultValue={currentVtId}
+                          >
+                            <option value="" disabled>-- Select Vehicle Type --</option>
+                            {concreteVehicleTypes.map(vt => (
+                              <option key={vt.vehicleTypeId} value={vt.vehicleTypeId}>
+                                {vt.typeName} {vt.description ? `(${vt.description})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="form-text small text-muted mt-1">
+                            Since this zone is Hybrid, you can designate this specific slot's vehicle type.
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mb-3">
+                          <input
+                            type="hidden"
+                            name="vehicleTypeId"
+                            value={slotCrud.editing.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : (dedicatedVt?.vehicleTypeId != null ? String(dedicatedVt.vehicleTypeId) : '')}
+                          />
+                          <input type="hidden" name="slotType" value={slotCrud.editing.slotType || dedicatedVt?.typeName || ''} />
+                          <label className="form-label fw-bold">Vehicle Type (Locked to Zone)</label>
+                          <div className="input-group">
+                            <span className="input-group-text bg-light">
+                              <i className={`bi ${formatSlotVehicleType(dedicatedVt?.typeName || slotCrud.editing.vehicleTypeName || slotCrud.editing.slotType).icon}`}></i>
+                            </span>
+                            <input
+                              type="text"
+                              className="form-control bg-light text-muted"
+                              readOnly
+                              disabled
+                              value={`${dedicatedVt?.typeName || slotCrud.editing.vehicleTypeName || slotCrud.editing.slotType || 'Standard'} (Zone Dedicated)`}
+                            />
+                          </div>
+                          <div className="form-text small text-muted mt-1">
+                            Vehicle type is governed by parent zone {editSlotArea?.areaCode || 'Dedicated'}.
+                          </div>
+                        </div>
+                      )}
 
-                  {slotCrud.editing.createdAt && (
-                    <div className="text-muted small d-flex align-items-center gap-1 mt-2">
-                      <i className="bi bi-calendar3"></i>Created At: {formatFullDateTime(slotCrud.editing.createdAt)}
-                    </div>
-                  )}
-                </>
+                      {/* Operational Status */}
+                      <div className="mb-3">
+                        <label className="form-label fw-bold">Operational Status</label>
+                        <select
+                          name="status"
+                          className="form-select"
+                          defaultValue={
+                            slotCrud.editing.isActive === false
+                              ? 'Disabled'
+                              : (slotCrud.editing.status || '').trim().toUpperCase() === 'MAINTENANCE'
+                              ? 'Maintenance'
+                              : 'Available'
+                          }
+                        >
+                          <option value="Available">🟢 Available (Active for booking)</option>
+                          <option value="Maintenance">🟣 Maintenance (Temporarily offline)</option>
+                          <option value="Disabled">⚫ Disabled (Inactive)</option>
+                        </select>
+                      </div>
+
+                      {/* Slot Code */}
+                      <div className="mb-3">
+                        <label className="form-label fw-bold">Slot Code *</label>
+                        <input
+                          name="slotCode"
+                          defaultValue={slotCrud.editing.slotCode ?? ''}
+                          className="form-control font-monospace fw-semibold"
+                          placeholder="e.g. A-101"
+                          required
+                        />
+                      </div>
+
+                      {slotCrud.editing.createdAt && (
+                        <div className="text-muted small d-flex align-items-center gap-1 mt-2">
+                          <i className="bi bi-calendar3"></i>Created At: {formatFullDateTime(slotCrud.editing.createdAt)}
+                        </div>
+                      )}
+                    </>
+                  )
+                })()
               ) : (
                 <>
                   <div className="mb-3">
@@ -1916,11 +1992,15 @@ export default function SlotManagementTab({
                       onChange={e => setSelectedSingleAreaId(Number(e.target.value))}
                     >
                       <option value="">-- Select target zone --</option>
-                      {areas.filter(a => a.status === 'ACTIVE').map(a => (
-                        <option key={a.areaId} value={a.areaId}>
-                          {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
-                        </option>
-                      ))}
+                      {areas
+                        .filter(a => a.status === 'ACTIVE')
+                        .slice()
+                        .sort((a, b) => (a.areaCode || '').localeCompare(b.areaCode || '', undefined, { numeric: true }))
+                        .map(a => (
+                          <option key={a.areaId} value={a.areaId}>
+                            {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
+                          </option>
+                        ))}
                     </select>
                   </div>
 
@@ -1992,9 +2072,12 @@ export default function SlotManagementTab({
                   <label className="form-label fw-bold">Select Destination Zone</label>
                   <select name="targetValue" className="form-select" required>
                     <option value="">-- Choose target zone --</option>
-                    {areas.map(a => (
-                      <option key={a.areaId} value={a.areaId}>{a.areaCode} ({a.description || 'Zone'})</option>
-                    ))}
+                    {areas
+                      .slice()
+                      .sort((a, b) => (a.areaCode || '').localeCompare(b.areaCode || '', undefined, { numeric: true }))
+                      .map(a => (
+                        <option key={a.areaId} value={a.areaId}>{a.areaCode} ({a.description || 'Zone'})</option>
+                      ))}
                   </select>
                 </div>
               )}

@@ -123,6 +123,42 @@ public class SessionManager {
         }
     }
 
+    /**
+     * Checks whether a specific staff member currently has an active, non-expired session.
+     *
+     * @param staffId the staff ID
+     * @return true if the staff member is currently online
+     */
+    public static boolean isStaffOnline(int staffId) {
+        long now = System.currentTimeMillis();
+        String targetIdStr = String.valueOf(staffId);
+        for (SessionInfo s : activeTokens.values()) {
+            if (s != null && targetIdStr.equals(s.staffId) && s.expiresAt > now) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns a set of all staff IDs currently online with active sessions.
+     *
+     * @return Set of online staff IDs
+     */
+    public static java.util.Set<Integer> getOnlineStaffIds() {
+        long now = System.currentTimeMillis();
+        java.util.Set<Integer> online = new java.util.HashSet<>();
+        for (SessionInfo s : activeTokens.values()) {
+            if (s != null && s.expiresAt > now && s.staffId != null) {
+                try {
+                    online.add(Integer.parseInt(s.staffId.trim()));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return online;
+    }
+
     // ── Inner types ──────────────────────────────────────────────
 
     private static final class SessionInfo {

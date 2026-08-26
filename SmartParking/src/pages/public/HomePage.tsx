@@ -271,8 +271,18 @@ export default function HomePage() {
 
   // Redirects the user to the booking interface with the selected vehicle type pre-populated.
   const handlePricingSelect = useCallback(async (_vtName: string, vtId: number) => {
-    window.location.href = `/customer/book?vehicleTypeId=${vtId}`
-  }, [])
+    if (isStaffAuthenticated) {
+      if (staffRole === 'admin') {
+        window.location.href = '/admin/facility'
+        return
+      }
+      window.location.href = `/staff/walk-in?vehicleTypeId=${vtId}`
+      return
+    }
+    window.location.href = isCustomerAuthenticated
+      ? `/customer/member-book?vehicleTypeId=${vtId}`
+      : `/customer/book?vehicleTypeId=${vtId}`
+  }, [isStaffAuthenticated, staffRole, isCustomerAuthenticated])
 
   /* ── Animated counters ──────────────────────────────────────── */
   const animatedValues = useAnimatedCounts(slotData)
@@ -328,26 +338,61 @@ export default function HomePage() {
             </button>
             {servicesOpen && (
               <div id="home-services-menu" className={styles.servicesMenu} role="menu">
-                <Link
-                  to={isCustomerAuthenticated ? '/customer/member-book' : '/customer/book'}
-                  className={styles.serviceItem}
-                  role="menuitem"
-                  onClick={() => setServicesOpen(false)}
-                >
-                  Book a Slot
-                </Link>
-                <Link to="/customer/track" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                  Track Your Booking
-                </Link>
-                <Link to="/customer/feedback" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                  Submit Feedback
-                </Link>
-                <Link to="/privacy-policy" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                  Privacy Policy
-                </Link>
-                <Link to="/terms-of-service" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                  Terms of Service
-                </Link>
+                {isStaffAuthenticated ? (
+                  <>
+                    <Link to={dashboardPath} className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      <i className="bi bi-speedometer2 me-2 text-primary" />
+                      {staffRole === 'admin' ? 'Facility Console' : 'Staff Dashboard'}
+                    </Link>
+                    <Link to="/admin/profile" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      <i className="bi bi-person-circle me-2 text-secondary" />
+                      My Profile
+                    </Link>
+                    {staffRole !== 'admin' && (
+                      <Link to="/staff/walk-in" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                        <i className="bi bi-car-front-fill me-2 text-success" />
+                        Walk-In Gate
+                      </Link>
+                    )}
+                    {staffRole === 'admin' && (
+                      <Link to="/admin/staff-management" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                        <i className="bi bi-people-fill me-2 text-info" />
+                        Staff Accounts
+                      </Link>
+                    )}
+                    <Link to="/privacy-policy" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      <i className="bi bi-shield-check me-2" />
+                      Privacy Policy
+                    </Link>
+                    <Link to="/terms-of-service" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      <i className="bi bi-file-earmark-text me-2" />
+                      Terms of Service
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      to={isCustomerAuthenticated ? '/customer/member-book' : '/customer/book'}
+                      className={styles.serviceItem}
+                      role="menuitem"
+                      onClick={() => setServicesOpen(false)}
+                    >
+                      Book a Slot
+                    </Link>
+                    <Link to="/customer/track" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      Track Your Booking
+                    </Link>
+                    <Link to="/customer/feedback" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      Submit Feedback
+                    </Link>
+                    <Link to="/privacy-policy" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      Privacy Policy
+                    </Link>
+                    <Link to="/terms-of-service" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      Terms of Service
+                    </Link>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -427,7 +472,13 @@ export default function HomePage() {
                 className={`${styles.btnLogin} ${styles.btnSolid}`}
               >
                 <i className="bi bi-shield-lock-fill me-1" />
-                <span className={styles.navActionLabel}>Return to Staff Dashboard</span>
+                <span className={styles.navActionLabel}>
+                  {staffRole === 'admin'
+                    ? 'Return to Admin Console'
+                    : staffRole === 'manager'
+                      ? 'Return to Manager Dashboard'
+                      : 'Return to Staff Dashboard'}
+                </span>
               </Link>
               <div
                 className={styles.indicatorContainer}
@@ -463,8 +514,46 @@ export default function HomePage() {
                         onClick={() => setAvatarOpen(false)}
                       >
                         <i className="bi bi-speedometer2 me-2 text-primary" />
-                        Staff Dashboard
+                        {staffRole === 'admin' ? 'Facility Console' : 'Staff Dashboard'}
                       </Link>
+                      <Link
+                        to="/admin/profile"
+                        className={styles.menuItem}
+                        onClick={() => setAvatarOpen(false)}
+                      >
+                        <i className="bi bi-person-circle me-2 text-secondary" />
+                        My Profile
+                      </Link>
+                      {staffRole === 'admin' && (
+                        <Link
+                          to="/admin/staff-management"
+                          className={styles.menuItem}
+                          onClick={() => setAvatarOpen(false)}
+                        >
+                          <i className="bi bi-people-fill me-2 text-info" />
+                          Staff Accounts
+                        </Link>
+                      )}
+                      {staffRole === 'manager' && (
+                        <Link
+                          to="/admin/bookings"
+                          className={styles.menuItem}
+                          onClick={() => setAvatarOpen(false)}
+                        >
+                          <i className="bi bi-journal-text me-2 text-info" />
+                          Booking Ledger
+                        </Link>
+                      )}
+                      {staffRole !== 'admin' && (
+                        <Link
+                          to="/staff/walk-in"
+                          className={styles.menuItem}
+                          onClick={() => setAvatarOpen(false)}
+                        >
+                          <i className="bi bi-car-front-fill me-2 text-success" />
+                          Walk-In Gate
+                        </Link>
+                      )}
                       <button
                         type="button"
                         className={styles.menuItemDanger}
@@ -512,24 +601,94 @@ export default function HomePage() {
               Real-time slot tracking, automated billing, and zone management - all in one unified
               platform built for modern parking facilities.
             </p>
-            {isStaffAuthenticated && (
-              <div className={`${styles.heroCta} ${styles.heroCtaAnim}`}>
+            <div className={`${styles.heroCta} ${styles.heroCtaAnim}`}>
+              {isStaffAuthenticated ? (
+                staffRole === 'admin' ? (
+                  <>
+                    <Link to="/admin/facility" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
+                      <i className="bi bi-grid-3x3-gap-fill" /> Facility & Slots
+                    </Link>
+                    <Link to="/admin/staff-management" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                      <i className="bi bi-people-fill" /> Staff Management
+                    </Link>
+                    <Link to="/admin/audit-logs" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-journal-text" /> System Audit Logs
+                    </Link>
+                    <Link to="/admin/system-config" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-gear-fill" /> System Config
+                    </Link>
+                  </>
+                ) : staffRole === 'manager' ? (
+                  <>
+                    <Link to="/admin/dashboard" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
+                      <i className="bi bi-speedometer2" /> Management Dashboard
+                    </Link>
+                    <Link to="/admin/bookings" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                      <i className="bi bi-journal-text" /> Booking Ledger
+                    </Link>
+                    <Link to="/staff/walk-in" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-car-front-fill" /> Walk-In Check-In
+                    </Link>
+                    <Link to="/staff/issues" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-chat-left-text-fill" /> Customer Issues
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link to="/staff/dashboard" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
+                      <i className="bi bi-speedometer2" /> Staff Dashboard
+                    </Link>
+                    <Link to="/staff/walk-in" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                      <i className="bi bi-car-front-fill" /> Start Walk-In Check-In
+                    </Link>
+                    <Link to="/staff/qr-scanner" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-qr-code-scan" /> QR Gate Scanner
+                    </Link>
+                    <Link to="/staff/issues" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-chat-left-text-fill" /> Customer Issues
+                    </Link>
+                  </>
+                )
+              ) : isCustomerAuthenticated ? (
                 <>
-                  <Link to="/staff/walk-in" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                    <i className="bi bi-car-front-fill" /> Start Walk-In Check-In
+                  <Link to="/customer/member-book" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
+                    <i className="bi bi-calendar2-check-fill" /> Book a Parking Slot
                   </Link>
-                  <Link to="/admin/bookings" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                    <i className="bi bi-journal-text" /> View Staff Booking Ledger
+                  <Link to="/customer/dashboard" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                    <i className="bi bi-speedometer2" /> My Dashboard
                   </Link>
-                  <Link to={dashboardPath} className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                    <i className="bi bi-grid-3x3-gap-fill" /> Parking Area Slots & Map
+                  <Link to="/customer/track" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                    <i className="bi bi-search" /> Track Booking
                   </Link>
-                  <Link to="/admin/customer-feedback" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                    <i className="bi bi-chat-left-text-fill" /> Incident Reports
+                  <Link to="/customer/my-passes" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                    <i className="bi bi-card-checklist" /> My Monthly Passes
                   </Link>
                 </>
-              </div>
-            )}
+              ) : (
+                <>
+                  <Link to="/customer/book" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
+                    <i className="bi bi-calendar2-check-fill" /> Book a Slot Now
+                  </Link>
+                  <Link to="/customer/track" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                    <i className="bi bi-search" /> Track Your Booking
+                  </Link>
+                  <a
+                    href="#parking-status"
+                    className={`${styles.ctaBtn} ${styles.ctaGhost}`}
+                    onClick={(e) => handleSectionScroll(e, 'parking-status')}
+                  >
+                    <i className="bi bi-broadcast-pin" /> View Live Availability
+                  </a>
+                  <a
+                    href="#pricing"
+                    className={`${styles.ctaBtn} ${styles.ctaGhost}`}
+                    onClick={(e) => handleSectionScroll(e, 'pricing')}
+                  >
+                    <i className="bi bi-tags-fill" /> Transparent Rates
+                  </a>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </section>

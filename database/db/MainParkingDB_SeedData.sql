@@ -231,43 +231,43 @@
     -- =====================================================================
     SET IDENTITY_INSERT [dbo].[Building] ON;
     INSERT INTO [dbo].[Building] ([building_id],[code],[name],[address],[status],[created_at]) VALUES
-    (1, 'B01', N'Parking Building 1', N'123 Central Boulevard, District 1, HCMC', 'ACTIVE', '2026-07-01 07:00:00'),
-    (2, 'B02', N'Parking Building 2', N'456 Nguyen Van Linh Boulevard, District 7, HCMC', 'ACTIVE', GETDATE());
+    (1, 'B01', N'Parking Building 1', N'123 Central Boulevard, District 1, HCMC', 'ACTIVE', '2026-06-01 08:00:00'),
+    (2, 'B02', N'Parking Building 2', N'456 Nguyen Van Linh Boulevard, District 7, HCMC', 'ACTIVE', '2026-07-01 08:00:00');
     SET IDENTITY_INSERT [dbo].[Building] OFF;
     GO
 
     -- =====================================================================
-    -- 4.5. Floor (FL-1 and FL-2 created at 2026-07-01 07:05:00; FL-3 housing SUV created at execution time;
-    --       FL2-1..FL2-4 for Building 2 created at execution time)
+    -- 4.5. Floor (Building 1 floors FL-1, FL-2, FL-3, FL-4; Building 2 floors FL2-1..FL2-4)
     -- =====================================================================
     SET IDENTITY_INSERT [dbo].[Floor] ON;
     INSERT INTO [dbo].[Floor] ([floor_id],[building_id],[floor_code],[name],[description],[is_active],[created_at]) VALUES
-    (1, 1, N'FL-1', N'Ground Floor', N'Main entrance and motorbike parking', 1, '2026-07-01 07:05:00'),
-    (2, 1, N'FL-2', N'Second Floor', N'Sedan and compact car parking', 1, '2026-07-01 07:05:00'),
-    (3, 1, N'FL-3', N'Third Floor', N'SUV and heavy vehicle parking', 1, GETDATE()),
-    (4, 2, N'FL2-1', N'Motorbike Floor 1', N'Building 2 motorbike parking (zone D1)', 1, GETDATE()),
-    (5, 2, N'FL2-2', N'Motorbike Floor 2', N'Building 2 motorbike parking (zone D2)', 1, GETDATE()),
-    (6, 2, N'FL2-3', N'Sedan Floor', N'Building 2 sedan parking (zones E1, E2)', 1, GETDATE()),
-    (7, 2, N'FL2-4', N'SUV Floor', N'Building 2 SUV parking (zone F1)', 1, GETDATE());
+    (1, 1, N'FL-1', N'Ground Floor', N'Main entrance and motorbike parking', 1, '2026-06-01 08:15:00'),
+    (2, 1, N'FL-2', N'Second Floor', N'Sedan and compact car parking', 1, '2026-06-05 09:00:00'),
+    (3, 1, N'FL-3', N'Third Floor', N'SUV and heavy vehicle parking', 1, '2026-06-15 10:00:00'),
+    (8, 1, N'FL-4', N'Fourth Floor', N'Hybrid mixed parking floor (zone H1)', 1, '2026-06-25 11:00:00'),
+    (4, 2, N'FL2-1', N'Motorbike Floor 1', N'Building 2 motorbike parking (zone D1)', 1, '2026-07-01 08:15:00'),
+    (5, 2, N'FL2-2', N'Motorbike Floor 2', N'Building 2 motorbike parking (zone D2)', 1, '2026-07-05 09:00:00'),
+    (6, 2, N'FL2-3', N'Sedan Floor', N'Building 2 sedan parking (zones E1, E2)', 1, '2026-07-10 10:00:00'),
+    (7, 2, N'FL2-4', N'SUV Floor', N'Building 2 SUV parking (zone F1)', 1, '2026-07-15 11:00:00');
     SET IDENTITY_INSERT [dbo].[Floor] OFF;
     GO
 
     -- =====================================================================
-    -- 5. Parking_area (A1..B2 created at 2026-07-01 07:10:00; C1 SUV zone created at execution time;
-    --    D1..F1 for Building 2 created at execution time)
+    -- 5. Parking_area (A1..B2, C1, H1 for Building 1; D1..F1 for Building 2)
     -- =====================================================================
     SET IDENTITY_INSERT [dbo].[Parking_area] ON;
     INSERT INTO [dbo].[Parking_area] ([area_id],[area_code],[description],[vehicle_type_id],[floor_id],[is_active],[map_layout],[created_at]) VALUES
-    (1, 'A1', N'Area A1 - Motorbikes', 1, 1, 1, 'MOTORBIKE_COMPACT', '2026-07-01 07:10:00'),
-    (2, 'A2', N'Area A2 - Motorbikes', 1, 1, 1, 'MOTORBIKE_COMPACT', '2026-07-01 07:10:00'),
-    (3, 'B1', N'Area B1 - Sedans', 2, 2, 1, 'STANDARD_CAR', '2026-07-01 07:10:00'),
-    (4, 'B2', N'Area B2 - Sedans', 2, 2, 1, 'STANDARD_CAR', '2026-07-01 07:10:00'),
-    (5, 'C1', N'Area C1 - SUVs/Trucks', 3, 3, 1, 'LARGE_SUV_TRUCK', DATEADD(second, 5, GETDATE())),
-    (6, 'D1', N'Area D1 - Motorbikes (B2)', 1, 4, 1, 'MOTORBIKE_COMPACT', DATEADD(second, 10, GETDATE())),
-    (7, 'D2', N'Area D2 - Motorbikes (B2)', 1, 5, 1, 'MOTORBIKE_COMPACT', DATEADD(second, 15, GETDATE())),
-    (8, 'E1', N'Area E1 - Sedans (B2)', 2, 6, 1, 'STANDARD_CAR', DATEADD(second, 20, GETDATE())),
-    (9, 'E2', N'Area E2 - Sedans (B2)', 2, 6, 1, 'STANDARD_CAR', DATEADD(second, 25, GETDATE())),
-    (10, 'F1', N'Area F1 - SUVs/Trucks (B2)', 3, 7, 1, 'LARGE_SUV_TRUCK', DATEADD(second, 30, GETDATE()));
+    (1, 'A1', N'Area A1 - Motorbikes', 1, 1, 1, 'MOTORBIKE_COMPACT', '2026-06-01 08:30:00'),
+    (2, 'A2', N'Area A2 - Motorbikes', 1, 1, 1, 'MOTORBIKE_COMPACT', '2026-06-01 08:30:00'),
+    (3, 'B1', N'Area B1 - Sedans', 2, 2, 1, 'STANDARD_CAR', '2026-06-05 09:15:00'),
+    (4, 'B2', N'Area B2 - Sedans', 2, 2, 1, 'STANDARD_CAR', '2026-06-05 09:15:00'),
+    (5, 'C1', N'Area C1 - SUVs/Trucks', 3, 3, 1, 'LARGE_SUV_TRUCK', '2026-06-15 10:15:00'),
+    (11, 'H1', N'Area H1 - Hybrid Parking (B1)', NULL, 8, 1, 'STANDARD_CAR', '2026-06-25 11:15:00'),
+    (6, 'D1', N'Area D1 - Motorbikes (B2)', 1, 4, 1, 'MOTORBIKE_COMPACT', '2026-07-01 08:30:00'),
+    (7, 'D2', N'Area D2 - Motorbikes (B2)', 1, 5, 1, 'MOTORBIKE_COMPACT', '2026-07-05 09:15:00'),
+    (8, 'E1', N'Area E1 - Sedans (B2)', 2, 6, 1, 'STANDARD_CAR', '2026-07-10 10:15:00'),
+    (9, 'E2', N'Area E2 - Sedans (B2)', 2, 6, 1, 'STANDARD_CAR', '2026-07-10 10:15:00'),
+    (10, 'F1', N'Area F1 - SUVs/Trucks (B2)', 3, 7, 1, 'LARGE_SUV_TRUCK', '2026-07-15 11:15:00');
     SET IDENTITY_INSERT [dbo].[Parking_area] OFF;
     GO
 
@@ -684,23 +684,41 @@
     SET IDENTITY_INSERT [dbo].[Parking_slot] OFF;
     GO
 
+    -- =====================================================================
+    -- 6c. Parking_slot for Building 1 Fourth Floor (Zone H1 - Hybrid Parking)
+    --     H1-001..H1-030: 30 Sedan slots
+    --     H1-031..H1-060: 30 SUV slots
+    --     Zero seed session/booking records attached (100% Available for full removal testing)
+    -- =====================================================================
+    SET IDENTITY_INSERT [dbo].[Parking_slot] ON;
+
+    ;WITH Nums(n) AS (
+        SELECT 1
+        UNION ALL
+        SELECT n + 1 FROM Nums WHERE n < 60
+    )
+    INSERT INTO [dbo].[Parking_slot] ([slot_id],[area_id],[slot_code],[slot_type],[status])
+    SELECT
+        744 + n.n,
+        11 AS area_id,
+        'H1-' + RIGHT('000' + CAST(n.n AS varchar(3)), 3),
+        CASE WHEN n.n <= 30 THEN 'Sedan' ELSE 'SUV' END,
+        'Empty'
+    FROM Nums n
+    OPTION (MAXRECURSION 100);
+
+    SET IDENTITY_INSERT [dbo].[Parking_slot] OFF;
+    GO
+
     -- Synchronize slot created_at timestamps with facility container hierarchy:
-    -- Non-SUV slots (Areas 1 to 4) inherit parent zone creation time ('2026-07-01 07:15:00')
-    UPDATE [dbo].[Parking_slot]
-    SET [created_at] = '2026-07-01 07:15:00'
-    WHERE [area_id] IN (1, 2, 3, 4);
-    GO
-
-    -- SUV slots (Area 5) created at execution time with parent Zone C1
-    UPDATE [dbo].[Parking_slot]
-    SET [created_at] = DATEADD(second, 10, GETDATE())
-    WHERE [area_id] = 5;
-    GO
-
-    -- Building 2 slots (Areas 6 to 10) created at execution time with their zones
-    UPDATE [dbo].[Parking_slot]
-    SET [created_at] = DATEADD(second, 35, GETDATE())
-    WHERE [area_id] IN (6, 7, 8, 9, 10);
+    UPDATE [dbo].[Parking_slot] SET [created_at] = '2026-06-01 08:45:00' WHERE [area_id] IN (1, 2);
+    UPDATE [dbo].[Parking_slot] SET [created_at] = '2026-06-05 09:30:00' WHERE [area_id] IN (3, 4);
+    UPDATE [dbo].[Parking_slot] SET [created_at] = '2026-06-15 10:30:00' WHERE [area_id] = 5;
+    UPDATE [dbo].[Parking_slot] SET [created_at] = '2026-06-25 11:30:00' WHERE [area_id] = 11;
+    UPDATE [dbo].[Parking_slot] SET [created_at] = '2026-07-01 08:45:00' WHERE [area_id] = 6;
+    UPDATE [dbo].[Parking_slot] SET [created_at] = '2026-07-05 09:30:00' WHERE [area_id] = 7;
+    UPDATE [dbo].[Parking_slot] SET [created_at] = '2026-07-10 10:30:00' WHERE [area_id] IN (8, 9);
+    UPDATE [dbo].[Parking_slot] SET [created_at] = '2026-07-15 11:30:00' WHERE [area_id] = 10;
     GO
 
     -- Backfill vehicle_type_id and rate_plan_id for Parking_slot based on assigned Parking_area and active Pricing_rules
