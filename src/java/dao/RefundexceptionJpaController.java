@@ -645,11 +645,20 @@ public class RefundexceptionJpaController implements Serializable {
                             v.setCustomerId(null);
                             v.setLicensePlate(v.getLicensePlate() + "_OLD_" + v.getVehicleId());
                             em.merge(v);
+
+                            // Log in old owner's vehicle history that ownership was transferred/removed
+                            dto.VehicleOwnershipHistory oldHist = new dto.VehicleOwnershipHistory();
+                            oldHist.setVehicle(v);
+                            oldHist.setOldCustomer(oldOwner);
+                            oldHist.setNewCustomer(null);
+                            oldHist.setChangedAt(new Date());
+                            oldHist.setNotes("Transferred ownership to new owner via dispute resolution approval of Refundexception ID " + id);
+                            em.persist(oldHist);
                         }
 
                         // Create a brand-new vehicle record for the new owner so history does not carry over
                         dto.Vehicle newVehicle = new dto.Vehicle();
-                        newVehicle.setLicensePlate(v.getLicensePlate());
+                        newVehicle.setLicensePlate(vehiclePlate);
                         newVehicle.setVehicleTypeId(v.getVehicleTypeId());
                         newVehicle.setCustomerId(newOwner);
                         newVehicle.setCreatedAt(new Date());
