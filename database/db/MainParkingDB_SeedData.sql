@@ -1048,6 +1048,27 @@
     GO
 
     -- =====================================================================
+    -- 8c. Occupied demo sessions must keep a FUTURE expected departure.
+    --     The customer slot map and every conflict check resolve the end of
+    --     a session as COALESCE(departure_time, target_time + 2h). Bookings
+    --     81..132 were inserted as 'occupied' with departure_time = NULL
+    --     (vehicles currently parked), so the fallback resolved to a time in
+    --     the past and those slots rendered as AVAILABLE on the booking page
+    --     even though a live CHECKED_IN ticket occupied them. Anchor their
+    --     expected departure to a future point so the seeded slots stay
+    --     Reserved for the current/future booking window.
+    --     Booking 85 is the intentional overstay demo: its departure stays
+    --     ~28h in the past so checkout keeps charging the overdue fee (the
+    --     slot map still keeps it reserved via its live open ticket).
+    -- =====================================================================
+    UPDATE dbo.Booking
+    SET departure_time = DATEADD(hour, 2, SYSDATETIME())
+    WHERE booking_id BETWEEN 81 AND 132
+      AND booking_id <> 85
+      AND LOWER(LTRIM(RTRIM(status))) = 'occupied';
+    GO
+
+    -- =====================================================================
     -- 9. Synchronize Parking_slot status with Bookings
     -- Reset all slots to Empty first so no stale Occupied/Reserved states survive a re-run;
     -- Real reservations are dynamically tracked and styled by the booking radar.
@@ -2316,6 +2337,16 @@ GO
         UPDATE dbo.Ticket
         SET entry_time = DATEADD(minute, -((ticket_id % 12 + 1) * 25), SYSDATETIME())
         WHERE check_out_time IS NULL AND status IN ('active', 'CHECKED_IN');
+
+        -- 6b. Keep the occupied demo sessions' expected departure in the future
+        --     so the slot map / conflict checks never see them as already-
+        --     departed (COALESCE(departure_time, target_time + 2h)). Booking 85
+        --     is the overstay demo and intentionally keeps a past departure.
+        UPDATE dbo.Booking
+        SET departure_time = DATEADD(hour, 2, SYSDATETIME())
+        WHERE booking_id BETWEEN 81 AND 132
+          AND booking_id <> 85
+          AND LOWER(LTRIM(RTRIM(status))) = 'occupied';
 
         -- 7. Synchronize physical parking slot statuses (all non-occupied slots reset to Empty, bookings driven dynamically by radar)
         UPDATE dbo.Parking_slot SET status = 'Empty'
