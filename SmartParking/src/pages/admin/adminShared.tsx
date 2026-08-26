@@ -28,9 +28,9 @@ const navItems = [
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
   ['/admin/shift-assignment', 'bi-calendar2-week-fill', 'Shift Assignment', ['manager']],
   ['/admin/staff-management', 'bi-people-fill', 'Staff Management', ['admin']],
-  ['/admin/system-config', 'bi-gear-fill', 'System Config', ['admin', 'manager']],
-  ['/admin/audit-logs', 'bi-journal-text', 'System Audit Logs', ['admin']],
   ['/staff/blacklist', 'bi-person-fill-slash', 'Blacklist & Reports', ['admin', 'manager']],
+  ['/admin/audit-logs', 'bi-journal-text', 'System Audit Logs', ['admin']],
+  ['/admin/system-config', 'bi-gear-fill', 'System Config', ['admin', 'manager']],
 ] as const
 
 const staffNavItems = [

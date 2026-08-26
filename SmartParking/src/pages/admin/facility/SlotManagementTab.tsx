@@ -617,7 +617,7 @@ export default function SlotManagementTab({
     })
   }, [slots, slotSearchQuery, plateSearchQuery, customerSearchQuery, selectedBuildingFilter, sel.selectedZoneFilter, selectedStatusFilter, selectedVehicleTypeFilter, areas, floors])
 
-  // Group filtered slots by area
+  // Group filtered slots by area with natural alphanumeric slotCode sorting
   const visibleGroups = useMemo(() => {
     const areaMap = new Map<number | 'unassigned', { area: Area | null; slots: Slot[] }>()
 
@@ -630,7 +630,12 @@ export default function SlotManagementTab({
       areaMap.get(key)!.slots.push(s)
     })
 
-    return Array.from(areaMap.values())
+    const groups = Array.from(areaMap.values())
+    groups.forEach(group => {
+      group.slots.sort((a, b) => (a.slotCode || '').localeCompare(b.slotCode || '', undefined, { numeric: true, sensitivity: 'base' }))
+    })
+
+    return groups
   }, [filteredSlots, areas])
 
   // Expand / Collapse All Zones
@@ -1060,16 +1065,16 @@ export default function SlotManagementTab({
               <i className="bi bi-tools me-1"></i>Maintenance
             </button>
             <button
-              className="btn btn-xs btn-outline-warning py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
+              className="btn btn-xs btn-outline-danger py-1 px-2"
+              style={{ fontSize: '0.75rem', color: '#ef4444', borderColor: '#fca5a5' }}
               onClick={() => void sel.executeBatchAction('disable')}
               title="Deactivate / Disable selected slots"
             >
               <i className="bi bi-pause-circle me-1"></i>Deactivate
             </button>
             <button
-              className="btn btn-xs btn-outline-danger py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
+              className="btn btn-xs py-1 px-2"
+              style={{ fontSize: '0.75rem', color: '#ffffff', backgroundColor: '#991b1b', borderColor: '#991b1b' }}
               onClick={() => void sel.executeBatchAction('delete')}
               title="Delete deactivated slots"
             >
@@ -1383,8 +1388,8 @@ export default function SlotManagementTab({
                                   {s.isActive !== false ? (
                                     <button
                                       type="button"
-                                      className="btn btn-link p-0 text-warning"
-                                      style={{ fontSize: '0.72rem', lineHeight: 1 }}
+                                      className="btn btn-link p-0"
+                                      style={{ fontSize: '0.72rem', lineHeight: 1, color: '#ef4444' }}
                                       title="Deactivate slot"
                                       onClick={() => void slotCrud.handleDeactivate(s)}
                                     >
@@ -1404,8 +1409,8 @@ export default function SlotManagementTab({
                                       {!isOccupiedOrReserved && !s.hasFutureBooking && (
                                         <button
                                           type="button"
-                                          className="btn btn-link p-0 text-danger"
-                                          style={{ fontSize: '0.72rem', lineHeight: 1 }}
+                                          className="btn btn-link p-0"
+                                          style={{ fontSize: '0.72rem', lineHeight: 1, color: '#991b1b' }}
                                           title="Permanently delete slot"
                                           onClick={() => void slotCrud.remove(s.slotId)}
                                         >
@@ -1521,7 +1526,8 @@ export default function SlotManagementTab({
                                       )}
                                       {s.isActive !== false ? (
                                         <button
-                                          className="btn btn-outline-warning btn-sm py-0 px-2"
+                                          className="btn btn-outline-danger btn-sm py-0 px-2"
+                                          style={{ color: '#ef4444', borderColor: '#fca5a5' }}
                                           title="Deactivate slot"
                                           onClick={() => void slotCrud.handleDeactivate(s)}
                                         >
@@ -1538,7 +1544,8 @@ export default function SlotManagementTab({
                                           </button>
                                           {!isOccupiedOrReserved && !s.hasFutureBooking && (
                                             <button
-                                              className="btn btn-outline-danger btn-sm py-0 px-2"
+                                              className="btn btn-sm py-0 px-2"
+                                              style={{ color: '#ffffff', backgroundColor: '#991b1b', borderColor: '#991b1b' }}
                                               title="Permanently delete slot"
                                               onClick={() => void slotCrud.remove(s.slotId)}
                                             >
@@ -1740,7 +1747,7 @@ export default function SlotManagementTab({
               })()}
 
               <div className="mb-3">
-                <label className="form-label">Custom Slot Code (Optional)</label>
+                <label className="form-label">{slotCrud.editing ? 'Slot Code *' : 'Custom Slot Code (Optional)'}</label>
                 <input
                   name="slotCode"
                   defaultValue={slotCrud.editing?.slotCode ?? ''}
@@ -1749,13 +1756,6 @@ export default function SlotManagementTab({
                   required={!!slotCrud.editing}
                 />
               </div>
-
-              {!slotCrud.editing && (
-                <div className="mb-3">
-                  <label className="form-label">Custom Code Prefix (Optional)</label>
-                  <input name="prefix" className="form-control" placeholder="Defaults to Zone Code prefix (e.g. A-)" />
-                </div>
-              )}
 
               {slotCrud.editing?.createdAt && (
                 <div className="mb-3">
