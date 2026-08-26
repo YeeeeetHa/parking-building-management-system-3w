@@ -465,7 +465,7 @@
   width: 100%;
   font-size: 15px;
   font-weight: 600;
-  font-family: "DM Sans", sans-serif;
+  font-family: var(--sans);
   cursor: pointer;
   transition: background 0.2s, transform 0.1s;
   display: flex;

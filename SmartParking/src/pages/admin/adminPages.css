@@ -62,7 +62,7 @@ body:has(.sp-admin-page) #root {
   height: 34px;
   place-items: center;
   color: var(--sp-ink);
-  font-weight: 800;
+  font-weight: 700;
   font-family: var(--heading);
   border-radius: 4px;
   background: var(--sp-primary);
@@ -72,7 +72,8 @@ body:has(.sp-admin-page) #root {
   display: block;
   color: var(--sp-ink);
   font-family: var(--heading);
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1.15;
 }
 
@@ -182,9 +183,9 @@ body:has(.sp-admin-page) #root {
 .sp-admin-content h1 {
   margin: 0;
   color: var(--sp-ink);
-  font-size: 1.75rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 .sp-page-header {

@@ -37,7 +37,7 @@
   justify-content: center;
   color: var(--sp-ink);
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
   font-family: var(--heading);
   box-shadow: 0 8px 18px rgba(var(--sp-primary-rgb), 0.28);
 }
@@ -47,6 +47,7 @@
   font-weight: 700;
   color: var(--sp-canvas);
   font-family: var(--heading);
+  letter-spacing: -0.02em;
 }
 
 .brandSub {
@@ -70,7 +71,7 @@
   color: rgba(245, 242, 237, 0.86);
   transition: all 0.15s;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: -0.01em;
   font-family: var(--heading);
 }
 
@@ -186,10 +187,10 @@
 
 .heroLeft h1 {
   font-size: clamp(2.65rem, 5vw, 4.75rem);
-  font-weight: 800;
+  font-weight: 700;
   color: var(--sp-canvas);
   line-height: 1.02;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.035em;
   max-width: 850px;
   margin-bottom: 1.15rem;
   font-family: var(--heading);
@@ -278,10 +279,10 @@
 
 .introSection h2 {
   font-size: 1.9rem;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--sp-ink);
   margin-bottom: 1rem;
-  letter-spacing: 0.02em;
+  letter-spacing: -0.03em;
   font-family: var(--heading);
 }
 
@@ -667,6 +668,7 @@
   font-size: 1.6rem;
   font-weight: 700;
   color: var(--sp-ink);
+  letter-spacing: -0.03em;
   font-family: var(--heading);
 }
 

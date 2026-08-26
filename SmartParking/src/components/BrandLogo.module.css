@@ -12,7 +12,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 800;
+  font-weight: 700;
   font-size: 15px;
   font-family: var(--heading);
   flex-shrink: 0;
@@ -24,7 +24,7 @@
   font-weight: 700;
   color: var(--sp-ink);
   font-family: var(--heading);
-  letter-spacing: 0.04em;
+  letter-spacing: -0.02em;
 }
 
 .brandSub {
