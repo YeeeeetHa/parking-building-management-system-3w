@@ -58,8 +58,8 @@
   border: 1px solid #cce8e4;
   border-radius: 14px;
   padding: 1rem 1.1rem;
-  background: #f0fdfa;
-  color: #0f766e;
+  background: var(--sp-primary-soft);
+  color: var(--sp-primary);
 }
 
 .policyCash {
@@ -77,10 +77,10 @@
 }
 
 .formControl:focus {
-  border-color: #14b8a6;
+  border-color: var(--sp-primary);
   background: #ffffff;
   color: #0f172a;
-  box-shadow: 0 0 0 0.2rem rgba(20, 184, 166, 0.15);
+  box-shadow: 0 0 0 0.2rem rgba(var(--sp-primary-rgb), 0.15);
 }
 
 .formControl::placeholder {

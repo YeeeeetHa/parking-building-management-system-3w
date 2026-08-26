@@ -138,9 +138,18 @@ function App() {
       {/* Wraps the main layout inside the browser history manager */}
       <BrowserRouter basename={routerBasename}>
         <PageTitle />
-        {/* Route collection grouping URL paths to page renderings */}
+        <AppRoutes />
+      </BrowserRouter>
+    </ErrorBoundary>
+  )
+}
+
+function AppRoutes() {
+  const location = useLocation()
+
+  return (
         <PageTransition>
-        <Routes>
+        <Routes location={location}>
         {/* ── Public Unauthenticated Routes ───────────────────────── */}
         <Route path="/" element={<HomePage />} />
         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
@@ -427,8 +436,6 @@ function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </PageTransition>
-    </BrowserRouter>
-    </ErrorBoundary>
   )
 }
 

@@ -138,7 +138,7 @@
   height: 40px;
   place-items: center;
   padding: 0;
-  color: #0f766e;
+  color: var(--sp-primary);
   font-size: 1rem;
   border: 1px solid #cbd5e1;
   border-radius: 50%;
@@ -150,9 +150,9 @@
 
 .notificationBellBtn:hover,
 .notificationBellBtn[aria-expanded="true"] {
-  color: #ffffff;
-  border-color: #0f766e;
-  background: #0f766e;
+  color: var(--sp-ink);
+  border-color: var(--sp-primary);
+  background: var(--sp-primary);
   transform: translateY(-1px);
 }
 
@@ -269,7 +269,7 @@
   display: inline-block;
   margin-top: 0.35rem;
   padding: 0;
-  color: #0f766e;
+  color: var(--sp-primary);
   font-size: 0.74rem;
   font-weight: 700;
   border: 0;
@@ -279,7 +279,7 @@
 }
 
 .notificationCopy a:hover,
-.notificationDetailsBtn:hover { color: #115e59; text-decoration: underline; }
+.notificationDetailsBtn:hover { color: var(--sp-primary-dark); text-decoration: underline; }
 
 .notificationModalBackdrop {
   position: fixed;
@@ -382,10 +382,10 @@
   gap: 0.9rem;
   margin-top: 0.8rem;
   padding: 1rem;
-  color: #134e4a;
-  border: 1px solid #99f6e4;
+  color: var(--sp-primary-dark);
+  border: 1px solid var(--sp-primary-soft);
   border-radius: 13px;
-  background: #f0fdfa;
+  background: var(--sp-primary-soft);
 }
 .notificationSupportIcon {
   display: grid;
@@ -394,25 +394,25 @@
   place-items: center;
   font-size: 1.1rem;
   border-radius: 12px;
-  background: #ccfbf1;
+  background: var(--sp-primary-soft);
 }
-.notificationSupportBox span { display: block; color: #0f766e; font-size: 0.7rem; }
-.notificationSupportBox strong { display: block; margin: 0.1rem 0; color: #134e4a; }
+.notificationSupportBox span { display: block; color: var(--sp-primary); font-size: 0.7rem; }
+.notificationSupportBox strong { display: block; margin: 0.1rem 0; color: var(--sp-primary-dark); }
 .notificationSupportBox p { margin: 0; color: #475569; font-size: 0.74rem; }
 .notificationSupportBox a {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
   padding: 0.65rem 0.85rem;
-  color: #ffffff;
+  color: var(--sp-ink);
   font-size: 0.78rem;
   font-weight: 800;
   border-radius: 10px;
-  background: #0f766e;
+  background: var(--sp-primary);
   text-decoration: none;
   white-space: nowrap;
 }
-.notificationSupportBox a:hover { background: #115e59; }
+.notificationSupportBox a:hover { background: var(--sp-primary-dark); }
 .notificationSupportUnavailable {
   color: #64748b;
   font-size: 0.75rem;
@@ -488,13 +488,13 @@
   height: 40px;
   place-items: center;
   padding: 0;
-  color: #0f766e;
+  color: var(--sp-primary);
   font-weight: 800;
   font-size: 0.95rem;
-  border: 1.5px solid rgba(15, 118, 110, 0.25);
+  border: 1.5px solid rgba(var(--sp-primary-rgb), 0.25);
   border-radius: 50%;
-  background: linear-gradient(145deg, #f0fdfa, #ccfbf1);
-  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.15);
+  background: linear-gradient(145deg, var(--sp-primary-soft), var(--sp-primary-soft));
+  box-shadow: 0 4px 12px rgba(var(--sp-primary-rgb), 0.15);
   cursor: pointer;
   transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
 }
@@ -502,8 +502,8 @@
 .profileAvatarBtn:hover,
 .profileAvatarBtn[aria-expanded="true"] {
   transform: translateY(-2px) scale(1.04);
-  border-color: rgba(15, 118, 110, 0.5);
-  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.25);
+  border-color: rgba(var(--sp-primary-rgb), 0.5);
+  box-shadow: 0 8px 20px rgba(var(--sp-primary-rgb), 0.25);
 }
 
 .guestBadgeBtn {
@@ -553,20 +553,21 @@
   display: inline-flex;
   align-items: center;
   padding: 0.4rem 0.95rem;
-  background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
-  color: #ffffff;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
   font-size: 0.82rem;
   font-weight: 700;
   border-radius: 999px;
   text-decoration: none;
-  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.25);
+  box-shadow: 0 4px 12px rgba(var(--sp-primary-rgb), 0.25);
   transition: transform 150ms ease, box-shadow 150ms ease;
 }
 
 .dashBtnSolid:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(15, 118, 110, 0.35);
-  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(var(--sp-primary-rgb), 0.35);
+  color: var(--sp-ink);
+  background: var(--sp-primary-dark);
 }
 
 .dashBtnStaff {
@@ -664,11 +665,11 @@
   width: 38px;
   height: 38px;
   place-items: center;
-  color: #ffffff;
+  color: var(--sp-ink);
   font-weight: 800;
   font-size: 1rem;
-  border-radius: 10px;
-  background: linear-gradient(145deg, #14b8a6, #0f766e);
+  border-radius: 4px;
+  background: var(--sp-primary);
 }
 
 .popoverAvatarGuest {

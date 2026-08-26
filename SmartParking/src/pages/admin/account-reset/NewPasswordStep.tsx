@@ -50,7 +50,7 @@ export default function NewPasswordStep({
       </div>
       <button
         className="btn w-100 fw-bold text-white d-flex justify-content-center align-items-center"
-        style={{ minHeight: '48px', background: '#0f766e', borderRadius: '10px' }}
+        style={{ minHeight: '48px', background: 'var(--sp-primary)', borderRadius: '10px' }}
         onClick={onSubmit}
         disabled={loading}
       >

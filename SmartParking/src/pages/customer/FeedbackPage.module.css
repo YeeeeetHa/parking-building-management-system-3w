@@ -29,7 +29,7 @@
   padding: 0.75rem 1rem;
   margin-bottom: 1.25rem;
   font-size: 0.85rem;
-  color: #0f766e;
+  color: var(--sp-primary);
   text-align: center;
 }
 
@@ -54,12 +54,12 @@
 }
 
 .uploadZone:hover {
-  border-color: #0f766e;
+  border-color: var(--sp-primary);
   background: #f0fdf9;
 }
 
 .uploadZoneDragging {
-  border-color: #0f766e;
+  border-color: var(--sp-primary);
   background: #e6f7f5;
 }
 
@@ -127,14 +127,14 @@
 
 /* ── Submit button ──────────────────────────────────────────────── */
 .btnSubmit {
-  background: #0f766e;
-  color: #fff;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
   border: none;
   border-radius: 10px;
   padding: 12px 28px;
   font-size: 0.9rem;
   font-weight: 700;
-  font-family: var(--heading), 'DM Sans', sans-serif;
+  font-family: var(--heading), var(--sans), sans-serif;
   cursor: pointer;
   transition: background 0.15s, transform 0.1s;
   display: inline-flex;

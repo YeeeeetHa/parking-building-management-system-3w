@@ -11,12 +11,12 @@
   padding: 0;
   border: none;
   border-radius: 999px;
-  background: linear-gradient(135deg, #0f766e, #0d9488);
-  color: #fff;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 16px 34px rgba(15, 118, 110, 0.34);
+  box-shadow: 0 16px 34px rgba(var(--sp-primary-rgb), 0.34);
   cursor: pointer;
   font-size: 20px;
   transition: opacity 220ms ease, visibility 220ms ease, transform 300ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
@@ -24,7 +24,7 @@
 
 .launchBtn:hover {
   transform: translateY(-3px) scale(1.02);
-  box-shadow: 0 20px 40px rgba(15, 118, 110, 0.42);
+  box-shadow: 0 20px 40px rgba(var(--sp-primary-rgb), 0.42);
 }
 
 .launchBtnHidden {
@@ -76,8 +76,8 @@
 /* ── Header ────────────────────────────────────────────────────── */
 
 .chatHead {
-  background: linear-gradient(135deg, #0b5d57, #0d9488);
-  color: #fff;
+  background: var(--sp-ink);
+  color: var(--sp-primary);
   padding: 12px 16px;
   display: flex;
   align-items: center;
@@ -141,8 +141,8 @@
 
 .msgUser {
   align-self: flex-end;
-  background: #0f766e;
-  color: #fff;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
   border-bottom-right-radius: 4px;
 }
 
@@ -176,15 +176,15 @@
 }
 
 .chatInput:focus {
-  border-color: #0f766e;
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+  border-color: var(--sp-primary);
+  box-shadow: 0 0 0 3px rgba(var(--sp-primary-rgb), 0.12);
 }
 
 .chatSend {
   border: none;
   border-radius: 10px;
-  background: #0f766e;
-  color: #fff;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
   padding: 0 12px;
   font-size: 13px;
   font-weight: 600;

@@ -48,7 +48,7 @@ export default function AdminBookingPage() {
       target="_blank"
       rel="noreferrer"
       className="btn btn-sm text-white fw-semibold"
-      style={{ backgroundColor: '#0f766e' }}
+      style={{ backgroundColor: 'var(--sp-primary)' }}
     >
       <i className="bi bi-box-arrow-up-right me-1" /> Customer Portal
     </a>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { clearAuth, getAuthToken, readSession, requestJson } from './adminApi'
 import NotificationBell from '../../components/NotificationBell'
@@ -13,6 +14,11 @@ import {
   type StaffAssignment,
 } from './shiftAssignmentApi'
 import './adminPages.css'
+import {
+  modalBackdropVariants,
+  modalPanelVariants,
+  toastSlideVariants,
+} from '../../motion/presets'
 
 const navItems = [
   ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['manager']],
@@ -240,14 +246,29 @@ export function Modal({ children, onClose, size = '', className = '' }: {
       document.body.style.overflow = previousOverflow
     }
   }, [])
+  const reduceMotion = useReducedMotion() === true
   /* ── Render ────────────────────────────────────────────────── */
   // Renders the user interface and passes down props
   return createPortal(
-    <div className="sp-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className={`sp-modal ${size ? `sp-modal-${size}` : ''} ${className}`.trim()} role="dialog" aria-modal="true">
+    <motion.div
+      className="sp-modal-backdrop sp-modal-motion"
+      role="presentation"
+      variants={modalBackdropVariants(reduceMotion)}
+      initial="initial"
+      animate="animate"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
+    >
+      <motion.div
+        className={`sp-modal sp-modal-motion ${size ? `sp-modal-${size}` : ''} ${className}`.trim()}
+        role="dialog"
+        aria-modal="true"
+        variants={modalPanelVariants(reduceMotion)}
+        initial="initial"
+        animate="animate"
+      >
         {children}
-      </div>
-    </div>,
+      </motion.div>
+    </motion.div>,
     document.body,
   )
 }
@@ -267,15 +288,29 @@ export function Alert({ message, type = 'danger', onClose }: { message: string; 
 
 /** Floating toast notification — always visible regardless of scroll position. */
 export function Toast({ message, type = 'success' }: { message: string; type?: 'success' | 'danger' }) {
-  if (!message) return null
+  const reduceMotion = useReducedMotion() === true
   const colors = type === 'danger'
     ? { bg: '#fef2f2', border: '#fecaca', text: '#991b1b' }
     : { bg: '#f0fdf4', border: '#86efac', text: '#166534' }
-  return (
-    <div className="sp-toast" role="status" style={{ background: colors.bg, borderColor: colors.border, color: colors.text }}>
-      <i className={`bi bi-${type === 'danger' ? 'exclamation-triangle' : 'check-circle'} me-2`}></i>
-      {message}
-    </div>
+  return createPortal(
+    <AnimatePresence>
+      {message ? (
+        <motion.div
+          key={`${type}:${message}`}
+          className="sp-toast sp-toast-js"
+          role="status"
+          variants={toastSlideVariants(reduceMotion)}
+          initial="initial"
+          animate="animate"
+          exit={reduceMotion ? undefined : 'exit'}
+          style={{ background: colors.bg, borderColor: colors.border, color: colors.text }}
+        >
+          <i className={`bi bi-${type === 'danger' ? 'exclamation-triangle' : 'check-circle'} me-2`}></i>
+          {message}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
   )
 }
 

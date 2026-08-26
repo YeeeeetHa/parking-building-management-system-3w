@@ -285,7 +285,7 @@ export default function ProfilePage() {
             <div className="col-md-2 d-grid">
               <button
                 className="btn btn-teal text-white fw-bold"
-                style={{ backgroundColor: '#0f766e', border: 'none' }}
+                style={{ backgroundColor: 'var(--sp-primary)', border: 'none' }}
                 onClick={handleSaveContact}
                 disabled={savingContact}
               >
@@ -342,7 +342,7 @@ export default function ProfilePage() {
             <div className="col-12 col-md-3 d-grid gap-2 mt-3">
               <button
                 className="btn btn-teal text-white fw-bold"
-                style={{ backgroundColor: '#0f766e', border: 'none' }}
+                style={{ backgroundColor: 'var(--sp-primary)', border: 'none' }}
                 onClick={handleChangePassword}
                 disabled={savingPassword}
               >

@@ -91,7 +91,7 @@ export default function CustomerEntryPage() {
             Book spaces instantly without an account, or sign in to unlock monthly subscriptions and smart tracking!
           </p>
           {isAuthenticated && customer && (
-            <div className="alert alert-success d-inline-flex align-items-center gap-2 mt-3 px-4 py-2 rounded-pill shadow-sm" style={{ background: '#e6fffa', border: '1px solid #99f6e4', color: '#0f766e' }}>
+            <div className="alert alert-success d-inline-flex align-items-center gap-2 mt-3 px-4 py-2 rounded-pill shadow-sm" style={{ background: 'var(--sp-primary-soft)', border: '1px solid var(--sp-primary-soft)', color: 'var(--sp-primary)' }}>
               <i className="bi bi-person-check-fill fs-5" />
               <span>Welcome back, <strong>{customer.name}</strong>! You're signed in as <code>{customer.email}</code></span>
             </div>

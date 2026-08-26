@@ -351,7 +351,7 @@ export default function CustomerFeedbackPage() {
         <div className="d-flex gap-2 mt-3">
           <button
             className="btn btn-sm text-white"
-            style={{ background: '#0f766e' }}
+            style={{ background: 'var(--sp-primary)' }}
             onClick={applyFilters}
           >
             <i className="bi bi-funnel-fill me-1" /> Apply Filters
@@ -373,7 +373,7 @@ export default function CustomerFeedbackPage() {
               key={tab.value || 'all'}
               type="button"
               className={`btn btn-sm fw-semibold ${isActive ? 'text-white' : 'btn-outline-secondary'}`}
-              style={isActive ? { background: '#0f766e', borderColor: '#0f766e' } : undefined}
+              style={isActive ? { background: 'var(--sp-primary)', borderColor: 'var(--sp-primary)' } : undefined}
               onClick={() => applyStatusTab(tab.value)}
             >
               {tab.label}
@@ -600,7 +600,7 @@ export default function CustomerFeedbackPage() {
                 <button
                   type="button"
                   className="btn btn-sm text-white"
-                  style={{ background: '#0f766e' }}
+                  style={{ background: 'var(--sp-primary)' }}
                   onClick={() => markReceived(selectedFeedback)}
                   disabled={saving}
                 >
@@ -648,7 +648,7 @@ export default function CustomerFeedbackPage() {
                 <button
                   type="button"
                   className="btn btn-sm text-white"
-                  style={{ background: '#0f766e' }}
+                  style={{ background: 'var(--sp-primary)' }}
                   onClick={() => saveResolution(selectedFeedback)}
                   disabled={saving}
                 >

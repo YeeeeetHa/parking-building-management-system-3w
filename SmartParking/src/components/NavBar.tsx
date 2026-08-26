@@ -389,7 +389,7 @@ export default function NavBar({ rightContent, layout = "standard", notification
                           </div>
                           <div className={styles.popoverMeta}>
                             <strong>Staff Console</strong>
-                            <small className="text-uppercase fw-bold" style={{ color: "#0f766e" }}>
+                            <small className="text-uppercase fw-bold" style={{ color: "var(--sp-link)" }}>
                               Role: {staffRole}
                             </small>
                           </div>

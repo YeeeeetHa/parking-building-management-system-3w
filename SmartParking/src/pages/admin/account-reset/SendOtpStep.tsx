@@ -44,7 +44,7 @@ export default function SendOtpStep({
         />
       </div>
       <div className="d-flex align-items-center gap-3 mb-4 p-3 rounded-3" style={{ background: '#f0fdfa', border: '1px solid #cde8e4' }}>
-        <i className="bi bi-envelope-check-fill" style={{ color: '#0f766e', fontSize: '20px' }} />
+        <i className="bi bi-envelope-check-fill" style={{ color: 'var(--sp-primary)', fontSize: '20px' }} />
         <div>
           <div style={{ color: '#64748b', fontSize: '12px' }}>OTP will be sent to</div>
           <div className="fw-bold" style={{ overflowWrap: 'anywhere' }}>{accountEmail || 'Loading...'}</div>
@@ -52,7 +52,7 @@ export default function SendOtpStep({
       </div>
       <button
         className="btn w-100 fw-bold text-white d-flex justify-content-center align-items-center"
-        style={{ minHeight: '48px', background: '#0f766e', borderRadius: '10px' }}
+        style={{ minHeight: '48px', background: 'var(--sp-primary)', borderRadius: '10px' }}
         onClick={() => onSend()}
         disabled={loading || !accountEmail || !accountUsername.trim()}
       >

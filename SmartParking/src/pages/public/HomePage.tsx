@@ -22,15 +22,15 @@ const NAV_SECTIONS = [
 const FEATURES = [
   {
     icon: 'bi-car-front-fill',
-    bg: '#f0fdf4',
-    color: '#16a34a',
+    bg: 'var(--sp-primary-soft)',
+    color: 'var(--sp-link)',
     title: 'Hassle-Free Check-In',
     desc: 'Drive in and get your QR out to check in.',
   },
   {
     icon: 'bi-broadcast-pin',
-    bg: '#eff6ff',
-    color: '#3b82f6',
+    bg: 'var(--sp-primary-soft)',
+    color: 'var(--sp-link)',
     title: 'Real-Time Slot Monitoring',
     desc: 'Current availability across all parking zones updates every 15 seconds directly from the database - no manual refresh needed.',
   },
@@ -43,15 +43,15 @@ const FEATURES = [
   },
   {
     icon: 'bi-cash-stack',
-    bg: '#fdf4ff',
-    color: '#9333ea',
+    bg: 'var(--sp-primary-soft)',
+    color: 'var(--sp-ink)',
     title: 'Automated Billing',
     desc: 'Multi-tier pricing rules per vehicle type. Payments processed via Cash, Momo, or Card - receipts generated instantly on checkout.',
   },
   {
     icon: 'bi-qr-code-scan',
-    bg: '#f0fdf4',
-    color: '#16a34a',
+    bg: 'var(--sp-primary-soft)',
+    color: 'var(--sp-link)',
     title: 'QR Code Entry',
     desc: 'Scan your booking QR code at the gate for instant access - no need to queue at the booth or interact with staff on arrival.',
   },
@@ -355,7 +355,6 @@ export default function HomePage() {
                 <button
                   type="button"
                   className={styles.profileAvatarBtn}
-                  style={{ background: 'linear-gradient(145deg, #0f172a, #1e293b)', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
                   aria-label="Staff options"
                   onClick={() => setAvatarOpen(prev => !prev)}
                 >
@@ -364,12 +363,12 @@ export default function HomePage() {
                 {avatarOpen && (
                   <div className={styles.popover}>
                     <div className={styles.popoverHeader}>
-                      <div className={styles.popoverAvatar} style={{ background: 'linear-gradient(145deg, #0f172a, #0369a1)' }}>
+                      <div className={styles.popoverAvatar}>
                         <i className="bi bi-shield-lock-fill" />
                       </div>
                       <div className={styles.popoverMeta}>
                         <strong>Staff Console</strong>
-                        <small className="text-uppercase fw-bold" style={{ color: '#0f766e' }}>
+                        <small className="text-uppercase fw-bold" style={{ color: 'var(--sp-link)' }}>
                           Role: {staffRole}
                         </small>
                       </div>
@@ -542,7 +541,7 @@ export default function HomePage() {
                       className="d-block fw-semibold text-uppercase"
                       style={{
                         fontSize: '0.85rem',
-                        color: featured ? 'var(--sp-primary)' : '#64748b',
+                        color: featured ? 'var(--sp-link)' : 'var(--sp-muted)',
                       }}
                     >
                       {label}
@@ -556,32 +555,32 @@ export default function HomePage() {
                           key={rule.ruleId}
                           className="p-3 rounded"
                           style={{
-                            background: '#f8fafc',
-                            border: '1px solid #e2e8f0',
+                            background: 'var(--sp-canvas)',
+                            border: '1px solid var(--sp-line)',
                             fontSize: '0.9rem',
                           }}
                         >
                           <div
                             className="d-flex justify-content-between align-items-center py-1"
-                            style={{ borderBottom: '1px solid #e2e8f0' }}
+                            style={{ borderBottom: '1px solid var(--sp-line)' }}
                           >
-                            <span style={{ color: '#475569', fontWeight: 600 }}>1st Hour</span>
-                            <strong style={{ color: '#0f172a' }}>
+                            <span style={{ color: 'var(--sp-muted)', fontWeight: 600 }}>1st Hour</span>
+                            <strong style={{ color: 'var(--sp-ink)' }}>
                               {formatPrice(rule.firstHourPrice)}
                             </strong>
                           </div>
                           <div
                             className="d-flex justify-content-between align-items-center py-1"
-                            style={{ borderBottom: '1px solid #e2e8f0' }}
+                            style={{ borderBottom: '1px solid var(--sp-line)' }}
                           >
-                            <span style={{ color: '#475569', fontWeight: 600 }}>Next Hour</span>
-                            <strong style={{ color: '#0f172a' }}>
+                            <span style={{ color: 'var(--sp-muted)', fontWeight: 600 }}>Next Hour</span>
+                            <strong style={{ color: 'var(--sp-ink)' }}>
                               {formatPrice(rule.nextHourPrice)}
                             </strong>
                           </div>
                           <div className="d-flex justify-content-between align-items-center py-1">
-                            <span style={{ color: '#475569', fontWeight: 600 }}>All day</span>
-                            <strong style={{ color: '#0f766e' }}>
+                            <span style={{ color: 'var(--sp-muted)', fontWeight: 600 }}>All day</span>
+                            <strong style={{ color: 'var(--sp-link)' }}>
                               {formatPrice(rule.maxDailyPrice)} VND
                             </strong>
                           </div>
@@ -637,7 +636,7 @@ export default function HomePage() {
                 </span>
               ) : (
                 <>
-                  <i className="bi bi-clock-history" style={{ color: '#0f766e' }} />
+                  <i className="bi bi-clock-history" style={{ color: 'var(--sp-primary)' }} />
                   Synced: {lastUpdated ? formatTime(lastUpdated) : '--:--:--'}
                 </>
               )}
@@ -712,7 +711,7 @@ export default function HomePage() {
           <div className={`${styles.zonePanel} ${styles.frameReveal}`}>
             <h5
               className="fw-bold mb-4 d-flex align-items-center gap-2"
-              style={{ color: '#1e293b' }}
+              style={{ color: 'var(--sp-ink)' }}
             >
               <i className="bi bi-grid-3x3-gap" style={{ color: 'var(--sp-primary)' }} />
               Regional Zone Breakdown
@@ -800,7 +799,7 @@ export default function HomePage() {
                 <div className="d-flex align-items-center gap-3">
                   <div
                     className={styles.contactIconBox}
-                    style={{ background: '#f0fdf4', color: 'var(--sp-primary)' }}
+                    style={{ background: 'var(--sp-primary-soft)', color: 'var(--sp-link)' }}
                   >
                     <i className="bi bi-geo-alt-fill" />
                   </div>
@@ -816,7 +815,7 @@ export default function HomePage() {
                 <div className="d-flex align-items-center gap-3">
                   <div
                     className={styles.contactIconBox}
-                    style={{ background: '#eff6ff', color: '#3b82f6' }}
+                    style={{ background: 'var(--sp-primary-soft)', color: 'var(--sp-link)' }}
                   >
                     <i className="bi bi-telephone-fill" />
                   </div>
@@ -927,7 +926,7 @@ function ZoneCard({
           <span className="text-muted">Occupancy Rate</span>
           <span className="fw-semibold text-dark">{pct}%</span>
         </div>
-        <div className="progress" style={{ height: 6, borderRadius: 10, background: '#f1f5f9' }}>
+        <div className="progress" style={{ height: 6, borderRadius: 10, background: 'var(--sp-line)' }}>
           <div className={`progress-bar ${barCls}`} style={{ width: `${pct}%` }} />
         </div>
       </div>

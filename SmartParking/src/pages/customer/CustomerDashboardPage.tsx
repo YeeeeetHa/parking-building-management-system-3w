@@ -1134,7 +1134,7 @@ export default function CustomerDashboardPage() {
                 <h4 className="fw-bold text-dark"><i className="bi bi-info-circle me-2 text-warning"></i> No Active Monthly Pass</h4>
                 <p className="text-secondary mb-0">Upgrade to a monthly subscription to park faster and save on daily parking fees.</p>
               </div>
-              <Link to="/customer/my-passes#plans" className="btn btn-teal fw-bold px-4 py-2 rounded-3 text-white" style={{ background: '#0f766e' }}>
+              <Link to="/customer/my-passes#plans" className="btn btn-teal fw-bold px-4 py-2 rounded-3 text-white" style={{ background: 'var(--sp-primary)' }}>
                 View Plans
               </Link>
             </div>
@@ -1367,7 +1367,7 @@ export default function CustomerDashboardPage() {
               >
                 {loading ? (
                   <div className="text-center py-5">
-                    <div className="spinner-border text-teal" style={{ color: '#0f766e' }} role="status"></div>
+                    <div className="spinner-border text-teal" style={{ color: 'var(--sp-primary)' }} role="status"></div>
                     <p className="text-muted mt-2 mb-0">Loading account data…</p>
                   </div>
                 ) : (
@@ -1683,7 +1683,7 @@ export default function CustomerDashboardPage() {
                     {activeTab === 'settings' && customer && (
                       <div className={styles.settingsForm}>
                         <h3 className={styles.sectionTitleSm}>
-                          <i className="bi bi-person-lines-fill" style={{ color: '#14b8a6' }} />
+                          <i className="bi bi-person-lines-fill" style={{ color: 'var(--sp-primary)' }} />
                           Personal & Contact Details
                         </h3>
                         <p className={styles.sectionDescSm}>

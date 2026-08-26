@@ -420,7 +420,7 @@ export default function CustomerIssuesPage() {
       </header>
 
       {globalAlert && <Alert type={globalAlert.type} message={globalAlert.message} />}
-      {toast && <Toast type={toast.type} message={toast.message} />}
+      <Toast type={toast?.type ?? 'success'} message={toast?.message ?? ''} />
 
       <>
       <div className="bg-card-custom p-4 mb-4 border rounded bg-white shadow-sm">
@@ -484,7 +484,7 @@ export default function CustomerIssuesPage() {
               key={tab.value || 'all'}
               type="button"
               className={`btn btn-sm fw-semibold ${isActive ? 'text-white' : 'btn-outline-secondary'}`}
-              style={isActive ? { background: '#0f766e', borderColor: '#0f766e' } : undefined}
+              style={isActive ? { background: 'var(--sp-primary)', borderColor: 'var(--sp-primary)' } : undefined}
               onClick={() => applyStatusTab(tab.value)}
             >
               {tab.label}

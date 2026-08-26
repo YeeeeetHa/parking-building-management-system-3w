@@ -234,7 +234,7 @@ export default function DashboardPage() {
                 centerLabel="occupied"
                 centerValue={`${occupancyRate}%`}
                 data={[
-                  { label: 'Available', value: data.slots.available, color: '#14b8a6' },
+                  { label: 'Available', value: data.slots.available, color: 'var(--sp-primary)' },
                   { label: 'Occupied', value: data.slots.occupied, color: '#ef4444' },
                   { label: 'Reserved', value: data.slots.reserved, color: '#f59e0b' },
                   { label: 'Maintenance', value: data.slots.maintenance, color: '#8b5cf6' },

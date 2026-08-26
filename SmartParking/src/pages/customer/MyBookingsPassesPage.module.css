@@ -29,7 +29,7 @@
 .eyebrow {
   display: inline-block;
   margin-bottom: 0.55rem;
-  color: #0f766e;
+  color: var(--sp-primary);
   font-family: var(--heading);
   font-size: 0.72rem;
   font-weight: 800;
@@ -81,14 +81,14 @@
 }
 
 .tabBtn:hover {
-  border-color: #0f766e;
-  color: #0f766e;
+  border-color: var(--sp-primary);
+  color: var(--sp-primary);
 }
 
 .tabActive {
-  background: #0f766e;
-  border-color: #0f766e;
-  color: #fff;
+  background: var(--sp-primary);
+  border-color: var(--sp-primary);
+  color: var(--sp-ink);
 }
 
 .tabCount {
@@ -168,7 +168,7 @@
   height: 46px;
   border-radius: 12px;
   background: #e6f7f5;
-  color: #0f766e;
+  color: var(--sp-primary);
   display: flex;
   align-items: center;
   justify-content: center;

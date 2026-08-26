@@ -409,7 +409,7 @@ export default function CancelBookingPage() {
                 <Link
                   to="/customer/track"
                   className="btn text-white fw-semibold"
-                  style={{ background: '#0f766e' }}
+                  style={{ background: 'var(--sp-primary)' }}
                 >
                   Return to Tracking
                 </Link>

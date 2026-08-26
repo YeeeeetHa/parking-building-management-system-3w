@@ -18,6 +18,10 @@
   max-width: 960px;
 }
 
+.stepStage {
+  overflow: hidden;
+}
+
 /* ── Step wizard pills ────────────────────────────────────────── */
 .stepWizard {
   display: flex;
@@ -46,8 +50,8 @@
 }
 
 .stepPillActive {
-  background: #0f766e;
-  color: #fff;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
 }
 
 .stepPillDone {
@@ -66,7 +70,7 @@
 }
 
 .stepLabelActive {
-  color: #0f766e;
+  color: var(--sp-primary);
 }
 
 .stepLabelMuted {
@@ -82,7 +86,7 @@
 }
 
 .stepLineDone {
-  background: #0f766e;
+  background: var(--sp-primary);
 }
 
 /* ── Form card ────────────────────────────────────────────────── */
@@ -108,7 +112,7 @@
   position: absolute;
   inset: 0 0 auto;
   height: 4px;
-  background: linear-gradient(90deg, #0f766e, #2dd4bf, #0ea5e9);
+  background: linear-gradient(90deg, var(--sp-primary), var(--sp-primary), #0ea5e9);
 }
 
 .paymentCard h2 {
@@ -183,9 +187,9 @@
 }
 
 .floorPillActive {
-  background: #0f766e;
-  color: #fff;
-  border-color: #0f766e;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
+  border-color: var(--sp-primary);
 }
 
 /* ── Slot buttons ─────────────────────────────────────────────── */
@@ -217,10 +221,10 @@
 }
 
 .slotBtnSelected {
-  background: #0f766e;
-  border-color: #0f766e;
-  color: #fff;
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.25);
+  background: var(--sp-primary);
+  border-color: var(--sp-primary);
+  color: var(--sp-ink);
+  box-shadow: 0 0 0 3px rgba(var(--sp-primary-rgb), 0.25);
 }
 
 .slotBtnOccupied {
@@ -398,18 +402,18 @@
 }
 
 .payTab:hover {
-  border-color: #0f766e;
+  border-color: var(--sp-primary);
   background: #f0fdf4;
 }
 
 .payTabActive {
-  border-color: #0f766e;
+  border-color: var(--sp-primary);
   background: #f0fdf4;
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.1);
+  box-shadow: 0 0 0 3px rgba(var(--sp-primary-rgb), 0.1);
 }
 
 .payTab input[type="radio"] {
-  accent-color: #0f766e;
+  accent-color: var(--sp-primary);
 }
 
 .payRadio {
@@ -462,7 +466,7 @@
 
 /* ── Summary box ─────────────────────────────────────────────── */
 .summaryBox {
-  background: linear-gradient(145deg, #f8fafc, #f0fdfa);
+  background: linear-gradient(145deg, #f8fafc, var(--sp-primary-soft));
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   padding: 1.25rem;
@@ -517,8 +521,8 @@
 
 /* ── Submit button ────────────────────────────────────────────── */
 .btnSubmit {
-  background: #0f766e;
-  color: #fff;
+  background: var(--sp-primary);
+  color: var(--sp-ink);
   border: none;
   border-radius: 10px;
   height: 48px;

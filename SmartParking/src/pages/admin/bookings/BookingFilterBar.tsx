@@ -79,7 +79,7 @@ export default function BookingFilterBar({ filters, onChange }: BookingFilterBar
           <button
             type="button"
             className="btn btn-sm text-white px-3 fw-semibold d-flex align-items-center justify-content-center gap-1"
-            style={{ backgroundColor: '#0f766e', borderColor: '#0f766e', height: '31px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}
+            style={{ backgroundColor: 'var(--sp-primary)', borderColor: 'var(--sp-primary)', height: '31px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}
             onClick={() => onChange(draft)}
           >
             <i className="bi bi-funnel-fill" /> Apply Filters

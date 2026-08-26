@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import ParkingAssistantChat from "../../components/ParkingAssistantChat";
 import NavBar from "../../components/NavBar";
 import { useCustomerAuth } from "../../hooks/useCustomerAuth";
@@ -10,6 +12,7 @@ import CustomerDetailsStep from "../../components/booking/CustomerDetailsStep";
 import PaymentStep from "../../components/booking/PaymentStep";
 import MaintenanceScreen from "../../components/booking/MaintenanceScreen";
 import ResultOverlay from "../../components/booking/ResultOverlay";
+import { stepVariants } from "../../motion/presets";
 import styles from "./BookPage.module.css";
 
 interface CustomerBookPageProps {
@@ -40,6 +43,14 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
     customer,
     navigate,
   });
+
+  const reduceMotion = useReducedMotion() === true
+  const [stepMeta, setStepMeta] = useState({ step: flow.currentStep, direction: 1 })
+  let stepDirection = stepMeta.direction
+  if (flow.currentStep !== stepMeta.step) {
+    stepDirection = flow.currentStep > stepMeta.step ? 1 : -1
+    setStepMeta({ step: flow.currentStep, direction: stepDirection })
+  }
 
   // ── Maintenance gate ─────────────────────────────────────
   if (!flow.loadingMaintenance && flow.maintenanceMode) {
@@ -81,6 +92,16 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
         {/* Step progress indicator: SLOT → DETAILS → PAYMENT */}
         <BookingStepProgress currentStep={flow.currentStep} />
 
+        <AnimatePresence mode="wait" initial={false} custom={stepDirection}>
+        <motion.div
+          key={flow.currentStep}
+          className={styles.stepStage}
+          custom={stepDirection}
+          variants={stepVariants(reduceMotion)}
+          initial="initial"
+          animate="animate"
+          exit={reduceMotion ? undefined : "exit"}
+        >
         {/* ── STEP 1: Slot Selection ──────────────────────── */}
         {flow.currentStep === 1 && (
           <SlotSelectionStep
@@ -175,6 +196,8 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
             onSubmit={flow.submitBooking}
           />
         )}
+        </motion.div>
+        </AnimatePresence>
       </div>
 
       <ParkingAssistantChat />

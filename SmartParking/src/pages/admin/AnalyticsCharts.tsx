@@ -13,7 +13,7 @@ export type ChartSeries = {
   data: ChartDatum[]
 }
 
-const CHART_COLORS = ['#0f766e', '#14b8a6', '#2dd4bf', '#f59e0b', '#6366f1', '#ef4444', '#0ea5e9']
+const CHART_COLORS = ['#C5A059', '#A8883E', '#8A6D32', '#f59e0b', '#6B645C', '#ef4444', '#1A1A1A']
 
 export function AnalyticsCard({
   action,
@@ -189,8 +189,8 @@ export function LineChart({
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Revenue trend chart">
         <defs>
           <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#14b8a6" stopOpacity="0.34" />
-            <stop offset="100%" stopColor="#14b8a6" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="#C5A059" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="#C5A059" stopOpacity="0.02" />
           </linearGradient>
         </defs>
         {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
