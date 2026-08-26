@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { formatDate, requestJson, titleCase, apiUrl } from './adminApi'
 import { AdminLayout, AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox, ThSort, useTableSort } from './adminShared'
+import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -1142,7 +1143,7 @@ export default function CustomerManagementPage() {
                                 {b.sourceType || 'ACCOUNT_LINKED'}
                               </span>
                             </td>
-                            <td className="text-uppercase text-secondary">{b.paymentMethod || 'standard'}</td>
+                            <td className="text-uppercase text-secondary">{formatPaymentMethodLabel(b.paymentMethod, 'Standard')}</td>
                             <td className="text-center pe-3">
                               <span className={`badge ${b.status === 'completed' ? 'bg-success' : b.status === 'cancelled' ? 'bg-danger' : 'bg-primary'} text-white`}>
                                 {titleCase(b.status)}

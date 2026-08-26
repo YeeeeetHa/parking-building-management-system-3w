@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { requestJson, formatDate } from '../admin/adminApi'
 import { AdminLayout, Alert, AttachmentLightbox, Modal, ModalHeader, Toast, ThSort, useTableSort } from '../admin/adminShared'
+import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -842,7 +843,7 @@ export default function CustomerIssuesPage() {
               </div>
               <div className="d-flex justify-content-between py-1">
                 <span className="text-muted">Payment Method</span>
-                <strong>{selected.session?.paymentMethod || 'Cash'}</strong>
+                <strong>{formatPaymentMethodLabel(selected.session?.paymentMethod)}</strong>
               </div>
             </div>
             <div className="d-flex gap-2 flex-wrap">

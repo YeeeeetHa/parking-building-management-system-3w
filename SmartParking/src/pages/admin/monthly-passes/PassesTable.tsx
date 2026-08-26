@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { translatePlanName } from '../../../utils/monthlyPassI18n'
+import { formatPaymentMethodLabel } from '../../../utils/paymentMethod'
 import type { MonthlyPassRecord } from '../../../types/monthlyPass'
 import { AdminPagination, ThSort, useTableSort } from '../adminShared'
 
@@ -168,7 +169,7 @@ export default function PassesTable({
                 <option value="ALL">All Methods</option>
                 <option value="CASH">Cash</option>
                 <option value="VNPAY">VNPay</option>
-                <option value="VNPay_Sandbox">VNPay Sandbox</option>
+                <option value="VNPay_Sandbox">VNPay</option>
               </select>
             </div>
 
@@ -318,7 +319,7 @@ export default function PassesTable({
                     {/* Gateway */}
                     <td>
                       <span className="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1" style={{ fontSize: '0.68rem' }}>
-                        {p.paymentMethod || 'DIRECT'}
+                        {formatPaymentMethodLabel(p.paymentMethod, 'Direct')}
                       </span>
                     </td>
 

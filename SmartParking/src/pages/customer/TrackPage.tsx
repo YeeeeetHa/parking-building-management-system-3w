@@ -5,6 +5,7 @@ import NavBar from '../../components/NavBar'
 import FormCard from '../../components/FormCard'
 import CaptchaWidget from '../../components/booking/CaptchaWidget'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
+import { formatPaymentMethodLabel, isVnpayPaymentMethod } from '../../utils/paymentMethod'
 import styles from './TrackPage.module.css'
 
 /* ── Types & Interfaces ─────────────────────────────────────────────────── */
@@ -591,12 +592,12 @@ function BookingCard({
         <div className={styles.infoRow}>
           <span className={styles.infoLabel}>Payment</span>
           <span className={styles.infoValue}>
-            {b.paymentMethod === 'VNPay' ? (
+            {isVnpayPaymentMethod(b.paymentMethod) ? (
               <i className="bi bi-credit-card me-1 text-warning" />
             ) : (
               <i className="bi bi-cash me-1 text-success" />
             )}
-            {b.paymentMethod}
+            {formatPaymentMethodLabel(b.paymentMethod)}
           </span>
         </div>
 

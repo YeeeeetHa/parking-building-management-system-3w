@@ -87,6 +87,7 @@ export default function CustomerFeedbackPage() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
   const { sortedItems: sortedFeedbacks, sortKey, sortDir, handleSort } = useTableSort(feedbacks, 'createdAt', 'desc')
 
   // Global notification banner state displayed above the page filters
@@ -132,7 +133,9 @@ export default function CustomerFeedbackPage() {
         setFeedbacks(res.feedbacks)
         const nextTotal = typeof res.total === 'number' ? res.total : res.feedbacks.length
         setTotal(nextTotal)
-        setTotalPages(typeof res.totalPages === 'number' ? res.totalPages : 0)
+        setTotalPages(typeof res.totalPages === 'number'
+          ? Math.max(0, res.totalPages)
+          : Math.ceil(nextTotal / pageSize))
         if (res.feedbacks.length === 0 && page > 1 && nextTotal > 0) {
           setPage((current) => Math.max(1, current - 1))
         } else if (typeof res.page === 'number' && res.page !== page) {

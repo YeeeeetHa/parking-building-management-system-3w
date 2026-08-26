@@ -71,7 +71,7 @@ export const BOOKING_PAYMENT_METHOD_OPTIONS = [
   { value: '', label: 'All methods' },
   { value: 'Cash', label: 'Cash' },
   { value: 'VNPay', label: 'VNPay' },
-  { value: 'VNPay Sandbox', label: 'VNPay Sandbox' },
+  { value: 'VNPay Sandbox', label: 'VNPay' },
 ]
 
 /* ── Status helpers ──────────────────────────────────────────────────────── */

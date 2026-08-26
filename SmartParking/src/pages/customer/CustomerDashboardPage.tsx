@@ -10,6 +10,7 @@ import { apiUrl } from '../admin/adminApi'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
+import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 import { formatPlanName } from '../../utils/monthlyPassI18n'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import styles from './CustomerDashboard.module.css'
@@ -1250,7 +1251,7 @@ export default function CustomerDashboardPage() {
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-ticket-perforated-fill"></i></div>
               <div className={styles.actionText}>
                 <h4>Monthly Passes</h4>
-                <p>Purchase passes securely through the VNPay Sandbox test gateway.</p>
+                <p>Purchase passes securely through VNPay.</p>
               </div>
             </Link>
 
@@ -1407,7 +1408,7 @@ export default function CustomerDashboardPage() {
                                     </span>
                                   </td>
                                   <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
-                                  <td>{b.paymentMethod}</td>
+                                  <td>{formatPaymentMethodLabel(b.paymentMethod)}</td>
                                   <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
                                 </tr>
                               ))}
@@ -1451,7 +1452,7 @@ export default function CustomerDashboardPage() {
                                 <td className="font-monospace text-warning">{p.licensePlate}</td>
                                 <td>{p.startDate.split(' ')[0]} ➔ {p.endDate.split(' ')[0]}</td>
                                 <td className="fw-bold text-success">{p.amountPaid.toLocaleString()} VND</td>
-                                <td>{p.paymentMethod}</td>
+                                <td>{formatPaymentMethodLabel(p.paymentMethod, 'Online')}</td>
                                 <td><span className={getStatusBadge(p.status)}>{p.status}</span></td>
                                 <td className="text-end">
                                   {/* Link through to the full self-service portal for this pass */}

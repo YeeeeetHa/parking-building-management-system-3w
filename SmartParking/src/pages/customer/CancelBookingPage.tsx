@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import NavBar from '../../components/NavBar'
+import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 import styles from './CancelBookingPage.module.css'
 
 /* ── Types & Interfaces ─────────────────────────────────────────────────── */
@@ -305,7 +306,7 @@ export default function CancelBookingPage() {
                       ) : (
                         <i className="bi bi-cash text-success me-1" />
                       )}
-                      {booking.paymentMethod}
+                      {formatPaymentMethodLabel(booking.paymentMethod)}
                     </span>
                   </div>
                 </div>

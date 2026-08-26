@@ -84,7 +84,7 @@ public class MonthlyPassRenewController extends HttpServlet {
                         MonthlyPassSupport.getClientIp(request));
 
                 response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,"
-                        + "\"message\":\"Redirecting to VNPay Sandbox\",\"paymentUrl\":\"" + paymentUrl
+                        + "\"message\":\"Redirecting to VNPay\",\"paymentUrl\":\"" + paymentUrl
                         + "\",\"pass\":" + MonthlyPassSupport.passToJson(pass) + "}");
                 return;
             }
