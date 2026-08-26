@@ -601,12 +601,12 @@ export default function BlacklistPage() {
   const pendingCount = reports.filter((report) => report.status === 'PENDING').length
   const pageActions = (
     <div className={styles.pageHeaderActions}>
-      <button type="button" className="btn sp-btn-teal" onClick={() => setReportOpen(true)}>
-        <i className="bi bi-flag-fill me-2" />Report violation
+      <button type="button" className="btn btn-sm sp-btn-teal d-inline-flex align-items-center" onClick={() => setReportOpen(true)}>
+        <i className="bi bi-flag-fill me-1.5" />Report violation
       </button>
       {canReview && (
-        <button type="button" className="btn btn-outline-danger" onClick={() => setAddOpen(true)}>
-          <i className="bi bi-person-fill-slash me-2" />Add directly
+        <button type="button" className="btn btn-sm btn-outline-danger d-inline-flex align-items-center" onClick={() => setAddOpen(true)}>
+          <i className="bi bi-person-fill-slash me-1.5" />Add directly
         </button>
       )}
     </div>
@@ -729,13 +729,13 @@ export default function BlacklistPage() {
           <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.78rem' }}>
             <thead className="table-light text-secondary text-uppercase" style={{ fontSize: '0.68rem', letterSpacing: '0.04em' }}>
               <tr>
-                <ThSort label="Customer" sortKey="customerName" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '135px' }} />
-                <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '95px' }} />
-                <ThSort label="Email" sortKey="email" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '135px' }} />
+                <ThSort label="Customer" sortKey="customerName" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '105px' }} />
+                <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '80px' }} />
+                <ThSort label="Email" sortKey="email" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '110px' }} />
                 <ThSort label="Violation / Evidence" sortKey="reason" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} />
-                <ThSort label="Reporter" sortKey="reportedByName" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '115px' }} />
-                <ThSort label="Status" sortKey="status" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '80px' }} />
-                <th className="text-end pe-2" style={{ width: '80px' }}>Review</th>
+                <ThSort label="Reporter" sortKey="reportedByName" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '90px' }} />
+                <ThSort label="Status" sortKey="status" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '70px' }} />
+                <th className="text-end pe-2" style={{ width: '75px' }}>Review</th>
               </tr>
             </thead>
             <tbody>
@@ -760,7 +760,7 @@ export default function BlacklistPage() {
                   </td>
                   <td>
                     {report.email ? (
-                      <span className="text-muted small text-truncate d-inline-block" style={{ maxWidth: '160px', fontSize: '0.75rem' }} title={report.email}>
+                      <span className="text-muted small d-inline-block" style={{ fontSize: '0.74rem', wordBreak: 'break-word', lineHeight: 1.25 }} title={report.email}>
                         {report.email}
                       </span>
                     ) : (
@@ -936,17 +936,17 @@ export default function BlacklistPage() {
           </div>
         </div>
         <div className="sp-table-wrap">
-          <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.78rem' }}>
-            <thead className="table-light text-secondary text-uppercase" style={{ fontSize: '0.68rem', letterSpacing: '0.04em' }}>
+          <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.76rem' }}>
+            <thead className="table-light text-secondary text-uppercase" style={{ fontSize: '0.66rem', letterSpacing: '0.04em' }}>
               <tr>
-                <ThSort label="Customer" sortKey="customerName" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '115px' }} />
-                <ThSort label="Type" sortKey="kind" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '65px' }} />
-                <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '85px' }} />
-                <ThSort label="Email" sortKey="email" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '115px' }} />
+                <ThSort label="Customer" sortKey="customerName" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '95px' }} />
+                <ThSort label="Type" sortKey="kind" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '55px' }} />
+                <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '80px' }} />
+                <ThSort label="Email" sortKey="email" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '110px' }} />
                 <ThSort label="Details / Reason" sortKey="reason" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} />
-                <ThSort label="Status / Date" sortKey="createdAt" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '90px' }} />
-                <ThSort label="Staff" sortKey="createdByName" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '65px' }} />
-                <th className="text-end pe-2" style={{ width: '96px' }}>Actions</th>
+                <ThSort label="Status / Date" sortKey="createdAt" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '80px' }} />
+                <ThSort label="Staff" sortKey="createdByName" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '55px' }} />
+                <th className="text-end pe-2" style={{ width: '82px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -956,7 +956,7 @@ export default function BlacklistPage() {
                 <tr key={row.key}>
                   <td>
                     <strong className="text-dark">{row.customerName}</strong>
-                    <div className="text-muted" style={{ fontSize: '0.72rem' }}>
+                    <div className="text-muted" style={{ fontSize: '0.7rem' }}>
                       {row.kind === 'DEBT'
                         ? `Debt #${row.debt?.debtId || row.blacklistEntry?.sourceDebtId || '-'}`
                         : `Blacklist #${row.blacklistEntry?.blacklistId || '-'}`}
@@ -965,7 +965,7 @@ export default function BlacklistPage() {
                   <td><RestrictionTypeBadge kind={row.kind} /></td>
                   <td>
                     {row.licensePlate ? (
-                      <span className="badge bg-light text-dark border font-monospace px-2 py-1" style={{ fontSize: '0.74rem' }}>
+                      <span className="badge bg-light text-dark border font-monospace px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
                         {formatBlacklistLicensePlate(row.licensePlate)}
                       </span>
                     ) : (
@@ -974,7 +974,7 @@ export default function BlacklistPage() {
                   </td>
                   <td>
                     {row.email ? (
-                      <span className="text-muted small text-truncate d-inline-block" style={{ maxWidth: '120px', fontSize: '0.75rem' }} title={row.email}>
+                      <span className="text-muted small d-inline-block" style={{ fontSize: '0.73rem', wordBreak: 'break-word', lineHeight: 1.25 }} title={row.email}>
                         {row.email}
                       </span>
                     ) : (
@@ -985,25 +985,25 @@ export default function BlacklistPage() {
                     {row.kind === 'DEBT'
                       ? (row.debt ? <>
                         <strong className="text-danger small">{Number(row.amount).toLocaleString('vi-VN')} VND</strong>
-                        <div className="text-muted" style={{ fontSize: '0.72rem' }}>Booking #{row.debt.bookingId}{row.debt.ticketId ? ` · Ticket #${row.debt.ticketId}` : ''}</div>
+                        <div className="text-muted" style={{ fontSize: '0.7rem' }}>Booking #{row.debt.bookingId}{row.debt.ticketId ? ` · Ticket #${row.debt.ticketId}` : ''}</div>
                       </> : <span className="text-muted small">{row.reason || 'Debt details unavailable'}</span>)
                       : <span className="text-secondary small">{row.reason || '-'}</span>}
                   </td>
                   <td>
                     <RestrictionStatusBadge status={row.status} />
-                    <div className="text-muted" style={{ fontSize: '0.72rem', marginTop: '2px' }}>
+                    <div className="text-muted" style={{ fontSize: '0.7rem', marginTop: '2px' }}>
                       {row.kind === 'DEBT' ? `Due ${formatDate(row.dueAt)}` : formatDate(row.updatedAt)}
                     </div>
                   </td>
                   <td><span className="small text-secondary">{row.kind === 'DEBT' ? 'System' : (row.staffName || '-')}</span></td>
-                  <td className="text-end text-nowrap" style={{ width: '96px' }}>
+                  <td className="text-end text-nowrap" style={{ width: '82px' }}>
                     <div className={styles.rowActions}>
                       <button
                         type="button"
                         className={`${styles.rowActionButton} ${styles.rowActionView}`}
                         onClick={() => void openDetails(row)}
                       >
-                        <i className="bi bi-eye-fill me-1" />Details
+                        <i className="bi bi-eye-fill me-0.5" />Details
                       </button>
                       {row.kind === 'DEBT' && row.debt?.paymentRequest && (
                         <button
@@ -1013,7 +1013,7 @@ export default function BlacklistPage() {
                           disabled={sendingPaymentRequest}
                           title={`Send payment instructions to ${row.email}`}
                         >
-                          <i className="bi bi-send-fill me-1" />Send pay
+                          <i className="bi bi-send-fill me-0.5" />Send pay
                         </button>
                       )}
                       {canReview && row.kind === 'VIOLATION' && row.blacklistEntry && (
@@ -1023,7 +1023,7 @@ export default function BlacklistPage() {
                           onClick={() => setEditing(row.blacklistEntry!)}
                           disabled={submitting}
                         >
-                          <i className="bi bi-pencil-square me-1" />Edit
+                          <i className="bi bi-pencil-square me-0.5" />Edit
                         </button>
                       )}
                       {canReview && (
@@ -1033,7 +1033,7 @@ export default function BlacklistPage() {
                           onClick={() => setDeleteTarget(row)}
                           disabled={submitting}
                         >
-                          <i className="bi bi-trash3 me-1" />Delete
+                          <i className="bi bi-trash3 me-0.5" />Delete
                         </button>
                       )}
                     </div>
