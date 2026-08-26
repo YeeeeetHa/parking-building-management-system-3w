@@ -45,22 +45,14 @@ type FaceEvidenceImages = {
   checkOutFace: string | null;
 }
 
+// Formats raw base64 or URL strings into safe image sources without allocating browser blob URLs
 function createFaceImageUrl(source?: string | null): string | null {
   if (!source) return null
   const value = source.trim()
-  const match = /^data:([^;,]+);base64,([\s\S]+)$/i.exec(value)
-  if (!match) return value
-
-  try {
-    const binary = window.atob(match[2].replace(/\s/g, ''))
-    const bytes = new Uint8Array(binary.length)
-    for (let index = 0; index < binary.length; index += 1) {
-      bytes[index] = binary.charCodeAt(index)
-    }
-    return URL.createObjectURL(new Blob([bytes], { type: match[1] || 'image/jpeg' }))
-  } catch {
+  if (value.startsWith('data:') || value.startsWith('http://') || value.startsWith('https://')) {
     return value
   }
+  return `data:image/jpeg;base64,${value}`
 }
 
 /* ── Component Definition ───────────────────────── */
@@ -180,34 +172,38 @@ export default function VehicleTrackingPage() {
     }
   }, [evidenceData])
 
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null)
+  const [syncWarning, setSyncWarning] = useState(false)
+
   // This function fetches the active vehicle scan history from the backend
-  /* ── Event Handler ───────────────────────── */
-  // Manages the fetchVehicles execution logic
   const fetchVehicles = async () => {
     try {
-      // Call the API endpoint that returns the active vehicles list
       const data = await requestJson<VehicleRecord[]>('/api/v1/vehicles/active')
       setVehicles(data)
+      setLastSyncedAt(new Date())
+      setSyncWarning(false)
       setLoading(false)
+      setError('')
     } catch (e: any) {
       // If an error is encountered but no data is available yet, show the error message.
       // If data is already available, fail silently and let the old data remain visible.
-      if (vehicles.length === 0) setError('Failed to load tracking data. Retrying...')
+      if (vehicles.length === 0) {
+        const reason = e?.message ? ` ${e.message}` : ''
+        setError(`Failed to load tracking data.${reason} Retrying...`)
+      }
+      // Always leave the loading state so the error/empty states can render
+      // instead of showing the loading row forever.
+      setLoading(false)
     }
   }
 
   // Set up the polling mechanism to fetch fresh data immediately,
   // and then continue refreshing every 5 seconds so the ledger stays real-time.
-  /* ── Effect Hook ───────────────────────── */
-  // Triggers on dependency changes to perform component side effects
   useEffect(() => {
     fetchVehicles()
     const interval = setInterval(fetchVehicles, 5000)
-    // Cleanup the interval when the component unmounts
-    /* ── Render ───────────────────────── */
-    // Renders the user interface and passes down props
     return () => clearInterval(interval)
-  }, []) // Empty dependency array means this runs once on mount
+  }, [])
 
   // This effect recalculates the filtered list of vehicles whenever the raw vehicles list
   // or the filter query string changes. It ensures instant visual feedback when searching.
@@ -443,10 +439,15 @@ export default function VehicleTrackingPage() {
             <h5 className="m-0 fw-bold text-dark">Vehicle Scan Ledger</h5>
             <p className="small text-muted m-0">Real-time check-in/check-out records created from QR scans.</p>
           </div>
-          <div>
-            {/* Hardcoded 'Just now' to simulate a real-time updating ledger interface */}
+          <div className="d-flex align-items-center gap-2">
+            {syncWarning && (
+              <span className="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 px-2 py-1 small">
+                <i className="bi bi-arrow-repeat spin me-1"></i>Sync retry...
+              </span>
+            )}
             <span className="small text-muted">
-              <i className="bi bi-clock-history me-1"></i>Last updated: Just now
+              <i className="bi bi-clock-history me-1"></i>
+              Last updated: {lastSyncedAt ? lastSyncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Loading...'}
             </span>
           </div>
         </div>
@@ -548,14 +549,13 @@ export default function VehicleTrackingPage() {
                             <i className="bi bi-images me-1"></i>
                             Evidence
                           </button>
-                          {/* Only allow relocation if the vehicle is currently 'Inside' the parking lot */}
                           {status.text === 'Inside' && (
-                          <button 
-                            className="btn btn-sm btn-outline-primary"
-                            onClick={() => openRelocation(v.booking_id, v.slot_code, v.vehicle_type)}
-                          >
-                            Move slot
-                          </button>
+                            <button
+                              className="btn btn-sm btn-outline-primary"
+                              onClick={() => openRelocation(v.booking_id, v.slot_code, v.vehicle_type)}
+                            >
+                              Move slot
+                            </button>
                           )}
                         </div>
                       </td>

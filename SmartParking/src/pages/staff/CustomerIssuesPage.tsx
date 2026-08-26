@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { requestJson, formatDate } from '../admin/adminApi'
-import { Alert, AttachmentLightbox, Modal, ModalHeader, Toast } from '../admin/adminShared'
+import { Alert, AttachmentLightbox, Modal, ModalHeader, Toast, ThSort, useTableSort } from '../admin/adminShared'
+import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -97,11 +98,6 @@ function priorityBadge(priority: string) {
 
 const PRIORITY_RANK: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1 }
 
-function timeOf(value: string): number {
-  const time = new Date(value).getTime()
-  return Number.isNaN(time) ? 0 : time
-}
-
 const STATUS_TABS = [
   { value: '', label: 'All' },
   { value: 'open', label: 'Open' },
@@ -195,15 +191,15 @@ export default function CustomerIssuesPage() {
     void load(status)
   }
 
-  const displayedIssues = useMemo(() => {
-    if (sortMode === 'priority-desc') {
-      return [...issues].sort((a, b) => (PRIORITY_RANK[(b.priority || '').toLowerCase()] || 0) - (PRIORITY_RANK[(a.priority || '').toLowerCase()] || 0))
+  const { sortedItems: displayedIssues, sortKey, sortDir, handleSort } = useTableSort(
+    issues,
+    'createdAt',
+    'desc',
+    {
+      priority: (i) => PRIORITY_RANK[(i.priority || '').toLowerCase()] || 0,
+      session: (i) => i.session?.slotCode || (i.session?.passId ? `Pass #${i.session.passId}` : ''),
     }
-    if (sortMode === 'newest') {
-      return [...issues].sort((a, b) => timeOf(b.createdAt) - timeOf(a.createdAt))
-    }
-    return issues
-  }, [issues, sortMode])
+  )
 
   function openDetail(issue: CustomerIssue) {
     setSelected(issue)
@@ -498,7 +494,15 @@ export default function CustomerIssuesPage() {
           <table className="table align-middle mb-0">
             <thead className="table-light">
               <tr>
-                <th>Issue #</th><th>Customer</th><th>Plate</th><th>Type</th><th>Priority</th><th>Status</th><th>Linked session</th><th>Submitted</th><th></th>
+                <ThSort label="Issue #" sortKey="customerIssueId" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="ps-3" style={{ width: '90px' }} />
+                <ThSort label="Customer" sortKey="customerName" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                <ThSort label="Plate" sortKey="licensePlate" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '120px' }} />
+                <ThSort label="Type" sortKey="issueType" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '125px' }} />
+                <ThSort label="Priority" sortKey="priority" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '105px' }} />
+                <ThSort label="Status" sortKey="status" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '110px' }} />
+                <ThSort label="Linked Session" sortKey="session" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                <ThSort label="Submitted" sortKey="createdAt" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '140px' }} />
+                <th style={{ width: '70px' }}></th>
               </tr>
             </thead>
             <tbody>
@@ -834,7 +838,7 @@ export default function CustomerIssuesPage() {
               </div>
               <div className="d-flex justify-content-between py-1">
                 <span className="text-muted">Payment Method</span>
-                <strong>{selected.session?.paymentMethod || 'Cash'}</strong>
+                <strong>{formatPaymentMethodLabel(selected.session?.paymentMethod)}</strong>
               </div>
             </div>
             <div className="d-flex gap-2 flex-wrap">

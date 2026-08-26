@@ -76,7 +76,7 @@ export default function BookingSearchBar({
             <option value="">All Methods</option>
             <option value="cash">Cash</option>
             <option value="vnpay">VNPay</option>
-            <option value="vnpay_sandbox">VNPay Sandbox</option>
+            <option value="vnpay_sandbox">VNPay</option>
           </select>
         ) : searchType === 'date' ? (
           <input

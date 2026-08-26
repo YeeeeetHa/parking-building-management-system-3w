@@ -22,6 +22,14 @@ export default function CustomerRegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
+  // OTP Verification state trackers
+  const [otp, setOtp] = useState('')
+  const [otpSent, setOtpSent] = useState(false)
+  const [sendingOtp, setSendingOtp] = useState(false)
+  const [otpTimer, setOtpTimer] = useState(0)
+  const [otpSuccessMsg, setOtpSuccessMsg] = useState('')
+  const [otpErr, setOtpErr] = useState('')
+
   // Feedback and loading state
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -44,6 +52,14 @@ export default function CustomerRegisterPage() {
     }
   }, [isAuthenticated, navigate])
 
+  // Countdown timer for OTP resend cooldown
+  useEffect(() => {
+    if (otpTimer > 0) {
+      const timer = setTimeout(() => setOtpTimer(otpTimer - 1), 1000)
+      return () => clearTimeout(timer)
+    }
+  }, [otpTimer])
+
   /* ── CAPTCHA (security verification) ──────────────────────────────────── */
   const loadCaptcha = useCallback(async () => {
     try {
@@ -65,6 +81,45 @@ export default function CustomerRegisterPage() {
   useEffect(() => {
     void loadCaptcha()
   }, [loadCaptcha])
+
+  // Send OTP to registration email
+  const handleSendOtp = async () => {
+    setEmailErr('')
+    setErrorMsg('')
+    setOtpSuccessMsg('')
+    setOtpErr('')
+
+    if (!name.trim() || name.trim().length < 2) {
+      setNameErr('Please provide your full legal name first.')
+      return
+    }
+
+    if (!email.trim() || !email.includes('@') || !email.includes('.')) {
+      setEmailErr('Please enter a valid email address first.')
+      return
+    }
+
+    setSendingOtp(true)
+    try {
+      const res = await fetch(apiUrl('/api/v1/customer/auth/send-register-otp'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim(), email: email.trim().toLowerCase() }),
+      })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        setOtpSent(true)
+        setOtpSuccessMsg('Verification code sent to your email.')
+        setOtpTimer(60)
+      } else {
+        setErrorMsg(data.message || 'Failed to send verification code.')
+      }
+    } catch {
+      setErrorMsg('Failed to send verification code. Check server connection.')
+    } finally {
+      setSendingOtp(false)
+    }
+  }
 
   // Field verification and constraint checking
   const validate = (): boolean => {
@@ -91,6 +146,14 @@ export default function CustomerRegisterPage() {
       valid = false
     }
 
+    if (!otpSent) {
+      setErrorMsg('Please request a verification code and verify your email first.')
+      valid = false
+    } else if (!otp.trim()) {
+      setOtpErr('Verification code is required.')
+      valid = false
+    }
+
     return valid
   }
 
@@ -111,6 +174,7 @@ export default function CustomerRegisterPage() {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         password: password,
+        otp: otp.trim(),
         captchaToken,
         captchaAnswer: captchaAnswer.trim(),
       })
@@ -192,28 +256,73 @@ export default function CustomerRegisterPage() {
             {nameErr && <div id="name-error" className={styles.errorText} aria-live="polite"><i aria-hidden="true" className="bi bi-x-circle"></i> {nameErr}</div>}
           </div>
 
-          <div className="row">
-            <div className="col-md-6">
-              <div className={styles.formGroup}>
-                <label className={styles.label} htmlFor="email">Email Address</label>
-                <div className={styles.inputWrap}>
-                  <i aria-hidden="true" className={`bi bi-envelope-fill ${styles.inputIcon}`}></i>
-                  <input
-                    type="email"
-                    id="email"
-                    className={styles.inputField}
-                    placeholder="name@email.com"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value)
-                      setEmailErr('')
-                    }}
-                  />
-                </div>
-                {emailErr && <div id="email-error" className={styles.errorText} aria-live="polite"><i aria-hidden="true" className="bi bi-x-circle"></i> {emailErr}</div>}
+          <div className={styles.formGroup}>
+            <label className={styles.label} htmlFor="email">Email Address</label>
+            <div className="d-flex gap-2">
+              <div className={styles.inputWrap} style={{ flex: 1 }}>
+                <i aria-hidden="true" className={`bi bi-envelope-fill ${styles.inputIcon}`}></i>
+                <input
+                  type="email"
+                  id="email"
+                  className={styles.inputField}
+                  placeholder="name@email.com"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    setEmailErr('')
+                    setOtpSent(false)
+                    setOtpSuccessMsg('')
+                    setOtpTimer(0)
+                  }}
+                />
               </div>
+              <button
+                type="button"
+                className="btn btn-outline-info"
+                style={{
+                  borderColor: '#0f8b82',
+                  color: '#0f8b82',
+                  fontWeight: 600,
+                  minWidth: '110px',
+                }}
+                onClick={handleSendOtp}
+                disabled={sendingOtp || otpTimer > 0}
+              >
+                {sendingOtp ? (
+                  <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                ) : otpTimer > 0 ? (
+                  `Resend (${otpTimer}s)`
+                ) : (
+                  'Send Code'
+                )}
+              </button>
             </div>
+            {emailErr && <div id="email-error" className={styles.errorText} aria-live="polite"><i aria-hidden="true" className="bi bi-x-circle"></i> {emailErr}</div>}
+            {otpSuccessMsg && <div className="text-success small mt-1"><i aria-hidden="true" className="bi bi-check-circle-fill"></i> {otpSuccessMsg}</div>}
+          </div>
 
+          <div className={styles.formGroup}>
+            <label className={styles.label} htmlFor="otp">Verification Code (OTP)</label>
+            <div className={styles.inputWrap}>
+              <i aria-hidden="true" className={`bi bi-shield-fill-check ${styles.inputIcon}`}></i>
+              <input
+                type="text"
+                id="otp"
+                className={styles.inputField}
+                placeholder="6-digit code"
+                maxLength={6}
+                value={otp}
+                onChange={(e) => {
+                  setOtp(e.target.value)
+                  setOtpErr('')
+                }}
+                disabled={!otpSent}
+              />
+            </div>
+            {otpErr && <div id="otp-error" className={styles.errorText} aria-live="polite"><i aria-hidden="true" className="bi bi-x-circle"></i> {otpErr}</div>}
+          </div>
+
+          <div className="row">
             <div className="col-md-6">
               <div className={styles.formGroup}>
                 <label className={styles.label} htmlFor="reg-pass">Password</label>

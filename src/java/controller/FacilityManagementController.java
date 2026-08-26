@@ -15,10 +15,12 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import javax.persistence.EntityManager;
 import javax.persistence.EntityTransaction;
@@ -1169,7 +1171,16 @@ public class FacilityManagementController extends HttpServlet {
     /** Lists all parking slots in the facility (sorted newest first), enriched with dynamic Future Reservation Horizon. */
     private void listSlots(HttpServletResponse response) throws IOException {
         List<Parkingslot> slots = slotDao.findParkingslotEntities();
-        slots.sort((a, b) -> Integer.compare(b.getSlotId(), a.getSlotId()));
+        slots.sort((a, b) -> {
+            int zoneCompare = 0;
+            if (a.getAreaId() != null && b.getAreaId() != null) {
+                zoneCompare = Integer.compare(a.getAreaId().getAreaId(), b.getAreaId().getAreaId());
+            }
+            if (zoneCompare != 0) return zoneCompare;
+            String codeA = a.getSlotCode() != null ? a.getSlotCode() : "";
+            String codeB = b.getSlotCode() != null ? b.getSlotCode() : "";
+            return codeA.compareToIgnoreCase(codeB);
+        });
 
         java.util.Map<Integer, java.util.Map<String, Object>> radarMap = slotDao.findUpcomingBookingsRadar(720);
 
@@ -1217,7 +1228,7 @@ public class FacilityManagementController extends HttpServlet {
         out.write(sb.toString());
     }
 
-    /** Creates a new parking slot with default AVAILABLE status. Supports explicit slot code or auto-sequence generation. */
+    /** Creates a new parking slot with default AVAILABLE status. Supports explicit slot code or dynamic gap-filling auto-sequence generation. */
     private void createSlot(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
         String code = param(request, body, "slotCode");
         String type = param(request, body, "slotType");
@@ -1256,7 +1267,7 @@ public class FacilityManagementController extends HttpServlet {
 
         List<Parkingslot> allSlots = slotDao.findParkingslotEntities();
         int existingInArea = 0;
-        int maxIndex = 0;
+        Set<Integer> usedIndices = new HashSet<>();
 
         String prefix = (customPrefix != null && !customPrefix.trim().isEmpty())
                 ? customPrefix.trim()
@@ -1269,7 +1280,7 @@ public class FacilityManagementController extends HttpServlet {
                     String suffix = slotInZone.getSlotCode().substring(prefix.length());
                     try {
                         int num = Integer.parseInt(suffix);
-                        if (num > maxIndex) maxIndex = num;
+                        usedIndices.add(num);
                     } catch (NumberFormatException ignored) {}
                 }
                 // Uniqueness check scoped to this zone only
@@ -1291,7 +1302,11 @@ public class FacilityManagementController extends HttpServlet {
         if (code != null && !code.trim().isEmpty()) {
             finalSlotCode = code.trim();
         } else {
-            int nextNum = maxIndex + 1;
+            // Dynamic Lowest-Gap Filling: pick lowest unused positive integer in zone sequence
+            int nextNum = 1;
+            while (usedIndices.contains(nextNum)) {
+                nextNum++;
+            }
             finalSlotCode = prefix + String.format("%03d", nextNum);
         }
 
@@ -1577,14 +1592,6 @@ public class FacilityManagementController extends HttpServlet {
             }
         }
 
-        // Block disabling an occupied slot
-        if (isActive != null && "false".equalsIgnoreCase(isActive)) {
-            if ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                response.getWriter().write("{\"success\":false,\"message\":\"Cannot disable an occupied or reserved slot\"}");
-                return;
-            }
-        }
         slotDao.editNative(s);
         if (!Objects.equals(oldStatus, s.getStatus()) || !Objects.equals(oldActive, s.getIsActive())) {
             recordFacilityActivity(request, "SLOT_STATUS_UPDATE", "Parking_slot", id,
@@ -1673,7 +1680,7 @@ public class FacilityManagementController extends HttpServlet {
         }
     }
 
-    /** Deletes a parking slot if not currently occupied or referenced in booking history. */
+    /** Deletes a parking slot if deactivated and not currently occupied or referenced in booking history. */
     private void deleteSlot(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
         String idStr = param(request, body, "slotId");
         if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
@@ -1682,6 +1689,11 @@ public class FacilityManagementController extends HttpServlet {
         if (s != null && ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null)) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete an occupied or reserved slot\"}");
+            return;
+        }
+        if (s != null && Boolean.TRUE.equals(s.getIsActive())) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete an active slot. Please deactivate the slot first.\"}");
             return;
         }
         try {
@@ -1748,11 +1760,6 @@ public class FacilityManagementController extends HttpServlet {
                         updatedCount++;
                         break;
                     case "disable":
-                        if (isOccupied) {
-                            skippedCount++;
-                            skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied or reserved.");
-                            continue;
-                        }
                         s.setIsActive(false);
                         slotDao.editNative(s);
                         updatedCount++;
@@ -1773,6 +1780,11 @@ public class FacilityManagementController extends HttpServlet {
                         if (isOccupied) {
                             skippedCount++;
                             skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied or reserved.");
+                            continue;
+                        }
+                        if (Boolean.TRUE.equals(s.getIsActive())) {
+                            skippedCount++;
+                            skipReasons.add("Slot " + s.getSlotCode() + " is currently active. Deactivate it first before deleting.");
                             continue;
                         }
                         try {

@@ -264,16 +264,16 @@ export default function DashboardPage() {
             <AnalyticsCard
               className="sp-operational-counts-card"
               title="Operational Overview"
-              subtitle="Customer accounts, feedback, issues, and exception signals."
+              subtitle="Signals and exception events recorded within the selected period."
             >
               <div className="sp-operational-categories">
                 <div className="sp-operational-category">
                   <div className="sp-operational-count-grid sp-operational-customer-grid">
                     <OperationalCount icon="bi-person-plus-fill" label="New Customers" value={data.customers} tone="teal" to="/admin/customers" />
-                    <OperationalCount icon="bi-chat-left-text-fill" label="Customer Feedback" value={data.operationalSignals.feedbacks} tone="blue" to="/admin/customer-feedback" />
-                    <OperationalCount icon="bi-exclamation-diamond-fill" label="Reported Issues" value={data.operationalSignals.issues} tone="violet" to="/staff/issues" />
-                    <OperationalCount icon="bi-shield-fill-x" label="Blacklisted Users" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
-                    <OperationalCount icon="bi-cash-coin" label="Unpaid Debts" value={data.operationalSignals.customerDebts} tone="cyan" to="/staff/blacklist" />
+                    <OperationalCount icon="bi-chat-left-text-fill" label="Period Feedback" value={data.operationalSignals.feedbacks} tone="blue" to="/admin/customer-feedback" />
+                    <OperationalCount icon="bi-exclamation-diamond-fill" label="Period Issues" value={data.operationalSignals.issues} tone="violet" to="/staff/issues" />
+                    <OperationalCount icon="bi-shield-fill-x" label="New Blacklists" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
+                    <OperationalCount icon="bi-cash-coin" label="New Unpaid Debts" value={data.operationalSignals.customerDebts} tone="cyan" to="/staff/blacklist" />
                     <OperationalCount icon="bi-arrow-counterclockwise" label="Refund Requests" value={data.operationalSignals.refundedCustomers} tone="amber" to="/admin/refund-exceptions" />
                   </div>
                 </div>

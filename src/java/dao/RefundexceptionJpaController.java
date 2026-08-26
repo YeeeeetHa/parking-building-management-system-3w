@@ -535,6 +535,13 @@ public class RefundexceptionJpaController implements Serializable {
             String paymentStatus = null;
             int retryCount = current.getRetryCount();
 
+            boolean isOwnershipConflictApproval = false;
+            String newOwnerEmail = null;
+            String newOwnerName = null;
+            String oldOwnerEmail = null;
+            String oldOwnerName = null;
+            String vehiclePlate = null;
+
             if ("approve".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "manual_required", "escalated", "failed")) return conflict(em, currentStatus);
                 if (isOrphanRefund(refundWorkflow, current)) return orphanConflict(em, "Refund cannot be approved because no captured payment exists.");
@@ -623,12 +630,45 @@ public class RefundexceptionJpaController implements Serializable {
                     if (!vehs.isEmpty()) {
                         dto.Vehicle v = vehs.get(0);
                         dto.Customer oldOwner = v.getCustomerId();
-                        v.setCustomerId(newOwner);
-                        em.merge(v);
+
+                        isOwnershipConflictApproval = true;
+                        newOwnerEmail = newOwner.getEmail();
+                        newOwnerName = newOwner.getName();
+                        if (oldOwner != null) {
+                            oldOwnerEmail = oldOwner.getEmail();
+                            oldOwnerName = oldOwner.getName();
+                        }
+                        vehiclePlate = v.getLicensePlate();
+
+                        // Dissociate old vehicle record to preserve its ticket/booking history under the original owner
+                        if (oldOwner != null) {
+                            v.setCustomerId(null);
+                            v.setLicensePlate(v.getLicensePlate() + "_OLD_" + v.getVehicleId());
+                            em.merge(v);
+
+                            // Log in old owner's vehicle history that ownership was transferred/removed
+                            dto.VehicleOwnershipHistory oldHist = new dto.VehicleOwnershipHistory();
+                            oldHist.setVehicle(v);
+                            oldHist.setOldCustomer(oldOwner);
+                            oldHist.setNewCustomer(null);
+                            oldHist.setChangedAt(new Date());
+                            oldHist.setNotes("Transferred ownership to new owner via dispute resolution approval of Refundexception ID " + id);
+                            em.persist(oldHist);
+                        }
+
+                        // Create a brand-new vehicle record for the new owner so history does not carry over
+                        dto.Vehicle newVehicle = new dto.Vehicle();
+                        newVehicle.setLicensePlate(vehiclePlate);
+                        newVehicle.setVehicleTypeId(v.getVehicleTypeId());
+                        newVehicle.setCustomerId(newOwner);
+                        newVehicle.setCreatedAt(new Date());
+                        newVehicle.setModel(v.getModel());
+                        newVehicle.setColor(v.getColor());
+                        em.persist(newVehicle);
                         
                         dto.VehicleOwnershipHistory hist = new dto.VehicleOwnershipHistory();
-                        hist.setVehicle(v);
-                        hist.setOldCustomer(oldOwner);
+                        hist.setVehicle(newVehicle);
+                        hist.setOldCustomer(null);
                         hist.setNewCustomer(newOwner);
                         hist.setChangedAt(new Date());
                         hist.setNotes("Claim resolved by manager approval of Refundexception ID " + id);
@@ -713,7 +753,71 @@ public class RefundexceptionJpaController implements Serializable {
                 }
                 payment.setStatus(paymentStatus);
             }
+
+            if ("refunded".equals(paymentStatus)) {
+                // Update Ticket status to REFUNDED if linked
+                if (current.getTicketId() != null) {
+                    Ticket ticket = em.find(Ticket.class, current.getTicketId().getTicketId());
+                    if (ticket != null) {
+                        ticket.setStatus("REFUNDED");
+                        em.merge(ticket);
+                    }
+                }
+
+                // Insert a Revenue_adjustment record to log this refund in report metrics
+                java.util.List<dto.Revenueadjustment> existingAdjustments = em.createQuery(
+                    "SELECT r FROM Revenueadjustment r WHERE r.exceptionId = :exceptionId", dto.Revenueadjustment.class)
+                    .setParameter("exceptionId", current.getRefundExceptionId())
+                    .getResultList();
+                if (existingAdjustments.isEmpty()) {
+                    dto.Revenueadjustment adj = new dto.Revenueadjustment();
+                    adj.setExceptionId(current.getRefundExceptionId());
+                    if (current.getBookingId() != null) {
+                        adj.setBookingId(current.getBookingId().getBookingId());
+                    }
+                    if (current.getPaymentId() != null) {
+                        adj.setPaymentId(current.getPaymentId().getPaymentId());
+                    }
+                    adj.setAdjustmentType("refund");
+                    BigDecimal amt = current.getRefundAmount();
+                    if (amt == null) {
+                        amt = current.getOriginalAmount() != null ? current.getOriginalAmount() : BigDecimal.ZERO;
+                    }
+                    adj.setAmount(amt.negate());
+                    adj.setStatus("posted");
+                    adj.setReference(financialReference != null && !financialReference.trim().isEmpty() ? financialReference.trim() : "REF-" + current.getRefundExceptionId());
+                    adj.setCreatedAt(new Date());
+                    adj.setUpdatedAt(new Date());
+                    em.persist(adj);
+                }
+            }
+
             em.getTransaction().commit();
+
+            if (isOwnershipConflictApproval) {
+                final String finalNewOwnerEmail = newOwnerEmail;
+                final String finalNewOwnerName = newOwnerName;
+                final String finalOldOwnerEmail = oldOwnerEmail;
+                final String finalOldOwnerName = oldOwnerName;
+                final String finalVehiclePlate = vehiclePlate;
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            if (finalNewOwnerEmail != null && !finalNewOwnerEmail.trim().isEmpty()) {
+                                utils.GmailNotifier.sendVehicleTransferNewOwner(finalNewOwnerEmail, finalNewOwnerName, finalVehiclePlate);
+                            }
+                            if (finalOldOwnerEmail != null && !finalOldOwnerEmail.trim().isEmpty()) {
+                                utils.GmailNotifier.sendVehicleTransferOldOwner(finalOldOwnerEmail, finalOldOwnerName, finalVehiclePlate);
+                            }
+                        } catch (Exception ex) {
+                            java.util.logging.Logger.getLogger(RefundexceptionJpaController.class.getName())
+                                .log(java.util.logging.Level.SEVERE, "Error sending vehicle transfer emails", ex);
+                        }
+                    }
+                }).start();
+            }
+
             return ActionResult.success(currentStatus, nextStatus, paymentStatus, retryCount);
         } catch (RuntimeException exception) {
             if (em.getTransaction().isActive()) {

@@ -51,8 +51,15 @@ public class PricingRulePublicController extends HttpServlet {
             List<Pricingrules> rules = pricingRuleDao.listActive();
 
             // Groups rules by vehicle type, preserving insertion order.
-            Map<Integer, VehicleTypeGroup> groups = new LinkedHashMap<>();
+            Map<Integer, Pricingrules> latestRules = new LinkedHashMap<>();
             for (Pricingrules rule : rules) {
+                Vehicletype vt = rule.getVehicleTypeId();
+                if (vt == null) continue;
+                latestRules.put(vt.getVehicleTypeId(), rule);
+            }
+
+            Map<Integer, VehicleTypeGroup> groups = new LinkedHashMap<>();
+            for (Pricingrules rule : latestRules.values()) {
                 Vehicletype vt = rule.getVehicleTypeId();
                 if (vt == null) continue;
 
@@ -120,6 +127,13 @@ public class PricingRulePublicController extends HttpServlet {
     private String escapeJson(String value) {
         if (value == null) return "";
         return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    private java.math.BigDecimal securePrice(java.math.BigDecimal price) {
+        if (price == null || price.compareTo(new java.math.BigDecimal("10000")) < 0) {
+            return new java.math.BigDecimal("10000");
+        }
+        return price;
     }
 
     /* ── Inner helper types ─────────────────── */

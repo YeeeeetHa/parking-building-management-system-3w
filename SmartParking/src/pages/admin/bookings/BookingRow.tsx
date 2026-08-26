@@ -1,5 +1,6 @@
 import React from 'react'
 import { getBadgeProps } from '../../../utils/bookingAdminUtils'
+import { formatPaymentMethodLabel, isVnpayPaymentMethod } from '../../../utils/paymentMethod'
 import type { Booking } from '../../../types/bookingAdmin'
 
 interface BookingRowProps {
@@ -18,7 +19,7 @@ interface BookingRowProps {
 /**
  * BookingRow — Single table row with inline expansion bar for status-dependent actions.
  */
-export default function BookingRow({
+function BookingRowComponent({
   booking,
   isSelected,
   isExpanded,
@@ -115,13 +116,13 @@ export default function BookingRow({
         <td>
           <span
             className={`badge ${
-              booking.paymentMethod === 'VNPay'
+              isVnpayPaymentMethod(booking.paymentMethod)
                 ? 'bg-warning-subtle text-warning border border-warning-subtle'
                 : 'bg-light text-secondary border'
             }`}
             style={{ fontSize: '0.68rem' }}
           >
-            {booking.paymentMethod || 'Cash'}
+            {formatPaymentMethodLabel(booking.paymentMethod)}
           </span>
         </td>
         <td className="pe-4 text-end">
@@ -205,3 +206,6 @@ export default function BookingRow({
     </React.Fragment>
   )
 }
+
+const BookingRow = React.memo(BookingRowComponent)
+export default BookingRow

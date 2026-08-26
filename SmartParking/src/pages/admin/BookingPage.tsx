@@ -26,7 +26,7 @@ export default function AdminBookingPage() {
     toggleSelectAll, toggleRowSelection, toggleRowExpand,
     executeAction, handleMassAction, fetchBookings,
     cancelModalOpen, setCancelModalOpen, cancelIds, cancelReason, cancelError,
-    setCancelReason, submitCancel, openSingleCancel,
+    setCancelReason, submitCancel, openSingleCancel, skippedCancelCount,
     editModalOpen, setEditModalOpen, editingBooking,
     editSlotId, setEditSlotId,
     editCustomerName, setEditCustomerName,
@@ -39,6 +39,7 @@ export default function AdminBookingPage() {
     checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCheckoutPayment,
     checkoutResult, closeCheckoutResult,
     initiateEdit, submitEdit,
+    sortKey, sortDir, handleSort,
     submitting,
   } = useBookingAdmin()
 
@@ -103,6 +104,9 @@ export default function AdminBookingPage() {
           submitting={submitting}
           currentPage={currentPage}
           totalPages={totalPages}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSort={handleSort}
           onToggleSelectAll={toggleSelectAll}
           onToggleRowSelection={toggleRowSelection}
           onToggleRowExpand={toggleRowExpand}
@@ -127,6 +131,7 @@ export default function AdminBookingPage() {
       <CancelBookingModal
         open={cancelModalOpen}
         count={cancelIds.length}
+        skippedCount={skippedCancelCount}
         reason={cancelReason}
         error={cancelError}
         submitting={submitting}

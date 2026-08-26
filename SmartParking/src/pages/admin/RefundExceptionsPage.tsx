@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { formatDate, requestJson } from './adminApi'
-import { AdminPagination, Modal, ModalHeader } from './adminShared'
+import { AdminPagination, Modal, ModalHeader, ThSort, useTableSort } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -217,6 +217,8 @@ export default function AdminRefundExceptionsPage() {
       ]
     : []
 
+  const { sortedItems, sortKey, sortDir, handleSort } = useTableSort(items, 'created_at', 'desc')
+
   /* ── Render ─────────────────────────────────────────────────────────────── */
 
   /* ── Render ───────────────────────── */
@@ -298,17 +300,17 @@ export default function AdminRefundExceptionsPage() {
             <table className="table table-hover align-middle mb-0">
               <thead className="table-light">
                 <tr>
-                  <th>ID</th>
-                  <th>Customer</th>
-                  <th>Refund</th>
-                  <th>Status</th>
-                  <th>Amount Refund</th>
-                  <th>Created</th>
+                  <ThSort label="ID" sortKey="refund_exception_id" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '80px' }} />
+                  <ThSort label="Customer" sortKey="customer_name" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                  <ThSort label="Refund Target" sortKey="booking_id" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                  <ThSort label="Status" sortKey="status" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                  <ThSort label="Amount Refund" sortKey="refund_amount" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                  <ThSort label="Created" sortKey="created_at" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
                   <th className="text-end">View Details</th>
                 </tr>
               </thead>
               <tbody>
-                {items.map((item) => {
+                {sortedItems.map((item) => {
                   const id = String(item.refund_exception_id)
                   const statusInfo = refundStatusInfo(item)
 

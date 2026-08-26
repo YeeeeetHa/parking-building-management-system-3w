@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { formatDate, requestJson, titleCase, apiUrl } from './adminApi'
-import { AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox } from './adminShared'
+import { AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox, ThSort, useTableSort } from './adminShared'
+import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -85,7 +86,8 @@ function isAbortError(error: unknown) {
  */
 export default function CustomerManagementPage() {
   const { role } = useAuth()
-  const isManager = role === 'manager'
+  const normalizedRole = (role || '').toLowerCase()
+  const canManage = normalizedRole === 'manager' || normalizedRole === 'admin'
   const [customers, setCustomers] = useState<CustomerSummary[]>([])
   const [search, setSearch] = useState('')
   const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
@@ -147,9 +149,13 @@ export default function CustomerManagementPage() {
   }, [tabFromUrl])
   const [plateApprovals, setPlateApprovals] = useState<any[]>([])
   const [approvalsLoading, setApprovalsLoading] = useState(false)
-  const [approvalsSortKey, setApprovalsSortKey] = useState<'date' | 'plate' | 'status' | 'type'>('date')
-  const [approvalsSortOrder, setApprovalsSortOrder] = useState<'asc' | 'desc'>('desc')
   const [approvalsStatusFilter, setApprovalsStatusFilter] = useState<'all' | 'pending' | 'resolved' | 'rejected'>('all')
+
+  const { sortedItems: sortedCustomers, sortKey: custSortKey, sortDir: custSortDir, handleSort: handleCustSort, resetSort: resetCustSort } = useTableSort(
+    customers,
+    'createdAt',
+    'desc'
+  )
 
   const filteredPlateApprovals = useMemo(() => {
     return plateApprovals.filter((item) => {
@@ -167,30 +173,11 @@ export default function CustomerManagementPage() {
     })
   }, [plateApprovals, approvalsStatusFilter])
 
-  const sortedPlateApprovals = useMemo(() => {
-    return [...filteredPlateApprovals].sort((a, b) => {
-      let valA: any = ''
-      let valB: any = ''
-
-      if (approvalsSortKey === 'date') {
-        valA = a.created_at ? new Date(a.created_at).getTime() : 0
-        valB = b.created_at ? new Date(b.created_at).getTime() : 0
-      } else if (approvalsSortKey === 'plate') {
-        valA = a.license_plate || ''
-        valB = b.license_plate || ''
-      } else if (approvalsSortKey === 'status') {
-        valA = a.status || ''
-        valB = b.status || ''
-      } else if (approvalsSortKey === 'type') {
-        valA = a.exception_type || ''
-        valB = b.exception_type || ''
-      }
-
-      if (valA < valB) return approvalsSortOrder === 'asc' ? -1 : 1
-      if (valA > valB) return approvalsSortOrder === 'asc' ? 1 : -1
-      return 0
-    })
-  }, [filteredPlateApprovals, approvalsSortKey, approvalsSortOrder])
+  const { sortedItems: sortedPlateApprovals, sortKey: approvalsSortKey, sortDir: approvalsSortDir, handleSort: handleApprovalsSort, setSortKey: setApprovalsSortKey, setSortDir: setApprovalsSortDir } = useTableSort(
+    filteredPlateApprovals,
+    'created_at',
+    'desc'
+  )
   const [rejectionModalOpen, setRejectionModalOpen] = useState(false)
   const [targetApprovalId, setTargetApprovalId] = useState<number | null>(null)
   const [rejectionReason, setRejectionReason] = useState('')
@@ -436,15 +423,31 @@ export default function CustomerManagementPage() {
     }
   }
 
-  const getStatusBadge = (status: string) => {
-    const s = status.toLowerCase()
-    if (s === 'active') return <span className="badge bg-success bg-opacity-10 text-success px-3 py-2 border border-success border-opacity-25 rounded-pill">Active</span>
-    if (s === 'suspended' || s === 'inactive') return <span className="badge bg-warning bg-opacity-10 text-warning px-3 py-2 border border-warning border-opacity-25 rounded-pill">Suspended</span>
-    if (s === 'blacklisted' || s === 'locked') return <span className="badge bg-danger bg-opacity-10 text-danger px-3 py-2 border border-danger border-opacity-25 rounded-pill">Blacklisted</span>
-    return <span className="badge bg-secondary px-3 py-2 rounded-pill">{titleCase(status)}</span>
+  const hasActiveAdvancedFilters = Boolean(startDateFilter || endDateFilter || minBookingsFilter || minPassesFilter)
+  const isAdvancedOpen = showAdvanced || hasActiveAdvancedFilters
+
+  const getStatusBadge = (status: string, lockoutTime?: string | null, failedAttempts?: number) => {
+    const s = (status || '').toLowerCase()
+    const isLocked = Boolean(lockoutTime && lockoutTime !== 'No lockout incidents') || Boolean(failedAttempts && failedAttempts >= 5)
+
+    return (
+      <div className="d-inline-flex flex-column align-items-center gap-1">
+        {s === 'active' && <span className="badge bg-success bg-opacity-10 text-success px-3 py-2 border border-success border-opacity-25 rounded-pill">Active</span>}
+        {(s === 'suspended' || s === 'inactive') && <span className="badge bg-warning bg-opacity-10 text-warning px-3 py-2 border border-warning border-opacity-25 rounded-pill">Suspended</span>}
+        {(s === 'blacklisted' || s === 'locked') && <span className="badge bg-danger bg-opacity-10 text-danger px-3 py-2 border border-danger border-opacity-25 rounded-pill">Blacklisted</span>}
+        {!['active', 'suspended', 'inactive', 'blacklisted', 'locked'].includes(s) && (
+          <span className="badge bg-secondary px-3 py-2 rounded-pill">{titleCase(status)}</span>
+        )}
+        {isLocked && s !== 'blacklisted' && (
+          <span className="badge bg-danger bg-opacity-75 text-white px-2 py-1 rounded-pill" style={{ fontSize: '0.68rem' }} title="Account temporarily locked due to failed authentication attempts">
+            <i className="bi bi-lock-fill me-1"></i>Auth Locked
+          </span>
+        )}
+      </div>
+    )
   }
 
-  const blacklistAction = isManager ? (
+  const blacklistAction = canManage ? (
     <button
       type="button"
       onClick={() => {
@@ -458,7 +461,7 @@ export default function CustomerManagementPage() {
       <i className="bi bi-person-fill-slash"></i>
       <span>Security Blacklist Entry</span>
     </button>
-  ) : undefined
+  ) : null
 
   return (
     <>
@@ -521,9 +524,9 @@ export default function CustomerManagementPage() {
                     onChange={(e) => setSearch(e.target.value)}
                   />
                   <button
-                    className={`btn ${showAdvanced ? 'btn-secondary text-white' : 'btn-outline-secondary'}`}
+                    className={`btn ${isAdvancedOpen ? 'btn-secondary text-white' : 'btn-outline-secondary'}`}
                     type="button"
-                    onClick={() => setShowAdvanced(!showAdvanced)}
+                    onClick={() => setShowAdvanced(!isAdvancedOpen)}
                   >
                     <i className="bi bi-funnel-fill"></i> Filters
                   </button>
@@ -559,7 +562,7 @@ export default function CustomerManagementPage() {
                 </button>
               </div>
             </div>
-            {showAdvanced && (
+            {isAdvancedOpen && (
               <div className="row g-3 p-3 bg-light border-top animate__animated animate__fadeIn">
                 <div className="col-12 col-md-5">
                   <label className="form-label small fw-semibold text-secondary mb-1">CREATED AT</label>
@@ -610,6 +613,7 @@ export default function CustomerManagementPage() {
                       setEndDateFilter('')
                       setMinBookingsFilter('')
                       setMinPassesFilter('')
+                      resetCustSort('createdAt', 'desc')
                     }}
                   >
                     Reset Filters
@@ -629,30 +633,31 @@ export default function CustomerManagementPage() {
               <table className="table table-hover align-middle mb-0">
                 <thead className="bg-light text-secondary small text-uppercase">
                   <tr>
-                    <th className="py-3 ps-4">Customer Details</th>
-                    <th className="py-3">Contact Information</th>
-                    <th className="py-3 text-center">Activity Metrics</th>
-                    <th className="py-3 text-center">Account Status</th>
+                    <ThSort label="Customer Details" sortKey="name" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3 ps-4" />
+                    <ThSort label="Contact Information" sortKey="email" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" />
+                    <ThSort label="Activity Metrics" sortKey="totalBookings" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" align="center" />
+                    <ThSort label="Account Status" sortKey="status" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" align="center" />
+                    <ThSort label="Joined Date" sortKey="createdAt" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" />
                     <th className="py-3 text-end pe-4">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading && customers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="text-center py-5">
+                      <td colSpan={6} className="text-center py-5">
                         <div className="spinner-border text-primary me-2" role="status"></div>
                         <span className="text-secondary">Loading customer accounts repository...</span>
                       </td>
                     </tr>
-                  ) : customers.length === 0 ? (
+                  ) : sortedCustomers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="text-center py-5 text-secondary">
+                      <td colSpan={6} className="text-center py-5 text-secondary">
                         <i className="bi bi-person-x fs-1 d-block mb-2 text-muted"></i>
                         <span>No customer records matching your filter selection were found.</span>
                       </td>
                     </tr>
                   ) : (
-                    customers.map((c) => (
+                    sortedCustomers.map((c) => (
                       <tr key={c.customerId} style={{ cursor: 'pointer' }} onClick={() => openDetailModal(c.customerId)}>
                         <td className="ps-4 py-3">
                           <div className="d-flex align-items-center gap-3">
@@ -690,7 +695,7 @@ export default function CustomerManagementPage() {
                           </div>
                         </td>
                         <td className="py-3 text-center">
-                          {getStatusBadge(c.status)}
+                          {getStatusBadge(c.status, c.accountLockoutTime, c.failedLoginAttempts)}
                         </td>
                         <td className="py-3 pe-4 text-end" onClick={(e) => e.stopPropagation()}>
                           <div className="btn-group shadow-sm" role="group" aria-label="Customer Actions">
@@ -702,7 +707,7 @@ export default function CustomerManagementPage() {
                             >
                               <i className="bi bi-eye"></i> Details
                             </button>
-                            {isManager && (
+                            {canManage && (
                               c.status.toLowerCase() === 'active' ? (
                                 <button
                                   type="button"
@@ -776,13 +781,13 @@ export default function CustomerManagementPage() {
                   <select
                     className="form-select form-select-sm rounded-pill"
                     style={{ width: '150px' }}
-                    value={approvalsSortKey}
-                    onChange={(e) => setApprovalsSortKey(e.target.value as any)}
+                    value={['created_at', 'license_plate', 'status', 'exception_type'].includes(approvalsSortKey) ? approvalsSortKey : 'created_at'}
+                    onChange={(e) => setApprovalsSortKey(e.target.value)}
                   >
-                    <option value="date">Submission Date</option>
-                    <option value="plate">License Plate</option>
+                    <option value="created_at">Submission Date</option>
+                    <option value="license_plate">License Plate</option>
                     <option value="status">Status</option>
-                    <option value="type">Request Type</option>
+                    <option value="exception_type">Request Type</option>
                   </select>
                 </div>
 
@@ -790,10 +795,10 @@ export default function CustomerManagementPage() {
                   type="button"
                   className="btn btn-light btn-sm rounded-circle p-1 d-inline-flex align-items-center justify-content-center border"
                   style={{ width: '32px', height: '32px' }}
-                  onClick={() => setApprovalsSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                  title={`Toggle order (currently ${approvalsSortOrder.toUpperCase()})`}
+                  onClick={() => setApprovalsSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                  title={`Toggle order (currently ${approvalsSortDir.toUpperCase()})`}
                 >
-                  <i className={`bi ${approvalsSortOrder === 'asc' ? 'bi-sort-up' : 'bi-sort-down'} fs-5`}></i>
+                  <i className={`bi ${approvalsSortDir === 'asc' ? 'bi-sort-up' : 'bi-sort-down'} fs-5`}></i>
                 </button>
 
                 <button
@@ -813,10 +818,10 @@ export default function CustomerManagementPage() {
               <table className="table table-hover align-middle mb-0">
                 <thead className="bg-light text-secondary small text-uppercase">
                   <tr>
-                    <th className="py-3 ps-4">License Plate</th>
-                    <th className="py-3">Customer Details</th>
-                    <th className="py-3">Status</th>
-                    <th className="py-3">Submission Date</th>
+                    <ThSort label="License Plate" sortKey="license_plate" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3 ps-4" />
+                    <ThSort label="Customer Details" sortKey="customer_name" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3" />
+                    <ThSort label="Status" sortKey="status" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3" />
+                    <ThSort label="Submission Date" sortKey="created_at" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3" />
                     <th className="py-3 text-end pe-4">Actions</th>
                   </tr>
                 </thead>
@@ -968,7 +973,7 @@ export default function CustomerManagementPage() {
                     </div>
                   </div>
                   <div className="text-end">
-                    {getStatusBadge(selectedCustomer.status)}
+                    {getStatusBadge(selectedCustomer.status, selectedCustomer.accountLockoutTime, selectedCustomer.failedLoginAttempts)}
                   </div>
                 </div>
 
@@ -993,7 +998,7 @@ export default function CustomerManagementPage() {
                         </div>
                         <div className="small text-muted">Last Lockout Trigger: {selectedCustomer.accountLockoutTime || 'No lockout incidents'}</div>
                       </div>
-                       {isManager && (
+                       {canManage && (
                         <div className="d-grid gap-2 border-top pt-3">
                           {selectedCustomer.status.toLowerCase() !== 'blacklisted' && (
                             <button
@@ -1138,7 +1143,7 @@ export default function CustomerManagementPage() {
                                 {b.sourceType || 'ACCOUNT_LINKED'}
                               </span>
                             </td>
-                            <td className="text-uppercase text-secondary">{b.paymentMethod || 'standard'}</td>
+                            <td className="text-uppercase text-secondary">{formatPaymentMethodLabel(b.paymentMethod, 'Standard')}</td>
                             <td className="text-center pe-3">
                               <span className={`badge ${b.status === 'completed' ? 'bg-success' : b.status === 'cancelled' ? 'bg-danger' : 'bg-primary'} text-white`}>
                                 {titleCase(b.status)}

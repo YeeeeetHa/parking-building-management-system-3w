@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useState } from "react";
 import type { FieldErrorKey } from "../../types/booking";
 import { getPlateRule, formatLicensePlateInput } from "../../utils/bookingUtils";
 import styles from "./bookingComponents.module.css";
@@ -30,9 +30,13 @@ interface CustomerDetailsStepProps {
 
 const TYPE_NAMES: Record<string, string> = {
   "1": "Motorbike",
-  "2": "Sedan / Car",
-  "3": "Truck",
+  "2": "Sedan",
+  "3": "SUV",
 };
+
+// Option value used in the License Plate dropdown when the customer wants to
+// type a brand-new plate instead of picking a registered vehicle.
+const CUSTOM_PLATE_VALUE = "__custom__";
 
 export default function CustomerDetailsStep({
   customerName,
@@ -53,19 +57,16 @@ export default function CustomerDetailsStep({
   onBack,
   onContinue,
 }: CustomerDetailsStepProps) {
+  // Only the customer's registered vehicles that match the chosen slot's
+  // vehicle type — shown as suggestions in the License Plate field so they can
+  // pick one or type a brand-new plate.
   const registeredVehicles = isCustomerAuthenticated
     ? customerVehicles.filter((v) => String(v.vehicleTypeId) === vehicleType)
     : [];
 
-  // Auto-select the only registered vehicle of this type; otherwise default to the first match.
-  useEffect(() => {
-    if (registeredVehicles.length > 0) {
-      const plates = registeredVehicles.map((v) => v.licensePlate);
-      if (!plates.includes(licensePlate)) {
-        setLicensePlate(registeredVehicles[0].licensePlate);
-      }
-    }
-  }, [registeredVehicles, licensePlate, setLicensePlate]);
+  // Whether the customer opted to type a brand-new plate instead of picking a
+  // registered vehicle from the dropdown.
+  const [enteringCustomPlate, setEnteringCustomPlate] = useState(false);
 
   return (
     <div>
@@ -144,46 +145,77 @@ export default function CustomerDetailsStep({
           <label className="form-label fw-semibold" style={{ fontSize: "0.78rem" }}>
             License Plate <span className="text-danger">*</span>
           </label>
-          {registeredVehicles.length > 0 ? (
+          {registeredVehicles.length > 0 && !enteringCustomPlate ? (
             <>
               <select
                 className={`form-select ${fieldErrors.licensePlate ? styles.inputInvalid : ""}`}
                 value={licensePlate}
-                disabled={registeredVehicles.length === 1}
                 onChange={(e) => {
-                  setLicensePlate(e.target.value);
-                  if (fieldErrors.licensePlate) setFieldError("licensePlate", "");
+                  if (e.target.value === CUSTOM_PLATE_VALUE) {
+                    setEnteringCustomPlate(true);
+                  } else {
+                    setLicensePlate(e.target.value);
+                    if (fieldErrors.licensePlate) setFieldError("licensePlate", "");
+                  }
+                }}
+                onBlur={() => {
+                  if (licensePlate && validateDetailField("licensePlate")) {
+                    void checkCustomerBlacklist(false, true);
+                  }
                 }}
               >
+                <option value="" disabled>
+                  Select your license plate
+                </option>
                 {registeredVehicles.map((v) => (
                   <option key={v.licensePlate} value={v.licensePlate}>
                     {v.licensePlate}
                   </option>
                 ))}
+                <option value={CUSTOM_PLATE_VALUE}>Enter a different license plate…</option>
               </select>
-              {registeredVehicles.length === 1 && (
-                <div className="form-text">Your registered {TYPE_NAMES[vehicleType]} vehicle.</div>
-              )}
+              <div className="form-text">
+                Pick one of your registered {TYPE_NAMES[vehicleType]} vehicles, or enter a different
+                plate.
+              </div>
             </>
           ) : (
-            <input
-              type="text"
-              className={`form-control ${fieldErrors.licensePlate ? styles.inputInvalid : ""}`}
-              placeholder={`e.g. ${getPlateRule(vehicleType).example}`}
-              maxLength={12}
-              value={licensePlate}
-              onChange={(e) => {
-                const formatted = formatLicensePlateInput(e.target.value, vehicleType);
-                setLicensePlate(formatted);
-                if (fieldErrors.licensePlate) setFieldError("licensePlate", "");
-              }}
-              onBlur={async () => {
-                if (validateDetailField("licensePlate")) {
-                  const blacklisted = await checkCustomerBlacklist(false, true);
-                  if (!blacklisted) void checkVehicleScheduleConflict();
-                }
-              }}
-            />
+            <>
+              <input
+                type="text"
+                className={`form-control ${fieldErrors.licensePlate ? styles.inputInvalid : ""}`}
+                placeholder={`e.g. ${getPlateRule(vehicleType).example}`}
+                maxLength={12}
+                value={licensePlate}
+                onChange={(e) => {
+                  const formatted = formatLicensePlateInput(e.target.value, vehicleType);
+                  setLicensePlate(formatted);
+                  if (fieldErrors.licensePlate) setFieldError("licensePlate", "");
+                }}
+                onBlur={async () => {
+                  if (validateDetailField("licensePlate")) {
+                    const blacklisted = await checkCustomerBlacklist(false, true);
+                    if (!blacklisted) void checkVehicleScheduleConflict();
+                  }
+                }}
+              />
+              {registeredVehicles.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 mt-1"
+                  onClick={() => {
+                    // Clear any leftover typed plate before returning to the
+                    // registered-vehicle dropdown so it shows a clean state.
+                    setLicensePlate("");
+                    if (fieldErrors.licensePlate) setFieldError("licensePlate", "");
+                    setEnteringCustomPlate(false);
+                  }}
+                >
+                  <i className="bi bi-arrow-left me-1" />
+                  Choose a registered vehicle
+                </button>
+              )}
+            </>
           )}
           {fieldErrors.licensePlate && (
             <div className={styles.fieldErrorShow}>{fieldErrors.licensePlate}</div>

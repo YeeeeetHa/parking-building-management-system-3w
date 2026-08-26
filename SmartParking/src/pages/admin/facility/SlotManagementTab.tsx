@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo, useTransition, type FormEvent } from 'react'
 import { requestJson } from '../adminApi'
-import { Modal, ModalHeader, ModalFooter } from '../adminShared'
-import { BASE, MAP_LAYOUT_OPTIONS } from './types'
-import { resolveEffectiveLayout } from './facilityHelpers'
+import { Modal, ModalHeader, ModalFooter, ThSort } from '../adminShared'
+import { BASE } from './types'
 import { useSlotSelection } from './useSlotSelection'
+import { formatPaymentMethodLabel } from '../../../utils/paymentMethod'
 import type { Building, Floor, Area, Slot, VehicleType, SlotFutureBooking } from './types'
 
 interface Props {
@@ -24,6 +24,8 @@ interface SlotCrud {
   close: () => void
   submit: (e: FormEvent) => Promise<void>
   remove: (id?: number) => Promise<void>
+  handleDeactivate: (s: Slot) => Promise<void>
+  handleReactivate: (s: Slot) => Promise<void>
   quickSetStatus: (s: Slot, newStatus: 'Available' | 'Maintenance' | 'Disabled') => Promise<void>
 }
 
@@ -36,10 +38,19 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
   async function submit(e: FormEvent) {
     e.preventDefault()
     const values = Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement).entries()) as any
-    const chosenVtId = values.vehicleTypeId ? Number(values.vehicleTypeId) : undefined
-    const matchedVt = vehicleTypes.find(v => v.vehicleTypeId === chosenVtId)
-    if (matchedVt) {
-      values.slotType = matchedVt.typeName
+
+    if (editing?.slotId) {
+      // When editing an existing slot, preserve its physical location and vehicle specification
+      values.slotId = editing.slotId
+      if (editing.areaId != null) values.areaId = editing.areaId
+      if (editing.vehicleTypeId != null) values.vehicleTypeId = editing.vehicleTypeId
+      if (editing.slotType) values.slotType = editing.slotType
+    } else {
+      const chosenVtId = values.vehicleTypeId ? Number(values.vehicleTypeId) : undefined
+      const matchedVt = vehicleTypes.find(v => v.vehicleTypeId === chosenVtId)
+      if (matchedVt) {
+        values.slotType = matchedVt.typeName
+      }
     }
 
     if (values.status === 'Disabled') {
@@ -55,7 +66,6 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
 
     try {
       if (editing?.slotId) {
-        values.slotId = editing.slotId
         await requestJson(`${BASE}/slots`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -80,13 +90,64 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
 
   async function remove(id?: number) {
     if (!id) return
-    if (!confirm('Are you sure you want to permanently delete this slot? Historical bookings will block deletion.')) return
+    if (!confirm('Permanently delete this slot from database? This action is irreversible.')) return
     try {
       await requestJson(`${BASE}/slots?slotId=${id}`, { method: 'DELETE' })
       showAlert('Slot deleted successfully', 'success')
       await onRefresh()
     } catch (err) {
       showAlert(err instanceof Error ? err.message : 'Failed to delete slot', 'danger')
+    }
+  }
+
+  async function handleDeactivate(s: Slot) {
+    if (!s.slotId) return
+    const rawSt = (s.status || '').trim().toUpperCase()
+    const isOccupiedOrReserved = rawSt === 'OCCUPIED' || rawSt === 'RESERVED' || s.hasFutureBooking || Boolean(s.futureBooking)
+
+    const confirmMsg = isOccupiedOrReserved
+      ? `⚠️ Slot '${s.slotCode}' is currently occupied or reserved.\n\nDeactivating it will keep the current session active until checkout/completion, but will block any future bookings or walk-in entries afterward.\n\nDo you want to proceed?`
+      : `Are you sure you want to deactivate slot '${s.slotCode}'? It will be marked as inactive and blocked from new reservations.`
+
+    if (!confirm(confirmMsg)) return
+    try {
+      const params = new URLSearchParams()
+      params.append('slotId', String(s.slotId))
+      params.append('isActive', 'false')
+      await requestJson(`${BASE}/slots`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params,
+      })
+      showAlert(`Slot ${s.slotCode} deactivated successfully${isOccupiedOrReserved ? ' (active session will finish normally)' : ''}`, 'success')
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to deactivate slot', 'danger')
+    }
+  }
+
+  async function handleReactivate(s: Slot) {
+    if (!s.slotId) return
+    const rawSt = (s.status || '').trim().toUpperCase()
+    const isOccupiedOrReserved = rawSt === 'OCCUPIED' || rawSt === 'RESERVED' || s.hasFutureBooking || Boolean(s.futureBooking)
+
+    if (!confirm(`Reactivate slot '${s.slotCode}' for future bookings and standard operations?`)) return
+    try {
+      const params = new URLSearchParams()
+      params.append('slotId', String(s.slotId))
+      params.append('isActive', 'true')
+      if (!isOccupiedOrReserved) {
+        params.append('status', 'Available')
+      }
+      await requestJson(`${BASE}/slots`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params,
+      })
+      showAlert(`Slot ${s.slotCode} reactivated successfully`, 'success')
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to reactivate slot', 'danger')
     }
   }
 
@@ -121,9 +182,21 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
   return {
     modalOpen, editing,
     openCreate: () => { setEditing(null); setModalOpen(true) },
-    openEdit: (s: Slot) => { setEditing(s); setModalOpen(true) },
+    openEdit: (s: Slot) => {
+      const rawSt = (s.status || '').trim().toUpperCase()
+      if (rawSt === 'OCCUPIED' || rawSt === 'RESERVED' || s.hasFutureBooking || Boolean(s.futureBooking)) {
+        showAlert(`Cannot edit slot '${s.slotCode}' while an active occupancy or reservation is attached.`, 'danger')
+        return
+      }
+      if (s.isActive === false) {
+        showAlert(`Cannot edit an inactive slot ('${s.slotCode}'). Reactivate it first.`, 'danger')
+        return
+      }
+      setEditing(s)
+      setModalOpen(true)
+    },
     close: () => setModalOpen(false),
-    submit, remove, quickSetStatus,
+    submit, remove, handleDeactivate, handleReactivate, quickSetStatus,
   }
 }
 
@@ -155,16 +228,20 @@ function formatCountdown(minutesUntilStart?: number): string {
 
 function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: boolean, futureBooking?: SlotFutureBooking) {
   const s = (status || 'AVAILABLE').toUpperCase()
+  const isInactive = isActive === false
 
-  // 1. Occupied status always takes priority (even if parent hierarchy was disabled)
+  // 1. Occupied status always takes priority (even if deactivated)
   if (s === 'OCCUPIED') {
     return {
-      label: 'Occupied',
-      tableLabel: 'Occupied',
-      fullLabel: hasFutureBooking && futureBooking ? `Occupied (Next in ${formatCountdown(futureBooking.minutesUntilStart)})` : 'Occupied',
-      badgeClass: 'bg-danger text-white',
-      tableBadgeClass: 'bg-danger text-white',
+      label: isInactive ? 'Occupied (Inactive)' : 'Occupied',
+      tableLabel: isInactive ? 'Occupied (Inactive)' : 'Occupied',
+      fullLabel: hasFutureBooking && futureBooking
+        ? `Occupied (Next in ${formatCountdown(futureBooking.minutesUntilStart)})${isInactive ? ' [Inactive]' : ''}`
+        : isInactive ? 'Occupied (Inactive)' : 'Occupied',
+      badgeClass: isInactive ? 'bg-danger text-white opacity-75' : 'bg-danger text-white',
+      tableBadgeClass: isInactive ? 'bg-danger text-white opacity-75' : 'bg-danger text-white',
       cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
+      cardStyle: isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : undefined,
       dotColor: '#dc3545',
       isUpcoming: false,
       isOccupied: true,
@@ -173,21 +250,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     }
   }
 
-  // 2. Inactive / disabled status
-  if (isActive === false) {
-    return {
-      label: 'Inactive',
-      tableLabel: 'Inactive',
-      fullLabel: 'Inactive',
-      badgeClass: 'bg-secondary text-white',
-      tableBadgeClass: 'bg-secondary text-white',
-      cardClass: 'border-secondary-subtle bg-light opacity-75',
-      dotColor: '#6c757d',
-      isUpcoming: false,
-    }
-  }
-
-  // 3. Reserved status (Future countdown, Awaiting Arrival, Overdue arrival, or Manual Hold)
+  // 2. Reserved status (Future countdown, Awaiting Arrival, Overdue arrival, or Manual Hold)
   if (s === 'RESERVED') {
     const mins = futureBooking?.minutesUntilStart
     const hasBooking = Boolean(futureBooking && mins != null)
@@ -199,14 +262,18 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       const cd = formatCountdown(mins)
       return {
         label: `in ${cd}`,
-        tableLabel: 'Reserved',
-        fullLabel: `Reserved (in ${cd})`,
-        badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+        tableLabel: isInactive ? 'Reserved (Inactive)' : 'Reserved',
+        fullLabel: `Reserved (in ${cd})${isInactive ? ' [Inactive]' : ''}`,
+        badgeClass: isInactive ? 'bg-warning-subtle text-dark border border-warning fw-bold opacity-85' : 'bg-warning text-dark border border-warning fw-bold',
         tableBadgeClass: 'bg-warning text-dark border border-warning fw-semibold',
         badgeStyle: { backgroundColor: '#fef08a' },
         tableBadgeStyle: { backgroundColor: '#fef08a' },
         cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
-        cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
+        cardStyle: {
+          borderColor: isInactive ? '#ca8a04' : '#fde047',
+          backgroundColor: '#fefce8',
+          ...(isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : {}),
+        },
         dotColor: '#eab308',
         isUpcoming: false,
         futureCountdown: cd,
@@ -218,13 +285,17 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       return {
         label: `Overdue (+${overdueCd})`,
         tableLabel: 'Overdue Arrival',
-        fullLabel: `Overdue Reservation (+${overdueCd})`,
+        fullLabel: `Overdue Reservation (+${overdueCd})${isInactive ? ' [Inactive]' : ''}`,
         badgeClass: 'text-white fw-bold shadow-sm',
         tableBadgeClass: 'text-white fw-semibold shadow-sm',
         badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
         tableBadgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
         cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
-        cardStyle: { borderColor: '#fdba74', backgroundColor: '#fff7ed' },
+        cardStyle: {
+          borderColor: '#fdba74',
+          backgroundColor: '#fff7ed',
+          ...(isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : {}),
+        },
         dotColor: '#ea580c',
         isUpcoming: false,
         isOverdue: true,
@@ -236,13 +307,17 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       return {
         label: 'Awaiting',
         tableLabel: 'Awaiting Arrival',
-        fullLabel: 'Reserved (Awaiting Arrival)',
+        fullLabel: `Reserved (Awaiting Arrival)${isInactive ? ' [Inactive]' : ''}`,
         badgeClass: 'bg-warning text-dark border border-warning fw-bold',
         tableBadgeClass: 'bg-warning text-dark border border-warning fw-semibold',
         badgeStyle: { backgroundColor: '#fde047' },
         tableBadgeStyle: { backgroundColor: '#fde047' },
         cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
-        cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
+        cardStyle: {
+          borderColor: '#fde047',
+          backgroundColor: '#fefce8',
+          ...(isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : {}),
+        },
         dotColor: '#eab308',
         isUpcoming: false,
         isAwaiting: true,
@@ -251,14 +326,32 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
 
     // Manual hold / unattached
     return {
-      label: 'Reserved',
-      tableLabel: 'Reserved',
-      fullLabel: 'Reserved',
+      label: isInactive ? 'Reserved (Inactive)' : 'Reserved',
+      tableLabel: isInactive ? 'Reserved (Inactive)' : 'Reserved',
+      fullLabel: isInactive ? 'Reserved (Inactive)' : 'Reserved',
       badgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
       tableBadgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
       cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
-      cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
+      cardStyle: {
+        borderColor: '#fde047',
+        backgroundColor: '#fefce8',
+        ...(isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : {}),
+      },
       dotColor: '#eab308',
+      isUpcoming: false,
+    }
+  }
+
+  // 3. Inactive / disabled status (when not currently occupied or reserved)
+  if (isInactive) {
+    return {
+      label: 'Inactive',
+      tableLabel: 'Inactive',
+      fullLabel: 'Inactive',
+      badgeClass: 'bg-secondary text-white',
+      tableBadgeClass: 'bg-secondary text-white',
+      cardClass: 'border-secondary-subtle bg-light opacity-75',
+      dotColor: '#6c757d',
       isUpcoming: false,
     }
   }
@@ -365,6 +458,19 @@ export default function SlotManagementTab({
   // View mode: 'grid' vs 'table'
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
 
+  // Slot Sorting State
+  const [slotSortKey, setSlotSortKey] = useState<string>('slotCode')
+  const [slotSortDir, setSlotSortDir] = useState<'asc' | 'desc'>('asc')
+
+  const handleSlotSort = (key: string) => {
+    if (slotSortKey === key) {
+      setSlotSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSlotSortKey(key)
+      setSlotSortDir('asc')
+    }
+  }
+
   // Search & Filter States
   const [slotSearchQuery, setSlotSearchQuery] = useState('')
   const [plateSearchQuery, setPlateSearchQuery] = useState('')
@@ -380,7 +486,9 @@ export default function SlotManagementTab({
     selectedBuildingFilter !== 'ALL' ||
     sel.selectedZoneFilter !== 'ALL' ||
     selectedStatusFilter !== 'ALL' ||
-    selectedVehicleTypeFilter !== 'ALL'
+    selectedVehicleTypeFilter !== 'ALL' ||
+    slotSortKey !== 'slotCode' ||
+    slotSortDir !== 'asc'
   )
 
   const resetFilters = () => {
@@ -391,6 +499,8 @@ export default function SlotManagementTab({
     sel.setSelectedZoneFilter('ALL')
     setSelectedStatusFilter('ALL')
     setSelectedVehicleTypeFilter('ALL')
+    setSlotSortKey('slotCode')
+    setSlotSortDir('asc')
   }
 
   // Collapsible zone containers (closed by default)
@@ -551,7 +661,7 @@ export default function SlotManagementTab({
     })
   }, [slots, slotSearchQuery, plateSearchQuery, customerSearchQuery, selectedBuildingFilter, sel.selectedZoneFilter, selectedStatusFilter, selectedVehicleTypeFilter, areas, floors])
 
-  // Group filtered slots by area
+  // Group filtered slots by area with dynamic sorting
   const visibleGroups = useMemo(() => {
     const areaMap = new Map<number | 'unassigned', { area: Area | null; slots: Slot[] }>()
 
@@ -564,8 +674,55 @@ export default function SlotManagementTab({
       areaMap.get(key)!.slots.push(s)
     })
 
-    return Array.from(areaMap.values())
-  }, [filteredSlots, areas])
+    const groups = Array.from(areaMap.values())
+
+    // 1. Sort slots within each zone
+    groups.forEach(group => {
+      group.slots.sort((a: any, b: any) => {
+        let valA: any = a[slotSortKey]
+        let valB: any = b[slotSortKey]
+
+        if (slotSortKey === 'slotCode') {
+          return slotSortDir === 'asc'
+            ? (a.slotCode || '').localeCompare(b.slotCode || '', undefined, { numeric: true, sensitivity: 'base' })
+            : (b.slotCode || '').localeCompare(a.slotCode || '', undefined, { numeric: true, sensitivity: 'base' })
+        }
+
+        if (slotSortKey === 'createdAt') {
+          const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0
+          const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0
+          return slotSortDir === 'asc' ? timeA - timeB : timeB - timeA
+        }
+
+        if (slotSortKey === 'futureBooking') {
+          valA = a.futureBooking?.customerName || a.futureBooking?.licensePlate || ''
+          valB = b.futureBooking?.customerName || b.futureBooking?.licensePlate || ''
+        }
+
+        if (valA == null && valB == null) return 0
+        if (valA == null || valA === '') return slotSortDir === 'asc' ? 1 : -1
+        if (valB == null || valB === '') return slotSortDir === 'asc' ? -1 : 1
+
+        const strA = String(valA).trim().toLowerCase()
+        const strB = String(valB).trim().toLowerCase()
+        return slotSortDir === 'asc'
+          ? strA.localeCompare(strB, undefined, { numeric: true, sensitivity: 'base' })
+          : strB.localeCompare(strA, undefined, { numeric: true, sensitivity: 'base' })
+      })
+    })
+
+    // 2. Keep zone groups stably ordered in natural sequence so expanding a zone doesn't jump position when sorting slots inside it
+    groups.sort((gA, gB) => {
+      if (!gA.area && !gB.area) return 0
+      if (!gA.area) return 1
+      if (!gB.area) return -1
+      const codeA = gA.area.areaCode || ''
+      const codeB = gB.area.areaCode || ''
+      return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' })
+    })
+
+    return groups
+  }, [filteredSlots, areas, slotSortKey, slotSortDir])
 
   // Expand / Collapse All Zones
   const handleToggleExpandAll = () => {
@@ -949,6 +1106,28 @@ export default function SlotManagementTab({
                 ))}
               </select>
             </div>
+
+            {/* Slot Sort Option */}
+            <div className="d-flex align-items-center gap-1">
+              <label className="small text-muted mb-0 fw-semibold" style={{ fontSize: '0.75rem' }}>Sort:</label>
+              <select
+                className="form-select form-select-sm"
+                style={{ width: 'auto', minWidth: '160px', fontSize: '0.8rem' }}
+                value={`${slotSortKey}-${slotSortDir}`}
+                onChange={e => {
+                  const [k, d] = e.target.value.split('-')
+                  setSlotSortKey(k)
+                  setSlotSortDir((d as 'asc' | 'desc') || 'asc')
+                }}
+              >
+                <option value="slotCode-asc">Slot Code (A → Z)</option>
+                <option value="slotCode-desc">Slot Code (Z → A)</option>
+                <option value="createdAt-desc">Newest Added (Created)</option>
+                <option value="createdAt-asc">Oldest Added</option>
+                <option value="status-asc">Operational Status</option>
+                <option value="vehicleTypeName-asc">Vehicle Type</option>
+              </select>
+            </div>
           </div>
 
           {/* Expand/Collapse All Zones Button */}
@@ -994,40 +1173,18 @@ export default function SlotManagementTab({
               <i className="bi bi-tools me-1"></i>Maintenance
             </button>
             <button
-              className="btn btn-xs btn-outline-warning py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
-              onClick={() => void sel.executeBatchAction('disable')}
-              title="Disable selected slots"
-            >
-              <i className="bi bi-slash-circle me-1"></i>Disable
-            </button>
-            <button
-              className="btn btn-xs btn-outline-primary py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
-              onClick={() => {
-                sel.setBulkActionType('reassign-area')
-                sel.setBulkModalOpen(true)
-              }}
-              title="Move selected slots to another zone"
-            >
-              <i className="bi bi-arrows-move me-1"></i>Move Zone
-            </button>
-            <button
-              className="btn btn-xs btn-outline-primary py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
-              onClick={() => {
-                sel.setBulkActionType('change-type')
-                sel.setBulkModalOpen(true)
-              }}
-              title="Change vehicle type for selected slots"
-            >
-              <i className="bi bi-truck me-1"></i>Change Type
-            </button>
-            <button
               className="btn btn-xs btn-outline-danger py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
+              style={{ fontSize: '0.75rem', color: '#ef4444', borderColor: '#fca5a5' }}
+              onClick={() => void sel.executeBatchAction('disable')}
+              title="Deactivate / Disable selected slots"
+            >
+              <i className="bi bi-pause-circle me-1"></i>Deactivate
+            </button>
+            <button
+              className="btn btn-xs py-1 px-2"
+              style={{ fontSize: '0.75rem', color: '#ffffff', backgroundColor: '#991b1b', borderColor: '#991b1b' }}
               onClick={() => void sel.executeBatchAction('delete')}
-              title="Delete selected slots"
+              title="Delete deactivated slots"
             >
               <i className="bi bi-trash me-1"></i>Delete
             </button>
@@ -1049,8 +1206,9 @@ export default function SlotManagementTab({
             const isExpanded = expandedZoneIds.has(zoneKey)
             const zoneName = group.area ? group.area.areaCode : 'Unassigned Slots'
             const floorCode = group.area ? floors.find(f => f.floorId === group.area?.floorId)?.floorCode : null
-            const layoutVal = resolveEffectiveLayout(group.area, vehicleTypes)
-            const layoutObj = MAP_LAYOUT_OPTIONS.find(l => l.value === layoutVal) || MAP_LAYOUT_OPTIONS[1]
+            const zoneVehicleTypeName = group.area?.vehicleTypeId != null
+              ? (vehicleTypes.find(v => v.vehicleTypeId === group.area?.vehicleTypeId)?.typeName || 'Designated Vehicle')
+              : 'Hybrid / Mixed'
             const allZoneSelected =
               group.slots.length > 0 && group.slots.every(s => s.slotId != null && sel.selectedSlotIds.has(s.slotId))
 
@@ -1097,7 +1255,17 @@ export default function SlotManagementTab({
                     {/* Zone Info */}
                     <span className="fw-bold text-dark fs-6">Zone {zoneName}</span>
                     {floorCode && <span className="badge bg-secondary-subtle text-secondary border">{floorCode}</span>}
-                    <span className={`badge ${layoutObj.badgeBg}`} style={{ fontSize: '0.72rem' }}>{layoutObj.label}</span>
+                    <span
+                      className={`badge ${
+                        group.area?.vehicleTypeId != null
+                          ? 'bg-primary-subtle text-primary border border-primary-subtle'
+                          : 'bg-info-subtle text-info-emphasis border border-info-subtle'
+                      }`}
+                      style={{ fontSize: '0.72rem' }}
+                    >
+                      <i className={`bi ${group.area?.vehicleTypeId != null ? 'bi-car-front me-1' : 'bi-shuffle me-1'}`}></i>
+                      {zoneVehicleTypeName}
+                    </span>
                   </div>
 
                   {/* Zone Overview Summary Metrics (Dynamic by Filter) */}
@@ -1279,17 +1447,18 @@ export default function SlotManagementTab({
                                   {(isOccupied || isReserved || s.hasFutureBooking) && (
                                     <button
                                       type="button"
-                                      className={`btn btn-link p-0 ${
-                                        isOccupied
-                                          ? 'text-primary'
-                                          : statusInfo.isOverdue
-                                          ? 'text-danger'
-                                          : 'text-warning-emphasis'
-                                      }`}
+                                      className="btn btn-link p-0 text-decoration-none"
                                       style={{
                                         fontSize: '0.78rem',
                                         lineHeight: 1,
-                                        color: isOccupied ? '#0d6efd' : statusInfo.isOverdue ? '#ea580c' : '#d97706',
+                                        color: isOccupied
+                                          ? '#b91c1c'
+                                          : statusInfo.isOverdue
+                                          ? '#c2410c'
+                                          : s.hasFutureBooking
+                                          ? '#92400e'
+                                          : '#475569',
+                                        transition: 'transform 0.15s ease, opacity 0.15s ease',
                                       }}
                                       title={
                                         isOccupied
@@ -1311,7 +1480,7 @@ export default function SlotManagementTab({
                                       <i
                                         className={
                                           isOccupied
-                                            ? 'bi bi-eye-fill'
+                                            ? 'bi bi-info-circle-fill'
                                             : statusInfo.isOverdue
                                             ? 'bi bi-exclamation-triangle-fill'
                                             : s.hasFutureBooking
@@ -1322,24 +1491,54 @@ export default function SlotManagementTab({
                                     </button>
                                   )}
 
-                                  <button
-                                    type="button"
-                                    className="btn btn-link p-0 text-secondary"
-                                    style={{ fontSize: '0.72rem', lineHeight: 1 }}
-                                    title="Edit slot"
-                                    onClick={() => slotCrud.openEdit(s)}
-                                  >
-                                    <i className="bi bi-pencil"></i>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-link p-0 text-danger"
-                                    style={{ fontSize: '0.72rem', lineHeight: 1 }}
-                                    title="Delete slot"
-                                    onClick={() => void slotCrud.remove(s.slotId)}
-                                  >
-                                    <i className="bi bi-trash"></i>
-                                  </button>
+                                  {/* Edit Button: Hidden when slot has active occupancy, reservations, or is inactive */}
+                                  {!isOccupiedOrReserved && !s.hasFutureBooking && s.isActive !== false && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-link p-0 text-secondary"
+                                      style={{ fontSize: '0.72rem', lineHeight: 1 }}
+                                      title="Edit slot"
+                                      onClick={() => slotCrud.openEdit(s)}
+                                    >
+                                      <i className="bi bi-pencil"></i>
+                                    </button>
+                                  )}
+
+                                  {/* Lifecycle: Deactivate when active, Reactivate / Delete when inactive */}
+                                  {s.isActive !== false ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-link p-0"
+                                      style={{ fontSize: '0.72rem', lineHeight: 1, color: '#ef4444' }}
+                                      title="Deactivate slot"
+                                      onClick={() => void slotCrud.handleDeactivate(s)}
+                                    >
+                                      <i className="bi bi-pause-circle"></i>
+                                    </button>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="btn btn-link p-0 text-success"
+                                        style={{ fontSize: '0.72rem', lineHeight: 1 }}
+                                        title="Reactivate slot"
+                                        onClick={() => void slotCrud.handleReactivate(s)}
+                                      >
+                                        <i className="bi bi-play-circle"></i>
+                                      </button>
+                                      {!isOccupiedOrReserved && !s.hasFutureBooking && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-link p-0"
+                                          style={{ fontSize: '0.72rem', lineHeight: 1, color: '#991b1b' }}
+                                          title="Permanently delete slot"
+                                          onClick={() => void slotCrud.remove(s.slotId)}
+                                        >
+                                          <i className="bi bi-trash"></i>
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -1353,11 +1552,46 @@ export default function SlotManagementTab({
                           <thead className="table-light text-uppercase text-secondary" style={{ fontSize: '0.67rem', letterSpacing: '0.01em', fontWeight: 600 }}>
                             <tr>
                               <th style={{ width: '38px' }} className="text-center">#</th>
-                              <th style={{ width: '110px', whiteSpace: 'nowrap' }}>Slot Code</th>
-                              <th style={{ width: '130px', whiteSpace: 'nowrap' }}>Vehicle Type</th>
-                              <th style={{ width: '145px', whiteSpace: 'nowrap' }}>Operational Status</th>
-                              <th style={{ whiteSpace: 'nowrap' }}>Active Reservation / Occupant</th>
-                              <th style={{ width: '160px', whiteSpace: 'nowrap' }}>Created Date & Time</th>
+                              <ThSort
+                                label="Slot Code"
+                                sortKey="slotCode"
+                                currentSortKey={slotSortKey}
+                                currentSortDir={slotSortDir}
+                                onSort={handleSlotSort}
+                                style={{ width: '110px', whiteSpace: 'nowrap' }}
+                              />
+                              <ThSort
+                                label="Vehicle Type"
+                                sortKey="vehicleTypeName"
+                                currentSortKey={slotSortKey}
+                                currentSortDir={slotSortDir}
+                                onSort={handleSlotSort}
+                                style={{ width: '130px', whiteSpace: 'nowrap' }}
+                              />
+                              <ThSort
+                                label="Operational Status"
+                                sortKey="status"
+                                currentSortKey={slotSortKey}
+                                currentSortDir={slotSortDir}
+                                onSort={handleSlotSort}
+                                style={{ width: '145px', whiteSpace: 'nowrap' }}
+                              />
+                              <ThSort
+                                label="Active Reservation / Occupant"
+                                sortKey="futureBooking"
+                                currentSortKey={slotSortKey}
+                                currentSortDir={slotSortDir}
+                                onSort={handleSlotSort}
+                                style={{ whiteSpace: 'nowrap' }}
+                              />
+                              <ThSort
+                                label="Created Date & Time"
+                                sortKey="createdAt"
+                                currentSortKey={slotSortKey}
+                                currentSortDir={slotSortDir}
+                                onSort={handleSlotSort}
+                                style={{ width: '160px', whiteSpace: 'nowrap' }}
+                              />
                               <th style={{ width: '100px', whiteSpace: 'nowrap' }} className="text-end pe-2">Actions</th>
                             </tr>
                           </thead>
@@ -1436,20 +1670,45 @@ export default function SlotManagementTab({
                                           <i className="bi bi-info-circle"></i>
                                         </button>
                                       )}
-                                      <button
-                                        className="btn btn-outline-secondary btn-sm py-0 px-2"
-                                        title="Edit slot details"
-                                        onClick={() => slotCrud.openEdit(s)}
-                                      >
-                                        <i className="bi bi-pencil"></i>
-                                      </button>
-                                      <button
-                                        className="btn btn-outline-danger btn-sm py-0 px-2"
-                                        title="Delete slot"
-                                        onClick={() => void slotCrud.remove(s.slotId)}
-                                      >
-                                        <i className="bi bi-trash"></i>
-                                      </button>
+                                      {!isOccupiedOrReserved && !s.hasFutureBooking && s.isActive !== false && (
+                                        <button
+                                          className="btn btn-outline-secondary btn-sm py-0 px-2"
+                                          title="Edit slot details"
+                                          onClick={() => slotCrud.openEdit(s)}
+                                        >
+                                          <i className="bi bi-pencil"></i>
+                                        </button>
+                                      )}
+                                      {s.isActive !== false ? (
+                                        <button
+                                          className="btn btn-outline-danger btn-sm py-0 px-2"
+                                          style={{ color: '#ef4444', borderColor: '#fca5a5' }}
+                                          title="Deactivate slot"
+                                          onClick={() => void slotCrud.handleDeactivate(s)}
+                                        >
+                                          <i className="bi bi-pause-circle"></i>
+                                        </button>
+                                      ) : (
+                                        <>
+                                          <button
+                                            className="btn btn-outline-success btn-sm py-0 px-2"
+                                            title="Reactivate slot"
+                                            onClick={() => void slotCrud.handleReactivate(s)}
+                                          >
+                                            <i className="bi bi-play-circle"></i>
+                                          </button>
+                                          {!isOccupiedOrReserved && !s.hasFutureBooking && (
+                                            <button
+                                              className="btn btn-sm py-0 px-2"
+                                              style={{ color: '#ffffff', backgroundColor: '#991b1b', borderColor: '#991b1b' }}
+                                              title="Permanently delete slot"
+                                              onClick={() => void slotCrud.remove(s.slotId)}
+                                            >
+                                              <i className="bi bi-trash"></i>
+                                            </button>
+                                          )}
+                                        </>
+                                      )}
                                     </div>
                                   </td>
                                 </tr>
@@ -1536,89 +1795,18 @@ export default function SlotManagementTab({
 
       {/* ── Single Slot Modal ────────────────────────────── */}
       {slotCrud.modalOpen && (
-        <Modal onClose={slotCrud.close}>
+        <Modal onClose={slotCrud.close} className={slotCrud.editing ? 'sp-modal-sm' : ''}>
           <form onSubmit={slotCrud.submit}>
             <ModalHeader close={slotCrud.close} title={slotCrud.editing ? `Edit Slot ${slotCrud.editing.slotCode}` : 'Create Parking Slot'} />
             <div className="p-3">
-              <div className="mb-3">
-                <label className="form-label fw-bold">Target Zone (Area) *</label>
-                <select
-                  name="areaId"
-                  required
-                  className="form-select"
-                  value={selectedSingleAreaId}
-                  onChange={e => setSelectedSingleAreaId(Number(e.target.value))}
-                >
-                  <option value="">-- Select target zone --</option>
-                  {areas.filter(a => a.status === 'ACTIVE' || a.areaId === slotCrud.editing?.areaId).map(a => (
-                    <option key={a.areaId} value={a.areaId}>
-                      {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {slotCrud.editing ? (
+                <>
+                  {/* Hidden metadata preserving slot's physical zone and vehicle type */}
+                  <input type="hidden" name="areaId" value={String(slotCrud.editing.areaId || '')} />
+                  <input type="hidden" name="vehicleTypeId" value={slotCrud.editing.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : ''} />
+                  <input type="hidden" name="slotType" value={slotCrud.editing.slotType || ''} />
 
-              <div className="mb-3">
-                <label className="form-label fw-bold">Vehicle Type</label>
-                <select
-                  name="vehicleTypeId"
-                  className="form-select"
-                  defaultValue={slotCrud.editing?.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : ''}
-                  required={!singleDedicatedVt}
-                  key={`single-vt-${selectedSingleAreaId}-${slotCrud.editing?.slotId ?? 'new'}`}
-                >
-                  {singleDedicatedVt ? (
-                    <option value="">-- Use zone default ({singleDedicatedVt.typeName}) --</option>
-                  ) : (
-                    <>
-                      <option value="">-- Select vehicle type (Required) --</option>
-                      {concreteVehicleTypes.map(v => (
-                        <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
-                      ))}
-                    </>
-                  )}
-                </select>
-                <div className="form-text text-muted small mt-1">
-                  {singleDedicatedVt
-                    ? `This zone is dedicated to ${singleDedicatedVt.typeName}. Slots will inherit this type.`
-                    : 'Hybrid zone: Select the vehicle type for this slot.'}
-                </div>
-              </div>
-
-              {/* Status Selector */}
-              {slotCrud.editing && (() => {
-                const editStatus = (slotCrud.editing.status || '').trim().toUpperCase()
-                const isEditOccupied = editStatus === 'OCCUPIED'
-                const isEditReserved = editStatus === 'RESERVED'
-
-                if (isEditOccupied || isEditReserved) {
-                  return (
-                    <div className="mb-3">
-                      <label className="form-label fw-bold">Live Session Status</label>
-                      <div className={`alert ${isEditOccupied ? 'alert-danger' : 'alert-warning'} py-2 px-3 small mb-2`}>
-                        <div className="fw-bold mb-1">
-                          <i className={`bi ${isEditOccupied ? 'bi-slash-circle-fill' : 'bi-clock-fill'} me-1`}></i>
-                          Slot is currently {editStatus}
-                        </div>
-                        <p className="mb-2">To change this slot to Maintenance or Disabled, it must first be released to Available.</p>
-                        <button
-                          type="button"
-                          className="btn btn-success btn-xs"
-                          onClick={() => {
-                            if (slotCrud.editing) {
-                              void slotCrud.quickSetStatus(slotCrud.editing, 'Available')
-                              slotCrud.close()
-                            }
-                          }}
-                        >
-                          <i className="bi bi-check2-circle me-1"></i>Release to Available
-                        </button>
-                      </div>
-                    </div>
-                  )
-                }
-
-                return (
+                  {/* Operational Status */}
                   <div className="mb-3">
                     <label className="form-label fw-bold">Operational Status</label>
                     <select
@@ -1627,7 +1815,7 @@ export default function SlotManagementTab({
                       defaultValue={
                         slotCrud.editing.isActive === false
                           ? 'Disabled'
-                          : editStatus === 'MAINTENANCE'
+                          : (slotCrud.editing.status || '').trim().toUpperCase() === 'MAINTENANCE'
                           ? 'Maintenance'
                           : 'Available'
                       }
@@ -1637,33 +1825,81 @@ export default function SlotManagementTab({
                       <option value="Disabled">⚫ Disabled (Inactive)</option>
                     </select>
                   </div>
-                )
-              })()}
 
-              <div className="mb-3">
-                <label className="form-label">Custom Slot Code (Optional)</label>
-                <input
-                  name="slotCode"
-                  defaultValue={slotCrud.editing?.slotCode ?? ''}
-                  className="form-control"
-                  placeholder={slotCrud.editing ? 'e.g. A-101' : 'Leave blank to auto-generate next in sequence (e.g. A-005)'}
-                  required={!!slotCrud.editing}
-                />
-              </div>
+                  {/* Slot Code */}
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Slot Code *</label>
+                    <input
+                      name="slotCode"
+                      defaultValue={slotCrud.editing.slotCode ?? ''}
+                      className="form-control font-monospace fw-semibold"
+                      placeholder="e.g. A-101"
+                      required
+                    />
+                  </div>
 
-              {!slotCrud.editing && (
-                <div className="mb-3">
-                  <label className="form-label">Custom Code Prefix (Optional)</label>
-                  <input name="prefix" className="form-control" placeholder="Defaults to Zone Code prefix (e.g. A-)" />
-                </div>
-              )}
+                  {slotCrud.editing.createdAt && (
+                    <div className="text-muted small d-flex align-items-center gap-1 mt-2">
+                      <i className="bi bi-calendar3"></i>Created At: {formatFullDateTime(slotCrud.editing.createdAt)}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Target Zone (Area) *</label>
+                    <select
+                      name="areaId"
+                      required
+                      className="form-select"
+                      value={selectedSingleAreaId}
+                      onChange={e => setSelectedSingleAreaId(Number(e.target.value))}
+                    >
+                      <option value="">-- Select target zone --</option>
+                      {areas.filter(a => a.status === 'ACTIVE').map(a => (
+                        <option key={a.areaId} value={a.areaId}>
+                          {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              {slotCrud.editing?.createdAt && (
-                <div className="mb-3">
-                  <span className="text-muted small">
-                    <i className="bi bi-calendar3 me-1"></i>Created At: {formatFullDateTime(slotCrud.editing.createdAt)}
-                  </span>
-                </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">Vehicle Type</label>
+                    <select
+                      name="vehicleTypeId"
+                      className="form-select"
+                      defaultValue=""
+                      required={!singleDedicatedVt}
+                      key={`single-vt-${selectedSingleAreaId}-new`}
+                    >
+                      {singleDedicatedVt ? (
+                        <option value="">-- Use zone default ({singleDedicatedVt.typeName}) --</option>
+                      ) : (
+                        <>
+                          <option value="">-- Select vehicle type (Required) --</option>
+                          {concreteVehicleTypes.map(v => (
+                            <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
+                          ))}
+                        </>
+                      )}
+                    </select>
+                    <div className="form-text text-muted small mt-1">
+                      {singleDedicatedVt
+                        ? `This zone is dedicated to ${singleDedicatedVt.typeName}. Slots will inherit this type.`
+                        : 'Hybrid zone: Select the vehicle type for this slot.'}
+                    </div>
+                  </div>
+
+                  <div className="mb-3">
+                    <label className="form-label">Custom Slot Code (Optional)</label>
+                    <input
+                      name="slotCode"
+                      className="form-control"
+                      placeholder="Leave blank to auto-generate next in sequence (e.g. A-005)"
+                    />
+                  </div>
+                </>
               )}
             </div>
             <ModalFooter busy={false} close={slotCrud.close} label={slotCrud.editing ? 'Save Changes' : 'Create Slot'} />
@@ -1839,7 +2075,7 @@ export default function SlotManagementTab({
                       <div className="col-6"><span className="text-muted d-block">Ticket ID</span><code>{sessionData.ticketCode}</code></div>
                     )}
                     {sessionData.paymentMethod && (
-                      <div className="col-6"><span className="text-muted d-block">Payment Method</span><span className="badge bg-secondary">{sessionData.paymentMethod}</span></div>
+                      <div className="col-6"><span className="text-muted d-block">Payment Method</span><span className="badge bg-secondary">{formatPaymentMethodLabel(sessionData.paymentMethod)}</span></div>
                     )}
                   </div>
                 </div>

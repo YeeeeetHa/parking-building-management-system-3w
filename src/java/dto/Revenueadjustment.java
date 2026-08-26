@@ -45,7 +45,7 @@ public class Revenueadjustment implements Serializable {
      * Maps to the "adjustment_id" column.
      */
     @Id
-    @Basic(optional = false)
+    @javax.persistence.GeneratedValue(strategy = javax.persistence.GenerationType.IDENTITY)
     @Column(name = "adjustment_id")
     private Long adjustmentId;
 

@@ -19,6 +19,7 @@ interface SlotSelectionStepProps {
   setDepartureTime: (v: string) => void;
   fieldErrors: Partial<Record<FieldErrorKey, string>>;
   validateBookingWindow: () => boolean;
+  earlyCheckInMinutes: number;
   bookingUiLeadMinutes: number;
   allSlots: BookingSlot[];
   vehicleType: string;
@@ -64,6 +65,7 @@ export default function SlotSelectionStep({
   setDepartureTime,
   fieldErrors,
   validateBookingWindow,
+  earlyCheckInMinutes,
   bookingUiLeadMinutes,
   allSlots,
   vehicleType,
@@ -287,11 +289,8 @@ export default function SlotSelectionStep({
             )}
           </div>
           <div className="col-12 form-text">
-            Pick a date, then set the time in the same panel — no second step. Use a quick
-            duration button to auto-fill departure.{" "}
             <br />
-            Start at least {bookingUiLeadMinutes} minutes before arrival.
-          </div>
+            Choose an arrival time at least {earlyCheckInMinutes} minutes from now.          </div>
         </div>
 
         {/* Vehicle type */}
@@ -307,8 +306,8 @@ export default function SlotSelectionStep({
             }}
           >
             <option value="1">Motorbike</option>
-            <option value="2">Sedan / Car</option>
-            <option value="3">Truck</option>
+            <option value="2">Sedan</option>
+            <option value="3">SUV</option>
           </select>
         </div>
 

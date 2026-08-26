@@ -3,6 +3,7 @@ import { Modal } from '../adminShared'
 interface CancelBookingModalProps {
   open: boolean
   count: number
+  skippedCount?: number
   reason: string
   error: string
   submitting: boolean
@@ -18,6 +19,7 @@ interface CancelBookingModalProps {
 export default function CancelBookingModal({
   open,
   count,
+  skippedCount = 0,
   reason,
   error,
   submitting,
@@ -38,6 +40,12 @@ export default function CancelBookingModal({
             ? 'The same reason will be emailed to each customer.'
             : 'Tell the customer why this reservation is being cancelled.'}
         </p>
+        {skippedCount > 0 && (
+          <div className="alert alert-warning py-2 small mb-3">
+            <i className="bi bi-exclamation-triangle me-1"></i>
+            <strong>Notice:</strong> {skippedCount} selected reservation(s) are active, occupied, or completed and cannot be cancelled. They will be skipped automatically.
+          </div>
+        )}
         {error && <div className="alert alert-warning py-2 small">{error}</div>}
         <textarea
           className="form-control mb-3"

@@ -66,6 +66,7 @@ public class SystemConfigController extends BaseHttpServlet {
 
     /** Keys exposed on the public endpoint without authentication. */
     private static final String[] PUBLIC_KEYS = {
+        "EARLY_CHECK_IN_MINUTES",
         "BOOKING_LEAD_MINUTES",
         "BOOKING_UI_BUFFER_MINUTES",
         "CURRENCY_SYMBOL",

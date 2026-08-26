@@ -117,9 +117,12 @@ public final class SQLCommands {
     public static final String BOOKING_SLOT_CONFLICT =
         "SELECT COUNT(b) FROM Booking b WHERE b.slotId.slotId = :slotId "
         + "AND b.bookingId <> :bookingId "
-        + "AND LOWER(b.status) IN ('active', 'occupied', 'pending-approval', 'needs-review') "
+        + "AND ( (LOWER(b.status) IN ('active', 'occupied', 'pending-approval', 'needs-review') "
         + "AND b.targetTime < :departureTime "
-        + "AND (b.departureTime IS NULL OR b.departureTime > :targetTime)";
+        + "AND (b.departureTime IS NULL OR b.departureTime > :targetTime)) "
+        + "OR EXISTS (SELECT t FROM Ticket t WHERE t.bookingId = b.bookingId "
+        + "AND t.entryTime IS NOT NULL AND t.checkOutTime IS NULL "
+        + "AND UPPER(t.status) NOT IN ('CANCELLED','EXPIRED')) )";
 
     /**
      * <b>Controller:</b> {@code BookingAPIController}
@@ -526,7 +529,7 @@ public final class SQLCommands {
         + "LEFT JOIN dbo.Booking b ON t.booking_id = b.booking_id OR t.note = 'BOOKING_ID=' + CAST(b.booking_id AS varchar(20)) "
         + "LEFT JOIN dbo.Vehicle v ON v.vehicle_id = t.vehicle_id "
         + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = COALESCE(b.vehicle_type_id, v.vehicle_type_id) "
-        + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = COALESCE(b.slot_id, t.slot_id) "
+        + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
         + "LEFT JOIN dbo.Staff staff_in ON t.check_in_by = staff_in.staff_id "
         + "LEFT JOIN dbo.Staff staff_out ON t.check_out_by = staff_out.staff_id "
         + "OUTER APPLY ( "

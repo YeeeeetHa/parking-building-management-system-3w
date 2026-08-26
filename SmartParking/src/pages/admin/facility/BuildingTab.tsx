@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { requestJson } from '../adminApi'
-import { Modal, ModalFooter, ModalHeader } from '../adminShared'
+import { Modal, ModalFooter, ModalHeader, useTableSort } from '../adminShared'
 import DataTable from '../../../components/DataTable'
 import type { Building } from './types'
 import { BASE } from './types'
@@ -130,24 +130,6 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
     }
   }
 
-  const hasActiveFilters = Boolean(
-    codeFilter ||
-    nameFilter ||
-    addressFilter ||
-    statusFilter !== 'ALL' ||
-    startDate ||
-    endDate
-  )
-
-  const resetFilters = () => {
-    setCodeFilter('')
-    setNameFilter('')
-    setAddressFilter('')
-    setStatusFilter('ALL')
-    setStartDate('')
-    setEndDate('')
-  }
-
   // Filtered dataset
   const filteredBuildings = useMemo(() => {
     return buildings.filter(b => {
@@ -167,9 +149,33 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
     })
   }, [buildings, codeFilter, nameFilter, addressFilter, statusFilter, startDate, endDate])
 
+  const { sortedItems: sortedBuildings, sortKey, sortDir, handleSort, resetSort } = useTableSort(filteredBuildings, 'createdAt', 'desc')
+
+  const hasActiveFilters = Boolean(
+    codeFilter ||
+    nameFilter ||
+    addressFilter ||
+    statusFilter !== 'ALL' ||
+    startDate ||
+    endDate ||
+    sortKey !== 'createdAt' ||
+    sortDir !== 'desc'
+  )
+
+  const resetFilters = () => {
+    setCodeFilter('')
+    setNameFilter('')
+    setAddressFilter('')
+    setStatusFilter('ALL')
+    setStartDate('')
+    setEndDate('')
+    resetSort('createdAt', 'desc')
+  }
+
   const columns = [
     {
       header: 'Code',
+      sortKey: 'code',
       render: (b: Building) => (
         <span
           className={`badge ${
@@ -183,15 +189,17 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
     },
     {
       header: 'Name',
+      sortKey: 'name',
       render: (b: Building) => (
         <span className={`fw-semibold ${b.status === 'REMOVED' ? 'text-muted text-decoration-line-through' : ''}`} style={{ fontSize: '0.82rem' }}>
           {b.name}
         </span>
       ),
     },
-    { header: 'Address', render: (b: Building) => <span className="text-muted" style={{ fontSize: '0.78rem' }}>{b.address || '-'}</span> },
+    { header: 'Address', sortKey: 'address', render: (b: Building) => <span className="text-muted" style={{ fontSize: '0.78rem' }}>{b.address || '-'}</span> },
     {
       header: 'Floors',
+      sortKey: 'totalFloors',
       render: (b: Building) => (
         <span className="badge bg-light text-dark border fw-medium px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
           <i className="bi bi-layers me-1 text-primary"></i>
@@ -201,6 +209,7 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
     },
     {
       header: 'Zones',
+      sortKey: 'totalZones',
       render: (b: Building) => (
         <span className="badge bg-light text-dark border fw-medium px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
           <i className="bi bi-grid-3x3-gap me-1 text-info"></i>
@@ -210,6 +219,7 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
     },
     {
       header: 'Slots Capacity',
+      sortKey: 'totalSlots',
       render: (b: Building) => (
         <span className="badge bg-light text-dark border fw-medium px-1.5 py-0.5" style={{ fontSize: '0.72rem' }} title={`${b.availableSlots ?? 0} Available / ${b.occupiedSlots ?? 0} Occupied`}>
           <i className="bi bi-p-square me-1 text-success"></i>
@@ -222,6 +232,7 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
     },
     {
       header: 'Status',
+      sortKey: 'status',
       render: (b: Building) => {
         const st = (b.status || 'ACTIVE').toUpperCase()
         const badgeClass =
@@ -235,6 +246,7 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
     },
     {
       header: 'Created At',
+      sortKey: 'createdAt',
       render: (b: Building) => (
         <span className="text-muted" style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
           <i className="bi bi-clock me-1 text-secondary"></i>
@@ -469,8 +481,11 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
         ) : (
           <DataTable
             columns={columns}
-            data={filteredBuildings}
+            data={sortedBuildings}
             loading={loading}
+            currentSortKey={sortKey}
+            currentSortDir={sortDir}
+            onSort={handleSort}
             keyExtractor={b => b.buildingId ?? Math.random()}
             emptyMessage="No parking buildings match the current filters."
           />

@@ -4,9 +4,11 @@ import EmptyState from "./EmptyState";
 
 /* ── Interfaces ───────────────────────── */
 
-interface DataTableColumn<T> {
+export interface DataTableColumn<T> {
   /** Column header text. */
   header: string;
+  /** Optional sort key to enable clicking header to sort. */
+  sortKey?: string;
   /** Optional class for the <th>. */
   headerClass?: string;
   /** Render function for the cell. Receives the row and its index. */
@@ -19,7 +21,7 @@ interface DataTableColumn<T> {
   style?: React.CSSProperties;
 }
 
-interface DataTableProps<T> {
+export interface DataTableProps<T> {
   /** Column definitions. */
   columns: DataTableColumn<T>[];
   /** Array of data rows. */
@@ -40,6 +42,12 @@ interface DataTableProps<T> {
   className?: string;
   /** If true, the table rows are hoverable. Default true. */
   hoverable?: boolean;
+  /** Current active sort key. */
+  currentSortKey?: string;
+  /** Current active sort direction. */
+  currentSortDir?: 'asc' | 'desc';
+  /** Callback when a sortable column header is clicked. */
+  onSort?: (key: string) => void;
 }
 
 /* ── Component ───────────────────────── */
@@ -59,6 +67,9 @@ export default function DataTable<T>({
   toolbar,
   className = "",
   hoverable = true,
+  currentSortKey,
+  currentSortDir,
+  onSort,
 }: DataTableProps<T>) {
   // Counts total columns to correctly span indicator rows
   const colSpan = columns.length;
@@ -78,23 +89,41 @@ export default function DataTable<T>({
         >
           <thead className="table-light">
             <tr>
-              {columns.map((col, i) => (
-                <th
-                  key={i}
-                  style={{
-                    padding: '0.42rem 0.55rem',
-                    fontSize: '0.67rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.02em',
-                    color: '#64748b',
-                    whiteSpace: 'nowrap',
-                    ...col.style,
-                  }}
-                  className={`border-bottom text-${col.align || "start"} ${col.headerClass || ""}`}
-                >
-                  {col.header}
-                </th>
-              ))}
+              {columns.map((col, i) => {
+                const isSortable = Boolean(col.sortKey && onSort)
+                const isActive = isSortable && currentSortKey === col.sortKey
+                const justifyClass = col.align === 'end' ? 'justify-content-end' : col.align === 'center' ? 'justify-content-center' : 'justify-content-start'
+
+                return (
+                  <th
+                    key={i}
+                    style={{
+                      padding: '0.42rem 0.55rem',
+                      fontSize: '0.67rem',
+                      fontWeight: 700,
+                      letterSpacing: '0.02em',
+                      color: isActive ? '#0d6efd' : '#64748b',
+                      whiteSpace: 'nowrap',
+                      cursor: isSortable ? 'pointer' : 'default',
+                      userSelect: isSortable ? 'none' : 'auto',
+                      ...col.style,
+                    }}
+                    className={`border-bottom text-${col.align || "start"} ${isSortable ? 'th-sortable' : ''} ${isActive ? 'th-sort-active' : ''} ${col.headerClass || ""}`.trim()}
+                    onClick={isSortable ? () => onSort!(col.sortKey!) : undefined}
+                    title={isSortable ? `Sort by ${col.header} (${isActive && currentSortDir === 'asc' ? 'descending' : 'ascending'})` : undefined}
+                  >
+                    <div className={`d-inline-flex align-items-center gap-1 ${justifyClass} w-100`}>
+                      <span>{col.header}</span>
+                      {isSortable && (
+                        <span className={`sp-sort-triangles ${isActive ? (currentSortDir === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`} aria-hidden="true">
+                          <span className="sp-tri sp-tri-up" />
+                          <span className="sp-tri sp-tri-down" />
+                        </span>
+                      )}
+                    </div>
+                  </th>
+                )
+              })}
             </tr>
           </thead>
           

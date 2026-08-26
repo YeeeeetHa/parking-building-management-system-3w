@@ -121,6 +121,11 @@ export default function PaymentStep({
                     : "Unavailable"}
             </strong>
           </div>
+          {quoteAmount !== null && quoteAmount === 10000 && (
+            <div className="text-warning small text-end mt-1" style={{ fontSize: "0.75rem", fontWeight: 500 }}>
+              <i className="bi bi-info-circle me-1"></i> Minimum parking fee is 10,000 VND
+            </div>
+          )}
         </div>
 
         {isMonthlyPass ? (
@@ -153,9 +158,8 @@ export default function PaymentStep({
                 <div className={styles.payContent}>
                   <span className={styles.payTitle}>
                     <i className="bi bi-credit-card" style={{ color: "#d97706" }} />
-                    VNPay Sandbox
+                    VNPay
                   </span>
-                  <span className={styles.payDescription}>Pay online using the configured VNPay test gateway</span>
                 </div>
               </label>
               <label className={`${styles.payTab} ${paymentMethod === "Cash" ? styles.payTabActive : ""}`}>
@@ -172,7 +176,6 @@ export default function PaymentStep({
                     <i className="bi bi-shop" style={{ color: "var(--sp-primary)" }} />
                     Pay at Counter
                   </span>
-                  <span className={styles.payDescription}>Reserve now and pay parking staff at the counter</span>
                 </div>
               </label>
             </div>
@@ -208,7 +211,7 @@ export default function PaymentStep({
                 ? "Confirm Booking"
                 : paymentMethod === "Cash"
                   ? "Reserve & Pay at Counter"
-                  : "Continue to VNPay Sandbox"}
+                  : "Continue to VNPay"}
             </span>
           </button>
         </div>

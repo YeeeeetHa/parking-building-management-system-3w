@@ -28,7 +28,7 @@ const PRICING_API = '/api/v1/admin/pricing-rules'
 
 // Predefined metadata for configurable system parameters
 const PARAMETERS = [
-  { key: 'EARLY_CHECK_IN_MINUTES', label: 'Early Check-In Window (Minutes)', description: 'How early a customer can check in before their booked arrival time.', type: 'number' },
+  { key: 'EARLY_CHECK_IN_MINUTES', label: 'Early Check-In Window (Minutes)', description: 'Check-in opens this many minutes before the booked arrival time (for example, 30 means arrival minus 30 minutes).', type: 'number' },
   { key: 'REFUND_FULL_REFUND_HOURS', label: 'Full Refund Threshold (Hours)', description: 'Hours before arrival at or beyond which a VNPay booking receives the full refund percent.', type: 'number', min: 0, max: 720 },
   { key: 'REFUND_FULL_PERCENT', label: 'Full Refund Percent', description: 'Refund percent for cancellations at least the full refund threshold before arrival.', type: 'number', min: 0, max: 100 },
   { key: 'REFUND_PARTIAL_PERCENT', label: 'Partial Refund Percent', description: 'Refund percent for cancellations inside the full refund threshold but before arrival.', type: 'number', min: 0, max: 100 },

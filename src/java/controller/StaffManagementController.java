@@ -81,7 +81,7 @@ public class StaffManagementController extends HttpServlet {
             javax.persistence.EntityManager em = staffDao.getEntityManager();
             try {
                 javax.persistence.Query query = em.createNativeQuery(
-                        "SELECT COUNT(1) FROM dbo.Audit_log WHERE action = 'LOGIN' AND target_type = 'Staff' AND created_at >= CAST(GETDATE() AS DATE)");
+                        "SELECT COUNT(1) FROM dbo.Audit_log WHERE action = 'LOGIN' AND created_at >= CAST(GETDATE() AS DATE)");
                 Object result = query.getSingleResult();
                 if (result instanceof Number) {
                     loginsToday = ((Number) result).intValue();

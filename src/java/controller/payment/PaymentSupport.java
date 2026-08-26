@@ -197,8 +197,12 @@ public final class PaymentSupport {
     }
 
     public static long calculateAmount(Booking booking) {
-        return calculateAmount(booking.getVehicleTypeId().getVehicleTypeId(),
+        long raw = calculateAmount(booking.getVehicleTypeId().getVehicleTypeId(),
                 booking.getTargetTime(), booking.getDepartureTime());
+        if (isVNPay(booking.getPaymentMethod()) && raw < 10000L && raw > 0L) {
+            return 10000L;
+        }
+        return raw;
     }
 
     public static MonthlyPass findEligibleMonthlyPass(Integer customerId, String licensePlate,

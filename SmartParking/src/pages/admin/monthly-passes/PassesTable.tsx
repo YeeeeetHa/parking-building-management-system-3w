@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { translatePlanName } from '../../../utils/monthlyPassI18n'
+import { formatPaymentMethodLabel } from '../../../utils/paymentMethod'
 import type { MonthlyPassRecord } from '../../../types/monthlyPass'
-import { AdminPagination } from '../adminShared'
+import { AdminPagination, ThSort, useTableSort } from '../adminShared'
 
 const PASS_PAGE_SIZE_OPTIONS = [10, 25, 50]
 
@@ -69,6 +70,7 @@ export default function PassesTable({
   onDeactivate,
 }: PassesTableProps) {
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const { sortedItems: sortedPasses, sortKey, sortDir, handleSort } = useTableSort(passes, 'createdAt', 'desc')
 
   return (
     <div className="card shadow-sm border-0 rounded-4 mb-4 sp-monthly-table-card">
@@ -167,7 +169,7 @@ export default function PassesTable({
                 <option value="ALL">All Methods</option>
                 <option value="CASH">Cash</option>
                 <option value="VNPAY">VNPay</option>
-                <option value="VNPay_Sandbox">VNPay Sandbox</option>
+                <option value="VNPay_Sandbox">VNPay</option>
               </select>
             </div>
 
@@ -255,19 +257,19 @@ export default function PassesTable({
             <table className="table table-hover align-middle mb-0 sp-monthly-table" style={{ fontSize: '0.78rem' }}>
               <thead className="table-light text-uppercase text-secondary" style={{ fontSize: '0.68rem' }}>
                 <tr>
-                  <th className="ps-3 py-2">Pass Code</th>
-                  <th className="py-2">Customer Details</th>
-                  <th className="py-2">License Plate</th>
-                  <th className="py-2">Vehicle Type</th>
-                  <th className="py-2">Validity Period</th>
-                  <th className="py-2">Amount Paid</th>
-                  <th className="py-2">Gateway</th>
-                  <th className="py-2">Status</th>
+                  <ThSort label="Pass Code" sortKey="passCode" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="ps-3 py-2" />
+                  <ThSort label="Customer Details" sortKey="customerName" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-2" />
+                  <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-2" />
+                  <ThSort label="Vehicle Type" sortKey="vehicleType" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-2" />
+                  <ThSort label="Validity Period" sortKey="startDate" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-2" />
+                  <ThSort label="Amount Paid" sortKey="price" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-2" />
+                  <ThSort label="Gateway" sortKey="paymentMethod" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-2" />
+                  <ThSort label="Status" sortKey="status" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-2" />
                   <th className="text-end pe-3 py-2">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {passes.map(p => (
+                {sortedPasses.map(p => (
                   <tr key={p.passId}>
                     {/* Pass Code — monospace, compact */}
                     <td className="ps-3 font-monospace fw-bold" style={{ fontSize: '0.73rem', whiteSpace: 'nowrap' }}>{p.passCode}</td>
@@ -317,7 +319,7 @@ export default function PassesTable({
                     {/* Gateway */}
                     <td>
                       <span className="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1" style={{ fontSize: '0.68rem' }}>
-                        {p.paymentMethod || 'DIRECT'}
+                        {formatPaymentMethodLabel(p.paymentMethod, 'Direct')}
                       </span>
                     </td>
 

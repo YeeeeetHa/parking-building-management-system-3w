@@ -24,6 +24,7 @@ import type {
   AutoPickResult,
 } from "../types/booking";
 import {
+  FALLBACK_EARLY_CHECK_IN_MINUTES,
   FALLBACK_BOOKING_LEAD_MINUTES,
   FALLBACK_BOOKING_UI_BUFFER_MINUTES,
   FALLBACK_DEFAULT_LEAD_MINUTES,
@@ -141,6 +142,7 @@ export interface UseBookingFlowReturn {
   slotSelectionErrRef: React.MutableRefObject<string>;
 
   // Config
+  earlyCheckInMinutes: number;
   bookingUiLeadMinutes: number;
   bookingUiBufferText: string;
   bookingLeadMinutes: number;
@@ -192,6 +194,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   }, []);
 
   // ── System config ───────────────────────────────────────
+  const [earlyCheckInMinutes, setEarlyCheckInMinutes] = useState(FALLBACK_EARLY_CHECK_IN_MINUTES);
   const [bookingLeadMinutes, setBookingLeadMinutes] = useState(FALLBACK_BOOKING_LEAD_MINUTES);
   const [bookingUiBufferMinutes, setBookingUiBufferMinutes] = useState(FALLBACK_BOOKING_UI_BUFFER_MINUTES);
 
@@ -202,8 +205,10 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         return res.json();
       })
       .then((data: Record<string, string>) => {
+        const earlyCheckIn = parseInt(data.EARLY_CHECK_IN_MINUTES, 10);
         const lead = parseInt(data.BOOKING_LEAD_MINUTES, 10);
         const buffer = parseInt(data.BOOKING_UI_BUFFER_MINUTES, 10);
+        if (!isNaN(earlyCheckIn) && earlyCheckIn >= 0) setEarlyCheckInMinutes(earlyCheckIn);
         if (!isNaN(lead) && lead > 0) setBookingLeadMinutes(lead);
         if (!isNaN(buffer) && buffer >= 0) setBookingUiBufferMinutes(buffer);
       })
@@ -314,10 +319,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         .then((data) => {
           if (data.success && data.vehicles) {
             setCustomerVehicles(data.vehicles);
-            if (data.vehicles.length > 0 && !licensePlate) {
-              setLicensePlate(data.vehicles[0].licensePlate);
-              setVehicleType(String(data.vehicles[0].vehicleTypeId));
-            }
           }
         })
         .catch(() => {});
@@ -1514,7 +1515,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     mapScale, setMapScale, mapOuterRef, mapInnerRef,
     maintenanceMode, loadingMaintenance,
     slotSelectionErrRef,
-    bookingUiLeadMinutes, bookingUiBufferText, bookingLeadMinutes,
+    earlyCheckInMinutes, bookingUiLeadMinutes, bookingUiBufferText, bookingLeadMinutes,
     customerToken, isCustomerAuthenticated,
     navigateToCustomerLogin,
     customerVehicles,

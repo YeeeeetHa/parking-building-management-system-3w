@@ -6,9 +6,10 @@ import NavBar from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import SuccessOverlay from '../../components/SuccessOverlay'
 import { apiUrl } from '../admin/adminApi'
-import { formatPlanName } from './CustomerDashboardPage'
+import { formatPlanName } from '../../utils/monthlyPassI18n'
 import styles from './CustomerDashboard.module.css'
 import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
+import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 
 interface MonthlyPlan {
   planId: number;
@@ -461,7 +462,7 @@ export default function MyPassesPage() {
             icon: 'bi-arrow-repeat',
             eyebrow: 'Renew subscription',
             title: 'Add 30 more days?',
-            message: `Pay the snapshotted renewal price through VNPay Sandbox. The validity of ${actionConfirmation.pass.passCode} is extended only after a verified callback.`,
+            message: `Pay the snapshotted renewal price through VNPay. The validity of ${actionConfirmation.pass.passCode} is extended only after the payment is confirmed.`,
             confirmLabel: 'Pay & renew',
             tone: styles.confirmPrimary,
           }
@@ -543,7 +544,7 @@ export default function MyPassesPage() {
                           <td className="text-nowrap" style={{ minWidth: '140px' }}><span className="badge bg-dark font-monospace fs-6 text-warning px-2 py-1">{p.licensePlate}</span></td>
                           <td className="text-secondary fw-semibold text-nowrap" style={{ minWidth: '140px' }}>{p.vehicleType}</td>
                           <td className="small text-muted text-nowrap" style={{ minWidth: '130px' }}>{p.endDate ? p.endDate.split(' ')[0] : 'N/A'}</td>
-                          <td className="text-nowrap" style={{ minWidth: '120px' }}><span className="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1">{p.paymentMethod || 'ONLINE'}</span></td>
+                          <td className="text-nowrap" style={{ minWidth: '120px' }}><span className="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1">{formatPaymentMethodLabel(p.paymentMethod, 'Online')}</span></td>
                           <td className="text-nowrap" style={{ minWidth: '120px' }}>
                             <span className={
                               statusUp === 'ACTIVE'
@@ -724,10 +725,10 @@ export default function MyPassesPage() {
             <p id="pass-action-message" className={styles.confirmMessage}>{confirmationContent.message}</p>
             {actionConfirmation.action === 'renew' && (
               <div className="alert alert-primary text-start d-flex align-items-center gap-3 mb-3" role="status">
-                <input type="radio" checked readOnly className="form-check-input mt-0" aria-label="VNPay Sandbox" />
+                <input type="radio" checked readOnly className="form-check-input mt-0" aria-label="VNPay" />
                 <div>
-                  <strong className="d-block">VNPay Sandbox</strong>
-                  <span className="small">Test payment; renewal activates only after VNPay confirms it.</span>
+                  <strong className="d-block">VNPay</strong>
+                  <span className="small">Renewal activates after VNPay confirms the payment.</span>
                 </div>
               </div>
             )}
@@ -831,9 +832,9 @@ export default function MyPassesPage() {
                         <div>
                           <div className="fw-bold text-dark d-flex align-items-center gap-2">
                             <i aria-hidden="true" className="bi bi-credit-card-2-front text-warning fs-5"></i>
-                            VNPay Sandbox
+                            VNPay
                           </div>
-                          <div className="text-secondary small">Test payment through the VNPay sandbox; activation waits for a verified callback</div>
+                          <div className="text-secondary small">Activation starts after VNPay confirms the payment</div>
                         </div>
                       </label>
                     </div>
@@ -851,7 +852,7 @@ export default function MyPassesPage() {
                   </button>
                   <button type="submit" className="btn btn-primary rounded-pill px-4 fw-bold d-flex align-items-center gap-2" disabled={purchaseLoading}>
                     {purchaseLoading ? <span className="spinner-border spinner-border-sm" role="status" /> : <i className="bi bi-wallet2" />}
-                    <span>Pay in Sandbox & Activate ({(selectedPlan.price || 0).toLocaleString()} VND)</span>
+                    <span>Pay with VNPay & Activate ({(selectedPlan.price || 0).toLocaleString()} VND)</span>
                   </button>
                 </div>
               </form>

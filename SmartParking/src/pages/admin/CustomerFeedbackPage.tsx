@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from './adminApi'
-import { AdminPagination, Alert, AttachmentLightbox, MessageModal, Modal, ModalHeader } from './adminShared'
+import { AdminPagination, Alert, AttachmentLightbox, MessageModal, Modal, ModalHeader, ThSort, useTableSort } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -88,6 +88,7 @@ export default function CustomerFeedbackPage() {
   const [pageSize, setPageSize] = useState(10)
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
+  const { sortedItems: sortedFeedbacks, sortKey, sortDir, handleSort } = useTableSort(feedbacks, 'createdAt', 'desc')
 
   // Global notification banner state displayed above the page filters
   // Holds the state for globalAlert and tracks its changes
@@ -132,7 +133,9 @@ export default function CustomerFeedbackPage() {
         setFeedbacks(res.feedbacks)
         const nextTotal = typeof res.total === 'number' ? res.total : res.feedbacks.length
         setTotal(nextTotal)
-        setTotalPages(typeof res.totalPages === 'number' ? res.totalPages : 0)
+        setTotalPages(typeof res.totalPages === 'number'
+          ? Math.max(0, res.totalPages)
+          : Math.ceil(nextTotal / pageSize))
         if (res.feedbacks.length === 0 && page > 1 && nextTotal > 0) {
           setPage((current) => Math.max(1, current - 1))
         } else if (typeof res.page === 'number' && res.page !== page) {
@@ -398,42 +401,12 @@ export default function CustomerFeedbackPage() {
           <table className="table table-hover" style={{ fontSize: '13px' }}>
             <thead>
               <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
-                <th
-                  className="text-muted fw-semibold"
-                  style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
-                >
-                  #
-                </th>
-                <th
-                  className="text-muted fw-semibold"
-                  style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
-                >
-                  Customer
-                </th>
-                <th
-                  className="text-muted fw-semibold"
-                  style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
-                >
-                  Email
-                </th>
-                <th
-                  className="text-muted fw-semibold"
-                  style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
-                >
-                  Type
-                </th>
-                <th
-                  className="text-muted fw-semibold"
-                  style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
-                >
-                  Status
-                </th>
-                <th
-                  className="text-muted fw-semibold"
-                  style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.05em' }}
-                >
-                  Submitted
-                </th>
+                <ThSort label="#" sortKey="feedbackId" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '60px' }} />
+                <ThSort label="Customer" sortKey="customerName" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                <ThSort label="Email" sortKey="email" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                <ThSort label="Type" sortKey="feedbackType" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                <ThSort label="Status" sortKey="status" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                <ThSort label="Submitted" sortKey="createdAt" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
               </tr>
             </thead>
             <tbody>
@@ -443,7 +416,7 @@ export default function CustomerFeedbackPage() {
                     Loading feedbacks...
                   </td>
                 </tr>
-              ) : feedbacks.length === 0 ? (
+              ) : sortedFeedbacks.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center text-muted py-4">
                     <i className="bi bi-chat-square-dots fs-3 d-block mb-2" />
@@ -451,7 +424,7 @@ export default function CustomerFeedbackPage() {
                   </td>
                 </tr>
               ) : (
-                feedbacks.map((fb) => (
+                sortedFeedbacks.map((fb) => (
                   <tr key={fb.feedbackId} style={{ cursor: 'pointer' }} onClick={() => openModal(fb)}>
                     <td className="text-muted">#{fb.feedbackId}</td>
                     <td>
