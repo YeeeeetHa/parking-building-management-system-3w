@@ -579,13 +579,22 @@ export default function HomePage() {
                               {formatPrice(rule.nextHourPrice)}
                             </strong>
                           </div>
-                          <div className="d-flex justify-content-between align-items-center py-1">
-                            <span style={{ color: '#475569', fontWeight: 600 }}>All day</span>
-                            <strong style={{ color: '#0f766e' }}>
-                              {formatPrice(rule.maxDailyPrice)} VND
-                            </strong>
-                          </div>
-                        </div>
+                          <div
+                             className="d-flex justify-content-between align-items-center py-1"
+                             style={{ borderBottom: '1px solid #e2e8f0' }}
+                           >
+                             <span style={{ color: '#475569', fontWeight: 600 }}>All day</span>
+                             <strong style={{ color: '#0f766e' }}>
+                               {formatPrice(rule.maxDailyPrice)} VND
+                             </strong>
+                           </div>
+                           <div className="d-flex justify-content-between align-items-center py-1 pt-2 mt-1" style={{ borderTop: '1px dotted #cbd5e1' }}>
+                             <span style={{ color: '#0f766e', fontWeight: 600 }}>Min Parking Fee</span>
+                             <strong style={{ color: '#0f766e' }}>
+                               10,000 VND
+                             </strong>
+                           </div>
+                         </div>
                       ))}
                     </div>
 
