@@ -319,10 +319,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         .then((data) => {
           if (data.success && data.vehicles) {
             setCustomerVehicles(data.vehicles);
-            if (data.vehicles.length > 0 && !licensePlate) {
-              setLicensePlate(data.vehicles[0].licensePlate);
-              setVehicleType(String(data.vehicles[0].vehicleTypeId));
-            }
           }
         })
         .catch(() => {});
