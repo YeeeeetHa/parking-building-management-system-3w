@@ -158,7 +158,7 @@ public class OverstayPaymentController extends HttpServlet {
             }
         }
 
-        long amount = amountVnd(debt.getAmount());
+        long amount = getVnpayAmount(debt.getAmount());
         String paymentUrl = VNPayService.buildPaymentUrl(amount, txnRef,
                 "Overstay fee debt #" + debtId, buildReturnUrl(request),
                 PaymentSupport.getClientIp(request));
@@ -212,7 +212,7 @@ public class OverstayPaymentController extends HttpServlet {
         OverstayDebt debt = successful ? debtDao.findByTxnRef(txnRef) : null;
         if (debt != null) {
             long returnedAmount = PaymentSupport.parseLong(params.get("vnp_Amount"), -1L);
-            long expectedAmount = Math.multiplyExact(amountVnd(debt.getAmount()), 100L);
+            long expectedAmount = Math.multiplyExact(getVnpayAmount(debt.getAmount()), 100L);
             successful = returnedAmount == expectedAmount;
         } else {
             successful = false;
@@ -233,6 +233,14 @@ public class OverstayPaymentController extends HttpServlet {
 
         response.sendRedirect(PaymentSupport.getFrontendUrl()
                 + "/customer/dashboard?overstayPayment=failed");
+    }
+
+    private long getVnpayAmount(BigDecimal debtAmount) {
+        long amount = amountVnd(debtAmount);
+        if (amount < 10000L && amount > 0L) {
+            return 10000L;
+        }
+        return amount;
     }
 
     private Integer requireCustomer(HttpServletRequest request, HttpServletResponse response)

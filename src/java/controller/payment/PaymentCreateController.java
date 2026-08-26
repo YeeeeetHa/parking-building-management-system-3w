@@ -248,6 +248,9 @@ public class PaymentCreateController extends HttpServlet {
 
             long amount = coveringPass != null ? 0L
                     : PaymentSupport.calculateAmount(vehicleType, targetTime, departureTime);
+            if (coveringPass == null && PaymentSupport.isVNPay(paymentMethod) && amount < 10000L && amount > 0L) {
+                amount = 10000L;
+            }
             if (coveringPass != null) {
                 TicketView ticket = PaymentSupport.ticketDao().createTicketForMonthlyPass(
                         bookingId, coveringPass.getPassId());
