@@ -939,14 +939,14 @@ export default function BlacklistPage() {
           <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.78rem' }}>
             <thead className="table-light text-secondary text-uppercase" style={{ fontSize: '0.68rem', letterSpacing: '0.04em' }}>
               <tr>
-                <ThSort label="Customer" sortKey="customerName" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '120px' }} />
+                <ThSort label="Customer" sortKey="customerName" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '115px' }} />
                 <ThSort label="Type" sortKey="kind" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '65px' }} />
-                <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '90px' }} />
-                <ThSort label="Email" sortKey="email" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '120px' }} />
+                <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '85px' }} />
+                <ThSort label="Email" sortKey="email" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '115px' }} />
                 <ThSort label="Details / Reason" sortKey="reason" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} />
-                <ThSort label="Status / Date" sortKey="createdAt" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '95px' }} />
+                <ThSort label="Status / Date" sortKey="createdAt" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '90px' }} />
                 <ThSort label="Staff" sortKey="createdByName" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '65px' }} />
-                <th className="text-end pe-2" style={{ width: '130px' }}>Actions</th>
+                <th className="text-end pe-2" style={{ width: '96px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -974,7 +974,7 @@ export default function BlacklistPage() {
                   </td>
                   <td>
                     {row.email ? (
-                      <span className="text-muted small text-truncate d-inline-block" style={{ maxWidth: '145px', fontSize: '0.75rem' }} title={row.email}>
+                      <span className="text-muted small text-truncate d-inline-block" style={{ maxWidth: '120px', fontSize: '0.75rem' }} title={row.email}>
                         {row.email}
                       </span>
                     ) : (
@@ -996,15 +996,14 @@ export default function BlacklistPage() {
                     </div>
                   </td>
                   <td><span className="small text-secondary">{row.kind === 'DEBT' ? 'System' : (row.staffName || '-')}</span></td>
-                  <td className="text-end text-nowrap" style={{ width: '130px' }}>
+                  <td className="text-end text-nowrap" style={{ width: '96px' }}>
                     <div className={styles.rowActions}>
                       <button
                         type="button"
                         className={`${styles.rowActionButton} ${styles.rowActionView}`}
                         onClick={() => void openDetails(row)}
-                        title="View details and evidence"
                       >
-                        <i className="bi bi-eye-fill me-0.5" />Details
+                        <i className="bi bi-eye-fill me-1" />Details
                       </button>
                       {row.kind === 'DEBT' && row.debt?.paymentRequest && (
                         <button
@@ -1014,29 +1013,27 @@ export default function BlacklistPage() {
                           disabled={sendingPaymentRequest}
                           title={`Send payment instructions to ${row.email}`}
                         >
-                          <i className="bi bi-send-fill me-0.5" />Pay Info
+                          <i className="bi bi-send-fill me-1" />Send pay
                         </button>
                       )}
                       {canReview && row.kind === 'VIOLATION' && row.blacklistEntry && (
                         <button
                           type="button"
-                          className={`${styles.rowActionIconBtn} ${styles.rowActionEdit}`}
+                          className={`${styles.rowActionButton} ${styles.rowActionEdit}`}
                           onClick={() => setEditing(row.blacklistEntry!)}
                           disabled={submitting}
-                          title="Edit restriction"
                         >
-                          <i className="bi bi-pencil-square" />
+                          <i className="bi bi-pencil-square me-1" />Edit
                         </button>
                       )}
                       {canReview && (
                         <button
                           type="button"
-                          className={`${styles.rowActionIconBtn} ${styles.rowActionDelete}`}
+                          className={`${styles.rowActionButton} ${styles.rowActionDelete}`}
                           onClick={() => setDeleteTarget(row)}
                           disabled={submitting}
-                          title="Delete restriction"
                         >
-                          <i className="bi bi-trash3" />
+                          <i className="bi bi-trash3 me-1" />Delete
                         </button>
                       )}
                     </div>
