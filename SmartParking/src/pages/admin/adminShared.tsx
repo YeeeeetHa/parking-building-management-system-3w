@@ -213,6 +213,7 @@ export function AdminLayout({ headerAction }: { headerAction?: ReactNode } = {})
     </aside>
     <main className="sp-admin-content">
       <div className={`sp-account-host ${headerAction ? 'has-action' : ''}`}>
+        <div id="sp-account-page-actions" className="sp-account-page-actions" />
         {headerAction}
         <div className="d-flex align-items-center gap-2">
           {usesStaffNavigation ? <StaffShiftChip /> : null}

@@ -400,6 +400,10 @@ body:has(.sp-admin-page) #root {
   margin: 0;
 }
 
+.sp-account-page-actions {
+  display: contents;
+}
+
 .sp-account-menu {
   position: relative;
   z-index: 30;

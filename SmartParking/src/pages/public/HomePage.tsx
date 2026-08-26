@@ -112,7 +112,9 @@ export default function HomePage() {
   /* ── Scroll spy ─────────────────────────────────────────────── */
   // Tracks the current scroll position to highlight the active navigation section.
   const [activeNav, setActiveNav] = useState('')
+  const [servicesOpen, setServicesOpen] = useState(false)
   const [avatarOpen, setAvatarOpen] = useState(false)
+  const servicesMenuRef = useRef<HTMLDivElement>(null)
   const avatarMenuRef = useRef<HTMLDivElement>(null)
   const avatarCloseTimerRef = useRef<number | null>(null)
 
@@ -148,6 +150,24 @@ export default function HomePage() {
     }
   }, [avatarOpen])
 
+  useEffect(() => {
+    if (!servicesOpen) return
+    const closeOnOutside = (event: PointerEvent) => {
+      if (!servicesMenuRef.current?.contains(event.target as Node)) {
+        setServicesOpen(false)
+      }
+    }
+    const closeOnEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setServicesOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEsc)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEsc)
+    }
+  }, [servicesOpen])
+
   // The brand link performs a full reset, including local component state and scroll position.
   const handleBrandReset = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
@@ -158,12 +178,14 @@ export default function HomePage() {
   // The Home navigation item returns to the hero without reloading the application.
   const handleHomeScroll = useCallback((event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
+    setServicesOpen(false)
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
     window.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' })
   }, [reduceMotion])
 
   const handleSectionScroll = useCallback((event: MouseEvent<HTMLAnchorElement>, sectionId: string) => {
     event.preventDefault()
+    setServicesOpen(false)
     const target = document.getElementById(sectionId)
     if (!target) return
     target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
@@ -292,6 +314,43 @@ export default function HomePage() {
               </a>
             )
           })}
+          <div className={styles.servicesNav} ref={servicesMenuRef}>
+            <button
+              type="button"
+              className={`${styles.navLink} ${styles.servicesButton} ${servicesOpen ? styles.servicesOpen : ''}`}
+              aria-expanded={servicesOpen}
+              aria-haspopup="menu"
+              aria-controls="home-services-menu"
+              onClick={() => setServicesOpen((open) => !open)}
+            >
+              <span className={styles.navLinkLabel}>Services</span>
+              <i className={`bi bi-chevron-down ${styles.servicesChevron}`} aria-hidden="true" />
+            </button>
+            {servicesOpen && (
+              <div id="home-services-menu" className={styles.servicesMenu} role="menu">
+                <Link
+                  to={isCustomerAuthenticated ? '/customer/member-book' : '/customer/book'}
+                  className={styles.serviceItem}
+                  role="menuitem"
+                  onClick={() => setServicesOpen(false)}
+                >
+                  Book a Slot
+                </Link>
+                <Link to="/customer/track" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                  Track Your Booking
+                </Link>
+                <Link to="/customer/feedback" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                  Submit Feedback
+                </Link>
+                <Link to="/privacy-policy" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                  Privacy Policy
+                </Link>
+                <Link to="/terms-of-service" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                  Terms of Service
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
         </LayoutGroup>
 
@@ -453,8 +512,8 @@ export default function HomePage() {
               Real-time slot tracking, automated billing, and zone management - all in one unified
               platform built for modern parking facilities.
             </p>
-            <div className={`${styles.heroCta} ${styles.heroCtaAnim}`}>
-              {isStaffAuthenticated ? (
+            {isStaffAuthenticated && (
+              <div className={`${styles.heroCta} ${styles.heroCtaAnim}`}>
                 <>
                   <Link to="/staff/walk-in" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                     <i className="bi bi-car-front-fill" /> Start Walk-In Check-In
@@ -469,20 +528,8 @@ export default function HomePage() {
                     <i className="bi bi-chat-left-text-fill" /> Incident Reports
                   </Link>
                 </>
-              ) : (
-                <>
-                  <Link to={isCustomerAuthenticated ? '/customer/member-book' : '/customer/book'} className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                    <i className="bi bi-calendar-check-fill" /> Book a Slot
-                  </Link>
-                  <Link to="/customer/track" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                    <i className="bi bi-eye-fill" /> Track Your Booking
-                  </Link>
-                  <Link to="/customer/feedback" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                    <i className="bi bi-chat-dots-fill" /> Submit Feedback
-                  </Link>
-                </>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
