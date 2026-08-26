@@ -26,7 +26,7 @@ export default function AdminBookingPage() {
     toggleSelectAll, toggleRowSelection, toggleRowExpand,
     executeAction, handleMassAction, fetchBookings,
     cancelModalOpen, setCancelModalOpen, cancelIds, cancelReason, cancelError,
-    setCancelReason, submitCancel, openSingleCancel,
+    setCancelReason, submitCancel, openSingleCancel, skippedCancelCount,
     editModalOpen, setEditModalOpen, editingBooking,
     editSlotId, setEditSlotId,
     editCustomerName, setEditCustomerName,
@@ -127,6 +127,7 @@ export default function AdminBookingPage() {
       <CancelBookingModal
         open={cancelModalOpen}
         count={cancelIds.length}
+        skippedCount={skippedCancelCount}
         reason={cancelReason}
         error={cancelError}
         submitting={submitting}

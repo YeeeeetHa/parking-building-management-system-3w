@@ -24,6 +24,8 @@ interface SlotCrud {
   close: () => void
   submit: (e: FormEvent) => Promise<void>
   remove: (id?: number) => Promise<void>
+  handleDeactivate: (s: Slot) => Promise<void>
+  handleReactivate: (s: Slot) => Promise<void>
   quickSetStatus: (s: Slot, newStatus: 'Available' | 'Maintenance' | 'Disabled') => Promise<void>
 }
 
@@ -36,10 +38,19 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
   async function submit(e: FormEvent) {
     e.preventDefault()
     const values = Object.fromEntries(new FormData(e.currentTarget as HTMLFormElement).entries()) as any
-    const chosenVtId = values.vehicleTypeId ? Number(values.vehicleTypeId) : undefined
-    const matchedVt = vehicleTypes.find(v => v.vehicleTypeId === chosenVtId)
-    if (matchedVt) {
-      values.slotType = matchedVt.typeName
+
+    if (editing?.slotId) {
+      // When editing an existing slot, preserve its physical location and vehicle specification
+      values.slotId = editing.slotId
+      if (editing.areaId != null) values.areaId = editing.areaId
+      if (editing.vehicleTypeId != null) values.vehicleTypeId = editing.vehicleTypeId
+      if (editing.slotType) values.slotType = editing.slotType
+    } else {
+      const chosenVtId = values.vehicleTypeId ? Number(values.vehicleTypeId) : undefined
+      const matchedVt = vehicleTypes.find(v => v.vehicleTypeId === chosenVtId)
+      if (matchedVt) {
+        values.slotType = matchedVt.typeName
+      }
     }
 
     if (values.status === 'Disabled') {
@@ -55,7 +66,6 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
 
     try {
       if (editing?.slotId) {
-        values.slotId = editing.slotId
         await requestJson(`${BASE}/slots`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -80,13 +90,57 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
 
   async function remove(id?: number) {
     if (!id) return
-    if (!confirm('Are you sure you want to permanently delete this slot? Historical bookings will block deletion.')) return
+    if (!confirm('Permanently delete this slot from database? This action is irreversible.')) return
     try {
       await requestJson(`${BASE}/slots?slotId=${id}`, { method: 'DELETE' })
       showAlert('Slot deleted successfully', 'success')
       await onRefresh()
     } catch (err) {
       showAlert(err instanceof Error ? err.message : 'Failed to delete slot', 'danger')
+    }
+  }
+
+  async function handleDeactivate(s: Slot) {
+    if (!s.slotId) return
+    const rawSt = (s.status || '').trim().toUpperCase()
+    if (rawSt === 'OCCUPIED' || rawSt === 'RESERVED' || s.hasFutureBooking || Boolean(s.futureBooking)) {
+      showAlert(`Cannot deactivate slot '${s.slotCode}' because it has active occupancy or reservations. Check out customer or cancel bookings first.`, 'danger')
+      return
+    }
+    if (!confirm(`Are you sure you want to deactivate slot '${s.slotCode}'? It will be marked as inactive and blocked from new reservations.`)) return
+    try {
+      const params = new URLSearchParams()
+      params.append('slotId', String(s.slotId))
+      params.append('isActive', 'false')
+      await requestJson(`${BASE}/slots`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params,
+      })
+      showAlert(`Slot ${s.slotCode} deactivated successfully`, 'success')
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to deactivate slot', 'danger')
+    }
+  }
+
+  async function handleReactivate(s: Slot) {
+    if (!s.slotId) return
+    if (!confirm(`Reactivate slot '${s.slotCode}' and return it to Available for bookings?`)) return
+    try {
+      const params = new URLSearchParams()
+      params.append('slotId', String(s.slotId))
+      params.append('isActive', 'true')
+      params.append('status', 'Available')
+      await requestJson(`${BASE}/slots`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params,
+      })
+      showAlert(`Slot ${s.slotCode} reactivated successfully`, 'success')
+      await onRefresh()
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : 'Failed to reactivate slot', 'danger')
     }
   }
 
@@ -121,9 +175,21 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
   return {
     modalOpen, editing,
     openCreate: () => { setEditing(null); setModalOpen(true) },
-    openEdit: (s: Slot) => { setEditing(s); setModalOpen(true) },
+    openEdit: (s: Slot) => {
+      const rawSt = (s.status || '').trim().toUpperCase()
+      if (rawSt === 'OCCUPIED' || rawSt === 'RESERVED' || s.hasFutureBooking || Boolean(s.futureBooking)) {
+        showAlert(`Cannot edit slot '${s.slotCode}' while an active occupancy or reservation is attached.`, 'danger')
+        return
+      }
+      if (s.isActive === false) {
+        showAlert(`Cannot edit an inactive slot ('${s.slotCode}'). Reactivate it first.`, 'danger')
+        return
+      }
+      setEditing(s)
+      setModalOpen(true)
+    },
     close: () => setModalOpen(false),
-    submit, remove, quickSetStatus,
+    submit, remove, handleDeactivate, handleReactivate, quickSetStatus,
   }
 }
 
@@ -997,37 +1063,15 @@ export default function SlotManagementTab({
               className="btn btn-xs btn-outline-warning py-1 px-2"
               style={{ fontSize: '0.75rem' }}
               onClick={() => void sel.executeBatchAction('disable')}
-              title="Disable selected slots"
+              title="Deactivate / Disable selected slots"
             >
-              <i className="bi bi-slash-circle me-1"></i>Disable
-            </button>
-            <button
-              className="btn btn-xs btn-outline-primary py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
-              onClick={() => {
-                sel.setBulkActionType('reassign-area')
-                sel.setBulkModalOpen(true)
-              }}
-              title="Move selected slots to another zone"
-            >
-              <i className="bi bi-arrows-move me-1"></i>Move Zone
-            </button>
-            <button
-              className="btn btn-xs btn-outline-primary py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
-              onClick={() => {
-                sel.setBulkActionType('change-type')
-                sel.setBulkModalOpen(true)
-              }}
-              title="Change vehicle type for selected slots"
-            >
-              <i className="bi bi-truck me-1"></i>Change Type
+              <i className="bi bi-pause-circle me-1"></i>Deactivate
             </button>
             <button
               className="btn btn-xs btn-outline-danger py-1 px-2"
               style={{ fontSize: '0.75rem' }}
               onClick={() => void sel.executeBatchAction('delete')}
-              title="Delete selected slots"
+              title="Delete deactivated slots"
             >
               <i className="bi bi-trash me-1"></i>Delete
             </button>
@@ -1322,24 +1366,54 @@ export default function SlotManagementTab({
                                     </button>
                                   )}
 
-                                  <button
-                                    type="button"
-                                    className="btn btn-link p-0 text-secondary"
-                                    style={{ fontSize: '0.72rem', lineHeight: 1 }}
-                                    title="Edit slot"
-                                    onClick={() => slotCrud.openEdit(s)}
-                                  >
-                                    <i className="bi bi-pencil"></i>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-link p-0 text-danger"
-                                    style={{ fontSize: '0.72rem', lineHeight: 1 }}
-                                    title="Delete slot"
-                                    onClick={() => void slotCrud.remove(s.slotId)}
-                                  >
-                                    <i className="bi bi-trash"></i>
-                                  </button>
+                                  {/* Edit Button: Hidden when slot has active occupancy, reservations, or is inactive */}
+                                  {!isOccupiedOrReserved && !s.hasFutureBooking && s.isActive !== false && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-link p-0 text-secondary"
+                                      style={{ fontSize: '0.72rem', lineHeight: 1 }}
+                                      title="Edit slot"
+                                      onClick={() => slotCrud.openEdit(s)}
+                                    >
+                                      <i className="bi bi-pencil"></i>
+                                    </button>
+                                  )}
+
+                                  {/* Lifecycle: Deactivate when active, Reactivate / Delete when inactive */}
+                                  {s.isActive !== false ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-link p-0 text-warning"
+                                      style={{ fontSize: '0.72rem', lineHeight: 1 }}
+                                      title="Deactivate slot"
+                                      onClick={() => void slotCrud.handleDeactivate(s)}
+                                    >
+                                      <i className="bi bi-pause-circle"></i>
+                                    </button>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="btn btn-link p-0 text-success"
+                                        style={{ fontSize: '0.72rem', lineHeight: 1 }}
+                                        title="Reactivate slot"
+                                        onClick={() => void slotCrud.handleReactivate(s)}
+                                      >
+                                        <i className="bi bi-play-circle"></i>
+                                      </button>
+                                      {!isOccupiedOrReserved && !s.hasFutureBooking && (
+                                        <button
+                                          type="button"
+                                          className="btn btn-link p-0 text-danger"
+                                          style={{ fontSize: '0.72rem', lineHeight: 1 }}
+                                          title="Permanently delete slot"
+                                          onClick={() => void slotCrud.remove(s.slotId)}
+                                        >
+                                          <i className="bi bi-trash"></i>
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -1436,20 +1510,43 @@ export default function SlotManagementTab({
                                           <i className="bi bi-info-circle"></i>
                                         </button>
                                       )}
-                                      <button
-                                        className="btn btn-outline-secondary btn-sm py-0 px-2"
-                                        title="Edit slot details"
-                                        onClick={() => slotCrud.openEdit(s)}
-                                      >
-                                        <i className="bi bi-pencil"></i>
-                                      </button>
-                                      <button
-                                        className="btn btn-outline-danger btn-sm py-0 px-2"
-                                        title="Delete slot"
-                                        onClick={() => void slotCrud.remove(s.slotId)}
-                                      >
-                                        <i className="bi bi-trash"></i>
-                                      </button>
+                                      {!isOccupiedOrReserved && !s.hasFutureBooking && s.isActive !== false && (
+                                        <button
+                                          className="btn btn-outline-secondary btn-sm py-0 px-2"
+                                          title="Edit slot details"
+                                          onClick={() => slotCrud.openEdit(s)}
+                                        >
+                                          <i className="bi bi-pencil"></i>
+                                        </button>
+                                      )}
+                                      {s.isActive !== false ? (
+                                        <button
+                                          className="btn btn-outline-warning btn-sm py-0 px-2"
+                                          title="Deactivate slot"
+                                          onClick={() => void slotCrud.handleDeactivate(s)}
+                                        >
+                                          <i className="bi bi-pause-circle"></i>
+                                        </button>
+                                      ) : (
+                                        <>
+                                          <button
+                                            className="btn btn-outline-success btn-sm py-0 px-2"
+                                            title="Reactivate slot"
+                                            onClick={() => void slotCrud.handleReactivate(s)}
+                                          >
+                                            <i className="bi bi-play-circle"></i>
+                                          </button>
+                                          {!isOccupiedOrReserved && !s.hasFutureBooking && (
+                                            <button
+                                              className="btn btn-outline-danger btn-sm py-0 px-2"
+                                              title="Permanently delete slot"
+                                              onClick={() => void slotCrud.remove(s.slotId)}
+                                            >
+                                              <i className="bi bi-trash"></i>
+                                            </button>
+                                          )}
+                                        </>
+                                      )}
                                     </div>
                                   </td>
                                 </tr>
@@ -1540,84 +1637,86 @@ export default function SlotManagementTab({
           <form onSubmit={slotCrud.submit}>
             <ModalHeader close={slotCrud.close} title={slotCrud.editing ? `Edit Slot ${slotCrud.editing.slotCode}` : 'Create Parking Slot'} />
             <div className="p-3">
-              <div className="mb-3">
-                <label className="form-label fw-bold">Target Zone (Area) *</label>
-                <select
-                  name="areaId"
-                  required
-                  className="form-select"
-                  value={selectedSingleAreaId}
-                  onChange={e => setSelectedSingleAreaId(Number(e.target.value))}
-                >
-                  <option value="">-- Select target zone --</option>
-                  {areas.filter(a => a.status === 'ACTIVE' || a.areaId === slotCrud.editing?.areaId).map(a => (
-                    <option key={a.areaId} value={a.areaId}>
-                      {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label fw-bold">Vehicle Type</label>
-                <select
-                  name="vehicleTypeId"
-                  className="form-select"
-                  defaultValue={slotCrud.editing?.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : ''}
-                  required={!singleDedicatedVt}
-                  key={`single-vt-${selectedSingleAreaId}-${slotCrud.editing?.slotId ?? 'new'}`}
-                >
-                  {singleDedicatedVt ? (
-                    <option value="">-- Use zone default ({singleDedicatedVt.typeName}) --</option>
-                  ) : (
-                    <>
-                      <option value="">-- Select vehicle type (Required) --</option>
-                      {concreteVehicleTypes.map(v => (
-                        <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
-                      ))}
-                    </>
-                  )}
-                </select>
-                <div className="form-text text-muted small mt-1">
-                  {singleDedicatedVt
-                    ? `This zone is dedicated to ${singleDedicatedVt.typeName}. Slots will inherit this type.`
-                    : 'Hybrid zone: Select the vehicle type for this slot.'}
+              {slotCrud.editing ? (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Target Zone (Area)</label>
+                  <div className="form-control bg-light text-muted d-flex align-items-center justify-content-between">
+                    <span>
+                      <i className="bi bi-geo-alt-fill me-1.5 text-secondary"></i>
+                      {areas.find(a => a.areaId === slotCrud.editing?.areaId)?.areaCode || slotCrud.editing?.areaCode || 'Assigned Zone'}
+                      {' '}(Floor: {floors.find(f => f.floorId === (areas.find(a => a.areaId === slotCrud.editing?.areaId)?.floorId))?.floorCode || '—'})
+                    </span>
+                    <span className="badge bg-secondary-subtle text-secondary border">Fixed Location</span>
+                  </div>
+                  <input type="hidden" name="areaId" value={String(slotCrud.editing.areaId || '')} />
+                  <div className="form-text text-muted small mt-1">Physical slot location is fixed to its designated zone.</div>
                 </div>
-              </div>
+              ) : (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Target Zone (Area) *</label>
+                  <select
+                    name="areaId"
+                    required
+                    className="form-select"
+                    value={selectedSingleAreaId}
+                    onChange={e => setSelectedSingleAreaId(Number(e.target.value))}
+                  >
+                    <option value="">-- Select target zone --</option>
+                    {areas.filter(a => a.status === 'ACTIVE').map(a => (
+                      <option key={a.areaId} value={a.areaId}>
+                        {a.areaCode} ({a.vehicleTypeId ? 'Dedicated' : 'Hybrid'} • {a.description || 'Zone'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {slotCrud.editing ? (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Designated Vehicle Type</label>
+                  <div className="form-control bg-light text-muted d-flex align-items-center justify-content-between">
+                    <span>
+                      <i className={`bi ${formatSlotVehicleType(slotCrud.editing.vehicleTypeName || slotCrud.editing.slotType).icon} me-1.5 text-secondary`}></i>
+                      {formatSlotVehicleType(slotCrud.editing.vehicleTypeName || slotCrud.editing.slotType).name}
+                    </span>
+                    <span className="badge bg-secondary-subtle text-secondary border">Fixed Specification</span>
+                  </div>
+                  <input type="hidden" name="vehicleTypeId" value={slotCrud.editing.vehicleTypeId != null ? String(slotCrud.editing.vehicleTypeId) : ''} />
+                  <input type="hidden" name="slotType" value={slotCrud.editing.slotType || ''} />
+                  <div className="form-text text-muted small mt-1">Slot dimensions and vehicle specifications are physically fixed for this slot.</div>
+                </div>
+              ) : (
+                <div className="mb-3">
+                  <label className="form-label fw-bold">Vehicle Type</label>
+                  <select
+                    name="vehicleTypeId"
+                    className="form-select"
+                    defaultValue=""
+                    required={!singleDedicatedVt}
+                    key={`single-vt-${selectedSingleAreaId}-new`}
+                  >
+                    {singleDedicatedVt ? (
+                      <option value="">-- Use zone default ({singleDedicatedVt.typeName}) --</option>
+                    ) : (
+                      <>
+                        <option value="">-- Select vehicle type (Required) --</option>
+                        {concreteVehicleTypes.map(v => (
+                          <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
+                        ))}
+                      </>
+                    )}
+                  </select>
+                  <div className="form-text text-muted small mt-1">
+                    {singleDedicatedVt
+                      ? `This zone is dedicated to ${singleDedicatedVt.typeName}. Slots will inherit this type.`
+                      : 'Hybrid zone: Select the vehicle type for this slot.'}
+                  </div>
+                </div>
+              )}
 
               {/* Status Selector */}
               {slotCrud.editing && (() => {
                 const editStatus = (slotCrud.editing.status || '').trim().toUpperCase()
-                const isEditOccupied = editStatus === 'OCCUPIED'
-                const isEditReserved = editStatus === 'RESERVED'
-
-                if (isEditOccupied || isEditReserved) {
-                  return (
-                    <div className="mb-3">
-                      <label className="form-label fw-bold">Live Session Status</label>
-                      <div className={`alert ${isEditOccupied ? 'alert-danger' : 'alert-warning'} py-2 px-3 small mb-2`}>
-                        <div className="fw-bold mb-1">
-                          <i className={`bi ${isEditOccupied ? 'bi-slash-circle-fill' : 'bi-clock-fill'} me-1`}></i>
-                          Slot is currently {editStatus}
-                        </div>
-                        <p className="mb-2">To change this slot to Maintenance or Disabled, it must first be released to Available.</p>
-                        <button
-                          type="button"
-                          className="btn btn-success btn-xs"
-                          onClick={() => {
-                            if (slotCrud.editing) {
-                              void slotCrud.quickSetStatus(slotCrud.editing, 'Available')
-                              slotCrud.close()
-                            }
-                          }}
-                        >
-                          <i className="bi bi-check2-circle me-1"></i>Release to Available
-                        </button>
-                      </div>
-                    </div>
-                  )
-                }
-
                 return (
                   <div className="mb-3">
                     <label className="form-label fw-bold">Operational Status</label>

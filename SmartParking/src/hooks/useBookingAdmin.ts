@@ -96,25 +96,30 @@ export default function useBookingAdmin() {
     fetchBookings()
   }, [fetchBookings])
 
-  // ── Filtering ────────────────────────────────────────────────────────
+  // ── Filtering (Optimized lookup with pre-normalized filter criteria) ───────────────────
   const filteredBookings = useMemo(() => {
     const query = searchText.trim().toLowerCase()
+    const targetVehType = (filters.vehicleType || '').toLowerCase()
+    const targetPayment = (filters.paymentMethod || '').toLowerCase()
+    const targetStatus = (filters.status || '').toLowerCase()
+    const { dateFrom, dateTo } = filters
+
     return bookings.filter(b => {
       if (!b) return false
 
       // ── Filter box (vehicle type, payment, status, date range) ──
-      if (filters.vehicleType && (b.vehicleTypeName || '').toLowerCase() !== filters.vehicleType.toLowerCase()) {
+      if (targetVehType && (b.vehicleTypeName || '').toLowerCase() !== targetVehType) {
         return false
       }
-      if (filters.paymentMethod && (b.paymentMethod || '').toLowerCase() !== filters.paymentMethod.toLowerCase()) {
+      if (targetPayment && (b.paymentMethod || '').toLowerCase() !== targetPayment) {
         return false
       }
-      if (filters.status && getBookingStatusText(b).toLowerCase() !== filters.status.toLowerCase()) {
+      if (targetStatus && getBookingStatusText(b).toLowerCase() !== targetStatus) {
         return false
       }
       const targetDate = b.targetTime ? b.targetTime.slice(0, 10) : ''
-      if (filters.dateFrom && targetDate < filters.dateFrom) return false
-      if (filters.dateTo && targetDate > filters.dateTo) return false
+      if (dateFrom && targetDate < dateFrom) return false
+      if (dateTo && targetDate > dateTo) return false
 
       // ── Search box ──
       if (!query) return true
@@ -185,6 +190,16 @@ export default function useBookingAdmin() {
       if (booking && !booking.isMonthlyPass && booking.bookingType !== 'MONTHLY_PASS') {
         setCheckoutPaymentBooking(booking)
         return
+      }
+    }
+    if (action === 'remove') {
+      const targetBooking = bookings.find(b => b.bookingId === id)
+      if (targetBooking) {
+        const status = getBookingStatusText(targetBooking).toLowerCase()
+        if (status !== 'completed' && status !== 'cancelled' && status !== 'canceled' && status !== 'expired') {
+          showAlert('Only completed, cancelled, or expired reservations can be removed from active history view.', 'warning')
+          return
+        }
       }
     }
     setSubmitting(true)
@@ -289,6 +304,15 @@ export default function useBookingAdmin() {
     setSubmitting(false)
   }
 
+  const skippedCancelCount = useMemo(() => {
+    return cancelIds.filter(id => {
+      const b = bookings.find(item => item.bookingId === id)
+      if (!b) return false
+      const status = getBookingStatusText(b).toLowerCase()
+      return status === 'occupied' || status === 'completed' || status === 'expired' || status === 'canceled'
+    }).length
+  }, [cancelIds, bookings])
+
   // ── Cancel submission ────────────────────────────────────────────────
   const submitCancel = async () => {
     const reason = cancelReason.trim()
@@ -301,8 +325,20 @@ export default function useBookingAdmin() {
 
     let successCount = 0
     let lastError = ''
+    const eligibleIds = cancelIds.filter(id => {
+      const b = bookings.find(item => item.bookingId === id)
+      if (!b) return true
+      const status = getBookingStatusText(b).toLowerCase()
+      return status !== 'occupied' && status !== 'completed' && status !== 'expired' && status !== 'canceled'
+    })
 
-    for (const id of cancelIds) {
+    if (eligibleIds.length === 0) {
+      setCancelError('None of the selected reservations are eligible for cancellation.')
+      setSubmitting(false)
+      return
+    }
+
+    for (const id of eligibleIds) {
       try {
         await requestJson<any>(
           `/api/v1/bookings/cancel?bookingId=${id}&reason=${encodeURIComponent(reason)}`,
@@ -367,7 +403,7 @@ export default function useBookingAdmin() {
   // ── Edit submission ──────────────────────────────────────────────────
   const submitEdit = async () => {
     if (!editingBooking) return
-    if (!editSlotId) return setEditError('Please select a new slot.')
+    if (!editSlotId) return setEditError('Please select a target parking slot.')
     if (!editCustomerName.trim()) return setEditError('Customer name is required.')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editCustomerEmail.trim())) return setEditError('Customer email is invalid.')
     if (!editTargetTime || !editDepartureTime) return setEditError('Arrival and departure date/time are required.')
@@ -379,6 +415,21 @@ export default function useBookingAdmin() {
 
     setSubmitting(true)
     setEditError('')
+
+    // Verify slot availability in real-time if the slot assignment is being modified
+    if (editSlotId !== String(editingBooking.slotId)) {
+      try {
+        const liveSlots = await requestJson<Slot[]>('/api/v1/payment/slots')
+        const targetSlot = liveSlots.find(s => String(s.slotId) === String(editSlotId))
+        if (!targetSlot || targetSlot.status !== 'Empty') {
+          setEditError(`Slot ${targetSlot?.slotCode || editSlotId} is no longer available. Please select another slot.`)
+          setSubmitting(false)
+          return
+        }
+      } catch {
+        // Continue to server-side atomic validation if live lookup fails
+      }
+    }
 
     try {
       const body = new URLSearchParams()
@@ -398,7 +449,7 @@ export default function useBookingAdmin() {
         body: body.toString(),
       })
 
-      showAlert('Booking modified successfully. (Email preview simulated in legacy)', 'success')
+      showAlert('Booking modified successfully.', 'success')
       setEditModalOpen(false)
       fetchBookings()
     } catch (err: any) {
@@ -479,7 +530,7 @@ export default function useBookingAdmin() {
     executeAction, handleMassAction, fetchBookings,
     // Cancel modal
     cancelModalOpen, setCancelModalOpen, cancelIds, cancelReason, cancelError,
-    setCancelReason, submitCancel, openSingleCancel,
+    setCancelReason, submitCancel, openSingleCancel, skippedCancelCount,
     // Edit modal
     editModalOpen, setEditModalOpen, editingBooking,
     editSlotId, setEditSlotId,

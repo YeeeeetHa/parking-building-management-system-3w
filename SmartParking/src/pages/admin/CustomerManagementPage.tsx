@@ -85,7 +85,8 @@ function isAbortError(error: unknown) {
  */
 export default function CustomerManagementPage() {
   const { role } = useAuth()
-  const isManager = role === 'manager'
+  const normalizedRole = (role || '').toLowerCase()
+  const canManage = normalizedRole === 'manager' || normalizedRole === 'admin'
   const [customers, setCustomers] = useState<CustomerSummary[]>([])
   const [search, setSearch] = useState('')
   const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
@@ -436,15 +437,31 @@ export default function CustomerManagementPage() {
     }
   }
 
-  const getStatusBadge = (status: string) => {
-    const s = status.toLowerCase()
-    if (s === 'active') return <span className="badge bg-success bg-opacity-10 text-success px-3 py-2 border border-success border-opacity-25 rounded-pill">Active</span>
-    if (s === 'suspended' || s === 'inactive') return <span className="badge bg-warning bg-opacity-10 text-warning px-3 py-2 border border-warning border-opacity-25 rounded-pill">Suspended</span>
-    if (s === 'blacklisted' || s === 'locked') return <span className="badge bg-danger bg-opacity-10 text-danger px-3 py-2 border border-danger border-opacity-25 rounded-pill">Blacklisted</span>
-    return <span className="badge bg-secondary px-3 py-2 rounded-pill">{titleCase(status)}</span>
+  const hasActiveAdvancedFilters = Boolean(startDateFilter || endDateFilter || minBookingsFilter || minPassesFilter)
+  const isAdvancedOpen = showAdvanced || hasActiveAdvancedFilters
+
+  const getStatusBadge = (status: string, lockoutTime?: string | null, failedAttempts?: number) => {
+    const s = (status || '').toLowerCase()
+    const isLocked = Boolean(lockoutTime && lockoutTime !== 'No lockout incidents') || Boolean(failedAttempts && failedAttempts >= 5)
+
+    return (
+      <div className="d-inline-flex flex-column align-items-center gap-1">
+        {s === 'active' && <span className="badge bg-success bg-opacity-10 text-success px-3 py-2 border border-success border-opacity-25 rounded-pill">Active</span>}
+        {(s === 'suspended' || s === 'inactive') && <span className="badge bg-warning bg-opacity-10 text-warning px-3 py-2 border border-warning border-opacity-25 rounded-pill">Suspended</span>}
+        {(s === 'blacklisted' || s === 'locked') && <span className="badge bg-danger bg-opacity-10 text-danger px-3 py-2 border border-danger border-opacity-25 rounded-pill">Blacklisted</span>}
+        {!['active', 'suspended', 'inactive', 'blacklisted', 'locked'].includes(s) && (
+          <span className="badge bg-secondary px-3 py-2 rounded-pill">{titleCase(status)}</span>
+        )}
+        {isLocked && s !== 'blacklisted' && (
+          <span className="badge bg-danger bg-opacity-75 text-white px-2 py-1 rounded-pill" style={{ fontSize: '0.68rem' }} title="Account temporarily locked due to failed authentication attempts">
+            <i className="bi bi-lock-fill me-1"></i>Auth Locked
+          </span>
+        )}
+      </div>
+    )
   }
 
-  const blacklistAction = isManager ? (
+  const blacklistAction = canManage ? (
     <button
       type="button"
       onClick={() => {
@@ -458,7 +475,7 @@ export default function CustomerManagementPage() {
       <i className="bi bi-person-fill-slash"></i>
       <span>Security Blacklist Entry</span>
     </button>
-  ) : undefined
+  ) : null
 
   return (
     <AdminLayout>
@@ -521,9 +538,9 @@ export default function CustomerManagementPage() {
                     onChange={(e) => setSearch(e.target.value)}
                   />
                   <button
-                    className={`btn ${showAdvanced ? 'btn-secondary text-white' : 'btn-outline-secondary'}`}
+                    className={`btn ${isAdvancedOpen ? 'btn-secondary text-white' : 'btn-outline-secondary'}`}
                     type="button"
-                    onClick={() => setShowAdvanced(!showAdvanced)}
+                    onClick={() => setShowAdvanced(!isAdvancedOpen)}
                   >
                     <i className="bi bi-funnel-fill"></i> Filters
                   </button>
@@ -559,7 +576,7 @@ export default function CustomerManagementPage() {
                 </button>
               </div>
             </div>
-            {showAdvanced && (
+            {isAdvancedOpen && (
               <div className="row g-3 p-3 bg-light border-top animate__animated animate__fadeIn">
                 <div className="col-12 col-md-5">
                   <label className="form-label small fw-semibold text-secondary mb-1">CREATED AT</label>
@@ -690,7 +707,7 @@ export default function CustomerManagementPage() {
                           </div>
                         </td>
                         <td className="py-3 text-center">
-                          {getStatusBadge(c.status)}
+                          {getStatusBadge(c.status, c.accountLockoutTime, c.failedLoginAttempts)}
                         </td>
                         <td className="py-3 pe-4 text-end" onClick={(e) => e.stopPropagation()}>
                           <div className="btn-group shadow-sm" role="group" aria-label="Customer Actions">
@@ -702,7 +719,7 @@ export default function CustomerManagementPage() {
                             >
                               <i className="bi bi-eye"></i> Details
                             </button>
-                            {isManager && (
+                            {canManage && (
                               c.status.toLowerCase() === 'active' ? (
                                 <button
                                   type="button"
@@ -968,7 +985,7 @@ export default function CustomerManagementPage() {
                     </div>
                   </div>
                   <div className="text-end">
-                    {getStatusBadge(selectedCustomer.status)}
+                    {getStatusBadge(selectedCustomer.status, selectedCustomer.accountLockoutTime, selectedCustomer.failedLoginAttempts)}
                   </div>
                 </div>
 
@@ -993,7 +1010,7 @@ export default function CustomerManagementPage() {
                         </div>
                         <div className="small text-muted">Last Lockout Trigger: {selectedCustomer.accountLockoutTime || 'No lockout incidents'}</div>
                       </div>
-                       {isManager && (
+                       {canManage && (
                         <div className="d-grid gap-2 border-top pt-3">
                           {selectedCustomer.status.toLowerCase() !== 'blacklisted' && (
                             <button

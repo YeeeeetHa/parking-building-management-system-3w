@@ -1673,7 +1673,7 @@ public class FacilityManagementController extends HttpServlet {
         }
     }
 
-    /** Deletes a parking slot if not currently occupied or referenced in booking history. */
+    /** Deletes a parking slot if deactivated and not currently occupied or referenced in booking history. */
     private void deleteSlot(HttpServletRequest request, HttpServletResponse response, Map<String, String> body) throws Exception {
         String idStr = param(request, body, "slotId");
         if (idStr == null) { response.setStatus(HttpServletResponse.SC_BAD_REQUEST); return; }
@@ -1682,6 +1682,11 @@ public class FacilityManagementController extends HttpServlet {
         if (s != null && ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null)) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete an occupied or reserved slot\"}");
+            return;
+        }
+        if (s != null && Boolean.TRUE.equals(s.getIsActive())) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.getWriter().write("{\"success\":false,\"message\":\"Cannot delete an active slot. Please deactivate the slot first.\"}");
             return;
         }
         try {
@@ -1773,6 +1778,11 @@ public class FacilityManagementController extends HttpServlet {
                         if (isOccupied) {
                             skippedCount++;
                             skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied or reserved.");
+                            continue;
+                        }
+                        if (Boolean.TRUE.equals(s.getIsActive())) {
+                            skippedCount++;
+                            skipReasons.add("Slot " + s.getSlotCode() + " is currently active. Deactivate it first before deleting.");
                             continue;
                         }
                         try {

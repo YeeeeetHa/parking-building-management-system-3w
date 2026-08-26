@@ -70,7 +70,8 @@ export async function refreshAuthToken(): Promise<string | null> {
   }
 }
 
-let isRefreshing = false
+// Module-level promise tracking an active refresh operation to prevent concurrent refresh races
+let refreshPromise: Promise<string | null> | null = null
 
 export function apiUrl(path: string) {
   if (path.startsWith('http://') || path.startsWith('https://')) return path
@@ -124,33 +125,36 @@ export async function requestJson<T>(path: string, options: RequestInit = {}): P
       throw new Error('Your session expired. Redirecting to login...')
     }
 
-    // Attempt a single silent refresh before forcing re-login
-    if (!isRefreshing) {
-      isRefreshing = true
-      try {
-        const newToken = await refreshAuthToken()
-        if (newToken) {
-          // Retry the original request with the new token
-          const retryHeaders = new Headers(options.headers)
-          retryHeaders.set('Authorization', `Bearer ${newToken}`)
-          const retryResponse = await fetch(apiUrl(path), {
-            credentials: 'same-origin',
-            cache: 'no-store',
-            ...options,
-            headers: retryHeaders,
-          })
-          if (retryResponse.ok) {
-            const retryText = await retryResponse.text()
-            let retryData: unknown = {}
-            if (retryText) {
-              try { retryData = JSON.parse(retryText) } catch { retryData = { message: retryText } }
-            }
-            return retryData as T
+    // Share a single refresh request among all concurrent 401 callers
+    if (!refreshPromise) {
+      refreshPromise = refreshAuthToken().finally(() => {
+        refreshPromise = null
+      })
+    }
+
+    try {
+      const newToken = await refreshPromise
+      if (newToken) {
+        // Retry the original request with the refreshed token
+        const retryHeaders = new Headers(options.headers)
+        retryHeaders.set('Authorization', `Bearer ${newToken}`)
+        const retryResponse = await fetch(apiUrl(path), {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          ...options,
+          headers: retryHeaders,
+        })
+        if (retryResponse.ok) {
+          const retryText = await retryResponse.text()
+          let retryData: unknown = {}
+          if (retryText) {
+            try { retryData = JSON.parse(retryText) } catch { retryData = { message: retryText } }
           }
+          return retryData as T
         }
-      } finally {
-        isRefreshing = false
       }
+    } catch {
+      // Refresh failed — proceed to clear credentials and redirect below
     }
 
     clearAuth()

@@ -18,7 +18,7 @@ interface BookingRowProps {
 /**
  * BookingRow — Single table row with inline expansion bar for status-dependent actions.
  */
-export default function BookingRow({
+function BookingRowComponent({
   booking,
   isSelected,
   isExpanded,
@@ -205,3 +205,6 @@ export default function BookingRow({
     </React.Fragment>
   )
 }
+
+const BookingRow = React.memo(BookingRowComponent)
+export default BookingRow

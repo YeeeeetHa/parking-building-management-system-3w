@@ -115,7 +115,8 @@ function formatIdentifiers(licensePlate?: string | null, email?: string | null) 
 
 export default function BlacklistPage() {
   const { role } = useAuth()
-  const canReview = role === 'admin' || role === 'manager'
+  const normalizedRole = (role || '').toLowerCase()
+  const canReview = normalizedRole === 'admin' || normalizedRole === 'manager'
   const [entries, setEntries] = useState<BlacklistEntry[]>([])
   const [debts, setDebts] = useState<OutstandingDebt[]>([])
   const [reports, setReports] = useState<BlacklistReport[]>([])
@@ -511,12 +512,12 @@ export default function BlacklistPage() {
           : <Summary label="Outstanding Debts" value={debts.length} icon="bi-cash-coin" />}
       </section>
 
-      {canReview && <section className="sp-card p-4 mb-4">
+      <section className="sp-card p-4 mb-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
           <div>
             <h2 className="h5 m-0 fw-bold text-dark">Violation requests</h2>
             <small className="text-muted">
-              {canReview ? 'Review evidence before an offender is officially blocked.' : 'You can follow the status of reports submitted by you.'}
+              {canReview ? 'Review evidence before an offender is officially blocked.' : 'Follow the status of violation reports submitted by staff.'}
             </small>
           </div>
           <span className="badge bg-light text-secondary border">
@@ -664,12 +665,12 @@ export default function BlacklistPage() {
                 <th>Violation / Evidence</th>
                 <th style={{ width: '140px' }}>Reporter</th>
                 <th style={{ width: '95px' }}>Status</th>
-                {canReview && <th className="text-end pe-3" style={{ width: '95px' }}>Review</th>}
+                <th className="text-end pe-3" style={{ width: '110px' }}>Review</th>
               </tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">Loading reports...</td></tr>}
-              {!loading && filteredReports.length === 0 && <tr><td colSpan={canReview ? 7 : 6} className="text-center text-muted py-4">No violation reports found matching criteria.</td></tr>}
+              {loading && <tr><td colSpan={7} className="text-center text-muted py-4">Loading reports...</td></tr>}
+              {!loading && filteredReports.length === 0 && <tr><td colSpan={7} className="text-center text-muted py-4">No violation reports found matching criteria.</td></tr>}
               {!loading && filteredReports.map((report) => (
                 <tr key={report.reportId}>
                   <td>
@@ -719,9 +720,9 @@ export default function BlacklistPage() {
                     <div className="text-muted" style={{ fontSize: '0.72rem' }}>{formatDate(report.createdAt)}</div>
                   </td>
                   <td><StatusBadge status={report.status} /></td>
-                  {canReview && (
-                    <td className="text-end text-nowrap" style={{ width: '90px' }}>
-                      {report.status === 'PENDING' ? (
+                  <td className="text-end text-nowrap" style={{ width: '110px' }}>
+                    {report.status === 'PENDING' ? (
+                      canReview ? (
                         <div className="d-flex flex-column gap-1 align-items-end">
                           <button
                             type="button"
@@ -741,16 +742,24 @@ export default function BlacklistPage() {
                           </button>
                         </div>
                       ) : (
-                        <span className="text-muted" style={{ fontSize: '0.74rem' }}>{report.reviewedByName || '-'}</span>
-                      )}
-                    </td>
-                  )}
+                        <span
+                          className="badge bg-secondary bg-opacity-10 text-secondary border px-2 py-1"
+                          style={{ fontSize: '0.72rem' }}
+                          title="Requires Manager or Admin role to review"
+                        >
+                          Pending Review
+                        </span>
+                      )
+                    ) : (
+                      <span className="text-muted" style={{ fontSize: '0.74rem' }}>{report.reviewedByName || '-'}</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </section>}
+      </section>
 
       <section className="sp-card p-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">

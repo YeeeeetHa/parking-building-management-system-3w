@@ -15,14 +15,13 @@ interface ProfileData {
   success: boolean
 }
 
-/* ── Helper Functions ────────────────────────────────────────────────────── */
-
-// Capitalizes the first letter of staff role strings for display formatting
-/* ── Event Handler ───────────────────────── */
-// Manages the normalizeRole execution logic
+// Formats staff role tokens for user presentation (mapping legacy attendant to Staff)
 const normalizeRole = (role: string) => {
   const raw = String(role || '').trim().toLowerCase()
   if (!raw) return '-'
+  if (raw === 'attendant' || raw === 'staff') return 'Staff'
+  if (raw === 'manager') return 'Manager'
+  if (raw === 'admin') return 'Admin'
   return raw.charAt(0).toUpperCase() + raw.slice(1)
 }
 
