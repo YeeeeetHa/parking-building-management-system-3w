@@ -583,7 +583,7 @@ async function loadSourceComparison(
     return {
       period,
       count: Math.max(0, (combined?.count || 0) - (subscription?.count || 0)),
-      revenue: (combined?.revenue || 0) - (subscription?.revenue || 0),
+      revenue: Math.max(0, (combined?.revenue || 0) - (subscription?.revenue || 0)),
     }
   })
 }

@@ -55,9 +55,9 @@ public class MonthlyPassPurchaseController extends HttpServlet {
         }
 
         MonthlyPassPlan plan = MonthlyPassSupport.planDao().findMonthlyPassPlan(planId);
-        if (plan == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_NOT_FOUND,
-                    "Selected monthly pass plan is unavailable.");
+        if (plan == null || !Boolean.TRUE.equals(plan.getIsActive())) {
+            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Selected monthly pass plan is inactive or no longer available.");
             return;
         }
 

@@ -132,15 +132,15 @@ export default function CustomerIssuesPage() {
   const [noteText, setNoteText] = useState('')
   const [busy, setBusy] = useState(false)
   const [suggestion, setSuggestion] = useState<{ slotId: number; slotCode: string; areaCode: string; message: string } | null>(null)
-  const [statusChoice, setStatusChoice] = useState<'' | 'in_progress' | 'resolved' | 'rejected' | 'closed'>('')
+  const [statusChoice, setStatusChoice] = useState<'' | 'in_progress' | 'escalated' | 'resolved' | 'rejected' | 'closed'>('')
   const [checkoutConfirm, setCheckoutConfirm] = useState(false)
   const [checkoutResult, setCheckoutResult] = useState<{ tone: 'success' | 'warning' | 'danger'; message: string } | null>(null)
 
-  // Issue-type action flow (Relocate / Check-out / Reject)
+  // Issue-type action flow (Relocate / Check-out / Reject / Escalate)
   // Pressing Yes on an action only marks the pending status in the UI;
   // everything is persisted when the staff presses "Save reply / note".
-  const [confirmAction, setConfirmAction] = useState<'' | 'relocate' | 'checkout' | 'reject'>('')
-  const [pendingAction, setPendingAction] = useState<'' | 'relocate' | 'checkout' | 'reject'>('')
+  const [confirmAction, setConfirmAction] = useState<'' | 'relocate' | 'checkout' | 'reject' | 'escalate'>('')
+  const [pendingAction, setPendingAction] = useState<'' | 'relocate' | 'checkout' | 'reject' | 'escalate'>('')
   const [checkoutDecision, setCheckoutDecision] = useState<'' | 'paid' | 'unpaid'>('')
   const [relocateSuggestions, setRelocateSuggestions] = useState<RelocateSlot[]>([])
   const [relocateIndex, setRelocateIndex] = useState(0)
@@ -153,7 +153,7 @@ export default function CustomerIssuesPage() {
   const isRelocateIssue = issueType === 'occupied_slot' || issueType === 'slot_maintenance'
   const isCheckoutIssue = issueType === 'cannot_checkout' || issueType === 'lost_ticket'
   const isActionIssue = isRelocateIssue || isCheckoutIssue
-  const pendingStatus = pendingAction ? (pendingAction === 'reject' ? 'rejected' : 'resolved') : ''
+  const pendingStatus = pendingAction ? (pendingAction === 'reject' ? 'rejected' : pendingAction === 'escalate' ? 'escalated' : 'resolved') : ''
   const actionLocked = busy || !!pendingAction || isFinal
 
   const load = async (statusOverride?: string, silent = false) => {
@@ -222,7 +222,7 @@ export default function CustomerIssuesPage() {
     if (!selected) return
     setBusy(true)
     try {
-      if (isActionIssue && pendingAction) {
+      if (isActionIssue && pendingAction && (pendingAction === 'relocate' || pendingAction === 'checkout' || pendingAction === 'reject')) {
         if (pendingAction === 'relocate' && relocateSuggestions.length > 0 && !relocateSlot) {
           setToast({ type: 'danger', message: 'Please select a destination slot before saving.' })
           return
@@ -259,6 +259,8 @@ export default function CustomerIssuesPage() {
           return
         }
         setSelected(null)
+        setPendingAction('')
+        setConfirmAction('')
         setToast({ type: 'success', message: `Issue #${selected.customerIssueId} ${pendingAction === 'reject' ? 'rejected' : 'resolved'}.` })
         load()
       } else {
@@ -266,12 +268,14 @@ export default function CustomerIssuesPage() {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            status: statusChoice || (replyText ? 'in_progress' : selected.status),
+            status: pendingStatus || statusChoice || (replyText ? 'in_progress' : selected.status),
             staffResponse: replyText,
             staffNote: noteText,
           }),
         })
         setSelected(null)
+        setPendingAction('')
+        setConfirmAction('')
         setToast({ type: 'success', message: `Issue #${selected.customerIssueId} updated.` })
         load()
       }
@@ -381,6 +385,9 @@ export default function CustomerIssuesPage() {
       setReplyText('We have checked out your booking.')
       setCheckoutDecision('')
       setCheckoutConfirm(true)
+    } else if (action === 'escalate') {
+      setReplyText('Your issue has been escalated to senior management for priority review and follow-up.')
+      setNoteText((prev) => (prev ? `${prev}\n[Escalated to management]` : '[Escalated to management for review]'))
     }
     if (action === 'relocate') void loadRelocateSuggestions()
   }
@@ -643,6 +650,14 @@ export default function CustomerIssuesPage() {
                   )}
                   <button
                     type="button"
+                    className="btn btn-sm btn-outline-warning text-dark fw-semibold"
+                    disabled={actionLocked}
+                    onClick={() => setConfirmAction('escalate')}
+                  >
+                    <i className="bi bi-arrow-up-right-circle me-1 text-warning" />Escalate
+                  </button>
+                  <button
+                    type="button"
                     className="btn btn-sm btn-outline-danger"
                     disabled={actionLocked}
                     onClick={() => setConfirmAction('reject')}
@@ -655,7 +670,7 @@ export default function CustomerIssuesPage() {
                   <div className="alert alert-warning mt-3 mb-0 py-3">
                     <p className="mb-2 small fw-semibold">
                       Do you want to proceed with{' '}
-                      <strong>{confirmAction === 'relocate' ? 'Relocate' : confirmAction === 'checkout' ? 'Check-out' : 'Reject'}</strong>{' '}
+                      <strong>{confirmAction === 'relocate' ? 'Relocate' : confirmAction === 'checkout' ? 'Check-out' : confirmAction === 'escalate' ? 'Escalate to Management' : 'Reject'}</strong>{' '}
                       for issue #{selected.customerIssueId}?
                     </p>
                     <div className="d-flex gap-2">
@@ -666,6 +681,13 @@ export default function CustomerIssuesPage() {
                         No
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {pendingAction === 'escalate' && (
+                  <div className="alert alert-warning mt-3 mb-0 py-2 small">
+                    <i className="bi bi-arrow-up-right-circle me-1" />
+                    This issue will be marked as <strong>Escalated</strong> for management review when you press “Save reply / note”.
                   </div>
                 )}
 
@@ -767,7 +789,9 @@ export default function CustomerIssuesPage() {
                                   : 'This issue has been resolved.')
                             : selected.status.toLowerCase() === 'rejected'
                               ? 'This issue has been rejected.'
-                              : `This issue is marked as ${selected.status}.`}
+                              : selected.status.toLowerCase() === 'escalated'
+                                ? 'This issue has been escalated to management.'
+                                : `This issue is marked as ${selected.status}.`}
                       </span>
                     </div>
                   ) : (
@@ -779,11 +803,12 @@ export default function CustomerIssuesPage() {
                       className="form-select"
                       style={{ maxWidth: '220px' }}
                       value={statusChoice}
-                      onChange={(e) => setStatusChoice(e.target.value as '' | 'in_progress' | 'resolved' | 'rejected' | 'closed')}
+                      onChange={(e) => setStatusChoice(e.target.value as '' | 'in_progress' | 'escalated' | 'resolved' | 'rejected' | 'closed')}
                       disabled={busy || isFinal}
                     >
                       <option value="">Keep current status</option>
                       <option value="in_progress">In Progress</option>
+                      <option value="escalated">Escalated (Management)</option>
                       <option value="resolved">Resolved</option>
                       <option value="rejected">Rejected</option>
                       <option value="closed">Closed</option>

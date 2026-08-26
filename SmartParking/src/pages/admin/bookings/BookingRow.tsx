@@ -188,7 +188,7 @@ function BookingRowComponent({
                   <i className="bi bi-box-arrow-right me-1" /> Check-Out
                 </button>
               )}
-              {['canceled', 'cancelled', 'expired', 'checked-out', 'completed'].includes(
+              {['canceled', 'cancelled', 'expired', 'checked-out', 'checked_out', 'completed'].includes(
                 normalizedStatus,
               ) && (
                 <button

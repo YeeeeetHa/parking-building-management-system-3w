@@ -60,9 +60,9 @@ public class MonthlyPassStaffIssueController extends HttpServlet {
         }
         MonthlyPassPlan plan = MonthlyPassSupport.planDao()
                 .findMonthlyPassPlan(Integer.parseInt(planIdStr.trim()));
-        if (plan == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_NOT_FOUND,
-                    "Selected monthly pass plan is invalid.");
+        if (plan == null || !Boolean.TRUE.equals(plan.getIsActive())) {
+            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Selected monthly pass plan is inactive or no longer available.");
             return;
         }
         String cleanPlate = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
