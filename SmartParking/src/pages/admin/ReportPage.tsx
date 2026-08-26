@@ -22,7 +22,7 @@ type RevenueGroup = 'all' | 'parking' | 'subscription'
 
 type TransactionHistoryItem = {
   id: string
-  type: 'PAYMENT' | 'SUBSCRIPTION' | 'RENEWAL'
+  type: 'PAYMENT' | 'SUBSCRIPTION' | 'RENEWAL' | 'REFUND' | 'ADJUSTMENT'
   createdAt: string
   amount: number
   customer: string
@@ -42,6 +42,10 @@ type ReportData = {
     monthlyPassAmount: number
     settledTransactions: number
     settledAmount: number
+    refundCount: number
+    refundAmount: number
+    adjustmentCount: number
+    adjustmentAmount: number
   }
   nonMonthlyPassByDay: TimeRow[]
   nonMonthlyPassByWeek: TimeRow[]
@@ -141,36 +145,48 @@ export default function AdminReportPage() {
           <div className={`sp-report-content ${loading ? 'is-loading' : ''}`} aria-live="polite">
             <AnalyticsCard
               className="sp-revenue-spotlight sp-report-total-overview"
-              title="Total revenue"
-              subtitle="Verified revenue across booking and monthly-pass payments."
+              title="Financial summary"
+              subtitle="Overview of gross income, refunds, adjustments, and net revenue."
             >
-              <div className="sp-report-total-overview-body">
-                <div className="sp-report-total-amount">
-                  <span><i className="bi bi-wallet2" /></span>
-                  <div>
-                    <small>Total revenue</small>
-                    <strong>{formatVnd(report.revenue.settledAmount)}</strong>
-                    <p>{formatReportRange(filters, report)}</p>
+              {(() => {
+                const netAmount = report.revenue.settledAmount - report.revenue.refundAmount + report.revenue.adjustmentAmount;
+                return (
+                  <div className="sp-report-total-overview-body">
+                    <div className="sp-report-total-amount">
+                      <span><i className="bi bi-wallet2" /></span>
+                      <div>
+                        <small>Net revenue</small>
+                        <strong>{formatVnd(netAmount)}</strong>
+                        <p>{formatReportRange(filters, report)}</p>
+                      </div>
+                    </div>
+                    <div className="sp-report-total-facts" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+                      <div>
+                        <span>Gross Revenue</span>
+                        <strong>{formatVnd(report.revenue.settledAmount)}</strong>
+                        <small>{report.revenue.settledTransactions} settled pmts</small>
+                      </div>
+                      <div>
+                        <span>Parking Gross</span>
+                        <strong>{bookingShare.toFixed(1)}%</strong>
+                        <small>{formatVnd(report.revenue.bookingAmount)}</small>
+                      </div>
+                      <div>
+                        <span>Subscription Gross</span>
+                        <strong>{passShare.toFixed(1)}%</strong>
+                        <small>{formatVnd(report.revenue.monthlyPassAmount)}</small>
+                      </div>
+                      <div>
+                        <span>Refunds / Adjusts</span>
+                        <strong style={{ color: report.revenue.refundAmount > 0 ? '#ef4444' : undefined }}>
+                          -{formatVnd(report.revenue.refundAmount - report.revenue.adjustmentAmount)}
+                        </strong>
+                        <small>{report.revenue.refundCount + report.revenue.adjustmentCount} operations</small>
+                      </div>
+                    </div>
                   </div>
-                </div>
-                <div className="sp-report-total-facts">
-                  <div>
-                    <span>Transactions</span>
-                    <strong>{report.revenue.settledTransactions}</strong>
-                    <small>Settled payments</small>
-                  </div>
-                  <div>
-                    <span>Parking</span>
-                    <strong>{bookingShare.toFixed(1)}%</strong>
-                    <small>{formatVnd(report.revenue.bookingAmount)}</small>
-                  </div>
-                  <div>
-                    <span>Subscription</span>
-                    <strong>{passShare.toFixed(1)}%</strong>
-                    <small>{formatVnd(report.revenue.monthlyPassAmount)}</small>
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
             </AnalyticsCard>
 
             <section className="sp-report-source-grid" aria-label="Revenue by source">
@@ -198,10 +214,79 @@ export default function AdminReportPage() {
                 subtitle="New monthly-pass subscriptions and renewals."
                 title="Subscription revenue"
                 transactionLabel={`${report.revenue.monthlyPassPurchases} new · ${report.revenue.monthlyPassRenewals} renewals`}
-                transactionHistory={report.transactionHistory.filter((item) => item.type !== 'PAYMENT')}
+                transactionHistory={report.transactionHistory.filter((item) => item.type === 'SUBSCRIPTION' || item.type === 'RENEWAL')}
                 transactions={report.revenue.monthlyPassTransactions}
               />
             </section>
+
+            {/* Refunds & Adjustments Card */}
+            <div style={{ marginTop: '1.25rem' }}>
+              <AnalyticsCard
+                className="sp-report-source-card sp-report-source-refund"
+                title="Refunds & Adjustments"
+                subtitle="Track details of payments that were refunded or adjusted by managers."
+              >
+                <div className="sp-report-source-top-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                  <div className="sp-report-source-kpi">
+                    <span className="sp-report-source-icon" style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '38px', height: '38px', borderRadius: '50%' }}>
+                      <i className="bi bi-reply-all-fill" />
+                    </span>
+                    <div style={{ marginLeft: '0.75rem', display: 'inline-block', verticalAlign: 'middle' }}>
+                      <small style={{ color: 'var(--sp-primary-soft)', fontSize: '0.68rem', textTransform: 'uppercase', display: 'block' }}>Total refunded / removed</small>
+                      <strong style={{ color: '#ef4444', fontSize: '1.4rem', display: 'block', marginTop: '0.15rem' }}>-{formatVnd(report.revenue.refundAmount)}</strong>
+                    </div>
+                    <div className="sp-report-source-transactions" style={{ marginTop: '0.5rem' }}>
+                      <strong>{report.revenue.refundCount}</strong>
+                      <span>refunds</span>
+                    </div>
+                  </div>
+
+                  <div className="sp-report-source-kpi" style={{ borderLeft: '1px solid rgba(255,255,255,0.1)', paddingLeft: '1.5rem' }}>
+                    <span className="sp-report-source-icon" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#3b82f6', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '38px', height: '38px', borderRadius: '50%' }}>
+                      <i className="bi bi-arrow-left-right" />
+                    </span>
+                    <div style={{ marginLeft: '0.75rem', display: 'inline-block', verticalAlign: 'middle' }}>
+                      <small style={{ color: 'var(--sp-primary-soft)', fontSize: '0.68rem', textTransform: 'uppercase', display: 'block' }}>Other Adjustments</small>
+                      <strong style={{ color: report.revenue.adjustmentAmount >= 0 ? '#10b981' : '#ef4444', fontSize: '1.4rem', display: 'block', marginTop: '0.15rem' }}>
+                        {report.revenue.adjustmentAmount >= 0 ? '+' : ''}{formatVnd(report.revenue.adjustmentAmount)}
+                      </strong>
+                    </div>
+                    <div className="sp-report-source-transactions" style={{ marginTop: '0.5rem' }}>
+                      <strong>{report.revenue.adjustmentCount}</strong>
+                      <span>adjustments</span>
+                    </div>
+                  </div>
+                </div>
+
+                <section className="sp-compact-history" aria-label="Refunds and adjustments transaction history" style={{ marginTop: '1.5rem' }}>
+                  <header>
+                    <div>
+                      <strong>Adjustment history</strong>
+                      <small>Latest refunds and manual balance updates</small>
+                    </div>
+                    <span>{report.transactionHistory.filter((item) => item.type === 'REFUND' || item.type === 'ADJUSTMENT').length}</span>
+                  </header>
+                  <div className="sp-compact-history-list">
+                    {report.transactionHistory.filter((item) => item.type === 'REFUND' || item.type === 'ADJUSTMENT').length ? (
+                      report.transactionHistory.filter((item) => item.type === 'REFUND' || item.type === 'ADJUSTMENT').map((item) => (
+                        <article key={item.id} className="sp-compact-history-item">
+                          <span className="sp-compact-history-icon" style={{ background: item.type === 'REFUND' ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.15)', color: item.type === 'REFUND' ? '#ef4444' : '#3b82f6' }}>
+                            <i className={`bi ${item.type === 'REFUND' ? 'bi-reply-all-fill' : 'bi-arrow-left-right'}`} />
+                          </span>
+                          <div>
+                            <div><strong>{item.customer}</strong><b style={{ color: item.amount < 0 ? '#ef4444' : '#10b981' }}>{item.amount < 0 ? '' : '+'}{formatVnd(item.amount)}</b></div>
+                            <p>{item.detail}</p>
+                            <small>{item.licensePlate} · {formatTransactionTime(item.createdAt)}</small>
+                          </div>
+                        </article>
+                      ))
+                    ) : (
+                      <div className="sp-compact-history-empty"><i className="bi bi-receipt" />No refunds or adjustments recorded.</div>
+                    )}
+                  </div>
+                </section>
+              </AnalyticsCard>
+            </div>
           </div>
         )}
       </section>

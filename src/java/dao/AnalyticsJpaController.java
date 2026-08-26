@@ -745,6 +745,41 @@ public class AnalyticsJpaController implements Serializable {
             addTransactionHistoryRows(target, listRows(em, renewalSql.toString(), renewalParams));
         }
 
+        if (source == null || "REFUND".equals(source) || "ADJUSTMENT".equals(source)) {
+            List<Object> adjParams = dateParams(filter);
+            StringBuilder adjSql = new StringBuilder(
+                    "SELECT 'ADJ-' + CAST(ra.adjustment_id AS varchar(20)), "
+                    + "CASE WHEN LOWER(ra.adjustment_type) = 'refund' THEN 'REFUND' ELSE 'ADJUSTMENT' END, "
+                    + "CONVERT(varchar(19), ra.created_at, 120), UPPER(LTRIM(RTRIM(ra.status))), "
+                    + "ra.amount, "
+                    + "COALESCE(NULLIF(re.customer_name,''), NULLIF(b.customer_name,''), 'Customer'), "
+                    + "COALESCE(NULLIF(re.license_plate,''), NULLIF(b.license_plate,''), '-'), "
+                    + "CONCAT(UPPER(ra.adjustment_type), ' #', ra.adjustment_id, ', ref: ', COALESCE(ra.reference, 'N/A'), ', reason: ', COALESCE(re.refund_reason, 'Manual adjustment')) "
+                    + "FROM dbo.Revenue_adjustment ra "
+                    + "LEFT JOIN dbo.Refund_exception re ON re.refund_exception_id = ra.exception_id "
+                    + "LEFT JOIN dbo.Payment p ON p.payment_id = ra.payment_id "
+                    + "LEFT JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id "
+                    + "LEFT JOIN dbo.Booking b ON b.booking_id = COALESCE(t.booking_id, ra.booking_id) "
+                    + "LEFT JOIN dbo.Vehicle v ON t.vehicle_id = v.vehicle_id "
+                    + "LEFT JOIN dbo.Monthly_pass mp ON t.monthly_pass_id = mp.pass_id "
+                    + "LEFT JOIN dbo.Monthly_pass_plan mpp ON mp.plan_id = mpp.plan_id "
+                    + "LEFT JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id "
+                    + "LEFT JOIN dbo.Parking_area a ON a.area_id = COALESCE(s.area_id, mpp.area_id) "
+                    + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
+                    + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = "
+                    + "COALESCE(b.vehicle_type_id, v.vehicle_type_id, mp.vehicle_type_id) "
+                    + "WHERE ra.created_at >= ? AND ra.created_at < ? "
+                    + "AND LOWER(ra.status) = 'posted'");
+            appendFacilityFilters(adjSql, adjParams, filter,
+                    "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+            if ("REFUND".equals(source)) {
+                adjSql.append(" AND LOWER(ra.adjustment_type) = 'refund'");
+            } else if ("ADJUSTMENT".equals(source)) {
+                adjSql.append(" AND LOWER(ra.adjustment_type) <> 'refund'");
+            }
+            addTransactionHistoryRows(target, listRows(em, adjSql.toString(), adjParams));
+        }
+
         Collections.sort(target, new Comparator<TransactionHistoryRow>() {
             @Override
             public int compare(TransactionHistoryRow first, TransactionHistoryRow second) {
