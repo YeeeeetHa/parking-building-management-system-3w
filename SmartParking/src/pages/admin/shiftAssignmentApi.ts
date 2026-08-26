@@ -322,7 +322,8 @@ export function statusLabel(status: string): string {
   return status || '-'
 }
 
-export function effectiveOf(row: StaffAssignment): EffectiveStatus {
+export function effectiveOf(row?: StaffAssignment | null): EffectiveStatus {
+  if (!row) return 'WAITING'
   const value = (row.effectiveStatus || '').toUpperCase()
   if (value === 'WAITING' || value === 'ON_DUTY' || value === 'DONE' || value === 'REMOVED') {
     return value
@@ -330,8 +331,8 @@ export function effectiveOf(row: StaffAssignment): EffectiveStatus {
   const db = (row.status || '').toUpperCase()
   if (db === 'CANCELLED') return 'REMOVED'
   const now = Date.now()
-  const start = Date.parse(row.startAt.replace(' ', 'T'))
-  const end = Date.parse(row.endAt.replace(' ', 'T'))
+  const start = Date.parse(String(row.startAt || '').replace(' ', 'T'))
+  const end = Date.parse(String(row.endAt || '').replace(' ', 'T'))
   if (!Number.isNaN(start) && now < start) return 'WAITING'
   if (!Number.isNaN(end) && now >= end) return 'DONE'
   return 'ON_DUTY'
@@ -381,6 +382,7 @@ export async function listAvailable(params: {
   endAt: string
   buildingId?: number
   floorId?: number
+  shiftTemplateId?: number
   weekFrom?: string
   weekTo?: string
 }): Promise<AvailableResponse> {
@@ -390,6 +392,7 @@ export async function listAvailable(params: {
   })
   if (params.buildingId) q.set('buildingId', String(params.buildingId))
   if (params.floorId) q.set('floorId', String(params.floorId))
+  if (params.shiftTemplateId) q.set('shiftTemplateId', String(params.shiftTemplateId))
   if (params.weekFrom) q.set('weekFrom', params.weekFrom)
   if (params.weekTo) q.set('weekTo', params.weekTo)
   const data = await requestJson<AvailableResponse>(`${ASSIGNMENTS_API}/available?${q.toString()}`)
@@ -495,10 +498,11 @@ export async function createAssignment(body: {
 export async function bulkAssign(body: {
   staffIds: number[]
   dates: string[]
-  preset: ShiftPreset
   buildingId: number
   floorId: number
+  shiftTemplateId?: number
   areaId?: number | null
+  preset?: ShiftPreset
   startTime?: string
   endTime?: string
 }): Promise<BulkAssignResult> {

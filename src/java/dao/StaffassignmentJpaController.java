@@ -7,6 +7,7 @@ import dto.Shifttemplate;
 import dto.Staff;
 import dto.Staffassignment;
 import java.io.Serializable;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.EntityManager;
@@ -291,15 +292,30 @@ public class StaffassignmentJpaController implements Serializable {
 
     /**
      * True when another SCHEDULED or ACTIVE assignment already occupies this
-     * building+floor for an overlapping time window (one person per post).
+     * coverage post. A post is one board cell: building + floor + shift
+     * template + the calendar day the shift starts. Time-window overlap with a
+     * different template (for example Night 12:00–05:00 vs Morning 06:00–14:00)
+     * does not fill this cell; staff double-booking is still blocked by
+     * {@link #hasOverlap}.
      */
     public boolean isPostFilled(Integer buildingId, Integer floorId, Date startAt, Date endAt,
             Integer excludeAssignmentId) {
-        return countPostAssignments(buildingId, floorId, startAt, endAt, excludeAssignmentId) > 0L;
+        return isPostFilled(buildingId, floorId, startAt, endAt, excludeAssignmentId, null);
+    }
+
+    public boolean isPostFilled(Integer buildingId, Integer floorId, Date startAt, Date endAt,
+            Integer excludeAssignmentId, Integer shiftTemplateId) {
+        return countPostAssignments(buildingId, floorId, startAt, endAt, excludeAssignmentId,
+                shiftTemplateId) > 0L;
     }
 
     public long countPostAssignments(Integer buildingId, Integer floorId, Date startAt, Date endAt,
             Integer excludeAssignmentId) {
+        return countPostAssignments(buildingId, floorId, startAt, endAt, excludeAssignmentId, null);
+    }
+
+    public long countPostAssignments(Integer buildingId, Integer floorId, Date startAt, Date endAt,
+            Integer excludeAssignmentId, Integer shiftTemplateId) {
         if (buildingId == null || floorId == null || startAt == null || endAt == null) {
             return 0L;
         }
@@ -308,18 +324,35 @@ public class StaffassignmentJpaController implements Serializable {
             String jpql = "SELECT COUNT(a) FROM Staffassignment a "
                     + "WHERE a.buildingId.buildingId = :buildingId "
                     + "AND a.floorId.floorId = :floorId "
-                    + "AND UPPER(a.status) IN ('SCHEDULED', 'ACTIVE') "
-                    + "AND a.startAt < :endAt AND a.endAt > :startAt";
+                    + "AND UPPER(a.status) IN ('SCHEDULED', 'ACTIVE') ";
             if (excludeAssignmentId != null) {
                 jpql += " AND a.assignmentId <> :excludeId";
+            }
+            if (shiftTemplateId != null) {
+                jpql += " AND ((a.shiftTemplateId IS NOT NULL "
+                        + "AND a.shiftTemplateId.shiftTemplateId = :templateId "
+                        + "AND a.startAt >= :dayStart AND a.startAt < :nextDay) "
+                        + "OR (a.shiftTemplateId IS NULL "
+                        + "AND a.startAt < :endAt AND a.endAt > :startAt))";
+            } else {
+                jpql += " AND a.startAt < :endAt AND a.endAt > :startAt";
             }
             TypedQuery<Long> query = em.createQuery(jpql, Long.class);
             query.setParameter("buildingId", buildingId);
             query.setParameter("floorId", floorId);
-            query.setParameter("startAt", startAt);
-            query.setParameter("endAt", endAt);
             if (excludeAssignmentId != null) {
                 query.setParameter("excludeId", excludeAssignmentId);
+            }
+            if (shiftTemplateId != null) {
+                Date dayStart = startOfDay(startAt);
+                query.setParameter("templateId", shiftTemplateId);
+                query.setParameter("dayStart", dayStart);
+                query.setParameter("nextDay", addDays(dayStart, 1));
+                query.setParameter("startAt", startAt);
+                query.setParameter("endAt", endAt);
+            } else {
+                query.setParameter("startAt", startAt);
+                query.setParameter("endAt", endAt);
             }
             Long count = query.getSingleResult();
             return count == null ? 0L : count.longValue();
@@ -360,13 +393,17 @@ public class StaffassignmentJpaController implements Serializable {
 
     public Staffassignment findPostAssignmentForStaff(Integer staffId, Integer buildingId, Integer floorId,
             Date startAt, Date endAt) {
+        return findPostAssignmentForStaff(staffId, buildingId, floorId, startAt, endAt, null);
+    }
+
+    public Staffassignment findPostAssignmentForStaff(Integer staffId, Integer buildingId, Integer floorId,
+            Date startAt, Date endAt, Integer shiftTemplateId) {
         if (staffId == null || buildingId == null || floorId == null || startAt == null || endAt == null) {
             return null;
         }
         EntityManager em = getEntityManager();
         try {
-            TypedQuery<Staffassignment> query = em.createQuery(
-                    "SELECT a FROM Staffassignment a "
+            String jpql = "SELECT a FROM Staffassignment a "
                     + "JOIN FETCH a.staffId "
                     + "JOIN FETCH a.assignedByStaffId "
                     + "JOIN FETCH a.buildingId "
@@ -376,15 +413,32 @@ public class StaffassignmentJpaController implements Serializable {
                     + "WHERE a.staffId.staffId = :staffId "
                     + "AND a.buildingId.buildingId = :buildingId "
                     + "AND a.floorId.floorId = :floorId "
-                    + "AND UPPER(a.status) IN ('SCHEDULED', 'ACTIVE') "
-                    + "AND a.startAt < :endAt AND a.endAt > :startAt "
-                    + "ORDER BY a.startAt ASC",
-                    Staffassignment.class);
+                    + "AND UPPER(a.status) IN ('SCHEDULED', 'ACTIVE') ";
+            if (shiftTemplateId != null) {
+                jpql += "AND ((a.shiftTemplateId IS NOT NULL "
+                        + "AND a.shiftTemplateId.shiftTemplateId = :templateId "
+                        + "AND a.startAt >= :dayStart AND a.startAt < :nextDay) "
+                        + "OR (a.shiftTemplateId IS NULL "
+                        + "AND a.startAt < :endAt AND a.endAt > :startAt)) ";
+            } else {
+                jpql += "AND a.startAt < :endAt AND a.endAt > :startAt ";
+            }
+            jpql += "ORDER BY a.startAt ASC";
+            TypedQuery<Staffassignment> query = em.createQuery(jpql, Staffassignment.class);
             query.setParameter("staffId", staffId);
             query.setParameter("buildingId", buildingId);
             query.setParameter("floorId", floorId);
-            query.setParameter("startAt", startAt);
-            query.setParameter("endAt", endAt);
+            if (shiftTemplateId != null) {
+                Date dayStart = startOfDay(startAt);
+                query.setParameter("templateId", shiftTemplateId);
+                query.setParameter("dayStart", dayStart);
+                query.setParameter("nextDay", addDays(dayStart, 1));
+                query.setParameter("startAt", startAt);
+                query.setParameter("endAt", endAt);
+            } else {
+                query.setParameter("startAt", startAt);
+                query.setParameter("endAt", endAt);
+            }
             query.setMaxResults(1);
             List<Staffassignment> rows = query.getResultList();
             return rows.isEmpty() ? null : rows.get(0);
@@ -470,5 +524,22 @@ public class StaffassignmentJpaController implements Serializable {
         } finally {
             em.close();
         }
+    }
+
+    private static Date startOfDay(Date value) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTime(value);
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        return calendar.getTime();
+    }
+
+    private static Date addDays(Date value, int days) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTime(value);
+        calendar.add(Calendar.DATE, days);
+        return calendar.getTime();
     }
 }

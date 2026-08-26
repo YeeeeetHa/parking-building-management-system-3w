@@ -204,6 +204,7 @@ body:has(.sp-admin-page) #root {
 
 .sp-page-header-action {
   align-self: flex-start;
+  max-width: min(100%, 28rem);
 }
 
 /* Monthly pass management */
@@ -4385,6 +4386,55 @@ body:has(.sp-admin-page) #root {
 .sp-shift-preset-row .btn {
   text-align: left;
   padding: 0.85rem 1rem;
+}
+
+.sp-pattern-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.sp-pattern-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.sp-pattern-day {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 3.6rem;
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  color: #374151;
+}
+
+.sp-pattern-day input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sp-pattern-day.is-on {
+  border-color: #0f766e;
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.sp-pattern-preview {
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.9rem;
 }
 
 .sp-today-shift-card {
