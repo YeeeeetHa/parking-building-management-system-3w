@@ -237,6 +237,28 @@ public class VehicleService {
         }
         ex.setDescription(desc);
         em.persist(ex);
+
+        final String finalDisputerEmail = owner.getEmail();
+        final String finalDisputerName = owner.getName();
+        final String finalLicensePlate = licensePlate;
+        final String finalOriginalOwnerEmail = currentOwner != null ? currentOwner.getEmail() : null;
+        final String finalOriginalOwnerName = currentOwner != null ? currentOwner.getName() : null;
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (finalDisputerEmail != null && !finalDisputerEmail.trim().isEmpty()) {
+                        utils.GmailNotifier.sendDisputeStartDisputer(finalDisputerEmail, finalDisputerName, finalLicensePlate);
+                    }
+                    if (finalOriginalOwnerEmail != null && !finalOriginalOwnerEmail.trim().isEmpty()) {
+                        utils.GmailNotifier.sendDisputeStartOriginalOwner(finalOriginalOwnerEmail, finalOriginalOwnerName, finalLicensePlate);
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            }
+        }).start();
     }
 
     private void createPlateApprovalRequest(EntityManager em, String licensePlate, Customer owner) {

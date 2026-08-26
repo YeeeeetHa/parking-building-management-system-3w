@@ -442,6 +442,92 @@ public final class GmailNotifier {
      * @param licensePlate the license plate of the vehicle
      * @return true if sent successfully
      */
+    /**
+     * Sends an email notification to the disputer (new owner claiming the vehicle) when a dispute starts.
+     */
+    public static boolean sendDisputeStartDisputer(String recipient, String disputerName, String licensePlate) {
+        if (blank(recipient)) return false;
+        String subject = "SmartParking - Vehicle Ownership Dispute Initiated";
+        String html = "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
+                + "<div style=\"max-width:600px;margin:24px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
+                + "<div style=\"background:#0f8b82;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
+                + "<div style=\"margin-top:5px;opacity:.9\">Ownership Dispute Initiated</div></div>"
+                + "<div style=\"padding:26px 28px\"><p>Hello <strong>" + html(disputerName) + "</strong>,</p>"
+                + "<p>Your ownership dispute and transfer request for the vehicle with license plate <b>" + html(licensePlate) + "</b> has been successfully submitted.</p>"
+                + "<div style=\"background:#f0fdfa;border:1px solid #ccfbf1;border-radius:10px;padding:16px;margin:20px 0\">"
+                + "<div style=\"color:#0f766e;font-weight:700;margin-bottom:6px\">Current Status:</div>"
+                + "<p style=\"margin:0;color:#475467;line-height:1.5\">The dispute is currently <b>Pending Manager Review</b>. We are verifying the registration documents you provided. You will receive another notification email as soon as the manager makes a decision.</p>"
+                + "</div>"
+                + "<div style=\"margin-top:24px;font-size:13px;color:#98a2b3\">SmartParking Administration</div>"
+                + "</div></div></body></html>";
+        return EMAIL_SERVICE.sendHtml(recipient, subject, html);
+    }
+
+    /**
+     * Sends an email notification to the original owner when a dispute starts.
+     */
+    public static boolean sendDisputeStartOriginalOwner(String recipient, String originalOwnerName, String licensePlate) {
+        if (blank(recipient)) return false;
+        String subject = "SmartParking - Vehicle Ownership Dispute Filed Notification";
+        String html = "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
+                + "<div style=\"max-width:600px;margin:24px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
+                + "<div style=\"background:#e11d48;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
+                + "<div style=\"margin-top:5px;opacity:.9\">Ownership Dispute Filed</div></div>"
+                + "<div style=\"padding:26px 28px\"><p>Hello <strong>" + html(originalOwnerName) + "</strong>,</p>"
+                + "<p>This is to inform you that another customer has filed an ownership dispute for the vehicle with license plate <b>" + html(licensePlate) + "</b> currently registered to your account.</p>"
+                + "<div style=\"background:#fff1f2;border:1px solid #fecdd3;border-radius:10px;padding:16px;margin:20px 0\">"
+                + "<div style=\"color:#9f1239;font-weight:700;margin-bottom:6px\">What is happening:</div>"
+                + "<p style=\"margin:0;color:#475467;line-height:1.5\">A manager is currently reviewing the ownership documents provided by the disputing party. No changes have been made to your account yet, and your active bookings or passes remain unaffected during the review process.</p>"
+                + "</div>"
+                + "<p style=\"font-size:13px;color:#667085\">If you have any questions or wish to provide proof of ownership, please contact our support team immediately.</p>"
+                + "<div style=\"margin-top:24px;font-size:13px;color:#98a2b3\">SmartParking Administration</div>"
+                + "</div></div></body></html>";
+        return EMAIL_SERVICE.sendHtml(recipient, subject, html);
+    }
+
+    /**
+     * Sends an email notification to the disputer when a dispute is rejected.
+     */
+    public static boolean sendDisputeSettleRejectedDisputer(String recipient, String disputerName, String licensePlate, String note) {
+        if (blank(recipient)) return false;
+        String subject = "SmartParking - Vehicle Ownership Dispute Rejected";
+        String html = "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
+                + "<div style=\"max-width:600px;margin:24px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
+                + "<div style=\"background:#d92d20;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
+                + "<div style=\"margin-top:5px;opacity:.9\">Dispute Request Rejected</div></div>"
+                + "<div style=\"padding:26px 28px\"><p>Hello <strong>" + html(disputerName) + "</strong>,</p>"
+                + "<p>We regret to inform you that your ownership dispute and transfer request for license plate <b>" + html(licensePlate) + "</b> has been <b>rejected</b> by the manager after reviewing the submitted details.</p>"
+                + "<div style=\"background:#fff1f2;border:1px solid #fecdd3;border-radius:10px;padding:16px;margin:20px 0\">"
+                + "<div style=\"color:#b42318;font-weight:700;margin-bottom:6px\">Manager Notes:</div>"
+                + "<p style=\"margin:0;color:#475467;line-height:1.5\">" + (blank(note) ? "No additional details were provided." : html(note)) + "</p>"
+                + "</div>"
+                + "<p style=\"font-size:13px;color:#667085\">If you believe this decision was made in error, you may resubmit the dispute with additional valid documentation.</p>"
+                + "<div style=\"margin-top:24px;font-size:13px;color:#98a2b3\">SmartParking Administration</div>"
+                + "</div></div></body></html>";
+        return EMAIL_SERVICE.sendHtml(recipient, subject, html);
+    }
+
+    /**
+     * Sends an email notification to the original owner when a dispute is rejected.
+     */
+    public static boolean sendDisputeSettleRejectedOriginalOwner(String recipient, String originalOwnerName, String licensePlate) {
+        if (blank(recipient)) return false;
+        String subject = "SmartParking - Vehicle Ownership Dispute Resolved";
+        String html = "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
+                + "<div style=\"max-width:600px;margin:24px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
+                + "<div style=\"background:#0f8b82;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
+                + "<div style=\"margin-top:5px;opacity:.9\">Ownership Dispute Resolved</div></div>"
+                + "<div style=\"padding:26px 28px\"><p>Hello <strong>" + html(originalOwnerName) + "</strong>,</p>"
+                + "<p>Great news! The ownership dispute filed by another customer for your vehicle with license plate <b>" + html(licensePlate) + "</b> has been <b>rejected</b> by our manager.</p>"
+                + "<div style=\"background:#eef9f8;border:1px solid #bfe4e0;border-radius:10px;padding:16px;margin:20px 0\">"
+                + "<div style=\"color:#0a6e68;font-weight:700;margin-bottom:6px\">Resolution Details:</div>"
+                + "<p style=\"margin:0;color:#334155;line-height:1.5\">Your ownership of vehicle <b>" + html(licensePlate) + "</b> remains fully intact. Your active bookings and monthly passes are unchanged.</p>"
+                + "</div>"
+                + "<div style=\"margin-top:24px;font-size:13px;color:#98a2b3\">SmartParking Administration</div>"
+                + "</div></div></body></html>";
+        return EMAIL_SERVICE.sendHtml(recipient, subject, html);
+    }
+
     public static boolean sendVehicleTransferOldOwner(String recipient, String name, String licensePlate) {
         if (blank(recipient)) return false;
         String subject = "SmartParking - Vehicle Ownership Transfer Notice";

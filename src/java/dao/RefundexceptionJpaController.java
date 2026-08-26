@@ -542,6 +542,14 @@ public class RefundexceptionJpaController implements Serializable {
             String oldOwnerName = null;
             String vehiclePlate = null;
 
+            boolean isOwnershipConflictRejection = false;
+            String rejectNewOwnerEmail = null;
+            String rejectNewOwnerName = null;
+            String rejectOldOwnerEmail = null;
+            String rejectOldOwnerName = null;
+            String rejectPlate = null;
+            String rejectNote = null;
+
             if ("approve".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "manual_required", "escalated", "failed")) return conflict(em, currentStatus);
                 if (isOrphanRefund(refundWorkflow, current)) return orphanConflict(em, "Refund cannot be approved because no captured payment exists.");
@@ -551,6 +559,30 @@ public class RefundexceptionJpaController implements Serializable {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "manual_required", "escalated", "failed", "on_hold")) return conflict(em, currentStatus);
                 nextStatus = "rejected";
                 if (refundWorkflow) paymentStatus = "refund_rejected";
+
+                if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType())) {
+                    isOwnershipConflictRejection = true;
+                    rejectNewOwnerEmail = current.getCustomerEmail();
+                    rejectNewOwnerName = current.getCustomerName();
+                    rejectPlate = current.getLicensePlate();
+                    rejectNote = note;
+
+                    if (rejectPlate != null) {
+                        String normalizedPlate = utils.InputValidator.normalizePlate(rejectPlate);
+                        java.util.List<dto.Vehicle> vehs = em.createNativeQuery(
+                            "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
+                            .setParameter(1, normalizedPlate)
+                            .getResultList();
+                        if (!vehs.isEmpty()) {
+                            dto.Vehicle v = vehs.get(0);
+                            dto.Customer oldOwner = v.getCustomerId();
+                            if (oldOwner != null) {
+                                rejectOldOwnerEmail = oldOwner.getEmail();
+                                rejectOldOwnerName = oldOwner.getName();
+                            }
+                        }
+                    }
+                }
             } else if ("acknowledge".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "escalated")) return conflict(em, currentStatus);
                 nextStatus = "acknowledged";
@@ -813,6 +845,31 @@ public class RefundexceptionJpaController implements Serializable {
                         } catch (Exception ex) {
                             java.util.logging.Logger.getLogger(RefundexceptionJpaController.class.getName())
                                 .log(java.util.logging.Level.SEVERE, "Error sending vehicle transfer emails", ex);
+                        }
+                    }
+                }).start();
+            }
+
+            if (isOwnershipConflictRejection) {
+                final String finalRejectNewOwnerEmail = rejectNewOwnerEmail;
+                final String finalRejectNewOwnerName = rejectNewOwnerName;
+                final String finalRejectOldOwnerEmail = rejectOldOwnerEmail;
+                final String finalRejectOldOwnerName = rejectOldOwnerName;
+                final String finalRejectPlate = rejectPlate;
+                final String finalRejectNote = rejectNote;
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            if (finalRejectNewOwnerEmail != null && !finalRejectNewOwnerEmail.trim().isEmpty()) {
+                                utils.GmailNotifier.sendDisputeSettleRejectedDisputer(finalRejectNewOwnerEmail, finalRejectNewOwnerName, finalRejectPlate, finalRejectNote);
+                            }
+                            if (finalRejectOldOwnerEmail != null && !finalRejectOldOwnerEmail.trim().isEmpty()) {
+                                utils.GmailNotifier.sendDisputeSettleRejectedOriginalOwner(finalRejectOldOwnerEmail, finalRejectOldOwnerName, finalRejectPlate);
+                            }
+                        } catch (Exception ex) {
+                            java.util.logging.Logger.getLogger(RefundexceptionJpaController.class.getName())
+                                .log(java.util.logging.Level.SEVERE, "Error sending vehicle dispute rejection emails", ex);
                         }
                     }
                 }).start();
