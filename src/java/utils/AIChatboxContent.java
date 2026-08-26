@@ -137,6 +137,82 @@ public class AIChatboxContent {
             + "If you do not have a booking, staff can create a walk-in "
             + "booking for you at the gate.";
 
+    /**
+     * Builds the Privacy Policy answer for the chatbox, reflecting the
+     * configurable gate image retention period read from the system config
+     * ({@code FACE_IMAGE_RETENTION_DAYS}; defaults to 30 days when unset).
+     *
+     * @param configDao the system config DAO used to read the retention setting
+     * @return the privacy policy answer text
+     */
+    public static String buildPrivacyPolicyAnswer(SystemConfigJpaController configDao) {
+        int retentionDays = 30;
+        if (configDao != null) {
+            try {
+                String value = configDao.getValue("FACE_IMAGE_RETENTION_DAYS");
+                if (value != null && !value.trim().isEmpty()) {
+                    retentionDays = Integer.parseInt(value.trim());
+                }
+            } catch (Exception ignored) {
+                // fall back to the default 30 days
+            }
+        }
+
+        return "SmartParking's Privacy Policy (last updated July 18, 2026) explains "
+            + "what information we handle and why.\n"
+            + "Information we collect: contact and account details (name, email, "
+            + "login), vehicle and parking details (license plate, vehicle type, "
+            + "selected slot, entry and exit times, ticket status, booking "
+            + "history), transaction details (amount, payment method, status), "
+            + "support content (feedback, issue reports), technical information "
+            + "(browser/device data, access logs), and gate security imagery (a "
+            + "face photo at check-in and an exit photo at check-out used as "
+            + "parking-session evidence).\n"
+            + "How we use it: create and manage bookings and tickets, calculate "
+            + "fees and process payments, verify identities and protect security, "
+            + "respond to support requests, and maintain audit records.\n"
+            + "Sharing: we do not sell your personal information. We may share "
+            + "limited data with service providers (payment, authentication, email, "
+            + "security, infrastructure, support) and disclose when required by law.\n"
+            + "Retention: we keep information only as long as needed for parking "
+            + "operations, transactions, security, and legal obligations. Gate face "
+            + "and exit photos are automatically deleted after the configured "
+            + "retention period (currently " + retentionDays + " days).\n"
+            + "Your choices: request access, correction, or deletion where "
+            + "applicable, or raise a privacy concern. Contact us at 0813 583 888 "
+            + "or E2a-7 D1 Street, High-Tech Park, Thu Duc, Ho Chi Minh City.";
+    }
+
+    public static final String ANSWER_TERMS_OF_SERVICE =
+            "SmartParking's Terms of Service (last updated July 18, 2026) describe "
+            + "the rules for using the service.\n"
+            + "Acceptance: by using SmartParking you agree to these terms and our "
+            + "Privacy Policy. Parking facility rules and posted safety "
+            + "instructions also apply while on site.\n"
+            + "Accounts: provide accurate, current information and safeguard your "
+            + "account; notify us promptly of any suspected unauthorized use.\n"
+            + "Bookings and tickets: bookings depend on live slot availability and "
+            + "are confirmed only when the system issues a valid booking or ticket. "
+            + "Your QR code is unique to your session, so do not share or alter it. "
+            + "Park in your assigned slot and follow entry and exit instructions.\n"
+            + "Prices and payments: fees use the applicable vehicle type, duration, "
+            + "pricing rules, and displayed caps. You agree to pay the final amount "
+            + "at checkout. Digital payments are processed by a third-party "
+            + "provider. Refunds are reviewed based on the transaction record.\n"
+            + "Acceptable use: no false information, no duplicating or tampering "
+            + "with QR codes or tickets, no unauthorized access, no disrupting the "
+            + "website, payment flow, gate equipment, sensors, or security systems, "
+            + "and no unlawful, unsafe, or fraudulent activity.\n"
+            + "Availability: service may be interrupted by maintenance, network "
+            + "issues, equipment faults, or events outside our control; access may "
+            + "be restricted to protect users or investigate misuse.\n"
+            + "Responsibility: you are responsible for your vehicle and belongings; "
+            + "SmartParking is not liable for indirect losses or events outside its "
+            + "reasonable control.\n"
+            + "Changes and contact: terms may be updated, and continued use means the "
+            + "revised terms apply. Contact 0813 583 888 or E2a-7 D1 Street, "
+            + "High-Tech Park, Thu Duc, Ho Chi Minh City.";
+
     public static final String ANSWER_GREETING =
             "Hello. I can help you book a parking space, find your booking, "
             + "check pricing and zones, subscribe to a monthly pass online, "
@@ -163,7 +239,8 @@ public class AIChatboxContent {
             + "Your primary knowledge comes from the knowledge base below. "
             + "If a question is about SmartParking (booking, tracking, "
             + "payments, parking slots, pricing, monthly passes, accounts, "
-            + "feedback, vehicle types, or parking in general), answer "
+            + "feedback, vehicle types, the privacy policy, the terms of "
+            + "service, or parking in general), answer "
             + "helpfully with short practical steps. "
             + "If a question is somewhat unrelated but the customer seems "
             + "confused or lost, be kind and gently guide them back to what "
@@ -325,6 +402,10 @@ public class AIChatboxContent {
         } catch (Exception ignored) {
             kb.append("see website for details. ");
         }
+
+        // ── Privacy Policy & Terms of Service (static content, dynamic retention) ──
+        kb.append("PRIVACY POLICY: ").append(buildPrivacyPolicyAnswer(configDao)).append(" ");
+        kb.append("TERMS OF SERVICE: ").append(ANSWER_TERMS_OF_SERVICE).append(" ");
 
         return kb.toString();
     }

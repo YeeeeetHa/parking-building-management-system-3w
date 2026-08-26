@@ -238,6 +238,11 @@ public class SystemConfigController extends BaseHttpServlet {
                 return number >= 0 && number <= 365 ? null
                         : "Overstay payment deadline must be between 0 and 365 days.";
             }
+            if ("FACE_IMAGE_RETENTION_DAYS".equals(key)) {
+                int number = Integer.parseInt(trimmed);
+                return number >= 1 && number <= 365 ? null
+                        : "Face image retention must be between 1 and 365 days.";
+            }
             if ("MAX_OVERNIGHT_CHARGE".equals(key) || "MIN_PARKING_FEE".equals(key)) {
                 BigDecimal amount = new BigDecimal(trimmed);
                 return amount.signum() >= 0 && amount.compareTo(new BigDecimal("10000000")) <= 0
