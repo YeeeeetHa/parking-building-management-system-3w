@@ -567,6 +567,13 @@ public class ParkingslotJpaController implements Serializable {
                     + "AND UPPER(LTRIM(RTRIM(COALESCE(a.status, 'ACTIVE')))) = 'ACTIVE' "
                     + "AND UPPER(LTRIM(RTRIM(COALESCE(f.status, 'ACTIVE')))) = 'ACTIVE' "
                     + "AND UPPER(LTRIM(RTRIM(COALESCE(b.status, 'ACTIVE')))) = 'ACTIVE' ";
+            // Active slot holds by other customers block the requested window
+            // exactly like the hold endpoint (arrival/departure padded by the
+            // turnaround buffer). The caller's own hold is excluded so their
+            // currently selected slot stays visible as available.
+            String ownHoldExclusion = (ownHoldId != null && ownHoldToken != null)
+                    ? " AND NOT (h.slot_hold_id = ? AND h.hold_token = ?) "
+                    : " ";
             String sql = hasWindow
                     ? "SELECT s.slot_id, s.slot_code, s.slot_type, "
                     + "CASE WHEN LOWER(LTRIM(RTRIM(s.status))) IN ('maintenance','out of service') THEN s.status "
@@ -578,7 +585,14 @@ public class ParkingslotJpaController implements Serializable {
                     + "WHEN EXISTS (SELECT 1 FROM dbo.Ticket t JOIN dbo.Booking b ON t.booking_id = b.booking_id "
                     + "WHERE b.slot_id = s.slot_id AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
                     + "AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED')) "
-                    + "THEN 'Reserved' ELSE 'Empty' END"
+                    + "THEN 'Reserved' "
+                    + "WHEN EXISTS (SELECT 1 FROM dbo.Slot_hold h "
+                    + "WHERE h.slot_id = s.slot_id "
+                    + "AND LOWER(LTRIM(RTRIM(h.status))) = 'active' AND h.hold_until > GETDATE() "
+                    + "AND h.arrival_time < DATEADD(minute, ?, ?) "
+                    + "AND DATEADD(minute, -?, ?) < h.departure_time"
+                    + ownHoldExclusion
+                    + ") THEN 'Reserved' ELSE 'Empty' END"
                     + locationCols
                     + "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON s.area_id = a.area_id"
                     + locationJoins
@@ -596,6 +610,15 @@ public class ParkingslotJpaController implements Serializable {
                 query.setParameter(2, departureTime);
                 query.setParameter(3, bufferMin);
                 query.setParameter(4, arrivalTime);
+                // Slot_hold window overlap check (same formula as /payment/hold)
+                query.setParameter(5, bufferMin);
+                query.setParameter(6, departureTime);
+                query.setParameter(7, bufferMin);
+                query.setParameter(8, arrivalTime);
+                if (ownHoldId != null && ownHoldToken != null) {
+                    query.setParameter(9, ownHoldId);
+                    query.setParameter(10, ownHoldToken);
+                }
             }
             List rows = query.getResultList();
             List<String[]> result = new ArrayList<String[]>();

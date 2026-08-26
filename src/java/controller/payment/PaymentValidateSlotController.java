@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Date;
 
 import javax.persistence.EntityManager;
+import javax.persistence.Query;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -28,6 +29,8 @@ public class PaymentValidateSlotController extends HttpServlet {
         try {
             Integer slotId = PaymentSupport.parseInteger(request.getParameter("slotId"));
             String slotCode = PaymentSupport.trim(request.getParameter("slotCode"));
+            Integer holdId = PaymentSupport.parseInteger(request.getParameter("holdId"));
+            String holdToken = PaymentSupport.trim(request.getParameter("holdToken"));
             Date arrival = PaymentSupport.parseDate(request.getParameter("arrivalTime"));
             Date departure = PaymentSupport.parseDate(request.getParameter("departureTime"));
             if (slotId == null || arrival == null || departure == null) {
@@ -87,6 +90,37 @@ public class PaymentValidateSlotController extends HttpServlet {
                             + "for a time that overlaps with yours. "
                             + "Please choose a different space or adjust your times "
                             + "so there is at least " + bufferMin + " minutes between bookings.")
+                            + "\"}");
+                    return;
+                }
+
+                // Active slot holds block the window exactly like /payment/hold.
+                // The caller's own hold (holdId/holdToken) is excluded.
+                boolean ownHoldKnown = holdId != null && holdToken != null && !holdToken.isEmpty();
+                String holdConflictSql = "SELECT COUNT(1) FROM dbo.Slot_hold WHERE slot_id = ? "
+                        + "AND LOWER(LTRIM(RTRIM(status))) = 'active' AND hold_until > GETDATE() "
+                        + "AND arrival_time < DATEADD(minute, ?, ?) "
+                        + "AND DATEADD(minute, -?, ?) < departure_time "
+                        + (ownHoldKnown ? "AND NOT (slot_hold_id = ? AND hold_token = ?) " : "");
+                Query holdQuery = em.createNativeQuery(holdConflictSql)
+                        .setParameter(1, slotId)
+                        .setParameter(2, bufferMin)
+                        .setParameter(3, departure)
+                        .setParameter(4, bufferMin)
+                        .setParameter(5, arrival);
+                if (ownHoldKnown) {
+                    holdQuery.setParameter(6, holdId);
+                    holdQuery.setParameter(7, holdToken);
+                }
+                Number holdConflicts = (Number) holdQuery.getSingleResult();
+                if (holdConflicts != null && holdConflicts.longValue() > 0L) {
+                    String displayCode = (slotCode != null && !slotCode.isEmpty())
+                            ? slotCode : "Slot #" + slotId;
+                    response.getWriter().write(
+                            "{\"available\":false,\"reason\":\""
+                            + PaymentSupport.escapeJson(displayCode + " is temporarily held by another customer "
+                            + "for a time that overlaps with yours. "
+                            + "Please choose a different space or try again in a few minutes.")
                             + "\"}");
                     return;
                 }

@@ -398,7 +398,13 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
 
     try {
       const query = arrivalTime && departureTime
-        ? "?" + new URLSearchParams({ arrivalTime, departureTime }).toString()
+        ? "?" +
+          new URLSearchParams({
+            arrivalTime,
+            departureTime,
+            ...(holdId ? { holdId: String(holdId) } : {}),
+            ...(holdTokenRef.current ? { holdToken: holdTokenRef.current } : {}),
+          }).toString()
         : "";
       const res = await fetch(apiUrl("/api/v1/payment/slots" + query));
       if (!res.ok) throw new Error("Failed to load slots");
@@ -470,7 +476,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     } finally {
       if (reqId === slotRequestIdRef.current) setLoadingSlots(false);
     }
-  }, [arrivalTime, departureTime]);
+  }, [arrivalTime, departureTime, holdId]);
 
   useEffect(() => {
     loadSlotMap();
@@ -1118,6 +1124,8 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         slotCode: selectedSlotCode ?? "",
         arrivalTime,
         departureTime,
+        ...(holdId ? { holdId: String(holdId) } : {}),
+        ...(holdTokenRef.current ? { holdToken: holdTokenRef.current } : {}),
       });
       const res = await fetch(apiUrl("/api/v1/payment/validate-slot?" + params.toString()));
       if (!res.ok) return true; // backend error → let the user proceed, final check will catch it
@@ -1130,7 +1138,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     } catch {
       return true; // network error → let user proceed, final check at submit will catch it
     }
-  }, [selectedSlotId, selectedSlotCode, arrivalTime, departureTime]);
+  }, [selectedSlotId, selectedSlotCode, arrivalTime, departureTime, holdId]);
 
   const goToStep = useCallback(
     async (step: number) => {
