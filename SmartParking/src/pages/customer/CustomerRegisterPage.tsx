@@ -272,8 +272,8 @@ export default function CustomerRegisterPage() {
                     setEmailErr('')
                     setOtpSent(false)
                     setOtpSuccessMsg('')
+                    setOtpTimer(0)
                   }}
-                  disabled={otpSent && otpTimer > 0}
                 />
               </div>
               <button

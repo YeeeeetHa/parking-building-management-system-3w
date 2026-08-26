@@ -1811,9 +1811,9 @@ export default function CustomerDashboardPage() {
                                       if (profileErrors.email) setProfileErrors(p => ({ ...p, email: '' }));
                                       setChangeEmailOtpSent(false);
                                       setChangeEmailOtpSuccessMsg('');
+                                      setChangeEmailOtpTimer(0);
                                     }}
                                     style={{ flex: 1 }}
-                                    disabled={changeEmailOtpSent && changeEmailOtpTimer > 0}
                                   />
                                   {profileForm.email.trim().toLowerCase() !== customer?.email?.trim().toLowerCase() && (
                                     <button
@@ -1838,6 +1838,23 @@ export default function CustomerDashboardPage() {
                                     </button>
                                   )}
                                 </div>
+                                {profileForm.email.trim().toLowerCase() !== customer?.email?.trim().toLowerCase() && (
+                                  <div className="mt-1">
+                                    <button
+                                      type="button"
+                                      className="btn btn-link btn-sm text-decoration-none p-0"
+                                      style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 500 }}
+                                      onClick={() => {
+                                        setProfileForm({ ...profileForm, email: customer.email });
+                                        setChangeEmailOtpSent(false);
+                                        setChangeEmailOtpSuccessMsg('');
+                                        setChangeEmailOtpTimer(0);
+                                      }}
+                                    >
+                                      <i className="bi bi-x-circle me-1"></i> Cancel Change
+                                    </button>
+                                  </div>
+                                )}
                                 {profileErrors.email && <div className={styles.fieldError}>{profileErrors.email}</div>}
                                 {changeEmailOtpSuccessMsg && <div className="text-success small mt-1"><i aria-hidden="true" className="bi bi-check-circle-fill"></i> {changeEmailOtpSuccessMsg}</div>}
                               </div>
