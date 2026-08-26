@@ -51,8 +51,15 @@ public class PricingRulePublicController extends HttpServlet {
             List<Pricingrules> rules = pricingRuleDao.listActive();
 
             // Groups rules by vehicle type, preserving insertion order.
-            Map<Integer, VehicleTypeGroup> groups = new LinkedHashMap<>();
+            Map<Integer, Pricingrules> latestRules = new LinkedHashMap<>();
             for (Pricingrules rule : rules) {
+                Vehicletype vt = rule.getVehicleTypeId();
+                if (vt == null) continue;
+                latestRules.put(vt.getVehicleTypeId(), rule);
+            }
+
+            Map<Integer, VehicleTypeGroup> groups = new LinkedHashMap<>();
+            for (Pricingrules rule : latestRules.values()) {
                 Vehicletype vt = rule.getVehicleTypeId();
                 if (vt == null) continue;
 
