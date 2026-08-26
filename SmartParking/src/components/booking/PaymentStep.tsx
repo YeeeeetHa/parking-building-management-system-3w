@@ -117,10 +117,17 @@ export default function PaymentStep({
                 : loadingQuote
                   ? "Calculating..."
                   : quoteAmount !== null
-                    ? formatVnd(quoteAmount)
+                    ? (paymentMethod === "VNPay" && quoteAmount < 10000 && quoteAmount > 0)
+                      ? formatVnd(10000)
+                      : formatVnd(quoteAmount)
                     : "Unavailable"}
             </strong>
           </div>
+          {paymentMethod === "VNPay" && quoteAmount !== null && quoteAmount < 10000 && quoteAmount > 0 && (
+            <div className="text-warning small text-end mt-1" style={{ fontSize: "0.75rem", fontWeight: 500 }}>
+              <i className="bi bi-info-circle me-1"></i> Adjusted to VNPay minimum limit (10,000 VND)
+            </div>
+          )}
         </div>
 
         {isMonthlyPass ? (
