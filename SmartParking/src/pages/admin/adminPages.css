@@ -572,6 +572,77 @@ body:has(.sp-admin-page) #root {
   width: min(960px, 100%);
 }
 
+/* ── Sortable Table Headers & Compact Triangles ─────────────── */
+.th-sortable {
+  cursor: pointer !important;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.th-sortable:hover {
+  background-color: rgba(13, 110, 253, 0.05) !important;
+  color: #0d6efd !important;
+}
+
+.th-sort-active {
+  color: #0d6efd !important;
+  font-weight: 700;
+}
+
+.sp-sort-triangles {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-left: 4px;
+  height: 13px;
+  vertical-align: middle;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.sp-tri {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  opacity: 0.35;
+  transition: opacity 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.sp-tri-up {
+  border-bottom: 4px solid #64748b;
+}
+
+.sp-tri-down {
+  border-top: 4px solid #64748b;
+}
+
+.th-sortable:hover .sp-tri {
+  opacity: 0.7;
+}
+
+.sp-sort-triangles.sort-asc .sp-tri-up {
+  border-bottom-color: #0d6efd;
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+.sp-sort-triangles.sort-asc .sp-tri-down {
+  opacity: 0.15;
+}
+
+.sp-sort-triangles.sort-desc .sp-tri-down {
+  border-top-color: #0d6efd;
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+.sp-sort-triangles.sort-desc .sp-tri-up {
+  opacity: 0.15;
+}
+
 .sp-modal-header,
 .sp-modal-footer {
   display: flex;

@@ -6,7 +6,7 @@ import NavBar from '../../components/NavBar'
 import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import SuccessOverlay from '../../components/SuccessOverlay'
 import { apiUrl } from '../admin/adminApi'
-import { formatPlanName } from './CustomerDashboardPage'
+import { formatPlanName } from '../../utils/monthlyPassI18n'
 import styles from './CustomerDashboard.module.css'
 import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 

@@ -1592,14 +1592,6 @@ public class FacilityManagementController extends HttpServlet {
             }
         }
 
-        // Block disabling an occupied slot
-        if (isActive != null && "false".equalsIgnoreCase(isActive)) {
-            if ("OCCUPIED".equalsIgnoreCase(s.getStatus()) || slotDao.findLiveBookingBySlot(id) != null) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                response.getWriter().write("{\"success\":false,\"message\":\"Cannot disable an occupied or reserved slot\"}");
-                return;
-            }
-        }
         slotDao.editNative(s);
         if (!Objects.equals(oldStatus, s.getStatus()) || !Objects.equals(oldActive, s.getIsActive())) {
             recordFacilityActivity(request, "SLOT_STATUS_UPDATE", "Parking_slot", id,
@@ -1768,11 +1760,6 @@ public class FacilityManagementController extends HttpServlet {
                         updatedCount++;
                         break;
                     case "disable":
-                        if (isOccupied) {
-                            skippedCount++;
-                            skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied or reserved.");
-                            continue;
-                        }
                         s.setIsActive(false);
                         slotDao.editNative(s);
                         updatedCount++;

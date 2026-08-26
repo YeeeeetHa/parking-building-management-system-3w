@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { formatDate, requestJson, titleCase } from './adminApi'
-import { AdminLayout, Alert, Modal, ModalFooter, ModalHeader } from './adminShared'
+import { AdminLayout, Alert, Modal, ModalFooter, ModalHeader, ThSort, useTableSort } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -143,6 +143,8 @@ export default function AdminStaffManagementPage() {
     })
   }, [staff, nameSearch, phoneSearch, emailSearch, roleFilter, statusFilter, startDate, endDate])
 
+  const { sortedItems: sortedStaff, sortKey, sortDir, handleSort, resetSort } = useTableSort(filtered, 'create_at', 'desc')
+
   const hasActiveFilters = Boolean(
     nameSearch ||
     phoneSearch ||
@@ -150,7 +152,9 @@ export default function AdminStaffManagementPage() {
     roleFilter !== 'ALL' ||
     statusFilter !== 'ALL' ||
     startDate ||
-    endDate
+    endDate ||
+    sortKey !== 'create_at' ||
+    sortDir !== 'desc'
   )
 
   function resetFilters() {
@@ -161,6 +165,7 @@ export default function AdminStaffManagementPage() {
     setStatusFilter('ALL')
     setStartDate('')
     setEndDate('')
+    resetSort('create_at', 'desc')
   }
 
   // Calculated counts fallback
@@ -651,13 +656,13 @@ export default function AdminStaffManagementPage() {
           <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.81rem' }}>
             <thead className="table-light">
               <tr style={{ fontSize: '0.73rem', letterSpacing: '0.5px' }}>
-                <th style={{ width: '45px' }}>ID</th>
-                <th>NAME</th>
-                <th>PHONE</th>
-                <th>EMAIL</th>
-                <th style={{ width: '85px' }}>ROLE</th>
-                <th style={{ width: '85px' }}>STATUS</th>
-                <th style={{ width: '150px' }}>CREATED AT</th>
+                <ThSort label="ID" sortKey="staff_id" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '60px' }} />
+                <ThSort label="NAME" sortKey="name" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                <ThSort label="PHONE" sortKey="phone" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '130px' }} />
+                <ThSort label="EMAIL" sortKey="email" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} />
+                <ThSort label="ROLE" sortKey="role" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '95px' }} />
+                <ThSort label="STATUS" sortKey="status" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '95px' }} />
+                <ThSort label="CREATED AT" sortKey="create_at" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '150px' }} />
                 <th className="text-end pe-3" style={{ width: '100px' }}>ACTIONS</th>
               </tr>
             </thead>
@@ -670,7 +675,7 @@ export default function AdminStaffManagementPage() {
                   </td>
                 </tr>
               )}
-              {!loading && !filtered.length && (
+              {!loading && !sortedStaff.length && (
                 <tr>
                   <td colSpan={8} className="text-center text-muted py-4">
                     <i className="bi bi-inbox fs-4 d-block mb-1 text-secondary" />
@@ -679,7 +684,7 @@ export default function AdminStaffManagementPage() {
                 </tr>
               )}
               {!loading &&
-                filtered.map((row) => {
+                sortedStaff.map((row) => {
                   const isActive = row.status.toLowerCase() === 'active'
                   const isDeleted = row.status.toLowerCase() === 'deleted' || row.status.toLowerCase() === 'removed'
 

@@ -1,6 +1,6 @@
 import { useState, useMemo, type FormEvent } from 'react'
 import { requestJson } from '../adminApi'
-import { Modal, ModalHeader, ModalFooter } from '../adminShared'
+import { Modal, ModalHeader, ModalFooter, useTableSort } from '../adminShared'
 import DataTable from '../../../components/DataTable'
 import { BASE } from './types'
 import type { Building, Floor, Area, VehicleType } from './types'
@@ -219,45 +219,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
   const [areaStatusFilter, setAreaStatusFilter] = useState('ALL')
   const [areaStartDate, setAreaStartDate] = useState('')
   const [areaEndDate, setAreaEndDate] = useState('')
-
-  // Active status dropdown row ID for zones table
   const [openStatusDropdownAreaId, setOpenStatusDropdownAreaId] = useState<number | null>(null)
-
-  const hasActiveFloorFilters = Boolean(
-    floorCodeFilter ||
-    floorNameFilter ||
-    floorBuildingFilter ||
-    floorStatusFilter !== 'ALL' ||
-    floorStartDate ||
-    floorEndDate
-  )
-
-  const resetFloorFilters = () => {
-    setFloorCodeFilter('')
-    setFloorNameFilter('')
-    setFloorBuildingFilter('')
-    setFloorStatusFilter('ALL')
-    setFloorStartDate('')
-    setFloorEndDate('')
-  }
-
-  const hasActiveAreaFilters = Boolean(
-    areaCodeFilter ||
-    areaFloorFilter ||
-    areaVehicleTypeFilter ||
-    areaStatusFilter !== 'ALL' ||
-    areaStartDate ||
-    areaEndDate
-  )
-
-  const resetAreaFilters = () => {
-    setAreaCodeFilter('')
-    setAreaFloorFilter('')
-    setAreaVehicleTypeFilter('')
-    setAreaStatusFilter('ALL')
-    setAreaStartDate('')
-    setAreaEndDate('')
-  }
 
   // Filtered floors
   const filteredFloors = useMemo(() => {
@@ -300,9 +262,55 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
     })
   }, [areas, areaCodeFilter, areaFloorFilter, areaVehicleTypeFilter, areaStatusFilter, areaStartDate, areaEndDate])
 
+  const { sortedItems: sortedFloors, sortKey: floorSortKey, sortDir: floorSortDir, handleSort: handleFloorSort, resetSort: resetFloorSort } = useTableSort(filteredFloors, 'createdAt', 'desc')
+  const { sortedItems: sortedAreas, sortKey: areaSortKey, sortDir: areaSortDir, handleSort: handleAreaSort, resetSort: resetAreaSort } = useTableSort(filteredAreas, 'createdAt', 'desc')
+
+  const hasActiveFloorFilters = Boolean(
+    floorCodeFilter ||
+    floorNameFilter ||
+    floorBuildingFilter ||
+    floorStatusFilter !== 'ALL' ||
+    floorStartDate ||
+    floorEndDate ||
+    floorSortKey !== 'createdAt' ||
+    floorSortDir !== 'desc'
+  )
+
+  const resetFloorFilters = () => {
+    setFloorCodeFilter('')
+    setFloorNameFilter('')
+    setFloorBuildingFilter('')
+    setFloorStatusFilter('ALL')
+    setFloorStartDate('')
+    setFloorEndDate('')
+    resetFloorSort('createdAt', 'desc')
+  }
+
+  const hasActiveAreaFilters = Boolean(
+    areaCodeFilter ||
+    areaFloorFilter ||
+    areaVehicleTypeFilter ||
+    areaStatusFilter !== 'ALL' ||
+    areaStartDate ||
+    areaEndDate ||
+    areaSortKey !== 'createdAt' ||
+    areaSortDir !== 'desc'
+  )
+
+  const resetAreaFilters = () => {
+    setAreaCodeFilter('')
+    setAreaFloorFilter('')
+    setAreaVehicleTypeFilter('')
+    setAreaStatusFilter('ALL')
+    setAreaStartDate('')
+    setAreaEndDate('')
+    resetAreaSort('createdAt', 'desc')
+  }
+
   const floorColumnsList = [
     {
       header: 'Code',
+      sortKey: 'floorCode',
       render: (r: Floor) => (
         <span
           className={`badge ${r.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-dark'}`}
@@ -312,10 +320,11 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
         </span>
       ),
     },
-    { header: 'Building', render: (r: Floor) => <span className="text-muted" style={{ fontSize: '0.8rem' }}>{r.buildingName || '-'}</span> },
-    { header: 'Name', render: (r: Floor) => <span className="fw-semibold" style={{ fontSize: '0.82rem' }}>{r.name || '-'}</span> },
+    { header: 'Building', sortKey: 'buildingName', render: (r: Floor) => <span className="text-muted" style={{ fontSize: '0.8rem' }}>{r.buildingName || '-'}</span> },
+    { header: 'Name', sortKey: 'name', render: (r: Floor) => <span className="fw-semibold" style={{ fontSize: '0.82rem' }}>{r.name || '-'}</span> },
     {
       header: 'Zones',
+      sortKey: 'totalZones',
       render: (r: Floor) => (
         <span className="badge bg-light text-dark border px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
           <i className="bi bi-grid-3x3-gap me-1 text-info"></i>
@@ -325,6 +334,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
     },
     {
       header: 'Slots Capacity',
+      sortKey: 'totalSlots',
       render: (r: Floor) => (
         <span className="badge bg-light text-dark border px-1.5 py-0.5" style={{ fontSize: '0.72rem' }} title={`${r.availableSlots ?? 0} Free / ${r.occupiedSlots ?? 0} Occupied`}>
           <i className="bi bi-p-square me-1 text-success"></i>
@@ -337,6 +347,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
     },
     {
       header: 'Status',
+      sortKey: 'status',
       render: (r: Floor) => {
         const st = (r.status || (r.isActive ? 'ACTIVE' : 'INACTIVE')).toUpperCase()
         const badgeClass =
@@ -350,6 +361,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
     },
     {
       header: 'Created At',
+      sortKey: 'createdAt',
       render: (r: Floor) => (
         <span className="text-muted" style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
           <i className="bi bi-clock me-1 text-secondary"></i>
@@ -438,6 +450,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
   const areaColumnsList = [
     {
       header: 'Zone Code',
+      sortKey: 'areaCode',
       render: (r: Area) => (
         <span
           className={`badge ${r.status === 'REMOVED' ? 'bg-secondary text-decoration-line-through' : 'bg-info text-dark'}`}
@@ -447,9 +460,10 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
         </span>
       ),
     },
-    { header: 'Floor', render: (r: Area) => <span className="text-muted" style={{ fontSize: '0.8rem' }}>{r.floorCode || (floors.find(f => f.floorId === r.floorId)?.floorCode) || '-'}</span> },
+    { header: 'Floor', sortKey: 'floorCode', render: (r: Area) => <span className="text-muted" style={{ fontSize: '0.8rem' }}>{r.floorCode || (floors.find(f => f.floorId === r.floorId)?.floorCode) || '-'}</span> },
     {
       header: 'Vehicle Type',
+      sortKey: 'vehicleTypeId',
       render: (r: Area) => {
         if (r.vehicleTypeId == null) {
           return <span className="fw-semibold text-primary" style={{ fontSize: '0.8rem' }}>Hybrid / Mixed</span>
@@ -460,6 +474,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
     },
     {
       header: 'Slots Total',
+      sortKey: 'totalSlots',
       render: (r: Area) => (
         <span className="badge bg-light text-dark border px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
           <i className="bi bi-p-square me-1 text-primary"></i>
@@ -469,6 +484,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
     },
     {
       header: 'Availability',
+      sortKey: 'availableSlots',
       render: (r: Area) => {
         const breakdown = r.slotsByStatus || {
           Available: r.availableSlots ?? 0,
@@ -512,6 +528,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
     },
     {
       header: 'Status',
+      sortKey: 'status',
       render: (r: Area) => {
         const st = (r.status || (r.isActive ? 'ACTIVE' : 'INACTIVE')).toUpperCase()
         const badgeClass =
@@ -525,6 +542,7 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
     },
     {
       header: 'Created At',
+      sortKey: 'createdAt',
       render: (r: Area) => (
         <span className="text-muted" style={{ fontSize: '0.75rem', whiteSpace: 'nowrap' }}>
           <i className="bi bi-clock me-1 text-secondary"></i>
@@ -754,8 +772,11 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
           <div className="card-body p-0" style={{ maxHeight: '450px', overflowY: 'auto' }}>
             <DataTable
               columns={floorColumnsList}
-              data={filteredFloors}
+              data={sortedFloors}
               loading={loading}
+              currentSortKey={floorSortKey}
+              currentSortDir={floorSortDir}
+              onSort={handleFloorSort}
               keyExtractor={r => r.floorId ?? Math.random()}
               emptyMessage="No floors match current filters."
               className="shadow-none border-0 p-0"
@@ -912,8 +933,11 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
           <div className="card-body p-0" style={{ maxHeight: '450px', overflowY: 'auto' }}>
             <DataTable
               columns={areaColumnsList}
-              data={filteredAreas}
+              data={sortedAreas}
               loading={loading}
+              currentSortKey={areaSortKey}
+              currentSortDir={areaSortDir}
+              onSort={handleAreaSort}
               keyExtractor={r => r.areaId ?? Math.random()}
               emptyMessage="No zones match current filters."
               className="shadow-none border-0 p-0"

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { formatDate, requestJson, titleCase, apiUrl } from './adminApi'
-import { AdminLayout, AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox } from './adminShared'
+import { AdminLayout, AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox, ThSort, useTableSort } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -148,9 +148,13 @@ export default function CustomerManagementPage() {
   }, [tabFromUrl])
   const [plateApprovals, setPlateApprovals] = useState<any[]>([])
   const [approvalsLoading, setApprovalsLoading] = useState(false)
-  const [approvalsSortKey, setApprovalsSortKey] = useState<'date' | 'plate' | 'status' | 'type'>('date')
-  const [approvalsSortOrder, setApprovalsSortOrder] = useState<'asc' | 'desc'>('desc')
   const [approvalsStatusFilter, setApprovalsStatusFilter] = useState<'all' | 'pending' | 'resolved' | 'rejected'>('all')
+
+  const { sortedItems: sortedCustomers, sortKey: custSortKey, sortDir: custSortDir, handleSort: handleCustSort, resetSort: resetCustSort } = useTableSort(
+    customers,
+    'createdAt',
+    'desc'
+  )
 
   const filteredPlateApprovals = useMemo(() => {
     return plateApprovals.filter((item) => {
@@ -168,30 +172,11 @@ export default function CustomerManagementPage() {
     })
   }, [plateApprovals, approvalsStatusFilter])
 
-  const sortedPlateApprovals = useMemo(() => {
-    return [...filteredPlateApprovals].sort((a, b) => {
-      let valA: any = ''
-      let valB: any = ''
-
-      if (approvalsSortKey === 'date') {
-        valA = a.created_at ? new Date(a.created_at).getTime() : 0
-        valB = b.created_at ? new Date(b.created_at).getTime() : 0
-      } else if (approvalsSortKey === 'plate') {
-        valA = a.license_plate || ''
-        valB = b.license_plate || ''
-      } else if (approvalsSortKey === 'status') {
-        valA = a.status || ''
-        valB = b.status || ''
-      } else if (approvalsSortKey === 'type') {
-        valA = a.exception_type || ''
-        valB = b.exception_type || ''
-      }
-
-      if (valA < valB) return approvalsSortOrder === 'asc' ? -1 : 1
-      if (valA > valB) return approvalsSortOrder === 'asc' ? 1 : -1
-      return 0
-    })
-  }, [filteredPlateApprovals, approvalsSortKey, approvalsSortOrder])
+  const { sortedItems: sortedPlateApprovals, sortKey: approvalsSortKey, sortDir: approvalsSortDir, handleSort: handleApprovalsSort, setSortDir: setApprovalsSortDir } = useTableSort(
+    filteredPlateApprovals,
+    'created_at',
+    'desc'
+  )
   const [rejectionModalOpen, setRejectionModalOpen] = useState(false)
   const [targetApprovalId, setTargetApprovalId] = useState<number | null>(null)
   const [rejectionReason, setRejectionReason] = useState('')
@@ -627,6 +612,7 @@ export default function CustomerManagementPage() {
                       setEndDateFilter('')
                       setMinBookingsFilter('')
                       setMinPassesFilter('')
+                      resetCustSort('createdAt', 'desc')
                     }}
                   >
                     Reset Filters
@@ -646,30 +632,31 @@ export default function CustomerManagementPage() {
               <table className="table table-hover align-middle mb-0">
                 <thead className="bg-light text-secondary small text-uppercase">
                   <tr>
-                    <th className="py-3 ps-4">Customer Details</th>
-                    <th className="py-3">Contact Information</th>
-                    <th className="py-3 text-center">Activity Metrics</th>
-                    <th className="py-3 text-center">Account Status</th>
+                    <ThSort label="Customer Details" sortKey="name" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3 ps-4" />
+                    <ThSort label="Contact Information" sortKey="email" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" />
+                    <ThSort label="Activity Metrics" sortKey="totalBookings" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" align="center" />
+                    <ThSort label="Account Status" sortKey="status" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" align="center" />
+                    <ThSort label="Joined Date" sortKey="createdAt" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" />
                     <th className="py-3 text-end pe-4">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading && customers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="text-center py-5">
+                      <td colSpan={6} className="text-center py-5">
                         <div className="spinner-border text-primary me-2" role="status"></div>
                         <span className="text-secondary">Loading customer accounts repository...</span>
                       </td>
                     </tr>
-                  ) : customers.length === 0 ? (
+                  ) : sortedCustomers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="text-center py-5 text-secondary">
+                      <td colSpan={6} className="text-center py-5 text-secondary">
                         <i className="bi bi-person-x fs-1 d-block mb-2 text-muted"></i>
                         <span>No customer records matching your filter selection were found.</span>
                       </td>
                     </tr>
                   ) : (
-                    customers.map((c) => (
+                    sortedCustomers.map((c) => (
                       <tr key={c.customerId} style={{ cursor: 'pointer' }} onClick={() => openDetailModal(c.customerId)}>
                         <td className="ps-4 py-3">
                           <div className="d-flex align-items-center gap-3">
@@ -830,10 +817,10 @@ export default function CustomerManagementPage() {
               <table className="table table-hover align-middle mb-0">
                 <thead className="bg-light text-secondary small text-uppercase">
                   <tr>
-                    <th className="py-3 ps-4">License Plate</th>
-                    <th className="py-3">Customer Details</th>
-                    <th className="py-3">Status</th>
-                    <th className="py-3">Submission Date</th>
+                    <ThSort label="License Plate" sortKey="license_plate" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3 ps-4" />
+                    <ThSort label="Customer Details" sortKey="customer_name" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3" />
+                    <ThSort label="Status" sortKey="status" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3" />
+                    <ThSort label="Submission Date" sortKey="created_at" currentSortKey={approvalsSortKey} currentSortDir={approvalsSortDir} onSort={handleApprovalsSort} className="py-3" />
                     <th className="py-3 text-end pe-4">Actions</th>
                   </tr>
                 </thead>

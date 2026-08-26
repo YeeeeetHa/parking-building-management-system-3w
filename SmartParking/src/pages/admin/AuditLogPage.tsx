@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { requestJson } from './adminApi'
-import { AdminLayout } from './adminShared'
+import { AdminLayout, ThSort, useTableSort } from './adminShared'
 import PageHeader from '../../components/PageHeader'
 
 type AuditEntry = {
@@ -153,8 +153,17 @@ export default function AdminAuditLogPage() {
     })
   }, [logs, nameQuery, targetQuery, detailQuery, actionFilter, startDate, endDate])
 
+  const { sortedItems: sortedLogs, sortKey, sortDir, handleSort, resetSort } = useTableSort(filteredLogs, 'createdAt', 'desc')
+
   const hasActiveFilters = Boolean(
-    nameQuery || targetQuery || detailQuery || actionFilter !== 'ALL' || startDate || endDate
+    nameQuery ||
+    targetQuery ||
+    detailQuery ||
+    actionFilter !== 'ALL' ||
+    startDate ||
+    endDate ||
+    sortKey !== 'createdAt' ||
+    sortDir !== 'desc'
   )
 
   const clearFilters = () => {
@@ -164,6 +173,7 @@ export default function AdminAuditLogPage() {
     setActionFilter('ALL')
     setStartDate('')
     setEndDate('')
+    resetSort('createdAt', 'desc')
   }
 
   return (
@@ -174,19 +184,13 @@ export default function AdminAuditLogPage() {
           description="Review security events and administrative actions performed by staff."
         />
 
-        {/* Multi-field Filter Bar - Strictly fits in one single row */}
+        {/* Multi-field Filter Suite */}
         <div className="card shadow-sm border-0 mb-4 animate__animated animate__fadeIn" style={{ borderRadius: '12px', background: '#fff' }}>
           <div className="card-body p-3">
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'minmax(125px, 1.2fr) minmax(130px, 1.15fr) minmax(115px, 1.05fr) minmax(125px, 1.15fr) minmax(260px, 2.2fr) 92px',
-                gap: '0.5rem',
-                alignItems: 'end',
-              }}
-            >
+            {/* Row 1: Search and Selection Fields */}
+            <div className="row g-2 mb-2">
               {/* Staff Name / Email search */}
-              <div>
+              <div className="col-12 col-sm-6 col-lg-3">
                 <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
                   STAFF ACTOR
                 </label>
@@ -203,7 +207,7 @@ export default function AdminAuditLogPage() {
               </div>
 
               {/* Action Dropdown with ALL possible system actions */}
-              <div>
+              <div className="col-12 col-sm-6 col-lg-3">
                 <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
                   ACTION
                 </label>
@@ -222,7 +226,7 @@ export default function AdminAuditLogPage() {
               </div>
 
               {/* Target Entity search */}
-              <div>
+              <div className="col-12 col-sm-6 col-lg-3">
                 <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
                   TARGET ENTITY
                 </label>
@@ -239,7 +243,7 @@ export default function AdminAuditLogPage() {
               </div>
 
               {/* Details search */}
-              <div>
+              <div className="col-12 col-sm-6 col-lg-3">
                 <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
                   DETAILS
                 </label>
@@ -254,13 +258,16 @@ export default function AdminAuditLogPage() {
                   />
                 </div>
               </div>
+            </div>
 
+            {/* Row 2: Date Range & Action Buttons */}
+            <div className="row g-2 align-items-end pt-1 border-top">
               {/* LOGGED AT Date Range Filter */}
-              <div>
+              <div className="col-12 col-md-7 col-lg-6">
                 <label className="form-label text-muted fw-bold small mb-1" style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
-                  LOGGED AT
+                  LOGGED AT (DATE RANGE)
                 </label>
-                <div className="d-flex align-items-center gap-1">
+                <div className="d-flex align-items-center gap-2">
                   <input
                     type="date"
                     className="form-control form-control-sm"
@@ -279,25 +286,23 @@ export default function AdminAuditLogPage() {
                 </div>
               </div>
 
-              {/* Stacked Reset & Refresh Group */}
-              <div className="d-flex flex-column justify-content-end align-items-end" style={{ minHeight: '52px' }}>
-                <div style={{ height: '16px', marginBottom: '2px', display: 'flex', alignItems: 'center' }}>
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      className="btn btn-link p-0 text-muted text-decoration-none d-inline-flex align-items-center gap-1"
-                      style={{ fontSize: '0.68rem', fontWeight: 700 }}
-                      onClick={clearFilters}
-                      title="Clear all filters"
-                    >
-                      <i className="bi bi-x-circle" /> Reset
-                    </button>
-                  )}
-                </div>
+              {/* Reset & Refresh Buttons */}
+              <div className="col-12 col-md-5 col-lg-6 d-flex align-items-center justify-content-end gap-2 ms-auto">
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                    style={{ height: '32px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '7px', whiteSpace: 'nowrap' }}
+                    onClick={clearFilters}
+                    title="Clear all filters & reset sorting"
+                  >
+                    <i className="bi bi-x-circle" /> Reset Filters
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="btn btn-sm btn-outline-primary w-100 d-flex align-items-center justify-content-center gap-1"
-                  style={{ height: '32px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '7px' }}
+                  className="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center gap-1"
+                  style={{ height: '32px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '7px', whiteSpace: 'nowrap', minWidth: '95px' }}
                   onClick={fetchLogs}
                   disabled={loading}
                 >
@@ -317,14 +322,14 @@ export default function AdminAuditLogPage() {
 
         <div className="card shadow-sm border-0 animate__animated animate__fadeInUp" style={{ borderRadius: '12px', overflow: 'hidden' }}>
           <div className="table-responsive" style={{ maxHeight: '70vh' }}>
-            <table className="table table-hover align-middle mb-0">
+            <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.8rem' }}>
               <thead className="table-light text-secondary">
                 <tr>
-                  <th style={{ width: '175px', paddingLeft: '20px', whiteSpace: 'nowrap' }}>Timestamp</th>
-                  <th style={{ width: '200px' }}>Staff Actor</th>
-                  <th style={{ width: '170px' }}>Action</th>
-                  <th style={{ width: '160px' }}>Target Entity</th>
-                  <th style={{ paddingRight: '20px' }}>Details</th>
+                  <ThSort label="Timestamp" sortKey="createdAt" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '150px', paddingLeft: '16px' }} />
+                  <ThSort label="Staff Actor" sortKey="staffName" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '180px' }} />
+                  <ThSort label="Action" sortKey="action" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '150px' }} />
+                  <ThSort label="Target Entity" sortKey="targetType" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ width: '135px' }} />
+                  <ThSort label="Details" sortKey="detail" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} style={{ paddingRight: '16px' }} />
                 </tr>
               </thead>
               <tbody>
@@ -335,14 +340,14 @@ export default function AdminAuditLogPage() {
                       Loading audit logs...
                     </td>
                   </tr>
-                ) : filteredLogs.length === 0 ? (
+                ) : sortedLogs.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="text-center py-5 text-muted">
                       No audit log entries found matching criteria.
                     </td>
                   </tr>
                 ) : (
-                  filteredLogs.map((log) => (
+                  sortedLogs.map((log) => (
                     <tr key={log.auditId}>
                       <td style={{ paddingLeft: '20px', whiteSpace: 'nowrap' }}>
                         <span className="text-dark small font-monospace" style={{ whiteSpace: 'nowrap' }}>

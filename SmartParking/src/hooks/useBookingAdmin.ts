@@ -24,7 +24,11 @@ export default function useBookingAdmin() {
   const [searchType, setSearchType] = useState('plate')
   const [searchText, setSearchText] = useState('')
   const [filters, setFilters] = useState<BookingFilters>(DEFAULT_BOOKING_FILTERS)
-  const resetFilters = useCallback(() => setFilters(DEFAULT_BOOKING_FILTERS), [])
+  const resetFilters = useCallback(() => {
+    setFilters(DEFAULT_BOOKING_FILTERS)
+    setSortKey('bookingId')
+    setSortDir('desc')
+  }, [])
 
   // ── Pagination & Selection ───────────────────────────────────────────
   const [currentPage, setCurrentPage] = useState(1)
@@ -143,14 +147,72 @@ export default function useBookingAdmin() {
     })
   }, [searchType, searchText, bookings, filters])
 
+  // ── Sorting ──────────────────────────────────────────────────────────
+  const [sortKey, setSortKey] = useState('bookingId')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+
+  const handleSort = (key: string) => {
+    if (sortKey === key) {
+      setSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortKey(key)
+      setSortDir('asc')
+    }
+  }
+
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchType, searchText, filters])
+  }, [searchType, searchText, filters, sortKey, sortDir])
+
+  // ── Sorted Bookings ──────────────────────────────────────────────────
+  const sortedBookings = useMemo(() => {
+    return [...filteredBookings].sort((a: any, b: any) => {
+      let valA: any = a[sortKey]
+      let valB: any = b[sortKey]
+
+      if (sortKey === 'status') {
+        valA = getBookingStatusText(a)
+        valB = getBookingStatusText(b)
+      } else if (sortKey === 'totalAmount') {
+        valA = a.totalAmount ?? a.originalAmount ?? 0
+        valB = b.totalAmount ?? b.originalAmount ?? 0
+      }
+
+      if (valA == null && valB == null) return 0
+      if (valA == null) return sortDir === 'asc' ? 1 : -1
+      if (valB == null) return sortDir === 'asc' ? -1 : 1
+
+      if (typeof valA === 'number' && typeof valB === 'number') {
+        return sortDir === 'asc' ? valA - valB : valB - valA
+      }
+
+      if (valA instanceof Date && valB instanceof Date) {
+        return sortDir === 'asc' ? valA.getTime() - valB.getTime() : valB.getTime() - valA.getTime()
+      }
+
+      const strA = String(valA).trim()
+      const strB = String(valB).trim()
+
+      const isDateA = !isNaN(Date.parse(strA)) && (strA.includes('-') || strA.includes('/') || strA.includes('T') || strA.includes(':'))
+      const isDateB = !isNaN(Date.parse(strB)) && (strB.includes('-') || strB.includes('/') || strB.includes('T') || strB.includes(':'))
+      if (isDateA && isDateB) {
+        const timeA = new Date(strA).getTime()
+        const timeB = new Date(strB).getTime()
+        if (!isNaN(timeA) && !isNaN(timeB)) {
+          return sortDir === 'asc' ? timeA - timeB : timeB - timeA
+        }
+      }
+
+      return sortDir === 'asc'
+        ? strA.toLowerCase().localeCompare(strB.toLowerCase(), undefined, { numeric: true, sensitivity: 'base' })
+        : strB.toLowerCase().localeCompare(strA.toLowerCase(), undefined, { numeric: true, sensitivity: 'base' })
+    })
+  }, [filteredBookings, sortKey, sortDir])
 
   // ── Pagination ───────────────────────────────────────────────────────
   const filteredCount = filteredBookings.length
   const totalPages = Math.ceil(filteredBookings.length / ROWS_PER_PAGE)
-  const paginatedBookings = filteredBookings.slice(
+  const paginatedBookings = sortedBookings.slice(
     (currentPage - 1) * ROWS_PER_PAGE,
     currentPage * ROWS_PER_PAGE,
   )
@@ -545,6 +607,8 @@ export default function useBookingAdmin() {
     // Checkout payment modal
     checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCheckoutPayment,
     checkoutResult, closeCheckoutResult,
+    // Sorting
+    sortKey, sortDir, handleSort,
     // Global
     submitting,
   }

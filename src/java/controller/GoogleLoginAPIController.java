@@ -7,6 +7,7 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import dao.AuditlogJpaController;
 import dao.StaffJpaController;
 import utils.SessionManager;
 import dto.Staff;
@@ -30,6 +31,7 @@ import utils.TokenProvider;
 public class GoogleLoginAPIController extends BaseHttpServlet {
 
     private final StaffJpaController staffDao = JpaFactory.getStaffController();
+    private final AuditlogJpaController auditlogDao = JpaFactory.getAuditlogController();
     private final SessionManager sessionStore = new SessionManager(JpaFactory.getStaffController());
 
     private static final long serialVersionUID = 1L;
@@ -110,6 +112,14 @@ public class GoogleLoginAPIController extends BaseHttpServlet {
             
             // 4. Attach session cookie to the response
             setAuthCookie(request, response, accessToken);
+            
+            // Log audit trail for successful Google login
+            String roleStr = staff.getRole() == null ? "" : staff.getRole().toLowerCase();
+            try {
+                auditlogDao.record(staff.getStaffId(), "LOGIN", "Staff", String.valueOf(staff.getStaffId()), "google_login=true;role=" + roleStr);
+            } catch (Exception auditEx) {
+                log("Audit logging failed during Google login: " + auditEx.getMessage(), auditEx);
+            }
             
             // 5. Respond with success state and account roles
             response.getWriter().write("{\"success\":true,\"access_token\":\"" + HelperUtils.escapeJson(accessToken)

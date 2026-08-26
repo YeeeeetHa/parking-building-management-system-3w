@@ -1,5 +1,6 @@
 import { translatePlanName, translatePlanDesc } from '../../../utils/monthlyPassI18n'
 import type { PassPlanRecord } from '../../../types/monthlyPass'
+import { ThSort, useTableSort } from '../adminShared'
 
 interface PlansTableProps {
   plans: PassPlanRecord[]
@@ -22,6 +23,8 @@ export default function PlansTable({
   onEdit,
   onToggleStatus,
 }: PlansTableProps) {
+  const { sortedItems: sortedPlans, sortKey, sortDir, handleSort } = useTableSort(plans, 'planId', 'asc')
+
   return (
     <div className="card shadow-sm border-0 rounded-4 mb-4 sp-monthly-table-card">
       {/* ── Header ───────────────────────────────────────────────────── */}
@@ -51,16 +54,16 @@ export default function PlansTable({
             <table className="table table-hover align-middle mb-0 sp-monthly-table sp-monthly-plans-table">
               <thead className="table-light text-uppercase small text-secondary">
                 <tr>
-                  <th className="ps-4 py-3">Plan Name</th>
-                  <th className="py-3">Description</th>
-                  <th className="py-3">Price & Duration</th>
-                  <th className="py-3">Target Vehicle</th>
-                  <th className="py-3 text-center">Status</th>
+                  <ThSort label="Plan Name" sortKey="planName" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="ps-4 py-3" />
+                  <ThSort label="Description" sortKey="description" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-3" />
+                  <ThSort label="Price & Duration" sortKey="price" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-3" />
+                  <ThSort label="Target Vehicle" sortKey="vehicleType" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-3" />
+                  <ThSort label="Status" sortKey="status" currentSortKey={sortKey} currentSortDir={sortDir} onSort={handleSort} className="py-3" align="center" />
                   {isAdmin && <th className="text-end pe-4 py-3">Actions</th>}
                 </tr>
               </thead>
               <tbody>
-                {plans.map(pl => (
+                {sortedPlans.map((pl) => (
                   <tr key={pl.planId}>
                     <td className="ps-4 fw-bold text-dark">
                       {translatePlanName(pl.planName, pl.vehicleType)}

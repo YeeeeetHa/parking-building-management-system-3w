@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useTransition, type FormEvent } from 'react'
 import { requestJson } from '../adminApi'
-import { Modal, ModalHeader, ModalFooter } from '../adminShared'
+import { Modal, ModalHeader, ModalFooter, ThSort } from '../adminShared'
 import { BASE, MAP_LAYOUT_OPTIONS } from './types'
 import { resolveEffectiveLayout } from './facilityHelpers'
 import { useSlotSelection } from './useSlotSelection'
@@ -103,11 +103,13 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
   async function handleDeactivate(s: Slot) {
     if (!s.slotId) return
     const rawSt = (s.status || '').trim().toUpperCase()
-    if (rawSt === 'OCCUPIED' || rawSt === 'RESERVED' || s.hasFutureBooking || Boolean(s.futureBooking)) {
-      showAlert(`Cannot deactivate slot '${s.slotCode}' because it has active occupancy or reservations. Check out customer or cancel bookings first.`, 'danger')
-      return
-    }
-    if (!confirm(`Are you sure you want to deactivate slot '${s.slotCode}'? It will be marked as inactive and blocked from new reservations.`)) return
+    const isOccupiedOrReserved = rawSt === 'OCCUPIED' || rawSt === 'RESERVED' || s.hasFutureBooking || Boolean(s.futureBooking)
+
+    const confirmMsg = isOccupiedOrReserved
+      ? `⚠️ Slot '${s.slotCode}' is currently occupied or reserved.\n\nDeactivating it will keep the current session active until checkout/completion, but will block any future bookings or walk-in entries afterward.\n\nDo you want to proceed?`
+      : `Are you sure you want to deactivate slot '${s.slotCode}'? It will be marked as inactive and blocked from new reservations.`
+
+    if (!confirm(confirmMsg)) return
     try {
       const params = new URLSearchParams()
       params.append('slotId', String(s.slotId))
@@ -117,7 +119,7 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: params,
       })
-      showAlert(`Slot ${s.slotCode} deactivated successfully`, 'success')
+      showAlert(`Slot ${s.slotCode} deactivated successfully${isOccupiedOrReserved ? ' (active session will finish normally)' : ''}`, 'success')
       await onRefresh()
     } catch (err) {
       showAlert(err instanceof Error ? err.message : 'Failed to deactivate slot', 'danger')
@@ -126,12 +128,17 @@ function useSlotCrud(vehicleTypes: VehicleType[], onRefresh: () => Promise<void>
 
   async function handleReactivate(s: Slot) {
     if (!s.slotId) return
-    if (!confirm(`Reactivate slot '${s.slotCode}' and return it to Available for bookings?`)) return
+    const rawSt = (s.status || '').trim().toUpperCase()
+    const isOccupiedOrReserved = rawSt === 'OCCUPIED' || rawSt === 'RESERVED' || s.hasFutureBooking || Boolean(s.futureBooking)
+
+    if (!confirm(`Reactivate slot '${s.slotCode}' for future bookings and standard operations?`)) return
     try {
       const params = new URLSearchParams()
       params.append('slotId', String(s.slotId))
       params.append('isActive', 'true')
-      params.append('status', 'Available')
+      if (!isOccupiedOrReserved) {
+        params.append('status', 'Available')
+      }
       await requestJson(`${BASE}/slots`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -221,16 +228,20 @@ function formatCountdown(minutesUntilStart?: number): string {
 
 function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: boolean, futureBooking?: SlotFutureBooking) {
   const s = (status || 'AVAILABLE').toUpperCase()
+  const isInactive = isActive === false
 
-  // 1. Occupied status always takes priority (even if parent hierarchy was disabled)
+  // 1. Occupied status always takes priority (even if deactivated)
   if (s === 'OCCUPIED') {
     return {
-      label: 'Occupied',
-      tableLabel: 'Occupied',
-      fullLabel: hasFutureBooking && futureBooking ? `Occupied (Next in ${formatCountdown(futureBooking.minutesUntilStart)})` : 'Occupied',
-      badgeClass: 'bg-danger text-white',
-      tableBadgeClass: 'bg-danger text-white',
+      label: isInactive ? 'Occupied (Inactive)' : 'Occupied',
+      tableLabel: isInactive ? 'Occupied (Inactive)' : 'Occupied',
+      fullLabel: hasFutureBooking && futureBooking
+        ? `Occupied (Next in ${formatCountdown(futureBooking.minutesUntilStart)})${isInactive ? ' [Inactive]' : ''}`
+        : isInactive ? 'Occupied (Inactive)' : 'Occupied',
+      badgeClass: isInactive ? 'bg-danger text-white opacity-75' : 'bg-danger text-white',
+      tableBadgeClass: isInactive ? 'bg-danger text-white opacity-75' : 'bg-danger text-white',
       cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
+      cardStyle: isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : undefined,
       dotColor: '#dc3545',
       isUpcoming: false,
       isOccupied: true,
@@ -239,21 +250,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     }
   }
 
-  // 2. Inactive / disabled status
-  if (isActive === false) {
-    return {
-      label: 'Inactive',
-      tableLabel: 'Inactive',
-      fullLabel: 'Inactive',
-      badgeClass: 'bg-secondary text-white',
-      tableBadgeClass: 'bg-secondary text-white',
-      cardClass: 'border-secondary-subtle bg-light opacity-75',
-      dotColor: '#6c757d',
-      isUpcoming: false,
-    }
-  }
-
-  // 3. Reserved status (Future countdown, Awaiting Arrival, Overdue arrival, or Manual Hold)
+  // 2. Reserved status (Future countdown, Awaiting Arrival, Overdue arrival, or Manual Hold)
   if (s === 'RESERVED') {
     const mins = futureBooking?.minutesUntilStart
     const hasBooking = Boolean(futureBooking && mins != null)
@@ -265,14 +262,18 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       const cd = formatCountdown(mins)
       return {
         label: `in ${cd}`,
-        tableLabel: 'Reserved',
-        fullLabel: `Reserved (in ${cd})`,
-        badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+        tableLabel: isInactive ? 'Reserved (Inactive)' : 'Reserved',
+        fullLabel: `Reserved (in ${cd})${isInactive ? ' [Inactive]' : ''}`,
+        badgeClass: isInactive ? 'bg-warning-subtle text-dark border border-warning fw-bold opacity-85' : 'bg-warning text-dark border border-warning fw-bold',
         tableBadgeClass: 'bg-warning text-dark border border-warning fw-semibold',
         badgeStyle: { backgroundColor: '#fef08a' },
         tableBadgeStyle: { backgroundColor: '#fef08a' },
         cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
-        cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
+        cardStyle: {
+          borderColor: isInactive ? '#ca8a04' : '#fde047',
+          backgroundColor: '#fefce8',
+          ...(isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : {}),
+        },
         dotColor: '#eab308',
         isUpcoming: false,
         futureCountdown: cd,
@@ -284,13 +285,17 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       return {
         label: `Overdue (+${overdueCd})`,
         tableLabel: 'Overdue Arrival',
-        fullLabel: `Overdue Reservation (+${overdueCd})`,
+        fullLabel: `Overdue Reservation (+${overdueCd})${isInactive ? ' [Inactive]' : ''}`,
         badgeClass: 'text-white fw-bold shadow-sm',
         tableBadgeClass: 'text-white fw-semibold shadow-sm',
         badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
         tableBadgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
         cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
-        cardStyle: { borderColor: '#fdba74', backgroundColor: '#fff7ed' },
+        cardStyle: {
+          borderColor: '#fdba74',
+          backgroundColor: '#fff7ed',
+          ...(isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : {}),
+        },
         dotColor: '#ea580c',
         isUpcoming: false,
         isOverdue: true,
@@ -302,13 +307,17 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       return {
         label: 'Awaiting',
         tableLabel: 'Awaiting Arrival',
-        fullLabel: 'Reserved (Awaiting Arrival)',
+        fullLabel: `Reserved (Awaiting Arrival)${isInactive ? ' [Inactive]' : ''}`,
         badgeClass: 'bg-warning text-dark border border-warning fw-bold',
         tableBadgeClass: 'bg-warning text-dark border border-warning fw-semibold',
         badgeStyle: { backgroundColor: '#fde047' },
         tableBadgeStyle: { backgroundColor: '#fde047' },
         cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
-        cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
+        cardStyle: {
+          borderColor: '#fde047',
+          backgroundColor: '#fefce8',
+          ...(isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : {}),
+        },
         dotColor: '#eab308',
         isUpcoming: false,
         isAwaiting: true,
@@ -317,14 +326,32 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
 
     // Manual hold / unattached
     return {
-      label: 'Reserved',
-      tableLabel: 'Reserved',
-      fullLabel: 'Reserved',
+      label: isInactive ? 'Reserved (Inactive)' : 'Reserved',
+      tableLabel: isInactive ? 'Reserved (Inactive)' : 'Reserved',
+      fullLabel: isInactive ? 'Reserved (Inactive)' : 'Reserved',
       badgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
       tableBadgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
       cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
-      cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
+      cardStyle: {
+        borderColor: '#fde047',
+        backgroundColor: '#fefce8',
+        ...(isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : {}),
+      },
       dotColor: '#eab308',
+      isUpcoming: false,
+    }
+  }
+
+  // 3. Inactive / disabled status (when not currently occupied or reserved)
+  if (isInactive) {
+    return {
+      label: 'Inactive',
+      tableLabel: 'Inactive',
+      fullLabel: 'Inactive',
+      badgeClass: 'bg-secondary text-white',
+      tableBadgeClass: 'bg-secondary text-white',
+      cardClass: 'border-secondary-subtle bg-light opacity-75',
+      dotColor: '#6c757d',
       isUpcoming: false,
     }
   }
@@ -431,6 +458,19 @@ export default function SlotManagementTab({
   // View mode: 'grid' vs 'table'
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid')
 
+  // Slot Sorting State
+  const [slotSortKey, setSlotSortKey] = useState<string>('slotCode')
+  const [slotSortDir, setSlotSortDir] = useState<'asc' | 'desc'>('asc')
+
+  const handleSlotSort = (key: string) => {
+    if (slotSortKey === key) {
+      setSlotSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSlotSortKey(key)
+      setSlotSortDir('asc')
+    }
+  }
+
   // Search & Filter States
   const [slotSearchQuery, setSlotSearchQuery] = useState('')
   const [plateSearchQuery, setPlateSearchQuery] = useState('')
@@ -446,7 +486,9 @@ export default function SlotManagementTab({
     selectedBuildingFilter !== 'ALL' ||
     sel.selectedZoneFilter !== 'ALL' ||
     selectedStatusFilter !== 'ALL' ||
-    selectedVehicleTypeFilter !== 'ALL'
+    selectedVehicleTypeFilter !== 'ALL' ||
+    slotSortKey !== 'slotCode' ||
+    slotSortDir !== 'asc'
   )
 
   const resetFilters = () => {
@@ -457,6 +499,8 @@ export default function SlotManagementTab({
     sel.setSelectedZoneFilter('ALL')
     setSelectedStatusFilter('ALL')
     setSelectedVehicleTypeFilter('ALL')
+    setSlotSortKey('slotCode')
+    setSlotSortDir('asc')
   }
 
   // Collapsible zone containers (closed by default)
@@ -617,7 +661,7 @@ export default function SlotManagementTab({
     })
   }, [slots, slotSearchQuery, plateSearchQuery, customerSearchQuery, selectedBuildingFilter, sel.selectedZoneFilter, selectedStatusFilter, selectedVehicleTypeFilter, areas, floors])
 
-  // Group filtered slots by area with natural alphanumeric slotCode sorting
+  // Group filtered slots by area with dynamic sorting
   const visibleGroups = useMemo(() => {
     const areaMap = new Map<number | 'unassigned', { area: Area | null; slots: Slot[] }>()
 
@@ -631,12 +675,54 @@ export default function SlotManagementTab({
     })
 
     const groups = Array.from(areaMap.values())
+
+    // 1. Sort slots within each zone
     groups.forEach(group => {
-      group.slots.sort((a, b) => (a.slotCode || '').localeCompare(b.slotCode || '', undefined, { numeric: true, sensitivity: 'base' }))
+      group.slots.sort((a: any, b: any) => {
+        let valA: any = a[slotSortKey]
+        let valB: any = b[slotSortKey]
+
+        if (slotSortKey === 'slotCode') {
+          return slotSortDir === 'asc'
+            ? (a.slotCode || '').localeCompare(b.slotCode || '', undefined, { numeric: true, sensitivity: 'base' })
+            : (b.slotCode || '').localeCompare(a.slotCode || '', undefined, { numeric: true, sensitivity: 'base' })
+        }
+
+        if (slotSortKey === 'createdAt') {
+          const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0
+          const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0
+          return slotSortDir === 'asc' ? timeA - timeB : timeB - timeA
+        }
+
+        if (slotSortKey === 'futureBooking') {
+          valA = a.futureBooking?.customerName || a.futureBooking?.licensePlate || ''
+          valB = b.futureBooking?.customerName || b.futureBooking?.licensePlate || ''
+        }
+
+        if (valA == null && valB == null) return 0
+        if (valA == null || valA === '') return slotSortDir === 'asc' ? 1 : -1
+        if (valB == null || valB === '') return slotSortDir === 'asc' ? -1 : 1
+
+        const strA = String(valA).trim().toLowerCase()
+        const strB = String(valB).trim().toLowerCase()
+        return slotSortDir === 'asc'
+          ? strA.localeCompare(strB, undefined, { numeric: true, sensitivity: 'base' })
+          : strB.localeCompare(strA, undefined, { numeric: true, sensitivity: 'base' })
+      })
+    })
+
+    // 2. Keep zone groups stably ordered in natural sequence so expanding a zone doesn't jump position when sorting slots inside it
+    groups.sort((gA, gB) => {
+      if (!gA.area && !gB.area) return 0
+      if (!gA.area) return 1
+      if (!gB.area) return -1
+      const codeA = gA.area.areaCode || ''
+      const codeB = gB.area.areaCode || ''
+      return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' })
     })
 
     return groups
-  }, [filteredSlots, areas])
+  }, [filteredSlots, areas, slotSortKey, slotSortDir])
 
   // Expand / Collapse All Zones
   const handleToggleExpandAll = () => {
@@ -1020,6 +1106,28 @@ export default function SlotManagementTab({
                 ))}
               </select>
             </div>
+
+            {/* Slot Sort Option */}
+            <div className="d-flex align-items-center gap-1">
+              <label className="small text-muted mb-0 fw-semibold" style={{ fontSize: '0.75rem' }}>Sort:</label>
+              <select
+                className="form-select form-select-sm"
+                style={{ width: 'auto', minWidth: '160px', fontSize: '0.8rem' }}
+                value={`${slotSortKey}-${slotSortDir}`}
+                onChange={e => {
+                  const [k, d] = e.target.value.split('-')
+                  setSlotSortKey(k)
+                  setSlotSortDir((d as 'asc' | 'desc') || 'asc')
+                }}
+              >
+                <option value="slotCode-asc">Slot Code (A → Z)</option>
+                <option value="slotCode-desc">Slot Code (Z → A)</option>
+                <option value="createdAt-desc">Newest Added (Created)</option>
+                <option value="createdAt-asc">Oldest Added</option>
+                <option value="status-asc">Operational Status</option>
+                <option value="vehicleTypeName-asc">Vehicle Type</option>
+              </select>
+            </div>
           </div>
 
           {/* Expand/Collapse All Zones Button */}
@@ -1098,8 +1206,9 @@ export default function SlotManagementTab({
             const isExpanded = expandedZoneIds.has(zoneKey)
             const zoneName = group.area ? group.area.areaCode : 'Unassigned Slots'
             const floorCode = group.area ? floors.find(f => f.floorId === group.area?.floorId)?.floorCode : null
-            const layoutVal = resolveEffectiveLayout(group.area, vehicleTypes)
-            const layoutObj = MAP_LAYOUT_OPTIONS.find(l => l.value === layoutVal) || MAP_LAYOUT_OPTIONS[1]
+            const zoneVehicleTypeName = group.area?.vehicleTypeId != null
+              ? (vehicleTypes.find(v => v.vehicleTypeId === group.area?.vehicleTypeId)?.typeName || 'Designated Vehicle')
+              : 'Hybrid / Mixed'
             const allZoneSelected =
               group.slots.length > 0 && group.slots.every(s => s.slotId != null && sel.selectedSlotIds.has(s.slotId))
 
@@ -1146,7 +1255,17 @@ export default function SlotManagementTab({
                     {/* Zone Info */}
                     <span className="fw-bold text-dark fs-6">Zone {zoneName}</span>
                     {floorCode && <span className="badge bg-secondary-subtle text-secondary border">{floorCode}</span>}
-                    <span className={`badge ${layoutObj.badgeBg}`} style={{ fontSize: '0.72rem' }}>{layoutObj.label}</span>
+                    <span
+                      className={`badge ${
+                        group.area?.vehicleTypeId != null
+                          ? 'bg-primary-subtle text-primary border border-primary-subtle'
+                          : 'bg-info-subtle text-info-emphasis border border-info-subtle'
+                      }`}
+                      style={{ fontSize: '0.72rem' }}
+                    >
+                      <i className={`bi ${group.area?.vehicleTypeId != null ? 'bi-car-front me-1' : 'bi-shuffle me-1'}`}></i>
+                      {zoneVehicleTypeName}
+                    </span>
                   </div>
 
                   {/* Zone Overview Summary Metrics (Dynamic by Filter) */}
@@ -1328,17 +1447,18 @@ export default function SlotManagementTab({
                                   {(isOccupied || isReserved || s.hasFutureBooking) && (
                                     <button
                                       type="button"
-                                      className={`btn btn-link p-0 ${
-                                        isOccupied
-                                          ? 'text-primary'
-                                          : statusInfo.isOverdue
-                                          ? 'text-danger'
-                                          : 'text-warning-emphasis'
-                                      }`}
+                                      className="btn btn-link p-0 text-decoration-none"
                                       style={{
                                         fontSize: '0.78rem',
                                         lineHeight: 1,
-                                        color: isOccupied ? '#0d6efd' : statusInfo.isOverdue ? '#ea580c' : '#d97706',
+                                        color: isOccupied
+                                          ? '#b91c1c'
+                                          : statusInfo.isOverdue
+                                          ? '#c2410c'
+                                          : s.hasFutureBooking
+                                          ? '#92400e'
+                                          : '#475569',
+                                        transition: 'transform 0.15s ease, opacity 0.15s ease',
                                       }}
                                       title={
                                         isOccupied
@@ -1360,7 +1480,7 @@ export default function SlotManagementTab({
                                       <i
                                         className={
                                           isOccupied
-                                            ? 'bi bi-eye-fill'
+                                            ? 'bi bi-info-circle-fill'
                                             : statusInfo.isOverdue
                                             ? 'bi bi-exclamation-triangle-fill'
                                             : s.hasFutureBooking
@@ -1432,11 +1552,46 @@ export default function SlotManagementTab({
                           <thead className="table-light text-uppercase text-secondary" style={{ fontSize: '0.67rem', letterSpacing: '0.01em', fontWeight: 600 }}>
                             <tr>
                               <th style={{ width: '38px' }} className="text-center">#</th>
-                              <th style={{ width: '110px', whiteSpace: 'nowrap' }}>Slot Code</th>
-                              <th style={{ width: '130px', whiteSpace: 'nowrap' }}>Vehicle Type</th>
-                              <th style={{ width: '145px', whiteSpace: 'nowrap' }}>Operational Status</th>
-                              <th style={{ whiteSpace: 'nowrap' }}>Active Reservation / Occupant</th>
-                              <th style={{ width: '160px', whiteSpace: 'nowrap' }}>Created Date & Time</th>
+                              <ThSort
+                                label="Slot Code"
+                                sortKey="slotCode"
+                                currentSortKey={slotSortKey}
+                                currentSortDir={slotSortDir}
+                                onSort={handleSlotSort}
+                                style={{ width: '110px', whiteSpace: 'nowrap' }}
+                              />
+                              <ThSort
+                                label="Vehicle Type"
+                                sortKey="vehicleTypeName"
+                                currentSortKey={slotSortKey}
+                                currentSortDir={slotSortDir}
+                                onSort={handleSlotSort}
+                                style={{ width: '130px', whiteSpace: 'nowrap' }}
+                              />
+                              <ThSort
+                                label="Operational Status"
+                                sortKey="status"
+                                currentSortKey={slotSortKey}
+                                currentSortDir={slotSortDir}
+                                onSort={handleSlotSort}
+                                style={{ width: '145px', whiteSpace: 'nowrap' }}
+                              />
+                              <ThSort
+                                label="Active Reservation / Occupant"
+                                sortKey="futureBooking"
+                                currentSortKey={slotSortKey}
+                                currentSortDir={slotSortDir}
+                                onSort={handleSlotSort}
+                                style={{ whiteSpace: 'nowrap' }}
+                              />
+                              <ThSort
+                                label="Created Date & Time"
+                                sortKey="createdAt"
+                                currentSortKey={slotSortKey}
+                                currentSortDir={slotSortDir}
+                                onSort={handleSlotSort}
+                                style={{ width: '160px', whiteSpace: 'nowrap' }}
+                              />
                               <th style={{ width: '100px', whiteSpace: 'nowrap' }} className="text-end pe-2">Actions</th>
                             </tr>
                           </thead>

@@ -39,6 +39,7 @@ export default function AdminBookingPage() {
     checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCheckoutPayment,
     checkoutResult, closeCheckoutResult,
     initiateEdit, submitEdit,
+    sortKey, sortDir, handleSort,
     submitting,
   } = useBookingAdmin()
 
@@ -103,6 +104,9 @@ export default function AdminBookingPage() {
           submitting={submitting}
           currentPage={currentPage}
           totalPages={totalPages}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSort={handleSort}
           onToggleSelectAll={toggleSelectAll}
           onToggleRowSelection={toggleRowSelection}
           onToggleRowExpand={toggleRowExpand}

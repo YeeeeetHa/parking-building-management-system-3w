@@ -34,3 +34,16 @@ export function translatePlanDesc(raw: string, vehicleTypeId?: number): string {
   }
   return s
 }
+
+export function formatPlanName(planName?: string, vehicleType?: string): string {
+  const name = (planName || vehicleType || '').trim()
+  if (!name) return 'Monthly Parking Pass'
+  if (/xe\s*máy|motorbike/i.test(name)) return 'Monthly Motorbike Pass'
+  if (/sedan|ô\s*tô\s*sedan/i.test(name)) return 'Monthly Sedan Pass'
+  if (/suv|xe\s*tải|truck/i.test(name)) return 'Monthly SUV / Truck Pass'
+  if (name.includes('-')) {
+    return name.split('-')[0].trim()
+  }
+  return name
+}
+

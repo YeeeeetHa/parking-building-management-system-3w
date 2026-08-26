@@ -1,5 +1,6 @@
 import type { Booking } from '../../../types/bookingAdmin'
 import BookingRow from './BookingRow'
+import { ThSort } from '../adminShared'
 
 interface BookingsTableProps {
   paginatedBookings: Booking[]
@@ -9,6 +10,9 @@ interface BookingsTableProps {
   submitting: boolean
   currentPage: number
   totalPages: number
+  sortKey: string
+  sortDir: 'asc' | 'desc'
+  onSort: (key: string) => void
   onToggleSelectAll: () => void
   onToggleRowSelection: (id: number, e: React.ChangeEvent<HTMLInputElement>) => void
   onToggleRowExpand: (id: number) => void
@@ -30,6 +34,9 @@ export default function BookingsTable({
   submitting,
   currentPage,
   totalPages,
+  sortKey,
+  sortDir,
+  onSort,
   onToggleSelectAll,
   onToggleRowSelection,
   onToggleRowExpand,
@@ -61,14 +68,14 @@ export default function BookingsTable({
                   onChange={onToggleSelectAll}
                 />
               </th>
-              <th className="py-3 fw-semibold border-bottom-0">ID</th>
-              <th className="py-3 fw-semibold border-bottom-0">Customer</th>
-              <th className="py-3 fw-semibold border-bottom-0">License Plate</th>
-              <th className="py-3 fw-semibold border-bottom-0">Vehicle</th>
-              <th className="py-3 fw-semibold border-bottom-0">Slot</th>
-              <th className="py-3 fw-semibold border-bottom-0">Reserved Window</th>
-              <th className="py-3 fw-semibold border-bottom-0">Payment</th>
-              <th className="pe-4 py-3 fw-semibold border-bottom-0 text-end">Status</th>
+              <ThSort label="ID" sortKey="bookingId" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" style={{ width: '70px' }} />
+              <ThSort label="Customer" sortKey="customerName" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
+              <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
+              <ThSort label="Vehicle" sortKey="vehicleTypeName" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
+              <ThSort label="Slot" sortKey="slotCode" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
+              <ThSort label="Reserved Window" sortKey="targetTime" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
+              <ThSort label="Payment" sortKey="totalAmount" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
+              <ThSort label="Status" sortKey="status" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="pe-4 py-3 border-bottom-0 text-end" align="end" />
             </tr>
           </thead>
           <tbody className="border-top-0">

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useAuth } from '../../hooks/useAuth'
 import PageHeader from '../../components/PageHeader'
 import { formatDate, requestJson } from '../admin/adminApi'
-import { AdminLayout, Alert, Modal, ModalFooter, ModalHeader, AttachmentLightbox } from '../admin/adminShared'
+import { AdminLayout, Alert, Modal, ModalFooter, ModalHeader, AttachmentLightbox, ThSort, useTableSort } from '../admin/adminShared'
 import styles from './BlacklistPage.module.css'
 
 type BlacklistEntry = {
@@ -258,8 +258,30 @@ export default function BlacklistPage() {
     })
   }, [resCustomerSearch, resPlateSearch, resEmailSearch, resReasonSearch, restrictionRows, restrictionTypeFilter, resStatusFilter, resStartDate, resEndDate])
 
+  const { sortedItems: sortedRestrictions, sortKey: restSortKey, sortDir: restSortDir, handleSort: handleRestSort, resetSort: resetRestSort } = useTableSort(
+    filteredRows,
+    'createdAt',
+    'desc',
+    {
+      createdAt: (r) => r.blacklistEntry?.createdAt || r.debt?.createdAt || r.dueAt || '',
+      status: (r) => r.debt?.status || 'ACTIVE',
+      kind: (r) => r.kind,
+      reason: (r) => r.reason || '',
+      createdByName: (r) => r.createdByName || '',
+    }
+  )
+
   const hasActiveResFilters = Boolean(
-    resCustomerSearch || resPlateSearch || resEmailSearch || resReasonSearch || restrictionTypeFilter !== 'all' || resStatusFilter !== 'all' || resStartDate || resEndDate
+    resCustomerSearch ||
+    resPlateSearch ||
+    resEmailSearch ||
+    resReasonSearch ||
+    restrictionTypeFilter !== 'all' ||
+    resStatusFilter !== 'all' ||
+    resStartDate ||
+    resEndDate ||
+    restSortKey !== 'createdAt' ||
+    restSortDir !== 'desc'
   )
 
   const clearResFilters = () => {
@@ -271,6 +293,7 @@ export default function BlacklistPage() {
     setResStatusFilter('all')
     setResStartDate('')
     setResEndDate('')
+    resetRestSort('createdAt', 'desc')
   }
 
   const filteredReports = useMemo(() => {
@@ -304,8 +327,23 @@ export default function BlacklistPage() {
     })
   }, [reportCustomerSearch, reportReporterSearch, reportPlateSearch, reportEmailSearch, reportReasonSearch, reportStatusFilter, reportStartDate, reportEndDate, reports])
 
+  const { sortedItems: sortedReports, sortKey: repSortKey, sortDir: repSortDir, handleSort: handleRepSort, resetSort: resetRepSort } = useTableSort(
+    filteredReports,
+    'createdAt',
+    'desc'
+  )
+
   const hasActiveReportFilters = Boolean(
-    reportCustomerSearch || reportReporterSearch || reportPlateSearch || reportEmailSearch || reportReasonSearch || reportStatusFilter !== 'all' || reportStartDate || reportEndDate
+    reportCustomerSearch ||
+    reportReporterSearch ||
+    reportPlateSearch ||
+    reportEmailSearch ||
+    reportReasonSearch ||
+    reportStatusFilter !== 'all' ||
+    reportStartDate ||
+    reportEndDate ||
+    repSortKey !== 'createdAt' ||
+    repSortDir !== 'desc'
   )
 
   const clearReportFilters = () => {
@@ -317,6 +355,7 @@ export default function BlacklistPage() {
     setReportStatusFilter('all')
     setReportStartDate('')
     setReportEndDate('')
+    resetRepSort('createdAt', 'desc')
   }
 
   async function submitReport(event: FormEvent<HTMLFormElement>) {
@@ -656,22 +695,22 @@ export default function BlacklistPage() {
         </div>
 
         <div className="sp-table-wrap">
-          <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
-            <thead className="table-light text-secondary">
+          <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.78rem' }}>
+            <thead className="table-light text-secondary text-uppercase" style={{ fontSize: '0.68rem', letterSpacing: '0.04em' }}>
               <tr>
-                <th style={{ width: '160px' }}>Customer</th>
-                <th style={{ width: '120px' }}>License Plate</th>
-                <th style={{ width: '170px' }}>Email</th>
-                <th>Violation / Evidence</th>
-                <th style={{ width: '140px' }}>Reporter</th>
-                <th style={{ width: '95px' }}>Status</th>
-                <th className="text-end pe-3" style={{ width: '110px' }}>Review</th>
+                <ThSort label="Customer" sortKey="customerName" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '135px' }} />
+                <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '95px' }} />
+                <ThSort label="Email" sortKey="email" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '135px' }} />
+                <ThSort label="Violation / Evidence" sortKey="reason" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} />
+                <ThSort label="Reporter" sortKey="reportedByName" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '115px' }} />
+                <ThSort label="Status" sortKey="status" currentSortKey={repSortKey} currentSortDir={repSortDir} onSort={handleRepSort} style={{ width: '80px' }} />
+                <th className="text-end pe-2" style={{ width: '80px' }}>Review</th>
               </tr>
             </thead>
             <tbody>
               {loading && <tr><td colSpan={7} className="text-center text-muted py-4">Loading reports...</td></tr>}
-              {!loading && filteredReports.length === 0 && <tr><td colSpan={7} className="text-center text-muted py-4">No violation reports found matching criteria.</td></tr>}
-              {!loading && filteredReports.map((report) => (
+              {!loading && sortedReports.length === 0 && <tr><td colSpan={7} className="text-center text-muted py-4">No violation reports found matching criteria.</td></tr>}
+              {!loading && sortedReports.map((report) => (
                 <tr key={report.reportId}>
                   <td>
                     <strong className="text-dark">{report.customerName}</strong>
@@ -904,23 +943,23 @@ export default function BlacklistPage() {
           </div>
         </div>
         <div className="sp-table-wrap">
-          <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.82rem' }}>
-            <thead className="table-light text-secondary">
+          <table className="table table-hover align-middle mb-0" style={{ fontSize: '0.78rem' }}>
+            <thead className="table-light text-secondary text-uppercase" style={{ fontSize: '0.68rem', letterSpacing: '0.04em' }}>
               <tr>
-                <th style={{ width: '150px' }}>Customer</th>
-                <th style={{ width: '80px' }}>Type</th>
-                <th style={{ width: '115px' }}>License Plate</th>
-                <th style={{ width: '160px' }}>Email</th>
-                <th>Details / Reason</th>
-                <th style={{ width: '120px' }}>Status / Date</th>
-                <th style={{ width: '85px' }}>Staff</th>
-                <th className="text-end pe-3" style={{ width: '95px' }}>Actions</th>
+                <ThSort label="Customer" sortKey="customerName" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '125px' }} />
+                <ThSort label="Type" sortKey="kind" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '70px' }} />
+                <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '95px' }} />
+                <ThSort label="Email" sortKey="email" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '130px' }} />
+                <ThSort label="Details / Reason" sortKey="reason" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} />
+                <ThSort label="Status / Date" sortKey="createdAt" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '100px' }} />
+                <ThSort label="Staff" sortKey="createdByName" currentSortKey={restSortKey} currentSortDir={restSortDir} onSort={handleRestSort} style={{ width: '70px' }} />
+                <th className="text-end pe-2" style={{ width: '80px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading && <tr><td colSpan={8} className="text-center text-muted py-4">Loading restrictions and debts...</td></tr>}
-              {!loading && filteredRows.length === 0 && <tr><td colSpan={8} className="text-center text-muted py-4">No restrictions or outstanding debts found matching criteria.</td></tr>}
-              {!loading && filteredRows.map((row) => (
+              {!loading && sortedRestrictions.length === 0 && <tr><td colSpan={8} className="text-center text-muted py-4">No restrictions or outstanding debts found matching criteria.</td></tr>}
+              {!loading && sortedRestrictions.map((row) => (
                 <tr key={row.key}>
                   <td>
                     <strong className="text-dark">{row.customerName}</strong>

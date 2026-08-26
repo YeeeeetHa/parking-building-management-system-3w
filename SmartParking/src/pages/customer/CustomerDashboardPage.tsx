@@ -10,6 +10,7 @@ import { apiUrl } from '../admin/adminApi'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
+import { formatPlanName } from '../../utils/monthlyPassI18n'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import styles from './CustomerDashboard.module.css'
 
@@ -145,18 +146,6 @@ function primaryBlacklistDetails(email: string, status: AccountBlacklistStatus):
     reason: plate.reason,
     supportPhone: plate.supportPhone,
   } : null
-}
-
-export function formatPlanName(planName?: string, vehicleType?: string): string {
-  const name = (planName || vehicleType || '').trim()
-  if (!name) return 'Monthly Parking Pass'
-  if (/xe\s*máy|motorbike/i.test(name)) return 'Monthly Motorbike Pass'
-  if (/sedan|ô\s*tô\s*sedan/i.test(name)) return 'Monthly Sedan Pass'
-  if (/suv|xe\s*tải|truck/i.test(name)) return 'Monthly SUV / Truck Pass'
-  if (name.includes('-')) {
-    return name.split('-')[0].trim()
-  }
-  return name
 }
 
 const TEMP_PLATE_PATTERN = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/

@@ -1,6 +1,6 @@
 import { useState, useMemo, type FormEvent } from 'react'
 import { requestJson } from '../adminApi'
-import { Modal, ModalHeader, ModalFooter } from '../adminShared'
+import { Modal, ModalHeader, ModalFooter, useTableSort } from '../adminShared'
 import DataTable from '../../../components/DataTable'
 import { BASE } from './types'
 import type { VehicleType } from './types'
@@ -22,6 +22,7 @@ function vtColumns(
   return [
     {
       header: 'Type Name',
+      sortKey: 'typeName',
       style: { width: '12%', minWidth: '75px' },
       render: (r: VehicleType) => (
         <span className="fw-semibold text-primary" style={{ fontSize: '0.76rem' }}>
@@ -31,6 +32,7 @@ function vtColumns(
     },
     {
       header: '1st Hour',
+      sortKey: 'firstHourPrice',
       style: { width: '9%', minWidth: '55px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
         <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
@@ -40,6 +42,7 @@ function vtColumns(
     },
     {
       header: 'Next Hour',
+      sortKey: 'nextHourPrice',
       style: { width: '9%', minWidth: '55px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
         <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
@@ -49,6 +52,7 @@ function vtColumns(
     },
     {
       header: 'Max/Day',
+      sortKey: 'maxDailyPrice',
       style: { width: '10%', minWidth: '60px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
         <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
@@ -58,6 +62,7 @@ function vtColumns(
     },
     {
       header: 'Description',
+      sortKey: 'description',
       style: { minWidth: '95px', maxWidth: '140px' },
       render: (r: VehicleType) => (
         <span className="text-muted text-truncate d-inline-block" style={{ fontSize: '0.7rem', maxWidth: '140px', verticalAlign: 'middle' }} title={r.description || ''}>
@@ -67,6 +72,7 @@ function vtColumns(
     },
     {
       header: 'Status',
+      sortKey: 'isActive',
       style: { width: '6%', minWidth: '50px' },
       render: (r: VehicleType) => (
         <span
@@ -79,6 +85,7 @@ function vtColumns(
     },
     {
       header: 'Created At',
+      sortKey: 'createdAt',
       style: { width: '12%', minWidth: '85px', whiteSpace: 'nowrap' },
       render: (r: VehicleType) => (
         <span className="text-muted" style={{ fontSize: '0.68rem' }}>
@@ -164,20 +171,6 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
   const [deleting, setDeleting] = useState<VehicleType | null>(null)
   const [fallbackVtId, setFallbackVtId] = useState<string>('')
 
-  const hasActiveFilters = Boolean(
-    nameFilter ||
-    statusFilter !== 'ALL' ||
-    startDate ||
-    endDate
-  )
-
-  const resetFilters = () => {
-    setNameFilter('')
-    setStatusFilter('ALL')
-    setStartDate('')
-    setEndDate('')
-  }
-
   // Filtered dataset
   const filteredVehicleTypes = useMemo(() => {
     return vehicleTypes.filter(v => {
@@ -195,6 +188,25 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
       return true
     })
   }, [vehicleTypes, nameFilter, statusFilter, startDate, endDate])
+
+  const { sortedItems: sortedVehicleTypes, sortKey, sortDir, handleSort, resetSort } = useTableSort(filteredVehicleTypes, 'createdAt', 'desc')
+
+  const hasActiveFilters = Boolean(
+    nameFilter ||
+    statusFilter !== 'ALL' ||
+    startDate ||
+    endDate ||
+    sortKey !== 'createdAt' ||
+    sortDir !== 'desc'
+  )
+
+  const resetFilters = () => {
+    setNameFilter('')
+    setStatusFilter('ALL')
+    setStartDate('')
+    setEndDate('')
+    resetSort('createdAt', 'desc')
+  }
 
   /* ── Create / Edit ─────────────────────────────── */
   async function submit(e: FormEvent) {
@@ -390,8 +402,11 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
       <div className="card-body p-0">
         <DataTable
           columns={vtColumns(openEdit, handleToggleStatus, handleOpenDelete)}
-          data={filteredVehicleTypes}
+          data={sortedVehicleTypes}
           loading={loading}
+          currentSortKey={sortKey}
+          currentSortDir={sortDir}
+          onSort={handleSort}
           keyExtractor={r => r.vehicleTypeId ?? Math.random()}
           emptyMessage="No vehicle types match the current filters."
         />

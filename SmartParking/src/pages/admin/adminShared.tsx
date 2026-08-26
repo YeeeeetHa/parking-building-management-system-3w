@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { clearAuth, getAuthToken, readSession, requestJson } from './adminApi'
@@ -508,3 +508,48 @@ export function AttachmentLightbox({ fileName, filePath, fileType, onClose }: {
     document.body,
   )
 }
+
+/* ── Universal Table Sorting Helpers ────────────────────────── */
+
+export { useTableSort, type SortDirection } from '../../hooks/useTableSort'
+
+export function ThSort({
+  label,
+  sortKey,
+  currentSortKey,
+  currentSortDir,
+  onSort,
+  style,
+  className = '',
+  align = 'start',
+}: {
+  label: string
+  sortKey: string
+  currentSortKey: string
+  currentSortDir: SortDirection
+  onSort: (key: string) => void
+  style?: React.CSSProperties
+  className?: string
+  align?: 'start' | 'center' | 'end'
+}) {
+  const isActive = currentSortKey === sortKey
+  const justifyClass = align === 'end' ? 'justify-content-end' : align === 'center' ? 'justify-content-center' : 'justify-content-start'
+
+  return (
+    <th
+      style={{ cursor: 'pointer', userSelect: 'none', transition: 'background-color 0.15s ease', ...style }}
+      className={`th-sortable ${isActive ? 'th-sort-active text-primary' : ''} ${className}`.trim()}
+      onClick={() => onSort(sortKey)}
+      title={`Sort by ${label} (${isActive && currentSortDir === 'asc' ? 'descending' : 'ascending'})`}
+    >
+      <div className={`d-inline-flex align-items-center gap-1 ${justifyClass} w-100`}>
+        <span>{label}</span>
+        <span className={`sp-sort-triangles ${isActive ? (currentSortDir === 'asc' ? 'sort-asc' : 'sort-desc') : ''}`} aria-hidden="true">
+          <span className="sp-tri sp-tri-up" />
+          <span className="sp-tri sp-tri-down" />
+        </span>
+      </div>
+    </th>
+  )
+}
+
