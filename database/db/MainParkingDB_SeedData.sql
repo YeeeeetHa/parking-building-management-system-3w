@@ -271,6 +271,165 @@
     SET IDENTITY_INSERT [dbo].[Parking_area] OFF;
     GO
 
+    -- =====================================================================
+    -- 5a. Shift_template (reusable shift hours)
+    --     Ids match MainParkingDB.sql: Morning / Afternoon / Night
+    -- =====================================================================
+    SET IDENTITY_INSERT [dbo].[Shift_template] ON;
+    INSERT INTO [dbo].[Shift_template]
+        ([shift_template_id],[name],[start_time],[end_time],[crosses_midnight],[sort_order],[is_active],[created_at],[updated_at])
+    VALUES
+        (1, N'Morning',   '06:00:00', '14:00:00', 0, 1, 1, '2026-08-21 09:00:00', '2026-08-21 09:00:00'),
+        (2, N'Afternoon', '14:00:00', '22:00:00', 0, 2, 1, '2026-08-21 09:00:00', '2026-08-21 09:00:00'),
+        (3, N'Night',     '22:00:00', '06:00:00', 1, 3, 1, '2026-08-21 09:00:00', '2026-08-21 09:00:00');
+    SET IDENTITY_INSERT [dbo].[Shift_template] OFF;
+    GO
+
+    -- =====================================================================
+    -- 5b. Staff_assignment (ISO week Mon 24 Aug – Sun 30 Aug 2026)
+    --     Morning  06:00–14:00  staff 3,5,6,7,11  on 5 floors
+    --     Afternoon 14:00–22:00  staff 12,13,14,15,16 on 5 floors
+    --     Night    22:00–06:00  2 main gates, rotating pair
+    --     assigned_by = Manager Tran Thi Binh (staff_id 2)
+    -- =====================================================================
+    SET IDENTITY_INSERT [dbo].[Staff_assignment] ON;
+    INSERT INTO [dbo].[Staff_assignment]
+        ([assignment_id],[staff_id],[assigned_by_staff_id],[building_id],[floor_id],[area_id],
+         [shift_template_id],[duty_type],[start_at],[end_at],[status],[note],[created_at],[updated_at])
+    SELECT
+        src.assignment_id,
+        src.staff_id,
+        src.assigned_by_staff_id,
+        src.building_id,
+        src.floor_id,
+        NULL,
+        src.shift_template_id,
+        'BOTH',
+        src.start_at,
+        src.end_at,
+        CASE
+            WHEN src.end_at <= GETDATE() THEN 'COMPLETED'
+            WHEN src.start_at <= GETDATE() AND src.end_at > GETDATE() THEN 'ACTIVE'
+            ELSE 'SCHEDULED'
+        END,
+        src.note,
+        src.created_at,
+        src.updated_at
+    FROM (VALUES
+        -- Mon 24 Aug — Morning
+        ( 1,  3, 2, 1, 1, 1, CAST('2026-08-24 06:00:00' AS datetime), CAST('2026-08-24 14:00:00' AS datetime), N'Morning — B01 Ground Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        ( 2,  5, 2, 1, 2, 1, CAST('2026-08-24 06:00:00' AS datetime), CAST('2026-08-24 14:00:00' AS datetime), N'Morning — B01 Second Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        ( 3,  6, 2, 1, 3, 1, CAST('2026-08-24 06:00:00' AS datetime), CAST('2026-08-24 14:00:00' AS datetime), N'Morning — B01 Third Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        ( 4,  7, 2, 2, 4, 1, CAST('2026-08-24 06:00:00' AS datetime), CAST('2026-08-24 14:00:00' AS datetime), N'Morning — B02 Motorbike 1',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        ( 5, 11, 2, 2, 6, 1, CAST('2026-08-24 06:00:00' AS datetime), CAST('2026-08-24 14:00:00' AS datetime), N'Morning — B02 Sedan Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Mon 24 Aug — Afternoon
+        ( 6, 12, 2, 1, 1, 2, CAST('2026-08-24 14:00:00' AS datetime), CAST('2026-08-24 22:00:00' AS datetime), N'Afternoon — B01 Ground Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        ( 7, 13, 2, 1, 2, 2, CAST('2026-08-24 14:00:00' AS datetime), CAST('2026-08-24 22:00:00' AS datetime), N'Afternoon — B01 Second Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        ( 8, 14, 2, 1, 8, 2, CAST('2026-08-24 14:00:00' AS datetime), CAST('2026-08-24 22:00:00' AS datetime), N'Afternoon — B01 Fourth Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        ( 9, 15, 2, 2, 5, 2, CAST('2026-08-24 14:00:00' AS datetime), CAST('2026-08-24 22:00:00' AS datetime), N'Afternoon — B02 Motorbike 2',  CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (10, 16, 2, 2, 7, 2, CAST('2026-08-24 14:00:00' AS datetime), CAST('2026-08-24 22:00:00' AS datetime), N'Afternoon — B02 SUV Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Mon 24 Aug — Night (staff 3, 5)
+        (11,  3, 2, 1, 1, 3, CAST('2026-08-24 22:00:00' AS datetime), CAST('2026-08-25 06:00:00' AS datetime), N'Night — B01 Ground Floor',     CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (12,  5, 2, 2, 4, 3, CAST('2026-08-24 22:00:00' AS datetime), CAST('2026-08-25 06:00:00' AS datetime), N'Night — B02 Motorbike 1',      CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+
+        -- Tue 25 Aug — Morning
+        (13,  3, 2, 1, 1, 1, CAST('2026-08-25 06:00:00' AS datetime), CAST('2026-08-25 14:00:00' AS datetime), N'Morning — B01 Ground Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (14,  5, 2, 1, 2, 1, CAST('2026-08-25 06:00:00' AS datetime), CAST('2026-08-25 14:00:00' AS datetime), N'Morning — B01 Second Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (15,  6, 2, 1, 3, 1, CAST('2026-08-25 06:00:00' AS datetime), CAST('2026-08-25 14:00:00' AS datetime), N'Morning — B01 Third Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (16,  7, 2, 2, 4, 1, CAST('2026-08-25 06:00:00' AS datetime), CAST('2026-08-25 14:00:00' AS datetime), N'Morning — B02 Motorbike 1',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (17, 11, 2, 2, 6, 1, CAST('2026-08-25 06:00:00' AS datetime), CAST('2026-08-25 14:00:00' AS datetime), N'Morning — B02 Sedan Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Tue 25 Aug — Afternoon
+        (18, 12, 2, 1, 1, 2, CAST('2026-08-25 14:00:00' AS datetime), CAST('2026-08-25 22:00:00' AS datetime), N'Afternoon — B01 Ground Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (19, 13, 2, 1, 2, 2, CAST('2026-08-25 14:00:00' AS datetime), CAST('2026-08-25 22:00:00' AS datetime), N'Afternoon — B01 Second Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (20, 14, 2, 1, 8, 2, CAST('2026-08-25 14:00:00' AS datetime), CAST('2026-08-25 22:00:00' AS datetime), N'Afternoon — B01 Fourth Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (21, 15, 2, 2, 5, 2, CAST('2026-08-25 14:00:00' AS datetime), CAST('2026-08-25 22:00:00' AS datetime), N'Afternoon — B02 Motorbike 2',  CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (22, 16, 2, 2, 7, 2, CAST('2026-08-25 14:00:00' AS datetime), CAST('2026-08-25 22:00:00' AS datetime), N'Afternoon — B02 SUV Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Tue 25 Aug — Night (staff 6, 7)
+        (23,  6, 2, 1, 1, 3, CAST('2026-08-25 22:00:00' AS datetime), CAST('2026-08-26 06:00:00' AS datetime), N'Night — B01 Ground Floor',     CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (24,  7, 2, 2, 4, 3, CAST('2026-08-25 22:00:00' AS datetime), CAST('2026-08-26 06:00:00' AS datetime), N'Night — B02 Motorbike 1',      CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+
+        -- Wed 26 Aug — Morning
+        (25,  3, 2, 1, 1, 1, CAST('2026-08-26 06:00:00' AS datetime), CAST('2026-08-26 14:00:00' AS datetime), N'Morning — B01 Ground Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (26,  5, 2, 1, 2, 1, CAST('2026-08-26 06:00:00' AS datetime), CAST('2026-08-26 14:00:00' AS datetime), N'Morning — B01 Second Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (27,  6, 2, 1, 3, 1, CAST('2026-08-26 06:00:00' AS datetime), CAST('2026-08-26 14:00:00' AS datetime), N'Morning — B01 Third Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (28,  7, 2, 2, 4, 1, CAST('2026-08-26 06:00:00' AS datetime), CAST('2026-08-26 14:00:00' AS datetime), N'Morning — B02 Motorbike 1',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (29, 11, 2, 2, 6, 1, CAST('2026-08-26 06:00:00' AS datetime), CAST('2026-08-26 14:00:00' AS datetime), N'Morning — B02 Sedan Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Wed 26 Aug — Afternoon
+        (30, 12, 2, 1, 1, 2, CAST('2026-08-26 14:00:00' AS datetime), CAST('2026-08-26 22:00:00' AS datetime), N'Afternoon — B01 Ground Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (31, 13, 2, 1, 2, 2, CAST('2026-08-26 14:00:00' AS datetime), CAST('2026-08-26 22:00:00' AS datetime), N'Afternoon — B01 Second Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (32, 14, 2, 1, 8, 2, CAST('2026-08-26 14:00:00' AS datetime), CAST('2026-08-26 22:00:00' AS datetime), N'Afternoon — B01 Fourth Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (33, 15, 2, 2, 5, 2, CAST('2026-08-26 14:00:00' AS datetime), CAST('2026-08-26 22:00:00' AS datetime), N'Afternoon — B02 Motorbike 2',  CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (34, 16, 2, 2, 7, 2, CAST('2026-08-26 14:00:00' AS datetime), CAST('2026-08-26 22:00:00' AS datetime), N'Afternoon — B02 SUV Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Wed 26 Aug — Night (staff 3, 5)
+        (35,  3, 2, 1, 1, 3, CAST('2026-08-26 22:00:00' AS datetime), CAST('2026-08-27 06:00:00' AS datetime), N'Night — B01 Ground Floor',     CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (36,  5, 2, 2, 4, 3, CAST('2026-08-26 22:00:00' AS datetime), CAST('2026-08-27 06:00:00' AS datetime), N'Night — B02 Motorbike 1',      CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+
+        -- Thu 27 Aug — Morning
+        (37,  3, 2, 1, 1, 1, CAST('2026-08-27 06:00:00' AS datetime), CAST('2026-08-27 14:00:00' AS datetime), N'Morning — B01 Ground Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (38,  5, 2, 1, 2, 1, CAST('2026-08-27 06:00:00' AS datetime), CAST('2026-08-27 14:00:00' AS datetime), N'Morning — B01 Second Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (39,  6, 2, 1, 3, 1, CAST('2026-08-27 06:00:00' AS datetime), CAST('2026-08-27 14:00:00' AS datetime), N'Morning — B01 Third Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (40,  7, 2, 2, 4, 1, CAST('2026-08-27 06:00:00' AS datetime), CAST('2026-08-27 14:00:00' AS datetime), N'Morning — B02 Motorbike 1',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (41, 11, 2, 2, 6, 1, CAST('2026-08-27 06:00:00' AS datetime), CAST('2026-08-27 14:00:00' AS datetime), N'Morning — B02 Sedan Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Thu 27 Aug — Afternoon
+        (42, 12, 2, 1, 1, 2, CAST('2026-08-27 14:00:00' AS datetime), CAST('2026-08-27 22:00:00' AS datetime), N'Afternoon — B01 Ground Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (43, 13, 2, 1, 2, 2, CAST('2026-08-27 14:00:00' AS datetime), CAST('2026-08-27 22:00:00' AS datetime), N'Afternoon — B01 Second Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (44, 14, 2, 1, 8, 2, CAST('2026-08-27 14:00:00' AS datetime), CAST('2026-08-27 22:00:00' AS datetime), N'Afternoon — B01 Fourth Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (45, 15, 2, 2, 5, 2, CAST('2026-08-27 14:00:00' AS datetime), CAST('2026-08-27 22:00:00' AS datetime), N'Afternoon — B02 Motorbike 2',  CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (46, 16, 2, 2, 7, 2, CAST('2026-08-27 14:00:00' AS datetime), CAST('2026-08-27 22:00:00' AS datetime), N'Afternoon — B02 SUV Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Thu 27 Aug — Night (staff 6, 7)
+        (47,  6, 2, 1, 1, 3, CAST('2026-08-27 22:00:00' AS datetime), CAST('2026-08-28 06:00:00' AS datetime), N'Night — B01 Ground Floor',     CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (48,  7, 2, 2, 4, 3, CAST('2026-08-27 22:00:00' AS datetime), CAST('2026-08-28 06:00:00' AS datetime), N'Night — B02 Motorbike 1',      CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+
+        -- Fri 28 Aug — Morning
+        (49,  3, 2, 1, 1, 1, CAST('2026-08-28 06:00:00' AS datetime), CAST('2026-08-28 14:00:00' AS datetime), N'Morning — B01 Ground Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (50,  5, 2, 1, 2, 1, CAST('2026-08-28 06:00:00' AS datetime), CAST('2026-08-28 14:00:00' AS datetime), N'Morning — B01 Second Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (51,  6, 2, 1, 3, 1, CAST('2026-08-28 06:00:00' AS datetime), CAST('2026-08-28 14:00:00' AS datetime), N'Morning — B01 Third Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (52,  7, 2, 2, 4, 1, CAST('2026-08-28 06:00:00' AS datetime), CAST('2026-08-28 14:00:00' AS datetime), N'Morning — B02 Motorbike 1',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (53, 11, 2, 2, 6, 1, CAST('2026-08-28 06:00:00' AS datetime), CAST('2026-08-28 14:00:00' AS datetime), N'Morning — B02 Sedan Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Fri 28 Aug — Afternoon
+        (54, 12, 2, 1, 1, 2, CAST('2026-08-28 14:00:00' AS datetime), CAST('2026-08-28 22:00:00' AS datetime), N'Afternoon — B01 Ground Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (55, 13, 2, 1, 2, 2, CAST('2026-08-28 14:00:00' AS datetime), CAST('2026-08-28 22:00:00' AS datetime), N'Afternoon — B01 Second Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (56, 14, 2, 1, 8, 2, CAST('2026-08-28 14:00:00' AS datetime), CAST('2026-08-28 22:00:00' AS datetime), N'Afternoon — B01 Fourth Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (57, 15, 2, 2, 5, 2, CAST('2026-08-28 14:00:00' AS datetime), CAST('2026-08-28 22:00:00' AS datetime), N'Afternoon — B02 Motorbike 2',  CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (58, 16, 2, 2, 7, 2, CAST('2026-08-28 14:00:00' AS datetime), CAST('2026-08-28 22:00:00' AS datetime), N'Afternoon — B02 SUV Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Fri 28 Aug — Night (staff 3, 5)
+        (59,  3, 2, 1, 1, 3, CAST('2026-08-28 22:00:00' AS datetime), CAST('2026-08-29 06:00:00' AS datetime), N'Night — B01 Ground Floor',     CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (60,  5, 2, 2, 4, 3, CAST('2026-08-28 22:00:00' AS datetime), CAST('2026-08-29 06:00:00' AS datetime), N'Night — B02 Motorbike 1',      CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+
+        -- Sat 29 Aug — Morning
+        (61,  3, 2, 1, 1, 1, CAST('2026-08-29 06:00:00' AS datetime), CAST('2026-08-29 14:00:00' AS datetime), N'Morning — B01 Ground Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (62,  5, 2, 1, 2, 1, CAST('2026-08-29 06:00:00' AS datetime), CAST('2026-08-29 14:00:00' AS datetime), N'Morning — B01 Second Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (63,  6, 2, 1, 3, 1, CAST('2026-08-29 06:00:00' AS datetime), CAST('2026-08-29 14:00:00' AS datetime), N'Morning — B01 Third Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (64,  7, 2, 2, 4, 1, CAST('2026-08-29 06:00:00' AS datetime), CAST('2026-08-29 14:00:00' AS datetime), N'Morning — B02 Motorbike 1',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (65, 11, 2, 2, 6, 1, CAST('2026-08-29 06:00:00' AS datetime), CAST('2026-08-29 14:00:00' AS datetime), N'Morning — B02 Sedan Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Sat 29 Aug — Afternoon
+        (66, 12, 2, 1, 1, 2, CAST('2026-08-29 14:00:00' AS datetime), CAST('2026-08-29 22:00:00' AS datetime), N'Afternoon — B01 Ground Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (67, 13, 2, 1, 2, 2, CAST('2026-08-29 14:00:00' AS datetime), CAST('2026-08-29 22:00:00' AS datetime), N'Afternoon — B01 Second Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (68, 14, 2, 1, 8, 2, CAST('2026-08-29 14:00:00' AS datetime), CAST('2026-08-29 22:00:00' AS datetime), N'Afternoon — B01 Fourth Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (69, 15, 2, 2, 5, 2, CAST('2026-08-29 14:00:00' AS datetime), CAST('2026-08-29 22:00:00' AS datetime), N'Afternoon — B02 Motorbike 2',  CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (70, 16, 2, 2, 7, 2, CAST('2026-08-29 14:00:00' AS datetime), CAST('2026-08-29 22:00:00' AS datetime), N'Afternoon — B02 SUV Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Sat 29 Aug — Night (staff 6, 7)
+        (71,  6, 2, 1, 1, 3, CAST('2026-08-29 22:00:00' AS datetime), CAST('2026-08-30 06:00:00' AS datetime), N'Night — B01 Ground Floor',     CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (72,  7, 2, 2, 4, 3, CAST('2026-08-29 22:00:00' AS datetime), CAST('2026-08-30 06:00:00' AS datetime), N'Night — B02 Motorbike 1',      CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+
+        -- Sun 30 Aug — Morning
+        (73,  3, 2, 1, 1, 1, CAST('2026-08-30 06:00:00' AS datetime), CAST('2026-08-30 14:00:00' AS datetime), N'Morning — B01 Ground Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (74,  5, 2, 1, 2, 1, CAST('2026-08-30 06:00:00' AS datetime), CAST('2026-08-30 14:00:00' AS datetime), N'Morning — B01 Second Floor',   CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (75,  6, 2, 1, 3, 1, CAST('2026-08-30 06:00:00' AS datetime), CAST('2026-08-30 14:00:00' AS datetime), N'Morning — B01 Third Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (76,  7, 2, 2, 4, 1, CAST('2026-08-30 06:00:00' AS datetime), CAST('2026-08-30 14:00:00' AS datetime), N'Morning — B02 Motorbike 1',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (77, 11, 2, 2, 6, 1, CAST('2026-08-30 06:00:00' AS datetime), CAST('2026-08-30 14:00:00' AS datetime), N'Morning — B02 Sedan Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Sun 30 Aug — Afternoon
+        (78, 12, 2, 1, 1, 2, CAST('2026-08-30 14:00:00' AS datetime), CAST('2026-08-30 22:00:00' AS datetime), N'Afternoon — B01 Ground Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (79, 13, 2, 1, 2, 2, CAST('2026-08-30 14:00:00' AS datetime), CAST('2026-08-30 22:00:00' AS datetime), N'Afternoon — B01 Second Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (80, 14, 2, 1, 8, 2, CAST('2026-08-30 14:00:00' AS datetime), CAST('2026-08-30 22:00:00' AS datetime), N'Afternoon — B01 Fourth Floor', CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (81, 15, 2, 2, 5, 2, CAST('2026-08-30 14:00:00' AS datetime), CAST('2026-08-30 22:00:00' AS datetime), N'Afternoon — B02 Motorbike 2',  CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (82, 16, 2, 2, 7, 2, CAST('2026-08-30 14:00:00' AS datetime), CAST('2026-08-30 22:00:00' AS datetime), N'Afternoon — B02 SUV Floor',    CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        -- Sun 30 Aug — Night (staff 11, 3)
+        (83, 11, 2, 1, 1, 3, CAST('2026-08-30 22:00:00' AS datetime), CAST('2026-08-31 06:00:00' AS datetime), N'Night — B01 Ground Floor',     CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime)),
+        (84,  3, 2, 2, 4, 3, CAST('2026-08-30 22:00:00' AS datetime), CAST('2026-08-31 06:00:00' AS datetime), N'Night — B02 Motorbike 1',      CAST('2026-08-21 09:00:00' AS datetime), CAST('2026-08-21 09:00:00' AS datetime))
+    ) AS src(assignment_id, staff_id, assigned_by_staff_id, building_id, floor_id, shift_template_id, start_at, end_at, note, created_at, updated_at);
+    SET IDENTITY_INSERT [dbo].[Staff_assignment] OFF;
+    GO
 
     -- =====================================================================
     -- 6. Parking_slot
