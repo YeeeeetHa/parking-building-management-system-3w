@@ -453,21 +453,37 @@ public class FacilityManagementController extends HttpServlet {
                     broadcastFacilityNotification("FACILITY_STATUS_CHANGE", "Building Removed: " + b.getName(),
                             "Building '" + b.getCode() + "' has been transitioned to REMOVED status.", "BUILDING", b.getBuildingId());
                 } else if ("ACTIVE".equals(newStatus)) {
-                    // Reactivation
+                    // Reactivation: safely reactivate hierarchy without reviving REMOVED records
+                    // and preserving existing MAINTENANCE / OCCUPIED / RESERVED slot operational states.
                     for (Floor f : bFloors) {
-                        f.setStatus("ACTIVE");
-                        floorDao.edit(f);
+                        if (!"REMOVED".equalsIgnoreCase(f.getStatus())) {
+                            f.setStatus("ACTIVE");
+                            floorDao.edit(f);
+                        }
                     }
                     for (Parkingarea a : bAreas) {
-                        a.setStatus("ACTIVE");
-                        areaDao.edit(a);
+                        if (!"REMOVED".equalsIgnoreCase(a.getStatus())) {
+                            Floor parentF = a.getFloorId();
+                            if (parentF != null && "ACTIVE".equalsIgnoreCase(parentF.getStatus())) {
+                                a.setStatus("ACTIVE");
+                                areaDao.edit(a);
+                            }
+                        }
                     }
                     for (Parkingslot s : bSlots) {
-                        if ("Removed".equalsIgnoreCase(s.getStatus()) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
-                            s.setStatus("Available");
+                        Parkingarea parentA = s.getAreaId();
+                        if (parentA != null && "ACTIVE".equalsIgnoreCase(parentA.getStatus())) {
+                            String st = s.getStatus() == null ? "AVAILABLE" : s.getStatus().trim().toUpperCase();
+                            if (!"REMOVED".equalsIgnoreCase(st)) {
+                                s.setIsActive(true);
+                                // If status was previously 'INACTIVE' or empty, set to Available.
+                                // If MAINTENANCE, OCCUPIED, or RESERVED, preserve exact operational state.
+                                if ("INACTIVE".equalsIgnoreCase(st) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
+                                    s.setStatus("Available");
+                                }
+                                slotDao.editNative(s);
+                            }
                         }
-                        s.setIsActive(true);
-                        slotDao.editNative(s);
                     }
                     b.setStatus("ACTIVE");
                     broadcastFacilityNotification("FACILITY_STATUS_CHANGE", "Building Reactivated: " + b.getName(),
@@ -674,15 +690,23 @@ public class FacilityManagementController extends HttpServlet {
                         return;
                     }
                     for (Parkingarea a : fAreas) {
-                        a.setStatus("ACTIVE");
-                        areaDao.edit(a);
+                        if (!"REMOVED".equalsIgnoreCase(a.getStatus())) {
+                            a.setStatus("ACTIVE");
+                            areaDao.edit(a);
+                        }
                     }
                     for (Parkingslot s : fSlots) {
-                        if ("Removed".equalsIgnoreCase(s.getStatus()) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
-                            s.setStatus("Available");
+                        Parkingarea parentA = s.getAreaId();
+                        if (parentA != null && "ACTIVE".equalsIgnoreCase(parentA.getStatus())) {
+                            String st = s.getStatus() == null ? "AVAILABLE" : s.getStatus().trim().toUpperCase();
+                            if (!"REMOVED".equalsIgnoreCase(st)) {
+                                s.setIsActive(true);
+                                if ("INACTIVE".equalsIgnoreCase(st) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
+                                    s.setStatus("Available");
+                                }
+                                slotDao.editNative(s);
+                            }
                         }
-                        s.setIsActive(true);
-                        slotDao.editNative(s);
                     }
                     f.setStatus("ACTIVE");
                     broadcastFacilityNotification("FACILITY_STATUS_CHANGE", "Floor Reactivated: " + f.getFloorCode(),
@@ -960,11 +984,14 @@ public class FacilityManagementController extends HttpServlet {
                         return;
                     }
                     for (Parkingslot s : aSlots) {
-                        if ("Removed".equalsIgnoreCase(s.getStatus()) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
-                            s.setStatus("Available");
+                        String st = s.getStatus() == null ? "AVAILABLE" : s.getStatus().trim().toUpperCase();
+                        if (!"REMOVED".equalsIgnoreCase(st)) {
+                            s.setIsActive(true);
+                            if ("INACTIVE".equalsIgnoreCase(st) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
+                                s.setStatus("Available");
+                            }
+                            slotDao.editNative(s);
                         }
-                        s.setIsActive(true);
-                        slotDao.editNative(s);
                     }
                     a.setStatus("ACTIVE");
                     broadcastFacilityNotification("FACILITY_STATUS_CHANGE", "Zone Reactivated: " + a.getAreaCode(),

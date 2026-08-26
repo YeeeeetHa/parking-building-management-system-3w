@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { requestJson } from './adminApi'
-import { ThSort, useTableSort } from './adminShared'
+import { AdminPagination, ThSort } from './adminShared'
 import PageHeader from '../../components/PageHeader'
 
 type AuditEntry = {
@@ -13,6 +13,15 @@ type AuditEntry = {
   staffName: string
   staffEmail: string
 }
+
+type AuditResponse = {
+  success?: boolean
+  items?: AuditEntry[]
+  total?: number
+  page?: number
+  pageSize?: number
+  totalPages?: number
+} | AuditEntry[]
 
 const ALL_SYSTEM_ACTIONS = [
   'LOGIN',
@@ -81,33 +90,87 @@ const ALL_SYSTEM_ACTIONS = [
   'CUSTOMER_ISSUE_CLOSED',
 ]
 
+const SEARCH_DEBOUNCE_MS = 300
+
 export default function AdminAuditLogPage() {
   const [logs, setLogs] = useState<AuditEntry[]>([])
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
+
   const [nameQuery, setNameQuery] = useState('')
+  const [debouncedName, setDebouncedName] = useState('')
+
   const [targetQuery, setTargetQuery] = useState('')
+  const [debouncedTarget, setDebouncedTarget] = useState('')
+
   const [detailQuery, setDetailQuery] = useState('')
+  const [debouncedDetail, setDebouncedDetail] = useState('')
+
   const [actionFilter, setActionFilter] = useState('ALL')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+
+  const [sortKey, setSortKey] = useState<string>('createdAt')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedName(nameQuery)
+      setDebouncedTarget(targetQuery)
+      setDebouncedDetail(detailQuery)
+    }, SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [nameQuery, targetQuery, detailQuery])
 
   const fetchLogs = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await requestJson<AuditEntry[]>('/api/v1/admin/audit-logs')
-      setLogs(Array.isArray(data) ? data : [])
+      const params = new URLSearchParams()
+      params.set('page', String(page))
+      params.set('pageSize', String(pageSize))
+      if (debouncedName.trim()) params.set('actorQuery', debouncedName.trim())
+      if (actionFilter && actionFilter !== 'ALL') params.set('action', actionFilter)
+      if (debouncedTarget.trim()) params.set('targetQuery', debouncedTarget.trim())
+      if (debouncedDetail.trim()) params.set('detailQuery', debouncedDetail.trim())
+      if (startDate) params.set('startDate', startDate)
+      if (endDate) params.set('endDate', endDate)
+      if (sortKey) params.set('sortKey', sortKey)
+      if (sortDir) params.set('sortDir', sortDir)
+
+      const data = await requestJson<AuditResponse>(`/api/v1/admin/audit-logs?${params.toString()}`)
+      if (Array.isArray(data)) {
+        setLogs(data)
+        setTotal(data.length)
+        setTotalPages(Math.ceil(data.length / pageSize) || 1)
+      } else if (data && typeof data === 'object') {
+        setLogs(data.items || [])
+        setTotal(data.total || 0)
+        setTotalPages(data.totalPages || 1)
+      } else {
+        setLogs([])
+        setTotal(0)
+        setTotalPages(1)
+      }
       setError('')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not retrieve audit logs.')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [page, pageSize, debouncedName, actionFilter, debouncedTarget, debouncedDetail, startDate, endDate, sortKey, sortDir])
 
   useEffect(() => {
     fetchLogs()
   }, [fetchLogs])
+
+  useEffect(() => {
+    setPage(1)
+  }, [debouncedName, actionFilter, debouncedTarget, debouncedDetail, startDate, endDate])
 
   const allActionOptions = useMemo(() => {
     const actionSet = new Set<string>(ALL_SYSTEM_ACTIONS)
@@ -117,43 +180,15 @@ export default function AdminAuditLogPage() {
     return Array.from(actionSet).sort()
   }, [logs])
 
-  const filteredLogs = useMemo(() => {
-    const nq = nameQuery.trim().toLowerCase()
-    const tq = targetQuery.trim().toLowerCase()
-    const dq = detailQuery.trim().toLowerCase()
-
-    return logs.filter((log) => {
-      if (actionFilter !== 'ALL' && log.action !== actionFilter) {
-        return false
-      }
-
-      if (nq) {
-        const staffCombined = `${log.staffName || 'system'} ${log.staffEmail || ''}`.toLowerCase()
-        if (!staffCombined.includes(nq)) return false
-      }
-
-      if (tq) {
-        const targetCombined = `${log.targetType || ''} ${log.targetId || ''}`.toLowerCase()
-        if (!targetCombined.includes(tq)) return false
-      }
-
-      if (dq) {
-        const detailStr = (log.detail || '').toLowerCase()
-        if (!detailStr.includes(dq)) return false
-      }
-
-      if (startDate || endDate) {
-        const logDateStr = log.createdAt ? log.createdAt.substring(0, 10) : ''
-        if (!logDateStr) return false
-        if (startDate && logDateStr < startDate) return false
-        if (endDate && logDateStr > endDate) return false
-      }
-
-      return true
-    })
-  }, [logs, nameQuery, targetQuery, detailQuery, actionFilter, startDate, endDate])
-
-  const { sortedItems: sortedLogs, sortKey, sortDir, handleSort, resetSort } = useTableSort(filteredLogs, 'createdAt', 'desc')
+  const handleSort = (key: string) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortKey(key)
+      setSortDir(key === 'createdAt' ? 'desc' : 'asc')
+    }
+    setPage(1)
+  }
 
   const hasActiveFilters = Boolean(
     nameQuery ||
@@ -168,12 +203,17 @@ export default function AdminAuditLogPage() {
 
   const clearFilters = () => {
     setNameQuery('')
+    setDebouncedName('')
     setTargetQuery('')
+    setDebouncedTarget('')
     setDetailQuery('')
+    setDebouncedDetail('')
     setActionFilter('ALL')
     setStartDate('')
     setEndDate('')
-    resetSort('createdAt', 'desc')
+    setSortKey('createdAt')
+    setSortDir('desc')
+    setPage(1)
   }
 
   return (
@@ -340,14 +380,14 @@ export default function AdminAuditLogPage() {
                       Loading audit logs...
                     </td>
                   </tr>
-                ) : sortedLogs.length === 0 ? (
+                ) : logs.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="text-center py-5 text-muted">
                       No audit log entries found matching criteria.
                     </td>
                   </tr>
                 ) : (
-                  sortedLogs.map((log) => (
+                  logs.map((log) => (
                     <tr key={log.auditId}>
                       <td style={{ paddingLeft: '20px', whiteSpace: 'nowrap' }}>
                         <span className="text-dark small font-monospace" style={{ whiteSpace: 'nowrap' }}>
@@ -389,6 +429,22 @@ export default function AdminAuditLogPage() {
                 )}
               </tbody>
             </table>
+          </div>
+
+          <div className="card-footer bg-white border-top py-2 px-3">
+            <AdminPagination
+              page={page}
+              pageSize={pageSize}
+              total={total}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              summaryLabel="audit logs"
+            />
           </div>
         </div>
       </div>
