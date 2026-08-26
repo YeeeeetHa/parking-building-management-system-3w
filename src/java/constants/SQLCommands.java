@@ -31,20 +31,41 @@ public final class SQLCommands {
      * <b>Controller:</b> {@code SlotSummaryController}
      * <br><b>DAO method:</b> {@code ParkingslotJpaController.getSlotSummaryTotals()}
      *
-     * <p>Returns a single row with three columns:
+     * <p>Returns a single row with three columns, derived live from the booking /
+     * ticket tables (the same source of truth as the customer booking slot map)
+     * instead of the stale {@code Parking_slot.status} column:
      * <ol>
-     *   <li>{@code COUNT(s)} — total number of parking slots</li>
-     *   <li>{@code SUM(CASE ... 'Occupied' ...)} — slots currently occupied</li>
-     *   <li>{@code SUM(CASE ... 'Reserved' ...)} — slots currently reserved</li>
+     *   <li>{@code COUNT(s)} — total active parking slots</li>
+     *   <li>{@code occupied} — slots with a live open ticket (vehicle currently inside)</li>
+     *   <li>{@code reserved} — slots with a live pre-booking within the next 24h
+     *       (or already {@code Reserved}) and no vehicle checked in yet</li>
      * </ol>
      * Available slots are calculated in Java as {@code total - occupied - reserved}.
      * </p>
      */
     public static final String SLOT_SUMMARY_TOTALS =
-        "SELECT COUNT(s), "
-        + "COALESCE(SUM(CASE WHEN s.status = 'Occupied' THEN 1 ELSE 0 END), 0), "
-        + "COALESCE(SUM(CASE WHEN s.status = 'Reserved' THEN 1 ELSE 0 END), 0) "
-        + "FROM Parkingslot s";
+        "SELECT COUNT(DISTINCT s.slot_id), "
+        + "COUNT(DISTINCT CASE WHEN occ.ticket_id IS NOT NULL THEN s.slot_id END), "
+        + "COUNT(DISTINCT CASE WHEN (UPPER(LTRIM(RTRIM(COALESCE(s.status, '')))) = 'RESERVED' "
+        + "    OR resv.booking_id IS NOT NULL) AND occ.ticket_id IS NULL THEN s.slot_id END) "
+        + "FROM dbo.Parking_slot s "
+        + "LEFT JOIN ("
+        + "  SELECT DISTINCT b.slot_id AS slot_id, t.ticket_id AS ticket_id "
+        + "  FROM dbo.Ticket t JOIN dbo.Booking b ON t.booking_id = b.booking_id "
+        + "  WHERE t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
+        + "    AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED', 'EXPIRED')"
+        + ") occ ON occ.slot_id = s.slot_id "
+        + "LEFT JOIN ("
+        + "  SELECT DISTINCT b.slot_id AS slot_id, b.booking_id AS booking_id "
+        + "  FROM dbo.Booking b "
+        + "  WHERE LOWER(LTRIM(RTRIM(b.status))) IN ('active', 'confirmed', 'occupied', 'pending-approval', 'needs-review') "
+        + "    AND b.target_time >= DATEADD(minute, -120, GETDATE()) "
+        + "    AND b.target_time <= DATEADD(hour, 24, GETDATE()) "
+        + "    AND NOT EXISTS (SELECT 1 FROM dbo.Ticket tk "
+        + "        WHERE tk.booking_id = b.booking_id AND tk.check_out_time IS NOT NULL)"
+        + ") resv ON resv.slot_id = s.slot_id "
+        + "WHERE COALESCE(s.is_active, 1) = 1 "
+        + "  AND UPPER(LTRIM(RTRIM(COALESCE(s.status, '')))) <> 'REMOVED'";
 
     /**
      * <b>Controller:</b> {@code SlotSummaryController}
@@ -52,19 +73,27 @@ public final class SQLCommands {
      *
      * <p>Returns one row per parking area/zone with three columns:
      * <ol>
-     *   <li>{@code a.areaCode} — the zone identifier string</li>
+     *   <li>{@code a.area_code} — the zone identifier string</li>
      *   <li>{@code COUNT(s)} — total slots in that zone</li>
-     *   <li>{@code SUM(CASE ... 'Occupied' ...)} — occupied slots in that zone</li>
+     *   <li>{@code occupied} — slots in that zone with a live open ticket</li>
      * </ol>
      * </p>
      */
     public static final String SLOT_SUMMARY_ZONE_BREAKDOWN =
-        "SELECT a.areaCode, COUNT(s), "
-        + "COALESCE(SUM(CASE WHEN s.status = 'Occupied' THEN 1 ELSE 0 END), 0) "
-        + "FROM Parkingslot s "
-        + "JOIN s.areaId a "
-        + "GROUP BY a.areaCode "
-        + "ORDER BY a.areaCode";
+        "SELECT a.area_code, COUNT(DISTINCT s.slot_id), "
+        + "COUNT(DISTINCT CASE WHEN occ.ticket_id IS NOT NULL THEN s.slot_id END) "
+        + "FROM dbo.Parking_slot s "
+        + "JOIN dbo.Parking_area a ON s.area_id = a.area_id "
+        + "LEFT JOIN ("
+        + "  SELECT DISTINCT b.slot_id AS slot_id, t.ticket_id AS ticket_id "
+        + "  FROM dbo.Ticket t JOIN dbo.Booking b ON t.booking_id = b.booking_id "
+        + "  WHERE t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
+        + "    AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED', 'EXPIRED')"
+        + ") occ ON occ.slot_id = s.slot_id "
+        + "WHERE COALESCE(s.is_active, 1) = 1 "
+        + "  AND UPPER(LTRIM(RTRIM(COALESCE(s.status, '')))) <> 'REMOVED' "
+        + "GROUP BY a.area_code "
+        + "ORDER BY a.area_code";
 
     // =========================================================================
     // BookingAPIController  (/api/v1/bookings/*)
