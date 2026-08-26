@@ -456,17 +456,16 @@ export default function CustomerDashboardPage() {
       return
     }
 
-    if (requireOwnershipProof && !tempDocFile) {
-      setModalError("An attachment of your proof of ownership is required.")
-      return
-    }
-
     const formData = new FormData()
     formData.append('licensePlate', normalizedPlate)
     formData.append('vehicleTypeId', vehicleTypeId)
     formData.append('model', model)
     formData.append('color', color)
-    if (tempDocFile) formData.append('tempDocFile', tempDocFile)
+    if (tempDocFile) {
+      formData.append('tempDocFile', tempDocFile)
+    } else if (requireOwnershipProof && registrationCardFile) {
+      formData.append('tempDocFile', registrationCardFile)
+    }
     if (registrationCardFile) formData.append('registrationCardFile', registrationCardFile)
 
     setSubmittingVehicle(true)
@@ -1942,19 +1941,20 @@ export default function CustomerDashboardPage() {
                       Upload an image or PDF of your vehicle's registration card.
                     </div>
                   </div>
-                  {(isTemporaryPlate(addVehicleForm.licensePlate) || requireOwnershipProof) && (
+                  {requireOwnershipProof && (
+                    <div className="alert alert-warning p-3 small mb-3">
+                      <strong>Ownership Transfer Required!</strong>
+                      <p className="mb-0 mt-1">
+                        This vehicle is registered to another account. The file uploaded above under "Vehicle Registration Certificate" will serve as the verification proof for your ownership transfer request.
+                      </p>
+                    </div>
+                  )}
+                  {isTemporaryPlate(addVehicleForm.licensePlate) && (
                     <div className="alert alert-warning p-3 small mb-0">
-                      <strong>
-                        {requireOwnershipProof
-                          ? "Ownership Transfer Required! This vehicle is registered to another account."
-                          : "Temporary Plate Detected!"}
-                      </strong>
+                      <strong>Temporary Plate Detected!</strong>
                       <div className="mb-0 mt-2">
                         <label className="form-label mb-1">
-                          {requireOwnershipProof
-                            ? "Proof of New Ownership Attachment (Image)"
-                            : "Attachment (Image)"}{" "}
-                          <span className="text-danger">*</span>
+                          Attachment (Image/PDF) <span className="text-danger">*</span>
                         </label>
                         <input
                           type="file"
