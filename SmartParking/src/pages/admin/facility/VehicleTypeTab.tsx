@@ -119,8 +119,8 @@ function vtColumns(
           {r.isActive !== false ? (
             <button
               type="button"
-              className="btn btn-outline-warning btn-xs py-0.5 px-1.5"
-              style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}
+              className="btn btn-outline-danger btn-xs py-0.5 px-1.5"
+              style={{ fontSize: '0.7rem', whiteSpace: 'nowrap', color: '#ef4444', borderColor: '#fca5a5' }}
               onClick={() => onToggleStatus(r, false)}
               title="Deactivate vehicle type"
             >

@@ -713,7 +713,8 @@ export default function CustomerManagementPage() {
                                   type="button"
                                   onClick={() => handleStatusChange(c.customerId, 'suspended')}
                                   disabled={actionLoading}
-                                  className="btn btn-outline-warning btn-sm px-3"
+                                  className="btn btn-outline-danger btn-sm px-3"
+                                  style={{ color: '#ef4444', borderColor: '#fca5a5' }}
                                   title="Suspend Account Access"
                                 >
                                   <i className="bi bi-pause-circle"></i> Suspend

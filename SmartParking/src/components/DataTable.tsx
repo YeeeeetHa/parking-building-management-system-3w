@@ -102,7 +102,7 @@ export default function DataTable<T>({
                       fontSize: '0.67rem',
                       fontWeight: 700,
                       letterSpacing: '0.02em',
-                      color: isActive ? '#0d6efd' : '#64748b',
+                      color: isActive ? '#1e293b' : '#64748b',
                       whiteSpace: 'nowrap',
                       cursor: isSortable ? 'pointer' : 'default',
                       userSelect: isSortable ? 'none' : 'auto',

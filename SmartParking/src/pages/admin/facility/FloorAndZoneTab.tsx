@@ -388,8 +388,8 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                 </button>
                 <button
                   type="button"
-                  className="btn btn-outline-warning btn-xs py-0.5 px-2"
-                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
+                  className="btn btn-outline-danger btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap', color: '#ef4444', borderColor: '#fca5a5' }}
                   onClick={() => void floorCrud.handleStatusChange(r, 'INACTIVE')}
                   title="Deactivate Floor (Preserves active sessions)"
                 >
@@ -569,8 +569,8 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                 </button>
                 <button
                   type="button"
-                  className="btn btn-outline-warning btn-xs py-0.5 px-2"
-                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
+                  className="btn btn-outline-danger btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap', color: '#ef4444', borderColor: '#fca5a5' }}
                   onClick={() => void areaCrud.handleStatusChange(r, 'INACTIVE')}
                   title="Deactivate Zone (Preserves active sessions)"
                 >

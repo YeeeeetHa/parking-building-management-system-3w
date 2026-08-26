@@ -594,7 +594,7 @@ export function ThSort({
   return (
     <th
       style={{ cursor: 'pointer', userSelect: 'none', transition: 'background-color 0.15s ease', ...style }}
-      className={`th-sortable ${isActive ? 'th-sort-active text-primary' : ''} ${className}`.trim()}
+      className={`th-sortable ${isActive ? 'th-sort-active text-dark' : ''} ${className}`.trim()}
       onClick={() => onSort(sortKey)}
       title={`Sort by ${label} (${isActive && currentSortDir === 'asc' ? 'descending' : 'ascending'})`}
     >

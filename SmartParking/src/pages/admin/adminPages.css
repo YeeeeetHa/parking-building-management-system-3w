@@ -679,7 +679,7 @@ body:has(.sp-admin-page) #root {
 }
 
 .th-sort-active {
-  color: #0d6efd !important;
+  color: #1e293b !important;
   font-weight: 700;
 }
 
@@ -718,7 +718,7 @@ body:has(.sp-admin-page) #root {
 }
 
 .sp-sort-triangles.sort-asc .sp-tri-up {
-  border-bottom-color: #0d6efd;
+  border-bottom-color: #1e293b;
   opacity: 1;
   transform: scale(1.15);
 }
@@ -728,7 +728,7 @@ body:has(.sp-admin-page) #root {
 }
 
 .sp-sort-triangles.sort-desc .sp-tri-down {
-  border-top-color: #0d6efd;
+  border-top-color: #1e293b;
   opacity: 1;
   transform: scale(1.15);
 }

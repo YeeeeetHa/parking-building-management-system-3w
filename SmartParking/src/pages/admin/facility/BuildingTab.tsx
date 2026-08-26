@@ -273,8 +273,8 @@ export default function BuildingTab({ buildings, loading, onRefresh, showAlert }
                 </button>
                 <button
                   type="button"
-                  className="btn btn-outline-warning btn-xs py-0.5 px-2"
-                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap' }}
+                  className="btn btn-outline-danger btn-xs py-0.5 px-2"
+                  style={{ fontSize: '0.72rem', whiteSpace: 'nowrap', color: '#ef4444', borderColor: '#fca5a5' }}
                   onClick={() => void handleStatusChange(b, 'INACTIVE')}
                   title="Deactivate Building (allow active sessions to finish)"
                 >

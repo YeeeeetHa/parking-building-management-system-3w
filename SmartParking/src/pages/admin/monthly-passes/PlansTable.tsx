@@ -115,7 +115,8 @@ export default function PlansTable({
                             <button
                               type="button"
                               onClick={() => onToggleStatus(pl, false)}
-                              className="btn btn-outline-warning btn-sm px-3"
+                              className="btn btn-outline-danger btn-sm px-3"
+                              style={{ color: '#ef4444', borderColor: '#fca5a5' }}
                               title="Disable public purchases"
                             >
                               <i className="bi bi-pause me-1"></i> Disable
