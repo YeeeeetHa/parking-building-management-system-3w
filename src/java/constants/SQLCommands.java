@@ -545,6 +545,8 @@ public final class SQLCommands {
      * <br><b>DAO method:</b> {@code TicketJpaController.getActiveVehicleTrackingList()}
      *
      * <p>Returns active vehicle tracking list for staff.</p>
+     * <p>Join slot via {@code Booking.slot_id} only. {@code Ticket} has no {@code slot_id}
+     * column — do not use {@code COALESCE(b.slot_id, t.slot_id)} (SQL Server error 207).</p>
      */
     public static final String VEHICLE_TRACKING_ACTIVE_LIST =
         "SELECT TOP 100 t.ticket_id, b.booking_id, b.customer_name, "
