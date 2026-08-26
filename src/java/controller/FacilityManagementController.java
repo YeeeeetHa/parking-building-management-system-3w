@@ -463,26 +463,20 @@ public class FacilityManagementController extends HttpServlet {
                     }
                     for (Parkingarea a : bAreas) {
                         if (!"REMOVED".equalsIgnoreCase(a.getStatus())) {
-                            Floor parentF = a.getFloorId();
-                            if (parentF != null && "ACTIVE".equalsIgnoreCase(parentF.getStatus())) {
-                                a.setStatus("ACTIVE");
-                                areaDao.edit(a);
-                            }
+                            a.setStatus("ACTIVE");
+                            areaDao.edit(a);
                         }
                     }
                     for (Parkingslot s : bSlots) {
-                        Parkingarea parentA = s.getAreaId();
-                        if (parentA != null && "ACTIVE".equalsIgnoreCase(parentA.getStatus())) {
-                            String st = s.getStatus() == null ? "AVAILABLE" : s.getStatus().trim().toUpperCase();
-                            if (!"REMOVED".equalsIgnoreCase(st)) {
-                                s.setIsActive(true);
-                                // If status was previously 'INACTIVE' or empty, set to Available.
-                                // If MAINTENANCE, OCCUPIED, or RESERVED, preserve exact operational state.
-                                if ("INACTIVE".equalsIgnoreCase(st) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
-                                    s.setStatus("Available");
-                                }
-                                slotDao.editNative(s);
+                        String st = s.getStatus() == null ? "AVAILABLE" : s.getStatus().trim().toUpperCase();
+                        if (!"REMOVED".equalsIgnoreCase(st)) {
+                            s.setIsActive(true);
+                            // If status was previously 'INACTIVE' or empty, set to Available.
+                            // If MAINTENANCE, OCCUPIED, or RESERVED, preserve exact operational state.
+                            if ("INACTIVE".equalsIgnoreCase(st) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
+                                s.setStatus("Available");
                             }
+                            slotDao.editNative(s);
                         }
                     }
                     b.setStatus("ACTIVE");
@@ -696,16 +690,13 @@ public class FacilityManagementController extends HttpServlet {
                         }
                     }
                     for (Parkingslot s : fSlots) {
-                        Parkingarea parentA = s.getAreaId();
-                        if (parentA != null && "ACTIVE".equalsIgnoreCase(parentA.getStatus())) {
-                            String st = s.getStatus() == null ? "AVAILABLE" : s.getStatus().trim().toUpperCase();
-                            if (!"REMOVED".equalsIgnoreCase(st)) {
-                                s.setIsActive(true);
-                                if ("INACTIVE".equalsIgnoreCase(st) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
-                                    s.setStatus("Available");
-                                }
-                                slotDao.editNative(s);
+                        String st = s.getStatus() == null ? "AVAILABLE" : s.getStatus().trim().toUpperCase();
+                        if (!"REMOVED".equalsIgnoreCase(st)) {
+                            s.setIsActive(true);
+                            if ("INACTIVE".equalsIgnoreCase(st) || s.getStatus() == null || s.getStatus().trim().isEmpty()) {
+                                s.setStatus("Available");
                             }
+                            slotDao.editNative(s);
                         }
                     }
                     f.setStatus("ACTIVE");

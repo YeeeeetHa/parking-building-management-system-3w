@@ -233,13 +233,13 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
   // 1. Occupied status always takes priority (even if deactivated)
   if (s === 'OCCUPIED') {
     return {
-      label: isInactive ? 'Occupied (Inactive)' : 'Occupied',
+      label: 'Occupied',
       tableLabel: isInactive ? 'Occupied (Inactive)' : 'Occupied',
       fullLabel: hasFutureBooking && futureBooking
         ? `Occupied (Next in ${formatCountdown(futureBooking.minutesUntilStart)})${isInactive ? ' [Inactive]' : ''}`
         : isInactive ? 'Occupied (Inactive)' : 'Occupied',
-      badgeClass: isInactive ? 'bg-danger text-white opacity-75' : 'bg-danger text-white',
-      tableBadgeClass: isInactive ? 'bg-danger text-white opacity-75' : 'bg-danger text-white',
+      badgeClass: isInactive ? 'bg-danger text-white opacity-85' : 'bg-danger text-white',
+      tableBadgeClass: isInactive ? 'bg-danger text-white opacity-85' : 'bg-danger text-white',
       cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
       cardStyle: isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : undefined,
       dotColor: '#dc3545',
@@ -284,7 +284,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       const overdueCd = formatCountdown(mins)
       return {
         label: `Overdue (+${overdueCd})`,
-        tableLabel: 'Overdue Arrival',
+        tableLabel: isInactive ? 'Overdue Arrival (Inactive)' : 'Overdue Arrival',
         fullLabel: `Overdue Reservation (+${overdueCd})${isInactive ? ' [Inactive]' : ''}`,
         badgeClass: 'text-white fw-bold shadow-sm',
         tableBadgeClass: 'text-white fw-semibold shadow-sm',
@@ -306,7 +306,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     if (isAwaiting) {
       return {
         label: 'Awaiting',
-        tableLabel: 'Awaiting Arrival',
+        tableLabel: isInactive ? 'Awaiting Arrival (Inactive)' : 'Awaiting Arrival',
         fullLabel: `Reserved (Awaiting Arrival)${isInactive ? ' [Inactive]' : ''}`,
         badgeClass: 'bg-warning text-dark border border-warning fw-bold',
         tableBadgeClass: 'bg-warning text-dark border border-warning fw-semibold',
@@ -326,7 +326,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
 
     // Manual hold / unattached
     return {
-      label: isInactive ? 'Reserved (Inactive)' : 'Reserved',
+      label: isInactive ? 'Reserved' : 'Reserved',
       tableLabel: isInactive ? 'Reserved (Inactive)' : 'Reserved',
       fullLabel: isInactive ? 'Reserved (Inactive)' : 'Reserved',
       badgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold',
@@ -342,7 +342,51 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     }
   }
 
-  // 3. Inactive / disabled status (when not currently occupied or reserved)
+  // 3. Upcoming Reservation attached to slot (whether Available or Inactive)
+  if (hasFutureBooking && futureBooking) {
+    const mins = futureBooking.minutesUntilStart
+    const isOverdue = mins != null && mins < 0 && Math.abs(mins) > 15
+    const cd = formatCountdown(mins)
+    if (isOverdue) {
+      return {
+        label: `Overdue (+${cd})`,
+        tableLabel: isInactive ? 'Overdue Arrival (Inactive)' : (s === 'AVAILABLE' ? 'Available' : s),
+        fullLabel: `${s} (Overdue Reservation +${cd})${isInactive ? ' [Inactive]' : ''}`,
+        badgeClass: 'text-white fw-bold shadow-sm',
+        tableBadgeClass: isInactive ? 'bg-secondary text-white' : 'bg-success-subtle text-success border border-success-subtle',
+        badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
+        cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
+        cardStyle: {
+          borderColor: '#fdba74',
+          backgroundColor: '#fff7ed',
+          ...(isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : {}),
+        },
+        dotColor: '#ea580c',
+        isUpcoming: true,
+        isOverdue: true,
+        overdueCountdown: cd,
+      }
+    }
+    return {
+      label: `in ${cd}`,
+      tableLabel: isInactive ? 'Reserved (Inactive)' : (s === 'AVAILABLE' ? 'Available' : s),
+      fullLabel: `${s} (Upcoming in ${cd})${isInactive ? ' [Inactive]' : ''}`,
+      badgeClass: 'bg-warning text-dark border border-warning fw-bold',
+      tableBadgeClass: isInactive ? 'bg-secondary text-white' : 'bg-success-subtle text-success border border-success-subtle',
+      badgeStyle: { backgroundColor: '#fef08a' },
+      cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
+      cardStyle: {
+        borderColor: isInactive ? '#ca8a04' : '#fde047',
+        backgroundColor: '#fefce8',
+        ...(isInactive ? { opacity: 0.85, borderStyle: 'dashed' } : {}),
+      },
+      dotColor: '#eab308',
+      isUpcoming: true,
+      futureCountdown: cd,
+    }
+  }
+
+  // 4. Inactive / disabled status (when not currently occupied or reserved)
   if (isInactive) {
     return {
       label: 'Inactive',
@@ -356,7 +400,7 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
     }
   }
 
-  // 4. Maintenance
+  // 5. Maintenance
   if (s === 'MAINTENANCE') {
     return {
       label: 'Maintenance',
@@ -370,42 +414,6 @@ function getStatusBadge(status?: string, isActive?: boolean, hasFutureBooking?: 
       cardStyle: { borderColor: '#c4b5fd', backgroundColor: '#faf5ff' },
       dotColor: '#7c3aed',
       isUpcoming: false,
-    }
-  }
-
-  // 5. Available with Upcoming Reservation
-  if (hasFutureBooking && futureBooking) {
-    const mins = futureBooking.minutesUntilStart
-    const isOverdue = mins != null && mins < 0 && Math.abs(mins) > 15
-    const cd = formatCountdown(mins)
-    if (isOverdue) {
-      return {
-        label: `Overdue (+${cd})`,
-        tableLabel: 'Available',
-        fullLabel: `Available (Overdue Reservation +${cd})`,
-        badgeClass: 'text-white fw-bold shadow-sm',
-        tableBadgeClass: 'bg-success-subtle text-success border border-success-subtle',
-        badgeStyle: { backgroundColor: '#ea580c', borderColor: '#c2410c' },
-        cardClass: 'border-danger-subtle bg-danger-subtle text-danger-emphasis',
-        cardStyle: { borderColor: '#fdba74', backgroundColor: '#fff7ed' },
-        dotColor: '#ea580c',
-        isUpcoming: true,
-        isOverdue: true,
-        overdueCountdown: cd,
-      }
-    }
-    return {
-      label: `in ${cd}`,
-      tableLabel: 'Available',
-      fullLabel: `Available (Upcoming in ${cd})`,
-      badgeClass: 'bg-warning text-dark border border-warning fw-bold',
-      tableBadgeClass: 'bg-success-subtle text-success border border-success-subtle',
-      badgeStyle: { backgroundColor: '#fef08a' },
-      cardClass: 'border-warning-subtle bg-warning-subtle text-warning-emphasis',
-      cardStyle: { borderColor: '#fde047', backgroundColor: '#fefce8' },
-      dotColor: '#eab308',
-      isUpcoming: true,
-      futureCountdown: cd,
     }
   }
 
@@ -711,18 +719,33 @@ export default function SlotManagementTab({
       })
     })
 
-    // 2. Keep zone groups stably ordered in natural sequence so expanding a zone doesn't jump position when sorting slots inside it
+    // 2. Order zone groups according to the selected sort direction
     groups.sort((gA, gB) => {
       if (!gA.area && !gB.area) return 0
       if (!gA.area) return 1
       if (!gB.area) return -1
       const codeA = gA.area.areaCode || ''
       const codeB = gB.area.areaCode || ''
+      if (slotSortKey === 'slotCode') {
+        return slotSortDir === 'asc'
+          ? codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' })
+          : codeB.localeCompare(codeA, undefined, { numeric: true, sensitivity: 'base' })
+      }
       return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' })
     })
 
     return groups
   }, [filteredSlots, areas, slotSortKey, slotSortDir])
+
+  // Auto-expand zones containing matching slots when searching
+  useEffect(() => {
+    if (slotSearchQuery.trim() || plateSearchQuery.trim() || customerSearchQuery.trim()) {
+      const matchingKeys = new Set<number | 'unassigned'>(
+        visibleGroups.filter(g => g.slots.length > 0).map(g => g.area?.areaId ?? 'unassigned')
+      )
+      setExpandedZoneIds(matchingKeys)
+    }
+  }, [slotSearchQuery, plateSearchQuery, customerSearchQuery, visibleGroups])
 
   // Expand / Collapse All Zones
   const handleToggleExpandAll = () => {
@@ -1073,6 +1096,33 @@ export default function SlotManagementTab({
               </div>
             )}
 
+            {/* Zone Filter */}
+            {areas && areas.length > 0 && (
+              <div className="d-flex align-items-center gap-1">
+                <label className="small text-muted mb-0 fw-semibold" style={{ fontSize: '0.75rem' }}>Zone:</label>
+                <select
+                  className="form-select form-select-sm"
+                  style={{ width: 'auto', minWidth: '110px', fontSize: '0.8rem' }}
+                  value={sel.selectedZoneFilter}
+                  onChange={e => {
+                    const val = e.target.value === 'ALL' ? 'ALL' : Number(e.target.value)
+                    sel.setSelectedZoneFilter(val)
+                  }}
+                >
+                  <option value="ALL">All Zones</option>
+                  {(selectedBuildingFilter === 'ALL'
+                    ? areas
+                    : areas.filter(a => {
+                        const floor = floors.find(f => f.floorId === a.floorId)
+                        return floor?.buildingId === selectedBuildingFilter
+                      })
+                  ).map(a => (
+                    <option key={a.areaId} value={a.areaId}>Zone {a.areaCode}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* Status Filter */}
             <div className="d-flex align-items-center gap-1">
               <label className="small text-muted mb-0 fw-semibold" style={{ fontSize: '0.75rem' }}>Status:</label>
@@ -1406,8 +1456,18 @@ export default function SlotManagementTab({
                                 />
 
                                 <span
-                                  className={`badge ${statusInfo.badgeClass} d-flex align-items-center gap-1 py-0.5 px-1.5`}
-                                  style={{ fontSize: '0.62rem', fontWeight: 600, borderRadius: '4px', ...(statusInfo.badgeStyle || {}) }}
+                                  className={`badge ${statusInfo.badgeClass} d-flex align-items-center gap-1 py-0.5 px-1`}
+                                  style={{
+                                    fontSize: '0.6rem',
+                                    fontWeight: 600,
+                                    borderRadius: '4px',
+                                    maxWidth: 'calc(100% - 20px)',
+                                    whiteSpace: 'nowrap',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    lineHeight: 1.2,
+                                    ...(statusInfo.badgeStyle || {}),
+                                  }}
                                   onClick={e => {
                                     e.stopPropagation()
                                     if (isOccupiedOrReserved || s.hasFutureBooking) {
@@ -1416,18 +1476,18 @@ export default function SlotManagementTab({
                                   }}
                                 >
                                   {isOccupied && (
-                                    <span className="spinner-grow spinner-grow-sm text-white" style={{ width: '4px', height: '4px' }}></span>
+                                    <span className="spinner-grow spinner-grow-sm text-white flex-shrink-0" style={{ width: '4px', height: '4px' }}></span>
                                   )}
                                   {statusInfo.isOverdue && (
-                                    <i className="bi bi-exclamation-triangle-fill me-0.5" style={{ fontSize: '0.65rem' }}></i>
+                                    <i className="bi bi-exclamation-triangle-fill me-0.5 flex-shrink-0" style={{ fontSize: '0.65rem' }}></i>
                                   )}
                                   {statusInfo.isAwaiting && (
-                                    <span className="spinner-grow spinner-grow-sm text-dark me-0.5" style={{ width: '4px', height: '4px' }}></span>
+                                    <span className="spinner-grow spinner-grow-sm text-dark me-0.5 flex-shrink-0" style={{ width: '4px', height: '4px' }}></span>
                                   )}
                                   {statusInfo.isUpcoming && (
-                                    <i className="bi bi-clock-history me-0.5" style={{ fontSize: '0.65rem' }}></i>
+                                    <i className="bi bi-clock-history me-0.5 flex-shrink-0" style={{ fontSize: '0.65rem' }}></i>
                                   )}
-                                  {statusInfo.label}
+                                  <span className="text-truncate">{statusInfo.label}</span>
                                 </span>
                               </div>
 
