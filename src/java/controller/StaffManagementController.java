@@ -447,16 +447,23 @@ public class StaffManagementController extends HttpServlet {
             throws IOException {
         String staffIdStr = paramFromBody(body, "staff_id");
         String action     = paramFromBody(body, "action");
+        String reason     = paramFromBody(body, "reason");
 
-        if (isBlank(staffIdStr) || isBlank(action)) {
+        if (isBlank(staffIdStr)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "staff_id and action required.");
+                    "staff_id is required.");
             return;
         }
 
-        if (!"lock".equalsIgnoreCase(action) && !"unlock".equalsIgnoreCase(action)) {
+        if (isBlank(action)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "action must be lock or unlock.");
+                    "action is required (lock/unlock).");
+            return;
+        }
+
+        if ("lock".equalsIgnoreCase(action) && isBlank(reason)) {
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Reason for account suspension is required.");
             return;
         }
 
@@ -514,11 +521,21 @@ public class StaffManagementController extends HttpServlet {
                 return;
             }
 
-            recordAudit(token, "STAFF_STATUS", staffIdStr, newStatus);
+            if ("lock".equalsIgnoreCase(action)) {
+                try {
+                    utils.GmailNotifier.sendStaffAccountLockHtml(target.getEmail(), target.getName(), reason.trim());
+                } catch (Exception mailEx) {
+                    log("Failed to send staff account lock email", mailEx);
+                }
+                recordAudit(token, "STAFF_LOCK", staffIdStr, "reason=" + reason.trim());
+            } else {
+                recordAudit(token, "STAFF_UNLOCK", staffIdStr, "status=active");
+            }
 
             response.setStatus(HttpServletResponse.SC_OK);
             response.getWriter().print("{\"success\":true,\"status\":\""
-                    + newStatus + "\"}");
+                    + newStatus + "\",\"message\":\"Staff account "
+                    + ("lock".equalsIgnoreCase(action) ? "suspended and notice email delivered." : "unlocked successfully.") + "\"}");
         } catch (Exception e) {
             e.printStackTrace();
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

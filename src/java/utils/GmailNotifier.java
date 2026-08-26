@@ -154,6 +154,33 @@ public final class GmailNotifier {
     }
 
     /**
+     * Sends an official account suspension/lock notice email to a staff member.
+     *
+     * @param recipient the recipient's email address
+     * @param name      the recipient's display name
+     * @param reason    the stated reason for account lock
+     * @return true if the email was sent successfully
+     */
+    public static boolean sendStaffAccountLockHtml(String recipient, String name, String reason) {
+        if (blank(recipient)) return false;
+        String subject = "SmartParking - Employee Account Access Suspended";
+        String html = "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
+                + "<div style=\"max-width:600px;margin:24px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
+                + "<div style=\"background:#b54708;color:#fff;padding:24px 28px\"><div style=\"font-size:24px;font-weight:700\">SmartParking</div>"
+                + "<div style=\"margin-top:5px;opacity:.9\">Employee Account Access Suspended</div></div>"
+                + "<div style=\"padding:26px 28px\"><p>Hello <strong>" + html(name) + "</strong>,</p>"
+                + "<p>This notification is to inform you that your SmartParking staff account access has been temporarily suspended by the administration team.</p>"
+                + "<div style=\"background:#fffaeb;border:1px solid #fedf89;border-radius:10px;padding:16px;margin:20px 0\">"
+                + "<div style=\"color:#b54708;font-weight:700;margin-bottom:6px\">Reason for account suspension:</div>"
+                + "<div style=\"color:#475467;line-height:1.5\">" + html(reason) + "</div>"
+                + "</div>"
+                + "<p style=\"font-size:13px;color:#667085\">While your account is suspended, you will not be able to log in or access the system. Please reach out to your manager or system administration for assistance.</p>"
+                + "<div style=\"margin-top:24px;font-size:13px;color:#98a2b3\">SmartParking System Administration</div>"
+                + "</div></div></body></html>";
+        return EMAIL_SERVICE.sendHtml(recipient, subject, html);
+    }
+
+    /**
      * Sends a password reset OTP email to a staff member.
      *
      * @param recipient the recipient's email address

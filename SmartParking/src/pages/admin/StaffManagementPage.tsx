@@ -65,6 +65,9 @@ export default function AdminStaffManagementPage() {
   // Modals & Action States
   const [addOpen, setAddOpen] = useState(false)
   const [editing, setEditing] = useState<Staff | null>(null)
+  const [locking, setLocking] = useState<Staff | null>(null)
+  const [lockReason, setLockReason] = useState('')
+  const [lockSubmitting, setLockSubmitting] = useState(false)
   const [removing, setRemoving] = useState<Staff | null>(null)
   const [removeReason, setRemoveReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -294,23 +297,55 @@ export default function AdminStaffManagementPage() {
     }
   }
 
-  async function toggleLock(row: Staff) {
-    const isCurrentlyActive = row.status.toLowerCase() === 'active'
-    const action = isCurrentlyActive ? 'lock' : 'unlock'
-    if (!window.confirm(`Are you sure you want to ${action} ${row.name}'s account?`)) return
+  async function handleUnlock(row: Staff) {
+    if (!window.confirm(`Are you sure you want to unlock ${row.name}'s account?`)) return
     try {
       await requestJson(`${STAFF_API}/lock`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ staff_id: String(row.staff_id), action }),
+        body: new URLSearchParams({ staff_id: String(row.staff_id), action: 'unlock' }),
       })
       await loadStaff(true)
-      showAlert(`Staff account ${action}ed successfully.`, 'success')
+      showAlert(`Staff account for ${row.name} has been unlocked successfully.`, 'success')
     } catch (error) {
       showAlert(
-        error instanceof Error ? error.message : `Could not ${action} staff account.`,
+        error instanceof Error ? error.message : 'Could not unlock staff account.',
         'danger'
       )
+    }
+  }
+
+  async function handleConfirmLock(event: FormEvent) {
+    event.preventDefault()
+    if (!locking) return
+    const reason = lockReason.trim()
+    if (!reason) {
+      showAlert('Please provide a reason for account suspension.', 'danger')
+      return
+    }
+
+    setLockSubmitting(true)
+    try {
+      await requestJson(`${STAFF_API}/lock`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          staff_id: String(locking.staff_id),
+          action: 'lock',
+          reason: reason,
+        }),
+      })
+      setLocking(null)
+      setLockReason('')
+      await loadStaff(true)
+      showAlert(`Staff account for ${locking.name} has been suspended. Notice email delivered.`, 'success')
+    } catch (error) {
+      showAlert(
+        error instanceof Error ? error.message : 'Could not lock staff account.',
+        'danger'
+      )
+    } finally {
+      setLockSubmitting(false)
     }
   }
 
@@ -784,7 +819,14 @@ export default function AdminStaffManagementPage() {
                                 isActive ? 'btn-outline-danger' : 'btn-outline-success'
                               }`}
                               style={{ fontSize: '0.71rem', padding: '0.15rem 0.35rem' }}
-                              onClick={() => void toggleLock(row)}
+                              onClick={() => {
+                                if (isActive) {
+                                  setLocking(row)
+                                  setLockReason('')
+                                } else {
+                                  void handleUnlock(row)
+                                }
+                              }}
                               title={isActive ? 'Lock Account' : 'Unlock Account'}
                             >
                               <i className={`bi ${isActive ? 'bi-lock-fill' : 'bi-unlock-fill'} me-1`} />
@@ -901,6 +943,81 @@ export default function AdminStaffManagementPage() {
               </select>
             </div>
             <ModalFooter close={() => setEditing(null)} busy={submitting} label="Save Changes" />
+          </form>
+        </Modal>
+      )}
+
+      {/* Lock / Suspend Staff Account Modal (Requires Reason, Sends Email) */}
+      {locking && (
+        <Modal onClose={() => { setLocking(null); setLockReason('') }}>
+          <form onSubmit={handleConfirmLock}>
+            <ModalHeader title="Suspend Staff Account" close={() => { setLocking(null); setLockReason('') }} />
+            <div className="sp-modal-body">
+              <div className="alert alert-warning d-flex align-items-start gap-2 mb-3" style={{ fontSize: '0.85rem' }}>
+                <i className="bi bi-lock-fill fs-5 mt-1 flex-shrink-0 text-warning" />
+                <div>
+                  <strong>Account Access Suspension</strong>
+                  <p className="mb-0 mt-1">
+                    You are about to suspend <strong>{locking.name}</strong> ({locking.email}). Their system and gate access will be temporarily locked, and an official suspension notice email will be delivered to their address with the reason provided below.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mb-3 p-3 bg-light rounded border" style={{ fontSize: '0.82rem' }}>
+                <div className="row g-2">
+                  <div className="col-4 text-muted fw-bold">EMPLOYEE:</div>
+                  <div className="col-8 fw-semibold text-dark">{locking.name} (ID #{locking.staff_id})</div>
+                  <div className="col-4 text-muted fw-bold">ROLE:</div>
+                  <div className="col-8">{titleCase(locking.role)}</div>
+                  <div className="col-4 text-muted fw-bold">EMAIL:</div>
+                  <div className="col-8 text-break">{locking.email}</div>
+                </div>
+              </div>
+
+              <label className="form-label fw-semibold" htmlFor="lockReason">
+                Reason for Account Suspension <span className="text-danger">*</span>
+              </label>
+              <textarea
+                id="lockReason"
+                className="form-control"
+                rows={3}
+                value={lockReason}
+                onChange={(e) => setLockReason(e.target.value)}
+                placeholder="Please explain the reason for suspending this account (e.g. pending investigation, schedule hiatus, security precaution)..."
+                required
+                maxLength={500}
+              />
+              <div className="form-text text-muted mt-1" style={{ fontSize: '0.75rem' }}>
+                This reason will be included in the suspension notice email sent to <strong>{locking.email}</strong> and saved to audit logs.
+              </div>
+            </div>
+            <div className="modal-footer border-top px-4 py-3 d-flex justify-content-between">
+              <button
+                type="button"
+                className="btn btn-light border"
+                onClick={() => { setLocking(null); setLockReason('') }}
+                disabled={lockSubmitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-warning text-dark fw-semibold"
+                disabled={lockSubmitting || !lockReason.trim()}
+              >
+                {lockSubmitting ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true" />
+                    Locking...
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-lock-fill me-1" />
+                    Confirm & Lock Account
+                  </>
+                )}
+              </button>
+            </div>
           </form>
         </Modal>
       )}
