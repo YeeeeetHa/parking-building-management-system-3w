@@ -526,7 +526,7 @@ public final class SQLCommands {
         + "LEFT JOIN dbo.Booking b ON t.booking_id = b.booking_id OR t.note = 'BOOKING_ID=' + CAST(b.booking_id AS varchar(20)) "
         + "LEFT JOIN dbo.Vehicle v ON v.vehicle_id = t.vehicle_id "
         + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = COALESCE(b.vehicle_type_id, v.vehicle_type_id) "
-        + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = COALESCE(b.slot_id, t.slot_id) "
+        + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
         + "LEFT JOIN dbo.Staff staff_in ON t.check_in_by = staff_in.staff_id "
         + "LEFT JOIN dbo.Staff staff_out ON t.check_out_by = staff_out.staff_id "
         + "OUTER APPLY ( "

@@ -192,7 +192,13 @@ export default function VehicleTrackingPage() {
     } catch (e: any) {
       // If an error is encountered but no data is available yet, show the error message.
       // If data is already available, fail silently and let the old data remain visible.
-      if (vehicles.length === 0) setError('Failed to load tracking data. Retrying...')
+      if (vehicles.length === 0) {
+        const reason = e?.message ? ` ${e.message}` : ''
+        setError(`Failed to load tracking data.${reason} Retrying...`)
+      }
+      // Always leave the loading state so the error/empty states can render
+      // instead of showing the loading row forever.
+      setLoading(false)
     }
   }
 
@@ -548,15 +554,6 @@ export default function VehicleTrackingPage() {
                             <i className="bi bi-images me-1"></i>
                             Evidence
                           </button>
-                          {/* Only allow relocation if the vehicle is currently 'Inside' the parking lot */}
-                          {status.text === 'Inside' && (
-                          <button 
-                            className="btn btn-sm btn-outline-primary"
-                            onClick={() => openRelocation(v.booking_id, v.slot_code, v.vehicle_type)}
-                          >
-                            Move slot
-                          </button>
-                          )}
                         </div>
                       </td>
                     </tr>
