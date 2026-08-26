@@ -75,13 +75,14 @@ public class QRScanPreviewController extends HttpServlet {
                 response.getWriter().write(errorJson("TICKET_NOT_FOUND", "Ticket not found in the system.", parsed.getTicketId()));
                 return;
             }
+            if (preview.earlyArrival) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                response.getWriter().write(errorJson("EARLY_ARRIVAL",
+                        "Check-in opens " + preview.earlyCheckInMinutes
+                        + " minutes before the booked arrival time.", parsed.getTicketId()));
+                return;
+            }
             if (!preview.validToken) {
-                if (preview.earlyArrival) {
-                    response.setStatus(HttpServletResponse.SC_CONFLICT);
-                    response.getWriter().write(errorJson("EARLY_ARRIVAL",
-                            "Arrived too early — check-in is not open yet.", parsed.getTicketId()));
-                    return;
-                }
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.getWriter().write(errorJson("TOKEN_MISMATCH", "Invalid QR code — security token does not match.", parsed.getTicketId()));
                 return;

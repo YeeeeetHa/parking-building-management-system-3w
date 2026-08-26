@@ -859,8 +859,8 @@ public class BookingJpaController implements Serializable {
                 long earlyWindowMs = earlyMinutes * 60L * 1000L;
                 if (diffMs > earlyWindowMs) {
                     return rollback(em, "TOO_EARLY",
-                            "Cannot check in more than " + earlyMinutes
-                            + " minutes before target time.");
+                            "Check-in opens " + earlyMinutes
+                            + " minutes before the booked arrival time.");
                 }
             }
 

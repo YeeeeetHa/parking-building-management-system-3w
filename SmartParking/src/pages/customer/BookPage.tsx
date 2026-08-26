@@ -90,6 +90,7 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
             setDepartureTime={flow.setDepartureTime}
             fieldErrors={flow.fieldErrors}
             validateBookingWindow={flow.validateBookingWindow}
+            earlyCheckInMinutes={flow.earlyCheckInMinutes}
             bookingUiLeadMinutes={flow.bookingUiLeadMinutes}
             allSlots={flow.allSlots}
             vehicleType={flow.vehicleType}

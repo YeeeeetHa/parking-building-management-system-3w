@@ -730,7 +730,7 @@ public class TicketJpaController implements Serializable {
                     // read the key the admin System Config page edits directly.
                     String earlyCfg = JpaFactory.getSystemConfigController().getValue("EARLY_CHECK_IN_MINUTES");
                     if (earlyCfg != null && !earlyCfg.trim().isEmpty()) {
-                        earlyCheckInMinutes = Integer.parseInt(earlyCfg.trim());
+                        earlyCheckInMinutes = Math.max(0, Integer.parseInt(earlyCfg.trim()));
                     }
                 } catch (Exception ignored) {}
                 arrival = utils.ParkingExceptionPolicy.evaluateArrival(
@@ -739,7 +739,9 @@ public class TicketJpaController implements Serializable {
                         earlyCheckInMinutes, graceMinutes);
                 if (arrival == utils.ParkingExceptionPolicy.ArrivalDecision.TOO_EARLY) {
                     em.getTransaction().rollback();
-                    return ScanResult.error(409, "EARLY_ARRIVAL", "Check-in is not open yet", ticketId);
+                    return ScanResult.error(409, "EARLY_ARRIVAL",
+                            "Check-in opens " + earlyCheckInMinutes
+                            + " minutes before the booked arrival time.", ticketId);
                 }
             }
 

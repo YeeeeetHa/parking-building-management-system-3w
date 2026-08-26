@@ -13,6 +13,8 @@ public class ParkingExceptionPolicyTest {
         expect(ArrivalDecision.ALLOWED, ParkingExceptionPolicy.evaluateArrival(target.minusMinutes(15), target, 15));
         expect(ArrivalDecision.ALLOWED, ParkingExceptionPolicy.evaluateArrival(target.plusMinutes(15), target, 15));
         expect(ArrivalDecision.NO_SHOW, ParkingExceptionPolicy.evaluateArrival(target.plusMinutes(16), target, 15));
+        expect(ArrivalDecision.TOO_EARLY, ParkingExceptionPolicy.evaluateArrival(target.minusMinutes(31), target, 30, 15));
+        expect(ArrivalDecision.ALLOWED, ParkingExceptionPolicy.evaluateArrival(target.minusMinutes(30), target, 30, 15));
         expect(true, ParkingExceptionPolicy.plateMatches("59-A1 123.45", "59A1-12345"));
         expect(false, ParkingExceptionPolicy.plateMatches("59-A1 12345", "59-A1 99999"));
         expect(true, ParkingExceptionPolicy.slotMatches("A-01", "a-01"));

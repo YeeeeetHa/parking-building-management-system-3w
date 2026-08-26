@@ -240,6 +240,8 @@ export default function QrScanner() {
 
   const friendlyError = (code?: string, fallback?: string) => {
     const key = String(code || '').toUpperCase()
+    // EARLY_ARRIVAL includes the live admin-configured window in the API message.
+    if (key === 'EARLY_ARRIVAL' && fallback) return fallback
     if (key && SCAN_ERROR_MESSAGES[key]) return SCAN_ERROR_MESSAGES[key]
     if (fallback && !fallback.includes('Mã QR')) return fallback
     return fallback || 'Scan rejected.'

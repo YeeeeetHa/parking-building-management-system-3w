@@ -24,6 +24,7 @@ public class QrPreviewService {
     public static class PreviewResult {
         public boolean validToken;
         public boolean earlyArrival;
+        public int earlyCheckInMinutes;
         public String action;
         public int ticketId;
         public int bookingId;
@@ -108,16 +109,18 @@ public class QrPreviewService {
                     && ("occupied".equalsIgnoreCase(result.slotStatus)
                     || "maintenance".equalsIgnoreCase(result.slotStatus));
 
-            // A stale/rotated token should not mask the more useful "too early"
-            // message when the customer is simply ahead of the check-in window.
-            if ("CHECK_IN".equals(result.action) && !result.validToken
+            // Apply the configured gate window during preview as well, so an
+            // early customer is rejected before face capture or any mutation.
+            // This also keeps a stale token from masking the useful time-window
+            // message when the customer is simply ahead of check-in opening.
+            if ("CHECK_IN".equals(result.action)
                     && booking != null && booking.getTargetTime() != null) {
                 int earlyCheckInMinutes = 30;
                 try {
                     String configured = JpaFactory.getSystemConfigController()
                             .getValue("EARLY_CHECK_IN_MINUTES");
                     if (configured != null && !configured.trim().isEmpty()) {
-                        earlyCheckInMinutes = Integer.parseInt(configured.trim());
+                        earlyCheckInMinutes = Math.max(0, Integer.parseInt(configured.trim()));
                     }
                 } catch (Exception ignored) {
                     // keep default
@@ -127,6 +130,7 @@ public class QrPreviewService {
                         booking.getTargetTime().getTime()).toLocalDateTime();
                 result.earlyArrival = now.isBefore(
                         target.minusMinutes(Math.max(0, earlyCheckInMinutes)));
+                result.earlyCheckInMinutes = earlyCheckInMinutes;
             }
             return result;
         } finally {
