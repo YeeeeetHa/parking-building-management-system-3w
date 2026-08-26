@@ -208,8 +208,6 @@
     -- 4. Pricing rules
     --    One ACTIVE rule per vehicle type (first-hour / next-hour / daily
     --    cap) applied uniformly at any time of day, any day of the week.
-    --    Inactive rows are retained as realistic pricing history for the
-    --    admin UI and the revision/snapshot audit trail.
     -- =====================================================================
     SET IDENTITY_INSERT dbo.Pricing_rules ON;
     INSERT INTO dbo.Pricing_rules
@@ -219,10 +217,7 @@
     VALUES
         (1, 1, 14000.00, 13000.00, 30000.00, 1, '2026-01-01', '2099-12-31'),
         (2, 2, 16000.00, 15000.00, 50000.00, 1, '2026-01-01', '2099-12-31'),
-        (3, 3, 17000.00, 16000.00, 60000.00, 1, '2026-01-01', '2099-12-31'),
-        (4, 1, 13000.00, 12500.00, 28000.00, 0, '2025-01-01', '2025-12-31'),
-        (5, 2, 15000.00, 14000.00, 45000.00, 0, '2025-01-01', '2025-12-31'),
-        (6, 3, 16000.00, 15000.00, 55000.00, 0, '2025-01-01', '2025-12-31');
+        (3, 3, 17000.00, 16000.00, 60000.00, 1, '2026-01-01', '2099-12-31');
     SET IDENTITY_INSERT dbo.Pricing_rules OFF;
     GO
 

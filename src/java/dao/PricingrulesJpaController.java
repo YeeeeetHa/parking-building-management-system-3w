@@ -246,31 +246,20 @@ public class PricingrulesJpaController implements Serializable {
             Pricingrules savedRule = rule;
             boolean revised = false;
             if (economicChange) {
-                // Never mutate a tariff that may already be referenced by a historical payment.
-                rule.setIsActive(false);
-                Pricingrules revision = new Pricingrules();
-                revision.setVehicleTypeId(type);
-                revision.setFirstHourPrice(first);
-                revision.setNextHourPrice(next);
-                revision.setMaxDailyPrice(cap);
-                revision.setIsActive(active);
-                Date today = java.sql.Date.valueOf(java.time.LocalDate.now());
-                revision.setEffectiveFrom(today);
-                revision.setEffectiveTo(rule.getEffectiveTo() != null && !rule.getEffectiveTo().before(today)
-                        ? rule.getEffectiveTo() : java.sql.Date.valueOf("9999-12-31"));
-                revision.setRevisionNo(Math.max(1, rule.getRevisionNo()) + 1);
-                revision.setReplacesRuleId(rule.getRuleId());
-                revision.setCreatedAt(new Date());
-                em.persist(revision);
-                em.flush();
-                em.createNativeQuery("UPDATE dbo.Parking_slot SET rate_plan_id = ? WHERE rate_plan_id = ?")
-                        .setParameter(1, revision.getRuleId()).setParameter(2, rule.getRuleId()).executeUpdate();
-                savedRule = revision;
+                rule.setFirstHourPrice(first);
+                rule.setNextHourPrice(next);
+                rule.setMaxDailyPrice(cap);
+                rule.setIsActive(active);
+                rule.setRevisionNo(Math.max(1, rule.getRevisionNo()) + 1);
+                rule.setCreatedAt(new Date());
+                em.merge(rule);
                 revised = true;
             } else {
                 rule.setIsActive(active);
+                em.merge(rule);
             }
             type.setDescription(description);
+            em.merge(type);
             em.getTransaction().commit();
             return new RevisionResult(savedRule.getRuleId(), ruleId, savedRule.getRevisionNo(), revised);
         } catch (RuntimeException exception) {

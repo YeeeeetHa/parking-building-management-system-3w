@@ -70,12 +70,20 @@ public class PricingRuleController extends BaseHttpServlet {
         }
         try {
             List<Pricingrules> rules = pricingRuleDao.listForAdmin();
+            Map<Integer, Pricingrules> uniqueRules = new LinkedHashMap<>();
+            for (Pricingrules rule : rules) {
+                if (rule.getVehicleTypeId() != null) {
+                    uniqueRules.put(rule.getVehicleTypeId().getVehicleTypeId(), rule);
+                }
+            }
             StringBuilder json = new StringBuilder("[");
-            for (int i = 0; i < rules.size(); i++) {
-                if (i > 0) {
+            boolean first = true;
+            for (Pricingrules rule : uniqueRules.values()) {
+                if (!first) {
                     json.append(',');
                 }
-                appendRule(json, rules.get(i));
+                first = false;
+                appendRule(json, rule);
             }
             json.append(']');
             response.getWriter().write(json.toString());
