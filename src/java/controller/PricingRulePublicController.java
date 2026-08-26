@@ -73,9 +73,9 @@ public class PricingRulePublicController extends HttpServlet {
 
                 RuleEntry entry = new RuleEntry();
                 entry.ruleId = rule.getRuleId();
-                entry.firstHourPrice = securePrice(rule.getFirstHourPrice());
-                entry.nextHourPrice = securePrice(rule.getNextHourPrice());
-                entry.maxDailyPrice = securePrice(rule.getMaxDailyPrice());
+                entry.firstHourPrice = rule.getFirstHourPrice();
+                entry.nextHourPrice = rule.getNextHourPrice();
+                entry.maxDailyPrice = rule.getMaxDailyPrice();
 
                 group.rules.append(group.ruleCount > 0 ? "," : "");
                 group.rules.append("{")

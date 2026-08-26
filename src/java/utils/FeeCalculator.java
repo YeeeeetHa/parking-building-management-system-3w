@@ -87,11 +87,11 @@ public final class FeeCalculator {
                 BigDecimal nextHourPrice, BigDecimal maxDailyPrice, int roundingMinutes) {
             this.ruleId = ruleId;
             this.revision = Math.max(1, revision);
-            this.firstHourPrice = nonNegative(firstHourPrice).max(new BigDecimal("10000"));
-            this.nextHourPrice = nonNegative(nextHourPrice).max(new BigDecimal("10000"));
+            this.firstHourPrice = nonNegative(firstHourPrice);
+            this.nextHourPrice = nonNegative(nextHourPrice);
             BigDecimal fallbackCap = this.firstHourPrice.add(
                     this.nextHourPrice.multiply(BigDecimal.valueOf(23L)));
-            this.maxDailyPrice = maxDailyPrice == null || maxDailyPrice.compareTo(new BigDecimal("10000")) < 0
+            this.maxDailyPrice = maxDailyPrice == null || maxDailyPrice.signum() <= 0
                     ? fallbackCap : maxDailyPrice;
             this.roundingMinutes = roundingMinutes > 0 ? roundingMinutes : 60;
         }
