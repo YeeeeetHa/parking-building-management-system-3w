@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { formatDate, requestJson, titleCase, apiUrl } from './adminApi'
-import { AdminLayout, AdminPagination, Alert, Modal, ModalHeader } from './adminShared'
+import { AdminLayout, AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -88,6 +88,7 @@ export default function CustomerManagementPage() {
   const isManager = role === 'manager'
   const [customers, setCustomers] = useState<CustomerSummary[]>([])
   const [search, setSearch] = useState('')
+  const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [startDateFilter, setStartDateFilter] = useState('')
@@ -864,12 +865,15 @@ export default function CustomerManagementPage() {
                                         ? "Proof of New Ownership:" 
                                         : "Temporary Registration Document:"}
                                     </span>
-                                    <a 
-                                      href={apiUrl(fileUrl)}
-                                      target="_blank" 
-                                      rel="noreferrer" 
-                                      className="d-inline-block border rounded p-1 hover-shadow"
-                                      style={{ transition: 'all 0.2s' }}
+                                    <button 
+                                      type="button"
+                                      onClick={() => setPreviewFile({
+                                        fileName: fileUrl.split('/').pop() || 'Verification Doc',
+                                        filePath: apiUrl(fileUrl),
+                                        fileType: fileUrl.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'
+                                      })}
+                                      className="d-inline-block border rounded p-1 hover-shadow bg-transparent"
+                                      style={{ transition: 'all 0.2s', cursor: 'pointer' }}
                                     >
                                       <img 
                                         src={apiUrl(fileUrl)}
@@ -877,7 +881,7 @@ export default function CustomerManagementPage() {
                                         className="img-fluid rounded" 
                                         style={{ maxHeight: '80px', objectFit: 'contain' }} 
                                       />
-                                    </a>
+                                    </button>
                                   </div>
                                 )}
                               </div>
@@ -1256,6 +1260,15 @@ export default function CustomerManagementPage() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {previewFile && (
+        <AttachmentLightbox
+          fileName={previewFile.fileName}
+          filePath={previewFile.filePath}
+          fileType={previewFile.fileType}
+          onClose={() => setPreviewFile(null)}
+        />
       )}
     </AdminLayout>
   )

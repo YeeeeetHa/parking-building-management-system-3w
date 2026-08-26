@@ -473,6 +473,7 @@ export function AttachmentLightbox({ fileName, filePath, fileType, onClose }: {
 
   const isImage = fileType.startsWith('image/')
   const isVideo = fileType.startsWith('video/')
+  const isPdf = fileType === 'application/pdf' || filePath.toLowerCase().endsWith('.pdf')
 
   return createPortal(
     <div
@@ -483,10 +484,17 @@ export function AttachmentLightbox({ fileName, filePath, fileType, onClose }: {
       <button type="button" className="sp-attachment-lightbox-close" onClick={onClose} aria-label="Close preview">
         &times;
       </button>
-      <div className="sp-attachment-lightbox-body">
+      <div className="sp-attachment-lightbox-body" style={isPdf ? { width: '85vw', height: '85vh' } : undefined}>
         {isImage && <img src={filePath} alt={fileName} />}
         {isVideo && <video src={filePath} controls autoPlay />}
-        {!isImage && !isVideo && (
+        {isPdf && (
+          <iframe
+            src={filePath}
+            title={fileName}
+            style={{ width: '100%', height: '100%', border: 'none', borderRadius: '8px', background: '#fff' }}
+          />
+        )}
+        {!isImage && !isVideo && !isPdf && (
           <div className="sp-attachment-lightbox-file">
             <i className="bi bi-file-earmark-text" style={{ fontSize: '3rem' }} />
             <p className="mb-0">{fileName}</p>

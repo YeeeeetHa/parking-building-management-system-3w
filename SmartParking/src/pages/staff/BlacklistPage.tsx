@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useAuth } from '../../hooks/useAuth'
 import PageHeader from '../../components/PageHeader'
 import { formatDate, requestJson } from '../admin/adminApi'
-import { AdminLayout, Alert, Modal, ModalFooter, ModalHeader } from '../admin/adminShared'
+import { AdminLayout, Alert, Modal, ModalFooter, ModalHeader, AttachmentLightbox } from '../admin/adminShared'
 import styles from './BlacklistPage.module.css'
 
 type BlacklistEntry = {
@@ -119,6 +119,7 @@ export default function BlacklistPage() {
   const [entries, setEntries] = useState<BlacklistEntry[]>([])
   const [debts, setDebts] = useState<OutstandingDebt[]>([])
   const [reports, setReports] = useState<BlacklistReport[]>([])
+  const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
 
   // Violation reports filters
   const [reportCustomerSearch, setReportCustomerSearch] = useState('')
@@ -698,9 +699,18 @@ export default function BlacklistPage() {
                   <td>
                     <div className="text-secondary small">{report.reason}</div>
                     {report.evidenceUrl && (
-                      <a href={report.evidenceUrl} target="_blank" rel="noreferrer" className="small d-inline-flex align-items-center gap-1 mt-1 text-decoration-none">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewFile({
+                          fileName: report.evidenceUrl ? report.evidenceUrl.split('/').pop() || 'Evidence' : 'Evidence',
+                          filePath: report.evidenceUrl || '',
+                          fileType: report.evidenceUrl?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'
+                        })}
+                        className="small d-inline-flex align-items-center gap-1 mt-1 text-decoration-none border-0 bg-transparent text-primary p-0"
+                        style={{ cursor: 'pointer' }}
+                      >
                         <span>Open evidence</span> <i className="bi bi-box-arrow-up-right" style={{ fontSize: '0.68rem' }} />
-                      </a>
+                      </button>
                     )}
                     {report.reviewNote && <div className="text-muted mt-1" style={{ fontSize: '0.72rem' }}>Review note: {report.reviewNote}</div>}
                   </td>
@@ -991,6 +1001,15 @@ export default function BlacklistPage() {
       {addOpen && <EntryModal title="Add customer directly to blacklist" busy={submitting} close={() => setAddOpen(false)} submit={submitEntry} />}
       {editing && <EntryModal title="Edit blacklist entry" busy={submitting} close={() => setEditing(null)} submit={(event) => submitEntry(event, editing)} entry={editing} />}
       {detailsRow && <RestrictionDetailsModal row={detailsRow} evidence={faceEvidence} loading={faceLoading} error={faceError} close={closeDetails} />}
+
+      {previewFile && (
+        <AttachmentLightbox
+          fileName={previewFile.fileName}
+          filePath={previewFile.filePath}
+          fileType={previewFile.fileType}
+          onClose={() => setPreviewFile(null)}
+        />
+      )}
     </AdminLayout>
   )
 }

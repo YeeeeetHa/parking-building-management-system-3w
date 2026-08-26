@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { formatDate, requestJson, apiUrl } from './adminApi'
-import { AdminLayout, AdminPagination, Alert, Modal } from './adminShared'
+import { AdminLayout, AdminPagination, Alert, Modal, AttachmentLightbox } from './adminShared'
 
 type VehicleOwner = {
   customerId: number
@@ -69,6 +69,7 @@ export default function AdminVehiclesPage() {
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
+  const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
 
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -425,15 +426,18 @@ export default function AdminVehiclesPage() {
                         </td>
                         <td className="py-3">
                           {v.registrationCard ? (
-                            <a
-                              href={apiUrl(v.registrationCard)}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => setPreviewFile({
+                                fileName: v.registrationCard ? v.registrationCard.split('/').pop() || 'Registration Card' : 'Registration Card',
+                                filePath: apiUrl(v.registrationCard || ''),
+                                fileType: v.registrationCard?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'
+                              })}
                               className="btn btn-sm btn-outline-info rounded-pill px-2.5 py-0.5"
                               style={{ fontSize: '12px' }}
                             >
                               <i className={`bi ${v.registrationCard.toLowerCase().endsWith('.pdf') ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-file-image'} me-1`}></i>View Card
-                            </a>
+                            </button>
                           ) : (
                             <span className="text-muted small">—</span>
                           )}
@@ -561,6 +565,15 @@ export default function AdminVehiclesPage() {
               </button>
             </div>
           </Modal>
+        )}
+
+        {previewFile && (
+          <AttachmentLightbox
+            fileName={previewFile.fileName}
+            filePath={previewFile.filePath}
+            fileType={previewFile.fileType}
+            onClose={() => setPreviewFile(null)}
+          />
         )}
       </div>
     </AdminLayout>

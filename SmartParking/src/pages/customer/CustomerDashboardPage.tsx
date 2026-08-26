@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import QRCode from 'qrcode'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
+import { AttachmentLightbox } from '../admin/adminShared'
 import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
 import BlacklistDetailsModal, { type BlacklistDetails } from '../../components/BlacklistDetailsModal'
@@ -238,6 +239,7 @@ export default function CustomerDashboardPage() {
   }).sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
   const { data: vehicleTypes, loading: vehicleTypesLoading } = useVehicleTypes()
   const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
+  const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
   const [loading, setLoading] = useState(true)
   const [now, setNow] = useState(Date.now())
   const [blacklistStatus, setBlacklistStatus] = useState<AccountBlacklistStatus>(
@@ -445,7 +447,7 @@ export default function CustomerDashboardPage() {
     }
 
     if (!registrationCardFile) {
-      setModalError("Vehicle registration card (cà vẹt xe) file is required.")
+      setModalError("Vehicle registration card file is required.")
       return
     }
 
@@ -1553,15 +1555,18 @@ export default function CustomerDashboardPage() {
                                     <td>{v.color || '-'}</td>
                                     <td>
                                       {v.registrationCard ? (
-                                        <a
-                                          href={apiUrl(v.registrationCard)}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
+                                        <button
+                                          type="button"
+                                          onClick={() => setPreviewFile({
+                                            fileName: v.registrationCard ? v.registrationCard.split('/').pop() || 'Registration Card' : 'Registration Card',
+                                            filePath: apiUrl(v.registrationCard || ''),
+                                            fileType: v.registrationCard?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'
+                                          })}
                                           className="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5"
                                           style={{ fontSize: '11px' }}
                                         >
                                           <i className={`bi ${v.registrationCard.toLowerCase().endsWith('.pdf') ? 'bi-file-earmark-pdf-fill text-danger' : 'bi-image'} me-1`}></i>View Card
-                                        </a>
+                                        </button>
                                       ) : (
                                         <span className="text-muted small">—</span>
                                       )}
@@ -1919,7 +1924,7 @@ export default function CustomerDashboardPage() {
                     </div>
                   </div>
                   <div className="mb-3">
-                    <label className="form-label fw-semibold">Vehicle Registration Certificate (Cà vẹt xe) <span className="text-danger">*</span></label>
+                    <label className="form-label fw-semibold">Vehicle Registration Certificate <span className="text-danger">*</span></label>
                     <input
                       type="file"
                       accept="image/*,application/pdf"
@@ -2225,6 +2230,15 @@ export default function CustomerDashboardPage() {
           <i className={`bi bi-${toast.type === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill'} me-2`} />
           {toast.message}
         </div>
+      )}
+
+      {previewFile && (
+        <AttachmentLightbox
+          fileName={previewFile.fileName}
+          filePath={previewFile.filePath}
+          fileType={previewFile.fileType}
+          onClose={() => setPreviewFile(null)}
+        />
       )}
     </div>
   )

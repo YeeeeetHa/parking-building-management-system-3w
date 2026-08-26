@@ -955,7 +955,7 @@ public class CustomerAuthAPIController extends HttpServlet {
             } catch (Exception ignored) {}
         }
         if (regCardPart == null || regCardPart.getSize() == 0) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Vehicle registration card (cà vẹt xe) file is required.");
+            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Vehicle registration card file is required.");
             return;
         }
         try {
@@ -1524,7 +1524,7 @@ public class CustomerAuthAPIController extends HttpServlet {
         String ext = "";
         int dotIdx = submittedFileName.lastIndexOf('.');
         if (dotIdx >= 0) ext = submittedFileName.substring(dotIdx);
-        String uniqueName = "cavat_" + java.util.UUID.randomUUID().toString() + ext;
+        String uniqueName = "reg_card_" + java.util.UUID.randomUUID().toString() + ext;
 
         // Copy file
         java.io.File destFile = new java.io.File(dir, uniqueName);
