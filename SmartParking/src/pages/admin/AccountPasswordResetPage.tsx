@@ -221,7 +221,7 @@ export default function AccountPasswordResetPage() {
       {/* Top Header */}
       <header className="d-flex align-items-center justify-content-between px-4 border-bottom" style={{ height: "72px", background: "rgba(255, 255, 255, .9)", backdropFilter: "blur(12px)" }}>
         <Link to={homePath} className="d-flex align-items-center gap-2 fw-bold text-dark text-decoration-none">
-          <div className="d-flex align-items-center justify-content-center rounded text-white" style={{ width: "38px", height: "38px", background: "#0f766e", boxShadow: "0 8px 20px rgba(15, 118, 110, .24)" }}>
+          <div className="d-flex align-items-center justify-content-center rounded" style={{ width: "38px", height: "38px", background: "var(--sp-primary)", color: "var(--sp-ink)", boxShadow: "0 8px 20px rgba(var(--sp-primary-rgb), .24)" }}>
             <i className="bi bi-p-square-fill" />
           </div>
           <span className="d-none d-sm-inline">SmartParking Admin</span>
@@ -249,7 +249,7 @@ export default function AccountPasswordResetPage() {
 
         {/* Right Side: Reset Flow */}
         <section className="p-5">
-          <div className="fw-bold text-uppercase mb-2" style={{ color: "#0f766e", fontSize: "12px", letterSpacing: ".11em" }}>
+          <div className="fw-bold text-uppercase mb-2" style={{ color: "var(--sp-link)", fontSize: "12px", letterSpacing: ".11em" }}>
             Account security
           </div>
           <h2 className="fw-bold mb-2" style={{ fontSize: "clamp(24px, 3vw, 31px)" }}>

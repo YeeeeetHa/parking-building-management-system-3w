@@ -1,5 +1,5 @@
 import { useAuth } from '../../hooks/useAuth'
-import { AdminLayout, Alert } from './adminShared'
+import { Alert } from './adminShared'
 import useMonthlyPassAdmin from '../../hooks/useMonthlyPassAdmin'
 import MonthlyPassSummaryCards from './monthly-passes/MonthlyPassSummaryCards'
 import PassesTable from './monthly-passes/PassesTable'
@@ -79,7 +79,7 @@ export default function AdminMonthlyPassesPage() {
   )
 
   return (
-    <AdminLayout>
+    <>
       <div className="container-fluid px-0 pb-4 sp-monthly-page">
         {/* ── Page header + tab switcher ───────────────────────────────── */}
         <div className="sp-account-safe-header sp-monthly-page-header">
@@ -206,6 +206,6 @@ export default function AdminMonthlyPassesPage() {
           onVehicleTypeChange={setPlanVehicleType}
         />
       </div>
-    </AdminLayout>
+    </>
   )
 }

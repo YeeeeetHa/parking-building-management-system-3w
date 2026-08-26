@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { requestJson } from './adminApi'
-import { AdminLayout, ThSort, useTableSort } from './adminShared'
+import { ThSort, useTableSort } from './adminShared'
 import PageHeader from '../../components/PageHeader'
 
 type AuditEntry = {
@@ -177,7 +177,7 @@ export default function AdminAuditLogPage() {
   }
 
   return (
-    <AdminLayout>
+    <>
       <div className="admin-page">
         <PageHeader
           title="System Audit Logs"
@@ -392,6 +392,6 @@ export default function AdminAuditLogPage() {
           </div>
         </div>
       </div>
-    </AdminLayout>
+    </>
   )
 }

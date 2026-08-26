@@ -238,7 +238,7 @@ export default function CustomerDetailsStep({
           </button>
           <button
             className="btn text-white w-50 fw-semibold"
-            style={{ background: "#0f766e" }}
+            style={{ background: "var(--sp-primary)" }}
             onClick={onContinue}
           >
             Continue <i className="bi bi-arrow-right ms-1" />

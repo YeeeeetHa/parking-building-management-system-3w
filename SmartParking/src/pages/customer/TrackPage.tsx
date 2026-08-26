@@ -454,7 +454,7 @@ export default function CustomerTrackPage() {
               {/* Renders the primary action button to trigger the search */}
               <button
                 className="btn text-white w-100 fw-semibold"
-                style={{ background: '#0f766e' }}
+                style={{ background: 'var(--sp-primary)' }}
                 onClick={otpRequested ? verifyOtp : requestOtp}
                 disabled={loading}
               >

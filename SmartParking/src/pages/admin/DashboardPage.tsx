@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AdminLayout, Alert } from './adminShared'
+import { Alert } from './adminShared'
 import { requestJson } from './adminApi'
 import AnalyticsFilterBar from './AnalyticsFilterBar'
 import {
@@ -127,7 +127,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <AdminLayout>
+    <>
       <header className="sp-page-header">
         <div>
           <h1>System Overview</h1>
@@ -234,7 +234,7 @@ export default function DashboardPage() {
                 centerLabel="occupied"
                 centerValue={`${occupancyRate}%`}
                 data={[
-                  { label: 'Available', value: data.slots.available, color: '#14b8a6' },
+                  { label: 'Available', value: data.slots.available, color: 'var(--sp-primary)' },
                   { label: 'Occupied', value: data.slots.occupied, color: '#ef4444' },
                   { label: 'Reserved', value: data.slots.reserved, color: '#f59e0b' },
                   { label: 'Maintenance', value: data.slots.maintenance, color: '#8b5cf6' },
@@ -307,7 +307,7 @@ export default function DashboardPage() {
           </div>
         )}
       </section>
-    </AdminLayout>
+    </>
   )
 }
 

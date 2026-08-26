@@ -61,7 +61,7 @@ export default function EditBookingModal({
         {/* Current slot info */}
         <div
           className="border rounded-3 p-3 mb-3"
-          style={{ background: '#f0fdfa', borderColor: '#99f6e4' }}
+          style={{ background: '#f0fdfa', borderColor: 'var(--sp-primary-soft)' }}
         >
           <div className="text-muted small mb-1">Current Slot</div>
           <div className="fs-4 fw-bold text-success">{booking.slotCode}</div>

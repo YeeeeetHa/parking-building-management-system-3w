@@ -18,7 +18,7 @@
 .eyebrow {
   display: inline-block;
   margin-bottom: 0.75rem;
-  color: #0f766e;
+  color: var(--sp-primary);
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.1em;
@@ -64,7 +64,7 @@
 }
 
 .statusStrip i {
-  color: #0f766e;
+  color: var(--sp-primary);
 }
 
 .actionGrid {
@@ -93,7 +93,7 @@ button.actionCard {
 }
 
 .actionCard:hover {
-  border-color: #0f766e;
+  border-color: var(--sp-primary);
   color: #102033;
   box-shadow: 0 14px 32px rgba(15, 23, 42, 0.11);
   transform: translateY(-3px);
@@ -130,7 +130,7 @@ button.actionCard {
 }
 
 .actionLink {
-  color: #0f766e;
+  color: var(--sp-primary);
   font-size: 0.82rem;
   font-weight: 800;
 }
@@ -166,7 +166,7 @@ button.actionCard {
   text-align: center;
 }
 
-.rateItem strong { color: #0f766e; }
+.rateItem strong { color: var(--sp-primary); }
 .rateItem span { color: #526174; font-size: 0.75rem; }
 .rateMessage { grid-column: 1 / -1; color: #526174; text-align: center; }
 

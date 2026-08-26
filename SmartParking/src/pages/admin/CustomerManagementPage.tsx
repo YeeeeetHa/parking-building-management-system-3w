@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { formatDate, requestJson, titleCase, apiUrl } from './adminApi'
-import { AdminLayout, AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox, ThSort, useTableSort } from './adminShared'
+import { AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox, ThSort, useTableSort } from './adminShared'
 import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
@@ -173,7 +173,7 @@ export default function CustomerManagementPage() {
     })
   }, [plateApprovals, approvalsStatusFilter])
 
-  const { sortedItems: sortedPlateApprovals, sortKey: approvalsSortKey, sortDir: approvalsSortDir, handleSort: handleApprovalsSort, setSortDir: setApprovalsSortDir } = useTableSort(
+  const { sortedItems: sortedPlateApprovals, sortKey: approvalsSortKey, sortDir: approvalsSortDir, handleSort: handleApprovalsSort, setSortKey: setApprovalsSortKey, setSortDir: setApprovalsSortDir } = useTableSort(
     filteredPlateApprovals,
     'created_at',
     'desc'
@@ -464,7 +464,7 @@ export default function CustomerManagementPage() {
   ) : null
 
   return (
-    <AdminLayout>
+    <>
       <div className="admin-page-header mb-4">
         <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 sp-account-safe-header">
           <div>
@@ -781,13 +781,13 @@ export default function CustomerManagementPage() {
                   <select
                     className="form-select form-select-sm rounded-pill"
                     style={{ width: '150px' }}
-                    value={approvalsSortKey}
-                    onChange={(e) => setApprovalsSortKey(e.target.value as any)}
+                    value={['created_at', 'license_plate', 'status', 'exception_type'].includes(approvalsSortKey) ? approvalsSortKey : 'created_at'}
+                    onChange={(e) => setApprovalsSortKey(e.target.value)}
                   >
-                    <option value="date">Submission Date</option>
-                    <option value="plate">License Plate</option>
+                    <option value="created_at">Submission Date</option>
+                    <option value="license_plate">License Plate</option>
                     <option value="status">Status</option>
-                    <option value="type">Request Type</option>
+                    <option value="exception_type">Request Type</option>
                   </select>
                 </div>
 
@@ -795,10 +795,10 @@ export default function CustomerManagementPage() {
                   type="button"
                   className="btn btn-light btn-sm rounded-circle p-1 d-inline-flex align-items-center justify-content-center border"
                   style={{ width: '32px', height: '32px' }}
-                  onClick={() => setApprovalsSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-                  title={`Toggle order (currently ${approvalsSortOrder.toUpperCase()})`}
+                  onClick={() => setApprovalsSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                  title={`Toggle order (currently ${approvalsSortDir.toUpperCase()})`}
                 >
-                  <i className={`bi ${approvalsSortOrder === 'asc' ? 'bi-sort-up' : 'bi-sort-down'} fs-5`}></i>
+                  <i className={`bi ${approvalsSortDir === 'asc' ? 'bi-sort-up' : 'bi-sort-down'} fs-5`}></i>
                 </button>
 
                 <button
@@ -1275,6 +1275,6 @@ export default function CustomerManagementPage() {
           onClose={() => setPreviewFile(null)}
         />
       )}
-    </AdminLayout>
+    </>
   )
 }

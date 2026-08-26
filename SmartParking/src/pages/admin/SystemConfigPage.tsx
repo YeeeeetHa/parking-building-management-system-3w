@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from './adminApi'
-import { AdminLayout, MessageModal } from './adminShared'
+import { MessageModal } from './adminShared'
 import { useAuth } from '../../hooks/useAuth'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
@@ -227,7 +227,7 @@ export default function AdminSystemConfigPage() {
   /* ── Render ───────────────────────── */
   // Renders the user interface and passes down props
   return (
-    <AdminLayout>
+    <>
       <header className="sp-page-header">
         <div>
           <h1>Global Operations Parameter Control</h1>
@@ -434,6 +434,6 @@ export default function AdminSystemConfigPage() {
           </div>
         </section>
       )}
-    </AdminLayout>
+    </>
   )
 }

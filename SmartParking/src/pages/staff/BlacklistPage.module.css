@@ -284,12 +284,12 @@
   min-height: 34px;
   align-items: center;
   padding: 0.35rem 0.65rem;
-  color: #0f766e;
+  color: var(--sp-primary);
   font-size: 0.75rem;
   font-weight: 800;
   white-space: nowrap;
   border-radius: 999px;
-  background: #ccfbf1;
+  background: var(--sp-primary-soft);
 }
 
 @media (max-width: 576px) {

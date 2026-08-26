@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AdminLayout, Alert } from './adminShared'
+import { Alert } from './adminShared'
 import { requestJson } from './adminApi'
 import AnalyticsFilterBar from './AnalyticsFilterBar'
 import {
@@ -115,7 +115,7 @@ export default function AdminReportPage() {
   const passShare = shareOf(report?.revenue.monthlyPassAmount, report?.revenue.settledAmount)
 
   return (
-    <AdminLayout>
+    <>
       <header className="sp-page-header">
         <div>
           <h1>Analytics & Reports</h1>
@@ -209,7 +209,7 @@ export default function AdminReportPage() {
       <section className="sp-source-comparison-grid sp-source-comparison-single" aria-label="Revenue comparison">
         <RevenueComparisonCard onError={setError} />
       </section>
-    </AdminLayout>
+    </>
   )
 }
 

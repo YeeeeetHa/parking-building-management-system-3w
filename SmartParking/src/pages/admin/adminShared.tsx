@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { SortDirection } from '../../hooks/useTableSort'
 import { createPortal } from 'react-dom'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom'
 import { clearAuth, getAuthToken, readSession, requestJson } from './adminApi'
 import NotificationBell from '../../components/NotificationBell'
 import {
@@ -13,6 +15,12 @@ import {
   type StaffAssignment,
 } from './shiftAssignmentApi'
 import './adminPages.css'
+import {
+  modalBackdropVariants,
+  modalPanelVariants,
+  pageVariants,
+  toastSlideVariants,
+} from '../../motion/presets'
 
 const navItems = [
   ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['manager']],
@@ -102,9 +110,13 @@ function StaffShiftChip() {
 
 /* ── Component Definition ───────────────────────────────────── */
 // Defines the AdminLayout component, managing its local state and rendering
-export function AdminLayout({ children, headerAction }: { children: ReactNode; headerAction?: ReactNode }) {
+export function AdminLayout({ headerAction }: { headerAction?: ReactNode } = {}) {
   const navigate = useNavigate()
   const location = useLocation()
+  const locationRef = useRef(location)
+  locationRef.current = location
+  const outlet = useOutlet()
+  const reduceMotion = useReducedMotion() === true
   // Holds the state for accountOpen and tracks its changes
   const [accountOpen, setAccountOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -126,27 +138,30 @@ export function AdminLayout({ children, headerAction }: { children: ReactNode; h
     : navItems.filter(([, , , allowedRoles]) => (allowedRoles as readonly string[]).some((allowed) => allowed === normalizedRole))
 
   /* ── Effect Hook ───────────────────────────────────────────── */
-  // Triggers on dependency changes to perform component side effects
+  // Session ping once when the ops shell mounts — not on every tab change.
   useEffect(() => {
     const token = getAuthToken()
+    const redirectToLogin = () => {
+      const { pathname, search } = locationRef.current
+      navigate(`/login?redirect=${encodeURIComponent(pathname + search)}`, { replace: true })
+    }
     if (!token) {
       clearAuth()
-      navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`, { replace: true })
+      redirectToLogin()
       return
     }
-    // Lightweight session ping – only redirect on 401 (expired), not 403 (forbidden)
     fetch(`/api/v1/staff/dashboard`, {
       headers: { Authorization: 'Bearer ' + token },
       credentials: 'same-origin',
     }).then((res) => {
       if (res.status === 401) {
         clearAuth()
-        navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`, { replace: true })
+        redirectToLogin()
       }
     }).catch(() => {
       // Network error – ignore, let the page's own data-fetching handle it
     })
-  }, [location.pathname, location.search, navigate, session.role, session.staffRole])
+  }, [navigate])
 
   useEffect(() => {
     if (!accountOpen) return
@@ -208,7 +223,18 @@ export function AdminLayout({ children, headerAction }: { children: ReactNode; h
           </div>
         </div>
       </div>
-      <div key={`${location.pathname}${location.search}`} className="sp-admin-view">{children}</div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          className="sp-admin-view"
+          variants={pageVariants('ops', reduceMotion)}
+          initial="initial"
+          animate="enter"
+          exit={reduceMotion ? undefined : 'exit'}
+        >
+          {outlet}
+        </motion.div>
+      </AnimatePresence>
     </main>
   </div>
 }
@@ -240,14 +266,29 @@ export function Modal({ children, onClose, size = '', className = '' }: {
       document.body.style.overflow = previousOverflow
     }
   }, [])
+  const reduceMotion = useReducedMotion() === true
   /* ── Render ────────────────────────────────────────────────── */
   // Renders the user interface and passes down props
   return createPortal(
-    <div className="sp-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className={`sp-modal ${size ? `sp-modal-${size}` : ''} ${className}`.trim()} role="dialog" aria-modal="true">
+    <motion.div
+      className="sp-modal-backdrop sp-modal-motion"
+      role="presentation"
+      variants={modalBackdropVariants(reduceMotion)}
+      initial="initial"
+      animate="animate"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
+    >
+      <motion.div
+        className={`sp-modal sp-modal-motion ${size ? `sp-modal-${size}` : ''} ${className}`.trim()}
+        role="dialog"
+        aria-modal="true"
+        variants={modalPanelVariants(reduceMotion)}
+        initial="initial"
+        animate="animate"
+      >
         {children}
-      </div>
-    </div>,
+      </motion.div>
+    </motion.div>,
     document.body,
   )
 }
@@ -267,15 +308,29 @@ export function Alert({ message, type = 'danger', onClose }: { message: string; 
 
 /** Floating toast notification — always visible regardless of scroll position. */
 export function Toast({ message, type = 'success' }: { message: string; type?: 'success' | 'danger' }) {
-  if (!message) return null
+  const reduceMotion = useReducedMotion() === true
   const colors = type === 'danger'
     ? { bg: '#fef2f2', border: '#fecaca', text: '#991b1b' }
     : { bg: '#f0fdf4', border: '#86efac', text: '#166534' }
-  return (
-    <div className="sp-toast" role="status" style={{ background: colors.bg, borderColor: colors.border, color: colors.text }}>
-      <i className={`bi bi-${type === 'danger' ? 'exclamation-triangle' : 'check-circle'} me-2`}></i>
-      {message}
-    </div>
+  return createPortal(
+    <AnimatePresence>
+      {message ? (
+        <motion.div
+          key={`${type}:${message}`}
+          className="sp-toast sp-toast-js"
+          role="status"
+          variants={toastSlideVariants(reduceMotion)}
+          initial="initial"
+          animate="animate"
+          exit={reduceMotion ? undefined : 'exit'}
+          style={{ background: colors.bg, borderColor: colors.border, color: colors.text }}
+        >
+          <i className={`bi bi-${type === 'danger' ? 'exclamation-triangle' : 'check-circle'} me-2`}></i>
+          {message}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
   )
 }
 

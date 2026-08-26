@@ -14,7 +14,7 @@ export default function ResetSuccessStep() {
       </div>
       <h3 className="h4 fw-bold mb-3">Password updated</h3>
       <p className="text-secondary mb-4">Your account password has been changed successfully.</p>
-      <Link to="/admin/profile" className="btn fw-bold text-white px-4 py-2" style={{ background: '#0f766e', borderRadius: '10px' }}>
+      <Link to="/admin/profile" className="btn fw-bold text-white px-4 py-2" style={{ background: 'var(--sp-primary)', borderRadius: '10px' }}>
         Return to Account
       </Link>
     </div>

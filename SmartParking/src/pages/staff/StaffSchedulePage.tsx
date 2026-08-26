@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import PageHeader from '../../components/PageHeader'
-import { AdminLayout, Alert, Modal, ModalHeader } from '../admin/adminShared'
+import { Alert, Modal, ModalHeader } from '../admin/adminShared'
 import {
   addDays,
   effectiveOf,
@@ -195,7 +195,7 @@ export default function StaffSchedulePage() {
   }
 
   return (
-    <AdminLayout>
+    <>
       <PageHeader
         title="My Schedule"
         description="Your assigned shifts this week"
@@ -292,6 +292,6 @@ export default function StaffSchedulePage() {
           </div>
         </Modal>
       ) : null}
-    </AdminLayout>
+    </>
   )
 }

@@ -1,4 +1,4 @@
-import { AdminLayout, Alert } from './adminShared'
+import { Alert } from './adminShared'
 import useBookingAdmin from '../../hooks/useBookingAdmin'
 import BookingSearchBar from './bookings/BookingSearchBar'
 import BookingFilterBar from './bookings/BookingFilterBar'
@@ -49,14 +49,14 @@ export default function AdminBookingPage() {
       target="_blank"
       rel="noreferrer"
       className="btn btn-sm text-white fw-semibold"
-      style={{ backgroundColor: '#0f766e' }}
+      style={{ backgroundColor: 'var(--sp-primary)' }}
     >
       <i className="bi bi-box-arrow-up-right me-1" /> Customer Portal
     </a>
   )
 
   return (
-    <AdminLayout>
+    <>
       <div className="d-flex flex-column gap-4 h-100 position-relative pb-5">
         {/* ── Header + search ────────────────────────────────────────── */}
         <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 sp-account-safe-header">
@@ -178,6 +178,6 @@ export default function AdminBookingPage() {
         result={checkoutResult}
         onClose={closeCheckoutResult}
       />
-    </AdminLayout>
+    </>
   )
 }

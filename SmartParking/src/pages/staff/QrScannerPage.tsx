@@ -1,6 +1,5 @@
 import PageHeader from '../../components/PageHeader'
 import QrScanner from '../../components/QrScanner'
-import { AdminLayout } from '../admin/adminShared'
 
 /* ── Main Component ───────────────────────── */
 
@@ -9,7 +8,7 @@ export default function QrScannerPage() {
   /* ── Render ───────────────────────── */
 
   return (
-    <AdminLayout>
+    <>
         {/* Renders the page header and a dashboard action button */}
         <PageHeader
           title="QR Check-in / Check-out"
@@ -19,6 +18,6 @@ export default function QrScannerPage() {
         {/* ── QR Scanner Component ───────────────────────── */}
         {/* Mounts the core QR Code Scanner Tool for processing check-ins and check-outs */}
         <QrScanner />
-    </AdminLayout>
+    </>
   )
 }

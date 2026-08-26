@@ -316,7 +316,7 @@ export default function SlotSelectionStep({
           <button
             type="button"
             className="btn text-white fw-semibold"
-            style={{ background: "#0f766e" }}
+            style={{ background: "var(--sp-primary)" }}
             onClick={() => void autoPickSlot()}
             disabled={autoPicking}
           >
@@ -475,7 +475,7 @@ export default function SlotSelectionStep({
 
           <div className="d-flex flex-wrap gap-3 mt-2 small text-muted" style={{ fontSize: "0.72rem" }}>
             <span><span className={styles.legendDot} style={{ background: "#dcfce7", border: "1px solid #86efac" }} /> Available</span>
-            <span><span className={styles.legendDot} style={{ background: "#0f766e" }} /> Selected</span>
+            <span><span className={styles.legendDot} style={{ background: "var(--sp-primary)" }} /> Selected</span>
             <span><span className={styles.legendDot} style={{ background: "#fee2e2", border: "1px solid #fca5a5" }} /> Occupied</span>
             <span><span className={styles.legendDot} style={{ background: "#fef3c7", border: "1px solid #fcd34d" }} /> Reserved</span>
             <span><span className={styles.legendDot} style={{ background: "#f1f5f9", border: "1px solid #cbd5e1" }} /> Unavailable</span>
@@ -486,7 +486,7 @@ export default function SlotSelectionStep({
         {selectedSlotId != null && (
           <div
             className="border rounded-3 p-3 mb-3"
-            style={{ background: "#f0fdfa", borderColor: "#99f6e4" }}
+            style={{ background: "#f0fdfa", borderColor: "var(--sp-primary-soft)" }}
           >
             <div className="text-muted small mb-1">Your selected slot</div>
             <div className="fs-4 fw-bold text-success">
@@ -517,7 +517,7 @@ export default function SlotSelectionStep({
         {selectedSlotId != null && (
           <button
             className="btn text-white w-100 fw-semibold"
-            style={{ background: "#0f766e" }}
+            style={{ background: "var(--sp-primary)" }}
             onClick={onContinue}
           >
             Continue <i className="bi bi-arrow-right ms-1" />

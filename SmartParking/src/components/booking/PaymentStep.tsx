@@ -173,7 +173,7 @@ export default function PaymentStep({
                 />
                 <div className={styles.payContent}>
                   <span className={styles.payTitle}>
-                    <i className="bi bi-shop" style={{ color: "#0f766e" }} />
+                    <i className="bi bi-shop" style={{ color: "var(--sp-primary)" }} />
                     Pay at Counter
                   </span>
                 </div>

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ApiError } from './adminApi'
-import { AdminLayout, Alert, Modal, ModalHeader } from './adminShared'
+import { Alert, Modal, ModalHeader } from './adminShared'
 import {
   addDays,
   cancelAssignment,
@@ -571,7 +571,7 @@ export default function ShiftAssignmentPage() {
   }
 
   return (
-    <AdminLayout>
+    <>
       <div className="sp-page-header">
         <div>
           <h1>Shift schedule</h1>
@@ -1272,6 +1272,6 @@ export default function ShiftAssignmentPage() {
           </div>
         </Modal>
       )}
-    </AdminLayout>
+    </>
   )
 }

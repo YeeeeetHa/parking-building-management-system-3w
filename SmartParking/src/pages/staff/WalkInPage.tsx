@@ -5,7 +5,6 @@ import PageHeader from '../../components/PageHeader'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { ApiError, requestJson } from '../admin/adminApi'
-import { AdminLayout } from '../admin/adminShared'
 import QRCode from 'qrcode'
 import styles from './WalkInPage.module.css'
 
@@ -605,7 +604,7 @@ export default function StaffWalkInPage() {
   }
 
   return (
-    <AdminLayout>
+    <>
         <PageHeader
           title="Walk-in check-in"
           description="Create the booking, secure ticket, and occupied-slot transition in one operation."
@@ -921,6 +920,6 @@ export default function StaffWalkInPage() {
             </div>
           </section>
         )}
-    </AdminLayout>
+    </>
   )
 }

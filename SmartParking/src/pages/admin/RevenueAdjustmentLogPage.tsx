@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { requestJson } from './adminApi'
-import { AdminLayout } from './adminShared'
 import PageHeader from '../../components/PageHeader'
 
 type RevenueAdjustment = {
@@ -55,7 +54,7 @@ export default function AdminRevenueAdjustmentLogPage() {
   }, [search, adjustments])
 
   return (
-    <AdminLayout>
+    <>
       <div className="admin-page">
         <PageHeader title="Revenue Adjustment Logs" description="Track financial corrections, exception adjustments, and manual status overrides." />
 
@@ -179,6 +178,6 @@ export default function AdminRevenueAdjustmentLogPage() {
           </div>
         </div>
       </div>
-    </AdminLayout>
+    </>
   )
 }
