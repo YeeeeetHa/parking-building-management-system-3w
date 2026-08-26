@@ -5,7 +5,6 @@ import FormCard from '../../components/FormCard'
 import PageHeader from '../../components/PageHeader'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import { requestJson } from '../admin/adminApi'
-import { AdminLayout } from '../admin/adminShared'
 import styles from './StaffBookingPage.module.css'
 
 type SlotOption = {
@@ -190,7 +189,7 @@ export default function StaffBookingPage() {
   const selectedVehicleType = vehicleTypes?.find((vt) => String(vt.typeId) === vehicleTypeId)
 
   return (
-    <AdminLayout>
+    <>
         <div className="d-flex align-items-center gap-2 mb-3">
           <Link to="/staff/dashboard" className="btn btn-sm btn-outline-secondary">
             <i className="bi bi-arrow-left me-1" /> Back
@@ -438,6 +437,6 @@ export default function StaffBookingPage() {
             </form>
           </FormCard>
         )}
-    </AdminLayout>
+    </>
   )
 }

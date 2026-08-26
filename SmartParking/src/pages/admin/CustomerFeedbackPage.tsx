@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from './adminApi'
-import { AdminLayout, AdminPagination, Alert, AttachmentLightbox, MessageModal, Modal, ModalHeader } from './adminShared'
+import { AdminPagination, Alert, AttachmentLightbox, MessageModal, Modal, ModalHeader } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -268,7 +268,7 @@ export default function CustomerFeedbackPage() {
   /* ── Render ───────────────────────── */
   // Renders the user interface and passes down props
   return (
-    <AdminLayout>
+    <>
       <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Customer Feedback & Report</h1>
@@ -696,6 +696,6 @@ export default function CustomerFeedbackPage() {
           onClose={() => setDialog(null)}
         />
       )}
-    </AdminLayout>
+    </>
   )
 }

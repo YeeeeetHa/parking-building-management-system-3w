@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { clearAuth, requestJson } from './adminApi'
-import { AdminLayout } from './adminShared'
 
 /* ── Types & Interfaces ─────────────────────────────────────────────────── */
 
@@ -206,7 +205,7 @@ export default function ProfilePage() {
   /* ── Render ───────────────────────── */
   // Renders the user interface and passes down props
   return (
-    <AdminLayout>
+    <>
       <header className="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4 sp-account-safe-header">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Account</h1>
@@ -374,6 +373,6 @@ export default function ProfilePage() {
           </div>
         </section>
       )}
-    </AdminLayout>
+    </>
   )
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { formatDate, requestJson, titleCase } from './adminApi'
-import { AdminLayout, Alert, Modal, ModalFooter, ModalHeader } from './adminShared'
+import { Alert, Modal, ModalFooter, ModalHeader } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -395,7 +395,7 @@ export default function AdminStaffManagementPage() {
   /* ── Render ─────────────────────────────────────────────────────────────── */
 
   return (
-    <AdminLayout>
+    <>
       <header className="sp-page-header">
         <div>
           <h1>Staff Management</h1>
@@ -908,7 +908,7 @@ export default function AdminStaffManagementPage() {
           </form>
         </Modal>
       )}
-    </AdminLayout>
+    </>
   )
 }
 

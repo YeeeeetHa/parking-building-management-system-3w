@@ -4,6 +4,7 @@ import ProtectedRoute from './components/ProtectedRoute'
 import PublicOnlyRoute from './components/PublicOnlyRoute'
 import PageTransition from './components/PageTransition'
 import ErrorBoundary from './components/ErrorBoundary'
+import { AdminLayout } from './pages/admin/adminShared'
 
 /* ── Page Component Imports ───────────────────────── */
 
@@ -210,161 +211,6 @@ function AppRoutes() {
         <Route path="/Customer_Portal" element={<CustomerEntryPage />} />
         <Route path="/customer/index" element={<CustomerEntryPage />} />
 
-        {/* ── Protected Admin Routes (Admin, Manager) ───────────────────────── */}
-        {/* ── Protected Admin Routes (Admin, Manager) ───────────────────────── */}
-        <Route
-          path="/admin/dashboard"
-          element={
-            <ProtectedRoute allowedRoles={['manager']}>
-              <AdminDashboardPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected Booking Management (All Staff & Admin Roles) ───────────────────────── */}
-        <Route
-          path="/admin/bookings"
-          element={
-            <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
-              <AdminBookingPage />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
-          path="/admin/monthly-passes"
-          element={
-            <ProtectedRoute allowedRoles={['manager']}>
-              <AdminMonthlyPassesPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/vehicles"
-          element={
-            <ProtectedRoute allowedRoles={['manager']}>
-              <AdminVehiclesPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Admin Facility Management (Admin Only) ───────────────────────── */}
-        <Route
-          path="/admin/facility"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <AdminFacilityManagementPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/hierarchy"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <AdminFacilityManagementPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected Staff Management (Admin Only) ───────────────────────── */}
-        <Route
-          path="/admin/staff-management"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <AdminStaffManagementPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Shift Assignment (Manager) ───────────────────────── */}
-        <Route
-          path="/admin/shift-assignment"
-          element={
-            <ProtectedRoute allowedRoles={['manager']}>
-              <ShiftAssignmentPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected Customer Management (Admin, Manager, Staff) ───────────────────────── */}
-        <Route
-          path="/admin/customers"
-          element={
-            <ProtectedRoute allowedRoles={['manager']}>
-              <AdminCustomerManagementPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected Customer Feedback (Manager, Staff) ───────────────────────── */}
-        <Route
-          path="/admin/customer-feedback"
-          element={
-            <ProtectedRoute allowedRoles={['manager', 'staff']}>
-              <AdminCustomerFeedbackPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected Refund Logs (Manager Only) ───────────────────────── */}
-        <Route
-          path="/admin/refund-exceptions"
-          element={
-            <ProtectedRoute allowedRoles={['manager']}>
-              <AdminRefundExceptionsPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected Reports & Analytics (Admin, Manager) ───────────────────────── */}
-        <Route
-          path="/admin/reports"
-          element={
-            <ProtectedRoute allowedRoles={['manager']}>
-              <AdminReportPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected Vehicle Tracking (Operations Staff & Admin Roles) ───────────────────────── */}
-        <Route
-          path="/admin/vehicle-tracking"
-          element={
-            <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
-              <AdminVehicleTrackingPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected System Settings (Admin Only) ───────────────────────── */}
-        <Route
-          path="/admin/system-config"
-          element={
-            <ProtectedRoute allowedRoles={['admin', 'manager']}>
-              <AdminSystemConfigPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected System Audit Logs (Admin Only) ───────────────────────── */}
-        <Route
-          path="/admin/audit-logs"
-          element={
-            <ProtectedRoute allowedRoles={['admin']}>
-              <AdminAuditLogPage />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* ── Protected User Profile & Password Reset (All Auth Users) ───────────────────────── */}
-        <Route
-          path="/admin/profile"
-          element={
-            <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
-              <AdminProfilePage />
-            </ProtectedRoute>
-          }
-        />
         <Route
           path="/admin/account-password-reset"
           element={
@@ -374,63 +220,198 @@ function AppRoutes() {
           }
         />
 
-        {/* ── Protected Staff Portal & QR Scanners ───────────────────────── */}
         <Route
-          path="/staff/dashboard"
-          element={
-            <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
-              <StaffDashboardPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/staff/schedule"
-          element={
-            <ProtectedRoute allowedRoles={['staff', 'attendant']}>
-              <StaffSchedulePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/staff/qr-scanner"
-          element={
-            <ProtectedRoute allowedRoles={['staff', 'attendant']}>
-              <StaffQrScannerPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/staff/walk-in"
-          element={
-            <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
-              <StaffWalkInPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/staff/book"
-          element={
-            <ProtectedRoute allowedRoles={['manager', 'staff']}>
-              <StaffBookingPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/staff/issues"
-          element={
-            <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
-              <CustomerIssuesPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/staff/blacklist"
           element={
             <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
-              <StaffBlacklistPage />
+              <AdminLayout />
             </ProtectedRoute>
           }
-        />
+        >
+          <Route
+            path="/admin/dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['manager']}>
+                <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/bookings"
+            element={
+              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
+                <AdminBookingPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/monthly-passes"
+            element={
+              <ProtectedRoute allowedRoles={['manager']}>
+                <AdminMonthlyPassesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/vehicles"
+            element={
+              <ProtectedRoute allowedRoles={['manager']}>
+                <AdminVehiclesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/facility"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminFacilityManagementPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/hierarchy"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminFacilityManagementPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/staff-management"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminStaffManagementPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/shift-assignment"
+            element={
+              <ProtectedRoute allowedRoles={['manager']}>
+                <ShiftAssignmentPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/customers"
+            element={
+              <ProtectedRoute allowedRoles={['manager']}>
+                <AdminCustomerManagementPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/customer-feedback"
+            element={
+              <ProtectedRoute allowedRoles={['manager', 'staff']}>
+                <AdminCustomerFeedbackPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/refund-exceptions"
+            element={
+              <ProtectedRoute allowedRoles={['manager']}>
+                <AdminRefundExceptionsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/reports"
+            element={
+              <ProtectedRoute allowedRoles={['manager']}>
+                <AdminReportPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/vehicle-tracking"
+            element={
+              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
+                <AdminVehicleTrackingPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/system-config"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'manager']}>
+                <AdminSystemConfigPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/audit-logs"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminAuditLogPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/profile"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
+                <AdminProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff/dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
+                <StaffDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff/schedule"
+            element={
+              <ProtectedRoute allowedRoles={['staff', 'attendant']}>
+                <StaffSchedulePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff/qr-scanner"
+            element={
+              <ProtectedRoute allowedRoles={['staff', 'attendant']}>
+                <StaffQrScannerPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff/walk-in"
+            element={
+              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
+                <StaffWalkInPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff/book"
+            element={
+              <ProtectedRoute allowedRoles={['manager', 'staff']}>
+                <StaffBookingPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff/issues"
+            element={
+              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
+                <CustomerIssuesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff/blacklist"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
+                <StaffBlacklistPage />
+              </ProtectedRoute>
+            }
+          />
+        </Route>
         {/* ── Fallback Route ───────────────────────── */}
         {/* Catches any unknown URLs and redirects backwards to the public homepage */}
         <Route path="*" element={<Navigate to="/" replace />} />

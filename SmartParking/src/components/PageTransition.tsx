@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import type { Variants } from 'framer-motion'
-import { pageVariants, shellOf } from '../motion/presets'
+import { pageVariants, shellOf, type AppShell } from '../motion/presets'
 import styles from './PageTransition.module.css'
 
 interface PageTransitionProps {
@@ -42,19 +42,27 @@ function MotionPage({
 export default function PageTransition({ children }: PageTransitionProps) {
   const location = useLocation()
   const reduceMotion = useReducedMotion() === true
-  const variants = pageVariants(shellOf(location.pathname), reduceMotion)
+  const shell = shellOf(location.pathname)
+  const variants = pageVariants(shell, reduceMotion)
+  const prevShellRef = useRef<AppShell>(shell)
 
   useEffect(() => {
     if (location.hash) return
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
-    const main = document.querySelector('.sp-admin-content')
-    if (main instanceof HTMLElement) main.scrollTop = 0
-  }, [location.pathname])
+    const prevShell = prevShellRef.current
+    prevShellRef.current = shell
+    if (prevShell !== shell) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    }
+    if (shell === 'ops') {
+      const main = document.querySelector('.sp-admin-content')
+      if (main instanceof HTMLElement) main.scrollTop = 0
+    }
+  }, [location.pathname, shell])
 
   return (
     <AnimatePresence mode="wait">
       <MotionPage
-        key={location.pathname}
+        key={shell}
         variants={variants}
         reduceMotion={reduceMotion}
       >

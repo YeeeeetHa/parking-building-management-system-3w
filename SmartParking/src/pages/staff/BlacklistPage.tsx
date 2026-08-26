@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useAuth } from '../../hooks/useAuth'
 import PageHeader from '../../components/PageHeader'
 import { formatDate, requestJson } from '../admin/adminApi'
-import { AdminLayout, Alert, Modal, ModalFooter, ModalHeader, AttachmentLightbox } from '../admin/adminShared'
+import { Alert, Modal, ModalFooter, ModalHeader, AttachmentLightbox } from '../admin/adminShared'
 import styles from './BlacklistPage.module.css'
 
 type BlacklistEntry = {
@@ -482,7 +482,7 @@ export default function BlacklistPage() {
   const pendingCount = reports.filter((report) => report.status === 'PENDING').length
 
   return (
-    <AdminLayout>
+    <>
       <PageHeader
         title="Customer Blacklist"
         description="Review violations, outstanding debts, and every active customer restriction in one place."
@@ -1010,7 +1010,7 @@ export default function BlacklistPage() {
           onClose={() => setPreviewFile(null)}
         />
       )}
-    </AdminLayout>
+    </>
   )
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { requestJson, formatDate } from '../admin/adminApi'
-import { AdminLayout, Alert, AttachmentLightbox, Modal, ModalHeader, Toast } from '../admin/adminShared'
+import { Alert, AttachmentLightbox, Modal, ModalHeader, Toast } from '../admin/adminShared'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -411,7 +411,7 @@ export default function CustomerIssuesPage() {
   }
 
   return (
-    <AdminLayout>
+    <>
       <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Customer Issues</h1>
@@ -869,6 +869,6 @@ export default function CustomerIssuesPage() {
         />
       )}
       </>
-    </AdminLayout>
+    </>
   )
 }

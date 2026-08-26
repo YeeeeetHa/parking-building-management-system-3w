@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AdminLayout, Alert } from './adminShared'
+import { Alert } from './adminShared'
 import { requestJson } from './adminApi'
 import AnalyticsFilterBar from './AnalyticsFilterBar'
 import {
@@ -127,7 +127,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <AdminLayout>
+    <>
       <header className="sp-page-header">
         <div>
           <h1>System Overview</h1>
@@ -307,7 +307,7 @@ export default function DashboardPage() {
           </div>
         )}
       </section>
-    </AdminLayout>
+    </>
   )
 }
 

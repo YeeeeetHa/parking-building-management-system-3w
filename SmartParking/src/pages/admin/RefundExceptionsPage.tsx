@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { formatDate, requestJson } from './adminApi'
-import { AdminLayout, AdminPagination, Modal, ModalHeader } from './adminShared'
+import { AdminPagination, Modal, ModalHeader } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -222,7 +222,7 @@ export default function AdminRefundExceptionsPage() {
   /* ── Render ───────────────────────── */
   // Renders the user interface and passes down props
   return (
-    <AdminLayout>
+    <>
       <header className="sp-page-header">
         <div>
           <h1>Refund Logs</h1>
@@ -403,7 +403,7 @@ export default function AdminRefundExceptionsPage() {
         </Modal>
       )}
 
-    </AdminLayout>
+    </>
   )
 }
 

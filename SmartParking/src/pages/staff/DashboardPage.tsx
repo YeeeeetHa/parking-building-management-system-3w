@@ -5,7 +5,6 @@ import StatCard from '../../components/StatCard'
 import { useAuth } from '../../hooks/useAuth'
 import { requestJson } from '../admin/adminApi'
 import { DonutChart } from '../admin/AnalyticsCharts'
-import { AdminLayout } from '../admin/adminShared'
 import {
   addDays,
   effectiveOf,
@@ -207,7 +206,7 @@ export default function StaffDashboardPage() {
   /* ── Render ───────────────────────── */
 
   return (
-    <AdminLayout>
+    <>
         <PageHeader
           title="Staff Dashboard"
           description="Internal operations"
@@ -467,6 +466,6 @@ export default function StaffDashboardPage() {
             </div>
           </div>
         </div>}
-    </AdminLayout>
+    </>
   )
 }

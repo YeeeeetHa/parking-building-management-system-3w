@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AdminLayout, Alert } from './adminShared'
+import { Alert } from './adminShared'
 import { useFacilityData } from './facility/useFacilityData'
 import BuildingTab from './facility/BuildingTab'
 import FloorAndZoneTab from './facility/FloorAndZoneTab'
@@ -49,7 +49,7 @@ export default function AdminFacilityManagementPage() {
   const { buildings, floors, areas, slots, vehicleTypes, loading, alert, loadAll, showAlert } = useFacilityData()
 
   return (
-    <AdminLayout>
+    <>
       {alert && <Alert message={alert.message} type={alert.type} />}
 
       {/* ── Top Mini-Tabs Navigation ─────────────────────────────── */}
@@ -135,6 +135,6 @@ export default function AdminFacilityManagementPage() {
           showAlert={showAlert}
         />
       )}
-    </AdminLayout>
+    </>
   )
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom'
 import { clearAuth, getAuthToken, readSession, requestJson } from './adminApi'
 import NotificationBell from '../../components/NotificationBell'
 import {
@@ -17,6 +17,7 @@ import './adminPages.css'
 import {
   modalBackdropVariants,
   modalPanelVariants,
+  pageVariants,
   toastSlideVariants,
 } from '../../motion/presets'
 
@@ -108,9 +109,13 @@ function StaffShiftChip() {
 
 /* ── Component Definition ───────────────────────────────────── */
 // Defines the AdminLayout component, managing its local state and rendering
-export function AdminLayout({ children, headerAction }: { children: ReactNode; headerAction?: ReactNode }) {
+export function AdminLayout({ headerAction }: { headerAction?: ReactNode } = {}) {
   const navigate = useNavigate()
   const location = useLocation()
+  const locationRef = useRef(location)
+  locationRef.current = location
+  const outlet = useOutlet()
+  const reduceMotion = useReducedMotion() === true
   // Holds the state for accountOpen and tracks its changes
   const [accountOpen, setAccountOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -132,27 +137,30 @@ export function AdminLayout({ children, headerAction }: { children: ReactNode; h
     : navItems.filter(([, , , allowedRoles]) => (allowedRoles as readonly string[]).some((allowed) => allowed === normalizedRole))
 
   /* ── Effect Hook ───────────────────────────────────────────── */
-  // Triggers on dependency changes to perform component side effects
+  // Session ping once when the ops shell mounts — not on every tab change.
   useEffect(() => {
     const token = getAuthToken()
+    const redirectToLogin = () => {
+      const { pathname, search } = locationRef.current
+      navigate(`/login?redirect=${encodeURIComponent(pathname + search)}`, { replace: true })
+    }
     if (!token) {
       clearAuth()
-      navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`, { replace: true })
+      redirectToLogin()
       return
     }
-    // Lightweight session ping – only redirect on 401 (expired), not 403 (forbidden)
     fetch(`/api/v1/staff/dashboard`, {
       headers: { Authorization: 'Bearer ' + token },
       credentials: 'same-origin',
     }).then((res) => {
       if (res.status === 401) {
         clearAuth()
-        navigate(`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`, { replace: true })
+        redirectToLogin()
       }
     }).catch(() => {
       // Network error – ignore, let the page's own data-fetching handle it
     })
-  }, [location.pathname, location.search, navigate, session.role, session.staffRole])
+  }, [navigate])
 
   useEffect(() => {
     if (!accountOpen) return
@@ -214,7 +222,18 @@ export function AdminLayout({ children, headerAction }: { children: ReactNode; h
           </div>
         </div>
       </div>
-      <div key={`${location.pathname}${location.search}`} className="sp-admin-view">{children}</div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          className="sp-admin-view"
+          variants={pageVariants('ops', reduceMotion)}
+          initial="initial"
+          animate="enter"
+          exit={reduceMotion ? undefined : 'exit'}
+        >
+          {outlet}
+        </motion.div>
+      </AnimatePresence>
     </main>
   </div>
 }

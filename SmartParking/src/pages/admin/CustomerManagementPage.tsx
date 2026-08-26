@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { formatDate, requestJson, titleCase, apiUrl } from './adminApi'
-import { AdminLayout, AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox } from './adminShared'
+import { AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox } from './adminShared'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -461,7 +461,7 @@ export default function CustomerManagementPage() {
   ) : undefined
 
   return (
-    <AdminLayout>
+    <>
       <div className="admin-page-header mb-4">
         <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 sp-account-safe-header">
           <div>
@@ -1270,6 +1270,6 @@ export default function CustomerManagementPage() {
           onClose={() => setPreviewFile(null)}
         />
       )}
-    </AdminLayout>
+    </>
   )
 }
