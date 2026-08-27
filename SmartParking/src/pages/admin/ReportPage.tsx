@@ -160,7 +160,7 @@ export default function AdminReportPage() {
                         <p>{formatReportRange(filters, report)}</p>
                       </div>
                     </div>
-                    <div className="sp-report-total-facts" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+                    <div className="sp-report-total-facts">
                       <div>
                         <span>Gross Revenue</span>
                         <strong>{formatVnd(report.revenue.settledAmount)}</strong>

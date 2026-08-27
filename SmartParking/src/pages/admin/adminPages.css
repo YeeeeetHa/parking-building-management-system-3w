@@ -1987,7 +1987,7 @@ body:has(.sp-admin-page) #root {
 
 .sp-report-total-overview-body {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr);
+  grid-template-columns: minmax(240px, 0.7fr) minmax(0, 1.3fr);
   align-items: end;
   gap: clamp(1rem, 3vw, 2rem);
 }
@@ -2046,7 +2046,8 @@ body:has(.sp-admin-page) #root {
 
 .sp-report-total-facts > div {
   min-width: 0;
-  padding: 0.78rem 0.9rem;
+  min-height: 124px;
+  padding: 0.9rem 1rem;
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 13px;
@@ -2067,7 +2068,9 @@ body:has(.sp-admin-page) #root {
 
 .sp-report-total-facts strong {
   margin: 0.16rem 0;
-  font-size: 1.25rem;
+  font-size: clamp(1rem, 1.35vw, 1.25rem);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .sp-report-total-facts small {
@@ -2140,9 +2143,9 @@ body:has(.sp-admin-page) #root {
   box-shadow: 0 8px 18px color-mix(in srgb, var(--source-color) 25%, transparent);
 }
 
-.sp-report-source-kpi small,
-.sp-report-source-kpi strong,
-.sp-report-source-kpi span {
+.sp-report-source-kpi > div small,
+.sp-report-source-kpi > div strong,
+.sp-report-source-kpi > div span {
   display: block;
 }
 
@@ -4185,6 +4188,14 @@ body:has(.sp-admin-page) #root {
 }
 
 @media (max-width: 480px) {
+  .sp-report-total-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .sp-report-total-facts > div:first-child {
+    grid-column: auto;
+  }
+
   .sp-visual-stat-grid {
     grid-template-columns: 1fr;
   }
