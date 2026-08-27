@@ -1259,18 +1259,30 @@ export default function SlotManagementTab({
               Clear
             </button>
 
-            {/* Case 1: If any selected slot has a live or upcoming session, ONLY Deactivate is permitted */}
+            {/* Case 1: If selected slots include ones with a live or upcoming session */}
             {anySelectedHasSession ? (
-              anySelectedActive && (
-                <button
-                  className="btn btn-xs btn-outline-danger py-1 px-2"
-                  style={{ fontSize: '0.75rem', color: '#ef4444', borderColor: '#fca5a5' }}
-                  onClick={() => void sel.executeBatchAction('disable')}
-                  title="Deactivate selected slots (takes effect after current session finishes)"
-                >
-                  <i className="bi bi-pause-circle me-1"></i>Deactivate
-                </button>
-              )
+              <>
+                {anySelectedDeactivated && (
+                  <button
+                    className="btn btn-xs btn-outline-success py-1 px-2"
+                    style={{ fontSize: '0.75rem' }}
+                    onClick={() => void sel.executeBatchAction('available')}
+                    title="Reactivate selected deactivated slots (maintains ongoing session)"
+                  >
+                    <i className="bi bi-play-circle me-1"></i>Reactivate
+                  </button>
+                )}
+                {anySelectedActive && (
+                  <button
+                    className="btn btn-xs btn-outline-danger py-1 px-2"
+                    style={{ fontSize: '0.75rem', color: '#ef4444', borderColor: '#fca5a5' }}
+                    onClick={() => void sel.executeBatchAction('disable')}
+                    title="Deactivate selected slots (takes effect after current session finishes)"
+                  >
+                    <i className="bi bi-pause-circle me-1"></i>Deactivate
+                  </button>
+                )}
+              </>
             ) : allSelectedDeactivatedAndEmpty ? (
               /* Case 2: All selected slots are deactivated AND fully empty -> Reactivate & Permanently Delete */
               <>

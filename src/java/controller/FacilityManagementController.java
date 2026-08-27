@@ -1767,21 +1767,6 @@ public class FacilityManagementController extends HttpServlet {
                         updatedCount++;
                         break;
                     case "available":
-                        if (isOccupied) {
-                            skippedCount++;
-                            skipReasons.add("Slot " + s.getSlotCode() + " is currently occupied or reserved.");
-                            continue;
-                        }
-                        s.setStatus("Available");
-                        s.setIsActive(true);
-                        slotDao.editNative(s);
-                        updatedCount++;
-                        break;
-                    case "disable":
-                        s.setIsActive(false);
-                        slotDao.editNative(s);
-                        updatedCount++;
-                        break;
                     case "enable":
                         Parkingarea parentArea = s.getAreaId();
                         String parentErr = checkParentHierarchyActive(parentArea);
@@ -1791,6 +1776,14 @@ public class FacilityManagementController extends HttpServlet {
                             break;
                         }
                         s.setIsActive(true);
+                        if (!isOccupied && !"MAINTENANCE".equalsIgnoreCase(s.getStatus())) {
+                            s.setStatus("Available");
+                        }
+                        slotDao.editNative(s);
+                        updatedCount++;
+                        break;
+                    case "disable":
+                        s.setIsActive(false);
                         slotDao.editNative(s);
                         updatedCount++;
                         break;
@@ -2187,6 +2180,33 @@ public class FacilityManagementController extends HttpServlet {
             } else if (activeFlag && Boolean.FALSE.equals(vt.getIsActive())) {
                 // Reactivate associated pricing rules
                 em.createQuery("UPDATE Pricingrules p SET p.isActive = TRUE WHERE p.vehicleTypeId.vehicleTypeId = :vtId")
+                  .setParameter("vtId", id)
+                  .executeUpdate();
+
+                // Reactivate dedicated zones under active floors & buildings
+                em.createQuery("UPDATE Parkingarea a SET a.status = 'ACTIVE' "
+                             + "WHERE a.vehicleTypeId = :vtId "
+                             + "AND a.status <> 'REMOVED' "
+                             + "AND a.floorId.status = 'ACTIVE' "
+                             + "AND (a.floorId.buildingId IS NULL OR a.floorId.buildingId.status = 'ACTIVE')")
+                  .setParameter("vtId", id)
+                  .executeUpdate();
+
+                // Reactivate slots of this vehicle type under active zone hierarchy
+                em.createQuery("UPDATE Parkingslot s SET s.isActive = TRUE "
+                             + "WHERE s.vehicleTypeId.vehicleTypeId = :vtId "
+                             + "AND (s.status IS NULL OR UPPER(TRIM(s.status)) <> 'REMOVED') "
+                             + "AND s.areaId.status = 'ACTIVE' "
+                             + "AND s.areaId.floorId.status = 'ACTIVE' "
+                             + "AND (s.areaId.floorId.buildingId IS NULL OR s.areaId.floorId.buildingId.status = 'ACTIVE')")
+                  .setParameter("vtId", id)
+                  .executeUpdate();
+
+                // Normalize deactivated status to 'Available' for empty slots without ongoing sessions
+                em.createQuery("UPDATE Parkingslot s SET s.status = 'Available' "
+                             + "WHERE s.vehicleTypeId.vehicleTypeId = :vtId "
+                             + "AND s.isActive = TRUE "
+                             + "AND (s.status IS NULL OR UPPER(TRIM(s.status)) IN ('INACTIVE', 'DISABLED'))")
                   .setParameter("vtId", id)
                   .executeUpdate();
             }
