@@ -78,7 +78,7 @@ export function useSlotSelection(
     if (selectedSlotIds.size === 0) return { updatedCount: 0, skippedCount: 0 }
     if (
       action === 'delete' &&
-      !confirm(`Are you sure you want to delete ${selectedSlotIds.size} selected slots? Occupied slots will be skipped.`)
+      !confirm(`Are you sure you want to permanently delete ${selectedSlotIds.size} selected deactivated slot(s)?`)
     ) {
       return { updatedCount: 0, skippedCount: 0 }
     }

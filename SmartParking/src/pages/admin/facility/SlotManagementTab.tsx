@@ -757,6 +757,52 @@ export default function SlotManagementTab({
     }
   }
 
+  // ── Batch Selection Context Analysis ──────────────────────────────────
+  const selectedSlotObjects = useMemo(() => {
+    return slots.filter(s => s.slotId != null && sel.selectedSlotIds.has(s.slotId))
+  }, [slots, sel.selectedSlotIds])
+
+  const anySelectedHasSession = useMemo(() => {
+    return selectedSlotObjects.some(s => {
+      const st = (s.status || '').trim().toUpperCase()
+      return st === 'OCCUPIED' || st === 'RESERVED' || Boolean(s.hasFutureBooking) || Boolean(s.futureBooking)
+    })
+  }, [selectedSlotObjects])
+
+  const allSelectedFullyEmpty = useMemo(() => {
+    return selectedSlotObjects.length > 0 && selectedSlotObjects.every(s => {
+      const st = (s.status || '').trim().toUpperCase()
+      return st !== 'OCCUPIED' && st !== 'RESERVED' && !s.hasFutureBooking && !s.futureBooking
+    })
+  }, [selectedSlotObjects])
+
+  const allSelectedDeactivatedAndEmpty = useMemo(() => {
+    return selectedSlotObjects.length > 0 && selectedSlotObjects.every(s => {
+      const st = (s.status || '').trim().toUpperCase()
+      const isDeact = s.isActive === false || st === 'DISABLED' || st === 'INACTIVE'
+      const isNoSession = st !== 'OCCUPIED' && st !== 'RESERVED' && !s.hasFutureBooking && !s.futureBooking
+      return isDeact && isNoSession
+    })
+  }, [selectedSlotObjects])
+
+  const anySelectedActive = useMemo(() => {
+    return selectedSlotObjects.some(s => {
+      const st = (s.status || '').trim().toUpperCase()
+      return s.isActive !== false && st !== 'DISABLED' && st !== 'INACTIVE'
+    })
+  }, [selectedSlotObjects])
+
+  const anySelectedUnderMaintenance = useMemo(() => {
+    return selectedSlotObjects.some(s => (s.status || '').trim().toUpperCase() === 'MAINTENANCE')
+  }, [selectedSlotObjects])
+
+  const anySelectedDeactivated = useMemo(() => {
+    return selectedSlotObjects.some(s => {
+      const st = (s.status || '').trim().toUpperCase()
+      return s.isActive === false || st === 'DISABLED' || st === 'INACTIVE'
+    })
+  }, [selectedSlotObjects])
+
   // Bulk creation handler
   async function submitBulkAddition(e: FormEvent) {
     e.preventDefault()
@@ -1208,42 +1254,76 @@ export default function SlotManagementTab({
             <span className="fw-semibold text-primary small">slots selected for batch action</span>
           </div>
 
-          <div className="d-flex flex-wrap gap-1">
+          <div className="d-flex flex-wrap gap-1 align-items-center">
             <button className="btn btn-xs btn-outline-secondary py-1 px-2" style={{ fontSize: '0.75rem' }} onClick={sel.clearSelection}>
               Clear
             </button>
-            <button
-              className="btn btn-xs btn-outline-success py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
-              onClick={() => void sel.executeBatchAction('available')}
-              title="Set selected slots to Available"
-            >
-              <i className="bi bi-check-circle me-1"></i>Set Available
-            </button>
-            <button
-              className="btn btn-xs btn-outline-info py-1 px-2"
-              style={{ fontSize: '0.75rem' }}
-              onClick={() => void sel.executeBatchAction('maintenance')}
-              title="Put selected slots under Maintenance"
-            >
-              <i className="bi bi-tools me-1"></i>Maintenance
-            </button>
-            <button
-              className="btn btn-xs btn-outline-danger py-1 px-2"
-              style={{ fontSize: '0.75rem', color: '#ef4444', borderColor: '#fca5a5' }}
-              onClick={() => void sel.executeBatchAction('disable')}
-              title="Deactivate / Disable selected slots"
-            >
-              <i className="bi bi-pause-circle me-1"></i>Deactivate
-            </button>
-            <button
-              className="btn btn-xs py-1 px-2"
-              style={{ fontSize: '0.75rem', color: '#ffffff', backgroundColor: '#991b1b', borderColor: '#991b1b' }}
-              onClick={() => void sel.executeBatchAction('delete')}
-              title="Delete deactivated slots"
-            >
-              <i className="bi bi-trash me-1"></i>Delete
-            </button>
+
+            {/* Case 1: If any selected slot has a live or upcoming session, ONLY Deactivate is permitted */}
+            {anySelectedHasSession ? (
+              anySelectedActive && (
+                <button
+                  className="btn btn-xs btn-outline-danger py-1 px-2"
+                  style={{ fontSize: '0.75rem', color: '#ef4444', borderColor: '#fca5a5' }}
+                  onClick={() => void sel.executeBatchAction('disable')}
+                  title="Deactivate selected slots (takes effect after current session finishes)"
+                >
+                  <i className="bi bi-pause-circle me-1"></i>Deactivate
+                </button>
+              )
+            ) : allSelectedDeactivatedAndEmpty ? (
+              /* Case 2: All selected slots are deactivated AND fully empty -> Reactivate & Permanently Delete */
+              <>
+                <button
+                  className="btn btn-xs btn-outline-success py-1 px-2"
+                  style={{ fontSize: '0.75rem' }}
+                  onClick={() => void sel.executeBatchAction('available')}
+                  title="Reactivate selected slots to Available"
+                >
+                  <i className="bi bi-play-circle me-1"></i>Reactivate
+                </button>
+                <button
+                  className="btn btn-xs py-1 px-2"
+                  style={{ fontSize: '0.75rem', color: '#ffffff', backgroundColor: '#991b1b', borderColor: '#991b1b' }}
+                  onClick={() => void sel.executeBatchAction('delete')}
+                  title="Permanently delete deactivated empty slots"
+                >
+                  <i className="bi bi-trash me-1"></i>Delete
+                </button>
+              </>
+            ) : allSelectedFullyEmpty ? (
+              /* Case 3: All selected slots are fully empty (active or mixed) -> Maintenance & Deactivate */
+              <>
+                {(anySelectedDeactivated || anySelectedUnderMaintenance) && (
+                  <button
+                    className="btn btn-xs btn-outline-success py-1 px-2"
+                    style={{ fontSize: '0.75rem' }}
+                    onClick={() => void sel.executeBatchAction('available')}
+                    title="Set selected slots to Available"
+                  >
+                    <i className="bi bi-check-circle me-1"></i>Set Available
+                  </button>
+                )}
+                <button
+                  className="btn btn-xs btn-outline-info py-1 px-2"
+                  style={{ fontSize: '0.75rem' }}
+                  onClick={() => void sel.executeBatchAction('maintenance')}
+                  title="Put selected slots under Maintenance"
+                >
+                  <i className="bi bi-tools me-1"></i>Maintenance
+                </button>
+                {anySelectedActive && (
+                  <button
+                    className="btn btn-xs btn-outline-danger py-1 px-2"
+                    style={{ fontSize: '0.75rem', color: '#ef4444', borderColor: '#fca5a5' }}
+                    onClick={() => void sel.executeBatchAction('disable')}
+                    title="Deactivate / Disable selected slots"
+                  >
+                    <i className="bi bi-pause-circle me-1"></i>Deactivate
+                  </button>
+                )}
+              </>
+            ) : null}
           </div>
         </div>
       )}
