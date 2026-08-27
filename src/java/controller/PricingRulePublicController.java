@@ -54,14 +54,14 @@ public class PricingRulePublicController extends HttpServlet {
             Map<Integer, Pricingrules> latestRules = new LinkedHashMap<>();
             for (Pricingrules rule : rules) {
                 Vehicletype vt = rule.getVehicleTypeId();
-                if (vt == null) continue;
+                if (vt == null || Boolean.FALSE.equals(vt.getIsActive())) continue;
                 latestRules.put(vt.getVehicleTypeId(), rule);
             }
 
             Map<Integer, VehicleTypeGroup> groups = new LinkedHashMap<>();
             for (Pricingrules rule : latestRules.values()) {
                 Vehicletype vt = rule.getVehicleTypeId();
-                if (vt == null) continue;
+                if (vt == null || Boolean.FALSE.equals(vt.getIsActive())) continue;
 
                 VehicleTypeGroup group = groups.computeIfAbsent(vt.getVehicleTypeId(), k -> {
                     VehicleTypeGroup g = new VehicleTypeGroup();

@@ -460,22 +460,28 @@ public class PricingrulesJpaController implements Serializable {
     }
 
     /**
-     * Returns a legacy fallback price when no pricing rule is configured.
+     * Returns the latest configured price for a vehicle type when no active date-bound rule matches.
      *
      * @param vehicleTypeId vehicle type identifier
-     * @return fallback amount
+     * @return fallback amount from database or ZERO
      */
     private BigDecimal fallbackPrice(int vehicleTypeId) {
-        switch (vehicleTypeId) {
-            case 1:
-                return new BigDecimal("4000");
-            case 2:
-                return new BigDecimal("6000");
-            case 3:
-                return new BigDecimal("7000");
-            default:
-                return new BigDecimal("10000");
+        EntityManager em = getEntityManager();
+        try {
+            List<Pricingrules> rules = em.createQuery(
+                    "SELECT p FROM Pricingrules p WHERE p.vehicleTypeId.vehicleTypeId = :vtId ORDER BY p.ruleId DESC",
+                    Pricingrules.class)
+                    .setParameter("vtId", vehicleTypeId)
+                    .setMaxResults(1)
+                    .getResultList();
+            if (!rules.isEmpty() && rules.get(0).getFirstHourPrice() != null) {
+                return rules.get(0).getFirstHourPrice();
+            }
+        } catch (Exception ignored) {
+        } finally {
+            em.close();
         }
+        return BigDecimal.ZERO;
     }
 
     /** Fee quote returned to finance/payment controllers. */

@@ -439,15 +439,15 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
               </small>
               <div className="mb-3">
                 <label className="form-label fw-bold">First Hour Price (VND) *</label>
-                <input type="number" name="firstHourPrice" defaultValue={editing?.firstHourPrice ?? 5000} required className="form-control" min="0" step="500" />
+                <input type="number" name="firstHourPrice" defaultValue={editing?.firstHourPrice ?? ''} placeholder="e.g. 15000" required className="form-control" min="0" step="500" />
               </div>
               <div className="mb-3">
                 <label className="form-label fw-bold">Next Hour Price (VND) *</label>
-                <input type="number" name="nextHourPrice" defaultValue={editing?.nextHourPrice ?? 3000} required className="form-control" min="0" step="500" />
+                <input type="number" name="nextHourPrice" defaultValue={editing?.nextHourPrice ?? ''} placeholder="e.g. 14000" required className="form-control" min="0" step="500" />
               </div>
               <div className="mb-3">
                 <label className="form-label fw-bold">Max Daily Price (VND) *</label>
-                <input type="number" name="maxDailyPrice" defaultValue={editing?.maxDailyPrice ?? 50000} required className="form-control" min="0" step="1000" />
+                <input type="number" name="maxDailyPrice" defaultValue={editing?.maxDailyPrice ?? ''} placeholder="e.g. 50000" required className="form-control" min="0" step="1000" />
               </div>
               <div className="mb-3">
                 <label className="form-label fw-bold">Description</label>

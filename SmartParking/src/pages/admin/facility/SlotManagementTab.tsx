@@ -456,7 +456,7 @@ export default function SlotManagementTab({
 }: Props) {
   const concreteVehicleTypes = useMemo(() => {
     return vehicleTypes.filter(
-      v => !v.typeName.toLowerCase().includes('hybrid') && !v.typeName.toLowerCase().includes('multi-vehicle')
+      v => !v.typeName.toLowerCase().includes('hybrid') && !v.typeName.toLowerCase().includes('multi-vehicle') && v.isActive !== false
     )
   }, [vehicleTypes])
 

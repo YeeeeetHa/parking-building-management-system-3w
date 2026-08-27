@@ -2170,6 +2170,27 @@ public class FacilityManagementController extends HttpServlet {
                 q.executeUpdate();
             }
 
+            // 2. Cascade deactivation / reactivation across the hierarchy
+            if (!activeFlag && Boolean.TRUE.equals(vt.getIsActive())) {
+                // Deactivate dedicated zones of this vehicle type
+                em.createQuery("UPDATE Parkingarea a SET a.status = 'INACTIVE' WHERE a.vehicleTypeId = :vtId")
+                  .setParameter("vtId", id)
+                  .executeUpdate();
+                // Deactivate all slots assigned to this vehicle type (preserving operational status so live sessions complete)
+                em.createQuery("UPDATE Parkingslot s SET s.isActive = FALSE WHERE s.vehicleTypeId.vehicleTypeId = :vtId")
+                  .setParameter("vtId", id)
+                  .executeUpdate();
+                // Deactivate associated pricing rules
+                em.createQuery("UPDATE Pricingrules p SET p.isActive = FALSE WHERE p.vehicleTypeId.vehicleTypeId = :vtId")
+                  .setParameter("vtId", id)
+                  .executeUpdate();
+            } else if (activeFlag && Boolean.FALSE.equals(vt.getIsActive())) {
+                // Reactivate associated pricing rules
+                em.createQuery("UPDATE Pricingrules p SET p.isActive = TRUE WHERE p.vehicleTypeId.vehicleTypeId = :vtId")
+                  .setParameter("vtId", id)
+                  .executeUpdate();
+            }
+
             tx.commit();
         } catch (Exception ex) {
             if (tx.isActive()) tx.rollback();
@@ -2181,15 +2202,13 @@ public class FacilityManagementController extends HttpServlet {
             em.close();
         }
 
-        // 2. Synchronize the single active Pricing_rules row via the revision
-        //    chain so historical payments keep their stored snapshots.
+        // 3. Synchronize pricing rule details
         try {
             boolean pricingProvided = firstHp != null || nextHp != null || maxDp != null;
             Pricingrules activeRule = null;
             List<Pricingrules> rules = pricingRuleDao.findPricingrulesEntities();
             for (Pricingrules r : rules) {
                 if (r.getVehicleTypeId() != null && id.equals(r.getVehicleTypeId().getVehicleTypeId())
-                        && Boolean.TRUE.equals(r.getIsActive())
                         && (activeRule == null || r.getRuleId() > activeRule.getRuleId())) {
                     activeRule = r;
                 }
@@ -2203,17 +2222,6 @@ public class FacilityManagementController extends HttpServlet {
                             maxDp != null ? maxDp : activeRule.getMaxDailyPrice(),
                             activeFlag, desc);
                 }
-            } else {
-                Calendar cal = Calendar.getInstance();
-                java.sql.Date effFrom = new java.sql.Date(cal.getTimeInMillis());
-                cal.add(Calendar.YEAR, 10);
-                java.sql.Date effTo = new java.sql.Date(cal.getTimeInMillis());
-                BigDecimal fVal = firstHp != null ? firstHp : new BigDecimal("5000");
-                BigDecimal nVal = nextHp != null ? nextHp : fVal;
-                BigDecimal mVal = maxDp != null ? maxDp : new BigDecimal("50000");
-                Pricingrules fallback = buildRule(vt, fVal, nVal, mVal, effFrom, effTo);
-                fallback.setIsActive(activeFlag);
-                pricingRuleDao.create(fallback);
             }
         } catch (Exception ex) {
             log("Failed to sync pricing rule for vehicle type " + id, ex);
@@ -2265,42 +2273,63 @@ public class FacilityManagementController extends HttpServlet {
             return;
         }
 
-        String fallbackIdStr = param(request, body, "fallbackVehicleTypeId");
-        if (fallbackIdStr != null && !fallbackIdStr.trim().isEmpty()) {
-            try {
-                Integer fallbackId = Integer.valueOf(fallbackIdStr.trim());
-                List<Parkingarea> areas = areaDao.findParkingareaEntities();
-                for (Parkingarea a : areas) {
-                    if (id.equals(a.getVehicleTypeId())) {
-                        a.setVehicleTypeId(fallbackId);
-                        areaDao.edit(a);
-                    }
-                }
-            } catch (Exception ignored) {}
-        }
-
         EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
-        EntityTransaction tx = em.getTransaction();
         try {
-            tx.begin();
-
-            // 1. Delete pricing rules associated with this vehicle type within transaction
-            em.createQuery("DELETE FROM Pricingrules p WHERE p.vehicleTypeId.vehicleTypeId = :vtId")
-              .setParameter("vtId", id)
-              .executeUpdate();
-
-            // 2. Delete vehicle type entity within same transaction
-            Vehicletype vtMerged = em.find(Vehicletype.class, id);
-            if (vtMerged != null) {
-                em.remove(vtMerged);
+            // 1. Block removal if any slot of this vehicle type currently has active occupancy or reservations
+            List<Parkingslot> childSlots = em.createQuery(
+                    "SELECT s FROM Parkingslot s WHERE s.vehicleTypeId.vehicleTypeId = :vtId", Parkingslot.class)
+                    .setParameter("vtId", id)
+                    .getResultList();
+            for (Parkingslot s : childSlots) {
+                String st = s.getStatus() != null ? s.getStatus().trim().toUpperCase() : "";
+                if ("OCCUPIED".equals(st) || "RESERVED".equals(st) || slotDao.findLiveBookingBySlot(s.getSlotId()) != null) {
+                    response.setStatus(HttpServletResponse.SC_CONFLICT);
+                    response.getWriter().write("{\"success\":false,\"message\":\"Cannot remove vehicle type while active or upcoming parking sessions still exist on slot " + s.getSlotCode() + ".\"}");
+                    return;
+                }
             }
 
-            tx.commit();
-            response.getWriter().write("{\"success\":true,\"message\":\"Vehicle type purged successfully.\"}");
-        } catch (Exception e) {
-            if (tx.isActive()) tx.rollback();
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
-            response.getWriter().write("{\"success\":false,\"message\":\"Cannot remove vehicle type because it is referenced in vehicle, parking slot, or pass history. Keep it inactive instead.\"}");
+            String fallbackIdStr = param(request, body, "fallbackVehicleTypeId");
+            Integer fallbackId = null;
+            if (fallbackIdStr != null && !fallbackIdStr.trim().isEmpty()) {
+                try {
+                    fallbackId = Integer.valueOf(fallbackIdStr.trim());
+                } catch (Exception ignored) {}
+            }
+
+            EntityTransaction tx = em.getTransaction();
+            try {
+                tx.begin();
+                if (fallbackId != null) {
+                    Vehicletype fallbackVt = em.find(Vehicletype.class, fallbackId);
+                    if (fallbackVt != null) {
+                        em.createQuery("UPDATE Parkingarea a SET a.vehicleTypeId = :fallbackId WHERE a.vehicleTypeId = :oldId")
+                          .setParameter("fallbackId", fallbackId).setParameter("oldId", id).executeUpdate();
+                        em.createQuery("UPDATE Parkingslot s SET s.vehicleTypeId = :fallbackVt WHERE s.vehicleTypeId.vehicleTypeId = :oldId")
+                          .setParameter("fallbackVt", fallbackVt).setParameter("oldId", id).executeUpdate();
+                        em.createQuery("UPDATE Vehicle v SET v.vehicleTypeId = :fallbackVt WHERE v.vehicleTypeId.vehicleTypeId = :oldId")
+                          .setParameter("fallbackVt", fallbackVt).setParameter("oldId", id).executeUpdate();
+                    }
+                }
+
+                // Delete pricing rules associated with this vehicle type within transaction
+                em.createQuery("DELETE FROM Pricingrules p WHERE p.vehicleTypeId.vehicleTypeId = :vtId")
+                  .setParameter("vtId", id)
+                  .executeUpdate();
+
+                // Delete vehicle type entity within same transaction
+                Vehicletype vtMerged = em.find(Vehicletype.class, id);
+                if (vtMerged != null) {
+                    em.remove(vtMerged);
+                }
+
+                tx.commit();
+                response.getWriter().write("{\"success\":true,\"message\":\"Vehicle type purged successfully.\"}");
+            } catch (Exception e) {
+                if (tx.isActive()) tx.rollback();
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                response.getWriter().write("{\"success\":false,\"message\":\"Cannot remove vehicle type because it is referenced in historical bookings, vehicles, or slot records. Keep it deactivated instead or choose a fallback vehicle type.\"}");
+            }
         } finally {
             em.close();
         }

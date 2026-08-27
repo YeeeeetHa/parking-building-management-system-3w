@@ -44,17 +44,20 @@ public class VehicleTypeAPIController extends HttpServlet {
             // Retrieves all vehicle types using the JPA generated method.
             List<Vehicletype> types = vehicleTypeDao.findVehicletypeEntities();
             
-            // Builds the JSON array string for the response.
+            // Builds the JSON array string for active vehicle types only.
             StringBuilder json = new StringBuilder("[");
             boolean first = true;
             for (Vehicletype vt : types) {
+                if (vt.getIsActive() != null && !vt.getIsActive()) {
+                    continue;
+                }
                 // Appends a comma separator between array elements.
                 if (!first) {
                     json.append(',');
                 }
                 first = false;
                 
-                // Constructs individual JSON object representations for each vehicle type.
+                // Constructs individual JSON object representations for each active vehicle type.
                 json.append("{")
                     .append("\"typeId\":").append(vt.getVehicleTypeId()).append(",")
                     .append("\"typeName\":\"").append(escapeJson(vt.getTypeName())).append("\",")

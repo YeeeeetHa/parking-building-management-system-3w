@@ -1014,9 +1014,13 @@ export default function FloorAndZoneTab({ buildings, floors, areas, vehicleTypes
                   defaultValue={areaCrud.editing?.vehicleTypeId != null ? String(areaCrud.editing.vehicleTypeId) : ''}
                 >
                   <option value="">Hybrid / Multi-Vehicle</option>
-                  {vehicleTypes.map(v => (
-                    <option key={v.vehicleTypeId} value={v.vehicleTypeId}>{v.typeName}</option>
-                  ))}
+                  {vehicleTypes
+                    .filter(v => v.isActive !== false || v.vehicleTypeId === areaCrud.editing?.vehicleTypeId)
+                    .map(v => (
+                      <option key={v.vehicleTypeId} value={v.vehicleTypeId}>
+                        {v.typeName} {v.isActive === false ? '(Inactive)' : ''}
+                      </option>
+                    ))}
                 </select>
                 <div className="form-text">
                   Setting a vehicle type automatically adapts slot maps and restricts child slots to that vehicle type.
