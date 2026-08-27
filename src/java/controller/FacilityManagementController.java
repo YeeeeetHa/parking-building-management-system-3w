@@ -1770,6 +1770,17 @@ public class FacilityManagementController extends HttpServlet {
                     case "enable":
                         Parkingarea parentArea = s.getAreaId();
                         String parentErr = checkParentHierarchyActive(parentArea);
+                        if (parentErr != null && parentArea != null && !"REMOVED".equalsIgnoreCase(parentArea.getStatus())) {
+                            Floor fl = parentArea.getFloorId();
+                            boolean floorActive = fl == null || (!Boolean.FALSE.equals(fl.getIsActive()) && !"INACTIVE".equalsIgnoreCase(fl.getStatus()) && !"REMOVED".equalsIgnoreCase(fl.getStatus()));
+                            boolean buildingActive = fl == null || fl.getBuildingId() == null || !"INACTIVE".equalsIgnoreCase(fl.getBuildingId().getStatus());
+                            if (floorActive && buildingActive) {
+                                parentArea.setStatus("ACTIVE");
+                                parentArea.setIsActive(true);
+                                areaDao.edit(parentArea);
+                                parentErr = null;
+                            }
+                        }
                         if (parentErr != null) {
                             skippedCount++;
                             skipReasons.add(parentErr);

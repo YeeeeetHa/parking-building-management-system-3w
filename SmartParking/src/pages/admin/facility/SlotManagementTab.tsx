@@ -1306,7 +1306,16 @@ export default function SlotManagementTab({
             ) : allSelectedFullyEmpty ? (
               /* Case 3: All selected slots are fully empty (active or mixed) -> Maintenance & Deactivate */
               <>
-                {(anySelectedDeactivated || anySelectedUnderMaintenance) && (
+                {anySelectedDeactivated ? (
+                  <button
+                    className="btn btn-xs btn-outline-success py-1 px-2"
+                    style={{ fontSize: '0.75rem' }}
+                    onClick={() => void sel.executeBatchAction('available')}
+                    title="Reactivate selected deactivated slots"
+                  >
+                    <i className="bi bi-play-circle me-1"></i>Reactivate
+                  </button>
+                ) : anySelectedUnderMaintenance ? (
                   <button
                     className="btn btn-xs btn-outline-success py-1 px-2"
                     style={{ fontSize: '0.75rem' }}
@@ -1315,7 +1324,7 @@ export default function SlotManagementTab({
                   >
                     <i className="bi bi-check-circle me-1"></i>Set Available
                   </button>
-                )}
+                ) : null}
                 <button
                   className="btn btn-xs btn-outline-info py-1 px-2"
                   style={{ fontSize: '0.75rem' }}
