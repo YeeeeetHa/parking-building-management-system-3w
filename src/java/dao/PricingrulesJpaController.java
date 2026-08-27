@@ -246,6 +246,7 @@ public class PricingrulesJpaController implements Serializable {
             Pricingrules savedRule = rule;
             boolean revised = false;
             if (economicChange) {
+                rule.setEffectiveFrom(new Date());
                 rule.setFirstHourPrice(first);
                 rule.setNextHourPrice(next);
                 rule.setMaxDailyPrice(cap);
@@ -261,6 +262,12 @@ public class PricingrulesJpaController implements Serializable {
             type.setDescription(description);
             em.merge(type);
             em.getTransaction().commit();
+
+            // Evict Pricingrules L2 cache so new bookings immediately see updated prices without a restart
+            if (emf != null && emf.getCache() != null) {
+                emf.getCache().evict(Pricingrules.class);
+            }
+
             return new RevisionResult(savedRule.getRuleId(), ruleId, savedRule.getRevisionNo(), revised);
         } catch (RuntimeException exception) {
             if (em.getTransaction().isActive()) {

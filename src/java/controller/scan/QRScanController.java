@@ -123,8 +123,10 @@ public class QRScanController extends HttpServlet {
                         + "\"dueAt\":\"" + escapeJson(result.getDueAt()) + "\","
                         + "\"debtAmount\":" + (result.getDebtAmount() != null ? result.getDebtAmount() : "null") + ","
                         + "\"accountCustomer\":" + result.isAccountCustomer() + ","
-                        + "\"refundAmount\":" + (result.getRefundAmount() != null ? result.getRefundAmount() : "null")
-                        + ","
+                        + "\"refundAmount\":" + (result.getRefundAmount() != null ? result.getRefundAmount() : "null") + ","
+                        + "\"creditAmount\":" + (result.getCreditAmount() != null ? result.getCreditAmount() : "null") + ","
+                        + "\"slotMismatch\":" + result.isSlotMismatch() + ","
+                        + "\"actualSlot\":\"" + escapeJson(result.getActualSlot() != null ? result.getActualSlot() : "") + "\","
                         + "\"refundPercent\":" + result.getRefundPercent() + "}");
             } else {
                 response.getWriter().write("{\"success\":false,"
@@ -147,8 +149,10 @@ public class QRScanController extends HttpServlet {
                         + "\"parkingFee\":" + (result.getParkingFee() != null ? result.getParkingFee() : "null") + ","
                         + "\"overdueFee\":" + (result.getOverdueFee() != null ? result.getOverdueFee() : "null") + ","
                         + "\"accountCustomer\":" + result.isAccountCustomer() + ","
-                        + "\"refundAmount\":" + (result.getRefundAmount() != null ? result.getRefundAmount() : "null")
-                        + ","
+                        + "\"refundAmount\":" + (result.getRefundAmount() != null ? result.getRefundAmount() : "null") + ","
+                        + "\"creditAmount\":" + (result.getCreditAmount() != null ? result.getCreditAmount() : "null") + ","
+                        + "\"slotMismatch\":" + result.isSlotMismatch() + ","
+                        + "\"actualSlot\":\"" + escapeJson(result.getActualSlot() != null ? result.getActualSlot() : "") + "\","
                         + "\"refundPercent\":" + result.getRefundPercent() + "}");
             }
         } catch (Exception ex) {

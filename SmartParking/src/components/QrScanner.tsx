@@ -30,9 +30,12 @@ type ScanResult = {
   dueAt?: string
   debtAmount?: number | null
   refundAmount?: number
+  creditAmount?: number
   refundPercent?: number
   paymentMethod?: string
   monthlyPass?: boolean
+  slotMismatch?: boolean
+  actualSlot?: string
 }
 
 type CameraDevice = {
@@ -120,6 +123,7 @@ export default function QrScanner() {
   const [pendingDecisionQr, setPendingDecisionQr] = useState<string | null>(null)
   const [manualQrText, setManualQrText] = useState('')
   const [observedVehicleType, setObservedVehicleType] = useState('')
+  const [observedSlot, setObservedSlot] = useState('')
   const [resultTitle, setResultTitle] = useState('Ready')
   const [resultMessage, setResultMessage] = useState('Camera is not running.')
   const [resultType, setResultType] = useState<'' | 'success' | 'error'>('')
@@ -571,6 +575,7 @@ export default function QrScanner() {
 
       const payload: any = { qrText }
       if (observedVehicleType) payload.observedVehicleType = observedVehicleType
+      if (observedSlot.trim()) payload.observedSlot = observedSlot.trim()
       if (scanDecision) payload.scanDecision = scanDecision
 
       const data = await requestJson<ScanResult>('/api/v1/scan/qr', {
@@ -864,6 +869,20 @@ export default function QrScanner() {
                   </div>
                 </div>
 
+                {scanData?.slotMismatch && (
+                  <div className="alert alert-warning d-flex align-items-center gap-2 mt-3 mb-0 p-2 rounded small fw-bold">
+                    <i className="bi bi-exclamation-triangle-fill text-warning fs-6" />
+                    <span>⚠️ Slot Mismatch: Customer directed to {scanData.actualSlot || observedSlot} (Booked: {scanData.slot}). Logged in vehicle tracking.</span>
+                  </div>
+                )}
+
+                {scanData?.creditAmount != null && Number(scanData.creditAmount) > 0 && (
+                  <div className="alert alert-info d-flex align-items-center gap-2 mt-3 mb-0 p-2 rounded small">
+                    <i className="bi bi-info-circle-fill text-primary fs-6" />
+                    <span>ℹ️ Pre-payment Surplus: {formatMoney(Number(scanData.creditAmount))} prepaid credit (settled online). Actual parking fee: {formatMoney(scanData?.parkingFee)}.</span>
+                  </div>
+                )}
+
                 {awaitingDecision && (
                   <div className="d-flex gap-2 mt-3 flex-wrap">
                     {faceVerifyBooking ? (
@@ -934,7 +953,7 @@ export default function QrScanner() {
               </div>
 
               <details className="border rounded p-3 bg-light">
-                <summary className="fw-bold">Manual tools</summary>
+                <summary className="fw-bold">Manual tools & slot override</summary>
                 <div className="mt-3">
                   <div className="border rounded p-3 bg-white mb-3 text-break small">
                     <div className="fw-bold text-muted mb-1">Decoded QR</div>
@@ -949,17 +968,31 @@ export default function QrScanner() {
                     onChange={(event) => setManualQrText(event.target.value)}
                   />
 
-                  <label className="fw-bold d-block mb-2">Actual vehicle type</label>
-                  <select
-                    className="form-select mb-3"
-                    value={observedVehicleType}
-                    onChange={(event) => setObservedVehicleType(event.target.value)}
-                  >
-                    <option value="">Matches booking / not checked</option>
-                    <option value="Motorbike">Motorbike</option>
-                    <option value="Sedan">Sedan / Car</option>
-                    <option value="Truck">SUV / Van / Truck</option>
-                  </select>
+                  <div className="row g-2 mb-3">
+                    <div className="col-12 col-md-6">
+                      <label className="fw-bold d-block mb-1 small">Actual vehicle type</label>
+                      <select
+                        className="form-select"
+                        value={observedVehicleType}
+                        onChange={(event) => setObservedVehicleType(event.target.value)}
+                      >
+                        <option value="">Matches booking / not checked</option>
+                        <option value="Motorbike">Motorbike</option>
+                        <option value="Sedan">Sedan / Car</option>
+                        <option value="Truck">SUV / Van / Truck</option>
+                      </select>
+                    </div>
+                    <div className="col-12 col-md-6">
+                      <label className="fw-bold d-block mb-1 small">Observed / Directed Slot</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="e.g. A1-005 (if different from booking)"
+                        value={observedSlot}
+                        onChange={(event) => setObservedSlot(event.target.value)}
+                      />
+                    </div>
+                  </div>
 
                   <button
                     className="btn btn-primary fw-bold"

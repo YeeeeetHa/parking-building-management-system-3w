@@ -190,6 +190,9 @@
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_UI_BUFFER_MINUTES', '5');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('BOOKING_TURNAROUND_BUFFER_MINUTES', '5');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('AUTO_PICK_SLOT_COUNT', '5');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('OVERDUE_FEE_PER_HOUR', '50000');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MIN_PARKING_FEE', '0');
+    INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('EARLY_CHECK_IN_MINUTES', '45');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('GUEST_USE_LINK_TTL_MINUTES', '1440');
     INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('PUBLIC_SITE_BASE_URL', 'http://localhost:5173');
     GO
@@ -902,7 +905,7 @@
         SELECT TOP 1 r.[rule_id]
         FROM [dbo].[Pricing_rules] r
         WHERE r.[vehicle_type_id] = s.[vehicle_type_id] AND r.[is_active] = 1
-        ORDER BY r.[rule_id] ASC
+        ORDER BY r.[rule_id] DESC
     )
     FROM [dbo].[Parking_slot] s
     WHERE s.[rate_plan_id] IS NULL AND s.[vehicle_type_id] IS NOT NULL;
@@ -938,7 +941,7 @@
     (12, N'Ho Kim Linh', 'kimlinh@gmail.com', '70A-909.60', 1, 27, DATEADD(minute, 45, SYSDATETIME()), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
     (13, N'Ngo Van Phong', 'vanphong@gmail.com', '47C-230.76', 3, 313, DATEADD(minute, 60, SYSDATETIME()), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
     (14, N'Nguyen Duc Trang', 'ductrang@gmail.com', '94A-365.63', 3, 314, DATEADD(minute, 75, SYSDATETIME()), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
-    (15, N'Ly Huu Bao', 'huubao@gmail.com', '23C-558.86', 2, 193, DATEADD(minute, 90, SYSDATETIME()), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
+    (15, N'Ly Huu Bao', 'huubao@gmail.com', '23C-558.86', 2, 215, DATEADD(minute, 90, SYSDATETIME()), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
     (16, N'Ngo Minh Tuan', 'minhtuan@gmail.com', '69C-401.54', 2, 194, DATEADD(minute, 110, SYSDATETIME()), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
     (17, N'Pham Kim Nam', 'kimnam@gmail.com', '23C-773.33', 1, 20, DATEADD(minute, 130, SYSDATETIME()), NULL, SYSDATETIME(), 'active', 'VNPay', NULL, NULL, NULL),
     (18, N'Nguyen Mai Bao', 'maibao@gmail.com', '12C-493.49', 1, 26, DATEADD(minute, 150, SYSDATETIME()), NULL, SYSDATETIME(), 'active', 'Cash', NULL, NULL, NULL),
@@ -1816,20 +1819,6 @@
     GO
 
 
-    -- Integrated from 2026-07-08_pricing_and_payment_status_updates.sql
-
-    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'MIN_PARKING_FEE')
-    BEGIN
-        INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('MIN_PARKING_FEE', '0');
-    END
-    GO
-
-    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'OVERDUE_FEE_PER_HOUR')
-    BEGIN
-        INSERT INTO dbo.SystemConfig (config_key, config_value) VALUES ('OVERDUE_FEE_PER_HOUR', '50000');
-    END
-    GO
-
     UPDATE dbo.Payment
     SET status = LOWER(LTRIM(RTRIM(status)))
     WHERE status IS NOT NULL;
@@ -1873,31 +1862,6 @@
         INSERT INTO dbo.Payment_method (method_name, is_active) VALUES ('Cash', 1);
     END
     GO
-
-    /* Configure the three operational edge cases introduced on 2026-07-16. */
-    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'EARLY_CHECK_IN_MINUTES')
-    BEGIN
-        INSERT INTO dbo.SystemConfig (config_key, config_value)
-        VALUES ('EARLY_CHECK_IN_MINUTES', '45');
-    END
-    ELSE
-    BEGIN
-        UPDATE dbo.SystemConfig
-        SET config_value = '45', updated_at = SYSDATETIME()
-        WHERE config_key = 'EARLY_CHECK_IN_MINUTES';
-    END;
-
-    IF NOT EXISTS (SELECT 1 FROM dbo.SystemConfig WHERE config_key = 'GRACE_PERIOD_MINUTES')
-    BEGIN
-        INSERT INTO dbo.SystemConfig (config_key, config_value)
-        VALUES ('GRACE_PERIOD_MINUTES', '15');
-    END
-    ELSE
-    BEGIN
-        UPDATE dbo.SystemConfig
-        SET config_value = '15', updated_at = SYSDATETIME()
-        WHERE config_key = 'GRACE_PERIOD_MINUTES';
-    END;
 
     /* Face capture at the gate (2-camera remake, 2026-08-17). */
     IF NOT EXISTS (

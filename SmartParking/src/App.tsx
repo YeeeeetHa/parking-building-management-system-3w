@@ -326,7 +326,7 @@ function AppRoutes() {
           <Route
             path="/admin/vehicle-tracking"
             element={
-              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
+              <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
                 <AdminVehicleTrackingPage />
               </ProtectedRoute>
             }

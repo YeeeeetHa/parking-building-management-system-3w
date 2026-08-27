@@ -43,7 +43,7 @@ public class VehicleTrackingController extends HttpServlet {
 
         // Validates request authorization using configured security tiers.
         String token = AuthUtils.requireRole(request, response, staffService,
-                "manager", "staff", "parking_staff", "attendant");
+                "admin", "manager", "staff", "parking_staff", "attendant");
         
         // Terminates request processing if authentication requirements are unmet.
         if (token == null) {
@@ -71,6 +71,7 @@ public class VehicleTrackingController extends HttpServlet {
                 String entryTime = row[6] != null ? row[6].toString() : null;
                 String checkOutTime = row[7] != null ? row[7].toString() : null;
                 String latestActionTime = row[13] != null ? row[13].toString() : null;
+                String mismatchNote = row.length > 17 && row[17] != null ? row[17].toString() : null;
                 
                 // Compiles complex event models directly into JSON formatting.
                 json.append("{")
@@ -90,7 +91,8 @@ public class VehicleTrackingController extends HttpServlet {
                     .append("\"latest_action_time\":\"").append(escapeJson(latestActionTime)).append("\",")
                     .append("\"latest_action_staff\":\"").append(escapeJson((String)row[14])).append("\",")
                     .append("\"customer_email\":\"").append(escapeJson((String)row[15])).append("\",")
-                    .append("\"customer_type\":\"").append(escapeJson((String)row[16])).append("\"")
+                    .append("\"customer_type\":\"").append(escapeJson((String)row[16])).append("\",")
+                    .append("\"mismatch_note\":\"").append(escapeJson(mismatchNote)).append("\"")
                     .append("}");
                 first = false;
             }

@@ -52,16 +52,16 @@ The repository contains two applications that run together during development:
 
 - Sign in with a staff account or a linked Google account.
 - View the categorized operational dashboard (occupancy, awaiting arrivals, upcoming schedule in 24h, future bookings, maintenance, customer signals).
-- Scan QR tickets, perform gate check-in/check-out, and verify driver face evidence.
+- Scan QR tickets, perform gate check-in/check-out, verify driver face evidence, and capture slot overrides with automatic mismatch tracking and pre-payment surplus display.
 - Relocate active bookings when permitted.
-- Track vehicles currently inside the facility.
+- Track vehicles currently inside the facility with real-time slot occupancy and discrepancy alerts across all staff roles.
 - Manage customer operational issues queue and assign staff handlers.
 - Track customer overstay debts and manage blacklisted accounts.
 
 ### Manager and administrator operations
 
 - View occupancy, revenue, traffic, comparative periods, and operational reports.
-- Manage parking-slot operational states and pricing rules.
+- Manage parking-slot operational states and dynamic pricing rules with immediate L2 cache invalidation and snapshot-safe revision tracking.
 - Manage facility floors, zones (areas), slots, and vehicle types (administrator only).
 - Configure zone map layouts (`Motorbike Compact`, `Standard Car`, `Large SUV / Truck`, `VIP & EV Charging`, `Hybrid / Mixed Vehicles`).
 - Manage dedicated and hybrid multi-vehicle zones with automatic rate plan and vehicle type synchronization.

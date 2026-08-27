@@ -22,6 +22,7 @@ type VehicleRecord = {
   check_out_staff: string;
   latest_action_staff: string;
   latest_action_time: string;
+  mismatch_note?: string;
 }
 
 // Minimal slot definition needed for relocation drop-down
@@ -523,6 +524,14 @@ export default function VehicleTrackingPage() {
                         <span className="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
                           {v.slot_code || 'Unassigned'}
                         </span>
+                        {v.mismatch_note && (
+                          <div className="mt-1">
+                            <span className="badge bg-warning bg-opacity-10 text-dark border border-warning px-2 py-1 small text-wrap" style={{ maxWidth: '180px', display: 'inline-block' }} title={v.mismatch_note}>
+                              <i className="bi bi-exclamation-triangle-fill text-warning me-1"></i>
+                              {v.mismatch_note}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td>
                         <span className={`badge ${status.cls} px-2 py-1`}>{status.text}</span>

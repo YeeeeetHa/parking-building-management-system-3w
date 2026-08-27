@@ -855,6 +855,15 @@ public class TicketJpaController implements Serializable {
                     slotType = string(alt[2]);
                     slotStatus = "Empty";
                 }
+                // Slot mismatch check
+                String actualSlot = observedSlot != null ? observedSlot.trim() : "";
+                boolean slotMismatch = !actualSlot.isEmpty() && !actualSlot.equalsIgnoreCase(slotCode);
+                if (slotMismatch) {
+                    checkInMessage = "WARNING: Vehicle directed to " + actualSlot
+                            + " but booking is assigned " + slotCode
+                            + ". Recorded in tracking log.";
+                }
+
                 int slotRows = em.createNativeQuery(
                         "UPDATE dbo.Parking_slot SET status='Occupied' WHERE slot_id=? AND LOWER(LTRIM(RTRIM(status))) IN ('reserved','empty')")
                         .setParameter(1, slotId).executeUpdate();
@@ -876,11 +885,21 @@ public class TicketJpaController implements Serializable {
                     em.getTransaction().rollback();
                     return ScanResult.error(409, "BOOKING_NOT_ACTIVE", "Booking is not active", ticketId);
                 }
+                if (slotMismatch) {
+                    insertParkingLog(em, ticketId, staffId, "SLOT_MISMATCH", "Directed to: " + actualSlot + " | Booked: " + slotCode);
+                }
                 insertParkingLog(em, ticketId, staffId, "CHECK_IN");
                 ScanResult result = loadScanResult(em, ticketId, "CHECK_IN", checkInMessage);
+                if (result == null) {
+                    result = ScanResult.success("CHECK_IN", checkInMessage, ticketId, slotCode);
+                }
+                if (slotMismatch) {
+                    result.slotMismatch = true;
+                    result.actualSlot = actualSlot;
+                }
                 em.getTransaction().commit();
                 evictTicketAndBookingCaches(ticketId, bookingId);
-                return result != null ? result : ScanResult.success("CHECK_IN", checkInMessage, ticketId, slotCode);
+                return result;
             }
 
             // --- CHECK_OUT flow ---
@@ -1004,6 +1023,9 @@ public class TicketJpaController implements Serializable {
                 result.overdueFee = checkoutFee != null ? checkoutFee.overdueFee : java.math.BigDecimal.ZERO;
                 result.overstayMinutes = overstayMinutes;
                 result.nextBookingExists = nextBookingExists;
+                java.math.BigDecimal creditAmount = settledAmount.subtract(checkoutFee != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO).max(java.math.BigDecimal.ZERO);
+                result.creditAmount = creditAmount;
+                result.refundAmount = creditAmount;
                 if (unpaidDebt != null) {
                     result.debtCreated = true;
                     result.debtId = unpaidDebt.getOverstayDebtId();
@@ -1196,6 +1218,11 @@ public class TicketJpaController implements Serializable {
                 .setParameter(1, ticketId).setParameter(2, staffId).setParameter(3, event).executeUpdate();
     }
 
+    private void insertParkingLog(EntityManager em, int ticketId, int staffId, String event, String note) {
+        em.createNativeQuery("INSERT INTO dbo.Parking_log (ticket_id, staff_id, action, action_time, note) VALUES (?,?,?,SYSDATETIME(),?)")
+                .setParameter(1, ticketId).setParameter(2, staffId).setParameter(3, event).setParameter(4, note).executeUpdate();
+    }
+
     /**
      * Drops the Ticket/Booking entries from the EclipseLink shared cache after
      * status changes made with native SQL. Native updates do not invalidate the
@@ -1338,6 +1365,7 @@ public class TicketJpaController implements Serializable {
         private Object parkingFee;
         private Object overdueFee;
         private Object refundAmount;
+        private Object creditAmount;
         private int refundPercent;
         private int overstayMinutes;
         private boolean nextBookingExists;
@@ -1348,6 +1376,8 @@ public class TicketJpaController implements Serializable {
         private boolean accountCustomer;
         private String paymentMethod;
         private boolean monthlyPass;
+        private boolean slotMismatch;
+        private String actualSlot;
 
         private ScanResult() {}
 
@@ -1380,6 +1410,7 @@ public class TicketJpaController implements Serializable {
         public Object getParkingFee() { return parkingFee; }
         public Object getOverdueFee() { return overdueFee; }
         public Object getRefundAmount() { return refundAmount; }
+        public Object getCreditAmount() { return creditAmount; }
         public int getRefundPercent() { return refundPercent; }
         public String getErrorCode() { return errorCode; }
         public int getOverstayMinutes() { return overstayMinutes; }
@@ -1391,6 +1422,8 @@ public class TicketJpaController implements Serializable {
         public boolean isAccountCustomer() { return accountCustomer; }
         public String getPaymentMethod() { return paymentMethod; }
         public boolean isMonthlyPass() { return monthlyPass; }
+        public boolean isSlotMismatch() { return slotMismatch; }
+        public String getActualSlot() { return actualSlot; }
     }
 
     /* ── Integration Payments ───────────────────────── */
