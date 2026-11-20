@@ -122,35 +122,6 @@ public class ShifttemplateJpaController implements Serializable {
         }
     }
 
-    public boolean exactHoursTakenByActive(Date startTime, Date endTime, boolean crossesMidnight,
-            Integer excludeId) {
-        if (startTime == null || endTime == null) {
-            return false;
-        }
-        EntityManager em = getEntityManager();
-        try {
-            String jpql = "SELECT COUNT(t) FROM Shifttemplate t "
-                    + "WHERE t.isActive = :active "
-                    + "AND t.startTime = :startTime AND t.endTime = :endTime "
-                    + "AND t.crossesMidnight = :crossesMidnight";
-            if (excludeId != null) {
-                jpql += " AND t.shiftTemplateId <> :excludeId";
-            }
-            TypedQuery<Long> query = em.createQuery(jpql, Long.class);
-            query.setParameter("active", Boolean.TRUE);
-            query.setParameter("startTime", startTime);
-            query.setParameter("endTime", endTime);
-            query.setParameter("crossesMidnight", Boolean.valueOf(crossesMidnight));
-            if (excludeId != null) {
-                query.setParameter("excludeId", excludeId);
-            }
-            Long count = query.getSingleResult();
-            return count != null && count.longValue() > 0L;
-        } finally {
-            em.close();
-        }
-    }
-
     public Shifttemplate create(String name, Date startTime, Date endTime, boolean crossesMidnight,
             int sortOrder) {
         EntityManager em = getEntityManager();

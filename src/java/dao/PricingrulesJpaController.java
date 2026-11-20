@@ -4,7 +4,6 @@
  */
 package dao;
 
-import dao.exceptions.NonexistentEntityException;
 import dao.exceptions.PreexistingEntityException;
 import dto.Pricingrules;
 import java.io.Serializable;
@@ -13,9 +12,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import javax.persistence.Query;
-import javax.persistence.EntityNotFoundException;
 import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Root;
 import dto.Vehicletype;
 import java.util.Date;
 import java.util.List;
@@ -55,7 +52,7 @@ public class PricingrulesJpaController implements Serializable {
                     vehicleTypeId.setPricingrulesList(new java.util.ArrayList<>());
                 }
                 vehicleTypeId.getPricingrulesList().add(pricingrules);
-                vehicleTypeId = em.merge(vehicleTypeId);
+                em.merge(vehicleTypeId);
             }
             em.getTransaction().commit();
         } catch (Exception ex) {
@@ -70,88 +67,12 @@ public class PricingrulesJpaController implements Serializable {
         }
     }
 
-    public void edit(Pricingrules pricingrules) throws NonexistentEntityException, Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Pricingrules persistentPricingrules = em.find(Pricingrules.class, pricingrules.getRuleId());
-            Vehicletype vehicleTypeIdOld = persistentPricingrules.getVehicleTypeId();
-            Vehicletype vehicleTypeIdNew = pricingrules.getVehicleTypeId();
-            if (vehicleTypeIdNew != null) {
-                vehicleTypeIdNew = em.getReference(vehicleTypeIdNew.getClass(), vehicleTypeIdNew.getVehicleTypeId());
-                pricingrules.setVehicleTypeId(vehicleTypeIdNew);
-            }
-            pricingrules = em.merge(pricingrules);
-            if (vehicleTypeIdOld != null && !vehicleTypeIdOld.equals(vehicleTypeIdNew)) {
-                vehicleTypeIdOld.getPricingrulesList().remove(pricingrules);
-                vehicleTypeIdOld = em.merge(vehicleTypeIdOld);
-            }
-            if (vehicleTypeIdNew != null && !vehicleTypeIdNew.equals(vehicleTypeIdOld)) {
-                vehicleTypeIdNew.getPricingrulesList().add(pricingrules);
-                vehicleTypeIdNew = em.merge(vehicleTypeIdNew);
-            }
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            String msg = ex.getLocalizedMessage();
-            if (msg == null || msg.length() == 0) {
-                Integer id = pricingrules.getRuleId();
-                if (findPricingrules(id) == null) {
-                    throw new NonexistentEntityException("The pricingrules with id " + id + " no longer exists.");
-                }
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    public void destroy(Integer id) throws NonexistentEntityException {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Pricingrules pricingrules;
-            try {
-                pricingrules = em.getReference(Pricingrules.class, id);
-                pricingrules.getRuleId();
-            } catch (EntityNotFoundException enfe) {
-                throw new NonexistentEntityException("The pricingrules with id " + id + " no longer exists.", enfe);
-            }
-            Vehicletype vehicleTypeId = pricingrules.getVehicleTypeId();
-            if (vehicleTypeId != null) {
-                vehicleTypeId.getPricingrulesList().remove(pricingrules);
-                vehicleTypeId = em.merge(vehicleTypeId);
-            }
-            em.remove(pricingrules);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
     public List<Pricingrules> findPricingrulesEntities() {
-        return findPricingrulesEntities(true, -1, -1);
-    }
-
-    public List<Pricingrules> findPricingrulesEntities(int maxResults, int firstResult) {
-        return findPricingrulesEntities(false, maxResults, firstResult);
-    }
-
-    private List<Pricingrules> findPricingrulesEntities(boolean all, int maxResults, int firstResult) {
         EntityManager em = getEntityManager();
         try {
             CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
             cq.select(cq.from(Pricingrules.class));
             Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
             return q.getResultList();
         } finally {
             em.close();
@@ -162,19 +83,6 @@ public class PricingrulesJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             return em.find(Pricingrules.class, id);
-        } finally {
-            em.close();
-        }
-    }
-
-    public int getPricingrulesCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Pricingrules> rt = cq.from(Pricingrules.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
         } finally {
             em.close();
         }
@@ -243,7 +151,6 @@ public class PricingrulesJpaController implements Serializable {
                     || !sameMoney(next, rule.getNextHourPrice())
                     || !sameMoney(cap, rule.getMaxDailyPrice());
 
-            Pricingrules savedRule = rule;
             boolean revised = false;
             if (economicChange) {
                 rule.setEffectiveFrom(new Date());
@@ -264,11 +171,11 @@ public class PricingrulesJpaController implements Serializable {
             em.getTransaction().commit();
 
             // Evict Pricingrules L2 cache so new bookings immediately see updated prices without a restart
-            if (emf != null && emf.getCache() != null) {
+            if (emf.getCache() != null) {
                 emf.getCache().evict(Pricingrules.class);
             }
 
-            return new RevisionResult(savedRule.getRuleId(), ruleId, savedRule.getRevisionNo(), revised);
+            return new RevisionResult(rule.getRuleId(), ruleId, rule.getRevisionNo(), revised);
         } catch (RuntimeException exception) {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
@@ -323,8 +230,7 @@ public class PricingrulesJpaController implements Serializable {
                 rule != null ? rule.getRuleId() : null,
                 rule != null ? rule.getRevisionNo() : 1,
                 firstHour, nextHour, dailyCap, roundingMinutes);
-        FeeBreakdown result = calculateFeeFromSnapshot(snapshot, entryTime, exitTime, overdueFee,
-                BigDecimal.ZERO, minFee);
+        FeeBreakdown result = calculateFeeFromSnapshot(snapshot, entryTime, exitTime, overdueFee, minFee);
         result.ruleDayType = "All";
         result.billedNights = (int) java.time.temporal.ChronoUnit.DAYS.between(
                 entry.toLocalDate(), exit.toLocalDate());
@@ -337,12 +243,12 @@ public class PricingrulesJpaController implements Serializable {
 
     /** Calculates a later checkout exclusively from the booking-time snapshot. */
     public FeeBreakdown calculateFeeFromSnapshot(FeeCalculator.Snapshot snapshot, Date entryTime,
-            Date exitTime, BigDecimal overdueFee, BigDecimal discount, BigDecimal minimumFee) {
+            Date exitTime, BigDecimal overdueFee, BigDecimal minimumFee) {
         long minutes = Math.max(1L, Duration.between(
                 toLocal(entryTime != null ? entryTime : new Date()),
                 toLocal(exitTime != null ? exitTime : new Date())).toMinutes());
         FeeCalculator.Result calculated = FeeCalculator.calculate(snapshot, minutes, BigDecimal.ZERO,
-                overdueFee, discount, minimumFee);
+                overdueFee, BigDecimal.ZERO, minimumFee);
         FeeBreakdown result = new FeeBreakdown();
         result.pricingRuleId = snapshot.ruleId;
         result.rateRevision = snapshot.revision;
@@ -353,7 +259,6 @@ public class PricingrulesJpaController implements Serializable {
         result.baseFee = calculated.baseFee;
         result.extraHoursFee = calculated.extraHoursFee;
         result.baseAmount = calculated.parkingAmount;
-        result.dailyAmount = calculated.dailyAmount;
         result.peakSurcharge = calculated.peakSurcharge;
         result.overdueFee = calculated.overdueFee;
         result.discount = calculated.discount;
@@ -374,7 +279,7 @@ public class PricingrulesJpaController implements Serializable {
             Date entryTime, Date exitTime, BigDecimal overdueFee,
             BigDecimal rateDiscount, BigDecimal ratePeakSurcharge) {
         FeeBreakdown result = calculateFeeFromSnapshot(snapshot, entryTime, exitTime,
-                overdueFee, BigDecimal.ZERO, BigDecimal.ZERO);
+                overdueFee, BigDecimal.ZERO);
         result.discount = nonNegative(rateDiscount);
         result.peakSurcharge = nonNegative(ratePeakSurcharge);
         result.extraHoursFee = result.baseAmount.add(result.discount)
@@ -496,7 +401,6 @@ public class PricingrulesJpaController implements Serializable {
         public BigDecimal baseAmount = BigDecimal.ZERO;
         public BigDecimal baseFee = BigDecimal.ZERO;
         public BigDecimal extraHoursFee = BigDecimal.ZERO;
-        public BigDecimal dailyAmount = BigDecimal.ZERO;
         public BigDecimal minimumFee = BigDecimal.ZERO;
         public BigDecimal peakSurcharge = BigDecimal.ZERO;
         public BigDecimal overdueFee = BigDecimal.ZERO;

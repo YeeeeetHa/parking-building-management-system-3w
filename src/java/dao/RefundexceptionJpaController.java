@@ -4,11 +4,8 @@
  */
 package dao;
 
-import dao.exceptions.NonexistentEntityException;
-import dao.exceptions.PreexistingEntityException;
 import java.io.Serializable;
 import javax.persistence.Query;
-import javax.persistence.EntityNotFoundException;
 import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
 import javax.persistence.criteria.Expression;
@@ -46,256 +43,6 @@ public class RefundexceptionJpaController implements Serializable {
         return emf.createEntityManager();
     }
 
-    public void create(Refundexception refundexception) throws PreexistingEntityException, Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Booking bookingId = refundexception.getBookingId();
-            if (bookingId != null) {
-                bookingId = em.getReference(bookingId.getClass(), bookingId.getBookingId());
-                refundexception.setBookingId(bookingId);
-            }
-            Payment paymentId = refundexception.getPaymentId();
-            if (paymentId != null) {
-                paymentId = em.getReference(paymentId.getClass(), paymentId.getPaymentId());
-                refundexception.setPaymentId(paymentId);
-            }
-            Staff createdBy = refundexception.getCreatedBy();
-            if (createdBy != null) {
-                createdBy = em.getReference(createdBy.getClass(), createdBy.getStaffId());
-                refundexception.setCreatedBy(createdBy);
-            }
-            Staff handledBy = refundexception.getHandledBy();
-            if (handledBy != null) {
-                handledBy = em.getReference(handledBy.getClass(), handledBy.getStaffId());
-                refundexception.setHandledBy(handledBy);
-            }
-            Ticket ticketId = refundexception.getTicketId();
-            if (ticketId != null) {
-                ticketId = em.getReference(ticketId.getClass(), ticketId.getTicketId());
-                refundexception.setTicketId(ticketId);
-            }
-            em.persist(refundexception);
-            if (bookingId != null) {
-                bookingId.getRefundexceptionList().add(refundexception);
-                bookingId = em.merge(bookingId);
-            }
-            if (paymentId != null) {
-                paymentId.getRefundexceptionList().add(refundexception);
-                paymentId = em.merge(paymentId);
-            }
-            if (createdBy != null) {
-                createdBy.getRefundexceptionList().add(refundexception);
-                createdBy = em.merge(createdBy);
-            }
-            if (handledBy != null) {
-                handledBy.getRefundexceptionList().add(refundexception);
-                handledBy = em.merge(handledBy);
-            }
-            if (ticketId != null) {
-                ticketId.getRefundexceptionList().add(refundexception);
-                ticketId = em.merge(ticketId);
-            }
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            if (findRefundexception(refundexception.getRefundExceptionId()) != null) {
-                throw new PreexistingEntityException("Refundexception " + refundexception + " already exists.", ex);
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    public void edit(Refundexception refundexception) throws NonexistentEntityException, Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Refundexception persistentRefundexception = em.find(Refundexception.class, refundexception.getRefundExceptionId());
-            Booking bookingIdOld = persistentRefundexception.getBookingId();
-            Booking bookingIdNew = refundexception.getBookingId();
-            Payment paymentIdOld = persistentRefundexception.getPaymentId();
-            Payment paymentIdNew = refundexception.getPaymentId();
-            Staff createdByOld = persistentRefundexception.getCreatedBy();
-            Staff createdByNew = refundexception.getCreatedBy();
-            Staff handledByOld = persistentRefundexception.getHandledBy();
-            Staff handledByNew = refundexception.getHandledBy();
-            Ticket ticketIdOld = persistentRefundexception.getTicketId();
-            Ticket ticketIdNew = refundexception.getTicketId();
-            if (bookingIdNew != null) {
-                bookingIdNew = em.getReference(bookingIdNew.getClass(), bookingIdNew.getBookingId());
-                refundexception.setBookingId(bookingIdNew);
-            }
-            if (paymentIdNew != null) {
-                paymentIdNew = em.getReference(paymentIdNew.getClass(), paymentIdNew.getPaymentId());
-                refundexception.setPaymentId(paymentIdNew);
-            }
-            if (createdByNew != null) {
-                createdByNew = em.getReference(createdByNew.getClass(), createdByNew.getStaffId());
-                refundexception.setCreatedBy(createdByNew);
-            }
-            if (handledByNew != null) {
-                handledByNew = em.getReference(handledByNew.getClass(), handledByNew.getStaffId());
-                refundexception.setHandledBy(handledByNew);
-            }
-            if (ticketIdNew != null) {
-                ticketIdNew = em.getReference(ticketIdNew.getClass(), ticketIdNew.getTicketId());
-                refundexception.setTicketId(ticketIdNew);
-            }
-            refundexception = em.merge(refundexception);
-            if (bookingIdOld != null && !bookingIdOld.equals(bookingIdNew)) {
-                bookingIdOld.getRefundexceptionList().remove(refundexception);
-                bookingIdOld = em.merge(bookingIdOld);
-            }
-            if (bookingIdNew != null && !bookingIdNew.equals(bookingIdOld)) {
-                bookingIdNew.getRefundexceptionList().add(refundexception);
-                bookingIdNew = em.merge(bookingIdNew);
-            }
-            if (paymentIdOld != null && !paymentIdOld.equals(paymentIdNew)) {
-                paymentIdOld.getRefundexceptionList().remove(refundexception);
-                paymentIdOld = em.merge(paymentIdOld);
-            }
-            if (paymentIdNew != null && !paymentIdNew.equals(paymentIdOld)) {
-                paymentIdNew.getRefundexceptionList().add(refundexception);
-                paymentIdNew = em.merge(paymentIdNew);
-            }
-            if (createdByOld != null && !createdByOld.equals(createdByNew)) {
-                createdByOld.getRefundexceptionList().remove(refundexception);
-                createdByOld = em.merge(createdByOld);
-            }
-            if (createdByNew != null && !createdByNew.equals(createdByOld)) {
-                createdByNew.getRefundexceptionList().add(refundexception);
-                createdByNew = em.merge(createdByNew);
-            }
-            if (handledByOld != null && !handledByOld.equals(handledByNew)) {
-                handledByOld.getRefundexceptionList().remove(refundexception);
-                handledByOld = em.merge(handledByOld);
-            }
-            if (handledByNew != null && !handledByNew.equals(handledByOld)) {
-                handledByNew.getRefundexceptionList().add(refundexception);
-                handledByNew = em.merge(handledByNew);
-            }
-            if (ticketIdOld != null && !ticketIdOld.equals(ticketIdNew)) {
-                ticketIdOld.getRefundexceptionList().remove(refundexception);
-                ticketIdOld = em.merge(ticketIdOld);
-            }
-            if (ticketIdNew != null && !ticketIdNew.equals(ticketIdOld)) {
-                ticketIdNew.getRefundexceptionList().add(refundexception);
-                ticketIdNew = em.merge(ticketIdNew);
-            }
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            String msg = ex.getLocalizedMessage();
-            if (msg == null || msg.length() == 0) {
-                Integer id = refundexception.getRefundExceptionId();
-                if (findRefundexception(id) == null) {
-                    throw new NonexistentEntityException("The refundexception with id " + id + " no longer exists.");
-                }
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    public void destroy(Integer id) throws NonexistentEntityException {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Refundexception refundexception;
-            try {
-                refundexception = em.getReference(Refundexception.class, id);
-                refundexception.getRefundExceptionId();
-            } catch (EntityNotFoundException enfe) {
-                throw new NonexistentEntityException("The refundexception with id " + id + " no longer exists.", enfe);
-            }
-            Booking bookingId = refundexception.getBookingId();
-            if (bookingId != null) {
-                bookingId.getRefundexceptionList().remove(refundexception);
-                bookingId = em.merge(bookingId);
-            }
-            Payment paymentId = refundexception.getPaymentId();
-            if (paymentId != null) {
-                paymentId.getRefundexceptionList().remove(refundexception);
-                paymentId = em.merge(paymentId);
-            }
-            Staff createdBy = refundexception.getCreatedBy();
-            if (createdBy != null) {
-                createdBy.getRefundexceptionList().remove(refundexception);
-                createdBy = em.merge(createdBy);
-            }
-            Staff handledBy = refundexception.getHandledBy();
-            if (handledBy != null) {
-                handledBy.getRefundexceptionList().remove(refundexception);
-                handledBy = em.merge(handledBy);
-            }
-            Ticket ticketId = refundexception.getTicketId();
-            if (ticketId != null) {
-                ticketId.getRefundexceptionList().remove(refundexception);
-                ticketId = em.merge(ticketId);
-            }
-            em.remove(refundexception);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    public List<Refundexception> findRefundexceptionEntities() {
-        return findRefundexceptionEntities(true, -1, -1);
-    }
-
-    public List<Refundexception> findRefundexceptionEntities(int maxResults, int firstResult) {
-        return findRefundexceptionEntities(false, maxResults, firstResult);
-    }
-
-    private List<Refundexception> findRefundexceptionEntities(boolean all, int maxResults, int firstResult) {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(Refundexception.class));
-            Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
-            return q.getResultList();
-        } finally {
-            em.close();
-        }
-    }
-
-    public Refundexception findRefundexception(Integer id) {
-        EntityManager em = getEntityManager();
-        try {
-            return em.find(Refundexception.class, id);
-        } finally {
-            em.close();
-        }
-    }
-
-    public int getRefundexceptionCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Refundexception> rt = cq.from(Refundexception.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
-        } finally {
-            em.close();
-        }
-    }
-
     /**
      * Filter payload for the admin refund-exception directory. Null/empty fields are ignored.
      */
@@ -306,14 +53,6 @@ public class RefundexceptionJpaController implements Serializable {
         public String paymentMethod;
         public String category;
         public String priority;
-    }
-
-    /**
-     * Lists refund exceptions matching the request filters (no pagination).
-     */
-    public List<Refundexception> list(String status, String type, String paymentMethod,
-            String category, String priority, String query) {
-        return findDirectoryPage(toFilter(status, type, paymentMethod, category, priority, query), 0, -1);
     }
 
     /**
@@ -448,7 +187,6 @@ public class RefundexceptionJpaController implements Serializable {
     }
 
     private static boolean isAllDigits(String raw) {
-        if (raw == null || raw.isEmpty()) return false;
         for (int i = 0; i < raw.length(); i++) {
             if (!Character.isDigit(raw.charAt(i))) return false;
         }
@@ -456,7 +194,6 @@ public class RefundexceptionJpaController implements Serializable {
     }
 
     private static String escapeLike(String raw) {
-        if (raw == null) return "";
         return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
@@ -467,7 +204,12 @@ public class RefundexceptionJpaController implements Serializable {
      * @return the refund exception, or null
      */
     public Refundexception findById(Integer id) {
-        return findRefundexception(id);
+        EntityManager em = getEntityManager();
+        try {
+            return em.find(Refundexception.class, id);
+        } finally {
+            em.close();
+        }
     }
 
     /**
@@ -480,9 +222,8 @@ public class RefundexceptionJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             em.getTransaction().begin();
-            BookingSnapshot snapshot = null;
             if (item.getBookingId() != null) {
-                snapshot = loadBookingSnapshot(em, item.getBookingId().getBookingId());
+                BookingSnapshot snapshot = loadBookingSnapshot(em, item.getBookingId().getBookingId());
                 if (snapshot == null) {
                     em.getTransaction().rollback();
                     return -1;
@@ -758,10 +499,8 @@ public class RefundexceptionJpaController implements Serializable {
                           .setParameter(1, normalizedPlate)
                           .executeUpdate();
 
-                        if (emf != null) {
-                            emf.getCache().evict(dto.MonthlyPass.class);
-                            emf.getCache().evict(dto.Vehicle.class);
-                        }
+                        emf.getCache().evict(dto.MonthlyPass.class);
+                        emf.getCache().evict(dto.Vehicle.class);
                     }
                 }
             }
@@ -773,7 +512,7 @@ public class RefundexceptionJpaController implements Serializable {
                     em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
                       .setParameter(1, cleanPlate)
                       .executeUpdate();
-                    if (emf != null) emf.getCache().evict(dto.MonthlyPass.class);
+                    emf.getCache().evict(dto.MonthlyPass.class);
                 }
             }
 
@@ -875,7 +614,7 @@ public class RefundexceptionJpaController implements Serializable {
                 }).start();
             }
 
-            return ActionResult.success(currentStatus, nextStatus, paymentStatus, retryCount);
+            return ActionResult.success(nextStatus, paymentStatus, retryCount);
         } catch (RuntimeException exception) {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
@@ -884,47 +623,6 @@ public class RefundexceptionJpaController implements Serializable {
         } finally {
             em.close();
         }
-    }
-
-    /**
-     * Checks exact string filter matches.
-     *
-     * @param expected requested value
-     * @param actual stored value
-     * @return true when matched or unfiltered
-     */
-    private boolean matches(String expected, String actual) {
-        return blank(expected) || expected.trim().equalsIgnoreCase(actual != null ? actual.trim() : "");
-    }
-
-    /**
-     * Checks search text against display fields.
-     *
-     * @param query search text
-     * @param item refund exception
-     * @return true when matched
-     */
-    private boolean matchesSearch(String query, Refundexception item) {
-        if (blank(query)) {
-            return true;
-        }
-        String q = query.trim().toLowerCase();
-        return contains(item.getTitle(), q) || contains(item.getDescription(), q)
-                || contains(item.getReferenceId(), q) || contains(item.getCustomerName(), q)
-                || contains(item.getCustomerEmail(), q)
-                || contains(item.getLicensePlate(), q)
-                || (item.getBookingId() != null && String.valueOf(item.getBookingId().getBookingId()).contains(q));
-    }
-
-    /**
-     * Tests a string contains a lower-case needle.
-     *
-     * @param value source value
-     * @param needle lower-case needle
-     * @return true when contained
-     */
-    private boolean contains(String value, String needle) {
-        return value != null && value.toLowerCase().contains(needle);
     }
 
     /**
@@ -963,7 +661,6 @@ public class RefundexceptionJpaController implements Serializable {
      */
     private void hydrateFromSnapshot(Refundexception item, BookingSnapshot snapshot) {
         Booking booking = snapshot.booking;
-        if (item.getBookingId() == null) item.setBookingId(booking);
         if (item.getTicketId() == null) item.setTicketId(snapshot.ticket);
         if (item.getPaymentId() == null) item.setPaymentId(snapshot.payment);
         if (blank(item.getCustomerName())) item.setCustomerName(booking.getCustomerName());
@@ -1134,95 +831,34 @@ public class RefundexceptionJpaController implements Serializable {
         public final boolean success;
         public final int httpStatus;
         public final String message;
-        public final String previousStatus;
         public final String status;
         public final String paymentStatus;
         public final int retryCount;
 
-        private ActionResult(boolean success, int httpStatus, String message, String previousStatus,
+        private ActionResult(boolean success, int httpStatus, String message,
                 String status, String paymentStatus, int retryCount) {
             this.success = success;
             this.httpStatus = httpStatus;
             this.message = message;
-            this.previousStatus = previousStatus;
             this.status = status;
             this.paymentStatus = paymentStatus;
             this.retryCount = retryCount;
         }
 
-        public static ActionResult success(String previous, String status, String paymentStatus, int retryCount) {
-            return new ActionResult(true, 200, "Exception updated.", previous, status, paymentStatus, retryCount);
+        public static ActionResult success(String status, String paymentStatus, int retryCount) {
+            return new ActionResult(true, 200, "Exception updated.", status, paymentStatus, retryCount);
         }
 
         public static ActionResult notFound() {
-            return new ActionResult(false, 404, "Exception not found.", null, null, null, 0);
+            return new ActionResult(false, 404, "Exception not found.", null, null, 0);
         }
 
         public static ActionResult invalid(String message) {
-            return new ActionResult(false, 400, message, null, null, null, 0);
+            return new ActionResult(false, 400, message, null, null, 0);
         }
 
         public static ActionResult conflict(String message) {
-            return new ActionResult(false, 409, message, null, null, null, 0);
-        }
-    }
-
-    /**
-     * Creates a refund exception record from a cancelled booking for the
-     * system-maintenance-cancellation workflow.
-     *
-     * <p>Looks up the booking, copies relevant customer and payment data,
-     * and persists a new {@link Refundexception} with
-     * {@code status = "pending_review"} and
-     * {@code exceptionType = "system_maintenance_cancellation"}.</p>
-     *
-     * @param bookingId the cancelled booking identifier
-     * @param exceptionType the exception type code
-     * @param reason the human-readable reason for the exception
-     * @param status the initial status (e.g. "pending_review")
-     * @param staffId the staff member who triggered the exception
-     */
-    public void createFromBooking(Integer bookingId, String exceptionType,
-            String reason, String status, Integer staffId) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-
-            Booking booking = em.find(Booking.class, bookingId);
-            if (booking == null) {
-                em.getTransaction().rollback();
-                return;
-            }
-
-            Staff staff = staffId != null ? em.find(Staff.class, staffId) : null;
-
-            Refundexception exception = new Refundexception();
-            exception.setBookingId(booking);
-            exception.setCustomerName(booking.getCustomerName());
-            exception.setCustomerEmail(booking.getCustomerEmail());
-            exception.setLicensePlate(booking.getLicensePlate());
-            exception.setPaymentMethod(booking.getPaymentMethod());
-            exception.setOriginalAmount(BigDecimal.ZERO);
-            exception.setRefundAmount(BigDecimal.ZERO);
-            exception.setRefundReason(reason);
-            exception.setExceptionType(exceptionType);
-            exception.setStatus(status);
-            exception.setRetryCount(0);
-            exception.setCreatedAt(new Date());
-            exception.setExceptionCategory("maintenance");
-            exception.setTitle("System maintenance cancellation for booking #" + bookingId);
-            exception.setPriority("normal");
-            exception.setCreatedBy(staff);
-
-            em.persist(exception);
-            em.getTransaction().commit();
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw exception;
-        } finally {
-            em.close();
+            return new ActionResult(false, 409, message, null, null, 0);
         }
     }
 

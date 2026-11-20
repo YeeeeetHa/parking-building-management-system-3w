@@ -61,11 +61,6 @@ public class StaffassignmentJpaController implements Serializable {
     }
 
     public Staffassignment create(Staff staff, Staff assignedBy, Building building,
-            Floor floor, Parkingarea area, String dutyType, Date startAt, Date endAt, String note) {
-        return create(staff, assignedBy, building, floor, area, dutyType, startAt, endAt, note, null);
-    }
-
-    public Staffassignment create(Staff staff, Staff assignedBy, Building building,
             Floor floor, Parkingarea area, String dutyType, Date startAt, Date endAt, String note,
             Shifttemplate template) {
         EntityManager em = getEntityManager();
@@ -135,11 +130,6 @@ public class StaffassignmentJpaController implements Serializable {
             em.merge(assignment);
             em.getTransaction().commit();
             return find(assignmentId);
-        } catch (IllegalStateException ex) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw ex;
         } catch (RuntimeException ex) {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
@@ -185,11 +175,6 @@ public class StaffassignmentJpaController implements Serializable {
             em.merge(assignment);
             em.getTransaction().commit();
             return find(assignmentId);
-        } catch (IllegalStateException ex) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw ex;
         } catch (RuntimeException ex) {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
@@ -299,19 +284,9 @@ public class StaffassignmentJpaController implements Serializable {
      * {@link #hasOverlap}.
      */
     public boolean isPostFilled(Integer buildingId, Integer floorId, Date startAt, Date endAt,
-            Integer excludeAssignmentId) {
-        return isPostFilled(buildingId, floorId, startAt, endAt, excludeAssignmentId, null);
-    }
-
-    public boolean isPostFilled(Integer buildingId, Integer floorId, Date startAt, Date endAt,
             Integer excludeAssignmentId, Integer shiftTemplateId) {
         return countPostAssignments(buildingId, floorId, startAt, endAt, excludeAssignmentId,
                 shiftTemplateId) > 0L;
-    }
-
-    public long countPostAssignments(Integer buildingId, Integer floorId, Date startAt, Date endAt,
-            Integer excludeAssignmentId) {
-        return countPostAssignments(buildingId, floorId, startAt, endAt, excludeAssignmentId, null);
     }
 
     public long countPostAssignments(Integer buildingId, Integer floorId, Date startAt, Date endAt,
@@ -389,11 +364,6 @@ public class StaffassignmentJpaController implements Serializable {
         } finally {
             em.close();
         }
-    }
-
-    public Staffassignment findPostAssignmentForStaff(Integer staffId, Integer buildingId, Integer floorId,
-            Date startAt, Date endAt) {
-        return findPostAssignmentForStaff(staffId, buildingId, floorId, startAt, endAt, null);
     }
 
     public Staffassignment findPostAssignmentForStaff(Integer staffId, Integer buildingId, Integer floorId,

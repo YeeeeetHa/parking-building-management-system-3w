@@ -4,18 +4,12 @@
  */
 package dao;
 
-import dao.exceptions.NonexistentEntityException;
-import dao.exceptions.PreexistingEntityException;
-import dto.Slothold;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.Query;
-import javax.persistence.EntityNotFoundException;
-import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Root;
 
 /**
  *
@@ -30,115 +24,6 @@ public class SlotholdJpaController implements Serializable {
 
     public EntityManager getEntityManager() {
         return emf.createEntityManager();
-    }
-
-    public void create(Slothold slothold) throws PreexistingEntityException, Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            em.persist(slothold);
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            if (findSlothold(slothold.getSlotHoldId()) != null) {
-                throw new PreexistingEntityException("Slothold " + slothold + " already exists.", ex);
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    public void edit(Slothold slothold) throws NonexistentEntityException, Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            slothold = em.merge(slothold);
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            String msg = ex.getLocalizedMessage();
-            if (msg == null || msg.length() == 0) {
-                Integer id = slothold.getSlotHoldId();
-                if (findSlothold(id) == null) {
-                    throw new NonexistentEntityException("The slothold with id " + id + " no longer exists.");
-                }
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    public void destroy(Integer id) throws NonexistentEntityException {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Slothold slothold;
-            try {
-                slothold = em.getReference(Slothold.class, id);
-                slothold.getSlotHoldId();
-            } catch (EntityNotFoundException enfe) {
-                throw new NonexistentEntityException("The slothold with id " + id + " no longer exists.", enfe);
-            }
-            em.remove(slothold);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    public List<Slothold> findSlotholdEntities() {
-        return findSlotholdEntities(true, -1, -1);
-    }
-
-    public List<Slothold> findSlotholdEntities(int maxResults, int firstResult) {
-        return findSlotholdEntities(false, maxResults, firstResult);
-    }
-
-    private List<Slothold> findSlotholdEntities(boolean all, int maxResults, int firstResult) {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(Slothold.class));
-            Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
-            return q.getResultList();
-        } finally {
-            em.close();
-        }
-    }
-
-    public Slothold findSlothold(Integer id) {
-        EntityManager em = getEntityManager();
-        try {
-            return em.find(Slothold.class, id);
-        } finally {
-            em.close();
-        }
-    }
-
-    public int getSlotholdCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Slothold> rt = cq.from(Slothold.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
-        } finally {
-            em.close();
-        }
     }
 
     /**

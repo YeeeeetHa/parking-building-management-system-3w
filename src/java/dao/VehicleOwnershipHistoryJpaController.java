@@ -24,29 +24,6 @@ public class VehicleOwnershipHistoryJpaController implements Serializable {
         return emf.createEntityManager();
     }
 
-    public void create(VehicleOwnershipHistory history) throws Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            if (history.getVehicle() != null) {
-                history.setVehicle(em.getReference(history.getVehicle().getClass(), history.getVehicle().getVehicleId()));
-            }
-            if (history.getOldCustomer() != null) {
-                history.setOldCustomer(em.getReference(history.getOldCustomer().getClass(), history.getOldCustomer().getCustomerId()));
-            }
-            if (history.getNewCustomer() != null) {
-                history.setNewCustomer(em.getReference(history.getNewCustomer().getClass(), history.getNewCustomer().getCustomerId()));
-            }
-            em.persist(history);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
     public List<VehicleOwnershipHistory> findHistoryByVehicle(Integer vehicleId) {
         EntityManager em = getEntityManager();
         try {
@@ -72,17 +49,6 @@ public class VehicleOwnershipHistoryJpaController implements Serializable {
                     VehicleOwnershipHistory.class)
                     .setParameter("ids", vehicleIds)
                     .getResultList();
-        } finally {
-            em.close();
-        }
-    }
-
-    public List<VehicleOwnershipHistory> findHistoryByCustomer(Integer customerId) {
-        EntityManager em = getEntityManager();
-        try {
-            Query q = em.createQuery("SELECT v FROM VehicleOwnershipHistory v WHERE v.oldCustomer.customerId = :customerId OR v.newCustomer.customerId = :customerId", VehicleOwnershipHistory.class);
-            q.setParameter("customerId", customerId);
-            return q.getResultList();
         } finally {
             em.close();
         }

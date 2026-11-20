@@ -1,7 +1,6 @@
 package dao;
 
 import dto.Qrcard;
-import dto.Qrcardsession;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.EntityManager;
@@ -116,21 +115,6 @@ public class QrcardJpaController {
                 em.getTransaction().rollback();
             }
             throw ex;
-        } finally {
-            em.close();
-        }
-    }
-
-    /**
-     * Lists all QR cards ordered by card code.
-     *
-     * @return all QR cards
-     */
-    public List<Qrcard> findAll() {
-        EntityManager em = getEntityManager();
-        try {
-            return em.createQuery("SELECT q FROM Qrcard q ORDER BY q.cardCode", Qrcard.class)
-                    .getResultList();
         } finally {
             em.close();
         }

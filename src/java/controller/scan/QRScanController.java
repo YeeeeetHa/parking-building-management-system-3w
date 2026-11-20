@@ -53,7 +53,6 @@ public class QRScanController extends HttpServlet {
         }
 
         String qrText = extractJsonValue(body, "qrText");
-        String observedPlate = extractJsonValue(body, "observedPlate");
         String observedSlot = extractJsonValue(body, "observedSlot");
         String observedVehicleType = extractJsonValue(body, "observedVehicleType");
         String scanDecision = extractJsonValue(body, "scanDecision");
@@ -90,7 +89,7 @@ public class QRScanController extends HttpServlet {
 
         try {
             TicketJpaController.ScanResult result = ticketDao.processQrScan(
-                    parsed.getTicketId(), parsed.getToken(), auth.staffId, observedPlate, observedSlot,
+                    parsed.getTicketId(), parsed.getToken(), auth.staffId, observedSlot,
                     observedVehicleType, scanDecision);
             if (result.isSuccess() && "CHECK_OUT".equals(result.getAction()) && cardScan != null) {
                 qrCardService.releaseCard(cardScan, auth.staffId);
@@ -126,7 +125,7 @@ public class QRScanController extends HttpServlet {
                         + "\"creditAmount\":" + (result.getCreditAmount() != null ? result.getCreditAmount() : "null") + ","
                         + "\"slotMismatch\":" + result.isSlotMismatch() + ","
                         + "\"actualSlot\":\"" + escapeJson(result.getActualSlot() != null ? result.getActualSlot() : "") + "\","
-                        + "\"refundPercent\":" + result.getRefundPercent() + "}");
+                        + "\"refundPercent\":0}");
             } else {
                 response.getWriter().write("{\"success\":false,"
                         + "\"error\":\"" + escapeJson(result.getErrorCode()) + "\","
@@ -152,7 +151,7 @@ public class QRScanController extends HttpServlet {
                         + "\"creditAmount\":" + (result.getCreditAmount() != null ? result.getCreditAmount() : "null") + ","
                         + "\"slotMismatch\":" + result.isSlotMismatch() + ","
                         + "\"actualSlot\":\"" + escapeJson(result.getActualSlot() != null ? result.getActualSlot() : "") + "\","
-                        + "\"refundPercent\":" + result.getRefundPercent() + "}");
+                        + "\"refundPercent\":0}");
             }
         } catch (Exception ex) {
             log("QR scan failed because the parking database is unavailable", ex);
