@@ -1,14 +1,10 @@
 package service;
 
-import dao.VehicleJpaController;
-import dao.VehicleOwnershipHistoryJpaController;
-import dao.RefundexceptionJpaController;
 import dto.Customer;
 import dto.Vehicle;
 import dto.VehicleOwnershipHistory;
 import dto.Vehicletype;
 import dto.Refundexception;
-import dto.Booking;
 import utils.InputValidator;
 import utils.JpaFactory;
 
@@ -25,10 +21,6 @@ import java.util.List;
 public class VehicleService {
 
     private static final VehicleService instance = new VehicleService();
-
-    private final VehicleJpaController vehicleDao = JpaFactory.getVehicleController();
-    private final VehicleOwnershipHistoryJpaController historyDao = JpaFactory.getVehicleOwnershipHistoryController();
-    private final RefundexceptionJpaController refundexceptionDao = JpaFactory.getRefundexceptionController();
 
     private VehicleService() {}
 
@@ -56,10 +48,6 @@ public class VehicleService {
      * Resolves a vehicle within an existing JPA EntityManager transaction context.
      * Enforces normalization, validation, ownership checks, and updates ownership history.
      */
-    public Vehicle resolveVehicle(EntityManager em, String licensePlate, Integer vehicleTypeId, Customer owner) throws VehicleException {
-        return resolveVehicle(em, licensePlate, vehicleTypeId, owner, null);
-    }
-
     public Vehicle resolveVehicle(EntityManager em, String licensePlate, Integer vehicleTypeId, Customer owner, String tempDocId) throws VehicleException {
         // 1. Normalize plate
         String normalizedPlate = InputValidator.normalizePlate(licensePlate);
@@ -159,9 +147,8 @@ public class VehicleService {
                     "SELECT r FROM Refundexception r WHERE r.status = 'pending_review' AND (r.exceptionType = 'OWNERSHIP_CONFLICT' OR r.exceptionType = 'PLATE_APPROVAL')", 
                     Refundexception.class)
                     .getResultList();
-                String normalizedInput = InputValidator.normalizePlate(licensePlate);
                 for (Refundexception r : pending) {
-                    if (InputValidator.normalizePlate(r.getLicensePlate()).equals(normalizedInput)) {
+                    if (InputValidator.normalizePlate(r.getLicensePlate()).equals(normalizedPlate)) {
                         alreadyPending = true;
                         break;
                     }
@@ -186,8 +173,6 @@ public class VehicleService {
     }
 
     private void logOwnershipConflict(EntityManager em, String licensePlate, Customer owner, String tempDocId) {
-        if (owner == null) return;
-        
         // Query current registered owner
         List<Vehicle> existingList = em.createNativeQuery(
             "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", Vehicle.class)
@@ -261,12 +246,8 @@ public class VehicleService {
         }).start();
     }
 
-    private void createPlateApprovalRequest(EntityManager em, String licensePlate, Customer owner) {
-        createPlateApprovalRequest(em, licensePlate, owner, null);
-    }
-
     private void createPlateApprovalRequest(EntityManager em, String licensePlate, Customer owner, String tempDocId) {
-        if (owner == null || !isTemporaryPlateFormat(licensePlate)) return;
+        if (!isTemporaryPlateFormat(licensePlate)) return;
 
         // Check if there is already a pending or resolved approval request to avoid duplicates
         boolean alreadyPending = false;

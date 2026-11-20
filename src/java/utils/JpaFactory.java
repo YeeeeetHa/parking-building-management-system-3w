@@ -14,14 +14,10 @@ import dao.MonthlyPassPlanJpaController;
 import dao.OverstayDebtJpaController;
 import dao.ParkingareaJpaController;
 import dao.FloorJpaController;
-import dao.ParkinglogJpaController;
 import dao.ParkingslotJpaController;
-import dao.PaymentJpaController;
 import dao.PaymentmethodJpaController;
 import dao.PricingrulesJpaController;
-import dao.QrcardJpaController;
 import dao.RefundexceptionJpaController;
-import dao.RevenueadjustmentJpaController;
 import dao.SlotholdJpaController;
 import dao.StaffJpaController;
 import dao.StaffassignmentJpaController;
@@ -76,13 +72,10 @@ public class JpaFactory {
     private static volatile OverstayDebtJpaController overstayDebtController;
     private static volatile ParkingareaJpaController parkingareaController;
     private static volatile FloorJpaController floorController;
-    private static volatile ParkinglogJpaController parkinglogController;
     private static volatile ParkingslotJpaController parkingslotController;
-    private static volatile PaymentJpaController paymentController;
     private static volatile PaymentmethodJpaController paymentmethodController;
     private static volatile PricingrulesJpaController pricingrulesController;
     private static volatile RefundexceptionJpaController refundexceptionController;
-    private static volatile RevenueadjustmentJpaController revenueadjustmentController;
     private static volatile SlotholdJpaController slotholdController;
     private static volatile StaffJpaController staffController;
     private static volatile StaffassignmentJpaController staffAssignmentController;
@@ -94,7 +87,6 @@ public class JpaFactory {
     private static volatile VehicleOwnershipHistoryJpaController vehicleOwnershipHistoryController;
     private static volatile VehicletypeJpaController vehicletypeController;
     private static volatile WalkInJpaController walkInController;
-    private static volatile QrcardJpaController qrcardController;
 
     // Prevent instantiation
     private JpaFactory() {
@@ -146,13 +138,10 @@ public class JpaFactory {
             monthlyPassPlanController = null;
             overstayDebtController = null;
             parkingareaController = null;
-            parkinglogController = null;
             parkingslotController = null;
-            paymentController = null;
             paymentmethodController = null;
             pricingrulesController = null;
             refundexceptionController = null;
-            revenueadjustmentController = null;
             slotholdController = null;
             staffController = null;
             staffAssignmentController = null;
@@ -296,17 +285,6 @@ public class JpaFactory {
         return parkingareaController;
     }
 
-    public static ParkinglogJpaController getParkinglogController() {
-        if (parkinglogController == null) {
-            synchronized (JpaFactory.class) {
-                if (parkinglogController == null) {
-                    parkinglogController = new ParkinglogJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return parkinglogController;
-    }
-
     public static ParkingslotJpaController getParkingslotController() {
         if (parkingslotController == null) {
             synchronized (JpaFactory.class) {
@@ -316,17 +294,6 @@ public class JpaFactory {
             }
         }
         return parkingslotController;
-    }
-
-    public static PaymentJpaController getPaymentController() {
-        if (paymentController == null) {
-            synchronized (JpaFactory.class) {
-                if (paymentController == null) {
-                    paymentController = new PaymentJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return paymentController;
     }
 
     public static PaymentmethodJpaController getPaymentmethodController() {
@@ -360,17 +327,6 @@ public class JpaFactory {
             }
         }
         return refundexceptionController;
-    }
-
-    public static RevenueadjustmentJpaController getRevenueadjustmentController() {
-        if (revenueadjustmentController == null) {
-            synchronized (JpaFactory.class) {
-                if (revenueadjustmentController == null) {
-                    revenueadjustmentController = new RevenueadjustmentJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return revenueadjustmentController;
     }
 
     public static SlotholdJpaController getSlotholdController() {
@@ -514,17 +470,6 @@ public class JpaFactory {
             }
         }
         return monthlyPassPlanController;
-    }
-
-    public static QrcardJpaController getQrcardController() {
-        if (qrcardController == null) {
-            synchronized (JpaFactory.class) {
-                if (qrcardController == null) {
-                    qrcardController = new QrcardJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return qrcardController;
     }
 
     public static SystemNotificationJpaController getSystemNotificationController() {

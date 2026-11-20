@@ -17,20 +17,6 @@ public final class GmailNotifier {
 
     private GmailNotifier() { }
 
-    public static boolean isRealEmailEnabled() {
-        return EMAIL_SERVICE.isRealDeliveryEnabled();
-    }
-
-    /** Sends a cancellation email without requiring a legacy Booking DTO. */
-    public static boolean sendCancellation(Integer bookingId, String customerName, String customerEmail, String reason) {
-        String subject = "SmartParking - Booking request update";
-        String body = "Hello " + safe(customerName) + ",\r\n\r\n"
-                + "Your parking booking #" + (bookingId == null ? "" : bookingId) + " has been rejected/cancelled.\r\n"
-                + "Reason: " + safe(reason) + "\r\n\r\n"
-                + "SmartParking";
-        return send(customerEmail, subject, body);
-    }
-
     /**
      * Sends an immediate confirmation email after a customer submits feedback,
      * echoing their submitted information and listing any attachments.
@@ -390,22 +376,6 @@ public final class GmailNotifier {
             LOGGER.log(Level.SEVERE, "Cancellation refund email could not be prepared.", exception);
             return false;
         }
-    }
-
-    /** Sends a booking update email without requiring a legacy Booking DTO. */
-    public static boolean sendBookingEdited(Integer bookingId, String customerName, String customerEmail,
-            String slotCode, String areaCode, String licensePlate, String targetTime, String departureTime,
-            String reason) {
-        String subject = "SmartParking - Your booking has been updated";
-        String body = "Hello " + safe(customerName) + ",\r\n\r\n"
-                + "Your parking booking #" + (bookingId == null ? "" : bookingId) + " has been updated.\r\n"
-                + "New slot: " + safe(slotCode) + " (" + safe(areaCode) + ")\r\n"
-                + "License plate: " + safe(licensePlate) + "\r\n"
-                + "Arrival: " + safe(targetTime) + "\r\n"
-                + "Departure: " + safe(departureTime) + "\r\n"
-                + "Reason: " + safe(reason) + "\r\n\r\n"
-                + "SmartParking";
-        return send(customerEmail, subject, body);
     }
 
     /**

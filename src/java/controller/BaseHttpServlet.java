@@ -38,17 +38,6 @@ public abstract class BaseHttpServlet extends HttpServlet {
     protected abstract String getAllowedMethods();
 
     /**
-     * Override this to add extra headers to the CORS preflight response
-     * (e.g. {@code ", Idempotency-Key"}). The default returns an empty string.
-     *
-     * @return additional comma-separated headers to append after
-     *         "Content-Type, Authorization", or an empty string
-     */
-    protected String getExtraCorsHeaders() {
-        return "";
-    }
-
-    /**
      * Handles CORS preflight requests so that browser-based clients can
      * call the endpoint from any origin.
      *
@@ -57,12 +46,7 @@ public abstract class BaseHttpServlet extends HttpServlet {
      */
     @Override
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        String extra = getExtraCorsHeaders();
-        if (extra.isEmpty()) {
-            HelperUtils.setCorsHeaders(response, getAllowedMethods());
-        } else {
-            HelperUtils.setCorsHeaders(response, getAllowedMethods(), extra);
-        }
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
         response.setStatus(HttpServletResponse.SC_OK);
     }
 

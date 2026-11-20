@@ -5,22 +5,10 @@
  */
 package dao;
 
-import dao.exceptions.IllegalOrphanException;
-import dao.exceptions.NonexistentEntityException;
-import dao.exceptions.PreexistingEntityException;
 import java.io.Serializable;
 import javax.persistence.Query;
-import javax.persistence.EntityNotFoundException;
-import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Root;
-import dto.Staff;
-import dto.Vehicle;
-import dto.Payment;
-import dto.Parkinglog;
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
-import dto.Refundexception;
 import dto.Ticket;
 import dto.OverstayDebt;
 import service.OverstayDebtPolicy;
@@ -58,414 +46,6 @@ public class TicketJpaController implements Serializable {
         return emf.createEntityManager();
     }
 
-    /* ── Core CRUD Operations ───────────────────────── */
-
-    /**
-     * Persists a new Ticket object into the database.
-     * Manages incoming references connecting staff, vehicles, payments, and logs.
-     *
-     * @param ticket the new ticket to add
-     * @throws PreexistingEntityException if a duplicate ticket is detected
-     * @throws Exception if persistence fails inside the transaction
-     */
-    public void create(Ticket ticket) throws PreexistingEntityException, Exception {
-        if (ticket.getParkinglogList() == null) {
-            ticket.setParkinglogList(new ArrayList<Parkinglog>());
-        }
-        if (ticket.getRefundexceptionList() == null) {
-            ticket.setRefundexceptionList(new ArrayList<Refundexception>());
-        }
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            // Bind relationships to tracked database instances
-            Staff checkInBy = ticket.getCheckInBy();
-            if (checkInBy != null) {
-                checkInBy = em.getReference(checkInBy.getClass(), checkInBy.getStaffId());
-                ticket.setCheckInBy(checkInBy);
-            }
-            Staff checkOutBy = ticket.getCheckOutBy();
-            if (checkOutBy != null) {
-                checkOutBy = em.getReference(checkOutBy.getClass(), checkOutBy.getStaffId());
-                ticket.setCheckOutBy(checkOutBy);
-            }
-            Vehicle vehicleId = ticket.getVehicleId();
-            if (vehicleId != null) {
-                vehicleId = em.getReference(vehicleId.getClass(), vehicleId.getVehicleId());
-                ticket.setVehicleId(vehicleId);
-            }
-            Payment payment = ticket.getPayment();
-            if (payment != null) {
-                payment = em.getReference(payment.getClass(), payment.getPaymentId());
-                ticket.setPayment(payment);
-            }
-            List<Parkinglog> attachedParkinglogList = new ArrayList<Parkinglog>();
-            for (Parkinglog parkinglogListParkinglogToAttach : ticket.getParkinglogList()) {
-                parkinglogListParkinglogToAttach = em.getReference(parkinglogListParkinglogToAttach.getClass(), parkinglogListParkinglogToAttach.getLogId());
-                attachedParkinglogList.add(parkinglogListParkinglogToAttach);
-            }
-            ticket.setParkinglogList(attachedParkinglogList);
-            List<Refundexception> attachedRefundexceptionList = new ArrayList<Refundexception>();
-            for (Refundexception refundexceptionListRefundexceptionToAttach : ticket.getRefundexceptionList()) {
-                refundexceptionListRefundexceptionToAttach = em.getReference(refundexceptionListRefundexceptionToAttach.getClass(), refundexceptionListRefundexceptionToAttach.getRefundExceptionId());
-                attachedRefundexceptionList.add(refundexceptionListRefundexceptionToAttach);
-            }
-            ticket.setRefundexceptionList(attachedRefundexceptionList);
-            // Execute storage
-            em.persist(ticket);
-            // Maintain inverse entity dependencies gracefully
-            if (checkInBy != null) {
-                checkInBy.getTicketList().add(ticket);
-                checkInBy = em.merge(checkInBy);
-            }
-            if (checkOutBy != null) {
-                checkOutBy.getTicketList().add(ticket);
-                checkOutBy = em.merge(checkOutBy);
-            }
-            if (vehicleId != null) {
-                vehicleId.getTicketList().add(ticket);
-                vehicleId = em.merge(vehicleId);
-            }
-            if (payment != null) {
-                Ticket oldTicketIdOfPayment = payment.getTicketId();
-                if (oldTicketIdOfPayment != null) {
-                    oldTicketIdOfPayment.setPayment(null);
-                    oldTicketIdOfPayment = em.merge(oldTicketIdOfPayment);
-                }
-                payment.setTicketId(ticket);
-                payment = em.merge(payment);
-            }
-            for (Parkinglog parkinglogListParkinglog : ticket.getParkinglogList()) {
-                Ticket oldTicketIdOfParkinglogListParkinglog = parkinglogListParkinglog.getTicketId();
-                parkinglogListParkinglog.setTicketId(ticket);
-                parkinglogListParkinglog = em.merge(parkinglogListParkinglog);
-                if (oldTicketIdOfParkinglogListParkinglog != null) {
-                    oldTicketIdOfParkinglogListParkinglog.getParkinglogList().remove(parkinglogListParkinglog);
-                    oldTicketIdOfParkinglogListParkinglog = em.merge(oldTicketIdOfParkinglogListParkinglog);
-                }
-            }
-            for (Refundexception refundexceptionListRefundexception : ticket.getRefundexceptionList()) {
-                Ticket oldTicketIdOfRefundexceptionListRefundexception = refundexceptionListRefundexception.getTicketId();
-                refundexceptionListRefundexception.setTicketId(ticket);
-                refundexceptionListRefundexception = em.merge(refundexceptionListRefundexception);
-                if (oldTicketIdOfRefundexceptionListRefundexception != null) {
-                    oldTicketIdOfRefundexceptionListRefundexception.getRefundexceptionList().remove(refundexceptionListRefundexception);
-                    oldTicketIdOfRefundexceptionListRefundexception = em.merge(oldTicketIdOfRefundexceptionListRefundexception);
-                }
-            }
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            if (findTicket(ticket.getTicketId()) != null) {
-                throw new PreexistingEntityException("Ticket " + ticket + " already exists.", ex);
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    /**
-     * Edits a Ticket entity while guarding constraint connections.
-     *
-     * @param ticket the ticket holding updated attributes
-     * @throws IllegalOrphanException if updating dislocates requisite connections
-     * @throws NonexistentEntityException if the ticket is missing
-     * @throws Exception if mapping breaks within the database transaction
-     */
-    public void edit(Ticket ticket) throws IllegalOrphanException, NonexistentEntityException, Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Ticket persistentTicket = em.find(Ticket.class, ticket.getTicketId());
-            Staff checkInByOld = persistentTicket.getCheckInBy();
-            Staff checkInByNew = ticket.getCheckInBy();
-            Staff checkOutByOld = persistentTicket.getCheckOutBy();
-            Staff checkOutByNew = ticket.getCheckOutBy();
-            Vehicle vehicleIdOld = persistentTicket.getVehicleId();
-            Vehicle vehicleIdNew = ticket.getVehicleId();
-            Payment paymentOld = persistentTicket.getPayment();
-            Payment paymentNew = ticket.getPayment();
-            List<Parkinglog> parkinglogListOld = persistentTicket.getParkinglogList();
-            List<Parkinglog> parkinglogListNew = ticket.getParkinglogList();
-            List<Refundexception> refundexceptionListOld = persistentTicket.getRefundexceptionList();
-            List<Refundexception> refundexceptionListNew = ticket.getRefundexceptionList();
-            List<String> illegalOrphanMessages = null;
-            if (paymentOld != null && !paymentOld.equals(paymentNew)) {
-                if (illegalOrphanMessages == null) {
-                    illegalOrphanMessages = new ArrayList<String>();
-                }
-                illegalOrphanMessages.add("You must retain Payment " + paymentOld + " since its ticketId field is not nullable.");
-            }
-            for (Parkinglog parkinglogListOldParkinglog : parkinglogListOld) {
-                if (!parkinglogListNew.contains(parkinglogListOldParkinglog)) {
-                    if (illegalOrphanMessages == null) {
-                        illegalOrphanMessages = new ArrayList<String>();
-                    }
-                    illegalOrphanMessages.add("You must retain Parkinglog " + parkinglogListOldParkinglog + " since its ticketId field is not nullable.");
-                }
-            }
-            if (illegalOrphanMessages != null) {
-                throw new IllegalOrphanException(illegalOrphanMessages);
-            }
-            if (checkInByNew != null) {
-                checkInByNew = em.getReference(checkInByNew.getClass(), checkInByNew.getStaffId());
-                ticket.setCheckInBy(checkInByNew);
-            }
-            if (checkOutByNew != null) {
-                checkOutByNew = em.getReference(checkOutByNew.getClass(), checkOutByNew.getStaffId());
-                ticket.setCheckOutBy(checkOutByNew);
-            }
-            if (vehicleIdNew != null) {
-                vehicleIdNew = em.getReference(vehicleIdNew.getClass(), vehicleIdNew.getVehicleId());
-                ticket.setVehicleId(vehicleIdNew);
-            }
-            if (paymentNew != null) {
-                paymentNew = em.getReference(paymentNew.getClass(), paymentNew.getPaymentId());
-                ticket.setPayment(paymentNew);
-            }
-            List<Parkinglog> attachedParkinglogListNew = new ArrayList<Parkinglog>();
-            for (Parkinglog parkinglogListNewParkinglogToAttach : parkinglogListNew) {
-                parkinglogListNewParkinglogToAttach = em.getReference(parkinglogListNewParkinglogToAttach.getClass(), parkinglogListNewParkinglogToAttach.getLogId());
-                attachedParkinglogListNew.add(parkinglogListNewParkinglogToAttach);
-            }
-            parkinglogListNew = attachedParkinglogListNew;
-            ticket.setParkinglogList(parkinglogListNew);
-            List<Refundexception> attachedRefundexceptionListNew = new ArrayList<Refundexception>();
-            for (Refundexception refundexceptionListNewRefundexceptionToAttach : refundexceptionListNew) {
-                refundexceptionListNewRefundexceptionToAttach = em.getReference(refundexceptionListNewRefundexceptionToAttach.getClass(), refundexceptionListNewRefundexceptionToAttach.getRefundExceptionId());
-                attachedRefundexceptionListNew.add(refundexceptionListNewRefundexceptionToAttach);
-            }
-            refundexceptionListNew = attachedRefundexceptionListNew;
-            ticket.setRefundexceptionList(refundexceptionListNew);
-            ticket = em.merge(ticket);
-            if (checkInByOld != null && !checkInByOld.equals(checkInByNew)) {
-                checkInByOld.getTicketList().remove(ticket);
-                checkInByOld = em.merge(checkInByOld);
-            }
-            if (checkInByNew != null && !checkInByNew.equals(checkInByOld)) {
-                checkInByNew.getTicketList().add(ticket);
-                checkInByNew = em.merge(checkInByNew);
-            }
-            if (checkOutByOld != null && !checkOutByOld.equals(checkOutByNew)) {
-                checkOutByOld.getTicketList().remove(ticket);
-                checkOutByOld = em.merge(checkOutByOld);
-            }
-            if (checkOutByNew != null && !checkOutByNew.equals(checkOutByOld)) {
-                checkOutByNew.getTicketList().add(ticket);
-                checkOutByNew = em.merge(checkOutByNew);
-            }
-            if (vehicleIdOld != null && !vehicleIdOld.equals(vehicleIdNew)) {
-                vehicleIdOld.getTicketList().remove(ticket);
-                vehicleIdOld = em.merge(vehicleIdOld);
-            }
-            if (vehicleIdNew != null && !vehicleIdNew.equals(vehicleIdOld)) {
-                vehicleIdNew.getTicketList().add(ticket);
-                vehicleIdNew = em.merge(vehicleIdNew);
-            }
-            if (paymentNew != null && !paymentNew.equals(paymentOld)) {
-                Ticket oldTicketIdOfPayment = paymentNew.getTicketId();
-                if (oldTicketIdOfPayment != null) {
-                    oldTicketIdOfPayment.setPayment(null);
-                    oldTicketIdOfPayment = em.merge(oldTicketIdOfPayment);
-                }
-                paymentNew.setTicketId(ticket);
-                paymentNew = em.merge(paymentNew);
-            }
-            for (Parkinglog parkinglogListNewParkinglog : parkinglogListNew) {
-                if (!parkinglogListOld.contains(parkinglogListNewParkinglog)) {
-                    Ticket oldTicketIdOfParkinglogListNewParkinglog = parkinglogListNewParkinglog.getTicketId();
-                    parkinglogListNewParkinglog.setTicketId(ticket);
-                    parkinglogListNewParkinglog = em.merge(parkinglogListNewParkinglog);
-                    if (oldTicketIdOfParkinglogListNewParkinglog != null && !oldTicketIdOfParkinglogListNewParkinglog.equals(ticket)) {
-                        oldTicketIdOfParkinglogListNewParkinglog.getParkinglogList().remove(parkinglogListNewParkinglog);
-                        oldTicketIdOfParkinglogListNewParkinglog = em.merge(oldTicketIdOfParkinglogListNewParkinglog);
-                    }
-                }
-            }
-            for (Refundexception refundexceptionListOldRefundexception : refundexceptionListOld) {
-                if (!refundexceptionListNew.contains(refundexceptionListOldRefundexception)) {
-                    refundexceptionListOldRefundexception.setTicketId(null);
-                    refundexceptionListOldRefundexception = em.merge(refundexceptionListOldRefundexception);
-                }
-            }
-            for (Refundexception refundexceptionListNewRefundexception : refundexceptionListNew) {
-                if (!refundexceptionListOld.contains(refundexceptionListNewRefundexception)) {
-                    Ticket oldTicketIdOfRefundexceptionListNewRefundexception = refundexceptionListNewRefundexception.getTicketId();
-                    refundexceptionListNewRefundexception.setTicketId(ticket);
-                    refundexceptionListNewRefundexception = em.merge(refundexceptionListNewRefundexception);
-                    if (oldTicketIdOfRefundexceptionListNewRefundexception != null && !oldTicketIdOfRefundexceptionListNewRefundexception.equals(ticket)) {
-                        oldTicketIdOfRefundexceptionListNewRefundexception.getRefundexceptionList().remove(refundexceptionListNewRefundexception);
-                        oldTicketIdOfRefundexceptionListNewRefundexception = em.merge(oldTicketIdOfRefundexceptionListNewRefundexception);
-                    }
-                }
-            }
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            String msg = ex.getLocalizedMessage();
-            if (msg == null || msg.length() == 0) {
-                Integer id = ticket.getTicketId();
-                if (findTicket(id) == null) {
-                    throw new NonexistentEntityException("The ticket with id " + id + " no longer exists.");
-                }
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    /**
-     * Deletes a Ticket matching the supplied ID from the repository.
-     * Prevents deletion if critical dependents require this ticket.
-     *
-     * @param id the target ticket identifier
-     * @throws IllegalOrphanException if foreign keys constrain deletion
-     * @throws NonexistentEntityException if the ticket is missing
-     */
-    public void destroy(Integer id) throws IllegalOrphanException, NonexistentEntityException {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Ticket ticket;
-            try {
-                ticket = em.getReference(Ticket.class, id);
-                ticket.getTicketId();
-            } catch (EntityNotFoundException enfe) {
-                throw new NonexistentEntityException("The ticket with id " + id + " no longer exists.", enfe);
-            }
-            List<String> illegalOrphanMessages = null;
-            Payment paymentOrphanCheck = ticket.getPayment();
-            if (paymentOrphanCheck != null) {
-                if (illegalOrphanMessages == null) {
-                    illegalOrphanMessages = new ArrayList<String>();
-                }
-                illegalOrphanMessages.add("This Ticket (" + ticket + ") cannot be destroyed since the Payment " + paymentOrphanCheck + " in its payment field has a non-nullable ticketId field.");
-            }
-            List<Parkinglog> parkinglogListOrphanCheck = ticket.getParkinglogList();
-            for (Parkinglog parkinglogListOrphanCheckParkinglog : parkinglogListOrphanCheck) {
-                if (illegalOrphanMessages == null) {
-                    illegalOrphanMessages = new ArrayList<String>();
-                }
-                illegalOrphanMessages.add("This Ticket (" + ticket + ") cannot be destroyed since the Parkinglog " + parkinglogListOrphanCheckParkinglog + " in its parkinglogList field has a non-nullable ticketId field.");
-            }
-            if (illegalOrphanMessages != null) {
-                throw new IllegalOrphanException(illegalOrphanMessages);
-            }
-            Staff checkInBy = ticket.getCheckInBy();
-            if (checkInBy != null) {
-                checkInBy.getTicketList().remove(ticket);
-                checkInBy = em.merge(checkInBy);
-            }
-            Staff checkOutBy = ticket.getCheckOutBy();
-            if (checkOutBy != null) {
-                checkOutBy.getTicketList().remove(ticket);
-                checkOutBy = em.merge(checkOutBy);
-            }
-            Vehicle vehicleId = ticket.getVehicleId();
-            if (vehicleId != null) {
-                vehicleId.getTicketList().remove(ticket);
-                vehicleId = em.merge(vehicleId);
-            }
-            List<Refundexception> refundexceptionList = ticket.getRefundexceptionList();
-            for (Refundexception refundexceptionListRefundexception : refundexceptionList) {
-                refundexceptionListRefundexception.setTicketId(null);
-                refundexceptionListRefundexception = em.merge(refundexceptionListRefundexception);
-            }
-            em.remove(ticket);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    /* ── Read Operations ───────────────────────── */
-
-    /**
-     * Grabs every Ticket entity from the persistence mechanism.
-     *
-     * @return the exhaustive list of tickets
-     */
-    public List<Ticket> findTicketEntities() {
-        return findTicketEntities(true, -1, -1);
-    }
-
-    /**
-     * Extracts a restricted window of Ticket entities.
-     *
-     * @param maxResults upper count limit
-     * @param firstResult starting cursor coordinate
-     * @return a subset list of tickets
-     */
-    public List<Ticket> findTicketEntities(int maxResults, int firstResult) {
-        return findTicketEntities(false, maxResults, firstResult);
-    }
-
-    /**
-     * Uses JPA CriteriaQuery to lookup Ticket objects applying conditional limits.
-     *
-     * @param all disregards limits if true
-     * @param maxResults capacity cutoff
-     * @param firstResult starting offset
-     * @return resulting ticket records
-     */
-    private List<Ticket> findTicketEntities(boolean all, int maxResults, int firstResult) {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(Ticket.class));
-            Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
-            return q.getResultList();
-        } finally {
-            em.close();
-        }
-    }
-
-    /**
-     * Pulls one Ticket by querying its primary identifier.
-     *
-     * @param id target primary key
-     * @return matched Ticket or null
-     */
-    public Ticket findTicket(Integer id) {
-        EntityManager em = getEntityManager();
-        try {
-            return em.find(Ticket.class, id);
-        } finally {
-            em.close();
-        }
-    }
-
-    /**
-     * Counts the total amount of Tickets persisted.
-     *
-     * @return integer representation of total rows
-     */
-    public int getTicketCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Ticket> rt = cq.from(Ticket.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
-        } finally {
-            em.close();
-        }
-    }
-    
     /* ── Tracking & QR Verification ───────────────────────── */
 
     /**
@@ -622,8 +202,8 @@ public class TicketJpaController implements Serializable {
      * @throws Exception mapping errors evaluating legacy module
      */
     public ScanResult processQrScan(int ticketId, String token, int staffId,
-            String observedPlate, String observedSlot, String observedVehicleType, String scanDecision) {
-        return processQrScanInternal(ticketId, token, staffId, observedPlate, observedSlot,
+            String observedSlot, String observedVehicleType, String scanDecision) {
+        return processQrScanInternal(ticketId, token, staffId, observedSlot,
                 observedVehicleType, scanDecision, false);
     }
 
@@ -652,11 +232,11 @@ public class TicketJpaController implements Serializable {
             return result;
         }
         return processQrScanInternal(ticketId.intValue(), null, staffId,
-                null, null, null, scanDecision, true);
+                null, null, scanDecision, true);
     }
 
     private ScanResult processQrScanInternal(int ticketId, String token, int staffId,
-            String observedPlate, String observedSlot, String observedVehicleType,
+            String observedSlot, String observedVehicleType,
             String scanDecision, boolean trustedStaffCheckout) {
         EntityManager em = getEntityManager();
         try {
@@ -754,7 +334,7 @@ public class TicketJpaController implements Serializable {
                 em.getTransaction().rollback();
                 return ScanResult.error(403, "TOKEN_MISMATCH", "Invalid QR token", ticketId);
             }
-            boolean isMonthlyPass = row.length > 22 && row[22] != null;
+            boolean isMonthlyPass = row[22] != null;
             String normalizedDecision = scanDecision != null ? scanDecision.trim().toLowerCase() : "";
             boolean decisionPaid = "paid".equals(normalizedDecision);
             boolean decisionUnpaid = "unpaid".equals(normalizedDecision);
@@ -842,18 +422,15 @@ public class TicketJpaController implements Serializable {
                 }
                 if (!isAvailableForCheckIn(slotStatus)) {
                     Object[] alt = findAlternativeSlot(em, bookingId,
-                            actualVehicleType.isEmpty() ? bookedVehicleType : actualVehicleType,
                             targetTimestamp, departureTimestamp);
                     if (alt == null) {
                         em.getTransaction().rollback();
                         return ScanResult.error(409, "LATE_EXIT_SLOT_OVERLAP", "Previous vehicle hasn't left; no alternative slot", ticketId);
                     }
-                    updateBookingAssignment(em, bookingId, toInt(alt[0]), null);
+                    updateBookingAssignment(em, bookingId, toInt(alt[0]));
                     checkInMessage = "Check-in successful; slot " + slotCode + " replaced by " + string(alt[1]);
                     slotId = toInt(alt[0]);
                     slotCode = string(alt[1]);
-                    slotType = string(alt[2]);
-                    slotStatus = "Empty";
                 }
                 // Slot mismatch check
                 String actualSlot = observedSlot != null ? observedSlot.trim() : "";
@@ -970,7 +547,7 @@ public class TicketJpaController implements Serializable {
                     // face against the check-in photo before the barrier opens.
                     em.getTransaction().rollback();
                     return buildFaceVerifyRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                            entryTimestamp, checkoutAt, checkoutFee, java.math.BigDecimal.ZERO, settledAmount,
+                            entryTimestamp, checkoutAt, checkoutFee,
                             customerName, expectedPlate, bookedVehicleType, ticketStatus, customerId,
                             paymentMethod, false);
                 }
@@ -982,8 +559,7 @@ public class TicketJpaController implements Serializable {
                 // before the barrier opens.
                 em.getTransaction().rollback();
                 return buildFaceVerifyRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                        entryTimestamp, checkoutAt, checkoutFee, java.math.BigDecimal.ZERO,
-                        java.math.BigDecimal.ZERO, customerName, expectedPlate, bookedVehicleType,
+                        entryTimestamp, checkoutAt, checkoutFee, customerName, expectedPlate, bookedVehicleType,
                         ticketStatus, customerId, paymentMethod, true);
             }
 
@@ -1014,25 +590,23 @@ public class TicketJpaController implements Serializable {
                 result = ScanResult.success("CHECK_OUT", "Check-out successful", ticketId, slotCode);
                 result.bookingId = bookingId;
             }
-            if (result != null && checkoutFee != null && checkoutFee.overdueFee != null && checkoutFee.overdueFee.signum() > 0) {
+            if (checkoutFee != null && checkoutFee.overdueFee != null && checkoutFee.overdueFee.signum() > 0) {
                 result.message = "Overstay conflict penalty: " + checkoutFee.overdueFee.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " VND";
             }
-            if (result != null) {
-                result.accountCustomer = customerId != null;
-                result.parkingFee = checkoutFee != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO;
-                result.overdueFee = checkoutFee != null ? checkoutFee.overdueFee : java.math.BigDecimal.ZERO;
-                result.overstayMinutes = overstayMinutes;
-                result.nextBookingExists = nextBookingExists;
-                java.math.BigDecimal creditAmount = settledAmount.subtract(checkoutFee != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO).max(java.math.BigDecimal.ZERO);
-                result.creditAmount = creditAmount;
-                result.refundAmount = creditAmount;
-                if (unpaidDebt != null) {
-                    result.debtCreated = true;
-                    result.debtId = unpaidDebt.getOverstayDebtId();
-                    result.dueAt = formatDateTime(unpaidDebt.getDueAt());
-                    result.debtAmount = unpaidDebt.getAmount();
-                    result.message = "Checkout completed; unpaid balance was added to financial blacklist";
-                }
+            result.accountCustomer = customerId != null;
+            result.parkingFee = checkoutFee != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO;
+            result.overdueFee = checkoutFee != null ? checkoutFee.overdueFee : java.math.BigDecimal.ZERO;
+            result.overstayMinutes = overstayMinutes;
+            result.nextBookingExists = nextBookingExists;
+            java.math.BigDecimal creditAmount = settledAmount.subtract(checkoutFee != null ? checkoutFee.finalAmount : java.math.BigDecimal.ZERO).max(java.math.BigDecimal.ZERO);
+            result.creditAmount = creditAmount;
+            result.refundAmount = creditAmount;
+            if (unpaidDebt != null) {
+                result.debtCreated = true;
+                result.debtId = unpaidDebt.getOverstayDebtId();
+                result.dueAt = formatDateTime(unpaidDebt.getDueAt());
+                result.debtAmount = unpaidDebt.getAmount();
+                result.message = "Checkout completed; unpaid balance was added to financial blacklist";
             }
             em.getTransaction().commit();
             evictTicketAndBookingCaches(ticketId, bookingId);
@@ -1187,11 +761,12 @@ public class TicketJpaController implements Serializable {
 
     private ScanResult buildFaceVerifyRequiredResult(int ticketId, int bookingId, String slotCode,
             java.sql.Timestamp targetTimestamp, java.sql.Timestamp entryTimestamp, java.sql.Timestamp checkoutAt,
-            PricingrulesJpaController.FeeBreakdown fee, java.math.BigDecimal remainingDue, java.math.BigDecimal settledAmount,
+            PricingrulesJpaController.FeeBreakdown fee,
             String customerName, String licensePlate, String vehicleType, String ticketStatus,
             Integer customerId, String paymentMethod, boolean monthlyPass) {
         ScanResult result = buildPaymentRequiredResult(ticketId, bookingId, slotCode,
-                targetTimestamp, entryTimestamp, checkoutAt, fee, remainingDue, settledAmount,
+                targetTimestamp, entryTimestamp, checkoutAt, fee,
+                java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO,
                 customerName, licensePlate, vehicleType, ticketStatus, customerId, paymentMethod);
         result.errorCode = "FACE_VERIFY_REQUIRED";
         result.action = "FACE_VERIFY_REQUIRED";
@@ -1307,18 +882,14 @@ public class TicketJpaController implements Serializable {
         BigDecimal discount = row[6] == null ? BigDecimal.ZERO : new BigDecimal(row[6].toString());
         BigDecimal peakSurcharge = row[7] == null
                 ? BigDecimal.ZERO : new BigDecimal(row[7].toString());
-        PricingrulesJpaController.FeeBreakdown result = pricing
-                .calculateFeeFromSnapshotWithRateMetadata(snapshot, entryTimestamp, checkoutAt,
+        return pricing.calculateFeeFromSnapshotWithRateMetadata(snapshot, entryTimestamp, checkoutAt,
                         current.overdueFee, discount, peakSurcharge);
-        result.ruleDayType = current.ruleDayType;
-        result.billedNights = current.billedNights;
-        return result;
     }
 
-    private Object[] findAlternativeSlot(EntityManager em, int bookingId, String vehicleType,
+    private Object[] findAlternativeSlot(EntityManager em, int bookingId,
             java.sql.Timestamp targetTimestamp, java.sql.Timestamp departureTimestamp) {
         List<Object[]> rows = em.createNativeQuery(
-                "SELECT TOP 1 s.slot_id, s.slot_code, s.slot_type FROM dbo.Parking_slot s "
+                "SELECT TOP 1 s.slot_id, s.slot_code FROM dbo.Parking_slot s "
                         + "WHERE LOWER(LTRIM(RTRIM(s.status))) = 'empty' "
                         + "AND NOT EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.slot_id = s.slot_id "
                         + "AND b.booking_id <> ? AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied') "
@@ -1331,7 +902,7 @@ public class TicketJpaController implements Serializable {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
-    private void updateBookingAssignment(EntityManager em, int bookingId, int newSlotId, String note) {
+    private void updateBookingAssignment(EntityManager em, int bookingId, int newSlotId) {
         em.createNativeQuery("UPDATE dbo.Booking SET slot_id = ? WHERE booking_id = ?")
                 .setParameter(1, newSlotId).setParameter(2, bookingId).executeUpdate();
     }
@@ -1339,8 +910,6 @@ public class TicketJpaController implements Serializable {
     private boolean isExpired(String status) { return status != null && status.trim().equalsIgnoreCase("expired"); }
     private boolean isCancelled(String status) { return status != null && status.trim().equalsIgnoreCase("cancelled"); }
     private boolean isFinished(String status) { return status != null && status.trim().equalsIgnoreCase("completed"); }
-    private boolean isActiveBooking(String status) { return "active".equalsIgnoreCase(status); }
-    private boolean isOccupiedBooking(String status) { return "occupied".equalsIgnoreCase(status); }
     private boolean isAvailableForCheckIn(String status) { return "reserved".equalsIgnoreCase(status) || "empty".equalsIgnoreCase(status); }
 
     /**
@@ -1366,7 +935,6 @@ public class TicketJpaController implements Serializable {
         private Object overdueFee;
         private Object refundAmount;
         private Object creditAmount;
-        private int refundPercent;
         private int overstayMinutes;
         private boolean nextBookingExists;
         private boolean debtCreated;
@@ -1411,7 +979,6 @@ public class TicketJpaController implements Serializable {
         public Object getOverdueFee() { return overdueFee; }
         public Object getRefundAmount() { return refundAmount; }
         public Object getCreditAmount() { return creditAmount; }
-        public int getRefundPercent() { return refundPercent; }
         public String getErrorCode() { return errorCode; }
         public int getOverstayMinutes() { return overstayMinutes; }
         public boolean isNextBookingExists() { return nextBookingExists; }
@@ -1487,7 +1054,6 @@ public class TicketJpaController implements Serializable {
                         existing.setClaimToken(claim);
                     }
                     em.getTransaction().commit();
-                    existing.newlyCreated = false;
                     return existing;
                 }
 
@@ -1542,7 +1108,6 @@ public class TicketJpaController implements Serializable {
                 TicketView view = new TicketView(ticketId, bookingId, qrText, "ACTIVE", string(bookingRow[1]));
                 view.setTicketCode(ticketCode);
                 view.setClaimToken(claimToken);
-                view.newlyCreated = true;
                 return view;
             } catch (RuntimeException exception) {
                 if (em.getTransaction().isActive()) {
@@ -1665,7 +1230,6 @@ public class TicketJpaController implements Serializable {
         } else {
             BigDecimal money = BigDecimal.valueOf(Math.max(0L, amount));
             fee = new PricingrulesJpaController.FeeBreakdown();
-            fee.baseAmount = money;
             fee.baseFee = money;
             fee.finalAmount = money;
         }
@@ -1812,7 +1376,6 @@ public class TicketJpaController implements Serializable {
         private final String qrText;
         private final String status;
         private final String slotCode;
-        private boolean newlyCreated;
         private String ticketCode;
         private String claimToken;
 
@@ -1838,7 +1401,6 @@ public class TicketJpaController implements Serializable {
         public String getQrText() { return qrText; }
         public String getStatus() { return status; }
         public String getSlotCode() { return slotCode; }
-        public boolean isNewlyCreated() { return newlyCreated; }
         public String getTicketCode() { return ticketCode; }
         public String getClaimToken() { return claimToken; }
         public void setTicketCode(String ticketCode) { this.ticketCode = ticketCode; }

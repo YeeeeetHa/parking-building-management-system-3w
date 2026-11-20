@@ -40,10 +40,6 @@ public final class EmailService {
         this.settings = settings;
     }
 
-    public boolean isRealDeliveryEnabled() {
-        return !settings.isMock() && settings.isConfigured();
-    }
-
     /* ── Public Email Operations ────────────────────────────────────────────── */
 
     /**
@@ -463,10 +459,6 @@ public final class EmailService {
             this.mimeType = mimeType;
             this.data = data;
         }
-
-        public String getFileName() { return fileName; }
-        public String getMimeType() { return mimeType; }
-        public byte[] getData() { return data; }
     }
 
     /* ── Internal Helper Methods ─────────────────────────────────────────────── */

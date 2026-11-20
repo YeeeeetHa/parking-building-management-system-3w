@@ -18,7 +18,6 @@ import javax.imageio.ImageIO;
 public final class QrCodePng {
     /* ── Constants & Lookup Tables ───────────────────────────────────────────── */
 
-    private static final int VERSION        = ParkingConstants.QR_VERSION;
     private static final int SIZE           = ParkingConstants.QR_SIZE;
     private static final int DATA_CODEWORDS = ParkingConstants.QR_DATA_CODEWORDS;
     private static final int EC_CODEWORDS   = ParkingConstants.QR_EC_CODEWORDS;

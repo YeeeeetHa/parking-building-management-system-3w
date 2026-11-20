@@ -1,12 +1,8 @@
 package dao;
 
-import dao.exceptions.NonexistentEntityException;
-import dao.exceptions.PreexistingEntityException;
 import dto.Customer;
-import dto.Ticket;
 import dto.Vehicle;
 import dto.VehicleOwnershipHistory;
-import dto.Vehicletype;
 
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -16,7 +12,6 @@ import java.util.List;
 import java.util.Locale;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
-import javax.persistence.EntityNotFoundException;
 import javax.persistence.Query;
 import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
@@ -55,237 +50,7 @@ public class VehicleJpaController implements Serializable {
         return emf.createEntityManager();
     }
 
-    /* ── Entity Persistence Operations ──────────────────────────────────────── */
-
-    /**
-     * Persists a new {@link Vehicle} entity in the database.
-     * Attaches linked {@link Customer}, {@link Vehicletype}, and {@link Ticket} entities within a transaction.
-     *
-     * @param vehicle vehicle entity instance to persist
-     * @throws PreexistingEntityException if a vehicle with the same ID already exists
-     * @throws Exception if transaction failure occurs during persistence
-     */
-    public void create(Vehicle vehicle) throws PreexistingEntityException, Exception {
-        if (vehicle.getTicketList() == null) {
-            vehicle.setTicketList(new ArrayList<Ticket>());
-        }
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Customer customerId = vehicle.getCustomerId();
-            if (customerId != null) {
-                customerId = em.getReference(customerId.getClass(), customerId.getCustomerId());
-                vehicle.setCustomerId(customerId);
-            }
-            Vehicletype vehicleTypeId = vehicle.getVehicleTypeId();
-            if (vehicleTypeId != null) {
-                vehicleTypeId = em.getReference(vehicleTypeId.getClass(), vehicleTypeId.getVehicleTypeId());
-                vehicle.setVehicleTypeId(vehicleTypeId);
-            }
-            List<Ticket> attachedTicketList = new ArrayList<Ticket>();
-            for (Ticket ticketListTicketToAttach : vehicle.getTicketList()) {
-                ticketListTicketToAttach = em.getReference(ticketListTicketToAttach.getClass(), ticketListTicketToAttach.getTicketId());
-                attachedTicketList.add(ticketListTicketToAttach);
-            }
-            vehicle.setTicketList(attachedTicketList);
-            em.persist(vehicle);
-            if (customerId != null) {
-                customerId.getVehicleList().add(vehicle);
-                customerId = em.merge(customerId);
-            }
-            if (vehicleTypeId != null) {
-                vehicleTypeId.getVehicleList().add(vehicle);
-                vehicleTypeId = em.merge(vehicleTypeId);
-            }
-            for (Ticket ticketListTicket : vehicle.getTicketList()) {
-                Vehicle oldVehicleIdOfTicketListTicket = ticketListTicket.getVehicleId();
-                ticketListTicket.setVehicleId(vehicle);
-                ticketListTicket = em.merge(ticketListTicket);
-                if (oldVehicleIdOfTicketListTicket != null) {
-                    oldVehicleIdOfTicketListTicket.getTicketList().remove(ticketListTicket);
-                    oldVehicleIdOfTicketListTicket = em.merge(oldVehicleIdOfTicketListTicket);
-                }
-            }
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            if (findVehicle(vehicle.getVehicleId()) != null) {
-                throw new PreexistingEntityException("Vehicle " + vehicle + " already exists.", ex);
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    /**
-     * Updates an existing {@link Vehicle} entity in the database.
-     * Synchronizes relational state changes across associated {@link Customer}, {@link Vehicletype}, and {@link Ticket} entities.
-     *
-     * @param vehicle vehicle entity instance with updated fields
-     * @throws NonexistentEntityException if the vehicle entity no longer exists
-     * @throws Exception if transaction failure occurs during update
-     */
-    public void edit(Vehicle vehicle) throws NonexistentEntityException, Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Vehicle persistentVehicle = em.find(Vehicle.class, vehicle.getVehicleId());
-            Customer customerIdOld = persistentVehicle.getCustomerId();
-            Customer customerIdNew = vehicle.getCustomerId();
-            Vehicletype vehicleTypeIdOld = persistentVehicle.getVehicleTypeId();
-            Vehicletype vehicleTypeIdNew = vehicle.getVehicleTypeId();
-            List<Ticket> ticketListOld = persistentVehicle.getTicketList();
-            List<Ticket> ticketListNew = vehicle.getTicketList();
-            if (customerIdNew != null) {
-                customerIdNew = em.getReference(customerIdNew.getClass(), customerIdNew.getCustomerId());
-                vehicle.setCustomerId(customerIdNew);
-            }
-            if (vehicleTypeIdNew != null) {
-                vehicleTypeIdNew = em.getReference(vehicleTypeIdNew.getClass(), vehicleTypeIdNew.getVehicleTypeId());
-                vehicle.setVehicleTypeId(vehicleTypeIdNew);
-            }
-            List<Ticket> attachedTicketListNew = new ArrayList<Ticket>();
-            for (Ticket ticketListNewTicketToAttach : ticketListNew) {
-                ticketListNewTicketToAttach = em.getReference(ticketListNewTicketToAttach.getClass(), ticketListNewTicketToAttach.getTicketId());
-                attachedTicketListNew.add(ticketListNewTicketToAttach);
-            }
-            ticketListNew = attachedTicketListNew;
-            vehicle.setTicketList(ticketListNew);
-            vehicle = em.merge(vehicle);
-            if (customerIdOld != null && !customerIdOld.equals(customerIdNew)) {
-                customerIdOld.getVehicleList().remove(vehicle);
-                customerIdOld = em.merge(customerIdOld);
-            }
-            if (customerIdNew != null && !customerIdNew.equals(customerIdOld)) {
-                customerIdNew.getVehicleList().add(vehicle);
-                customerIdNew = em.merge(customerIdNew);
-            }
-            if (vehicleTypeIdOld != null && !vehicleTypeIdOld.equals(vehicleTypeIdNew)) {
-                vehicleTypeIdOld.getVehicleList().remove(vehicle);
-                vehicleTypeIdOld = em.merge(vehicleTypeIdOld);
-            }
-            if (vehicleTypeIdNew != null && !vehicleTypeIdNew.equals(vehicleTypeIdOld)) {
-                vehicleTypeIdNew.getVehicleList().add(vehicle);
-                vehicleTypeIdNew = em.merge(vehicleTypeIdNew);
-            }
-            for (Ticket ticketListOldTicket : ticketListOld) {
-                if (!ticketListNew.contains(ticketListOldTicket)) {
-                    ticketListOldTicket.setVehicleId(null);
-                    ticketListOldTicket = em.merge(ticketListOldTicket);
-                }
-            }
-            for (Ticket ticketListNewTicket : ticketListNew) {
-                if (!ticketListOld.contains(ticketListNewTicket)) {
-                    Vehicle oldVehicleIdOfTicketListNewTicket = ticketListNewTicket.getVehicleId();
-                    ticketListNewTicket.setVehicleId(vehicle);
-                    ticketListNewTicket = em.merge(ticketListNewTicket);
-                    if (oldVehicleIdOfTicketListNewTicket != null && !oldVehicleIdOfTicketListNewTicket.equals(vehicle)) {
-                        oldVehicleIdOfTicketListNewTicket.getTicketList().remove(ticketListNewTicket);
-                        oldVehicleIdOfTicketListNewTicket = em.merge(oldVehicleIdOfTicketListNewTicket);
-                    }
-                }
-            }
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            String msg = ex.getLocalizedMessage();
-            if (msg == null || msg.length() == 0) {
-                Integer id = vehicle.getVehicleId();
-                if (findVehicle(id) == null) {
-                    throw new NonexistentEntityException("The vehicle with id " + id + " no longer exists.");
-                }
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    /**
-     * Deletes a {@link Vehicle} entity by primary key ID.
-     * Unlinks references in related {@link Customer}, {@link Vehicletype}, and {@link Ticket} entities.
-     *
-     * @param id primary key identifier of vehicle entity to delete
-     * @throws NonexistentEntityException if entity is not found
-     */
-    public void destroy(Integer id) throws NonexistentEntityException {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Vehicle vehicle;
-            try {
-                vehicle = em.getReference(Vehicle.class, id);
-                vehicle.getVehicleId();
-            } catch (EntityNotFoundException enfe) {
-                throw new NonexistentEntityException("The vehicle with id " + id + " no longer exists.", enfe);
-            }
-            Customer customerId = vehicle.getCustomerId();
-            if (customerId != null) {
-                customerId.getVehicleList().remove(vehicle);
-                customerId = em.merge(customerId);
-            }
-            Vehicletype vehicleTypeId = vehicle.getVehicleTypeId();
-            if (vehicleTypeId != null) {
-                vehicleTypeId.getVehicleList().remove(vehicle);
-                vehicleTypeId = em.merge(vehicleTypeId);
-            }
-            List<Ticket> ticketList = vehicle.getTicketList();
-            for (Ticket ticketListTicket : ticketList) {
-                ticketListTicket.setVehicleId(null);
-                ticketListTicket = em.merge(ticketListTicket);
-            }
-            em.remove(vehicle);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
     /* ── Query & Retrieval Operations ────────────────────────────────────────── */
-
-    /**
-     * Retrieves all {@link Vehicle} entities.
-     *
-     * @return list of all vehicle entities
-     */
-    public List<Vehicle> findVehicleEntities() {
-        return findVehicleEntities(true, -1, -1);
-    }
-
-    /**
-     * Retrieves a paginated list of {@link Vehicle} entities.
-     *
-     * @param maxResults  maximum number of records to return
-     * @param firstResult index of first result record
-     * @return paginated list of vehicle entities
-     */
-    public List<Vehicle> findVehicleEntities(int maxResults, int firstResult) {
-        return findVehicleEntities(false, maxResults, firstResult);
-    }
-
-    private List<Vehicle> findVehicleEntities(boolean all, int maxResults, int firstResult) {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(Vehicle.class));
-            Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
-            return q.getResultList();
-        } finally {
-            em.close();
-        }
-    }
 
     /**
      * Finds a single {@link Vehicle} entity by primary key ID.
@@ -365,24 +130,6 @@ public class VehicleJpaController implements Serializable {
                 }
             }
             return null;
-        } finally {
-            em.close();
-        }
-    }
-
-    /**
-     * Returns the total count of {@link Vehicle} entities in the database.
-     *
-     * @return total vehicle record count
-     */
-    public int getVehicleCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Vehicle> rt = cq.from(Vehicle.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
         } finally {
             em.close();
         }
@@ -556,7 +303,6 @@ public class VehicleJpaController implements Serializable {
     }
 
     private static String escapeLike(String raw) {
-        if (raw == null) return "";
         return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

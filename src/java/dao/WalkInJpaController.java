@@ -324,7 +324,7 @@ public class WalkInJpaController implements Serializable {
                 // non-fatal snapshot fallback
             }
 
-            if (usePhysicalCard && card != null) {
+            if (usePhysicalCard) {
                 assignQrCard(em, card, ticketId, staffId);
             }
 
@@ -349,7 +349,7 @@ public class WalkInJpaController implements Serializable {
                     "source=WALK_IN; ticket_id=" + ticketId + "; slot_id=" + slotId);
             recordAudit(em, staffId, "WALK_IN_TICKET_ISSUED", "Ticket", ticketId,
                     "booking_id=" + bookingId + "; vehicle_id=" + vehicleId);
-            if (usePhysicalCard && card != null) {
+            if (usePhysicalCard) {
                 recordAudit(em, staffId, "WALK_IN_QR_CARD_ASSIGNED", "QR_card", card.getCardId(),
                         "card_code=" + card.getCardCode() + "; ticket_id=" + ticketId);
             }
@@ -364,9 +364,6 @@ public class WalkInJpaController implements Serializable {
             }
             transaction.commit();
             return result;
-        } catch (WalkInException exception) {
-            rollback(transaction);
-            throw exception;
         } catch (RuntimeException exception) {
             rollback(transaction);
             throw exception;
@@ -377,7 +374,7 @@ public class WalkInJpaController implements Serializable {
 
     private QrCardAssignment lockAvailableQrCard(EntityManager em, QRUtils.ParsedWalkInCard parsedCard) {
         List rows = em.createNativeQuery(
-                "SELECT card_id, card_code, qr_token, status, active_ticket_id "
+                "SELECT card_id, card_code, status, active_ticket_id "
                 + "FROM dbo.QR_card WITH (UPDLOCK, HOLDLOCK, ROWLOCK) "
                 + "WHERE UPPER(LTRIM(RTRIM(card_code))) = ? AND qr_token = ?")
                 .setParameter(1, parsedCard.getCardCode())
@@ -388,8 +385,8 @@ public class WalkInJpaController implements Serializable {
                     "This fixed QR card is not recognized. Use a registered walk-in card.");
         }
         Object[] row = (Object[]) rows.get(0);
-        String status = string(row[3]).trim();
-        boolean hasActiveTicket = row[4] != null;
+        String status = string(row[2]).trim();
+        boolean hasActiveTicket = row[3] != null;
         if ("LOST".equalsIgnoreCase(status) || "DISABLED".equalsIgnoreCase(status)) {
             throw new WalkInException(409, "QR_CARD_UNAVAILABLE",
                     "This fixed QR card is unavailable. Use another registered card.");
@@ -398,7 +395,7 @@ public class WalkInJpaController implements Serializable {
             throw new WalkInException(409, "QR_CARD_IN_USE",
                     "This fixed QR card is already assigned to another active vehicle.");
         }
-        return new QrCardAssignment(toInt(row[0]), string(row[1]), string(row[2]));
+        return new QrCardAssignment(toInt(row[0]), string(row[1]));
     }
 
     private void assignQrCard(EntityManager em, QrCardAssignment card, int ticketId, int staffId) {
@@ -603,17 +600,14 @@ public class WalkInJpaController implements Serializable {
     private static final class QrCardAssignment {
         private final int cardId;
         private final String cardCode;
-        private final String token;
 
-        private QrCardAssignment(int cardId, String cardCode, String token) {
+        private QrCardAssignment(int cardId, String cardCode) {
             this.cardId = cardId;
             this.cardCode = cardCode;
-            this.token = token;
         }
 
         public int getCardId() { return cardId; }
         public String getCardCode() { return cardCode; }
-        public String getToken() { return token; }
     }
 
     public static final class WalkInResult {

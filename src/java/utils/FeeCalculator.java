@@ -18,7 +18,7 @@ public final class FeeCalculator {
         if (snapshot == null) {
             throw new IllegalArgumentException("Price snapshot is required.");
         }
-        int roundingMinutes = snapshot.roundingMinutes > 0 ? snapshot.roundingMinutes : 60;
+        int roundingMinutes = snapshot.roundingMinutes;
         long safeMinutes = Math.max(1L, durationMinutes);
         long roundedMinutes = ((safeMinutes + roundingMinutes - 1L) / roundingMinutes) * roundingMinutes;
         int billedHours = (int) Math.max(1L, (roundedMinutes + 59L) / 60L);
@@ -29,7 +29,7 @@ public final class FeeCalculator {
         BigDecimal withinDay = chargeWithinDay(remainingHours, snapshot);
         BigDecimal parkingAmount = dailyAmount.add(withinDay);
 
-        BigDecimal baseFee = billedHours > 0 ? snapshot.firstHourPrice : BigDecimal.ZERO;
+        BigDecimal baseFee = snapshot.firstHourPrice;
         BigDecimal extraHoursFee = parkingAmount.subtract(baseFee).max(BigDecimal.ZERO);
         BigDecimal peak = nonNegative(peakSurcharge);
         BigDecimal overdue = nonNegative(overdueFee);

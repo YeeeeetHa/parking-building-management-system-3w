@@ -43,17 +43,6 @@ public final class GoogleIdTokenVerifier {
     }
 
     /**
-     * Verifies a Google ID token using the configured client ID.
-     *
-     * @param token the raw Google ID token (JWT)
-     * @return the verified identity containing subject and email
-     * @throws Exception if the token is invalid, expired, or verification fails
-     */
-    public static VerifiedIdentity verify(String token) throws Exception {
-        return verify(token, configuredClientId());
-    }
-
-    /**
      * Verifies a Google ID token against the given client ID. Performs
      * signature verification using Google's public JWKs, then validates the
      * standard claims (audience, issuer, expiry, email_verified).
@@ -101,7 +90,6 @@ public final class GoogleIdTokenVerifier {
         String audience = jsonString(payload, "aud");
         String issuer = jsonString(payload, "iss");
         String email = jsonString(payload, "email");
-        String subject = jsonString(payload, "sub");
         String nonce = jsonString(payload, "nonce");
         long expiresAt = jsonLong(payload, "exp");
         boolean emailVerified = jsonBoolean(payload, "email_verified");
@@ -114,7 +102,7 @@ public final class GoogleIdTokenVerifier {
         if (expectedNonce != null && !expectedNonce.trim().isEmpty() && !expectedNonce.equals(nonce)) {
             throw new SecurityException("Google credential nonce does not match anticipated state");
         }
-        return new VerifiedIdentity(subject, email.trim());
+        return new VerifiedIdentity(email.trim());
     }
 
     /**
@@ -260,17 +248,11 @@ public final class GoogleIdTokenVerifier {
 
     /**
      * Represents a successfully verified Google identity, containing the
-     * Google subject ID and the user's verified email address.
+     * user's verified email address.
      */
     public static final class VerifiedIdentity {
-        private final String subject;
         private final String email;
-        private VerifiedIdentity(String subject, String email) { this.subject = subject; this.email = email; }
-
-        /**
-         * @return the Google subject identifier ({@code sub} claim)
-         */
-        public String getSubject() { return subject; }
+        private VerifiedIdentity(String email) { this.email = email; }
 
         /**
          * @return the verified email address ({@code email} claim)

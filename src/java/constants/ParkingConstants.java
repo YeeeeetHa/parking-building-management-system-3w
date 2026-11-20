@@ -32,21 +32,6 @@ public final class ParkingConstants {
     public static final int AUTH_COOKIE_MAX_AGE_SECONDS = 8 * 60 * 60;
 
     // ============================================================
-    //  LoginAPIController.java  — failed-login lockout defaults
-    // ============================================================
-    /** System_config key: max consecutive failed login attempts before lockout. */
-    public static final String CFG_LOGIN_MAX_FAILED_ATTEMPTS = "LOGIN_MAX_FAILED_ATTEMPTS";
-
-    /** System_config key: lockout duration in minutes. */
-    public static final String CFG_LOGIN_LOCKOUT_MINUTES = "LOGIN_LOCKOUT_MINUTES";
-
-    /** Default value when System_config entry is missing. */
-    public static final int DEFAULT_LOGIN_MAX_FAILED_ATTEMPTS = 5;
-
-    /** Default lockout duration in minutes when System_config entry is missing. */
-    public static final int DEFAULT_LOGIN_LOCKOUT_MINUTES = 15;
-
-    // ============================================================
     //  GeminiChatAssistant.java
     // ============================================================
     /** Gemini model identifier shared by the chat assistant and slot advisor. */

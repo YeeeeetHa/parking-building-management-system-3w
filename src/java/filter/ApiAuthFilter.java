@@ -55,15 +55,6 @@ public class ApiAuthFilter implements Filter {
         // ── Extend session on activity (sliding expiration) ──
         sessionManager.touchToken(token);
 
-        String role = sessionManager.getRoleByToken(token);
-        String staffId = sessionManager.getStaffIdByToken(token);
-
-        // ── Inject auth context into request ──────────────────
-        // Controllers read these attributes
-        request.setAttribute("auth_token", token);
-        request.setAttribute("auth_role", role != null ? role.trim().toLowerCase() : "");
-        request.setAttribute("auth_staff_id", staffId);
-
         chain.doFilter(req, res);
     }
 
@@ -85,7 +76,6 @@ public class ApiAuthFilter implements Filter {
                 // Customer "Report Issue" endpoints are customer-token auth'd
                 // inside the controller (like the customer auth endpoints).
                 || path.contains("/api/v1/customer/issues")
-                || path.contains("/api/v1/customer/auth/")
                 || path.contains("/api/v1/customer/auth")
                 // This controller mixes public, customer-auth, and staff-auth actions
                 // and performs the appropriate authorization for each sub-path itself.

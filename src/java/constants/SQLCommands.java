@@ -201,29 +201,6 @@ public final class SQLCommands {
         "UPDATE Ticket t SET t.status = 'CANCELLED' WHERE t.bookingId = :bookingId "
         + "AND t.entryTime IS NULL AND LOWER(t.status) = 'active'";
 
-    /**
-     * <b>Controller:</b> {@code BookingExpirationScheduler}
-     * <br><b>DAO method:</b> {@code BookingJpaController.expireNoShowBookings(Date, String)}
-     *
-     * <p>Returns how many live bookings other than the expiring booking still
-     * occupy or reserve a parking slot.</p>
-     */
-    public static final String OTHER_LIVE_BOOKINGS_FOR_SLOT =
-        "SELECT COUNT(b) FROM Booking b WHERE b.slotId.slotId = :slotId "
-        + "AND b.bookingId <> :bookingId "
-        + "AND LOWER(b.status) IN ('active', 'occupied', 'pending-approval', 'needs-review')";
-
-    /**
-     * <b>Controller:</b> {@code BookingExpirationScheduler}
-     * <br><b>DAO method:</b> {@code BookingJpaController.markOverstayBookings(Date)}
-     *
-     * <p>Returns occupied bookings that have passed their scheduled departure
-     * time so their overstay duration can be updated in Java.</p>
-     */
-    public static final String BOOKING_OVERSTAY_CANDIDATES =
-        "SELECT b FROM Booking b WHERE LOWER(b.status) = 'occupied' "
-        + "AND b.departureTime IS NOT NULL AND b.departureTime < :now";
-
     // =========================================================================
     // SlotStatusController  (GET/POST /api/v1/slots/status)
     // =========================================================================
@@ -320,61 +297,6 @@ public final class SQLCommands {
         + "AND LOWER(b.status) IN ('active', 'occupied') "
         + "ORDER BY b.bookingId DESC";
 
-    /**
-     * <b>Controller:</b> {@code SlotOperationalStateController}
-     * <br><b>DAO method:</b> {@code ParkingslotJpaController.findCompatibleEmptySlot(Integer)}
-     *
-     * <p>Finds an empty slot of the same type as the given slot, excluding
-     * the slot itself, that has no conflicting live bookings.</p>
-     */
-    public static final String FIND_COMPATIBLE_EMPTY_SLOT =
-        "SELECT s FROM Parkingslot s "
-        + "WHERE LOWER(s.status) IN ('empty', 'available') "
-        + "AND s.slotId <> :slotId "
-        + "AND LOWER(s.slotType) = ("
-        + "    SELECT LOWER(s2.slotType) FROM Parkingslot s2 WHERE s2.slotId = :slotId"
-        + ") "
-        + "AND NOT EXISTS ("
-        + "    SELECT 1 FROM Booking b "
-        + "    WHERE b.slotId.slotId = s.slotId "
-        + "    AND LOWER(b.status) IN ('active', 'occupied', 'pending-approval', 'needs-review')"
-        + ") "
-        + "ORDER BY s.slotId";
-
-    /**
-     * <b>Controller:</b> {@code SlotOperationalStateController}
-     * <br><b>DAO method:</b> {@code ParkingslotJpaController.updateSlotOperationalState(Integer, String, String, Integer)}
-     *
-     * <p>Cancels all active/pending tickets associated with a booking.</p>
-     */
-    public static final String CANCEL_TICKETS_FOR_BOOKING =
-        "UPDATE Ticket t SET t.status = 'CANCELED' "
-        + "WHERE t.bookingId.bookingId = :bookingId "
-        + "AND LOWER(t.status) IN ('active', 'pending')";
-
-    /**
-     * <b>Controller:</b> {@code SlotOperationalStateController}
-     * <br><b>DAO method:</b> {@code ParkingslotJpaController.updateSlotOperationalState(Integer, String, String, Integer)}
-     *
-     * <p>Marks paid payments as refund-pending and cancels unpaid ones for a
-     * booking that is being system-cancelled.</p>
-     */
-    public static final String MARK_PAYMENTS_REFUND_FOR_BOOKING =
-        "UPDATE Payment p SET p.status = "
-        + "CASE WHEN LOWER(p.status) = 'paid' THEN 'refund_pending' ELSE 'canceled' END, "
-        + "p.note = CONCAT(COALESCE(p.note, ''), ' | System maintenance cancellation') "
-        + "WHERE p.ticketId.bookingId.bookingId = :bookingId";
-
-    /**
-     * <b>Controller:</b> {@code SlotOperationalStateController}
-     * <br><b>DAO method:</b> {@code ParkingslotJpaController.updateSlotOperationalState(Integer, String, String, Integer)}
-     *
-     * <p>Creates an audit record for a slot state change operation.</p>
-     */
-    public static final String INSERT_SLOT_STATE_AUDIT =
-        "INSERT INTO dbo.Audit_log (staff_id, action, target_type, target_id, detail, created_at) "
-        + "VALUES (?1, ?2, ?3, ?4, ?5, SYSDATETIME())";
-
     // =========================================================================
     // StaffManagementController  (/api/v1/staff, /api/v1/staff/lock, /api/v1/staff/role)
     // =========================================================================
@@ -415,98 +337,6 @@ public final class SQLCommands {
         + "AND s.staffId <> :excludeId";
 
     // =========================================================================
-    // StaffDashboardController  (GET /api/v1/staff/dashboard)
-    // =========================================================================
-
-    /**
-     * <b>Controller:</b> {@code StaffDashboardController}
-     * <br><b>DAO method:</b> {@code PaymentJpaController.getTotalPaidRevenue()}
-     *
-     * <p>Returns the sum of {@code finalAmount} for all payments whose
-     * status is {@code paid}, or 0 if none exist.</p>
-     */
-    public static final String STAFF_DASHBOARD_TOTAL_PAID_REVENUE =
-        "SELECT COALESCE(SUM(p.finalAmount), 0) FROM Payment p "
-        + "WHERE LOWER(p.status) = 'paid'";
-
-    /**
-     * <b>Controller:</b> {@code StaffDashboardController}
-     * <br><b>DAO method:</b> {@code RevenueadjustmentJpaController.getTotalPostedRevenue()}
-     *
-     * <p>Returns the sum of {@code amount} for all revenue adjustments whose
-     * status is {@code posted}, or 0 if none exist.</p>
-     */
-    public static final String STAFF_DASHBOARD_TOTAL_POSTED_ADJUSTMENTS =
-        "SELECT COALESCE(SUM(r.amount), 0) FROM Revenueadjustment r "
-        + "WHERE LOWER(r.status) = 'posted'";
-
-    /**
-     * <b>Controller:</b> {@code StaffDashboardController}
-     * <br><b>DAO method:</b> {@code BookingJpaController.getVehicleTypeCounts()}
-     *
-     * <p>Returns one row per vehicle type with two columns:
-     * <ol>
-     *   <li>{@code t.typeName} — the vehicle type name</li>
-     *   <li>{@code COUNT(b)} — number of active/occupied bookings for that type</li>
-     * </ol>
-     * </p>
-     */
-    public static final String STAFF_DASHBOARD_VEHICLE_TYPE_COUNTS =
-        "SELECT t.typeName, COUNT(b) FROM Booking b "
-        + "JOIN b.vehicleTypeId t "
-        + "WHERE LOWER(b.status) IN ('occupied', 'active') "
-        + "GROUP BY t.typeName";
-
-    /**
-     * <b>Controller:</b> {@code StaffDashboardController}
-     * <br><b>DAO method:</b> {@code PaymentJpaController.getTodayPaymentRevenue(Date, Date)}
-     *
-     * <p>Returns the sum of {@code finalAmount} for paid payments whose
-     * payment time falls within the supplied date range, or 0 if none exist.
-     * Uses named parameters {@code :todayStart} and {@code :tomorrowStart}.</p>
-     */
-    public static final String STAFF_DASHBOARD_TODAY_PAID_REVENUE =
-        "SELECT COALESCE(SUM(p.finalAmount), 0) FROM Payment p "
-        + "WHERE LOWER(p.status) = 'paid' "
-        + "AND p.paymentTime >= :todayStart AND p.paymentTime < :tomorrowStart";
-
-    /**
-     * <b>Controller:</b> {@code StaffDashboardController}
-     * <br><b>DAO method:</b> {@code PaymentJpaController.getTodayPaymentCounts(Date, Date)}
-     *
-     * <p>Returns a single row with three columns:
-     * <ol>
-     *   <li>total payment count for the supplied date range</li>
-     *   <li>paid count for the range</li>
-     *   <li>unpaid count (pending, failed, canceled, cancelled) for the range</li>
-     * </ol>
-     * Uses named parameters {@code :todayStart} and {@code :tomorrowStart}.</p>
-     */
-    public static final String STAFF_DASHBOARD_TODAY_PAYMENT_COUNTS =
-        "SELECT COUNT(p), "
-        + "COALESCE(SUM(CASE WHEN LOWER(p.status) = 'paid' THEN 1 ELSE 0 END), 0), "
-        + "COALESCE(SUM(CASE WHEN LOWER(p.status) IN ('pending', 'failed', 'canceled', 'cancelled') THEN 1 ELSE 0 END), 0) "
-        + "FROM Payment p "
-        + "WHERE p.paymentTime >= :todayStart AND p.paymentTime < :tomorrowStart";
-
-    /**
-     * <b>Controller:</b> {@code StaffDashboardController}
-     * <br><b>DAO method:</b> {@code RevenueadjustmentJpaController.getTodayPostedStats(Date, Date)}
-     *
-     * <p>Returns a single row with two columns:
-     * <ol>
-     *   <li>{@code SUM(r.amount)} — total posted adjustment amount for the range</li>
-     *   <li>{@code COUNT(r)} — count of posted adjustments for the range</li>
-     * </ol>
-     * Uses named parameters {@code :todayStart} and {@code :tomorrowStart}.</p>
-     */
-    public static final String STAFF_DASHBOARD_TODAY_ADJUSTMENT_STATS =
-        "SELECT COALESCE(SUM(r.amount), 0), COUNT(r) "
-        + "FROM Revenueadjustment r "
-        + "WHERE LOWER(r.status) = 'posted' "
-        + "AND r.createdAt >= :todayStart AND r.createdAt < :tomorrowStart";
-
-    // =========================================================================
     // LoginAPIController  (POST /api/v1/auth/login)
     // =========================================================================
 
@@ -524,19 +354,6 @@ public final class SQLCommands {
         + "OR s.phone = :input";
 
     // =========================================================================
-    // ProfileController  (GET/POST/PUT /api/v1/admin/profile)
-    // =========================================================================
-
-    /**
-     * <b>Controller:</b> {@code ProfileController}
-     * <br><b>DAO method:</b> {@code StaffJpaController.isEmailUsedByAnotherStaff(String, Integer)}
-     *
-     * <p>Returns the count of staff members with the given email address,
-     * excluding a specific staff identifier.</p>
-     */
-    public static final String STAFF_COUNT_BY_EMAIL_EXCLUDING =
-        "SELECT COUNT(s) FROM Staff s WHERE LOWER(s.email) = LOWER(:email) "
-        + "AND s.staffId <> :excludeId";
     // VehicleTrackingController  (GET /api/v1/vehicles/active)
     // =========================================================================
 
@@ -581,24 +398,6 @@ public final class SQLCommands {
         + "   OR t.check_out_time IS NOT NULL "
         + "   OR EXISTS (SELECT 1 FROM dbo.Parking_log pl WHERE pl.ticket_id = t.ticket_id) "
         + "ORDER BY COALESCE(last_log.action_time, t.check_out_time, t.entry_time) DESC, t.ticket_id DESC";
-
-    // =========================================================================
-    // TicketQRController (GET /api/v1/tickets/{id}/qr)
-    // =========================================================================
-
-    /**
-     * <b>Controller:</b> {@code TicketQRController}
-     * <br><b>DAO method:</b> {@code TicketJpaController.getQrDetails(int)}
-     *
-     * <p>Returns details about a ticket QR scan.</p>
-     */
-    public static final String TICKET_QR_DETAILS =
-        "SELECT t.ticket_id, b.booking_id, t.qr_code, t.status, "
-        + "b.customer_name, b.license_plate, b.target_time, b.departure_time, s.slot_code "
-        + "FROM dbo.Ticket t "
-        + "JOIN dbo.Booking b ON t.booking_id = b.booking_id OR t.note = ? + CAST(b.booking_id AS varchar(20)) "
-        + "JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id "
-        + "WHERE t.ticket_id = ?";
 
     // =========================================================================
     // Finance, Config & Report controllers
@@ -650,26 +449,6 @@ public final class SQLCommands {
         "SELECT s FROM SystemConfig s ORDER BY s.configKey";
 
     /**
-     * <b>Controller:</b> {@code SystemConfigController}
-     * <br><b>DAO method:</b> {@code SystemConfigJpaController.getValue(String)}
-     *
-     * <p>Returns the value for one configuration key.</p>
-     */
-    public static final String SYSTEM_CONFIG_VALUE =
-        "SELECT s.configValue FROM SystemConfig s WHERE s.configKey = :configKey";
-
-    /**
-     * <b>Controller:</b> {@code RefundExceptionController}
-     * <br><b>DAO method:</b> {@code RefundexceptionJpaController.list(...)}
-     *
-     * <p>Lists refund exceptions with relations initialized for filters and JSON output.</p>
-     */
-    public static final String REFUND_EXCEPTION_LIST =
-        "SELECT r FROM Refundexception r LEFT JOIN FETCH r.bookingId LEFT JOIN FETCH r.ticketId "
-        + "LEFT JOIN FETCH r.paymentId LEFT JOIN FETCH r.createdBy LEFT JOIN FETCH r.handledBy "
-        + "ORDER BY r.createdAt DESC";
-
-    /**
      * <b>Controller:</b> {@code RefundExceptionController}
      * <br><b>DAO method:</b> {@code AuditlogJpaController.listForTarget(String, String)}
      *
@@ -688,103 +467,6 @@ public final class SQLCommands {
     public static final String PAYMENT_BOOKING_BY_TXN_REF =
         "SELECT b FROM Booking b JOIN FETCH b.slotId s JOIN FETCH s.areaId "
         + "JOIN FETCH b.vehicleTypeId WHERE b.vnpayTxnRef = :txnRef";
-
-    /**
-     * <b>Controller:</b> {@code ReportController}
-     * <br><b>DAO method:</b> {@code PaymentJpaController.generateReport(...)}
-     *
-     * <p>Daily paid revenue and ticket counts.</p>
-     */
-    public static final String REPORT_DAILY_PAID_NATIVE =
-        "SELECT CONVERT(date, p.payment_time), COUNT(*), COUNT(*), COALESCE(SUM(p.final_amount), 0) "
-        + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id "
-        + "WHERE p.payment_time >= ? AND p.payment_time < ? "
-        + "AND LOWER(LTRIM(RTRIM(p.status))) IN ('paid', 'verified', 'completed', 'success') "
-        + "GROUP BY CONVERT(date, p.payment_time) ORDER BY CONVERT(date, p.payment_time)";
-
-    /**
-     * <b>Controller:</b> {@code ReportController}
-     * <br><b>DAO method:</b> {@code PaymentJpaController.generateReport(...)}
-     *
-     * <p>Monthly paid revenue rows.</p>
-     */
-    public static final String REPORT_MONTHLY_PAID_NATIVE =
-        "SELECT CONVERT(char(7), p.payment_time, 126), COUNT(*), COALESCE(SUM(p.final_amount), 0) "
-        + "FROM dbo.Payment p WHERE p.payment_time >= ? AND p.payment_time < ? "
-        + "AND LOWER(LTRIM(RTRIM(p.status))) IN ('paid', 'verified', 'completed', 'success') "
-        + "GROUP BY CONVERT(char(7), p.payment_time, 126) ORDER BY CONVERT(char(7), p.payment_time, 126)";
-
-    /**
-     * <b>Controller:</b> {@code ReportController}
-     * <br><b>DAO method:</b> {@code PaymentJpaController.generateReport(...)}
-     *
-     * <p>Payment status counts for tickets checked out in a date range.</p>
-     */
-    public static final String REPORT_STATUS_NATIVE =
-        "SELECT LOWER(LTRIM(RTRIM(pay.status))), COUNT(*) FROM dbo.Ticket t "
-        + "OUTER APPLY (SELECT TOP 1 p.status FROM dbo.Payment p WHERE p.ticket_id = t.ticket_id "
-        + "ORDER BY p.payment_time DESC, p.payment_id DESC) pay "
-        + "WHERE t.check_out_time >= ? AND t.check_out_time < ? "
-        + "GROUP BY LOWER(LTRIM(RTRIM(pay.status)))";
-
-    /**
-     * <b>Controller:</b> {@code ReportController}
-     * <br><b>DAO method:</b> {@code PaymentJpaController.generateReport(...)}
-     *
-     * <p>Revenue grouped by vehicle type.</p>
-     */
-    public static final String REPORT_VEHICLE_TYPE_NATIVE =
-        "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*), "
-        + "COALESCE(SUM(CASE WHEN LOWER(LTRIM(RTRIM(pay.status))) IN ('paid', 'verified', 'completed', 'success') "
-        + "THEN COALESCE(pay.final_amount, 0) ELSE 0 END), 0) "
-        + "FROM dbo.Ticket t "
-        + "LEFT JOIN dbo.Booking b ON t.booking_id = b.booking_id OR t.note = 'BOOKING_ID=' + CAST(b.booking_id AS varchar(20)) "
-        + "LEFT JOIN dbo.Vehicle veh ON t.vehicle_id = veh.vehicle_id "
-        + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = COALESCE(b.vehicle_type_id, veh.vehicle_type_id) "
-        + "OUTER APPLY (SELECT TOP 1 p.status, p.final_amount FROM dbo.Payment p WHERE p.ticket_id = t.ticket_id "
-        + "ORDER BY p.payment_time DESC, p.payment_id DESC) pay "
-        + "WHERE t.check_out_time >= ? AND t.check_out_time < ? "
-        + "GROUP BY COALESCE(vt.type_name, 'Unknown') ORDER BY COALESCE(vt.type_name, 'Unknown')";
-
-    /**
-     * <b>Controller:</b> {@code ReportController}
-     * <br><b>DAO method:</b> {@code PaymentJpaController.generateReport(...)}
-     *
-     * <p>Revenue grouped by parking area.</p>
-     */
-    public static final String REPORT_VENUE_NATIVE =
-        "SELECT a.area_code, COUNT(t.ticket_id), "
-        + "COALESCE(SUM(CASE WHEN LOWER(LTRIM(RTRIM(pay.status))) IN ('paid', 'verified', 'completed', 'success') "
-        + "THEN COALESCE(pay.final_amount, 0) ELSE 0 END), 0) "
-        + "FROM dbo.Ticket t JOIN dbo.Booking b ON t.booking_id = b.booking_id "
-        + "JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id JOIN dbo.Parking_area a ON s.area_id = a.area_id "
-        + "OUTER APPLY (SELECT TOP 1 p.status, p.final_amount FROM dbo.Payment p WHERE p.ticket_id = t.ticket_id "
-        + "ORDER BY p.payment_time DESC, p.payment_id DESC) pay "
-        + "WHERE t.check_out_time >= ? AND t.check_out_time < ? GROUP BY a.area_code ORDER BY a.area_code";
-
-    /**
-     * <b>Controller:</b> {@code ReportController}
-     * <br><b>DAO method:</b> {@code PaymentJpaController.generateReport(...)}
-     *
-     * <p>Counts all parking slots for utilization calculation.</p>
-     */
-    public static final String REPORT_SLOT_COUNT_NATIVE =
-        "SELECT COUNT(*) FROM dbo.Parking_slot";
-
-    /**
-     * <b>Controller:</b> {@code ReportController}
-     * <br><b>DAO method:</b> {@code PaymentJpaController.generateReport(...)}
-     *
-     * <p>Calculates occupied minutes clipped to the requested date range.</p>
-     */
-    public static final String REPORT_UTILIZATION_NATIVE =
-        "SELECT COALESCE(SUM(CASE WHEN t.entry_time IS NULL OR t.check_out_time IS NULL THEN 0 "
-        + "ELSE CASE WHEN DATEDIFF(minute, CASE WHEN t.entry_time < ? THEN ? ELSE t.entry_time END, "
-        + "CASE WHEN t.check_out_time > ? THEN ? ELSE t.check_out_time END) < 0 THEN 0 "
-        + "ELSE DATEDIFF(minute, CASE WHEN t.entry_time < ? THEN ? ELSE t.entry_time END, "
-        + "CASE WHEN t.check_out_time > ? THEN ? ELSE t.check_out_time END) END END), 0) "
-        + "FROM dbo.Ticket t WHERE t.entry_time IS NOT NULL AND t.check_out_time IS NOT NULL "
-        + "AND t.check_out_time > ? AND t.entry_time < ?";
 
     // =========================================================================
     // PaymentController  (/api/v1/payment/*)
@@ -841,15 +523,6 @@ public final class SQLCommands {
 
     /**
      * <b>Controller:</b> {@code PaymentController}
-     * <br><b>DAO method:</b> {@code TicketJpaController.createTicketForBooking(int, String, long, boolean)}
-     *
-     * <p>Stores the final QR text after the ticket id is known.</p>
-     */
-    public static final String PAYMENT_UPDATE_TICKET_QR_NATIVE =
-        "UPDATE dbo.Ticket SET qr_code = ? WHERE ticket_id = ?";
-
-    /**
-     * <b>Controller:</b> {@code PaymentController}
      * <br><b>DAO method:</b> {@code TicketJpaController.findByTxnRef(String)}
      *
      * <p>Finds a ticket by the VNPay transaction reference stored on booking.</p>
@@ -887,21 +560,4 @@ public final class SQLCommands {
      */
     public static final String PAYMENT_INSERT_METHOD_NATIVE =
         "INSERT INTO dbo.Payment_method (method_name, is_active) OUTPUT INSERTED.payment_method_id VALUES (?, 1)";
-
-    /**
-     * <b>Controller:</b> {@code PaymentController}
-     * <br><b>DAO method:</b> {@code TicketJpaController.ensurePayment(EntityManager, int, String, long, boolean)}
-     *
-     * <p>Creates or updates the payment row associated with a booking ticket.</p>
-     */
-    public static final String PAYMENT_UPSERT_FOR_TICKET_NATIVE =
-        "IF EXISTS (SELECT 1 FROM dbo.Payment WHERE ticket_id = ?) "
-        + "UPDATE dbo.Payment SET payment_method_id = ?, "
-        + "amount = CASE WHEN LOWER(LTRIM(RTRIM(status))) IN ('paid','refunded','refund_pending') THEN amount ELSE ? END, "
-        + "final_amount = CASE WHEN LOWER(LTRIM(RTRIM(status))) IN ('paid','refunded','refund_pending') THEN final_amount ELSE ? END, "
-        + "status = CASE WHEN LOWER(LTRIM(RTRIM(status))) IN ('paid','refunded','refund_pending','canceled','failed') THEN status ELSE ? END, "
-        + "payment_time = CASE WHEN ? = 'paid' AND LOWER(LTRIM(RTRIM(status))) <> 'paid' THEN GETDATE() ELSE payment_time END, "
-        + "note = N'Booking QR payment updated' WHERE ticket_id = ? "
-        + "ELSE INSERT INTO dbo.Payment (ticket_id, payment_method_id, amount, discount, final_amount, status, note) "
-        + "VALUES (?, ?, ?, 0, ?, ?, N'Booking QR payment created')";
 }

@@ -5,7 +5,6 @@
 package dao;
 
 import dao.exceptions.NonexistentEntityException;
-import dao.exceptions.PreexistingEntityException;
 import dto.SystemConfig;
 import java.io.Serializable;
 import java.util.Date;
@@ -14,10 +13,7 @@ import java.util.List;
 import java.util.Map;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
-import javax.persistence.Query;
 import javax.persistence.EntityNotFoundException;
-import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Root;
 import constants.SQLCommands;
 
 /**
@@ -44,52 +40,6 @@ public class SystemConfigJpaController implements Serializable {
         return emf.createEntityManager();
     }
 
-    public void create(SystemConfig systemConfig) throws PreexistingEntityException, Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            em.persist(systemConfig);
-            em.getTransaction().commit();
-            invalidateCache();
-        } catch (Exception ex) {
-            if (findSystemConfig(systemConfig.getConfigKey()) != null) {
-                throw new PreexistingEntityException("SystemConfig " + systemConfig + " already exists.", ex);
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    public void edit(SystemConfig systemConfig) throws NonexistentEntityException, Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            systemConfig = em.merge(systemConfig);
-            em.getTransaction().commit();
-            invalidateCache();
-            // Clear L2 cache for SystemConfig to propagate changes instantly
-            em.getEntityManagerFactory().getCache().evict(SystemConfig.class, systemConfig.getConfigKey());
-        } catch (Exception ex) {
-            String msg = ex.getLocalizedMessage();
-            if (msg == null || msg.length() == 0) {
-                String id = systemConfig.getConfigKey();
-                if (findSystemConfig(id) == null) {
-                    throw new NonexistentEntityException("The systemConfig with id " + id + " no longer exists.");
-                }
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
     public void destroy(String id) throws NonexistentEntityException {
         EntityManager em = null;
         try {
@@ -112,47 +62,10 @@ public class SystemConfigJpaController implements Serializable {
         }
     }
 
-    public List<SystemConfig> findSystemConfigEntities() {
-        return findSystemConfigEntities(true, -1, -1);
-    }
-
-    public List<SystemConfig> findSystemConfigEntities(int maxResults, int firstResult) {
-        return findSystemConfigEntities(false, maxResults, firstResult);
-    }
-
-    private List<SystemConfig> findSystemConfigEntities(boolean all, int maxResults, int firstResult) {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(SystemConfig.class));
-            Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
-            return q.getResultList();
-        } finally {
-            em.close();
-        }
-    }
-
     public SystemConfig findSystemConfig(String id) {
         EntityManager em = getEntityManager();
         try {
             return em.find(SystemConfig.class, id);
-        } finally {
-            em.close();
-        }
-    }
-
-    public int getSystemConfigCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<SystemConfig> rt = cq.from(SystemConfig.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
         } finally {
             em.close();
         }

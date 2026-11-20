@@ -1,6 +1,5 @@
 package utils;
 
-import dao.PaymentJpaController;
 import dao.StaffJpaController;
 import dto.Payment;
 import dto.PaymentStatusHistory;
@@ -8,7 +7,6 @@ import dto.PaymentStatusOverride;
 import dto.Staff;
 import java.math.BigDecimal;
 import java.util.Date;
-import java.util.List;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 
@@ -35,7 +33,6 @@ import javax.persistence.EntityManagerFactory;
 public class PaymentValidationService {
 
     private final EntityManagerFactory emf;
-    private final PaymentJpaController paymentDao;
     private final StaffJpaController staffDao;
     private final AuditlogHelper auditLog;
 
@@ -44,7 +41,6 @@ public class PaymentValidationService {
      */
     public PaymentValidationService(EntityManagerFactory emf) {
         this.emf = emf;
-        this.paymentDao = new PaymentJpaController(emf);
         this.staffDao = new StaffJpaController(emf);
         this.auditLog = new AuditlogHelper(emf);
     }
@@ -52,29 +48,6 @@ public class PaymentValidationService {
     // ═══════════════════════════════════════════════════════════
     //  Public API
     // ═══════════════════════════════════════════════════════════
-
-    /**
-     * Validates that a payment is in a state that allows checkout.
-     * Called by both QR checkout and manual checkout paths.
-     *
-     * @param paymentId the payment to validate
-     * @return a {@link ValidationResult} indicating success or the reason for rejection
-     */
-    public ValidationResult validateForCheckout(Integer paymentId) {
-        if (paymentId == null) {
-            return ValidationResult.failure("PAYMENT_NOT_FOUND", "No payment record exists for this ticket.");
-        }
-        Payment payment = paymentDao.findPayment(paymentId);
-        if (payment == null) {
-            return ValidationResult.failure("PAYMENT_NOT_FOUND", "Payment record not found.");
-        }
-        PaymentStatus status = PaymentStatus.fromDb(payment.getStatus());
-        if (!status.allowsCheckout()) {
-            return ValidationResult.failure("PAYMENT_NOT_VERIFIED",
-                    "Payment must be Verified before checkout. Current status: " + status.getDbValue());
-        }
-        return ValidationResult.success(payment);
-    }
 
     /**
      * Records cash collection by a staff member.
@@ -244,9 +217,6 @@ public class PaymentValidationService {
         }
 
         PaymentStatus target = PaymentStatus.fromDb(newStatus);
-        if (target == null) {
-            return ValidationResult.failure("INVALID_STATUS", "Unknown payment status: " + newStatus);
-        }
 
         EntityManager em = null;
         try {
@@ -259,7 +229,6 @@ public class PaymentValidationService {
                 return ValidationResult.failure("PAYMENT_NOT_FOUND", "Payment record not found.");
             }
 
-            PaymentStatus current = PaymentStatus.fromDb(payment.getStatus());
             String previousStatus = payment.getStatus();
 
             // Update payment status
@@ -288,28 +257,6 @@ public class PaymentValidationService {
         } catch (RuntimeException ex) {
             rollback(em);
             throw ex;
-        } finally {
-            if (em != null && em.isOpen()) em.close();
-        }
-    }
-
-    /**
-     * Convenience method: looks up a payment by ticket ID.
-     *
-     * @param ticketId the ticket identifier
-     * @return the payment, or null if none exists
-     */
-    public Payment findPaymentByTicket(Integer ticketId) {
-        if (ticketId == null) return null;
-        EntityManager em = null;
-        try {
-            em = emf.createEntityManager();
-            List<Payment> results = em.createQuery(
-                    "SELECT p FROM Payment p WHERE p.ticketId.ticketId = :ticketId", Payment.class)
-                    .setParameter("ticketId", ticketId)
-                    .setMaxResults(1)
-                    .getResultList();
-            return results.isEmpty() ? null : results.get(0);
         } finally {
             if (em != null && em.isOpen()) em.close();
         }

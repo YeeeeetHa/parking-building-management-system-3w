@@ -129,7 +129,7 @@ public class QrPreviewService {
                 java.time.LocalDateTime target = new java.sql.Timestamp(
                         booking.getTargetTime().getTime()).toLocalDateTime();
                 result.earlyArrival = now.isBefore(
-                        target.minusMinutes(Math.max(0, earlyCheckInMinutes)));
+                        target.minusMinutes(earlyCheckInMinutes));
                 result.earlyCheckInMinutes = earlyCheckInMinutes;
             }
             return result;

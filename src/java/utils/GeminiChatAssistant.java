@@ -122,8 +122,8 @@ public class GeminiChatAssistant {
         }
 
         if (containsAny(normalized,
-                "monthly", "monthly pass", "month pass", "subscription", "subscribe",
-                "long term", "my passes", "my pass",
+                "monthly", "month pass", "subscription", "subscribe",
+                "long term", "my pass",
                 "hang thang", "hàng tháng", "the thang", "thẻ tháng", "dai han", "dài hạn")) {
             return AIChatboxContent.ANSWER_MONTHLY_PASS;
         }
@@ -154,7 +154,7 @@ public class GeminiChatAssistant {
         }
 
         if (containsAny(normalized,
-                "book", "reserve", "reservation", "booking", "dat cho", "đặt chỗ", "dat xe", "đặt xe")) {
+                "book", "reserve", "reservation", "dat cho", "đặt chỗ", "dat xe", "đặt xe")) {
             return AIChatboxContent.ANSWER_BOOKING;
         }
 
@@ -187,7 +187,7 @@ public class GeminiChatAssistant {
         if (containsAny(normalized,
                 "terms of service", "term of service", "service terms",
                 "terms and conditions", "terms & conditions", "terms &amp; conditions",
-                "acceptable use", "eligibility", "acceptance", "rules", "rule",
+                "acceptable use", "eligibility", "acceptance", "rule",
                 "dieu khoan", "điều khoản", "quy dinh", "quy định")) {
             return AIChatboxContent.ANSWER_TERMS_OF_SERVICE;
         }
@@ -212,9 +212,8 @@ public class GeminiChatAssistant {
      * @return true if the text mentions parking concepts
      */
     private boolean isParkingRelated(String value) {
-        return containsAny(value, "parking", "smartparking", "driver", "arrival", "departure",
-                "license plate", "qr", "check in", "check out", "check-in", "check-out",
-                "walk in", "walk-in", "monthly", "pass", "floor", "grace", "overstay");
+        return containsAny(value, "parking", "driver", "arrival", "departure",
+                "license plate", "pass");
     }
 
     /**
