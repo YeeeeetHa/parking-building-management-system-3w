@@ -92,7 +92,7 @@ public final class SmtpSettings {
 
         // Auto-enable mock mode when credentials are absent to avoid HTTP 503 errors locally.
         // This preserves real SMTP delivery whenever credentials are properly configured.
-        boolean credentialsMissing = blank(username) || blank(password);
+        boolean credentialsMissing = HelperUtils.blank(username) || HelperUtils.blank(password);
         boolean mock = explicitMock || credentialsMissing;
 
         if (credentialsMissing && !explicitMock) {
@@ -117,8 +117,8 @@ public final class SmtpSettings {
      * @return true if mandatory host, port, username, password, and sender email are present
      */
     public boolean isConfigured() {
-        return !blank(host) && port > 0 && !blank(username)
-                && !blank(password) && !blank(fromEmail);
+        return !HelperUtils.blank(host) && port > 0 && !HelperUtils.blank(username)
+                && !HelperUtils.blank(password) && !HelperUtils.blank(fromEmail);
     }
 
     public String getHost() { return host; }
@@ -135,9 +135,9 @@ public final class SmtpSettings {
 
     private static String setting(Properties fileProps, String name, String fallback) {
         String value = System.getProperty(name);
-        if (blank(value)) value = System.getenv(name);
-        if (blank(value) && fileProps != null) value = fileProps.getProperty(name);
-        return blank(value) ? fallback : value.trim();
+        if (HelperUtils.blank(value)) value = System.getenv(name);
+        if (HelperUtils.blank(value) && fileProps != null) value = fileProps.getProperty(name);
+        return HelperUtils.blank(value) ? fallback : value.trim();
     }
 
     private static int integerSetting(Properties fileProps, String name, int fallback) {
@@ -157,10 +157,6 @@ public final class SmtpSettings {
         if ("false".equalsIgnoreCase(value) || "0".equals(value)
                 || "no".equalsIgnoreCase(value)) return false;
         return fallback;
-    }
-
-    private static boolean blank(String value) {
-        return value == null || value.trim().isEmpty();
     }
 }
 

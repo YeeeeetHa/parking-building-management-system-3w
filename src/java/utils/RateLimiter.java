@@ -38,36 +38,24 @@ public final class RateLimiter {
         }
         try {
             SystemConfigJpaController configDao = JpaFactory.getSystemConfigController();
-            
-            String ipMaxStr = configDao.getValue("RATE_LIMIT_IP_MAX");
-            if (ipMaxStr != null) {
-                ipMaxRequests = Math.max(1, Integer.parseInt(ipMaxStr.trim()));
-            }
-            
-            String customerMaxStr = configDao.getValue("RATE_LIMIT_CUSTOMER_MAX");
-            if (customerMaxStr != null) {
-                customerMaxRequests = Math.max(1, Integer.parseInt(customerMaxStr.trim()));
-            }
-            
-            String ipWindowStr = configDao.getValue("RATE_LIMIT_IP_WINDOW_SECONDS");
-            if (ipWindowStr != null) {
-                ipWindowMillis = Math.max(1, Long.parseLong(ipWindowStr.trim())) * 1000L;
-            } else {
-                ipWindowMillis = 60_000L;
-            }
-
-            String customerWindowStr = configDao.getValue("RATE_LIMIT_CUSTOMER_WINDOW_SECONDS");
-            if (customerWindowStr != null) {
-                customerWindowMillis = Math.max(1, Long.parseLong(customerWindowStr.trim())) * 1000L;
-            } else {
-                customerWindowMillis = 60_000L;
-            }
-
-            lastConfigFetchTime = now;
-        } catch (Exception e) {
-            // Silently swallow and enforce previous configuration or defaults to avoid crashing APIs
-            lastConfigFetchTime = now;
+            ipMaxRequests = readPositiveInt(configDao, "RATE_LIMIT_IP_MAX", ipMaxRequests);
+            customerMaxRequests = readPositiveInt(configDao, "RATE_LIMIT_CUSTOMER_MAX", customerMaxRequests);
+            ipWindowMillis = readWindowMillis(configDao, "RATE_LIMIT_IP_WINDOW_SECONDS", 60_000L);
+            customerWindowMillis = readWindowMillis(configDao, "RATE_LIMIT_CUSTOMER_WINDOW_SECONDS", 60_000L);
+        } catch (Exception ignored) {
+            // Retain previous configuration or defaults to avoid crashing APIs.
         }
+        lastConfigFetchTime = now;
+    }
+
+    private int readPositiveInt(SystemConfigJpaController configDao, String key, int current) {
+        String raw = configDao.getValue(key);
+        return raw != null ? Math.max(1, Integer.parseInt(raw.trim())) : current;
+    }
+
+    private long readWindowMillis(SystemConfigJpaController configDao, String key, long defaultMillis) {
+        String raw = configDao.getValue(key);
+        return raw != null ? Math.max(1L, Long.parseLong(raw.trim())) * 1000L : defaultMillis;
     }
 
     /**
@@ -81,20 +69,15 @@ public final class RateLimiter {
         refreshConfigIfNeeded();
         long now = System.currentTimeMillis();
 
-        // 1. Validate IP rate limit
-        if (ip != null && !ip.trim().isEmpty()) {
-            if (isKeyLimited(ipRequestTimestamps, ip.trim(), ipMaxRequests, ipWindowMillis, now)) {
-                return true;
-            }
+        if (!HelperUtils.blank(ip)
+                && isKeyLimited(ipRequestTimestamps, ip.trim(), ipMaxRequests, ipWindowMillis, now)) {
+            return true;
         }
-
-        // 2. Validate customer email
-        if (email != null && !email.trim().isEmpty()) {
-            if (isKeyLimited(customerRequestTimestamps, "email:" + email.trim().toLowerCase(), customerMaxRequests, customerWindowMillis, now)) {
-                return true;
-            }
+        if (!HelperUtils.blank(email)
+                && isKeyLimited(customerRequestTimestamps, "email:" + email.trim().toLowerCase(),
+                        customerMaxRequests, customerWindowMillis, now)) {
+            return true;
         }
-
         return false;
     }
 
@@ -102,9 +85,7 @@ public final class RateLimiter {
         List<Long> timestamps = map.computeIfAbsent(key, k -> Collections.synchronizedList(new ArrayList<Long>()));
         synchronized (timestamps) {
             long cutoff = now - windowMillis;
-            // Clean up old entries
             timestamps.removeIf(t -> t < cutoff);
-
             if (timestamps.size() >= maxRequests) {
                 return true;
             }

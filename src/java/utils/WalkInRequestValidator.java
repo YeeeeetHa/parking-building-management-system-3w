@@ -5,7 +5,6 @@ package utils;
  */
 public final class WalkInRequestValidator {
 
-    private static final String EMAIL_PATTERN = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
     private static final String IDEMPOTENCY_KEY_PATTERN = "[A-Za-z0-9._:-]{8,100}";
 
     private WalkInRequestValidator() {
@@ -19,7 +18,7 @@ public final class WalkInRequestValidator {
         if (slotId == null || slotId.intValue() <= 0) {
             return ValidationResult.invalid("INVALID_SLOT", "Select an available parking slot.");
         }
-        if (!hasText(email)) {
+        if (HelperUtils.blank(email)) {
             return ValidationResult.invalid("INVALID_EMAIL", "Customer email address is required.");
         }
         if (!isValidEmail(email)) {
@@ -29,7 +28,7 @@ public final class WalkInRequestValidator {
             return ValidationResult.invalid("INVALID_LICENSE_PLATE",
                     "The license plate does not match the selected vehicle type.");
         }
-        if (customerName != null && !customerName.trim().isEmpty()
+        if (!HelperUtils.blank(customerName)
                 && (customerName.trim().length() > 100 || !InputValidator.isValidVietnameseName(customerName))) {
             return ValidationResult.invalid("INVALID_CUSTOMER_NAME", "Enter a valid customer name.");
         }
@@ -41,7 +40,7 @@ public final class WalkInRequestValidator {
     }
 
     public static boolean isValidEmail(String email) {
-        return email != null && email.trim().length() <= 255 && email.trim().matches(EMAIL_PATTERN);
+        return email != null && email.trim().length() <= 255 && email.trim().matches(InputValidator.EMAIL_PATTERN);
     }
 
     public static String normalizeEmail(String email) {
@@ -53,16 +52,12 @@ public final class WalkInRequestValidator {
     }
 
     public static String plateKey(String licensePlate) {
-        return normalizeLicensePlate(licensePlate).replaceAll("[^A-Z0-9]", "");
+        return InputValidator.normalizePlate(licensePlate);
     }
 
     public static String normalizeCustomerName(String customerName) {
-        return customerName == null || customerName.trim().isEmpty()
+        return HelperUtils.blank(customerName)
                 ? "Walk-in Customer" : customerName.trim();
-    }
-
-    private static boolean hasText(String value) {
-        return value != null && !value.trim().isEmpty();
     }
 
     public static final class ValidationResult {

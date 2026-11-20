@@ -1,5 +1,6 @@
 package utils;
 
+import dao.AuditlogJpaController;
 import dao.StaffJpaController;
 import dto.Payment;
 import dto.PaymentStatusHistory;
@@ -34,7 +35,12 @@ public class PaymentValidationService {
 
     private final EntityManagerFactory emf;
     private final StaffJpaController staffDao;
-    private final AuditlogHelper auditLog;
+    private final AuditlogJpaController auditLogDao;
+
+    @FunctionalInterface
+    private interface PaymentAction {
+        ValidationResult apply(EntityManager em, Payment payment);
+    }
 
     /**
      * Creates a validation service backed by the given factory.
@@ -42,7 +48,7 @@ public class PaymentValidationService {
     public PaymentValidationService(EntityManagerFactory emf) {
         this.emf = emf;
         this.staffDao = new StaffJpaController(emf);
-        this.auditLog = new AuditlogHelper(emf);
+        this.auditLogDao = new AuditlogJpaController(emf);
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -66,55 +72,38 @@ public class PaymentValidationService {
             return ValidationResult.failure("INVALID_AMOUNT", "Collected amount must be positive.");
         }
 
-        Staff staff = staffDao.findStaff(staffId);
-        if (staff == null || !"active".equalsIgnoreCase(staff.getStatus())) {
+        Staff staff = findActiveStaff(staffId);
+        if (staff == null) {
             return ValidationResult.failure("STAFF_NOT_ACTIVE", "The staff member is not active.");
         }
 
-        EntityManager em = null;
-        try {
-            em = emf.createEntityManager();
-            em.getTransaction().begin();
-
-            Payment payment = em.find(Payment.class, paymentId);
-            if (payment == null) {
-                rollback(em);
-                return ValidationResult.failure("PAYMENT_NOT_FOUND", "Payment record not found.");
-            }
-
+        String[] previousStatusRef = new String[1];
+        ValidationResult result = executeOnPayment(paymentId, (em, payment) -> {
             PaymentStatus current = PaymentStatus.fromDb(payment.getStatus());
             PaymentStatus target = PaymentStatus.Collected;
-
             if (!PaymentStatus.isValidTransition(current, target)) {
-                rollback(em);
                 return ValidationResult.failure("INVALID_TRANSITION",
                         "Cannot transition from " + current.getDbValue() + " to " + target.getDbValue());
             }
 
             String previousStatus = payment.getStatus();
+            previousStatusRef[0] = previousStatus;
             payment.setStatus(target.getDbValue());
             payment.setCollectedByStaffId(staff);
             payment.setCollectedAmount(collectedAmount);
-
             em.merge(payment);
 
-            // Record status history
             persistHistory(em, payment, previousStatus, target.getDbValue(), staff, collectedAmount,
                     "Cash collected by staff");
-
-            em.getTransaction().commit();
-
-            auditLog.record(staffId, "PAYMENT_COLLECTED", "Payment", String.valueOf(paymentId),
-                    "Collected " + collectedAmount + " VND. Status: " + previousStatus + " → " + target.getDbValue());
-
             return ValidationResult.success(payment);
+        });
 
-        } catch (RuntimeException ex) {
-            rollback(em);
-            throw ex;
-        } finally {
-            if (em != null && em.isOpen()) em.close();
+        if (result.isSuccess()) {
+            recordAuditSafely(staffId, "PAYMENT_COLLECTED", paymentId,
+                    "Collected " + collectedAmount + " VND. Status: " + previousStatusRef[0]
+                    + " → " + PaymentStatus.Collected.getDbValue());
         }
+        return result;
     }
 
     /**
@@ -131,57 +120,39 @@ public class PaymentValidationService {
             return ValidationResult.failure("INVALID_PARAMETERS", "Payment ID and staff ID are required.");
         }
 
-        Staff staff = staffDao.findStaff(staffId);
-        if (staff == null || !"active".equalsIgnoreCase(staff.getStatus())) {
+        Staff staff = findActiveStaff(staffId);
+        if (staff == null) {
             return ValidationResult.failure("STAFF_NOT_ACTIVE", "The staff member is not active.");
         }
 
-        EntityManager em = null;
-        try {
-            em = emf.createEntityManager();
-            em.getTransaction().begin();
-
-            Payment payment = em.find(Payment.class, paymentId);
-            if (payment == null) {
-                rollback(em);
-                return ValidationResult.failure("PAYMENT_NOT_FOUND", "Payment record not found.");
-            }
-
+        String[] previousStatusRef = new String[1];
+        ValidationResult result = executeOnPayment(paymentId, (em, payment) -> {
             PaymentStatus current = PaymentStatus.fromDb(payment.getStatus());
             PaymentStatus target = PaymentStatus.Verified;
-
             if (!PaymentStatus.isValidTransition(current, target)) {
-                rollback(em);
                 return ValidationResult.failure("INVALID_TRANSITION",
                         "Cannot transition from " + current.getDbValue() + " to " + target.getDbValue()
                         + ". Payment must be Collected first.");
             }
 
             String previousStatus = payment.getStatus();
-            Date now = new Date();
+            previousStatusRef[0] = previousStatus;
             payment.setStatus(target.getDbValue());
             payment.setVerifiedByStaffId(staff);
-            payment.setVerificationTime(now);
-
+            payment.setVerificationTime(new Date());
             em.merge(payment);
 
-            // Record status history
             persistHistory(em, payment, previousStatus, target.getDbValue(), staff,
                     payment.getFinalAmount(), "Payment verified by staff");
-
-            em.getTransaction().commit();
-
-            auditLog.record(staffId, "PAYMENT_VERIFIED", "Payment", String.valueOf(paymentId),
-                    "Payment verified. Status: " + previousStatus + " → " + target.getDbValue());
-
             return ValidationResult.success(payment);
+        });
 
-        } catch (RuntimeException ex) {
-            rollback(em);
-            throw ex;
-        } finally {
-            if (em != null && em.isOpen()) em.close();
+        if (result.isSuccess()) {
+            recordAuditSafely(staffId, "PAYMENT_VERIFIED", paymentId,
+                    "Payment verified. Status: " + previousStatusRef[0]
+                    + " → " + PaymentStatus.Verified.getDbValue());
         }
+        return result;
     }
 
     /**
@@ -199,16 +170,15 @@ public class PaymentValidationService {
         if (paymentId == null || staffId == null) {
             return ValidationResult.failure("INVALID_PARAMETERS", "Payment ID and staff ID are required.");
         }
-        if (reason == null || reason.trim().isEmpty()) {
+        if (HelperUtils.blank(reason)) {
             return ValidationResult.failure("REASON_REQUIRED", "An override reason is required.");
         }
 
-        Staff staff = staffDao.findStaff(staffId);
-        if (staff == null || !"active".equalsIgnoreCase(staff.getStatus())) {
+        Staff staff = findActiveStaff(staffId);
+        if (staff == null) {
             return ValidationResult.failure("STAFF_NOT_ACTIVE", "The staff member is not active.");
         }
 
-        // Role check: only Manager and Admin can override
         String role = staff.getRole();
         if (role == null || !("admin".equalsIgnoreCase(role.trim())
                 || "manager".equalsIgnoreCase(role.trim()))) {
@@ -217,7 +187,45 @@ public class PaymentValidationService {
         }
 
         PaymentStatus target = PaymentStatus.fromDb(newStatus);
+        String trimmedReason = reason.trim();
+        String[] previousStatusRef = new String[1];
 
+        ValidationResult result = executeOnPayment(paymentId, (em, payment) -> {
+            String previousStatus = payment.getStatus();
+            previousStatusRef[0] = previousStatus;
+
+            payment.setStatus(target.getDbValue());
+            payment.setNote((payment.getNote() == null ? "" : payment.getNote() + " | ")
+                    + "Status overridden by " + staff.getName() + ": " + reason);
+            em.merge(payment);
+
+            persistHistory(em, payment, previousStatus, target.getDbValue(), staff,
+                    payment.getFinalAmount(), "OVERRIDE: " + reason);
+
+            PaymentStatusOverride override = new PaymentStatusOverride(
+                    payment, staff, previousStatus, target.getDbValue(), trimmedReason);
+            em.persist(override);
+            return ValidationResult.success(payment);
+        });
+
+        if (result.isSuccess()) {
+            recordAuditSafely(staffId, "PAYMENT_OVERRIDE", paymentId,
+                    "Override: " + previousStatusRef[0] + " → " + target.getDbValue()
+                    + " by " + staff.getName() + ". Reason: " + trimmedReason);
+        }
+        return result;
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    //  Internal helpers
+    // ═══════════════════════════════════════════════════════════
+
+    private Staff findActiveStaff(Integer staffId) {
+        Staff staff = staffDao.findStaff(staffId);
+        return (staff == null || !"active".equalsIgnoreCase(staff.getStatus())) ? null : staff;
+    }
+
+    private ValidationResult executeOnPayment(Integer paymentId, PaymentAction action) {
         EntityManager em = null;
         try {
             em = emf.createEntityManager();
@@ -229,31 +237,13 @@ public class PaymentValidationService {
                 return ValidationResult.failure("PAYMENT_NOT_FOUND", "Payment record not found.");
             }
 
-            String previousStatus = payment.getStatus();
-
-            // Update payment status
-            payment.setStatus(target.getDbValue());
-            payment.setNote((payment.getNote() == null ? "" : payment.getNote() + " | ")
-                    + "Status overridden by " + staff.getName() + ": " + reason);
-            em.merge(payment);
-
-            // Record status history
-            persistHistory(em, payment, previousStatus, target.getDbValue(), staff,
-                    payment.getFinalAmount(), "OVERRIDE: " + reason);
-
-            // Record override audit
-            PaymentStatusOverride override = new PaymentStatusOverride(
-                    payment, staff, previousStatus, target.getDbValue(), reason.trim());
-            em.persist(override);
-
-            em.getTransaction().commit();
-
-            auditLog.record(staffId, "PAYMENT_OVERRIDE", "Payment", String.valueOf(paymentId),
-                    "Override: " + previousStatus + " → " + target.getDbValue()
-                    + " by " + staff.getName() + ". Reason: " + reason.trim());
-
-            return ValidationResult.success(payment);
-
+            ValidationResult result = action.apply(em, payment);
+            if (result.isSuccess()) {
+                em.getTransaction().commit();
+            } else {
+                rollback(em);
+            }
+            return result;
         } catch (RuntimeException ex) {
             rollback(em);
             throw ex;
@@ -262,9 +252,13 @@ public class PaymentValidationService {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════
-    //  Internal helpers
-    // ═══════════════════════════════════════════════════════════
+    private void recordAuditSafely(int staffId, String action, Integer paymentId, String detail) {
+        try {
+            auditLogDao.record(staffId, action, "Payment", String.valueOf(paymentId), detail);
+        } catch (RuntimeException ignored) {
+            // Audit log write failures must never abort a committed payment transition.
+        }
+    }
 
     private void persistHistory(EntityManager em, Payment payment, String previousStatus,
             String newStatus, Staff staff, BigDecimal amount, String note) {
@@ -317,45 +311,5 @@ public class PaymentValidationService {
         public String getErrorCode() { return errorCode; }
         public String getMessage() { return message; }
         public Payment getPayment() { return payment; }
-    }
-
-    /**
-     * Lightweight audit-log helper that writes to Audit_log via native SQL
-     * (avoids the full JPA entity lifecycle overhead).
-     */
-    private static final class AuditlogHelper {
-        private final EntityManagerFactory emf;
-
-        AuditlogHelper(EntityManagerFactory emf) {
-            this.emf = emf;
-        }
-
-        void record(int staffId, String action, String targetType, String targetId, String detail) {
-            EntityManager em = null;
-            try {
-                em = emf.createEntityManager();
-                em.getTransaction().begin();
-                em.createNativeQuery(
-                        "INSERT INTO dbo.Audit_log (staff_id, action, target_type, target_id, detail, created_at) "
-                        + "VALUES (?, ?, ?, ?, ?, SYSDATETIME())")
-                        .setParameter(1, staffId)
-                        .setParameter(2, action)
-                        .setParameter(3, targetType)
-                        .setParameter(4, targetId)
-                        .setParameter(5, detail)
-                        .executeUpdate();
-                em.getTransaction().commit();
-            } catch (RuntimeException e) {
-                rollbackSilent(em);
-            } finally {
-                if (em != null && em.isOpen()) em.close();
-            }
-        }
-
-        private void rollbackSilent(EntityManager em) {
-            try {
-                if (em != null && em.getTransaction().isActive()) em.getTransaction().rollback();
-            } catch (RuntimeException ignored) { }
-        }
     }
 }

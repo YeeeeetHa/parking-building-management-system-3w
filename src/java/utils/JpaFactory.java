@@ -8,19 +8,19 @@ import dao.CustomerIssueJpaController;
 import dao.CustomerJpaController;
 import dao.FeedbackAttachmentJpaController;
 import dao.FeedbackJpaController;
+import dao.FloorJpaController;
 import dao.IssueAttachmentJpaController;
 import dao.MonthlyPassJpaController;
 import dao.MonthlyPassPlanJpaController;
 import dao.OverstayDebtJpaController;
 import dao.ParkingareaJpaController;
-import dao.FloorJpaController;
 import dao.ParkingslotJpaController;
 import dao.PricingrulesJpaController;
 import dao.RefundexceptionJpaController;
+import dao.ShifttemplateJpaController;
 import dao.SlotholdJpaController;
 import dao.StaffJpaController;
 import dao.StaffassignmentJpaController;
-import dao.ShifttemplateJpaController;
 import dao.SystemConfigJpaController;
 import dao.SystemNotificationJpaController;
 import dao.TicketJpaController;
@@ -28,6 +28,9 @@ import dao.VehicleJpaController;
 import dao.VehicleOwnershipHistoryJpaController;
 import dao.VehicletypeJpaController;
 import dao.WalkInJpaController;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.Persistence;
 
@@ -54,37 +57,7 @@ import javax.persistence.Persistence;
 public class JpaFactory {
 
     private static volatile EntityManagerFactory emf;
-
-    // ---------- Lazy singleton controllers ----------
-
-    private static volatile AuditlogJpaController auditlogController;
-    private static volatile BlacklistJpaController blacklistController;
-    private static volatile BookingJpaController bookingController;
-    private static volatile BuildingJpaController buildingController;
-    private static volatile CustomerJpaController customerController;
-    private static volatile CustomerIssueJpaController customerIssueController;
-    private static volatile FeedbackAttachmentJpaController feedbackAttachmentController;
-    private static volatile FeedbackJpaController feedbackController;
-    private static volatile IssueAttachmentJpaController issueAttachmentController;
-    private static volatile MonthlyPassJpaController monthlyPassController;
-    private static volatile MonthlyPassPlanJpaController monthlyPassPlanController;
-    private static volatile OverstayDebtJpaController overstayDebtController;
-    private static volatile ParkingareaJpaController parkingareaController;
-    private static volatile FloorJpaController floorController;
-    private static volatile ParkingslotJpaController parkingslotController;
-    private static volatile PricingrulesJpaController pricingrulesController;
-    private static volatile RefundexceptionJpaController refundexceptionController;
-    private static volatile SlotholdJpaController slotholdController;
-    private static volatile StaffJpaController staffController;
-    private static volatile StaffassignmentJpaController staffAssignmentController;
-    private static volatile ShifttemplateJpaController shiftTemplateController;
-    private static volatile SystemConfigJpaController systemConfigController;
-    private static volatile SystemNotificationJpaController systemNotificationController;
-    private static volatile TicketJpaController ticketController;
-    private static volatile VehicleJpaController vehicleController;
-    private static volatile VehicleOwnershipHistoryJpaController vehicleOwnershipHistoryController;
-    private static volatile VehicletypeJpaController vehicletypeController;
-    private static volatile WalkInJpaController walkInController;
+    private static final Map<Class<?>, Object> CONTROLLERS = new ConcurrentHashMap<>();
 
     // Prevent instantiation
     private JpaFactory() {
@@ -112,7 +85,7 @@ public class JpaFactory {
     }
 
     /**
-     * Closes the shared {@code EntityManagerFactory} and nulls all cached
+     * Closes the shared {@code EntityManagerFactory} and clears all cached
      * controller references. Call this on application shutdown (e.g. from a
      * {@code ServletContextListener#contextDestroyed}).
      */
@@ -122,33 +95,23 @@ public class JpaFactory {
                 emf.close();
             }
             emf = null;
+            CONTROLLERS.clear();
+        }
+    }
 
-            auditlogController = null;
-            blacklistController = null;
-            bookingController = null;
-            buildingController = null;
-            customerController = null;
-            customerIssueController = null;
-            feedbackAttachmentController = null;
-            feedbackController = null;
-            issueAttachmentController = null;
-            monthlyPassController = null;
-            monthlyPassPlanController = null;
-            overstayDebtController = null;
-            parkingareaController = null;
-            parkingslotController = null;
-            pricingrulesController = null;
-            refundexceptionController = null;
-            slotholdController = null;
-            staffController = null;
-            staffAssignmentController = null;
-            shiftTemplateController = null;
-            systemConfigController = null;
-            ticketController = null;
-            vehicleController = null;
-            vehicleOwnershipHistoryController = null;
-            vehicletypeController = null;
-            walkInController = null;
+    @SuppressWarnings("unchecked")
+    private static <T> T getController(Class<T> type, Function<EntityManagerFactory, T> creator) {
+        T existing = (T) CONTROLLERS.get(type);
+        if (existing != null) {
+            return existing;
+        }
+        synchronized (JpaFactory.class) {
+            existing = (T) CONTROLLERS.get(type);
+            if (existing == null) {
+                existing = creator.apply(getEntityManagerFactory());
+                CONTROLLERS.put(type, existing);
+            }
+            return existing;
         }
     }
 
@@ -157,69 +120,27 @@ public class JpaFactory {
     // ========================
 
     public static AuditlogJpaController getAuditlogController() {
-        if (auditlogController == null) {
-            synchronized (JpaFactory.class) {
-                if (auditlogController == null) {
-                    auditlogController = new AuditlogJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return auditlogController;
+        return getController(AuditlogJpaController.class, AuditlogJpaController::new);
     }
 
     public static BlacklistJpaController getBlacklistController() {
-        if (blacklistController == null) {
-            synchronized (JpaFactory.class) {
-                if (blacklistController == null) {
-                    blacklistController = new BlacklistJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return blacklistController;
+        return getController(BlacklistJpaController.class, BlacklistJpaController::new);
     }
 
     public static OverstayDebtJpaController getOverstayDebtController() {
-        if (overstayDebtController == null) {
-            synchronized (JpaFactory.class) {
-                if (overstayDebtController == null) {
-                    overstayDebtController = new OverstayDebtJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return overstayDebtController;
+        return getController(OverstayDebtJpaController.class, OverstayDebtJpaController::new);
     }
 
     public static BookingJpaController getBookingController() {
-        if (bookingController == null) {
-            synchronized (JpaFactory.class) {
-                if (bookingController == null) {
-                    bookingController = new BookingJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return bookingController;
+        return getController(BookingJpaController.class, BookingJpaController::new);
     }
 
     public static BuildingJpaController getBuildingController() {
-        if (buildingController == null) {
-            synchronized (JpaFactory.class) {
-                if (buildingController == null) {
-                    buildingController = new BuildingJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return buildingController;
+        return getController(BuildingJpaController.class, BuildingJpaController::new);
     }
 
     public static CustomerJpaController getCustomerController() {
-        if (customerController == null) {
-            synchronized (JpaFactory.class) {
-                if (customerController == null) {
-                    customerController = new CustomerJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return customerController;
+        return getController(CustomerJpaController.class, CustomerJpaController::new);
     }
 
     /**
@@ -228,244 +149,90 @@ public class JpaFactory {
      * @return the lazily initialized customer-issue controller
      */
     public static CustomerIssueJpaController getCustomerIssueController() {
-        if (customerIssueController == null) {
-            synchronized (JpaFactory.class) {
-                if (customerIssueController == null) {
-                    customerIssueController = new CustomerIssueJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return customerIssueController;
+        return getController(CustomerIssueJpaController.class, CustomerIssueJpaController::new);
     }
 
     public static FeedbackAttachmentJpaController getFeedbackAttachmentController() {
-        if (feedbackAttachmentController == null) {
-            synchronized (JpaFactory.class) {
-                if (feedbackAttachmentController == null) {
-                    feedbackAttachmentController = new FeedbackAttachmentJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return feedbackAttachmentController;
+        return getController(FeedbackAttachmentJpaController.class, FeedbackAttachmentJpaController::new);
     }
 
     public static FeedbackJpaController getFeedbackController() {
-        if (feedbackController == null) {
-            synchronized (JpaFactory.class) {
-                if (feedbackController == null) {
-                    feedbackController = new FeedbackJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return feedbackController;
+        return getController(FeedbackJpaController.class, FeedbackJpaController::new);
     }
 
     public static IssueAttachmentJpaController getIssueAttachmentController() {
-        if (issueAttachmentController == null) {
-            synchronized (JpaFactory.class) {
-                if (issueAttachmentController == null) {
-                    issueAttachmentController = new IssueAttachmentJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return issueAttachmentController;
+        return getController(IssueAttachmentJpaController.class, IssueAttachmentJpaController::new);
     }
 
     public static ParkingareaJpaController getParkingareaController() {
-        if (parkingareaController == null) {
-            synchronized (JpaFactory.class) {
-                if (parkingareaController == null) {
-                    parkingareaController = new ParkingareaJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return parkingareaController;
+        return getController(ParkingareaJpaController.class, ParkingareaJpaController::new);
     }
 
     public static ParkingslotJpaController getParkingslotController() {
-        if (parkingslotController == null) {
-            synchronized (JpaFactory.class) {
-                if (parkingslotController == null) {
-                    parkingslotController = new ParkingslotJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return parkingslotController;
+        return getController(ParkingslotJpaController.class, ParkingslotJpaController::new);
     }
 
     public static PricingrulesJpaController getPricingrulesController() {
-        if (pricingrulesController == null) {
-            synchronized (JpaFactory.class) {
-                if (pricingrulesController == null) {
-                    pricingrulesController = new PricingrulesJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return pricingrulesController;
+        return getController(PricingrulesJpaController.class, PricingrulesJpaController::new);
     }
 
     public static RefundexceptionJpaController getRefundexceptionController() {
-        if (refundexceptionController == null) {
-            synchronized (JpaFactory.class) {
-                if (refundexceptionController == null) {
-                    refundexceptionController = new RefundexceptionJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return refundexceptionController;
+        return getController(RefundexceptionJpaController.class, RefundexceptionJpaController::new);
     }
 
     public static SlotholdJpaController getSlotholdController() {
-        if (slotholdController == null) {
-            synchronized (JpaFactory.class) {
-                if (slotholdController == null) {
-                    slotholdController = new SlotholdJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return slotholdController;
+        return getController(SlotholdJpaController.class, SlotholdJpaController::new);
     }
 
     public static StaffJpaController getStaffController() {
-        if (staffController == null) {
-            synchronized (JpaFactory.class) {
-                if (staffController == null) {
-                    staffController = new StaffJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return staffController;
+        return getController(StaffJpaController.class, StaffJpaController::new);
     }
 
     public static StaffassignmentJpaController getStaffAssignmentController() {
-        if (staffAssignmentController == null) {
-            synchronized (JpaFactory.class) {
-                if (staffAssignmentController == null) {
-                    staffAssignmentController = new StaffassignmentJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return staffAssignmentController;
+        return getController(StaffassignmentJpaController.class, StaffassignmentJpaController::new);
     }
 
     public static ShifttemplateJpaController getShiftTemplateController() {
-        if (shiftTemplateController == null) {
-            synchronized (JpaFactory.class) {
-                if (shiftTemplateController == null) {
-                    shiftTemplateController = new ShifttemplateJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return shiftTemplateController;
+        return getController(ShifttemplateJpaController.class, ShifttemplateJpaController::new);
     }
 
     public static SystemConfigJpaController getSystemConfigController() {
-        if (systemConfigController == null) {
-            synchronized (JpaFactory.class) {
-                if (systemConfigController == null) {
-                    systemConfigController = new SystemConfigJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return systemConfigController;
+        return getController(SystemConfigJpaController.class, SystemConfigJpaController::new);
     }
 
     public static TicketJpaController getTicketController() {
-        if (ticketController == null) {
-            synchronized (JpaFactory.class) {
-                if (ticketController == null) {
-                    ticketController = new TicketJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return ticketController;
+        return getController(TicketJpaController.class, TicketJpaController::new);
     }
 
     public static VehicleJpaController getVehicleController() {
-        if (vehicleController == null) {
-            synchronized (JpaFactory.class) {
-                if (vehicleController == null) {
-                    vehicleController = new VehicleJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return vehicleController;
+        return getController(VehicleJpaController.class, VehicleJpaController::new);
     }
 
     public static VehicleOwnershipHistoryJpaController getVehicleOwnershipHistoryController() {
-        if (vehicleOwnershipHistoryController == null) {
-            synchronized (JpaFactory.class) {
-                if (vehicleOwnershipHistoryController == null) {
-                    vehicleOwnershipHistoryController = new VehicleOwnershipHistoryJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return vehicleOwnershipHistoryController;
+        return getController(VehicleOwnershipHistoryJpaController.class, VehicleOwnershipHistoryJpaController::new);
     }
 
     public static FloorJpaController getFloorController() {
-        if (floorController == null) {
-            synchronized (JpaFactory.class) {
-                if (floorController == null) {
-                    floorController = new FloorJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return floorController;
+        return getController(FloorJpaController.class, FloorJpaController::new);
     }
 
     public static VehicletypeJpaController getVehicletypeController() {
-        if (vehicletypeController == null) {
-            synchronized (JpaFactory.class) {
-                if (vehicletypeController == null) {
-                    vehicletypeController = new VehicletypeJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return vehicletypeController;
+        return getController(VehicletypeJpaController.class, VehicletypeJpaController::new);
     }
 
     public static WalkInJpaController getWalkInController() {
-        if (walkInController == null) {
-            synchronized (JpaFactory.class) {
-                if (walkInController == null) {
-                    walkInController = new WalkInJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return walkInController;
+        return getController(WalkInJpaController.class, WalkInJpaController::new);
     }
 
     public static MonthlyPassJpaController getMonthlyPassController() {
-        if (monthlyPassController == null) {
-            synchronized (JpaFactory.class) {
-                if (monthlyPassController == null) {
-                    monthlyPassController = new MonthlyPassJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return monthlyPassController;
+        return getController(MonthlyPassJpaController.class, MonthlyPassJpaController::new);
     }
 
     public static MonthlyPassPlanJpaController getMonthlyPassPlanController() {
-        if (monthlyPassPlanController == null) {
-            synchronized (JpaFactory.class) {
-                if (monthlyPassPlanController == null) {
-                    monthlyPassPlanController = new MonthlyPassPlanJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return monthlyPassPlanController;
+        return getController(MonthlyPassPlanJpaController.class, MonthlyPassPlanJpaController::new);
     }
 
     public static SystemNotificationJpaController getSystemNotificationController() {
-        if (systemNotificationController == null) {
-            synchronized (JpaFactory.class) {
-                if (systemNotificationController == null) {
-                    systemNotificationController = new SystemNotificationJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return systemNotificationController;
+        return getController(SystemNotificationJpaController.class, SystemNotificationJpaController::new);
     }
 }

@@ -2,22 +2,22 @@ package utils;
 
 import constants.ParkingConstants;
 import dao.StaffJpaController;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Manages in-memory staff session tokens (create, validate, revoke) and
  * resolves the staff role from the database via {@link StaffJpaController}.
  *
- * <p>The underlying token map is {@code static} so that all servlet instances
- * share the same session registry — matching the behaviour of the legacy
- * {@code dao_old.StaffDAO}.</p>
+ * <p>The underlying token store is {@code static} so that all servlet instances
+ * share the same session registry.</p>
  *
  * @author SmartParking Team
  */
 public class SessionManager {
 
-    private static final long TOKEN_TTL_MILLIS = ParkingConstants.SESSION_TOKEN_TTL_MILLIS;
-    private static final ConcurrentHashMap<String, SessionInfo> activeTokens = new ConcurrentHashMap<>();
+    private static final TokenSessionStore<String> STORE =
+            new TokenSessionStore<>(ParkingConstants.SESSION_TOKEN_TTL_MILLIS);
 
     private final StaffJpaController staffDao;
 
@@ -39,9 +39,7 @@ public class SessionManager {
      * @param token   the generated token string
      */
     public void saveUserToken(String staffId, String token) {
-        if (staffId != null && token != null) {
-            activeTokens.put(token, new SessionInfo(staffId, System.currentTimeMillis() + TOKEN_TTL_MILLIS));
-        }
+        STORE.save(token, staffId);
     }
 
     /**
@@ -50,9 +48,7 @@ public class SessionManager {
      * @param token the token to invalidate
      */
     public void invalidateToken(String token) {
-        if (token != null) {
-            activeTokens.remove(token);
-        }
+        STORE.invalidate(token);
     }
 
     /**
@@ -72,11 +68,7 @@ public class SessionManager {
      * @param token the active session token to extend
      */
     public void touchToken(String token) {
-        if (token == null) return;
-        SessionInfo session = activeTokens.get(token);
-        if (session != null && session.expiresAt > System.currentTimeMillis()) {
-            session.expiresAt = System.currentTimeMillis() + TOKEN_TTL_MILLIS;
-        }
+        STORE.touch(token);
     }
 
     // ── Token inspection ─────────────────────────────────────────
@@ -88,18 +80,7 @@ public class SessionManager {
      * @return the staff ID, or {@code null} if the token is invalid/expired
      */
     public String getStaffIdByToken(String token) {
-        if (token == null) {
-            return null;
-        }
-        SessionInfo session = activeTokens.get(token);
-        if (session == null) {
-            return null;
-        }
-        if (session.expiresAt < System.currentTimeMillis()) {
-            activeTokens.remove(token);
-            return null;
-        }
-        return session.staffId;
+        return STORE.get(token);
     }
 
     /**
@@ -115,8 +96,7 @@ public class SessionManager {
             return null;
         }
         try {
-            Integer id = Integer.valueOf(staffId);
-            dto.Staff staff = staffDao.findStaff(id);
+            dto.Staff staff = staffDao.findStaff(Integer.valueOf(staffId));
             return staff != null ? staff.getRole() : null;
         } catch (NumberFormatException e) {
             return null;
@@ -130,10 +110,9 @@ public class SessionManager {
      * @return true if the staff member is currently online
      */
     public static boolean isStaffOnline(int staffId) {
-        long now = System.currentTimeMillis();
         String targetIdStr = String.valueOf(staffId);
-        for (SessionInfo s : activeTokens.values()) {
-            if (s != null && targetIdStr.equals(s.staffId) && s.expiresAt > now) {
+        for (String activeStaffId : STORE.activePrincipals()) {
+            if (targetIdStr.equals(activeStaffId)) {
                 return true;
             }
         }
@@ -145,29 +124,14 @@ public class SessionManager {
      *
      * @return Set of online staff IDs
      */
-    public static java.util.Set<Integer> getOnlineStaffIds() {
-        long now = System.currentTimeMillis();
-        java.util.Set<Integer> online = new java.util.HashSet<>();
-        for (SessionInfo s : activeTokens.values()) {
-            if (s != null && s.expiresAt > now && s.staffId != null) {
-                try {
-                    online.add(Integer.parseInt(s.staffId.trim()));
-                } catch (NumberFormatException ignored) {
-                }
+    public static Set<Integer> getOnlineStaffIds() {
+        Set<Integer> online = new HashSet<>();
+        for (String activeStaffId : STORE.activePrincipals()) {
+            try {
+                online.add(Integer.parseInt(activeStaffId.trim()));
+            } catch (NumberFormatException ignored) {
             }
         }
         return online;
-    }
-
-    // ── Inner types ──────────────────────────────────────────────
-
-    private static final class SessionInfo {
-        final String staffId;
-        long expiresAt;
-
-        SessionInfo(String staffId, long expiresAt) {
-            this.staffId = staffId;
-            this.expiresAt = expiresAt;
-        }
     }
 }

@@ -5,6 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -46,7 +48,7 @@ public class QRUtils {
      * @return the derived URL-safe token, or an empty string for blank input
      */
     public static String deriveToken(String ticketCode) {
-        if (ticketCode == null || ticketCode.trim().isEmpty()) {
+        if (HelperUtils.blank(ticketCode)) {
             return "";
         }
         try {
@@ -69,7 +71,7 @@ public class QRUtils {
     private static String readQrTokenSecret() {
         try {
             String value = JpaFactory.getSystemConfigController().getValue(QR_TOKEN_SECRET_KEY);
-            if (value != null && !value.trim().isEmpty()) {
+            if (!HelperUtils.blank(value)) {
                 return value.trim();
             }
         } catch (Exception ignored) {
@@ -122,79 +124,58 @@ public class QRUtils {
      *         null if parsing fails
      */
     public static ParsedQRCode parse(String qrText) {
-        if (qrText == null) {
+        Map<String, String> fields = parseFields(qrText, PREFIX);
+        if (fields == null) {
             return null;
         }
 
-        String text = qrText.trim();
-        if (!text.startsWith(PREFIX)) {
-            return null;
-        }
-
-        String payload = text.substring(PREFIX.length());
-        String[] parts = payload.split(";");
         Integer ticketId = null;
-        String token = null;
-
-        for (String part : parts) {
-            String[] kv = part.split("=", 2);
-            if (kv.length != 2) {
-                continue;
-            }
-            String key = kv[0].trim();
-            String value = kv[1].trim();
-            if ("TICKET_ID".equals(key)) {
-                try {
-                    ticketId = Integer.valueOf(value);
-                } catch (NumberFormatException ex) {
-                    return null;
-                }
-            } else if ("TOKEN".equals(key)) {
-                token = value;
+        String rawTicketId = fields.get("TICKET_ID");
+        if (rawTicketId != null) {
+            try {
+                ticketId = Integer.valueOf(rawTicketId);
+            } catch (NumberFormatException ex) {
+                return null;
             }
         }
-
+        String token = fields.get("TOKEN");
         if (ticketId == null || ticketId.intValue() <= 0 || token == null || token.length() < 24) {
             return null;
         }
-
         return new ParsedQRCode(ticketId.intValue(), token);
     }
 
     public static ParsedWalkInCard parseWalkInCard(String qrText) {
+        Map<String, String> fields = parseFields(qrText, WALK_IN_CARD_PREFIX);
+        if (fields == null) {
+            return null;
+        }
+
+        String cardCode = fields.get("CARD_CODE");
+        String token = fields.get("TOKEN");
+        if (HelperUtils.blank(cardCode) || token == null || token.length() < 16) {
+            return null;
+        }
+        return new ParsedWalkInCard(cardCode.trim().toUpperCase(), token);
+    }
+
+    private static Map<String, String> parseFields(String qrText, String prefix) {
         if (qrText == null) {
             return null;
         }
-
         String text = qrText.trim();
-        if (!text.startsWith(WALK_IN_CARD_PREFIX)) {
+        if (!text.startsWith(prefix)) {
             return null;
         }
-
-        String payload = text.substring(WALK_IN_CARD_PREFIX.length());
-        String[] parts = payload.split(";");
-        String cardCode = null;
-        String token = null;
-
-        for (String part : parts) {
+        Map<String, String> fields = new HashMap<>();
+        String payload = text.substring(prefix.length());
+        for (String part : payload.split(";")) {
             String[] kv = part.split("=", 2);
-            if (kv.length != 2) {
-                continue;
-            }
-            String key = kv[0].trim();
-            String value = kv[1].trim();
-            if ("CARD_CODE".equals(key)) {
-                cardCode = value;
-            } else if ("TOKEN".equals(key)) {
-                token = value;
+            if (kv.length == 2) {
+                fields.put(kv[0].trim(), kv[1].trim());
             }
         }
-
-        if (cardCode == null || cardCode.trim().isEmpty() || token == null || token.length() < 16) {
-            return null;
-        }
-
-        return new ParsedWalkInCard(cardCode.trim().toUpperCase(), token);
+        return fields;
     }
 
     private static String clean(String value) {

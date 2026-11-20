@@ -14,10 +14,7 @@ import constants.ParkingConstants;
  * the authoritative gate.
  */
 public class InputValidator {
-    private static final String MOTORBIKE_PLATE_PATTERN = ParkingConstants.MOTORBIKE_PLATE_PATTERN;
-    private static final String CAR_PLATE_PATTERN = ParkingConstants.CAR_PLATE_PATTERN;
-    private static final String TEMP_PLATE_PATTERN = ParkingConstants.TEMP_PLATE_PATTERN;
-    private static final String VIETNAMESE_NAME_PATTERN = ParkingConstants.VIETNAMESE_NAME_PATTERN;
+    static final String EMAIL_PATTERN = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$";
 
     /**
      * Validates a login input string for basic safety. Checks for null, empty,
@@ -35,7 +32,7 @@ public class InputValidator {
         if (input.isEmpty() || input.length() > maxLength) {
             return false;
         }
-        // Blacklist block: Blocks dangerous database manipulation symbols 
+        // Blacklist block: Blocks dangerous database manipulation symbols
         // but perfectly allows spaces for "Nguyen Admin" and numbers like "123"
         if (input.contains("'") || input.contains("\"") || input.contains(";") || input.contains("--")) {
             return false;
@@ -51,13 +48,13 @@ public class InputValidator {
      * @return true if the plate matches a known pattern
      */
     public static boolean isValidLicensePlate(String plate) {
-        if (plate == null || plate.trim().isEmpty()) {
+        if (HelperUtils.blank(plate)) {
             return false;
         }
         String normalized = plate.trim().toUpperCase();
-        return normalized.matches(MOTORBIKE_PLATE_PATTERN) 
-                || normalized.matches(CAR_PLATE_PATTERN)
-                || normalized.matches(TEMP_PLATE_PATTERN);
+        return normalized.matches(ParkingConstants.MOTORBIKE_PLATE_PATTERN)
+                || normalized.matches(ParkingConstants.CAR_PLATE_PATTERN)
+                || normalized.matches(ParkingConstants.TEMP_PLATE_PATTERN);
     }
 
     /**
@@ -70,16 +67,16 @@ public class InputValidator {
      *         type
      */
     public static boolean isValidLicensePlate(String plate, int vehicleTypeId) {
-        if (plate == null || plate.trim().isEmpty()) {
+        if (HelperUtils.blank(plate)) {
             return false;
         }
         String normalized = plate.trim().toUpperCase();
-        if (normalized.matches(TEMP_PLATE_PATTERN)) {
+        if (normalized.matches(ParkingConstants.TEMP_PLATE_PATTERN)) {
             return true;
         }
         return vehicleTypeId == 1
-                ? normalized.matches(MOTORBIKE_PLATE_PATTERN)
-                : normalized.matches(CAR_PLATE_PATTERN);
+                ? normalized.matches(ParkingConstants.MOTORBIKE_PLATE_PATTERN)
+                : normalized.matches(ParkingConstants.CAR_PLATE_PATTERN);
     }
 
     /**
@@ -93,7 +90,7 @@ public class InputValidator {
         if (name == null) {
             return false;
         }
-        return name.trim().matches(VIETNAMESE_NAME_PATTERN);
+        return name.trim().matches(ParkingConstants.VIETNAMESE_NAME_PATTERN);
     }
 
     /**
@@ -104,10 +101,10 @@ public class InputValidator {
      * @return true if the email is empty or matches a basic email pattern
      */
     public static boolean isValidEmail(String email) {
-        if (email == null || email.trim().isEmpty()) {
+        if (HelperUtils.blank(email)) {
             return true; // optional field
         }
-        return email.trim().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
+        return email.trim().matches(EMAIL_PATTERN);
     }
 
     /**

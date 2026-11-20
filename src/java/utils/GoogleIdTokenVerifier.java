@@ -38,7 +38,7 @@ public final class GoogleIdTokenVerifier {
      */
     public static String configuredClientId() {
         String value = System.getenv(ParkingConstants.GOOGLE_CLIENT_ID_VAR);
-        if (value == null || value.trim().isEmpty()) value = System.getenv(ParkingConstants.GOOGLE_CLIENT_ID_FALLBACK_VAR);
+        if (HelperUtils.blank(value)) value = System.getenv(ParkingConstants.GOOGLE_CLIENT_ID_FALLBACK_VAR);
         return value == null ? "" : value.trim();
     }
 
@@ -96,10 +96,10 @@ public final class GoogleIdTokenVerifier {
         if (!clientId.equals(audience)
                 || !("accounts.google.com".equals(issuer) || "https://accounts.google.com".equals(issuer))
                 || expiresAt <= System.currentTimeMillis() / 1000L
-                || !emailVerified || email == null || email.trim().isEmpty()) {
+                || !emailVerified || HelperUtils.blank(email)) {
             throw new SecurityException("Google credential claims are invalid");
         }
-        if (expectedNonce != null && !expectedNonce.trim().isEmpty() && !expectedNonce.equals(nonce)) {
+        if (!HelperUtils.blank(expectedNonce) && !expectedNonce.equals(nonce)) {
             throw new SecurityException("Google credential nonce does not match anticipated state");
         }
         return new VerifiedIdentity(email.trim());
@@ -169,13 +169,17 @@ public final class GoogleIdTokenVerifier {
      * @param name the key name
      * @return the string value, or null if the key is not found
      */
-    private static String jsonString(String json, String name) {
+    private static int findColon(String json, String name) {
         String marker = "\"" + name + "\"";
         int key = json.indexOf(marker);
-        if (key < 0) return null;
-        int colon = json.indexOf(':', key + marker.length());
+        return key < 0 ? -1 : json.indexOf(':', key + marker.length());
+    }
+
+    private static String jsonString(String json, String name) {
+        int colon = findColon(json, name);
+        if (colon < 0) return null;
         int start = json.indexOf('"', colon + 1);
-        if (colon < 0 || start < 0) return null;
+        if (start < 0) return null;
         StringBuilder value = new StringBuilder();
         boolean escaped = false;
         for (int i = start + 1; i < json.length(); i++) {
@@ -226,9 +230,7 @@ public final class GoogleIdTokenVerifier {
      * @return the raw value string with surrounding quotes stripped
      */
     private static String jsonPrimitive(String json, String name) {
-        String marker = "\"" + name + "\"";
-        int key = json.indexOf(marker);
-        int colon = key < 0 ? -1 : json.indexOf(':', key + marker.length());
+        int colon = findColon(json, name);
         if (colon < 0) return "";
         int end = colon + 1;
         while (end < json.length() && Character.isWhitespace(json.charAt(end))) end++;

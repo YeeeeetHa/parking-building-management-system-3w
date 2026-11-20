@@ -20,7 +20,7 @@ public final class DebtPaymentInstructions {
         }
         String email = debt.getCustomerEmail();
         String status = debt.getStatus();
-        return email != null && email.trim().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+        return email != null && email.trim().matches(InputValidator.EMAIL_PATTERN)
                 && ("PENDING".equalsIgnoreCase(status) || "BLACKLISTED".equalsIgnoreCase(status));
     }
 

@@ -109,7 +109,7 @@ public final class ParkingExceptionPolicy {
      * @return the normalised plate, or empty string if null
      */
     public static String normalizePlate(String plate) {
-        return plate == null ? "" : plate.toUpperCase().replaceAll("[^A-Z0-9]", "");
+        return InputValidator.normalizePlate(plate);
     }
 
     /**
@@ -120,7 +120,8 @@ public final class ParkingExceptionPolicy {
      * @return true if both plates are non-empty and match after normalisation
      */
     public static boolean plateMatches(String expected, String observed) {
-        return !normalizePlate(expected).isEmpty() && normalizePlate(expected).equals(normalizePlate(observed));
+        String normalized = normalizePlate(expected);
+        return !normalized.isEmpty() && normalized.equals(normalizePlate(observed));
     }
 
     /**

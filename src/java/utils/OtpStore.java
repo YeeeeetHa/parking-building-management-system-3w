@@ -11,11 +11,8 @@ public class OtpStore {
 
     public enum VerifyResult { VALID, INVALID, EXPIRED }
 
-    // ── OTP store: email → OtpEntry ──
-    private static final ConcurrentHashMap<String, OtpEntry> otpMap = new ConcurrentHashMap<>();
-
-    // ── Reset token store: email → ResetEntry ──
-    private static final ConcurrentHashMap<String, ResetEntry> resetMap = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, TimedValue> otpMap = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, TimedValue> resetMap = new ConcurrentHashMap<>();
 
     /**
      * Stores an OTP code for the given email with a configurable expiry in seconds.
@@ -26,8 +23,7 @@ public class OtpStore {
      * @param expirySeconds  number of seconds before the OTP expires
      */
     public static void store(String email, String otp, int expirySeconds) {
-        long expiresAt = System.currentTimeMillis() + (expirySeconds * 1000L);
-        otpMap.put(email.toLowerCase(), new OtpEntry(otp, expiresAt));
+        otpMap.put(email.toLowerCase(), new TimedValue(otp, System.currentTimeMillis() + (expirySeconds * 1000L)));
     }
 
     /**
@@ -41,15 +37,15 @@ public class OtpStore {
      *         {@link VerifyResult#INVALID} if the code does not match
      */
     public static VerifyResult verify(String email, String otp) {
-        OtpEntry entry = otpMap.get(email.toLowerCase());
+        String key = email.toLowerCase();
+        TimedValue entry = otpMap.get(key);
         if (entry == null) return VerifyResult.INVALID;
         if (System.currentTimeMillis() > entry.expiresAt) {
-            otpMap.remove(email.toLowerCase());
+            otpMap.remove(key);
             return VerifyResult.EXPIRED;
         }
-        if (!entry.otp.equals(otp)) return VerifyResult.INVALID;
-        // Valid — remove so it can't be reused
-        otpMap.remove(email.toLowerCase());
+        if (!entry.value.equals(otp)) return VerifyResult.INVALID;
+        otpMap.remove(key);
         return VerifyResult.VALID;
     }
 
@@ -62,8 +58,8 @@ public class OtpStore {
      * @param expiryMinutes  number of minutes before the token expires
      */
     public static void storeResetToken(String email, String token, int expiryMinutes) {
-        long expiresAt = System.currentTimeMillis() + (expiryMinutes * 60 * 1000L);
-        resetMap.put(email.toLowerCase(), new ResetEntry(token, expiresAt));
+        resetMap.put(email.toLowerCase(),
+                new TimedValue(token, System.currentTimeMillis() + (expiryMinutes * 60 * 1000L)));
     }
 
     /**
@@ -75,13 +71,14 @@ public class OtpStore {
      * @return true if the token exists and has not expired
      */
     public static boolean verifyResetToken(String email, String token) {
-        ResetEntry entry = resetMap.get(email.toLowerCase());
+        String key = email.toLowerCase();
+        TimedValue entry = resetMap.get(key);
         if (entry == null) return false;
         if (System.currentTimeMillis() > entry.expiresAt) {
-            resetMap.remove(email.toLowerCase());
+            resetMap.remove(key);
             return false;
         }
-        return entry.token.equals(token);
+        return entry.value.equals(token);
     }
 
     /**
@@ -94,16 +91,13 @@ public class OtpStore {
         resetMap.remove(email.toLowerCase());
     }
 
-    // ── Inner classes ──
-    private static class OtpEntry {
-        final String otp;
-        final long   expiresAt;
-        OtpEntry(String otp, long expiresAt) { this.otp = otp; this.expiresAt = expiresAt; }
-    }
+    private static final class TimedValue {
+        final String value;
+        final long expiresAt;
 
-    private static class ResetEntry {
-        final String token;
-        final long   expiresAt;
-        ResetEntry(String token, long expiresAt) { this.token = token; this.expiresAt = expiresAt; }
+        TimedValue(String value, long expiresAt) {
+            this.value = value;
+            this.expiresAt = expiresAt;
+        }
     }
 }

@@ -1,11 +1,6 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package utils;
 
 import constants.ParkingConstants;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Manages in-memory customer session tokens (create, validate, touch, revoke).
@@ -15,8 +10,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class CustomerSessionManager {
 
-    private static final long TOKEN_TTL_MILLIS = ParkingConstants.SESSION_TOKEN_TTL_MILLIS;
-    private static final ConcurrentHashMap<String, CustomerSessionInfo> activeTokens = new ConcurrentHashMap<>();
+    private static final TokenSessionStore<Integer> STORE =
+            new TokenSessionStore<>(ParkingConstants.SESSION_TOKEN_TTL_MILLIS);
 
     private static final CustomerSessionManager instance = new CustomerSessionManager();
 
@@ -34,9 +29,7 @@ public class CustomerSessionManager {
      * @param token generated access token string
      */
     public void saveToken(Integer customerId, String token) {
-        if (customerId != null && token != null) {
-            activeTokens.put(token, new CustomerSessionInfo(customerId, System.currentTimeMillis() + TOKEN_TTL_MILLIS));
-        }
+        STORE.save(token, customerId);
     }
 
     /**
@@ -45,9 +38,7 @@ public class CustomerSessionManager {
      * @param token access token to invalidate
      */
     public void invalidateToken(String token) {
-        if (token != null) {
-            activeTokens.remove(token);
-        }
+        STORE.invalidate(token);
     }
 
     /**
@@ -57,18 +48,7 @@ public class CustomerSessionManager {
      * @return Integer customer ID or null if token is missing, invalid, or expired
      */
     public Integer getCustomerIdByToken(String token) {
-        if (token == null) {
-            return null;
-        }
-        CustomerSessionInfo session = activeTokens.get(token);
-        if (session == null) {
-            return null;
-        }
-        if (session.expiresAt < System.currentTimeMillis()) {
-            activeTokens.remove(token);
-            return null;
-        }
-        return session.customerId;
+        return STORE.get(token);
     }
 
     /**
@@ -77,20 +57,6 @@ public class CustomerSessionManager {
      * @param token active access token
      */
     public void touchToken(String token) {
-        if (token == null) return;
-        CustomerSessionInfo session = activeTokens.get(token);
-        if (session != null && session.expiresAt > System.currentTimeMillis()) {
-            session.expiresAt = System.currentTimeMillis() + TOKEN_TTL_MILLIS;
-        }
-    }
-
-    private static final class CustomerSessionInfo {
-        final Integer customerId;
-        long expiresAt;
-
-        CustomerSessionInfo(Integer customerId, long expiresAt) {
-            this.customerId = customerId;
-            this.expiresAt = expiresAt;
-        }
+        STORE.touch(token);
     }
 }
