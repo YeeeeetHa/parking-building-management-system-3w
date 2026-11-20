@@ -4,7 +4,6 @@ import java.io.IOException;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -32,7 +31,7 @@ import utils.TokenProvider;
  * @author SmartParking Team
  */
 @WebServlet(name = "TokenRefreshController", urlPatterns = {"/api/v1/auth/refresh"})
-public class TokenRefreshController extends HttpServlet {
+public class TokenRefreshController extends BaseHttpServlet {
 
     private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
 
@@ -88,14 +87,7 @@ public class TokenRefreshController extends HttpServlet {
     }
 
     @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    private void setAuthCookie(HttpServletResponse response, HttpServletRequest request, String token) {
+    protected void do    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }tpServletResponse response, HttpServletRequest request, String token) {
         String path = request.getContextPath();
         if (path == null || path.isEmpty()) {
             path = "/";

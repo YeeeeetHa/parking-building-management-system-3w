@@ -1,10 +1,10 @@
 package controller.monthlypass;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.util.Scanner;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -15,7 +15,7 @@ import utils.JsonResponse;
  * Deactivates an active monthly pass (owner or manager).
  */
 @WebServlet(name = "MonthlyPassDeactivateController", urlPatterns = { "/api/v1/monthly-pass/deactivate" })
-public class MonthlyPassDeactivateController extends HttpServlet {
+public class MonthlyPassDeactivateController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -73,8 +73,5 @@ public class MonthlyPassDeactivateController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        MonthlyPassSupport.cors(response);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

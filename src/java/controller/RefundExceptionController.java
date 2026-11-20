@@ -10,7 +10,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -37,7 +36,7 @@ import utils.SessionManager;
  * GET/PUT /api/v1/admin/refund-exceptions/{id}[/{action}].</p>
  */
 @WebServlet(name = "RefundExceptionController", urlPatterns = { "/api/v1/admin/refund-exceptions/*" })
-public class RefundExceptionController extends HttpServlet {
+public class RefundExceptionController extends BaseHttpServlet {
 
     private final RefundexceptionJpaController refundDao = JpaFactory.getRefundexceptionController();
     private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
@@ -56,21 +55,7 @@ public class RefundExceptionController extends HttpServlet {
     }
 
     /**
-     * Handles CORS preflight.
-     *
-     * @param request the HTTP request
-     * @param response the HTTP response
-     */
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    /**
-     * Lists exceptions or returns a detail record.
+     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }r returns a detail record.
      *
      * @param request the HTTP request
      * @param response the HTTP response

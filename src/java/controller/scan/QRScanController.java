@@ -1,5 +1,6 @@
 package controller.scan;
 
+import controller.BaseHttpServlet;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dao.AuditlogJpaController;
@@ -16,12 +17,11 @@ import java.io.IOException;
 import java.util.Scanner;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 @WebServlet(name = "QRScanController", urlPatterns = { "/api/v1/scan/qr" })
-public class QRScanController extends HttpServlet {
+public class QRScanController extends BaseHttpServlet {
 
     private final AuditlogJpaController auditLogDAO = JpaFactory.getAuditlogController();
     private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
@@ -106,19 +106,7 @@ public class QRScanController extends HttpServlet {
         }
     }
 
-    /**
-     * Handles OPTIONS requests for CORS preflight checks.
-     * 
-     * @param request  the HTTP request
-     * @param response the HTTP response to set CORS headers on
-     */
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
+    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }
 
     /* ── Internal Utilities ─────────────────── */
 

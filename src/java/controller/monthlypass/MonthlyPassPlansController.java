@@ -1,10 +1,10 @@
 package controller.monthlypass;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.util.List;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -17,7 +17,7 @@ import utils.JsonResponse;
 @WebServlet(name = "MonthlyPassPlansController", urlPatterns = {
         "/api/v1/monthly-pass",
         "/api/v1/monthly-pass/plans" })
-public class MonthlyPassPlansController extends HttpServlet {
+public class MonthlyPassPlansController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -29,8 +29,5 @@ public class MonthlyPassPlansController extends HttpServlet {
         JsonResponse.ok(response, "plans", MonthlyPassSupport.plansList(plans));
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        MonthlyPassSupport.cors(response);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

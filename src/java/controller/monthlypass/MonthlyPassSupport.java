@@ -12,7 +12,6 @@ import java.util.Map;
 
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
 import com.google.gson.JsonObject;
 import constants.ParkingConstants;
@@ -43,13 +42,6 @@ public final class MonthlyPassSupport {
     public static AuditlogJpaController auditDao() { return JpaFactory.getAuditlogController(); }
     public static SessionManager staffSessionStore() { return new SessionManager(JpaFactory.getStaffController()); }
     public static CustomerSessionManager custSessionStore() { return CustomerSessionManager.getInstance(); }
-
-    public static void cors(HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
 
     public static String formatDate(Date d) {
         return JsonResponse.fmtDate(d, "yyyy-MM-dd HH:mm:ss");

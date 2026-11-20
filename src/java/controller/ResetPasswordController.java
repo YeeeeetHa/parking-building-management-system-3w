@@ -6,7 +6,6 @@ import java.io.IOException;
 // Servlet API
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -30,7 +29,7 @@ import utils.PasswordUtils;
  * @author SmartParking Team
  */
 @WebServlet(name = "ResetPasswordController", urlPatterns = {"/api/v1/auth/reset-password"})
-public class ResetPasswordController extends HttpServlet {
+public class ResetPasswordController extends BaseHttpServlet {
 
     // DAO / Service fields
     private final StaffJpaController staffDao = JpaFactory.getStaffController();
@@ -115,16 +114,4 @@ public class ResetPasswordController extends HttpServlet {
     }
 
     /**
-     * Handles CORS preflight OPTIONS requests.
-     *
-     * @param request  the HTTP request
-     * @param response the HTTP response with CORS headers set
-     */
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-}
+     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }

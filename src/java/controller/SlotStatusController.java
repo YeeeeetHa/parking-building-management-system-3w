@@ -5,7 +5,6 @@ import java.util.List;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -30,7 +29,7 @@ import utils.JsonResponse;
  * @author SmartParking Team
  */
 @WebServlet(name = "SlotStatusController", urlPatterns = { "/api/v1/slots/status" })
-public class SlotStatusController extends HttpServlet {
+public class SlotStatusController extends BaseHttpServlet {
 
     private final ParkingslotJpaController slotDao = JpaFactory.getParkingslotController();
 
@@ -70,24 +69,7 @@ public class SlotStatusController extends HttpServlet {
     }
 
     /**
-     * Handles CORS preflight requests so that browser-based clients can
-     * call this endpoint from any origin.
-     *
-     * @param request  the HTTP request
-     * @param response the HTTP response
-     */
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        // Sets broad Cross-Origin Resource Sharing headers for preflight requests.
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        
-        // Confirms successful preflight evaluation.
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    /* ── Internal Utilities ─────────────────── */
+     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }─────────────── */
 
     /**
      * Queries all parking slot statuses via the JPA DAO layer and writes

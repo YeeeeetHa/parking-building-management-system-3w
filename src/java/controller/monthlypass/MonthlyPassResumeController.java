@@ -1,11 +1,11 @@
 package controller.monthlypass;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.util.Date;
 import java.util.Scanner;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -16,7 +16,7 @@ import utils.JsonResponse;
  * Restores a suspended monthly pass back to active.
  */
 @WebServlet(name = "MonthlyPassResumeController", urlPatterns = { "/api/v1/monthly-pass/resume" })
-public class MonthlyPassResumeController extends HttpServlet {
+public class MonthlyPassResumeController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -65,8 +65,5 @@ public class MonthlyPassResumeController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        MonthlyPassSupport.cors(response);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

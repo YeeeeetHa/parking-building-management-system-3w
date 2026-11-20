@@ -9,7 +9,6 @@ import java.util.Map;
 // Jakarta / Servlet API
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -45,7 +44,7 @@ import utils.PasswordUtils;
     "/api/v1/staff/role",
     "/api/v1/staff/remove"
 })
-public class StaffManagementController extends HttpServlet {
+public class StaffManagementController extends BaseHttpServlet {
 
     // DAO fields
     private final StaffJpaController staffDao = JpaFactory.getStaffController();
@@ -215,20 +214,7 @@ public class StaffManagementController extends HttpServlet {
     }
 
     /**
-     * Handles CORS preflight requests.
-     *
-     * @param request  the HTTP request
-     * @param response the HTTP response
-     */
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    // ---------- Operation handlers ----------
+     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "GET, POST, PUT, DELETE, OPTIONS"; }ers ----------
 
     /**
      * Adds a new staff member after validating input and checking for

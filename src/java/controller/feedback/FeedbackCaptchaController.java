@@ -3,10 +3,10 @@ package controller.feedback;
 import java.io.IOException;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import controller.BaseHttpServlet;
 import controller.payment.PaymentSupport;
 import utils.CaptchaStore;
 import utils.CaptchaStore.CaptchaInfo;
@@ -20,7 +20,7 @@ import utils.JsonResponse;
  * before submitting feedback.</p>
  */
 @WebServlet(name = "FeedbackCaptchaController", urlPatterns = { "/api/v1/feedback/captcha" })
-public class FeedbackCaptchaController extends HttpServlet {
+public class FeedbackCaptchaController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -37,11 +37,5 @@ public class FeedbackCaptchaController extends HttpServlet {
                 "question", JsonResponse.str(info.getQuestion()));
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

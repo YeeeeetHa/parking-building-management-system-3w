@@ -1,5 +1,6 @@
 package controller.scan;
 
+import controller.BaseHttpServlet;
 import com.google.gson.JsonObject;
 import service.QrCardService;
 import service.QrCardService.CardTicket;
@@ -15,12 +16,11 @@ import java.io.IOException;
 import java.util.Scanner;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 @WebServlet(name = "QRScanPreviewController", urlPatterns = { "/api/v1/scan/qr/preview" })
-public class QRScanPreviewController extends HttpServlet {
+public class QRScanPreviewController extends BaseHttpServlet {
 
     private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
     private final QrCardService qrCardService = new QrCardService();
@@ -106,13 +106,7 @@ public class QRScanPreviewController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
+    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }
 
     private String authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return AuthUtils.requireRole(request, response, staffDao,

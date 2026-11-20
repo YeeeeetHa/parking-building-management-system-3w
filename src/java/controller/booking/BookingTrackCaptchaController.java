@@ -3,10 +3,10 @@ package controller.booking;
 import java.io.IOException;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import controller.BaseHttpServlet;
 import controller.payment.PaymentSupport;
 import utils.CaptchaStore.CaptchaInfo;
 import utils.JsonResponse;
@@ -19,7 +19,7 @@ import utils.JsonResponse;
  * not a robot before requesting a tracking OTP.</p>
  */
 @WebServlet(name = "BookingTrackCaptchaController", urlPatterns = { "/api/v1/bookings/track/captcha" })
-public class BookingTrackCaptchaController extends HttpServlet {
+public class BookingTrackCaptchaController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -35,11 +35,5 @@ public class BookingTrackCaptchaController extends HttpServlet {
                 "question", JsonResponse.str(info.getQuestion()));
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

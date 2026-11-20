@@ -3,7 +3,6 @@ package controller;
 import dao.SystemConfigJpaController;
 import java.io.IOException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.JpaFactory;
@@ -19,20 +18,12 @@ import utils.JsonResponse;
  * {@code {"maintenanceMode": false}}. No authentication is required.</p>
  */
 @WebServlet(name = "MaintenanceStatusController", urlPatterns = { "/api/v1/public/maintenance-status" })
-public class MaintenanceStatusController extends HttpServlet {
+public class MaintenanceStatusController extends BaseHttpServlet {
 
     private final SystemConfigJpaController configDao = JpaFactory.getSystemConfigController();
 
     @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    protected void do    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
             String value = configDao.getValue("MAINTENANCE_MODE");
             boolean active = "TRUE".equalsIgnoreCase(value != null ? value.trim() : "");

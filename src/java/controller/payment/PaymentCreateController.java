@@ -1,12 +1,12 @@
 package controller.payment;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Date;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -24,7 +24,7 @@ import utils.VNPayService;
  * Creates a booking and either starts VNPay or creates a cash/monthly-pass ticket.
  */
 @WebServlet(name = "PaymentCreateController", urlPatterns = { "/api/v1/payment/create" })
-public class PaymentCreateController extends HttpServlet {
+public class PaymentCreateController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -292,11 +292,5 @@ public class PaymentCreateController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

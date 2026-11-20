@@ -36,7 +36,6 @@ import java.util.UUID;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.Cookie;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.Part;
@@ -67,7 +66,7 @@ import utils.OtpStore;
     maxFileSize = 1024 * 1024 * 10,       // 10MB
     maxRequestSize = 1024 * 1024 * 50     // 50MB
 )
-public class CustomerAuthAPIController extends HttpServlet {
+public class CustomerAuthAPIController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
     private static final String CUST_AUTH_COOKIE = "SP_CUST_AUTH";
@@ -873,14 +872,7 @@ public class CustomerAuthAPIController extends HttpServlet {
     }
 
     @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    private String configuredClientId() {
+    protected void do    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }ntId() {
         String clientId = getServletContext().getInitParameter(ParkingConstants.GOOGLE_CLIENT_ID_VAR);
         return clientId == null || clientId.trim().isEmpty()
                 ? GoogleIdTokenVerifier.configuredClientId() : clientId.trim();

@@ -1,5 +1,6 @@
 package controller.monthlypass;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.ParseException;
@@ -10,7 +11,6 @@ import java.util.Date;
 import java.util.List;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -22,7 +22,7 @@ import utils.JsonResponse;
  * Lists issued monthly passes for parking managers, with server-side paging and filters.
  */
 @WebServlet(name = "MonthlyPassAllController", urlPatterns = { "/api/v1/monthly-pass/all" })
-public class MonthlyPassAllController extends HttpServlet {
+public class MonthlyPassAllController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -88,10 +88,7 @@ public class MonthlyPassAllController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        MonthlyPassSupport.cors(response);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 
     private int parsePositiveInt(String raw, int defaultValue, int max) {
         if (raw == null || raw.trim().isEmpty()) return defaultValue;

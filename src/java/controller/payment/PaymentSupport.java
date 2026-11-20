@@ -10,7 +10,6 @@ import java.util.Date;
 
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
 import dao.BookingJpaController;
 import dao.BlacklistJpaController;
@@ -26,7 +25,6 @@ import dto.Booking;
 import dto.MonthlyPass;
 import utils.CustomerSessionManager;
 import utils.JpaFactory;
-import utils.JsonResponse;
 
 /**
  * Stateless shared helpers for the single-purpose payment servlets.
@@ -88,16 +86,6 @@ public final class PaymentSupport {
         return utils.RateLimiter.getInstance().isRateLimited(
                 getClientIp(request),
                 request.getParameter("customerEmail"));
-    }
-
-    public static void prepareJson(HttpServletResponse response) {
-        JsonResponse.prepare(response);
-    }
-
-    /** Retained for external captcha servlets until refactored to {@link JsonResponse}. */
-    public static String escapeJson(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\r", "\\r").replace("\n", "\\n");
     }
 
     public static boolean isVNPay(String paymentMethod) {

@@ -7,7 +7,6 @@ import java.io.IOException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.Cookie;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -34,7 +33,7 @@ import utils.SessionManager;
  * @author SmartParking Team
  */
 @WebServlet(name = "LogoutAPIController", urlPatterns = { "/api/v1/auth/logout" })
-public class LogoutAPIController extends HttpServlet {
+public class LogoutAPIController extends BaseHttpServlet {
 
     // DAO / Service fields
     private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
@@ -86,20 +85,7 @@ public class LogoutAPIController extends HttpServlet {
     }
 
     /**
-     * Handles CORS preflight OPTIONS requests.
-     *
-     * @param request  the HTTP request
-     * @param response the HTTP response to set CORS headers on
-     */
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    // ── Private Helper Methods ─────────────────────────────────────
+     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }─────────────────────────────────────
 
     /**
      * Invalidates the active token retrieved from either the Authorization header

@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.AuthUtils;
@@ -26,7 +25,7 @@ import utils.SessionManager;
  * </ul>
  */
 @WebServlet(name = "PaymentVerificationController", urlPatterns = { "/api/v1/payments/*" })
-public class PaymentVerificationController extends HttpServlet {
+public class PaymentVerificationController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -35,15 +34,7 @@ public class PaymentVerificationController extends HttpServlet {
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
 
     @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+    protected void do    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");

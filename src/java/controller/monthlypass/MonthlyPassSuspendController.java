@@ -1,10 +1,10 @@
 package controller.monthlypass;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.util.Scanner;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -15,7 +15,7 @@ import utils.JsonResponse;
  * Pauses (suspends) an active monthly pass.
  */
 @WebServlet(name = "MonthlyPassSuspendController", urlPatterns = { "/api/v1/monthly-pass/suspend" })
-public class MonthlyPassSuspendController extends HttpServlet {
+public class MonthlyPassSuspendController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -58,8 +58,5 @@ public class MonthlyPassSuspendController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        MonthlyPassSupport.cors(response);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

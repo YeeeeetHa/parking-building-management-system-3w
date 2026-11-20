@@ -1,9 +1,9 @@
 package controller.monthlypass;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -14,7 +14,7 @@ import utils.JsonResponse;
  * Checks whether a license plate has an active monthly pass.
  */
 @WebServlet(name = "MonthlyPassCheckController", urlPatterns = { "/api/v1/monthly-pass/check" })
-public class MonthlyPassCheckController extends HttpServlet {
+public class MonthlyPassCheckController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -35,8 +35,5 @@ public class MonthlyPassCheckController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        MonthlyPassSupport.cors(response);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

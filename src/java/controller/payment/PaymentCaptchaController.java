@@ -1,9 +1,9 @@
 package controller.payment;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -14,7 +14,7 @@ import utils.JsonResponse;
  * Issues a CAPTCHA challenge for the booking form.
  */
 @WebServlet(name = "PaymentCaptchaController", urlPatterns = { "/api/v1/payment/captcha" })
-public class PaymentCaptchaController extends HttpServlet {
+public class PaymentCaptchaController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -31,11 +31,5 @@ public class PaymentCaptchaController extends HttpServlet {
                 "question", JsonResponse.str(info.getQuestion()));
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

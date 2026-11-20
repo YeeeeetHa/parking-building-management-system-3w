@@ -1,10 +1,10 @@
 package controller.monthlypass;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.util.Scanner;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -16,7 +16,7 @@ import utils.VNPayService;
  * Initiates payment for a monthly pass currently in PENDING_PAYMENT state.
  */
 @WebServlet(name = "MonthlyPassPayPendingController", urlPatterns = { "/api/v1/monthly-pass/pay-pending" })
-public class MonthlyPassPayPendingController extends HttpServlet {
+public class MonthlyPassPayPendingController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -94,8 +94,5 @@ public class MonthlyPassPayPendingController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        MonthlyPassSupport.cors(response);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

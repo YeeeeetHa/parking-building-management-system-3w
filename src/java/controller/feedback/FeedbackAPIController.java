@@ -21,11 +21,11 @@ import java.util.UUID;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.MultipartConfig;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.Part;
 
+import controller.BaseHttpServlet;
 import controller.payment.PaymentSupport;
 import dao.CustomerJpaController;
 import dao.FeedbackAttachmentJpaController;
@@ -57,7 +57,7 @@ import utils.JsonResponse;
     maxRequestSize = 50 * 1024 * 1024,     // 50 MB total request
     fileSizeThreshold = 1024 * 1024        // 1 MB memory buffer before disk
 )
-public class FeedbackAPIController extends HttpServlet {
+public class FeedbackAPIController extends BaseHttpServlet {
 
     private final FeedbackJpaController feedbackDao = JpaFactory.getFeedbackController();
     private final FeedbackAttachmentJpaController attachmentDao = JpaFactory.getFeedbackAttachmentController();
@@ -389,13 +389,7 @@ public class FeedbackAPIController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }
 
     /* ── Attachment Handling ────────────────── */
 

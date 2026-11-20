@@ -7,7 +7,6 @@ import java.util.UUID;
 // Servlet API
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -26,7 +25,7 @@ import utils.OtpStore;
  * @author SmartParking Team
  */
 @WebServlet(name = "VerifyOtpController", urlPatterns = {"/api/v1/auth/verify-otp"})
-public class VerifyOtpController extends HttpServlet {
+public class VerifyOtpController extends BaseHttpServlet {
 
     // ── HTTP Handlers ──────────────────────────────────────────────
 
@@ -104,16 +103,4 @@ public class VerifyOtpController extends HttpServlet {
     }
 
     /**
-     * Handles CORS preflight OPTIONS requests.
-     *
-     * @param request  the HTTP request
-     * @param response the HTTP response with CORS headers set
-     */
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-}
+     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }

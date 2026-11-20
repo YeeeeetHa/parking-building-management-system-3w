@@ -5,7 +5,6 @@ import dao.AnalyticsJpaController;
 import java.io.IOException;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.AuthUtils;
@@ -18,7 +17,7 @@ import utils.SessionManager;
  * vehicle, settled-payment, adjustment, and monthly-pass data.
  */
 @WebServlet(name = "StaffDashboardController", urlPatterns = { "/api/v1/staff/dashboard" })
-public class StaffDashboardController extends HttpServlet {
+public class StaffDashboardController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
     private final AnalyticsJpaController analyticsDao =
@@ -26,15 +25,7 @@ public class StaffDashboardController extends HttpServlet {
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
 
     @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+    protected void do    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
         if (AuthUtils.requireRole(request, response, sessions,

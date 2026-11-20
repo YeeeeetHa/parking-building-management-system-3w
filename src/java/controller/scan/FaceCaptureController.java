@@ -1,5 +1,6 @@
 package controller.scan;
 
+import controller.BaseHttpServlet;
 import com.google.gson.JsonObject;
 import dao.AuditlogJpaController;
 import dao.TicketJpaController;
@@ -16,7 +17,6 @@ import java.util.Scanner;
 import javax.persistence.EntityManager;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -33,7 +33,7 @@ import javax.servlet.http.HttpServletResponse;
  * {@code Ticket.entry_image_url} (check-out face).</p>
  */
 @WebServlet(name = "FaceCaptureController", urlPatterns = { "/api/v1/scan/face" })
-public class FaceCaptureController extends HttpServlet {
+public class FaceCaptureController extends BaseHttpServlet {
 
     private static final long MAX_IMAGE_BYTES = 4L * 1024L * 1024L;
     private static final String EVIDENCE_DIR_KEY = "SCAN_EVIDENCE_DIR";
@@ -134,13 +134,7 @@ public class FaceCaptureController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 
     private void updateTicketImagePath(int ticketId, String action, String absolutePath) {
         EntityManager em = ticketDao.getEntityManager();

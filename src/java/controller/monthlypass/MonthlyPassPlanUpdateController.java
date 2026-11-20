@@ -1,11 +1,11 @@
 package controller.monthlypass;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Scanner;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -16,7 +16,7 @@ import utils.JsonResponse;
  * Updates an existing monthly-pass pricing plan (manager only).
  */
 @WebServlet(name = "MonthlyPassPlanUpdateController", urlPatterns = { "/api/v1/monthly-pass/plan/update" })
-public class MonthlyPassPlanUpdateController extends HttpServlet {
+public class MonthlyPassPlanUpdateController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -70,8 +70,5 @@ public class MonthlyPassPlanUpdateController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        MonthlyPassSupport.cors(response);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

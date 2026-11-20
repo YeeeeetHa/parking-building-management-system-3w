@@ -3,7 +3,6 @@ package controller;
 import java.io.IOException;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -20,7 +19,7 @@ import utils.JsonResponse;
  * not a robot before creating an account.</p>
  */
 @WebServlet(name = "CustomerAuthCaptchaController", urlPatterns = { "/api/v1/customer/auth/captcha" })
-public class CustomerAuthCaptchaController extends HttpServlet {
+public class CustomerAuthCaptchaController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -37,10 +36,4 @@ public class CustomerAuthCaptchaController extends HttpServlet {
     }
 
     @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-}
+    protected void do    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }

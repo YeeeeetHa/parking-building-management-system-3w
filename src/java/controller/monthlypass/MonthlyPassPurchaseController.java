@@ -1,11 +1,11 @@
 package controller.monthlypass;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.util.Date;
 import java.util.Scanner;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -20,7 +20,7 @@ import utils.VNPayService;
  * Purchases and activates a monthly pass.
  */
 @WebServlet(name = "MonthlyPassPurchaseController", urlPatterns = { "/api/v1/monthly-pass/purchase" })
-public class MonthlyPassPurchaseController extends HttpServlet {
+public class MonthlyPassPurchaseController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -150,8 +150,5 @@ public class MonthlyPassPurchaseController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        MonthlyPassSupport.cors(response);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }

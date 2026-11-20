@@ -7,7 +7,6 @@ import java.util.Scanner;
 // Servlet API
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -37,7 +36,7 @@ import utils.TokenProvider;
  * @author SmartParking Team
  */
 @WebServlet(name = "LoginAPIController", urlPatterns = {"/api/v1/auth/login"})
-public class LoginAPIController extends HttpServlet {
+public class LoginAPIController extends BaseHttpServlet {
 
     // DAO / Service fields
     private final StaffJpaController staffDao = JpaFactory.getStaffController();
@@ -199,22 +198,7 @@ public class LoginAPIController extends HttpServlet {
     }
 
     /**
-     * Handles CORS preflight OPTIONS requests.
-     * What it does:
-     * - Returns a 200 OK status with response headers that authorize cross-origin POST, GET, and OPTIONS requests.
-     *
-     * @param request  the HTTP request
-     * @param response the HTTP response with CORS headers set
-     */
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    // ── Private Helper Methods ─────────────────────────────────────
+     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }─────────────────────────────────────
 
     /**
      * Sets the authentication cookie on the HTTP response header.

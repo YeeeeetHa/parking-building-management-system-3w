@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.util.List;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.AuthUtils;
@@ -21,7 +20,7 @@ import utils.AuthUtils;
  * - GET /api/v1/vehicles/active
  */
 @WebServlet(name = "VehicleTrackingController", urlPatterns = {"/api/v1/vehicles/active"})
-public class VehicleTrackingController extends HttpServlet {
+public class VehicleTrackingController extends BaseHttpServlet {
 
     /* ── Dependencies ───────────────────────── */
 
@@ -91,13 +90,4 @@ public class VehicleTrackingController extends HttpServlet {
     }
 
     @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        // Accommodates browser preflight checks by enabling unrestricted CORS policies.
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        
-        // Acknowledges preflight criteria with OK response.
-        response.setStatus(HttpServletResponse.SC_OK);
-    }
-}
+    protected void do    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }

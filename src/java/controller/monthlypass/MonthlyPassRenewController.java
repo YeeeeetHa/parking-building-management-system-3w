@@ -1,12 +1,12 @@
 package controller.monthlypass;
 
+import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Date;
 import java.util.Scanner;
 
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
@@ -18,7 +18,7 @@ import utils.VNPayService;
  * Renews a monthly pass for 30 additional days.
  */
 @WebServlet(name = "MonthlyPassRenewController", urlPatterns = { "/api/v1/monthly-pass/renew" })
-public class MonthlyPassRenewController extends HttpServlet {
+public class MonthlyPassRenewController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
@@ -99,8 +99,5 @@ public class MonthlyPassRenewController extends HttpServlet {
         }
     }
 
-    @Override
-    protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
-        MonthlyPassSupport.cors(response);
-    }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 }
