@@ -258,8 +258,7 @@ public class ProfileController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Handles OPTIONS requ    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }─────────────────────────────────────
+    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }
 
     /**
      * Checks if the user is authenticated, and returns their staff ID.

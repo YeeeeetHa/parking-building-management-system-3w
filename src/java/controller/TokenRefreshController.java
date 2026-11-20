@@ -86,8 +86,9 @@ public class TokenRefreshController extends BaseHttpServlet {
         }
     }
 
-    @Override
-    protected void do    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }tpServletResponse response, HttpServletRequest request, String token) {
+    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }
+
+    private void setAuthCookie(HttpServletResponse response, HttpServletRequest request, String token) {
         String path = request.getContextPath();
         if (path == null || path.isEmpty()) {
             path = "/";

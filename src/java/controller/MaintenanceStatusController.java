@@ -22,8 +22,10 @@ public class MaintenanceStatusController extends BaseHttpServlet {
 
     private final SystemConfigJpaController configDao = JpaFactory.getSystemConfigController();
 
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
+
     @Override
-    protected void do    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
             String value = configDao.getValue("MAINTENANCE_MODE");
             boolean active = "TRUE".equalsIgnoreCase(value != null ? value.trim() : "");

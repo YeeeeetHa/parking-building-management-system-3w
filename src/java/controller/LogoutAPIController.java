@@ -84,8 +84,7 @@ public class LogoutAPIController extends BaseHttpServlet {
         doPost(request, response);
     }
 
-    /**
-     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }─────────────────────────────────────
+    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }
 
     /**
      * Invalidates the active token retrieved from either the Authorization header

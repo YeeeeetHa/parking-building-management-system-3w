@@ -35,5 +35,5 @@ public class CustomerAuthCaptchaController extends BaseHttpServlet {
                 "question", JsonResponse.str(info.getQuestion()));
     }
 
-    @Override
-    protected void do    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+}

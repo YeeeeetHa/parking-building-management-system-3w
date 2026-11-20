@@ -871,8 +871,9 @@ public class CustomerAuthAPIController extends BaseHttpServlet {
         JsonResponse.ok(response, "message", "Logged out successfully.");
     }
 
-    @Override
-    protected void do    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }ntId() {
+    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }
+
+    private String configuredClientId() {
         String clientId = getServletContext().getInitParameter(ParkingConstants.GOOGLE_CLIENT_ID_VAR);
         return clientId == null || clientId.trim().isEmpty()
                 ? GoogleIdTokenVerifier.configuredClientId() : clientId.trim();

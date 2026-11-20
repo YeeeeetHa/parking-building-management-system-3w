@@ -22,8 +22,10 @@ public class ReportController extends BaseHttpServlet {
             new AnalyticsJpaController(JpaFactory.getEntityManagerFactory());
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
 
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
+
     @Override
-    protected void do    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         JsonResponse.prepare(response);
         if (AuthUtils.requireRole(request, response, sessions, "manager") == null) {
             return;

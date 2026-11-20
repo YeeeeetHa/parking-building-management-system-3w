@@ -213,8 +213,7 @@ public class StaffManagementController extends BaseHttpServlet {
         handleRemove(response, body, token);
     }
 
-    /**
-     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "GET, POST, PUT, DELETE, OPTIONS"; }ers ----------
+    @Override protected String getAllowedMethods() { return "GET, POST, PUT, DELETE, OPTIONS"; }
 
     /**
      * Adds a new staff member after validating input and checking for

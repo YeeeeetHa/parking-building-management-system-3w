@@ -89,5 +89,5 @@ public class VehicleTrackingController extends BaseHttpServlet {
         }
     }
 
-    @Override
-    protected void do    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }
+}

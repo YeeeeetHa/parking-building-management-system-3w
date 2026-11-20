@@ -49,8 +49,10 @@ public class VehicleManagementController extends BaseHttpServlet {
     private final VehicletypeJpaController vehicleTypeDao = JpaFactory.getVehicletypeController();
     private final SessionManager staffSessionStore = new SessionManager(JpaFactory.getStaffController());
 
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
+
     @Override
-    protected void do    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }doGet(HttpServletRequest request, HttpServletResponse response)
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
 

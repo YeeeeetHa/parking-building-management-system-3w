@@ -197,8 +197,7 @@ public class LoginAPIController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }─────────────────────────────────────
+    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }
 
     /**
      * Sets the authentication cookie on the HTTP response header.

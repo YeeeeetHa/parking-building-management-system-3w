@@ -28,8 +28,10 @@ public class AuditLogController extends BaseHttpServlet {
     private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
     private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
 
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
+
     @Override
-    protected void do    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }doGet(HttpServletRequest request, HttpServletResponse response)
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
 

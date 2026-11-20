@@ -33,8 +33,10 @@ public class PaymentVerificationController extends BaseHttpServlet {
             new PaymentValidationService(JpaFactory.getEntityManagerFactory());
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
 
+    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }
+
     @Override
-    protected void do    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }doPost(HttpServletRequest request, HttpServletResponse response)
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");

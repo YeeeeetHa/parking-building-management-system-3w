@@ -102,5 +102,5 @@ public class VerifyOtpController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }
+}

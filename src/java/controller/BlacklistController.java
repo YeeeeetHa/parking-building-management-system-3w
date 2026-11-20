@@ -44,8 +44,10 @@ public class BlacklistController extends BaseHttpServlet {
     private final OverstayDebtService debtService = new OverstayDebtService(
             debts, JpaFactory.getBlacklistController());
 
+    @Override protected String getAllowedMethods() { return "GET, POST, PUT, DELETE, OPTIONS"; }
+
     @Override
-    protected void do    @Override protected String getAllowedMethods() { return "GET, POST, PUT, DELETE, OPTIONS"; }doGet(HttpServletRequest request, HttpServletResponse response)
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
         AuthContext auth = authenticate(request, response);

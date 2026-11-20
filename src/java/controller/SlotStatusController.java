@@ -68,8 +68,7 @@ public class SlotStatusController extends BaseHttpServlet {
         processRequest(response);
     }
 
-    /**
-     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }─────────────── */
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 
     /**
      * Queries all parking slot statuses via the JPA DAO layer and writes

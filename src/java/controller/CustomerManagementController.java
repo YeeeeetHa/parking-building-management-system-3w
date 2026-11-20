@@ -55,8 +55,10 @@ public class CustomerManagementController extends BaseHttpServlet {
     private final BlacklistJpaController blacklistDao = JpaFactory.getBlacklistController();
     private final SessionManager staffSessionStore = new SessionManager(JpaFactory.getStaffController());
 
+    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }
+
     @Override
-    protected void do    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }doGet(HttpServletRequest request, HttpServletResponse response)
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
 

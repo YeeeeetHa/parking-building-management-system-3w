@@ -54,8 +54,10 @@ public class RefundExceptionController extends BaseHttpServlet {
         return AuthUtils.requireRole(request, response, staffDao, "manager");
     }
 
+    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }
+
     /**
-     * Handles CORS preflig    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }r returns a detail record.
+     * Lists exceptions or returns a detail record.
      *
      * @param request the HTTP request
      * @param response the HTTP response
