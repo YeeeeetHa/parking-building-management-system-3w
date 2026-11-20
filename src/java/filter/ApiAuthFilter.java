@@ -87,8 +87,7 @@ public class ApiAuthFilter implements Filter {
                 || path.endsWith("/api/v1/feedback/captcha")
                 // Customer debt endpoints self-authenticate; VNPay return is public.
                 || path.contains("/api/v1/overstay/")
-                || path.contains("/api/v1/ticket/")
-                || path.contains("/api/v1/assistant/");
+                || path.contains("/api/v1/ticket/");
     }
 
     private void writeJsonError(HttpServletResponse response, int status, String message)

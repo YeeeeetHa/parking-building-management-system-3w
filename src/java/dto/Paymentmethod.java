@@ -7,12 +7,8 @@ import javax.persistence.CascadeType;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.Id;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  * Represents a payment method entity within the system.
@@ -21,12 +17,6 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Payment_method")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Paymentmethod.findAll", query = "SELECT p FROM Paymentmethod p"),
-    @NamedQuery(name = "Paymentmethod.findByPaymentMethodId", query = "SELECT p FROM Paymentmethod p WHERE p.paymentMethodId = :paymentMethodId"),
-    @NamedQuery(name = "Paymentmethod.findByMethodName", query = "SELECT p FROM Paymentmethod p WHERE p.methodName = :methodName"),
-    @NamedQuery(name = "Paymentmethod.findByIsActive", query = "SELECT p FROM Paymentmethod p WHERE p.isActive = :isActive")})
 public class Paymentmethod implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -82,38 +72,7 @@ public class Paymentmethod implements Serializable {
         this.paymentMethodId = paymentMethodId;
     }
 
-    /**
-     * Constructor for initializing mandatory fields of the Paymentmethod.
-     *
-     * @param paymentMethodId Unique identifier of the payment method.
-     * @param methodName Name of the payment method.
-     * @param isActive Activation status of the method.
-     */
-    public Paymentmethod(Integer paymentMethodId, String methodName, boolean isActive) {
-        this.paymentMethodId = paymentMethodId;
-        this.methodName = methodName;
-        this.isActive = isActive;
-    }
-
     /* ── Getters and Setters ────────────────────────── */
-
-    /**
-     * Retrieves the payment method identifier.
-     *
-     * @return The payment method ID.
-     */
-    public Integer getPaymentMethodId() {
-        return paymentMethodId;
-    }
-
-    /**
-     * Sets the payment method identifier.
-     *
-     * @param paymentMethodId The new payment method ID.
-     */
-    public void setPaymentMethodId(Integer paymentMethodId) {
-        this.paymentMethodId = paymentMethodId;
-    }
 
     /**
      * Retrieves the payment method name.
@@ -122,53 +81,6 @@ public class Paymentmethod implements Serializable {
      */
     public String getMethodName() {
         return methodName;
-    }
-
-    /**
-     * Sets the payment method name.
-     *
-     * @param methodName The new method name.
-     */
-    public void setMethodName(String methodName) {
-        this.methodName = methodName;
-    }
-
-    /**
-     * Retrieves the activation status.
-     *
-     * @return True if active, false otherwise.
-     */
-    public boolean getIsActive() {
-        return isActive;
-    }
-
-    /**
-     * Sets the activation status.
-     *
-     * @param isActive The new activation status.
-     */
-    public void setIsActive(boolean isActive) {
-        this.isActive = isActive;
-    }
-
-    /**
-     * Retrieves the list of associated payments.
-     * Excluded from XML serialization to prevent cyclic references.
-     *
-     * @return The collection of payments.
-     */
-    @XmlTransient
-    public List<Payment> getPaymentList() {
-        return paymentList;
-    }
-
-    /**
-     * Sets the list of associated payments.
-     *
-     * @param paymentList The new collection of payments.
-     */
-    public void setPaymentList(List<Payment> paymentList) {
-        this.paymentList = paymentList;
     }
 
     /* ── Overrides ──────────────────────────────────── */

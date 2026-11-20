@@ -13,7 +13,6 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Represents a customer-reported operational issue tied to a booking, monthly
@@ -26,7 +25,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Customer_issue")
-@XmlRootElement
 public class Customerissue implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -166,10 +164,6 @@ public class Customerissue implements Serializable {
 
     public Customerissue() {}
 
-    public Customerissue(Integer customerIssueId) {
-        this.customerIssueId = customerIssueId;
-    }
-
     /* ── Getters and Setters ────────────────────────── */
 
     public Integer getCustomerIssueId() { return customerIssueId; }
@@ -208,7 +202,6 @@ public class Customerissue implements Serializable {
     public String getStaffAction() { return staffAction; }
     public void setStaffAction(String staffAction) { this.staffAction = staffAction; }
 
-    public Staff getHandledBy() { return handledBy; }
     public void setHandledBy(Staff handledBy) { this.handledBy = handledBy; }
 
     public Date getCreatedAt() { return createdAt; }

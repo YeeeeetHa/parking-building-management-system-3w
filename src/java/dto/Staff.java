@@ -14,33 +14,16 @@ import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  * Staff entity mapping for the database table storing system users, managers, and attendants.
  */
 @Entity
 @Table(name = "Staff")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Staff.findAll", query = "SELECT s FROM Staff s"),
-    @NamedQuery(name = "Staff.findByStaffId", query = "SELECT s FROM Staff s WHERE s.staffId = :staffId"),
-    @NamedQuery(name = "Staff.findByName", query = "SELECT s FROM Staff s WHERE s.name = :name"),
-    @NamedQuery(name = "Staff.findByPhone", query = "SELECT s FROM Staff s WHERE s.phone = :phone"),
-    @NamedQuery(name = "Staff.findByEmail", query = "SELECT s FROM Staff s WHERE s.email = :email"),
-    @NamedQuery(name = "Staff.findByRole", query = "SELECT s FROM Staff s WHERE s.role = :role"),
-    @NamedQuery(name = "Staff.findByCreateAt", query = "SELECT s FROM Staff s WHERE s.createAt = :createAt"),
-    @NamedQuery(name = "Staff.findByStatus", query = "SELECT s FROM Staff s WHERE s.status = :status"),
-    @NamedQuery(name = "Staff.findByPassword", query = "SELECT s FROM Staff s WHERE s.password = :password"),
-    @NamedQuery(name = "Staff.findByProfilePicture", query = "SELECT s FROM Staff s WHERE s.profilePicture = :profilePicture"),
-    @NamedQuery(name = "Staff.findByDescription", query = "SELECT s FROM Staff s WHERE s.description = :description")})
 public class Staff implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -100,16 +83,6 @@ public class Staff implements Serializable {
 
     public Staff(Integer staffId) {
         this.staffId = staffId;
-    }
-
-    public Staff(Integer staffId, String name, String email, String role, Date createAt, String status, String password) {
-        this.staffId = staffId;
-        this.name = name;
-        this.email = email;
-        this.role = role;
-        this.createAt = createAt;
-        this.status = status;
-        this.password = password;
     }
 
     public Integer getStaffId() {
@@ -176,22 +149,6 @@ public class Staff implements Serializable {
         this.password = password;
     }
 
-    public String getProfilePicture() {
-        return profilePicture;
-    }
-
-    public void setProfilePicture(String profilePicture) {
-        this.profilePicture = profilePicture;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
     public Integer getFailedAttempts() {
         return failedAttempts;
     }
@@ -206,60 +163,6 @@ public class Staff implements Serializable {
 
     public void setLockedUntil(Date lockedUntil) {
         this.lockedUntil = lockedUntil;
-    }
-
-    @XmlTransient
-    public List<Ticket> getTicketList() {
-        return ticketList;
-    }
-
-    public void setTicketList(List<Ticket> ticketList) {
-        this.ticketList = ticketList;
-    }
-
-    @XmlTransient
-    public List<Ticket> getTicketList1() {
-        return ticketList1;
-    }
-
-    public void setTicketList1(List<Ticket> ticketList1) {
-        this.ticketList1 = ticketList1;
-    }
-
-    @XmlTransient
-    public List<Parkinglog> getParkinglogList() {
-        return parkinglogList;
-    }
-
-    public void setParkinglogList(List<Parkinglog> parkinglogList) {
-        this.parkinglogList = parkinglogList;
-    }
-
-    @XmlTransient
-    public List<Refundexception> getRefundexceptionList() {
-        return refundexceptionList;
-    }
-
-    public void setRefundexceptionList(List<Refundexception> refundexceptionList) {
-        this.refundexceptionList = refundexceptionList;
-    }
-
-    @XmlTransient
-    public List<Refundexception> getRefundexceptionList1() {
-        return refundexceptionList1;
-    }
-
-    public void setRefundexceptionList1(List<Refundexception> refundexceptionList1) {
-        this.refundexceptionList1 = refundexceptionList1;
-    }
-
-    @XmlTransient
-    public List<Auditlog> getAuditlogList() {
-        return auditlogList;
-    }
-
-    public void setAuditlogList(List<Auditlog> auditlogList) {
-        this.auditlogList = auditlogList;
     }
 
     @Override

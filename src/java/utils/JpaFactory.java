@@ -15,7 +15,6 @@ import dao.OverstayDebtJpaController;
 import dao.ParkingareaJpaController;
 import dao.FloorJpaController;
 import dao.ParkingslotJpaController;
-import dao.PaymentmethodJpaController;
 import dao.PricingrulesJpaController;
 import dao.RefundexceptionJpaController;
 import dao.SlotholdJpaController;
@@ -73,7 +72,6 @@ public class JpaFactory {
     private static volatile ParkingareaJpaController parkingareaController;
     private static volatile FloorJpaController floorController;
     private static volatile ParkingslotJpaController parkingslotController;
-    private static volatile PaymentmethodJpaController paymentmethodController;
     private static volatile PricingrulesJpaController pricingrulesController;
     private static volatile RefundexceptionJpaController refundexceptionController;
     private static volatile SlotholdJpaController slotholdController;
@@ -139,7 +137,6 @@ public class JpaFactory {
             overstayDebtController = null;
             parkingareaController = null;
             parkingslotController = null;
-            paymentmethodController = null;
             pricingrulesController = null;
             refundexceptionController = null;
             slotholdController = null;
@@ -294,17 +291,6 @@ public class JpaFactory {
             }
         }
         return parkingslotController;
-    }
-
-    public static PaymentmethodJpaController getPaymentmethodController() {
-        if (paymentmethodController == null) {
-            synchronized (JpaFactory.class) {
-                if (paymentmethodController == null) {
-                    paymentmethodController = new PaymentmethodJpaController(getEntityManagerFactory());
-                }
-            }
-        }
-        return paymentmethodController;
     }
 
     public static PricingrulesJpaController getPricingrulesController() {

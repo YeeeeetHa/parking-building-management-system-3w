@@ -10,14 +10,10 @@ import javax.persistence.Entity;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  * Represents a parking booking reservation.
@@ -26,11 +22,6 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Booking")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Booking.findAll", query = "SELECT b FROM Booking b"),
-    @NamedQuery(name = "Booking.findByBookingId", query = "SELECT b FROM Booking b WHERE b.bookingId = :bookingId")
-})
 public class Booking implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -228,13 +219,6 @@ public class Booking implements Serializable {
     public Integer getBookingId() { return bookingId; }
 
     /**
-     * Sets the booking identifier.
-     *
-     * @param bookingId The new booking ID.
-     */
-    public void setBookingId(Integer bookingId) { this.bookingId = bookingId; }
-
-    /**
      * Retrieves the customer name.
      *
      * @return The customer name.
@@ -310,13 +294,6 @@ public class Booking implements Serializable {
      * @return The overstay duration in minutes.
      */
     public int getOverstayMinutes() { return overstayMinutes; }
-
-    /**
-     * Sets the number of overstayed minutes.
-     *
-     * @param overstayMinutes The new overstay duration.
-     */
-    public void setOverstayMinutes(int overstayMinutes) { this.overstayMinutes = overstayMinutes; }
 
     /**
      * Retrieves the penalty applied for overstaying.
@@ -466,15 +443,6 @@ public class Booking implements Serializable {
     public void setVehicleTypeId(Vehicletype vehicleTypeId) { this.vehicleTypeId = vehicleTypeId; }
 
     /**
-     * Retrieves the list of refund exceptions.
-     * Excluded from XML serialization to prevent cyclic references.
-     *
-     * @return The refund exceptions list.
-     */
-    @XmlTransient
-    public List<Refundexception> getRefundexceptionList() { return refundexceptionList; }
-
-    /**
      * Sets the list of refund exceptions.
      *
      * @param refundexceptionList The new refund exceptions list.
@@ -489,13 +457,6 @@ public class Booking implements Serializable {
     public Staff getCreatedByStaff() { return createdByStaff; }
 
     /**
-     * Sets the staff who created this booking.
-     *
-     * @param createdByStaff the Staff entity to attribute creation to
-     */
-    public void setCreatedByStaff(Staff createdByStaff) { this.createdByStaff = createdByStaff; }
-
-    /**
      * Retrieves the customer account associated with this booking.
      *
      * @return the Customer entity, or null if unassociated
@@ -508,13 +469,6 @@ public class Booking implements Serializable {
      * @param customer the Customer entity to link
      */
     public void setCustomer(Customer customer) { this.customer = customer; }
-
-    /**
-     * Retrieves the source booking ID when this booking is a reschedule.
-     *
-     * @return the rescheduled-from booking ID, or null
-     */
-    public Integer getRescheduledFromId() { return rescheduledFromId; }
 
     /**
      * Sets the source booking ID for a reschedule.

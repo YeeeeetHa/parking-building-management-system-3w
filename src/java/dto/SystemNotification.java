@@ -10,12 +10,9 @@ import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Represents a system-wide or targeted notification for administrative staff and customers.
@@ -24,11 +21,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "System_notification")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "SystemNotification.findAll", query = "SELECT s FROM SystemNotification s ORDER BY s.createdAt DESC"),
-    @NamedQuery(name = "SystemNotification.findByRole", query = "SELECT s FROM SystemNotification s WHERE s.targetRole IN ('ALL', :role) OR s.targetRole = 'STAFF_ALL' ORDER BY s.createdAt DESC")
-})
 public class SystemNotification implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -76,16 +68,8 @@ public class SystemNotification implements Serializable {
     public SystemNotification() {
     }
 
-    public SystemNotification(Integer notificationId) {
-        this.notificationId = notificationId;
-    }
-
     public Integer getNotificationId() {
         return notificationId;
-    }
-
-    public void setNotificationId(Integer notificationId) {
-        this.notificationId = notificationId;
     }
 
     public String getEventType() {
@@ -118,14 +102,6 @@ public class SystemNotification implements Serializable {
 
     public void setTargetRole(String targetRole) {
         this.targetRole = targetRole;
-    }
-
-    public Customer getCustomer() {
-        return customer;
-    }
-
-    public void setCustomer(Customer customer) {
-        this.customer = customer;
     }
 
     public String getEntityType() {

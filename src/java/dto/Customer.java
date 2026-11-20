@@ -14,14 +14,10 @@ import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  * Represents a customer entity within the system.
@@ -30,15 +26,6 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Customer")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Customer.findAll", query = "SELECT c FROM Customer c"),
-    @NamedQuery(name = "Customer.findByCustomerId", query = "SELECT c FROM Customer c WHERE c.customerId = :customerId"),
-    @NamedQuery(name = "Customer.findByName", query = "SELECT c FROM Customer c WHERE c.name = :name"),
-    @NamedQuery(name = "Customer.findByEmail", query = "SELECT c FROM Customer c WHERE c.email = :email"),
-    @NamedQuery(name = "Customer.findByIdentityCard", query = "SELECT c FROM Customer c WHERE c.identityCard = :identityCard"),
-    @NamedQuery(name = "Customer.findByStatus", query = "SELECT c FROM Customer c WHERE c.status = :status"),
-    @NamedQuery(name = "Customer.findByCreatedAt", query = "SELECT c FROM Customer c WHERE c.createdAt = :createdAt")})
 public class Customer implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -162,40 +149,10 @@ public class Customer implements Serializable {
     public Customer() {
     }
 
-    /**
-     * Constructor for creating a Customer instance with a specific ID.
-     *
-     * @param customerId Unique identifier of the customer.
-     */
-    public Customer(Integer customerId) {
-        this.customerId = customerId;
-    }
-
-    /**
-     * Constructor for initializing mandatory fields of the Customer.
-     *
-     * @param customerId Unique identifier of the customer.
-     * @param name Full name of the customer.
-     * @param email Email address.
-     * @param passwordHash Hashed password.
-     * @param createdAt Registration timestamp.
-     */
-    public Customer(Integer customerId, String name, String email, String passwordHash, Date createdAt) {
-        this.customerId = customerId;
-        this.name = name;
-        this.email = email;
-        this.passwordHash = passwordHash;
-        this.createdAt = createdAt;
-    }
-
     /* ── Getters and Setters ────────────────────────── */
 
     public Integer getCustomerId() {
         return customerId;
-    }
-
-    public void setCustomerId(Integer customerId) {
-        this.customerId = customerId;
     }
 
     public String getName() {
@@ -214,7 +171,6 @@ public class Customer implements Serializable {
         this.email = email;
     }
 
-    @XmlTransient
     public String getPasswordHash() {
         return passwordHash;
     }
@@ -271,7 +227,6 @@ public class Customer implements Serializable {
         this.createdAt = createdAt;
     }
 
-    @XmlTransient
     public List<Vehicle> getVehicleList() {
         return vehicleList;
     }
@@ -280,31 +235,12 @@ public class Customer implements Serializable {
         this.vehicleList = vehicleList;
     }
 
-    @XmlTransient
     public List<MonthlyPass> getMonthlyPassList() {
         return monthlyPassList;
     }
 
-    public void setMonthlyPassList(List<MonthlyPass> monthlyPassList) {
-        this.monthlyPassList = monthlyPassList;
-    }
-
-    @XmlTransient
     public List<Booking> getBookingList() {
         return bookingList;
-    }
-
-    public void setBookingList(List<Booking> bookingList) {
-        this.bookingList = bookingList;
-    }
-
-    @XmlTransient
-    public List<Feedback> getFeedbackList() {
-        return feedbackList;
-    }
-
-    public void setFeedbackList(List<Feedback> feedbackList) {
-        this.feedbackList = feedbackList;
     }
 
     /* ── Overrides ──────────────────────────────────── */

@@ -13,7 +13,6 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Represents an uploaded file attachment associated with a customer-reported
@@ -25,7 +24,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Issue_attachment")
-@XmlRootElement
 public class IssueAttachment implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -70,9 +68,7 @@ public class IssueAttachment implements Serializable {
     /* ── Getters and Setters ────────────────────────── */
 
     public Integer getAttachmentId() { return attachmentId; }
-    public void setAttachmentId(Integer attachmentId) { this.attachmentId = attachmentId; }
 
-    public Customerissue getIssue() { return issue; }
     public void setIssue(Customerissue issue) { this.issue = issue; }
 
     public String getFileName() { return fileName; }

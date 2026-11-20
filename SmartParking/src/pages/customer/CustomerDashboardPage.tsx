@@ -5,7 +5,6 @@ import { AttachmentLightbox } from '../admin/adminShared'
 import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
 import BlacklistDetailsModal, { type BlacklistDetails } from '../../components/BlacklistDetailsModal'
-import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { apiUrl } from '../admin/adminApi'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
@@ -2390,8 +2389,6 @@ export default function CustomerDashboardPage() {
           </div>
         </div>
       )}
-
-      <ParkingAssistantChat />
 
       {/* Floating Toast Notification */}
       {toast && (

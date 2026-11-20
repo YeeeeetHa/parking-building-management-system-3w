@@ -11,7 +11,6 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Represents a log of operations occurring in the parking facility.
@@ -20,7 +19,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Parking_log")
-@XmlRootElement
 public class Parkinglog implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -89,101 +87,4 @@ public class Parkinglog implements Serializable {
 
     /* ── Getters and Setters ────────────────────────── */
 
-    /**
-     * Retrieves the log identifier.
-     *
-     * @return The log ID.
-     */
-    public Integer getLogId() { return logId; }
-
-    /**
-     * Sets the log identifier.
-     *
-     * @param logId The new log ID.
-     */
-    public void setLogId(Integer logId) { this.logId = logId; }
-
-    /**
-     * Retrieves the action description.
-     *
-     * @return The action string.
-     */
-    public String getAction() { return action; }
-
-    /**
-     * Sets the action description.
-     *
-     * @param action The new action string.
-     */
-    public void setAction(String action) { this.action = action; }
-
-    /**
-     * Retrieves the action timestamp.
-     *
-     * @return The action time.
-     */
-    public Date getActionTime() { return actionTime; }
-
-    /**
-     * Sets the action timestamp.
-     *
-     * @param actionTime The new action time.
-     */
-    public void setActionTime(Date actionTime) { this.actionTime = actionTime; }
-
-    /**
-     * Retrieves the recording camera identifier.
-     *
-     * @return The camera ID string.
-     */
-    public String getCameraId() { return cameraId; }
-
-    /**
-     * Sets the recording camera identifier.
-     *
-     * @param cameraId The new camera ID string.
-     */
-    public void setCameraId(String cameraId) { this.cameraId = cameraId; }
-
-    /**
-     * Retrieves any additional notes.
-     *
-     * @return The note string.
-     */
-    public String getNote() { return note; }
-
-    /**
-     * Sets the additional notes.
-     *
-     * @param note The new note string.
-     */
-    public void setNote(String note) { this.note = note; }
-
-    /**
-     * Retrieves the associated staff entity.
-     *
-     * @return The staff object.
-     */
-    public Staff getStaffId() { return staffId; }
-
-    /**
-     * Sets the associated staff entity.
-     *
-     * @param staffId The new staff object.
-     */
-    public void setStaffId(Staff staffId) { this.staffId = staffId; }
-
-    /**
-     * Retrieves the associated ticket entity.
-     *
-     * @return The ticket object.
-     */
-    public Ticket getTicketId() { return ticketId; }
-
-    /**
-     * Sets the associated ticket entity.
-     *
-     * @param ticketId The new ticket object.
-     */
-    public void setTicketId(Ticket ticketId) { this.ticketId = ticketId; }
 }

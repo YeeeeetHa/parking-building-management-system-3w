@@ -15,14 +15,11 @@ import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
 import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  *
@@ -30,14 +27,7 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Vehicle")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Vehicle.findAll", query = "SELECT v FROM Vehicle v"),
-    @NamedQuery(name = "Vehicle.findByVehicleId", query = "SELECT v FROM Vehicle v WHERE v.vehicleId = :vehicleId"),
-    @NamedQuery(name = "Vehicle.findByLicensePlate", query = "SELECT v FROM Vehicle v WHERE v.licensePlate = :licensePlate"),
-    @NamedQuery(name = "Vehicle.findByModel", query = "SELECT v FROM Vehicle v WHERE v.model = :model"),
-    @NamedQuery(name = "Vehicle.findByColor", query = "SELECT v FROM Vehicle v WHERE v.color = :color"),
-    @NamedQuery(name = "Vehicle.findByCreatedAt", query = "SELECT v FROM Vehicle v WHERE v.createdAt = :createdAt")})
+@NamedQuery(name = "Vehicle.findByLicensePlate", query = "SELECT v FROM Vehicle v WHERE v.licensePlate = :licensePlate")
 public class Vehicle implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -70,22 +60,8 @@ public class Vehicle implements Serializable {
     public Vehicle() {
     }
 
-    public Vehicle(Integer vehicleId) {
-        this.vehicleId = vehicleId;
-    }
-
-    public Vehicle(Integer vehicleId, String licensePlate, Date createdAt) {
-        this.vehicleId = vehicleId;
-        this.licensePlate = licensePlate;
-        this.createdAt = createdAt;
-    }
-
     public Integer getVehicleId() {
         return vehicleId;
-    }
-
-    public void setVehicleId(Integer vehicleId) {
-        this.vehicleId = vehicleId;
     }
 
     public String getLicensePlate() {
@@ -126,15 +102,6 @@ public class Vehicle implements Serializable {
 
     public void setCreatedAt(Date createdAt) {
         this.createdAt = createdAt;
-    }
-
-    @XmlTransient
-    public List<Ticket> getTicketList() {
-        return ticketList;
-    }
-
-    public void setTicketList(List<Ticket> ticketList) {
-        this.ticketList = ticketList;
     }
 
     public Customer getCustomerId() {

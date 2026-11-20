@@ -7,12 +7,9 @@ import javax.persistence.Basic;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.Id;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Represents adjustments to the calculated revenue.
@@ -21,19 +18,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Revenue_adjustment")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Revenueadjustment.findAll", query = "SELECT r FROM Revenueadjustment r"),
-    @NamedQuery(name = "Revenueadjustment.findByAdjustmentId", query = "SELECT r FROM Revenueadjustment r WHERE r.adjustmentId = :adjustmentId"),
-    @NamedQuery(name = "Revenueadjustment.findByExceptionId", query = "SELECT r FROM Revenueadjustment r WHERE r.exceptionId = :exceptionId"),
-    @NamedQuery(name = "Revenueadjustment.findByBookingId", query = "SELECT r FROM Revenueadjustment r WHERE r.bookingId = :bookingId"),
-    @NamedQuery(name = "Revenueadjustment.findByPaymentId", query = "SELECT r FROM Revenueadjustment r WHERE r.paymentId = :paymentId"),
-    @NamedQuery(name = "Revenueadjustment.findByAdjustmentType", query = "SELECT r FROM Revenueadjustment r WHERE r.adjustmentType = :adjustmentType"),
-    @NamedQuery(name = "Revenueadjustment.findByAmount", query = "SELECT r FROM Revenueadjustment r WHERE r.amount = :amount"),
-    @NamedQuery(name = "Revenueadjustment.findByStatus", query = "SELECT r FROM Revenueadjustment r WHERE r.status = :status"),
-    @NamedQuery(name = "Revenueadjustment.findByReference", query = "SELECT r FROM Revenueadjustment r WHERE r.reference = :reference"),
-    @NamedQuery(name = "Revenueadjustment.findByCreatedAt", query = "SELECT r FROM Revenueadjustment r WHERE r.createdAt = :createdAt"),
-    @NamedQuery(name = "Revenueadjustment.findByUpdatedAt", query = "SELECT r FROM Revenueadjustment r WHERE r.updatedAt = :updatedAt")})
 public class Revenueadjustment implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -128,64 +112,7 @@ public class Revenueadjustment implements Serializable {
     public Revenueadjustment() {
     }
 
-    /**
-     * Constructor for creating a Revenueadjustment instance with a specific ID.
-     *
-     * @param adjustmentId Unique identifier of the adjustment.
-     */
-    public Revenueadjustment(Long adjustmentId) {
-        this.adjustmentId = adjustmentId;
-    }
-
-    /**
-     * Constructor for initializing mandatory fields of the Revenueadjustment.
-     *
-     * @param adjustmentId Unique identifier.
-     * @param exceptionId Linked exception ID.
-     * @param adjustmentType Type of adjustment.
-     * @param amount Monetary amount.
-     * @param status Current status.
-     * @param createdAt Creation timestamp.
-     * @param updatedAt Modification timestamp.
-     */
-    public Revenueadjustment(Long adjustmentId, int exceptionId, String adjustmentType, BigDecimal amount, String status, Date createdAt, Date updatedAt) {
-        this.adjustmentId = adjustmentId;
-        this.exceptionId = exceptionId;
-        this.adjustmentType = adjustmentType;
-        this.amount = amount;
-        this.status = status;
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
-    }
-
     /* ── Getters and Setters ────────────────────────── */
-
-    /**
-     * Retrieves the adjustment identifier.
-     *
-     * @return The adjustment ID.
-     */
-    public Long getAdjustmentId() {
-        return adjustmentId;
-    }
-
-    /**
-     * Sets the adjustment identifier.
-     *
-     * @param adjustmentId The new adjustment ID.
-     */
-    public void setAdjustmentId(Long adjustmentId) {
-        this.adjustmentId = adjustmentId;
-    }
-
-    /**
-     * Retrieves the linked exception identifier.
-     *
-     * @return The exception ID.
-     */
-    public int getExceptionId() {
-        return exceptionId;
-    }
 
     /**
      * Sets the linked exception identifier.
@@ -194,15 +121,6 @@ public class Revenueadjustment implements Serializable {
      */
     public void setExceptionId(int exceptionId) {
         this.exceptionId = exceptionId;
-    }
-
-    /**
-     * Retrieves the linked booking identifier.
-     *
-     * @return The booking ID.
-     */
-    public Integer getBookingId() {
-        return bookingId;
     }
 
     /**
@@ -215,30 +133,12 @@ public class Revenueadjustment implements Serializable {
     }
 
     /**
-     * Retrieves the linked payment identifier.
-     *
-     * @return The payment ID.
-     */
-    public Integer getPaymentId() {
-        return paymentId;
-    }
-
-    /**
      * Sets the linked payment identifier.
      *
      * @param paymentId The new payment ID.
      */
     public void setPaymentId(Integer paymentId) {
         this.paymentId = paymentId;
-    }
-
-    /**
-     * Retrieves the type of adjustment.
-     *
-     * @return The adjustment type.
-     */
-    public String getAdjustmentType() {
-        return adjustmentType;
     }
 
     /**
@@ -251,30 +151,12 @@ public class Revenueadjustment implements Serializable {
     }
 
     /**
-     * Retrieves the monetary amount of the adjustment.
-     *
-     * @return The amount.
-     */
-    public BigDecimal getAmount() {
-        return amount;
-    }
-
-    /**
      * Sets the monetary amount of the adjustment.
      *
      * @param amount The new amount.
      */
     public void setAmount(BigDecimal amount) {
         this.amount = amount;
-    }
-
-    /**
-     * Retrieves the current processing status.
-     *
-     * @return The status string.
-     */
-    public String getStatus() {
-        return status;
     }
 
     /**
@@ -287,15 +169,6 @@ public class Revenueadjustment implements Serializable {
     }
 
     /**
-     * Retrieves the external reference string.
-     *
-     * @return The reference string.
-     */
-    public String getReference() {
-        return reference;
-    }
-
-    /**
      * Sets the external reference string.
      *
      * @param reference The new reference string.
@@ -305,30 +178,12 @@ public class Revenueadjustment implements Serializable {
     }
 
     /**
-     * Retrieves the creation timestamp.
-     *
-     * @return The creation date.
-     */
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
-    /**
      * Sets the creation timestamp.
      *
      * @param createdAt The new creation date.
      */
     public void setCreatedAt(Date createdAt) {
         this.createdAt = createdAt;
-    }
-
-    /**
-     * Retrieves the last modification timestamp.
-     *
-     * @return The update date.
-     */
-    public Date getUpdatedAt() {
-        return updatedAt;
     }
 
     /**

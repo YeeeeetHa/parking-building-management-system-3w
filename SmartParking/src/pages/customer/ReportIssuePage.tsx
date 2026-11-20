@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar from '../../components/NavBar'
-import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { apiUrl } from '../admin/adminApi'
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
@@ -230,7 +229,6 @@ export default function ReportIssuePage() {
   return (
     <div className="sp-route-content container py-4">
       <NavBar />
-      <ParkingAssistantChat />
 
       <div className="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
         <div>

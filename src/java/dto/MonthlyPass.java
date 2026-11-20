@@ -16,14 +16,10 @@ import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  * Represents a customer's monthly parking pass subscription.
@@ -31,13 +27,6 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Monthly_pass")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "MonthlyPass.findAll", query = "SELECT m FROM MonthlyPass m"),
-    @NamedQuery(name = "MonthlyPass.findByPassId", query = "SELECT m FROM MonthlyPass m WHERE m.passId = :passId"),
-    @NamedQuery(name = "MonthlyPass.findByPassCode", query = "SELECT m FROM MonthlyPass m WHERE m.passCode = :passCode"),
-    @NamedQuery(name = "MonthlyPass.findByLicensePlate", query = "SELECT m FROM MonthlyPass m WHERE m.licensePlate = :licensePlate"),
-    @NamedQuery(name = "MonthlyPass.findByStatus", query = "SELECT m FROM MonthlyPass m WHERE m.status = :status")})
 public class MonthlyPass implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -126,16 +115,8 @@ public class MonthlyPass implements Serializable {
     public MonthlyPass() {
     }
 
-    public MonthlyPass(Integer passId) {
-        this.passId = passId;
-    }
-
     public Integer getPassId() {
         return passId;
-    }
-
-    public void setPassId(Integer passId) {
-        this.passId = passId;
     }
 
     public String getPassCode() {
@@ -210,20 +191,8 @@ public class MonthlyPass implements Serializable {
         this.status = status;
     }
 
-    public String getDeactivationReason() {
-        return deactivationReason;
-    }
-
     public void setDeactivationReason(String deactivationReason) {
         this.deactivationReason = deactivationReason;
-    }
-
-    public Staff getDeactivatedByStaff() {
-        return deactivatedByStaff;
-    }
-
-    public void setDeactivatedByStaff(Staff deactivatedByStaff) {
-        this.deactivatedByStaff = deactivatedByStaff;
     }
 
     public Paymentmethod getPaymentMethod() {
@@ -232,10 +201,6 @@ public class MonthlyPass implements Serializable {
 
     public void setPaymentMethod(Paymentmethod paymentMethod) {
         this.paymentMethod = paymentMethod;
-    }
-
-    public String getVnpayTxnRef() {
-        return vnpayTxnRef;
     }
 
     public void setVnpayTxnRef(String vnpayTxnRef) {
@@ -251,22 +216,10 @@ public class MonthlyPass implements Serializable {
     }
 
     public BigDecimal getLastRenewalPrice() { return lastRenewalPrice; }
-    public void setLastRenewalPrice(BigDecimal value) { this.lastRenewalPrice = value; }
     public BigDecimal getTotalPaid() { return totalPaid; }
     public void setTotalPaid(BigDecimal value) { this.totalPaid = value; }
     public int getRenewalCount() { return renewalCount; }
     public void setRenewalCount(int value) { this.renewalCount = value; }
-    public Date getLastRenewedAt() { return lastRenewedAt; }
-    public void setLastRenewedAt(Date value) { this.lastRenewedAt = value; }
-
-    @XmlTransient
-    public List<Ticket> getTicketList() {
-        return ticketList;
-    }
-
-    public void setTicketList(List<Ticket> ticketList) {
-        this.ticketList = ticketList;
-    }
 
     @Override
     public int hashCode() {

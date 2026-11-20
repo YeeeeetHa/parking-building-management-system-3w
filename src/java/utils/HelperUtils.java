@@ -61,16 +61,6 @@ public final class HelperUtils {
         return value == null || value.trim().isEmpty();
     }
 
-    /**
-     * Returns the value itself, or an empty string if null.
-     *
-     * @param value the raw string, may be null
-     * @return the value or ""
-     */
-    public static String safe(String value) {
-        return value == null ? "" : value;
-    }
-
     // ---------- Numeric parsing helpers ----------
 
     /**

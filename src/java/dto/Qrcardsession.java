@@ -8,12 +8,9 @@ import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * JPA entity for QR card session tracking (assignment/return lifecycle).
@@ -21,14 +18,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "QR_card_session")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Qrcardsession.findAll", query = "SELECT q FROM Qrcardsession q"),
-    @NamedQuery(name = "Qrcardsession.findBySessionId", query = "SELECT q FROM Qrcardsession q WHERE q.sessionId = :sessionId"),
-    @NamedQuery(name = "Qrcardsession.findByCardId", query = "SELECT q FROM Qrcardsession q WHERE q.cardId = :cardId"),
-    @NamedQuery(name = "Qrcardsession.findByTicketId", query = "SELECT q FROM Qrcardsession q WHERE q.ticketId = :ticketId"),
-    @NamedQuery(name = "Qrcardsession.findByStatus", query = "SELECT q FROM Qrcardsession q WHERE q.status = :status")
-})
 public class Qrcardsession implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -69,34 +58,6 @@ public class Qrcardsession implements Serializable {
 
     public Qrcardsession() {
     }
-
-    public Qrcardsession(Integer sessionId) {
-        this.sessionId = sessionId;
-    }
-
-    public Integer getSessionId() { return sessionId; }
-    public void setSessionId(Integer sessionId) { this.sessionId = sessionId; }
-
-    public int getCardId() { return cardId; }
-    public void setCardId(int cardId) { this.cardId = cardId; }
-
-    public int getTicketId() { return ticketId; }
-    public void setTicketId(int ticketId) { this.ticketId = ticketId; }
-
-    public int getAssignedByStaffId() { return assignedByStaffId; }
-    public void setAssignedByStaffId(int assignedByStaffId) { this.assignedByStaffId = assignedByStaffId; }
-
-    public Date getAssignedAt() { return assignedAt; }
-    public void setAssignedAt(Date assignedAt) { this.assignedAt = assignedAt; }
-
-    public Integer getReturnedByStaffId() { return returnedByStaffId; }
-    public void setReturnedByStaffId(Integer returnedByStaffId) { this.returnedByStaffId = returnedByStaffId; }
-
-    public Date getReturnedAt() { return returnedAt; }
-    public void setReturnedAt(Date returnedAt) { this.returnedAt = returnedAt; }
-
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
 
     @Override
     public int hashCode() {

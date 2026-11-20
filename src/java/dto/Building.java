@@ -9,14 +9,10 @@ import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  * Represents a parking building structure within the management system.
@@ -25,13 +21,6 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Building")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Building.findAll", query = "SELECT b FROM Building b"),
-    @NamedQuery(name = "Building.findByBuildingId", query = "SELECT b FROM Building b WHERE b.buildingId = :buildingId"),
-    @NamedQuery(name = "Building.findByCode", query = "SELECT b FROM Building b WHERE b.code = :code"),
-    @NamedQuery(name = "Building.findByStatus", query = "SELECT b FROM Building b WHERE b.status = :status")
-})
 public class Building implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -102,38 +91,10 @@ public class Building implements Serializable {
     public Building() {
     }
 
-    /**
-     * Constructor for creating a Building with a specific ID.
-     *
-     * @param buildingId Unique building identifier.
-     */
-    public Building(Integer buildingId) {
-        this.buildingId = buildingId;
-    }
-
-    /**
-     * Constructor for initializing mandatory fields of a Building.
-     *
-     * @param buildingId Unique building identifier.
-     * @param code Short building code.
-     * @param name Display name of the building.
-     * @param status Current operational status.
-     */
-    public Building(Integer buildingId, String code, String name, String status) {
-        this.buildingId = buildingId;
-        this.code = code;
-        this.name = name;
-        this.status = status;
-    }
-
     /* ── Getters and Setters ────────────────────────── */
 
     public Integer getBuildingId() {
         return buildingId;
-    }
-
-    public void setBuildingId(Integer buildingId) {
-        this.buildingId = buildingId;
     }
 
     public String getCode() {
@@ -168,35 +129,12 @@ public class Building implements Serializable {
         this.status = status;
     }
 
-    public Boolean getIsActive() {
-        return "ACTIVE".equalsIgnoreCase(getStatus());
-    }
-
-    public void setIsActive(Boolean isActive) {
-        this.status = (Boolean.TRUE.equals(isActive) ? "ACTIVE" : "INACTIVE");
-    }
-
     public Date getCreatedAt() {
         return createdAt;
     }
 
     public void setCreatedAt(Date createdAt) {
         this.createdAt = createdAt;
-    }
-
-    /**
-     * Retrieves the floors assigned to this building.
-     * Marked XmlTransient to prevent cyclic serialization loops.
-     *
-     * @return List of associated Floor entities.
-     */
-    @XmlTransient
-    public List<Floor> getFloorList() {
-        return floorList;
-    }
-
-    public void setFloorList(List<Floor> floorList) {
-        this.floorList = floorList;
     }
 
     /* ── Overrides ──────────────────────────────────── */

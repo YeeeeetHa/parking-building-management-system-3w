@@ -10,12 +10,10 @@ import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
 import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * JPA entity representing the vehicle ownership change history.
@@ -23,13 +21,7 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Vehicle_ownership_history")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "VehicleOwnershipHistory.findAll", query = "SELECT v FROM VehicleOwnershipHistory v"),
-    @NamedQuery(name = "VehicleOwnershipHistory.findByHistoryId", query = "SELECT v FROM VehicleOwnershipHistory v WHERE v.historyId = :historyId"),
-    @NamedQuery(name = "VehicleOwnershipHistory.findByVehicleId", query = "SELECT v FROM VehicleOwnershipHistory v WHERE v.vehicle.vehicleId = :vehicleId"),
-    @NamedQuery(name = "VehicleOwnershipHistory.findByChangedAt", query = "SELECT v FROM VehicleOwnershipHistory v WHERE v.changedAt = :changedAt")
-})
+@NamedQuery(name = "VehicleOwnershipHistory.findByVehicleId", query = "SELECT v FROM VehicleOwnershipHistory v WHERE v.vehicle.vehicleId = :vehicleId")
 public class VehicleOwnershipHistory implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -66,10 +58,6 @@ public class VehicleOwnershipHistory implements Serializable {
 
     public Integer getHistoryId() {
         return historyId;
-    }
-
-    public void setHistoryId(Integer historyId) {
-        this.historyId = historyId;
     }
 
     public Vehicle getVehicle() {

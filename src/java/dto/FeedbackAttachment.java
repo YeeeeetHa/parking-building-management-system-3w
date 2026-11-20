@@ -13,7 +13,6 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Represents an uploaded file attachment associated with a customer feedback entry.
@@ -24,7 +23,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "FeedbackAttachment")
-@XmlRootElement
 public class FeedbackAttachment implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -69,7 +67,6 @@ public class FeedbackAttachment implements Serializable {
     /* ── Getters and Setters ────────────────────────── */
 
     public Integer getAttachmentId() { return attachmentId; }
-    public void setAttachmentId(Integer attachmentId) { this.attachmentId = attachmentId; }
 
     public Feedback getFeedback() { return feedback; }
     public void setFeedback(Feedback feedback) { this.feedback = feedback; }

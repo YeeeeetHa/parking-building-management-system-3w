@@ -16,8 +16,6 @@ import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  * Represents a specific area or zone within the parking facility.
@@ -26,7 +24,6 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Parking_area")
-@XmlRootElement
 public class Parkingarea implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -116,13 +113,6 @@ public class Parkingarea implements Serializable {
      * @return The area ID.
      */
     public Integer getAreaId() { return areaId; }
-
-    /**
-     * Sets the area identifier.
-     *
-     * @param areaId The new area ID.
-     */
-    public void setAreaId(Integer areaId) { this.areaId = areaId; }
 
     /**
      * Retrieves the area code.
@@ -226,7 +216,6 @@ public class Parkingarea implements Serializable {
      *
      * @return The collection of parking slots.
      */
-    @XmlTransient
     public List<Parkingslot> getParkingslotList() { return parkingslotList; }
 
     /**

@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import NavBar from '../../components/NavBar'
 import FormCard from '../../components/FormCard'
 import CaptchaWidget from '../../components/booking/CaptchaWidget'
@@ -357,9 +356,6 @@ export default function CustomerTrackPage() {
     <div className={styles.page}>
       {/* Renders the top navigation bar with quick links */}
       <NavBar />
-
-      {/* Renders the floating parking assistant chat widget */}
-      <ParkingAssistantChat />
 
       <main className={`${styles.workspace} ${hasResults ? styles.workspaceHasResults : ''}`}>
         <div className={styles.shell}>

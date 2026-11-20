@@ -13,7 +13,6 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Immutable audit trail recording every payment status override.
@@ -24,7 +23,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Payment_status_override")
-@XmlRootElement
 public class PaymentStatusOverride implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -73,27 +71,6 @@ public class PaymentStatusOverride implements Serializable {
     }
 
     // ── Getters and Setters ──────────────────────────
-
-    public Integer getOverrideId() { return overrideId; }
-    public void setOverrideId(Integer overrideId) { this.overrideId = overrideId; }
-
-    public Payment getPaymentId() { return paymentId; }
-    public void setPaymentId(Payment paymentId) { this.paymentId = paymentId; }
-
-    public Staff getStaffId() { return staffId; }
-    public void setStaffId(Staff staffId) { this.staffId = staffId; }
-
-    public String getPreviousStatus() { return previousStatus; }
-    public void setPreviousStatus(String previousStatus) { this.previousStatus = previousStatus; }
-
-    public String getNewStatus() { return newStatus; }
-    public void setNewStatus(String newStatus) { this.newStatus = newStatus; }
-
-    public String getOverrideReason() { return overrideReason; }
-    public void setOverrideReason(String overrideReason) { this.overrideReason = overrideReason; }
-
-    public Date getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
 
     @Override
     public int hashCode() {

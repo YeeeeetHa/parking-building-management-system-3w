@@ -11,12 +11,9 @@ import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Represents pricing configurations applied to parking services.
@@ -25,16 +22,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Pricing_rules")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Pricingrules.findAll", query = "SELECT p FROM Pricingrules p"),
-    @NamedQuery(name = "Pricingrules.findByRuleId", query = "SELECT p FROM Pricingrules p WHERE p.ruleId = :ruleId"),
-    @NamedQuery(name = "Pricingrules.findByFirstHourPrice", query = "SELECT p FROM Pricingrules p WHERE p.firstHourPrice = :firstHourPrice"),
-    @NamedQuery(name = "Pricingrules.findByNextHourPrice", query = "SELECT p FROM Pricingrules p WHERE p.nextHourPrice = :nextHourPrice"),
-    @NamedQuery(name = "Pricingrules.findByMaxDailyPrice", query = "SELECT p FROM Pricingrules p WHERE p.maxDailyPrice = :maxDailyPrice"),
-    @NamedQuery(name = "Pricingrules.findByIsActive", query = "SELECT p FROM Pricingrules p WHERE p.isActive = :isActive"),
-    @NamedQuery(name = "Pricingrules.findByEffectiveFrom", query = "SELECT p FROM Pricingrules p WHERE p.effectiveFrom = :effectiveFrom"),
-    @NamedQuery(name = "Pricingrules.findByEffectiveTo", query = "SELECT p FROM Pricingrules p WHERE p.effectiveTo = :effectiveTo")})
 public class Pricingrules implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -131,36 +118,6 @@ public class Pricingrules implements Serializable {
     public Pricingrules() {
     }
 
-    /**
-     * Constructor for creating a Pricingrules instance with a specific ID.
-     *
-     * @param ruleId Unique identifier of the pricing rule.
-     */
-    public Pricingrules(Integer ruleId) {
-        this.ruleId = ruleId;
-    }
-
-    /**
-     * Constructor for initializing mandatory fields of the Pricingrules.
-     *
-     * @param ruleId Unique identifier of the rule.
-     * @param firstHourPrice Price for the first hour.
-     * @param nextHourPrice Price for subsequent hours.
-     * @param maxDailyPrice Maximum daily cap.
-     * @param isActive Activation status.
-     * @param effectiveFrom Start date of validity.
-     * @param effectiveTo End date of validity.
-     */
-    public Pricingrules(Integer ruleId, BigDecimal firstHourPrice, BigDecimal nextHourPrice, BigDecimal maxDailyPrice, boolean isActive, Date effectiveFrom, Date effectiveTo) {
-        this.ruleId = ruleId;
-        this.firstHourPrice = firstHourPrice;
-        this.nextHourPrice = nextHourPrice;
-        this.maxDailyPrice = maxDailyPrice;
-        this.isActive = isActive;
-        this.effectiveFrom = effectiveFrom;
-        this.effectiveTo = effectiveTo;
-    }
-
     /* ── Getters and Setters ────────────────────────── */
 
     /**
@@ -170,15 +127,6 @@ public class Pricingrules implements Serializable {
      */
     public Integer getRuleId() {
         return ruleId;
-    }
-
-    /**
-     * Sets the pricing rule identifier.
-     *
-     * @param ruleId The new rule ID.
-     */
-    public void setRuleId(Integer ruleId) {
-        this.ruleId = ruleId;
     }
 
     /**
@@ -299,14 +247,6 @@ public class Pricingrules implements Serializable {
 
     public Integer getReplacesRuleId() {
         return replacesRuleId;
-    }
-
-    public void setReplacesRuleId(Integer replacesRuleId) {
-        this.replacesRuleId = replacesRuleId;
-    }
-
-    public Date getCreatedAt() {
-        return createdAt;
     }
 
     public void setCreatedAt(Date createdAt) {

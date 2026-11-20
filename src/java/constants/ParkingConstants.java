@@ -32,54 +32,6 @@ public final class ParkingConstants {
     public static final int AUTH_COOKIE_MAX_AGE_SECONDS = 8 * 60 * 60;
 
     // ============================================================
-    //  GeminiChatAssistant.java
-    // ============================================================
-    /** Gemini model identifier shared by the chat assistant and slot advisor. */
-    public static final String GEMINI_MODEL = "gemini-3.1-flash-lite";
-
-    /**
-     * Name of the environment variable / system property that holds the
-     * Gemini API key.  Do NOT put the actual key here — use
-     * {@link #GEMINI_API_KEY} for that.
-     */
-    public static final String GEMINI_API_KEY_VAR = "GEMINI_API_KEY";
-
-    /**
-     * Gemini API key.  Put your actual key here for local development,
-     * or leave empty to fall back to the {@code GEMINI_API_KEY}
-     * environment variable / system property.
-     * <p>If no key is configured anywhere, the chat assistant and slot
-     * advisor will use deterministic local fallback logic instead of
-     * calling Gemini.</p>
-     */
-    public static final String GEMINI_API_KEY = "AQ.Ab8RN6Ivz1QVbCyeUteNAQREsswmhKUhxQVWUB60Exqnlc8cvQ";
-
-    /**
-     * Resolves the Gemini API key by checking the {@link #GEMINI_API_KEY}
-     * constant first, then the {@code GEMINI_API_KEY} environment variable,
-     * and finally the {@code GEMINI_API_KEY} system property.
-     *
-     * @return the API key, or {@code null} if not configured anywhere
-     */
-    public static String resolveGeminiApiKey() {
-        // 1) Constant in this file (easiest for local development)
-        if (GEMINI_API_KEY != null && !GEMINI_API_KEY.trim().isEmpty()) {
-            return GEMINI_API_KEY.trim();
-        }
-        // 2) Environment variable
-        String fromEnv = System.getenv(GEMINI_API_KEY_VAR);
-        if (fromEnv != null && !fromEnv.trim().isEmpty()) {
-            return fromEnv.trim();
-        }
-        // 3) System property
-        String fromProp = System.getProperty(GEMINI_API_KEY_VAR);
-        if (fromProp != null && !fromProp.trim().isEmpty()) {
-            return fromProp.trim();
-        }
-        return null;
-    }
-
-    // ============================================================
     //  GoogleIdTokenVerifier.java
     // ============================================================
     /** Google OAuth2 public JWK certificates endpoint. */

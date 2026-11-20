@@ -6,7 +6,6 @@ import { usePricingRules } from '../../hooks/usePricingRules'
 import { useCustomerAuth, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth, clearAuth } from '../../hooks/useAuth'
 import type { SlotSummary } from '../../types/slot'
-import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import { pageEase } from '../../motion/presets'
 import styles from './HomePage.module.css'
@@ -1111,8 +1110,6 @@ export default function HomePage() {
         </div>
       </footer>
 
-      {/* Parking Assistant Chat */}
-      <ParkingAssistantChat />
     </div>
   )
 }

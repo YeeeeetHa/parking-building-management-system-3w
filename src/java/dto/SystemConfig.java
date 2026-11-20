@@ -10,12 +10,9 @@ import javax.persistence.Basic;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.Id;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 import javax.persistence.Cacheable;
 
@@ -26,12 +23,6 @@ import javax.persistence.Cacheable;
 @Entity
 @Cacheable(false)
 @Table(name = "SystemConfig")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "SystemConfig.findAll", query = "SELECT s FROM SystemConfig s"),
-    @NamedQuery(name = "SystemConfig.findByConfigKey", query = "SELECT s FROM SystemConfig s WHERE s.configKey = :configKey"),
-    @NamedQuery(name = "SystemConfig.findByConfigValue", query = "SELECT s FROM SystemConfig s WHERE s.configValue = :configValue"),
-    @NamedQuery(name = "SystemConfig.findByUpdatedAt", query = "SELECT s FROM SystemConfig s WHERE s.updatedAt = :updatedAt")})
 public class SystemConfig implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -54,18 +45,8 @@ public class SystemConfig implements Serializable {
         this.configKey = configKey;
     }
 
-    public SystemConfig(String configKey, String configValue, Date updatedAt) {
-        this.configKey = configKey;
-        this.configValue = configValue;
-        this.updatedAt = updatedAt;
-    }
-
     public String getConfigKey() {
         return configKey;
-    }
-
-    public void setConfigKey(String configKey) {
-        this.configKey = configKey;
     }
 
     public String getConfigValue() {
@@ -74,10 +55,6 @@ public class SystemConfig implements Serializable {
 
     public void setConfigValue(String configValue) {
         this.configValue = configValue;
-    }
-
-    public Date getUpdatedAt() {
-        return updatedAt;
     }
 
     public void setUpdatedAt(Date updatedAt) {

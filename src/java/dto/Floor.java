@@ -13,7 +13,6 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Represents the floor entity within a parking building.
@@ -22,7 +21,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Floor")
-@XmlRootElement
 public class Floor implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -74,7 +72,6 @@ public class Floor implements Serializable {
     public void setBuildingId(Building buildingId) { this.buildingId = buildingId; }
 
     public Integer getFloorId() { return floorId; }
-    public void setFloorId(Integer floorId) { this.floorId = floorId; }
 
     public String getFloorCode() { return floorCode; }
     public void setFloorCode(String floorCode) { this.floorCode = floorCode; }
@@ -98,8 +95,4 @@ public class Floor implements Serializable {
         return "ACTIVE".equalsIgnoreCase(getStatus()); 
     }
 
-    public void setIsActive(Boolean isActive) { 
-        this.isActive = isActive;
-        this.status = (Boolean.TRUE.equals(isActive) ? "ACTIVE" : "INACTIVE");
-    }
 }

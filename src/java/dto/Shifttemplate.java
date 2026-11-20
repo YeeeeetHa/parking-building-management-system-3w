@@ -14,7 +14,6 @@ import javax.persistence.Id;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Reusable shift hours catalog. Maps to {@code dbo.Shift_template}.
@@ -23,7 +22,6 @@ import javax.xml.bind.annotation.XmlRootElement;
 @Cacheable(false)
 @Access(AccessType.FIELD)
 @Table(name = "Shift_template")
-@XmlRootElement
 public class Shifttemplate implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -75,10 +73,6 @@ public class Shifttemplate implements Serializable {
 
     public Integer getShiftTemplateId() {
         return shiftTemplateId;
-    }
-
-    public void setShiftTemplateId(Integer shiftTemplateId) {
-        this.shiftTemplateId = shiftTemplateId;
     }
 
     public String getName() {
@@ -137,16 +131,8 @@ public class Shifttemplate implements Serializable {
         return Boolean.TRUE.equals(isActive);
     }
 
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
     public void setCreatedAt(Date createdAt) {
         this.createdAt = createdAt;
-    }
-
-    public Date getUpdatedAt() {
-        return updatedAt;
     }
 
     public void setUpdatedAt(Date updatedAt) {

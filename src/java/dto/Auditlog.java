@@ -14,12 +14,9 @@ import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Represents an audit log entry in the system.
@@ -28,15 +25,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Audit_log")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Auditlog.findAll", query = "SELECT a FROM Auditlog a"),
-    @NamedQuery(name = "Auditlog.findByAuditId", query = "SELECT a FROM Auditlog a WHERE a.auditId = :auditId"),
-    @NamedQuery(name = "Auditlog.findByAction", query = "SELECT a FROM Auditlog a WHERE a.action = :action"),
-    @NamedQuery(name = "Auditlog.findByTargetType", query = "SELECT a FROM Auditlog a WHERE a.targetType = :targetType"),
-    @NamedQuery(name = "Auditlog.findByTargetId", query = "SELECT a FROM Auditlog a WHERE a.targetId = :targetId"),
-    @NamedQuery(name = "Auditlog.findByDetail", query = "SELECT a FROM Auditlog a WHERE a.detail = :detail"),
-    @NamedQuery(name = "Auditlog.findByCreatedAt", query = "SELECT a FROM Auditlog a WHERE a.createdAt = :createdAt")})
 public class Auditlog implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -107,28 +95,6 @@ public class Auditlog implements Serializable {
     public Auditlog() {
     }
 
-    /**
-     * Constructor for creating an Auditlog instance with a specific ID.
-     *
-     * @param auditId Unique identifier of the audit log.
-     */
-    public Auditlog(Integer auditId) {
-        this.auditId = auditId;
-    }
-
-    /**
-     * Constructor for initializing mandatory fields of the Auditlog.
-     *
-     * @param auditId Unique identifier of the audit log.
-     * @param action Description of the action.
-     * @param createdAt Timestamp of the event.
-     */
-    public Auditlog(Integer auditId, String action, Date createdAt) {
-        this.auditId = auditId;
-        this.action = action;
-        this.createdAt = createdAt;
-    }
-
     /* ── Getters and Setters ────────────────────────── */
 
     /**
@@ -141,30 +107,12 @@ public class Auditlog implements Serializable {
     }
 
     /**
-     * Sets the audit log identifier.
-     *
-     * @param auditId The new audit log ID.
-     */
-    public void setAuditId(Integer auditId) {
-        this.auditId = auditId;
-    }
-
-    /**
      * Retrieves the action description.
      *
      * @return The action description.
      */
     public String getAction() {
         return action;
-    }
-
-    /**
-     * Sets the action description.
-     *
-     * @param action The new action description.
-     */
-    public void setAction(String action) {
-        this.action = action;
     }
 
     /**
@@ -177,30 +125,12 @@ public class Auditlog implements Serializable {
     }
 
     /**
-     * Sets the target entity type.
-     *
-     * @param targetType The new target type.
-     */
-    public void setTargetType(String targetType) {
-        this.targetType = targetType;
-    }
-
-    /**
      * Retrieves the target entity identifier.
      *
      * @return The target identifier.
      */
     public String getTargetId() {
         return targetId;
-    }
-
-    /**
-     * Sets the target entity identifier.
-     *
-     * @param targetId The new target identifier.
-     */
-    public void setTargetId(String targetId) {
-        this.targetId = targetId;
     }
 
     /**
@@ -213,15 +143,6 @@ public class Auditlog implements Serializable {
     }
 
     /**
-     * Sets additional details regarding the action.
-     *
-     * @param detail The new action details.
-     */
-    public void setDetail(String detail) {
-        this.detail = detail;
-    }
-
-    /**
      * Retrieves the timestamp of the event.
      *
      * @return The event timestamp.
@@ -231,30 +152,12 @@ public class Auditlog implements Serializable {
     }
 
     /**
-     * Sets the timestamp of the event.
-     *
-     * @param createdAt The new event timestamp.
-     */
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    /**
      * Retrieves the staff member associated with the event.
      *
      * @return The staff reference.
      */
     public Staff getStaffId() {
         return staffId;
-    }
-
-    /**
-     * Sets the staff member associated with the event.
-     *
-     * @param staffId The new staff reference.
-     */
-    public void setStaffId(Staff staffId) {
-        this.staffId = staffId;
     }
 
     /* ── Overrides ──────────────────────────────────── */

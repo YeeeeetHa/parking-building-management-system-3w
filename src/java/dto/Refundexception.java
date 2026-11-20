@@ -13,12 +13,9 @@ import javax.persistence.Entity;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  *
@@ -26,30 +23,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Refund_exception")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Refundexception.findAll", query = "SELECT r FROM Refundexception r"),
-    @NamedQuery(name = "Refundexception.findByRefundExceptionId", query = "SELECT r FROM Refundexception r WHERE r.refundExceptionId = :refundExceptionId"),
-    @NamedQuery(name = "Refundexception.findByCustomerName", query = "SELECT r FROM Refundexception r WHERE r.customerName = :customerName"),
-    @NamedQuery(name = "Refundexception.findByCustomerEmail", query = "SELECT r FROM Refundexception r WHERE r.customerEmail = :customerEmail"),
-    @NamedQuery(name = "Refundexception.findByLicensePlate", query = "SELECT r FROM Refundexception r WHERE r.licensePlate = :licensePlate"),
-    @NamedQuery(name = "Refundexception.findByPaymentMethod", query = "SELECT r FROM Refundexception r WHERE r.paymentMethod = :paymentMethod"),
-    @NamedQuery(name = "Refundexception.findByOriginalAmount", query = "SELECT r FROM Refundexception r WHERE r.originalAmount = :originalAmount"),
-    @NamedQuery(name = "Refundexception.findByRefundAmount", query = "SELECT r FROM Refundexception r WHERE r.refundAmount = :refundAmount"),
-    @NamedQuery(name = "Refundexception.findByRefundReason", query = "SELECT r FROM Refundexception r WHERE r.refundReason = :refundReason"),
-    @NamedQuery(name = "Refundexception.findByExceptionType", query = "SELECT r FROM Refundexception r WHERE r.exceptionType = :exceptionType"),
-    @NamedQuery(name = "Refundexception.findByStatus", query = "SELECT r FROM Refundexception r WHERE r.status = :status"),
-    @NamedQuery(name = "Refundexception.findByRetryCount", query = "SELECT r FROM Refundexception r WHERE r.retryCount = :retryCount"),
-    @NamedQuery(name = "Refundexception.findByStaffNote", query = "SELECT r FROM Refundexception r WHERE r.staffNote = :staffNote"),
-    @NamedQuery(name = "Refundexception.findByCreatedAt", query = "SELECT r FROM Refundexception r WHERE r.createdAt = :createdAt"),
-    @NamedQuery(name = "Refundexception.findByUpdatedAt", query = "SELECT r FROM Refundexception r WHERE r.updatedAt = :updatedAt"),
-    @NamedQuery(name = "Refundexception.findByResolvedAt", query = "SELECT r FROM Refundexception r WHERE r.resolvedAt = :resolvedAt"),
-    @NamedQuery(name = "Refundexception.findByExceptionCategory", query = "SELECT r FROM Refundexception r WHERE r.exceptionCategory = :exceptionCategory"),
-    @NamedQuery(name = "Refundexception.findByTitle", query = "SELECT r FROM Refundexception r WHERE r.title = :title"),
-    @NamedQuery(name = "Refundexception.findByDescription", query = "SELECT r FROM Refundexception r WHERE r.description = :description"),
-    @NamedQuery(name = "Refundexception.findByReferenceType", query = "SELECT r FROM Refundexception r WHERE r.referenceType = :referenceType"),
-    @NamedQuery(name = "Refundexception.findByReferenceId", query = "SELECT r FROM Refundexception r WHERE r.referenceId = :referenceId"),
-    @NamedQuery(name = "Refundexception.findByPriority", query = "SELECT r FROM Refundexception r WHERE r.priority = :priority")})
 public class Refundexception implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -65,7 +38,6 @@ public class Refundexception implements Serializable {
     private String licensePlate;
     @Column(name = "payment_method")
     private String paymentMethod;
-    // @Max(value=?)  @Min(value=?)//if you know range of your decimal fields consider using these annotations to enforce field validation
     @Basic(optional = false)
     @Column(name = "original_amount")
     private BigDecimal originalAmount;
@@ -129,29 +101,8 @@ public class Refundexception implements Serializable {
     public Refundexception() {
     }
 
-    public Refundexception(Integer refundExceptionId) {
-        this.refundExceptionId = refundExceptionId;
-    }
-
-    public Refundexception(Integer refundExceptionId, BigDecimal originalAmount, BigDecimal refundAmount, String exceptionType, String status, int retryCount, Date createdAt, Date updatedAt, String exceptionCategory, String priority) {
-        this.refundExceptionId = refundExceptionId;
-        this.originalAmount = originalAmount;
-        this.refundAmount = refundAmount;
-        this.exceptionType = exceptionType;
-        this.status = status;
-        this.retryCount = retryCount;
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
-        this.exceptionCategory = exceptionCategory;
-        this.priority = priority;
-    }
-
     public Integer getRefundExceptionId() {
         return refundExceptionId;
-    }
-
-    public void setRefundExceptionId(Integer refundExceptionId) {
-        this.refundExceptionId = refundExceptionId;
     }
 
     public String getCustomerName() {

@@ -10,12 +10,9 @@ import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Shift assignment of a staff/attendant to a building for a time window.
@@ -23,14 +20,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Staff_assignment")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Staffassignment.findAll", query = "SELECT s FROM Staffassignment s"),
-    @NamedQuery(name = "Staffassignment.findByAssignmentId",
-            query = "SELECT s FROM Staffassignment s WHERE s.assignmentId = :assignmentId"),
-    @NamedQuery(name = "Staffassignment.findByStatus",
-            query = "SELECT s FROM Staffassignment s WHERE s.status = :status")
-})
 public class Staffassignment implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -99,16 +88,8 @@ public class Staffassignment implements Serializable {
     public Staffassignment() {
     }
 
-    public Staffassignment(Integer assignmentId) {
-        this.assignmentId = assignmentId;
-    }
-
     public Integer getAssignmentId() {
         return assignmentId;
-    }
-
-    public void setAssignmentId(Integer assignmentId) {
-        this.assignmentId = assignmentId;
     }
 
     public Staff getStaffId() {
@@ -199,16 +180,8 @@ public class Staffassignment implements Serializable {
         this.note = note;
     }
 
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
     public void setCreatedAt(Date createdAt) {
         this.createdAt = createdAt;
-    }
-
-    public Date getUpdatedAt() {
-        return updatedAt;
     }
 
     public void setUpdatedAt(Date updatedAt) {

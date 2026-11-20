@@ -8,12 +8,9 @@ import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * JPA entity for fixed walk-in QR cards used at parking barriers.
@@ -21,14 +18,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "QR_card")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Qrcard.findAll", query = "SELECT q FROM Qrcard q"),
-    @NamedQuery(name = "Qrcard.findByCardId", query = "SELECT q FROM Qrcard q WHERE q.cardId = :cardId"),
-    @NamedQuery(name = "Qrcard.findByCardCode", query = "SELECT q FROM Qrcard q WHERE q.cardCode = :cardCode"),
-    @NamedQuery(name = "Qrcard.findByStatus", query = "SELECT q FROM Qrcard q WHERE q.status = :status"),
-    @NamedQuery(name = "Qrcard.findByActiveTicketId", query = "SELECT q FROM Qrcard q WHERE q.activeTicketId = :activeTicketId")
-})
 public class Qrcard implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -67,18 +56,9 @@ public class Qrcard implements Serializable {
     public Qrcard() {
     }
 
-    public Qrcard(Integer cardId) {
-        this.cardId = cardId;
-    }
-
     public Integer getCardId() { return cardId; }
-    public void setCardId(Integer cardId) { this.cardId = cardId; }
 
     public String getCardCode() { return cardCode; }
-    public void setCardCode(String cardCode) { this.cardCode = cardCode; }
-
-    public String getQrToken() { return qrToken; }
-    public void setQrToken(String qrToken) { this.qrToken = qrToken; }
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
@@ -86,10 +66,6 @@ public class Qrcard implements Serializable {
     public Integer getActiveTicketId() { return activeTicketId; }
     public void setActiveTicketId(Integer activeTicketId) { this.activeTicketId = activeTicketId; }
 
-    public Date getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
-
-    public Date getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Date updatedAt) { this.updatedAt = updatedAt; }
 
     @Override

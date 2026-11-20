@@ -3,7 +3,6 @@ import { useState, useEffect, useCallback, useMemo, type FormEvent } from 'react
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar from '../../components/NavBar'
-import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import SuccessOverlay from '../../components/SuccessOverlay'
 import { apiUrl } from '../admin/adminApi'
 import { formatPlanName } from '../../utils/monthlyPassI18n'
@@ -860,7 +859,6 @@ export default function MyPassesPage() {
           </div>
         </div>
       )}
-      <ParkingAssistantChat />
     </div>
   )
 }

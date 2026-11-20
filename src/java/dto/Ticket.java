@@ -14,15 +14,11 @@ import javax.persistence.Entity;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.OneToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  *
@@ -30,18 +26,6 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Ticket")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Ticket.findAll", query = "SELECT t FROM Ticket t"),
-    @NamedQuery(name = "Ticket.findByTicketId", query = "SELECT t FROM Ticket t WHERE t.ticketId = :ticketId"),
-    @NamedQuery(name = "Ticket.findByBookingId", query = "SELECT t FROM Ticket t WHERE t.bookingId = :bookingId"),
-    @NamedQuery(name = "Ticket.findByEntryTime", query = "SELECT t FROM Ticket t WHERE t.entryTime = :entryTime"),
-    @NamedQuery(name = "Ticket.findByEntryImageUrl", query = "SELECT t FROM Ticket t WHERE t.entryImageUrl = :entryImageUrl"),
-    @NamedQuery(name = "Ticket.findByLicensePlateSnapshot", query = "SELECT t FROM Ticket t WHERE t.licensePlateSnapshot = :licensePlateSnapshot"),
-    @NamedQuery(name = "Ticket.findByQrCode", query = "SELECT t FROM Ticket t WHERE t.qrCode = :qrCode"),
-    @NamedQuery(name = "Ticket.findByStatus", query = "SELECT t FROM Ticket t WHERE t.status = :status"),
-    @NamedQuery(name = "Ticket.findByCheckOutTime", query = "SELECT t FROM Ticket t WHERE t.checkOutTime = :checkOutTime"),
-    @NamedQuery(name = "Ticket.findByNote", query = "SELECT t FROM Ticket t WHERE t.note = :note")})
 public class Ticket implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -97,167 +81,24 @@ public class Ticket implements Serializable {
     public Ticket() {
     }
 
-    public Ticket(Integer ticketId) {
-        this.ticketId = ticketId;
-    }
-
-    public Ticket(Integer ticketId, String status) {
-        this.ticketId = ticketId;
-        this.status = status;
-    }
-
     public Integer getTicketId() {
         return ticketId;
-    }
-
-    public void setTicketId(Integer ticketId) {
-        this.ticketId = ticketId;
-    }
-
-    public Integer getBookingId() {
-        return bookingId;
-    }
-
-    public void setBookingId(Integer bookingId) {
-        this.bookingId = bookingId;
     }
 
     public Date getEntryTime() {
         return entryTime;
     }
 
-    public void setEntryTime(Date entryTime) {
-        this.entryTime = entryTime;
-    }
-
-    public String getEntryImageUrl() {
-        return entryImageUrl;
-    }
-
-    public void setEntryImageUrl(String entryImageUrl) {
-        this.entryImageUrl = entryImageUrl;
-    }
-
-    public String getLicensePlateSnapshot() {
-        return licensePlateSnapshot;
-    }
-
-    public void setLicensePlateSnapshot(String licensePlateSnapshot) {
-        this.licensePlateSnapshot = licensePlateSnapshot;
-    }
-
-    public String getQrCode() {
-        return qrCode;
-    }
-
-    public void setQrCode(String qrCode) {
-        this.qrCode = qrCode;
-    }
-
-    public String getTicketCode() {
-        return ticketCode;
-    }
-
-    public void setTicketCode(String ticketCode) {
-        this.ticketCode = ticketCode;
-    }
-
-    public String getGuestClaimToken() {
-        return guestClaimToken;
-    }
-
-    public void setGuestClaimToken(String guestClaimToken) {
-        this.guestClaimToken = guestClaimToken;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
     public void setStatus(String status) {
         this.status = status;
-    }
-
-    public Date getCheckOutTime() {
-        return checkOutTime;
-    }
-
-    public void setCheckOutTime(Date checkOutTime) {
-        this.checkOutTime = checkOutTime;
-    }
-
-    public String getNote() {
-        return note;
-    }
-
-    public void setNote(String note) {
-        this.note = note;
     }
 
     public Date getExpectedCheckOutAt() {
         return expectedCheckOutAt;
     }
 
-    public void setExpectedCheckOutAt(Date expectedCheckOutAt) {
-        this.expectedCheckOutAt = expectedCheckOutAt;
-    }
-
-    public Staff getCheckInBy() {
-        return checkInBy;
-    }
-
-    public void setCheckInBy(Staff checkInBy) {
-        this.checkInBy = checkInBy;
-    }
-
-    public Staff getCheckOutBy() {
-        return checkOutBy;
-    }
-
-    public void setCheckOutBy(Staff checkOutBy) {
-        this.checkOutBy = checkOutBy;
-    }
-
-    public Vehicle getVehicleId() {
-        return vehicleId;
-    }
-
-    public void setVehicleId(Vehicle vehicleId) {
-        this.vehicleId = vehicleId;
-    }
-
-    @XmlTransient
-    public List<Parkinglog> getParkinglogList() {
-        return parkinglogList;
-    }
-
-    public void setParkinglogList(List<Parkinglog> parkinglogList) {
-        this.parkinglogList = parkinglogList;
-    }
-
-    @XmlTransient
-    public List<Refundexception> getRefundexceptionList() {
-        return refundexceptionList;
-    }
-
-    public void setRefundexceptionList(List<Refundexception> refundexceptionList) {
-        this.refundexceptionList = refundexceptionList;
-    }
-
     public Payment getPayment() {
         return payment;
-    }
-
-    public void setPayment(Payment payment) {
-        this.payment = payment;
-    }
-
-    public MonthlyPass getMonthlyPass() {
-        return monthlyPass;
-    }
-
-    public void setMonthlyPass(MonthlyPass monthlyPass) {
-        this.monthlyPass = monthlyPass;
     }
 
     @Override

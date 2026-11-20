@@ -13,7 +13,6 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /**
  * Immutable audit trail recording every payment status transition.
@@ -24,7 +23,6 @@ import javax.xml.bind.annotation.XmlRootElement;
  */
 @Entity
 @Table(name = "Payment_status_history")
-@XmlRootElement
 public class PaymentStatusHistory implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -65,41 +63,20 @@ public class PaymentStatusHistory implements Serializable {
     public PaymentStatusHistory() {
     }
 
-    public PaymentStatusHistory(Payment paymentId, String previousStatus, String newStatus,
-            Staff staffId, java.math.BigDecimal amount, String note) {
-        this.paymentId = paymentId;
-        this.previousStatus = previousStatus;
-        this.newStatus = newStatus;
-        this.staffId = staffId;
-        this.amount = amount;
-        this.note = note;
-        this.createdAt = new Date();
-    }
-
     // ── Getters and Setters ──────────────────────────
 
-    public Integer getHistoryId() { return historyId; }
-    public void setHistoryId(Integer historyId) { this.historyId = historyId; }
-
-    public Payment getPaymentId() { return paymentId; }
     public void setPaymentId(Payment paymentId) { this.paymentId = paymentId; }
 
-    public String getPreviousStatus() { return previousStatus; }
     public void setPreviousStatus(String previousStatus) { this.previousStatus = previousStatus; }
 
-    public String getNewStatus() { return newStatus; }
     public void setNewStatus(String newStatus) { this.newStatus = newStatus; }
 
-    public Staff getStaffId() { return staffId; }
     public void setStaffId(Staff staffId) { this.staffId = staffId; }
 
-    public java.math.BigDecimal getAmount() { return amount; }
     public void setAmount(java.math.BigDecimal amount) { this.amount = amount; }
 
-    public String getNote() { return note; }
     public void setNote(String note) { this.note = note; }
 
-    public Date getCreatedAt() { return createdAt; }
     public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
 
     @Override

@@ -3,7 +3,6 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar from '../../components/NavBar'
-import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { apiUrl } from '../admin/adminApi'
 import styles from './MyBookingsPassesPage.module.css'
 
@@ -281,7 +280,6 @@ export default function MyBookingsPassesPage() {
   return (
     <div className={styles.page}>
       <NavBar />
-      <ParkingAssistantChat />
 
       <main className={styles.workspace}>
         <div className={`sp-route-content ${styles.shell}`}>

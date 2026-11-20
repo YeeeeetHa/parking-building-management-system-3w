@@ -17,14 +17,10 @@ import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  * Represents a monthly pass pricing plan within the parking system.
@@ -32,11 +28,6 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Monthly_pass_plan")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "MonthlyPassPlan.findAll", query = "SELECT m FROM MonthlyPassPlan m"),
-    @NamedQuery(name = "MonthlyPassPlan.findByPlanId", query = "SELECT m FROM MonthlyPassPlan m WHERE m.planId = :planId"),
-    @NamedQuery(name = "MonthlyPassPlan.findByIsActive", query = "SELECT m FROM MonthlyPassPlan m WHERE m.isActive = :isActive")})
 public class MonthlyPassPlan implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -116,16 +107,8 @@ public class MonthlyPassPlan implements Serializable {
     public MonthlyPassPlan() {
     }
 
-    public MonthlyPassPlan(Integer planId) {
-        this.planId = planId;
-    }
-
     public Integer getPlanId() {
         return planId;
-    }
-
-    public void setPlanId(Integer planId) {
-        this.planId = planId;
     }
 
     public String getPlanName() {
@@ -146,10 +129,6 @@ public class MonthlyPassPlan implements Serializable {
 
     public Parkingarea getArea() {
         return area;
-    }
-
-    public void setArea(Parkingarea area) {
-        this.area = area;
     }
 
     public BigDecimal getMonthlyPrice() {
@@ -176,21 +155,8 @@ public class MonthlyPassPlan implements Serializable {
         this.isActive = isActive;
     }
 
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
     public void setCreatedAt(Date createdAt) {
         this.createdAt = createdAt;
-    }
-
-    @XmlTransient
-    public List<MonthlyPass> getMonthlyPassList() {
-        return monthlyPassList;
-    }
-
-    public void setMonthlyPassList(List<MonthlyPass> monthlyPassList) {
-        this.monthlyPassList = monthlyPassList;
     }
 
     @Override

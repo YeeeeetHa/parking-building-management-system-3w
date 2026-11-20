@@ -12,14 +12,10 @@ import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  * Represents a parking slot entity within a specific parking area.
@@ -28,13 +24,6 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Parking_slot")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Parkingslot.findAll", query = "SELECT p FROM Parkingslot p"),
-    @NamedQuery(name = "Parkingslot.findBySlotId", query = "SELECT p FROM Parkingslot p WHERE p.slotId = :slotId"),
-    @NamedQuery(name = "Parkingslot.findBySlotCode", query = "SELECT p FROM Parkingslot p WHERE p.slotCode = :slotCode"),
-    @NamedQuery(name = "Parkingslot.findBySlotType", query = "SELECT p FROM Parkingslot p WHERE p.slotType = :slotType"),
-    @NamedQuery(name = "Parkingslot.findByStatus", query = "SELECT p FROM Parkingslot p WHERE p.status = :status")})
 public class Parkingslot implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -138,21 +127,6 @@ public class Parkingslot implements Serializable {
         this.slotId = slotId;
     }
 
-    /**
-     * Constructor for initializing mandatory fields of the Parkingslot.
-     *
-     * @param slotId Unique identifier of the slot.
-     * @param slotCode Code identifying the slot.
-     * @param slotType Type of the slot.
-     * @param status Status of the slot.
-     */
-    public Parkingslot(Integer slotId, String slotCode, String slotType, String status) {
-        this.slotId = slotId;
-        this.slotCode = slotCode;
-        this.slotType = slotType;
-        this.status = status;
-    }
-
     /* ── Getters and Setters ────────────────────────── */
 
     /**
@@ -247,7 +221,6 @@ public class Parkingslot implements Serializable {
      *
      * @return The collection of bookings.
      */
-    @XmlTransient
     public List<Booking> getBookingList() {
         return bookingList;
     }

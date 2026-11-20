@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import NavBar from '../../components/NavBar'
-import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import { useSlotSummary } from '../../hooks/useSlotSummary'
 import { usePricingRules } from '../../hooks/usePricingRules'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
@@ -161,8 +160,6 @@ export default function CustomerEntryPage() {
         </section>
       </main>
 
-      {/* Renders the floating parking assistant chat widget */}
-      <ParkingAssistantChat />
     </div>
   )
 }

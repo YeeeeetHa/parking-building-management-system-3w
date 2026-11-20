@@ -47,8 +47,8 @@
     <target name="-pre-compile">
         <!-- Purge stale obsolete class files whose source files were deleted or renamed -->
         <delete verbose="false" failonerror="false">
-            <fileset dir="${build.classes.dir}" includes="**/GeminiSlotAdvisor.class,**/AiSlotController*.class,**/TokenRefreshController.class"/>
-            <fileset dir="web/WEB-INF/classes" includes="**/GeminiSlotAdvisor.class,**/AiSlotController*.class,**/TokenRefreshController.class"/>
+            <fileset dir="${build.classes.dir}" includes="**/GeminiSlotAdvisor.class,**/AiSlotController*.class,**/TokenRefreshController.class,**/ParkingAssistantChatController.class,**/GeminiChatAssistant.class,**/AIChatboxContent.class,**/PaymentmethodJpaController.class"/>
+            <fileset dir="web/WEB-INF/classes" includes="**/GeminiSlotAdvisor.class,**/AiSlotController*.class,**/TokenRefreshController.class,**/ParkingAssistantChatController.class,**/GeminiChatAssistant.class,**/AIChatboxContent.class,**/PaymentmethodJpaController.class"/>
         </delete>
     </target>
 

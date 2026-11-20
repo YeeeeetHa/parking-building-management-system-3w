@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef, type FormEvent, type DragEvent } from 'react'
-import ParkingAssistantChat from '../../components/ParkingAssistantChat'
 import NavBar from '../../components/NavBar'
 import CaptchaWidget from '../../components/booking/CaptchaWidget'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
@@ -264,7 +263,6 @@ export default function CustomerFeedbackPage() {
   return (
     <div className={styles.page}>
       <NavBar />
-      <ParkingAssistantChat />
 
       <div className={`sp-route-content ${styles.container}`}>
         {/* Header */}

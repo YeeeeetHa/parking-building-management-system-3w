@@ -14,23 +14,15 @@ import javax.persistence.NamedQuery;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
 
 /** Tracks an overstay fee that was not settled at checkout. */
 @Entity
 @Table(name = "Overstay_debt")
-@XmlRootElement
 @NamedQueries({
-    @NamedQuery(name = "OverstayDebt.findAll",
-            query = "SELECT d FROM OverstayDebt d ORDER BY d.createdAt DESC"),
-    @NamedQuery(name = "OverstayDebt.findPending",
-            query = "SELECT d FROM OverstayDebt d WHERE d.status = 'PENDING' ORDER BY d.dueAt, d.overstayDebtId"),
     @NamedQuery(name = "OverstayDebt.findExpired",
             query = "SELECT d FROM OverstayDebt d WHERE d.status = 'PENDING' AND d.dueAt < :asOf ORDER BY d.dueAt, d.overstayDebtId"),
     @NamedQuery(name = "OverstayDebt.findByTxnRef",
             query = "SELECT d FROM OverstayDebt d WHERE d.vnpayTxnRef = :txnRef"),
-    @NamedQuery(name = "OverstayDebt.findByCustomer",
-            query = "SELECT d FROM OverstayDebt d WHERE d.customerId = :customerId ORDER BY d.createdAt DESC"),
     @NamedQuery(name = "OverstayDebt.findOutstandingByCustomer",
             query = "SELECT d FROM OverstayDebt d WHERE d.customerId = :customerId AND (d.status = 'PENDING' OR d.status = 'BLACKLISTED') ORDER BY d.dueAt, d.overstayDebtId")
 })
@@ -101,7 +93,6 @@ public class OverstayDebt implements Serializable {
     }
 
     public Integer getOverstayDebtId() { return overstayDebtId; }
-    public void setOverstayDebtId(Integer overstayDebtId) { this.overstayDebtId = overstayDebtId; }
     public Integer getBookingId() { return bookingId; }
     public void setBookingId(Integer bookingId) { this.bookingId = bookingId; }
     public Integer getTicketId() { return ticketId; }
@@ -121,13 +112,10 @@ public class OverstayDebt implements Serializable {
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getVnpayTxnRef() { return vnpayTxnRef; }
-    public void setVnpayTxnRef(String vnpayTxnRef) { this.vnpayTxnRef = vnpayTxnRef; }
     public Integer getBlacklistId() { return blacklistId; }
     public void setBlacklistId(Integer blacklistId) { this.blacklistId = blacklistId; }
     public Date getCreatedAt() { return createdAt; }
     public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
-    public Date getPaidAt() { return paidAt; }
-    public void setPaidAt(Date paidAt) { this.paidAt = paidAt; }
 
     @Override
     public int hashCode() {

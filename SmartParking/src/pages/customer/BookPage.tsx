@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import ParkingAssistantChat from "../../components/ParkingAssistantChat";
 import NavBar from "../../components/NavBar";
 import { useCustomerAuth } from "../../hooks/useCustomerAuth";
 import { useAuth } from "../../hooks/useAuth";
@@ -200,8 +199,6 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
         </motion.div>
         </AnimatePresence>
       </div>
-
-      <ParkingAssistantChat />
     </>
   );
 }

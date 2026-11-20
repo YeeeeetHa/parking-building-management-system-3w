@@ -14,14 +14,10 @@ import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
-import javax.persistence.NamedQueries;
-import javax.persistence.NamedQuery;
 import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
-import javax.xml.bind.annotation.XmlRootElement;
-import javax.xml.bind.annotation.XmlTransient;
 
 /**
  *
@@ -29,12 +25,6 @@ import javax.xml.bind.annotation.XmlTransient;
  */
 @Entity
 @Table(name = "Vehicle_type")
-@XmlRootElement
-@NamedQueries({
-    @NamedQuery(name = "Vehicletype.findAll", query = "SELECT v FROM Vehicletype v"),
-    @NamedQuery(name = "Vehicletype.findByVehicleTypeId", query = "SELECT v FROM Vehicletype v WHERE v.vehicleTypeId = :vehicleTypeId"),
-    @NamedQuery(name = "Vehicletype.findByTypeName", query = "SELECT v FROM Vehicletype v WHERE v.typeName = :typeName"),
-    @NamedQuery(name = "Vehicletype.findByDescription", query = "SELECT v FROM Vehicletype v WHERE v.description = :description")})
 public class Vehicletype implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -65,11 +55,6 @@ public class Vehicletype implements Serializable {
 
     public Vehicletype(Integer vehicleTypeId) {
         this.vehicleTypeId = vehicleTypeId;
-    }
-
-    public Vehicletype(Integer vehicleTypeId, String typeName) {
-        this.vehicleTypeId = vehicleTypeId;
-        this.typeName = typeName;
     }
 
     public Integer getVehicleTypeId() {
@@ -104,15 +89,6 @@ public class Vehicletype implements Serializable {
         this.isActive = isActive;
     }
 
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    @XmlTransient
     public List<Booking> getBookingList() {
         return bookingList;
     }
@@ -121,7 +97,6 @@ public class Vehicletype implements Serializable {
         this.bookingList = bookingList;
     }
 
-    @XmlTransient
     public List<Pricingrules> getPricingrulesList() {
         return pricingrulesList;
     }
@@ -130,7 +105,6 @@ public class Vehicletype implements Serializable {
         this.pricingrulesList = pricingrulesList;
     }
 
-    @XmlTransient
     public List<Vehicle> getVehicleList() {
         return vehicleList;
     }
