@@ -1,10 +1,10 @@
 package controller.monthlypass;
 
-import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -14,6 +14,7 @@ import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import com.google.gson.JsonObject;
 import constants.ParkingConstants;
 import dao.AuditlogJpaController;
 import dao.CustomerJpaController;
@@ -24,6 +25,7 @@ import dto.MonthlyPassPlan;
 import utils.CustomerSessionManager;
 import utils.HelperUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
@@ -49,25 +51,8 @@ public final class MonthlyPassSupport {
         response.setStatus(HttpServletResponse.SC_OK);
     }
 
-    public static void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-    }
-
-    public static void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        prepareJson(response);
-        response.setStatus(status);
-        response.getWriter().write("{\"success\":false,\"message\":\"" + escape(message) + "\"}");
-    }
-
-    public static String escape(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r");
-    }
-
     public static String formatDate(Date d) {
-        if (d == null) return "";
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(d);
+        return JsonResponse.fmtDate(d, "yyyy-MM-dd HH:mm:ss");
     }
 
     public static String getClientIp(HttpServletRequest request) {
@@ -160,6 +145,11 @@ public final class MonthlyPassSupport {
         if (val != null && !val.isEmpty()) return val;
         if (jsonBody == null || jsonBody.isEmpty()) return null;
 
+        JsonObject jsonObj = JsonResponse.parseObject(jsonBody);
+        if (jsonObj != null) {
+            return JsonResponse.jsonString(jsonObj, key);
+        }
+
         for (String pair : jsonBody.split("&")) {
             int separator = pair.indexOf('=');
             String encodedKey = separator >= 0 ? pair.substring(0, separator) : pair;
@@ -170,65 +160,49 @@ public final class MonthlyPassSupport {
                     return URLDecoder.decode(encodedValue, StandardCharsets.UTF_8.name());
                 }
             } catch (Exception ignored) {
-                // Fall through to JSON parsing for malformed/non-form bodies.
+                // ignore malformed form pair
             }
         }
-
-        String pattern = "\"" + key + "\"\\s*:\\s*\"([^\"]+)\"";
-        java.util.regex.Pattern r = java.util.regex.Pattern.compile(pattern);
-        java.util.regex.Matcher m = r.matcher(jsonBody);
-        if (m.find()) return m.group(1);
-        pattern = "\"" + key + "\"\\s*:\\s*([0-9a-zA-Z._-]+)";
-        r = java.util.regex.Pattern.compile(pattern);
-        m = r.matcher(jsonBody);
-        if (m.find()) return m.group(1);
         return null;
     }
 
-    public static String plansToJson(List<MonthlyPassPlan> list) {
-        if (list == null) return "[]";
-        StringBuilder sb = new StringBuilder("[");
-        boolean first = true;
+    public static List<Map<String, Object>> plansList(List<MonthlyPassPlan> list) {
+        if (list == null || list.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>(list.size());
         for (MonthlyPassPlan p : list) {
-            if (!first) sb.append(",");
-            first = false;
-            String vehicleTypeName = p.getVehicleType() != null ? p.getVehicleType().getTypeName() : "";
+            String vehicleTypeName = p.getVehicleType() != null ? JsonResponse.str(p.getVehicleType().getTypeName()) : "";
             int vehicleTypeId = p.getVehicleType() != null && p.getVehicleType().getVehicleTypeId() != null
                     ? p.getVehicleType().getVehicleTypeId() : 0;
-            sb.append("{")
-                    .append("\"planId\":").append(p.getPlanId())
-                    .append(",\"planName\":\"").append(escape(p.getPlanName())).append("\"")
-                    .append(",\"vehicleType\":\"").append(escape(vehicleTypeName)).append("\"")
-                    .append(",\"vehicleTypeId\":").append(vehicleTypeId)
-                    .append(",\"price\":").append(p.getMonthlyPrice() != null ? p.getMonthlyPrice() : 0)
-                    .append(",\"durationDays\":").append(30)
-                    .append(",\"description\":\"").append(escape(p.getDescription())).append("\"")
-                    .append(",\"isActive\":").append(p.getIsActive() != null && p.getIsActive())
-                    .append("}");
+            out.add(JsonResponse.obj(
+                    "planId", p.getPlanId(),
+                    "planName", JsonResponse.str(p.getPlanName()),
+                    "vehicleType", vehicleTypeName,
+                    "vehicleTypeId", vehicleTypeId,
+                    "price", p.getMonthlyPrice() != null ? p.getMonthlyPrice() : BigDecimal.ZERO,
+                    "durationDays", 30,
+                    "description", JsonResponse.str(p.getDescription()),
+                    "isActive", p.getIsActive() != null && p.getIsActive()));
         }
-        sb.append("]");
-        return sb.toString();
+        return out;
     }
 
-    public static String passesToJson(List<MonthlyPass> list) {
-        if (list == null) return "[]";
+    public static List<Map<String, Object>> passesList(List<MonthlyPass> list) {
+        if (list == null || list.isEmpty()) {
+            return Collections.emptyList();
+        }
         Map<String, dto.Vehicle> vehiclesByPlate = lookupVehiclesByPlate(list);
-        StringBuilder sb = new StringBuilder("[");
-        boolean first = true;
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>(list.size());
         for (MonthlyPass m : list) {
-            if (!first) sb.append(",");
-            first = false;
-            dto.Vehicle vehicle = null;
-            if (m != null && m.getLicensePlate() != null) {
-                vehicle = vehiclesByPlate.get(m.getLicensePlate());
-            }
-            sb.append(passToJson(m, vehicle));
+            dto.Vehicle vehicle = m != null && m.getLicensePlate() != null
+                    ? vehiclesByPlate.get(m.getLicensePlate()) : null;
+            out.add(passMap(m, vehicle));
         }
-        sb.append("]");
-        return sb.toString();
+        return out;
     }
 
-    public static String passToJson(MonthlyPass m) {
+    public static Map<String, Object> passMap(MonthlyPass m) {
         dto.Vehicle vehicle = null;
         if (m != null && m.getLicensePlate() != null && !m.getLicensePlate().trim().isEmpty()) {
             try {
@@ -242,48 +216,44 @@ public final class MonthlyPassSupport {
                 // ignore lookup failures; serialize without model/color
             }
         }
-        return passToJson(m, vehicle);
+        return passMap(m, vehicle);
     }
 
-    private static String passToJson(MonthlyPass m, dto.Vehicle vehicle) {
-        if (m == null) return "null";
-        StringBuilder sb = new StringBuilder("{");
-        String vehicleTypeName = m.getVehicleType() != null ? m.getVehicleType().getTypeName() : "";
+    private static Map<String, Object> passMap(MonthlyPass m, dto.Vehicle vehicle) {
+        if (m == null) {
+            return null;
+        }
+        String vehicleTypeName = m.getVehicleType() != null ? JsonResponse.str(m.getVehicleType().getTypeName()) : "";
         String methodName = m.getPaymentMethod() != null && m.getPaymentMethod().getMethodName() != null
                 ? m.getPaymentMethod().getMethodName() : "VNPay";
+        String model = vehicle != null ? JsonResponse.str(vehicle.getModel()) : "";
+        String color = vehicle != null ? JsonResponse.str(vehicle.getColor()) : "";
 
-        String model = "";
-        String color = "";
-        if (vehicle != null) {
-            if (vehicle.getModel() != null) model = vehicle.getModel();
-            if (vehicle.getColor() != null) color = vehicle.getColor();
-        }
-
-        sb.append("\"passId\":").append(m.getPassId())
-          .append(",\"passCode\":\"").append(escape(m.getPassCode())).append("\"")
-          .append(",\"licensePlate\":\"").append(escape(m.getLicensePlate())).append("\"")
-          .append(",\"model\":\"").append(escape(model)).append("\"")
-          .append(",\"color\":\"").append(escape(color)).append("\"")
-          .append(",\"vehicleType\":\"").append(escape(vehicleTypeName)).append("\"")
-          .append(",\"status\":\"").append(escape(m.getStatus())).append("\"")
-          .append(",\"amountPaid\":").append(m.getPricePaid() != null ? m.getPricePaid() : 0)
-          .append(",\"totalPaid\":").append(m.getTotalPaid() != null ? m.getTotalPaid() : 0)
-          .append(",\"lastRenewalPrice\":").append(m.getLastRenewalPrice() != null ? m.getLastRenewalPrice() : 0)
-          .append(",\"renewalCount\":").append(m.getRenewalCount())
-          .append(",\"paymentMethod\":\"").append(escape(methodName)).append("\"")
-          .append(",\"startDate\":\"").append(formatDate(m.getStartDate())).append("\"")
-          .append(",\"endDate\":\"").append(formatDate(m.getEndDate())).append("\"")
-          .append(",\"createdAt\":\"").append(formatDate(m.getCreatedAt())).append("\"");
+        Map<String, Object> map = JsonResponse.obj(
+                "passId", m.getPassId(),
+                "passCode", JsonResponse.str(m.getPassCode()),
+                "licensePlate", JsonResponse.str(m.getLicensePlate()),
+                "model", model,
+                "color", color,
+                "vehicleType", vehicleTypeName,
+                "status", JsonResponse.str(m.getStatus()),
+                "amountPaid", m.getPricePaid() != null ? m.getPricePaid() : BigDecimal.ZERO,
+                "totalPaid", m.getTotalPaid() != null ? m.getTotalPaid() : BigDecimal.ZERO,
+                "lastRenewalPrice", m.getLastRenewalPrice() != null ? m.getLastRenewalPrice() : BigDecimal.ZERO,
+                "renewalCount", m.getRenewalCount(),
+                "paymentMethod", methodName,
+                "startDate", formatDate(m.getStartDate()),
+                "endDate", formatDate(m.getEndDate()),
+                "createdAt", formatDate(m.getCreatedAt()));
         if (m.getCustomer() != null) {
-            sb.append(",\"customerId\":").append(m.getCustomer().getCustomerId());
-            sb.append(",\"customerName\":\"").append(escape(m.getCustomer().getName())).append("\"");
-            sb.append(",\"customerEmail\":\"").append(escape(m.getCustomer().getEmail())).append("\"");
+            map.put("customerId", m.getCustomer().getCustomerId());
+            map.put("customerName", JsonResponse.str(m.getCustomer().getName()));
+            map.put("customerEmail", JsonResponse.str(m.getCustomer().getEmail()));
         }
         if (m.getPlan() != null) {
-            sb.append(",\"planName\":\"").append(escape(m.getPlan().getPlanName())).append("\"");
+            map.put("planName", JsonResponse.str(m.getPlan().getPlanName()));
         }
-        sb.append("}");
-        return sb.toString();
+        return map;
     }
 
     private static Map<String, dto.Vehicle> lookupVehiclesByPlate(List<MonthlyPass> list) {

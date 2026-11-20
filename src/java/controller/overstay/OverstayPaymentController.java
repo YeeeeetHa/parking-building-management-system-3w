@@ -7,7 +7,6 @@ import dto.OverstayDebt;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.SimpleDateFormat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +22,7 @@ import javax.servlet.http.HttpServletResponse;
 import utils.CustomerSessionManager;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 import utils.VNPayService;
 import service.OverstayDebtService;
@@ -50,7 +50,7 @@ public class OverstayPaymentController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         String path = request.getServletPath();
         try {
             if ("/api/v1/overstay/debts".equals(path)) {
@@ -58,13 +58,13 @@ public class OverstayPaymentController extends HttpServlet {
             } else if ("/api/v1/overstay/return".equals(path)) {
                 handleVnpayReturn(request, response);
             } else {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND,
+                JsonResponse.errorKey(response, HttpServletResponse.SC_NOT_FOUND,
                         "NOT_FOUND", "Endpoint not found.");
             }
         } catch (Exception exception) {
             log("Unable to process overstay request", exception);
             if (!response.isCommitted()) {
-                writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                JsonResponse.errorKey(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                         "OVERSTAY_PAYMENT_ERROR", "Unable to process overstay payment.");
             }
         }
@@ -73,21 +73,21 @@ public class OverstayPaymentController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         if ("/api/v1/overstay/mark-paid".equals(request.getServletPath())) {
             try {
                 markPaidByStaff(request, response);
             } catch (Exception exception) {
                 log("Unable to settle overstay debt by staff", exception);
                 if (!response.isCommitted()) {
-                    writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    JsonResponse.errorKey(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                             "OVERSTAY_PAYMENT_ERROR", "Unable to settle overstay payment.");
                 }
             }
             return;
         }
         if (!"/api/v1/overstay/pay".equals(request.getServletPath())) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND,
+            JsonResponse.errorKey(response, HttpServletResponse.SC_NOT_FOUND,
                     "NOT_FOUND", "Endpoint not found.");
             return;
         }
@@ -96,7 +96,7 @@ public class OverstayPaymentController extends HttpServlet {
         } catch (Exception exception) {
             log("Unable to start overstay VNPay payment", exception);
             if (!response.isCommitted()) {
-                writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                JsonResponse.errorKey(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                         "OVERSTAY_PAYMENT_ERROR", "Unable to start VNPay payment.");
             }
         }
@@ -115,13 +115,7 @@ public class OverstayPaymentController extends HttpServlet {
         if (customerId == null) return;
 
         List<OverstayDebt> debts = debtDao.findOutstandingByCustomer(customerId.intValue());
-        StringBuilder json = new StringBuilder("{\"success\":true,\"debts\":[");
-        for (int index = 0; index < debts.size(); index++) {
-            if (index > 0) json.append(',');
-            appendDebt(json, debts.get(index));
-        }
-        json.append("]}");
-        response.getWriter().write(json.toString());
+        JsonResponse.ok(response, "debts", JsonResponse.mapList(debts, this::debtSummary));
     }
 
     private void startPayment(HttpServletRequest request, HttpServletResponse response) throws Exception {
@@ -130,7 +124,7 @@ public class OverstayPaymentController extends HttpServlet {
 
         Integer debtId = readDebtId(request);
         if (debtId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
                     "INVALID_DEBT_ID", "A valid debtId is required.");
             return;
         }
@@ -138,12 +132,12 @@ public class OverstayPaymentController extends HttpServlet {
         OverstayDebt debt = debtDao.findById(debtId.intValue());
         if (debt == null || debt.getCustomerId() == null
                 || !customerId.equals(debt.getCustomerId())) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND,
+            JsonResponse.errorKey(response, HttpServletResponse.SC_NOT_FOUND,
                     "DEBT_NOT_FOUND", "Outstanding fee was not found.");
             return;
         }
         if (!isPayable(debt)) {
-            writeError(response, HttpServletResponse.SC_CONFLICT,
+            JsonResponse.errorKey(response, HttpServletResponse.SC_CONFLICT,
                     "DEBT_NOT_PAYABLE", "This outstanding fee is no longer payable.");
             return;
         }
@@ -152,7 +146,7 @@ public class OverstayPaymentController extends HttpServlet {
         if (txnRef == null) {
             txnRef = "OS" + debtId + System.currentTimeMillis();
             if (!debtDao.assignVnpayTxnRef(debtId.intValue(), txnRef)) {
-                writeError(response, HttpServletResponse.SC_CONFLICT,
+                JsonResponse.errorKey(response, HttpServletResponse.SC_CONFLICT,
                         "DEBT_NOT_PAYABLE", "This outstanding fee is no longer payable.");
                 return;
             }
@@ -162,10 +156,8 @@ public class OverstayPaymentController extends HttpServlet {
         String paymentUrl = VNPayService.buildPaymentUrl(amount, txnRef,
                 "Overstay fee debt #" + debtId, buildReturnUrl(request),
                 PaymentSupport.getClientIp(request));
-        response.getWriter().write("{\"success\":true,\"debtId\":" + debtId
-                + ",\"txnRef\":\"" + escapeJson(txnRef) + "\",\"amount\":"
-                + debt.getAmount().toPlainString() + ",\"paymentUrl\":\""
-                + escapeJson(paymentUrl) + "\"}");
+        JsonResponse.ok(response, "debtId", debtId, "txnRef", JsonResponse.str(txnRef),
+                "amount", debt.getAmount(), "paymentUrl", JsonResponse.str(paymentUrl));
     }
 
     private void markPaidByStaff(HttpServletRequest request, HttpServletResponse response)
@@ -176,13 +168,13 @@ public class OverstayPaymentController extends HttpServlet {
 
         Integer debtId = readDebtId(request);
         if (debtId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
                     "INVALID_DEBT_ID", "A valid debtId is required.");
             return;
         }
         SettlementResult result = debtService.settlePaid(debtId.intValue());
         if (!result.isSettled()) {
-            writeError(response, HttpServletResponse.SC_CONFLICT,
+            JsonResponse.errorKey(response, HttpServletResponse.SC_CONFLICT,
                     "DEBT_NOT_PAYABLE", "This outstanding fee cannot be marked paid.");
             return;
         }
@@ -190,9 +182,8 @@ public class OverstayPaymentController extends HttpServlet {
             Integer staffId = parsePositiveInteger(staffSessions.getStaffIdByToken(token));
             recordStaffPaymentAudit(result.getDebt(), staffId);
         }
-        response.getWriter().write("{\"success\":true,\"debtId\":" + debtId
-                + ",\"status\":\"PAID\",\"blacklistRemoved\":"
-                + result.isBlacklistRemoved() + "}");
+        JsonResponse.ok(response, "debtId", debtId, "status", "PAID",
+                "blacklistRemoved", Boolean.valueOf(result.isBlacklistRemoved()));
     }
 
     private void handleVnpayReturn(HttpServletRequest request, HttpServletResponse response)
@@ -248,13 +239,13 @@ public class OverstayPaymentController extends HttpServlet {
         String token = customerToken(request);
         Integer customerId = customerSessions.getCustomerIdByToken(token);
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+            JsonResponse.errorKey(response, HttpServletResponse.SC_UNAUTHORIZED,
                     "UNAUTHORIZED", "Unauthenticated customer session.");
             return null;
         }
         Customer customer = JpaFactory.getCustomerController().findCustomer(customerId);
         if (customer == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+            JsonResponse.errorKey(response, HttpServletResponse.SC_UNAUTHORIZED,
                     "UNAUTHORIZED", "Customer account no longer exists.");
             return null;
         }
@@ -339,45 +330,17 @@ public class OverstayPaymentController extends HttpServlet {
         }
     }
 
-    private void appendDebt(StringBuilder json, OverstayDebt debt) {
-        json.append('{')
-                .append("\"debtId\":").append(debt.getOverstayDebtId()).append(',')
-                .append("\"bookingId\":").append(debt.getBookingId()).append(',')
-                .append("\"ticketId\":").append(nullableNumber(debt.getTicketId())).append(',')
-                .append("\"amount\":").append(debt.getAmount().toPlainString()).append(',')
-                .append("\"dueAt\":\"").append(escapeJson(formatDate(debt.getDueAt()))).append("\",")
-                .append("\"status\":\"").append(escapeJson(debt.getStatus())).append("\",")
-                .append("\"createdAt\":\"").append(escapeJson(formatDate(debt.getCreatedAt()))).append("\",")
-                .append("\"payable\":").append(isPayable(debt))
-                .append('}');
-    }
-
-    private String formatDate(java.util.Date value) {
-        return value == null ? "" : new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX").format(value);
-    }
-
-    private String nullableNumber(Integer value) {
-        return value == null ? "null" : value.toString();
+    private Map<String, Object> debtSummary(OverstayDebt debt) {
+        return JsonResponse.obj(
+                "debtId", debt.getOverstayDebtId(), "bookingId", debt.getBookingId(),
+                "ticketId", debt.getTicketId(), "amount", debt.getAmount(),
+                "dueAt", JsonResponse.fmtDate(debt.getDueAt(), "yyyy-MM-dd'T'HH:mm:ssXXX"),
+                "status", JsonResponse.str(debt.getStatus()),
+                "createdAt", JsonResponse.fmtDate(debt.getCreatedAt(), "yyyy-MM-dd'T'HH:mm:ssXXX"),
+                "payable", Boolean.valueOf(isPayable(debt)));
     }
 
     private String trimToNull(String value) {
         return value == null || value.trim().isEmpty() ? null : value.trim();
-    }
-
-    private void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-    }
-
-    private void writeError(HttpServletResponse response, int status, String code, String message)
-            throws IOException {
-        response.setStatus(status);
-        response.getWriter().write("{\"success\":false,\"error\":\""
-                + escapeJson(code) + "\",\"message\":\"" + escapeJson(message) + "\"}");
-    }
-
-    private String escapeJson(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\")
-                .replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n");
     }
 }

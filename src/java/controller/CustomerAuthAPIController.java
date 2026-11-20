@@ -18,6 +18,7 @@ import dto.Refundexception;
 import utils.CustomerSessionManager;
 import utils.GoogleIdTokenVerifier;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import constants.ParkingConstants;
 import utils.PasswordUtils;
 import utils.RateLimiter;
@@ -25,9 +26,11 @@ import utils.TokenProvider;
 
 import java.io.IOException;
 import java.security.SecureRandom;
-import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Scanner;
 import java.util.UUID;
 import javax.servlet.ServletException;
@@ -37,7 +40,6 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.Part;
-import java.util.Locale;
 
 import utils.GmailNotifier;
 import utils.OtpStore;
@@ -78,17 +80,19 @@ public class CustomerAuthAPIController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         String pathInfo = request.getPathInfo();
         if (pathInfo == null) pathInfo = "";
 
         if (pathInfo.equals("/google")) {
             try {
                 String clientId = configuredClientId();
-                response.getWriter().write("{\"enabled\":" + !clientId.isEmpty()
-                        + ",\"clientId\":\"" + escape(clientId) + "\"}");
+                JsonResponse.send(response, JsonResponse.obj(
+                        "enabled", !clientId.isEmpty(),
+                        "clientId", JsonResponse.str(clientId)));
             } catch (Exception exception) {
-                writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load Google configuration.");
+                JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                        "Unable to load Google configuration.");
             }
             return;
         }
@@ -97,7 +101,7 @@ public class CustomerAuthAPIController extends HttpServlet {
         if (pathInfo.equals("/nonce")) {
             String nonce = UUID.randomUUID().toString().replace("-", "");
             OtpStore.store("nonce:" + nonce, "valid", 600);
-            response.getWriter().write("{\"success\":true,\"nonce\":\"" + escape(nonce) + "\"}");
+            JsonResponse.ok(response, "nonce", nonce);
             return;
         }
 
@@ -120,20 +124,21 @@ public class CustomerAuthAPIController extends HttpServlet {
             String token = extractToken(request);
             Integer customerId = sessionStore.getCustomerIdByToken(token);
             if (customerId == null) {
-                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
                 return;
             }
             sessionStore.touchToken(token);
             Customer cust = customerDao.findCustomer(customerId);
             if (cust == null || !"ACTIVE".equalsIgnoreCase(cust.getStatus())) {
-                writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+                JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                        "Account is disabled or no longer exists.");
                 return;
             }
-            response.getWriter().write("{\"success\":true,\"customer\":" + customerToJson(cust) + "}");
+            JsonResponse.ok(response, "customer", customerPayload(cust));
             return;
         }
 
-        writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown endpoint.");
+        JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Unknown endpoint.");
     }
 
     /** Returns bookings belonging to the currently authenticated customer. */
@@ -141,51 +146,46 @@ public class CustomerAuthAPIController extends HttpServlet {
         String token = extractToken(request);
         Integer customerId = sessionStore.getCustomerIdByToken(token);
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
             return;
         }
         sessionStore.touchToken(token);
         Customer customer = customerDao.findCustomer(customerId);
         if (customer == null || !"ACTIVE".equalsIgnoreCase(customer.getStatus())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Account is disabled or no longer exists.");
             return;
         }
 
         try {
             List<Booking> bookings = bookingDao.findBookingsForCustomerAccount(
                     customerId, customer.getEmail());
-            StringBuilder json = new StringBuilder("{\"success\":true,\"bookings\":[");
-            for (int index = 0; index < bookings.size(); index++) {
-                if (index > 0) json.append(',');
-                appendCustomerBookingJson(json, bookings.get(index));
-            }
-            json.append("]}");
-            response.getWriter().write(json.toString());
+            JsonResponse.ok(response, "bookings",
+                    JsonResponse.mapList(bookings, this::customerBookingPayload));
         } catch (Exception exception) {
             log("Unable to load customer bookings", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load your bookings.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Unable to load your bookings.");
         }
     }
 
-    private void appendCustomerBookingJson(StringBuilder json, Booking booking) {
-        json.append('{');
-        json.append("\"bookingId\":").append(booking.getBookingId()).append(',');
-        json.append("\"slotCode\":\"").append(escape(
-                booking.getSlotId() == null ? "" : booking.getSlotId().getSlotCode())).append("\",");
-        json.append("\"areaCode\":\"").append(escape(slotAreaCode(booking))).append("\",");
-        json.append("\"floorName\":\"").append(escape(slotFloorName(booking))).append("\",");
-        json.append("\"buildingName\":\"").append(escape(slotBuildingName(booking))).append("\",");
-        json.append("\"vehicleTypeName\":\"").append(escape(
-                booking.getVehicleTypeId() == null ? "" : booking.getVehicleTypeId().getTypeName())).append("\",");
-        json.append("\"licensePlate\":\"").append(escape(booking.getLicensePlate())).append("\",");
-        json.append("\"targetTime\":\"").append(escape(formatBookingDate(booking.getTargetTime()))).append("\",");
-        json.append("\"departureTime\":\"").append(escape(formatBookingDate(booking.getDepartureTime()))).append("\",");
-        json.append("\"createdAt\":\"").append(escape(formatBookingDate(booking.getCreatedAt()))).append("\",");
-        json.append("\"status\":\"").append(escape(booking.getStatus())).append("\",");
-        json.append("\"bookingType\":\"").append(escape(resolveBookingType(booking))).append("\",");
-        json.append("\"sourceType\":\"").append(escape(booking.getSourceType() != null ? booking.getSourceType() : "ONLINE")).append("\",");
-        json.append("\"paymentMethod\":\"").append(escape(booking.getPaymentMethod())).append("\"");
-        json.append('}');
+    private Map<String, Object> customerBookingPayload(Booking booking) {
+        return JsonResponse.obj(
+                "bookingId", booking.getBookingId(),
+                "slotCode", JsonResponse.str(booking.getSlotId() == null ? "" : booking.getSlotId().getSlotCode()),
+                "areaCode", JsonResponse.str(slotAreaCode(booking)),
+                "floorName", JsonResponse.str(slotFloorName(booking)),
+                "buildingName", JsonResponse.str(slotBuildingName(booking)),
+                "vehicleTypeName", JsonResponse.str(
+                        booking.getVehicleTypeId() == null ? "" : booking.getVehicleTypeId().getTypeName()),
+                "licensePlate", JsonResponse.str(booking.getLicensePlate()),
+                "targetTime", JsonResponse.fmtDate(booking.getTargetTime(), "yyyy-MM-dd'T'HH:mm:ss"),
+                "departureTime", JsonResponse.fmtDate(booking.getDepartureTime(), "yyyy-MM-dd'T'HH:mm:ss"),
+                "createdAt", JsonResponse.fmtDate(booking.getCreatedAt(), "yyyy-MM-dd'T'HH:mm:ss"),
+                "status", JsonResponse.str(booking.getStatus()),
+                "bookingType", JsonResponse.str(resolveBookingType(booking)),
+                "sourceType", JsonResponse.str(booking.getSourceType() != null ? booking.getSourceType() : "ONLINE"),
+                "paymentMethod", JsonResponse.str(booking.getPaymentMethod()));
     }
 
     private String resolveBookingType(Booking booking) {
@@ -239,14 +239,10 @@ public class CustomerAuthAPIController extends HttpServlet {
         }
     }
 
-    private String formatBookingDate(Date value) {
-        return value == null ? "" : new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss").format(value);
-    }
-
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         String pathInfo = request.getPathInfo();
         if (pathInfo == null) pathInfo = "";
 
@@ -286,14 +282,14 @@ public class CustomerAuthAPIController extends HttpServlet {
         } else if (pathInfo.equals("/vehicles")) {
             handleRegisterVehicle(request, response, body);
         } else {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown auth action.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Unknown auth action.");
         }
     }
 
     @Override
     protected void doPut(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         String pathInfo = request.getPathInfo();
         if (pathInfo == null) pathInfo = "";
 
@@ -316,22 +312,22 @@ public class CustomerAuthAPIController extends HttpServlet {
     @Override
     protected void doDelete(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         String pathInfo = request.getPathInfo();
         if (pathInfo == null) pathInfo = "";
 
         if (pathInfo.equals("/vehicles")) {
             handleDeleteVehicle(request, response);
         } else {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown DELETE endpoint.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Unknown DELETE endpoint.");
         }
     }
 
     private void handleLogin(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
         if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
-            response.setStatus(429);
-            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many login attempts. Please wait 10 minutes and try again.\"}");
+            JsonResponse.errorKey(response, 429, "RATE_LIMIT_EXCEEDED",
+                    "Too many login attempts. Please wait 10 minutes and try again.");
             return;
         }
 
@@ -342,7 +338,8 @@ public class CustomerAuthAPIController extends HttpServlet {
         String password = extractParam(request, body, "password");
 
         if (identifier == null || password == null || identifier.trim().isEmpty() || password.isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Please enter your email and password.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Please enter your email and password.");
             return;
         }
 
@@ -352,26 +349,29 @@ public class CustomerAuthAPIController extends HttpServlet {
             String token = TokenProvider.generateNewToken();
             sessionStore.saveToken(cust.getCustomerId(), token);
             setAuthCookie(request, response, token, ParkingConstants.AUTH_COOKIE_MAX_AGE_SECONDS);
-            response.getWriter().write("{\"success\":true,\"token\":\"" + escape(token) + "\",\"access_token\":\"" + escape(token) + "\",\"customer\":" + customerToJson(cust) + "}");
+            JsonResponse.ok(response, "token", token, "access_token", token,
+                    "customer", customerPayload(cust));
             return;
         }
 
         String status = customerDao.getStatusForValidCredentials(identifier, password);
         if ("LOCKED".equalsIgnoreCase(status)) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is temporarily locked due to failed attempts. Try again in 10 minutes.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Account is temporarily locked due to failed attempts. Try again in 10 minutes.");
         } else if ("INACTIVE".equalsIgnoreCase(status) || "SUSPENDED".equalsIgnoreCase(status)) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Your customer account has been suspended or deactivated.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Your customer account has been suspended or deactivated.");
         } else {
             customerDao.recordFailedLoginAttempt(identifier);
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid email or password.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid email or password.");
         }
     }
 
     private void handleRegister(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
         if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
-            response.setStatus(429);
-            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many registration attempts. Please wait 10 minutes and try again.\"}");
+            JsonResponse.errorKey(response, 429, "RATE_LIMIT_EXCEEDED",
+                    "Too many registration attempts. Please wait 10 minutes and try again.");
             return;
         }
 
@@ -385,43 +385,47 @@ public class CustomerAuthAPIController extends HttpServlet {
 
         if (name == null || name.trim().isEmpty() || email == null || email.trim().isEmpty() ||
             password == null || password.trim().length() < 6) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Please provide a valid name, email, and password (at least 6 characters).");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Please provide a valid name, email, and password (at least 6 characters).");
             return;
         }
 
         String otp = extractParam(request, body, "otp");
         if (otp == null || otp.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Verification code (OTP) is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Verification code (OTP) is required.");
             return;
         }
 
         OtpStore.VerifyResult otpResult = OtpStore.verify("reg:" + email.trim().toLowerCase(), otp.trim());
         if (otpResult == OtpStore.VerifyResult.EXPIRED) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Verification code has expired. Please request a new code.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "Verification code has expired. Please request a new code.");
             return;
         } else if (otpResult != OtpStore.VerifyResult.VALID) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid verification code.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid verification code.");
             return;
         }
 
         // Security verification (math CAPTCHA) for new account creation
         if (PaymentSupport.captchaEnabled()
                 && !utils.CaptchaStore.getInstance().verifyCaptcha(captchaToken, captchaAnswer)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Security verification failed. Please solve the math question and try again.");
             return;
         }
 
         email = email.trim().toLowerCase();
         if (customerDao.findByEmail(email) != null) {
-            writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                    "An account with this email already exists.");
             return;
         }
 
         if (identityCard != null && !identityCard.trim().isEmpty()) {
             Customer existingId = customerDao.findByIdentityCard(identityCard.trim());
             if (existingId != null) {
-                writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this Citizen ID / Passport already exists.");
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                        "An account with this Citizen ID / Passport already exists.");
                 return;
             }
         }
@@ -442,18 +446,22 @@ public class CustomerAuthAPIController extends HttpServlet {
             String token = TokenProvider.generateNewToken();
             sessionStore.saveToken(cust.getCustomerId(), token);
             setAuthCookie(request, response, token, ParkingConstants.AUTH_COOKIE_MAX_AGE_SECONDS);
-            response.setStatus(HttpServletResponse.SC_CREATED);
-            response.getWriter().write("{\"success\":true,\"message\":\"Account registered successfully.\",\"token\":\"" + escape(token) + "\",\"access_token\":\"" + escape(token) + "\",\"customer\":" + customerToJson(cust) + financialRestrictionJson(email, null) + "}");
+            Map<String, Object> respBody = JsonResponse.obj(
+                    "success", Boolean.TRUE, "message", "Account registered successfully.",
+                    "token", token, "access_token", token, "customer", customerPayload(cust));
+            putFinancialRestriction(respBody, email, null);
+            JsonResponse.send(response, HttpServletResponse.SC_CREATED, respBody);
         } catch (Exception ex) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Registration failed: " + ex.getMessage());
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Registration failed: " + ex.getMessage());
         }
     }
 
     private void handleSendRegisterOtp(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
         if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
-            response.setStatus(429);
-            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many attempts. Please wait 10 minutes.\"}");
+            JsonResponse.errorKey(response, 429, "RATE_LIMIT_EXCEEDED",
+                    "Too many attempts. Please wait 10 minutes.");
             return;
         }
 
@@ -461,13 +469,14 @@ public class CustomerAuthAPIController extends HttpServlet {
         String email = extractParam(request, body, "email");
 
         if (email == null || email.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Email is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Email is required.");
             return;
         }
         email = email.trim().toLowerCase();
 
         if (customerDao.findByEmail(email) != null) {
-            writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                    "An account with this email already exists.");
             return;
         }
 
@@ -476,49 +485,52 @@ public class CustomerAuthAPIController extends HttpServlet {
         log("Registration OTP issued for " + email);
 
         if (!GmailNotifier.sendCustomerRegisterOtp(email, displayName, otp)) {
-            writeError(response, HttpServletResponse.SC_OK, "Verification email could not be sent. Check SMTP settings.");
+            JsonResponse.error(response, HttpServletResponse.SC_OK,
+                    "Verification email could not be sent. Check SMTP settings.");
             return;
         }
 
         OtpStore.store("reg:" + email, otp, 300);
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write("{\"success\":true,\"message\":\"Verification code sent to your email.\",\"email\":\"" + escape(email) + "\"}");
+        JsonResponse.ok(response, "message", "Verification code sent to your email.", "email", email);
     }
 
     private void handleSendChangeEmailOtp(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
         if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
-            response.setStatus(429);
-            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many attempts. Please wait 10 minutes.\"}");
+            JsonResponse.errorKey(response, 429, "RATE_LIMIT_EXCEEDED",
+                    "Too many attempts. Please wait 10 minutes.");
             return;
         }
 
         String token = extractToken(request);
         Integer customerId = token != null ? sessionStore.getCustomerIdByToken(token) : null;
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
             return;
         }
         Customer cust = customerDao.findCustomer(customerId);
         if (cust == null || !"ACTIVE".equalsIgnoreCase(cust.getStatus())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Account is disabled or no longer exists.");
             return;
         }
 
         String newEmail = extractParam(request, body, "email");
         if (newEmail == null || newEmail.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "New email address is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "New email address is required.");
             return;
         }
         newEmail = newEmail.trim().toLowerCase();
 
         if (newEmail.equals(cust.getEmail().trim().toLowerCase())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Please enter a different email address.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Please enter a different email address.");
             return;
         }
 
         if (customerDao.findByEmail(newEmail) != null) {
-            writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                    "An account with this email already exists.");
             return;
         }
 
@@ -526,37 +538,39 @@ public class CustomerAuthAPIController extends HttpServlet {
         log("Email change OTP issued for customer " + cust.getEmail() + " to new email " + newEmail);
 
         if (!GmailNotifier.sendCustomerEmailChangeOtp(newEmail, cust.getName(), otp)) {
-            writeError(response, HttpServletResponse.SC_OK, "Verification email could not be sent. Check SMTP settings.");
+            JsonResponse.error(response, HttpServletResponse.SC_OK,
+                    "Verification email could not be sent. Check SMTP settings.");
             return;
         }
 
         OtpStore.store("change-email:" + cust.getEmail().trim().toLowerCase() + ":" + newEmail, otp, 300);
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write("{\"success\":true,\"message\":\"Verification code sent to your new email.\",\"email\":\"" + escape(newEmail) + "\"}");
+        JsonResponse.ok(response, "message", "Verification code sent to your new email.", "email", newEmail);
     }
 
     private void handleGoogleLogin(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
         if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
-            response.setStatus(429);
-            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many login attempts. Please wait 10 minutes and try again.\"}");
+            JsonResponse.errorKey(response, 429, "RATE_LIMIT_EXCEEDED",
+                    "Too many login attempts. Please wait 10 minutes and try again.");
             return;
         }
 
         String credential = extractParam(request, body, "credential");
         if (credential == null || credential.isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing Google ID credential token.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing Google ID credential token.");
             return;
         }
         try {
             // Verify mandatory cryptographic nonce to prevent login replay attacks
             String nonce = extractParam(request, body, "nonce");
             if (nonce == null || nonce.trim().isEmpty()) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing OAuth authentication state (nonce).");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Missing OAuth authentication state (nonce).");
                 return;
             }
             if (OtpStore.verify("nonce:" + nonce.trim(), "valid") != OtpStore.VerifyResult.VALID) {
-                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired OAuth authentication state.");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
+                        "Invalid or expired OAuth authentication state.");
                 return;
             }
             GoogleIdTokenVerifier.VerifiedIdentity identity = GoogleIdTokenVerifier.verify(credential, configuredClientId(), nonce);
@@ -576,7 +590,8 @@ public class CustomerAuthAPIController extends HttpServlet {
                 cust.setFailedAttempts(0);
                 customerDao.create(cust);
             } else if (!"ACTIVE".equalsIgnoreCase(cust.getStatus())) {
-                writeError(response, HttpServletResponse.SC_FORBIDDEN, "Your Google-linked customer account is inactive.");
+                JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                        "Your Google-linked customer account is inactive.");
                 return;
             }
 
@@ -584,9 +599,14 @@ public class CustomerAuthAPIController extends HttpServlet {
             String token = TokenProvider.generateNewToken();
             sessionStore.saveToken(cust.getCustomerId(), token);
             setAuthCookie(request, response, token, ParkingConstants.AUTH_COOKIE_MAX_AGE_SECONDS);
-            response.getWriter().write("{\"success\":true,\"token\":\"" + escape(token) + "\",\"access_token\":\"" + escape(token) + "\",\"customer\":" + customerToJson(cust) + financialRestrictionJson(email, null) + "}");
+            Map<String, Object> respBody = JsonResponse.obj(
+                    "success", Boolean.TRUE, "token", token, "access_token", token,
+                    "customer", customerPayload(cust));
+            putFinancialRestriction(respBody, email, null);
+            JsonResponse.send(response, respBody);
         } catch (Exception exception) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Google verification failed: " + exception.getMessage());
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "Google verification failed: " + exception.getMessage());
         }
     }
 
@@ -595,8 +615,8 @@ public class CustomerAuthAPIController extends HttpServlet {
     private void handleForgotPassword(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
         if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
-            response.setStatus(429);
-            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many password recovery requests. Please wait 10 minutes before retrying.\"}");
+            JsonResponse.errorKey(response, 429, "RATE_LIMIT_EXCEEDED",
+                    "Too many password recovery requests. Please wait 10 minutes before retrying.");
             return;
         }
 
@@ -605,14 +625,15 @@ public class CustomerAuthAPIController extends HttpServlet {
             identifier = extractParam(request, body, "identifier");
         }
         if (identifier == null || identifier.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Email is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Email is required.");
             return;
         }
         identifier = identifier.trim().toLowerCase();
 
         Customer cust = customerDao.findByEmail(identifier);
         if (cust == null || cust.getEmail() == null || cust.getEmail().trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Customer account with specified email not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
+                    "Customer account with specified email not found.");
             return;
         }
 
@@ -621,21 +642,20 @@ public class CustomerAuthAPIController extends HttpServlet {
         log("Password reset OTP successfully issued for account associated with " + targetEmail);
 
         if (!GmailNotifier.sendCustomerPasswordResetOtp(targetEmail, cust.getName(), otp)) {
-            writeError(response, HttpServletResponse.SC_OK,
+            JsonResponse.error(response, HttpServletResponse.SC_OK,
                     "OTP email could not be sent. Check SMTP configuration and try again.");
             return;
         }
 
         OtpStore.store("cust:" + targetEmail, otp, 300);
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write("{\"success\":true,\"message\":\"OTP sent to your email.\",\"email\":\"" + escape(targetEmail) + "\"}");
+        JsonResponse.ok(response, "message", "OTP sent to your email.", "email", targetEmail);
     }
 
     private void handleVerifyOtp(HttpServletRequest request, HttpServletResponse response, String body) throws IOException {
         String clientIp = getClientIp(request);
         if (RateLimiter.getInstance().isRateLimited(clientIp, null)) {
-            response.setStatus(429);
-            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many verification attempts. Please wait 10 minutes.\"}");
+            JsonResponse.errorKey(response, 429, "RATE_LIMIT_EXCEEDED",
+                    "Too many verification attempts. Please wait 10 minutes.");
             return;
         }
 
@@ -643,7 +663,7 @@ public class CustomerAuthAPIController extends HttpServlet {
         String otp = extractParam(request, body, "otp");
 
         if (email == null || email.trim().isEmpty() || otp == null || otp.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Email and OTP are required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Email and OTP are required.");
             return;
         }
         email = email.trim().toLowerCase();
@@ -653,12 +673,12 @@ public class CustomerAuthAPIController extends HttpServlet {
         if (result == OtpStore.VerifyResult.VALID) {
             String resetToken = UUID.randomUUID().toString().replace("-", "");
             OtpStore.storeResetToken("cust:" + email, resetToken, 600);
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write("{\"success\":true,\"reset_token\":\"" + escape(resetToken) + "\"}");
+            JsonResponse.ok(response, "reset_token", resetToken);
         } else if (result == OtpStore.VerifyResult.EXPIRED) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "OTP has expired. Please request a new code.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "OTP has expired. Please request a new code.");
         } else {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid OTP code.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid OTP code.");
         }
     }
 
@@ -668,7 +688,7 @@ public class CustomerAuthAPIController extends HttpServlet {
         String newPassword = extractParam(request, body, "newPassword");
 
         if (email == null || email.trim().isEmpty() || token == null || token.trim().isEmpty() || newPassword == null || newPassword.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "All fields are required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "All fields are required.");
             return;
         }
         email = email.trim().toLowerCase();
@@ -676,18 +696,20 @@ public class CustomerAuthAPIController extends HttpServlet {
         newPassword = newPassword.trim();
 
         if (newPassword.length() < 6) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Password must be at least 6 characters.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Password must be at least 6 characters.");
             return;
         }
 
         if (!OtpStore.verifyResetToken("cust:" + email, token)) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired password reset token.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "Invalid or expired password reset token.");
             return;
         }
 
         Customer cust = customerDao.findByEmail(email);
         if (cust == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Customer account not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Customer account not found.");
             return;
         }
 
@@ -696,10 +718,10 @@ public class CustomerAuthAPIController extends HttpServlet {
             cust.setFailedAttempts(0);
             customerDao.edit(cust);
             OtpStore.invalidateResetToken("cust:" + email);
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write("{\"success\":true,\"message\":\"Password reset successfully. You can now sign in.\"}");
+            JsonResponse.ok(response, "message", "Password reset successfully. You can now sign in.");
         } catch (Exception ex) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to reset password: " + ex.getMessage());
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to reset password: " + ex.getMessage());
         }
     }
 
@@ -707,12 +729,13 @@ public class CustomerAuthAPIController extends HttpServlet {
         String token = extractToken(request);
         Integer customerId = token != null ? sessionStore.getCustomerIdByToken(token) : null;
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
             return;
         }
         Customer cust = customerDao.findCustomer(customerId);
         if (cust == null || !"ACTIVE".equalsIgnoreCase(cust.getStatus())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Account is disabled or no longer exists.");
             return;
         }
 
@@ -722,11 +745,11 @@ public class CustomerAuthAPIController extends HttpServlet {
         String address = extractParam(request, body, "address");
 
         if (name != null && name.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Name cannot be empty.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Name cannot be empty.");
             return;
         }
         if (email != null && email.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Email cannot be empty.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Email cannot be empty.");
             return;
         }
 
@@ -735,23 +758,26 @@ public class CustomerAuthAPIController extends HttpServlet {
             if (!cleanEmail.equals(cust.getEmail().trim().toLowerCase())) {
                 String otp = extractParam(request, body, "otp");
                 if (otp == null || otp.trim().isEmpty()) {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Verification code (OTP) is required to change your email address.");
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "Verification code (OTP) is required to change your email address.");
                     return;
                 }
 
                 OtpStore.VerifyResult otpResult = OtpStore.verify("change-email:" + cust.getEmail().trim().toLowerCase() + ":" + cleanEmail, otp.trim());
                 if (otpResult == OtpStore.VerifyResult.EXPIRED) {
-                    writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Verification code has expired. Please request a new code.");
+                    JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
+                            "Verification code has expired. Please request a new code.");
                     return;
                 } else if (otpResult != OtpStore.VerifyResult.VALID) {
-                    writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid verification code.");
+                    JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid verification code.");
                     return;
                 }
             }
 
             Customer existing = customerDao.findByEmail(cleanEmail);
             if (existing != null && !existing.getCustomerId().equals(cust.getCustomerId())) {
-                writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this email already exists.");
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                        "An account with this email already exists.");
                 return;
             }
             cust.setEmail(cleanEmail);
@@ -763,7 +789,8 @@ public class CustomerAuthAPIController extends HttpServlet {
             if (!cleanId.equals(cust.getIdentityCard())) {
                 Customer existingId = customerDao.findByIdentityCard(cleanId);
                 if (existingId != null && !existingId.getCustomerId().equals(cust.getCustomerId())) {
-                    writeError(response, HttpServletResponse.SC_CONFLICT, "An account with this Citizen ID / Passport already exists.");
+                    JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                            "An account with this Citizen ID / Passport already exists.");
                     return;
                 }
             }
@@ -775,10 +802,11 @@ public class CustomerAuthAPIController extends HttpServlet {
 
         try {
             customerDao.edit(cust);
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write("{\"success\":true,\"message\":\"Profile updated successfully.\",\"customer\":" + customerToJson(cust) + "}");
+            JsonResponse.ok(response, "message", "Profile updated successfully.",
+                    "customer", customerPayload(cust));
         } catch (Exception ex) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update profile: " + ex.getMessage());
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to update profile: " + ex.getMessage());
         }
     }
 
@@ -786,12 +814,13 @@ public class CustomerAuthAPIController extends HttpServlet {
         String token = extractToken(request);
         Integer customerId = token != null ? sessionStore.getCustomerIdByToken(token) : null;
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
             return;
         }
         Customer cust = customerDao.findCustomer(customerId);
         if (cust == null || !"ACTIVE".equalsIgnoreCase(cust.getStatus())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Account is disabled or no longer exists.");
             return;
         }
 
@@ -802,33 +831,35 @@ public class CustomerAuthAPIController extends HttpServlet {
         if (oldPassword == null || oldPassword.trim().isEmpty() ||
             newPassword == null || newPassword.trim().isEmpty() ||
             confirmPassword == null || confirmPassword.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "All password fields are required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "All password fields are required.");
             return;
         }
 
         if (!newPassword.equals(confirmPassword)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "New password and confirmation do not match.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "New password and confirmation do not match.");
             return;
         }
 
         if (newPassword.trim().length() < 6) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "New password must be at least 6 characters.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "New password must be at least 6 characters.");
             return;
         }
 
         String storedHash = cust.getPasswordHash();
         if (storedHash == null || !PasswordUtils.verify(oldPassword.trim(), storedHash.trim())) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Current password is incorrect.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Current password is incorrect.");
             return;
         }
 
         try {
             cust.setPasswordHash(PasswordUtils.hash(newPassword.trim()));
             customerDao.edit(cust);
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write("{\"success\":true,\"message\":\"Password changed successfully.\"}");
+            JsonResponse.ok(response, "message", "Password changed successfully.");
         } catch (Exception ex) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to change password: " + ex.getMessage());
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to change password: " + ex.getMessage());
         }
     }
 
@@ -838,7 +869,7 @@ public class CustomerAuthAPIController extends HttpServlet {
             sessionStore.invalidateToken(token);
         }
         setAuthCookie(request, response, "", 0);
-        response.getWriter().write("{\"success\":true,\"message\":\"Logged out successfully.\"}");
+        JsonResponse.ok(response, "message", "Logged out successfully.");
     }
 
     @Override
@@ -858,7 +889,7 @@ public class CustomerAuthAPIController extends HttpServlet {
     private String extractParam(HttpServletRequest request, String jsonBody, String key) {
         String val = request.getParameter(key);
         if (val != null && !val.isEmpty()) return val;
-        String jsonVal = extractJsonValue(jsonBody, key);
+        String jsonVal = JsonResponse.jsonString(jsonBody, key);
         if (jsonVal != null && !jsonVal.isEmpty()) return jsonVal;
         if (jsonBody != null && jsonBody.contains(key + "=")) {
             for (String pair : jsonBody.split("&")) {
@@ -870,20 +901,6 @@ public class CustomerAuthAPIController extends HttpServlet {
                 }
             }
         }
-        return null;
-    }
-
-    private String extractJsonValue(String json, String key) {
-        if (json == null || json.isEmpty()) return null;
-        String pattern = "\"" + key + "\"\\s*:\\s*\"([^\"]+)\"";
-        java.util.regex.Pattern r = java.util.regex.Pattern.compile(pattern);
-        java.util.regex.Matcher m = r.matcher(json);
-        if (m.find()) return m.group(1);
-        // try integer/boolean unquoted
-        pattern = "\"" + key + "\"\\s*:\\s*([0-9a-zA-Z._-]+)";
-        r = java.util.regex.Pattern.compile(pattern);
-        m = r.matcher(json);
-        if (m.find()) return m.group(1);
         return null;
     }
 
@@ -911,21 +928,16 @@ public class CustomerAuthAPIController extends HttpServlet {
         response.addHeader("Set-Cookie", request.isSecure() ? cookie + "; Secure" : cookie);
     }
 
-    private String customerToJson(Customer cust) {
-        if (cust == null) return "null";
-        StringBuilder sb = new StringBuilder("{");
-        sb.append("\"customerId\":").append(cust.getCustomerId());
-        sb.append(",\"name\":\"").append(escape(cust.getName())).append("\"");
-        sb.append(",\"email\":\"").append(escape(cust.getEmail())).append("\"");
-        sb.append(",\"identityCard\":\"").append(escape(cust.getIdentityCard())).append("\"");
-        sb.append(",\"address\":\"").append(escape(cust.getAddress())).append("\"");
-        sb.append(",\"status\":\"").append(escape(cust.getStatus())).append("\"");
-        sb.append("}");
-        return sb.toString();
+    private Map<String, Object> customerPayload(Customer cust) {
+        if (cust == null) return null;
+        return JsonResponse.obj(
+                "customerId", cust.getCustomerId(), "name", JsonResponse.str(cust.getName()),
+                "email", JsonResponse.str(cust.getEmail()), "identityCard", JsonResponse.str(cust.getIdentityCard()),
+                "address", JsonResponse.str(cust.getAddress()), "status", JsonResponse.str(cust.getStatus()));
     }
 
     /** Appends the friendly registration warning without blocking account creation. */
-    private String financialRestrictionJson(String email, String licensePlate) {
+    private void putFinancialRestriction(Map<String, Object> body, String email, String licensePlate) {
         BlacklistRecord match;
         try {
             match = blacklistDao.findFinancialMatch(email, licensePlate);
@@ -933,14 +945,17 @@ public class CustomerAuthAPIController extends HttpServlet {
             // The account has already been persisted at this point; a warning
             // lookup failure must not turn a successful registration into 500.
             log("Unable to check financial restriction after registration", exception);
-            return ",\"outstandingFeeBlocked\":false";
+            body.put("outstandingFeeBlocked", Boolean.FALSE);
+            return;
         }
-        if (match == null) return ",\"outstandingFeeBlocked\":false";
-        return ",\"outstandingFeeBlocked\":true"
-                + ",\"warningCode\":\"OUTSTANDING_PARKING_FEE\""
-                + ",\"warning\":\"You have an outstanding unpaid parking fee - "
-                + "please settle it to continue booking.\""
-                + ",\"debtId\":" + match.getSourceDebtId();
+        if (match == null) {
+            body.put("outstandingFeeBlocked", Boolean.FALSE);
+            return;
+        }
+        body.put("outstandingFeeBlocked", Boolean.TRUE);
+        body.put("warningCode", "OUTSTANDING_PARKING_FEE");
+        body.put("warning", "You have an outstanding unpaid parking fee - please settle it to continue booking.");
+        body.put("debtId", match.getSourceDebtId());
     }
 
     private String getClientIp(HttpServletRequest request) {
@@ -951,57 +966,38 @@ public class CustomerAuthAPIController extends HttpServlet {
         return request.getRemoteAddr();
     }
 
-    private void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-    }
-
-    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        response.setStatus(status);
-        response.getWriter().write("{\"success\":false,\"message\":\"" + escape(message) + "\"}");
-    }
-
-    private String escape(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r");
-    }
     private void handleCustomerVehicles(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String token = extractToken(request);
         Integer customerId = sessionStore.getCustomerIdByToken(token);
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
             return;
         }
         sessionStore.touchToken(token);
         Customer customer = customerDao.findCustomer(customerId);
         if (customer == null || !"ACTIVE".equalsIgnoreCase(customer.getStatus())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Account is disabled or no longer exists.");
             return;
         }
 
         try {
             List<dto.Vehicle> vehicles = JpaFactory.getVehicleController().findByCustomerId(customerId);
-            StringBuilder json = new StringBuilder("{\"success\":true,\"vehicles\":[");
-            for (int index = 0; index < vehicles.size(); index++) {
-                if (index > 0) json.append(',');
-                 dto.Vehicle v = vehicles.get(index);
-                 boolean approved = service.VehicleService.getInstance().isPlateApproved(v.getLicensePlate());
-                 json.append("{\"vehicleId\":").append(v.getVehicleId())
-                     .append(",\"licensePlate\":\"").append(escape(v.getLicensePlate()))
-                     .append("\",\"vehicleTypeId\":").append(v.getVehicleTypeId().getVehicleTypeId())
-                     .append(",\"vehicleTypeName\":\"").append(escape(v.getVehicleTypeId().getTypeName()))
-                     .append("\",\"model\":\"").append(escape(v.getModel()))
-                     .append("\",\"color\":\"").append(escape(v.getColor()))
-                     .append("\",\"registrationCard\":\"").append(v.getRegistrationCard() != null ? escape(v.getRegistrationCard()) : "")
-                     .append("\",\"createdAt\":\"").append(escape(formatBookingDate(v.getCreatedAt())))
-                     .append("\",\"approved\":").append(approved)
-                     .append("}");
-            }
-            json.append("]}");
-            response.getWriter().write(json.toString());
+            List<Object> items = JsonResponse.mapList(vehicles, v -> JsonResponse.obj(
+                    "vehicleId", v.getVehicleId(),
+                    "licensePlate", JsonResponse.str(v.getLicensePlate()),
+                    "vehicleTypeId", v.getVehicleTypeId().getVehicleTypeId(),
+                    "vehicleTypeName", JsonResponse.str(v.getVehicleTypeId().getTypeName()),
+                    "model", JsonResponse.str(v.getModel()),
+                    "color", JsonResponse.str(v.getColor()),
+                    "registrationCard", JsonResponse.str(v.getRegistrationCard()),
+                    "createdAt", JsonResponse.fmtDate(v.getCreatedAt(), "yyyy-MM-dd'T'HH:mm:ss"),
+                    "approved", service.VehicleService.getInstance().isPlateApproved(v.getLicensePlate())));
+            JsonResponse.ok(response, "vehicles", items);
         } catch (Exception exception) {
             log("Unable to load customer vehicles", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to load registered vehicles.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to load registered vehicles.");
         }
     }
 
@@ -1009,13 +1005,14 @@ public class CustomerAuthAPIController extends HttpServlet {
         String token = extractToken(request);
         Integer customerId = sessionStore.getCustomerIdByToken(token);
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
             return;
         }
         sessionStore.touchToken(token);
         Customer owner = customerDao.findCustomer(customerId);
         if (owner == null || !"ACTIVE".equalsIgnoreCase(owner.getStatus())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Account is disabled or no longer exists.");
             return;
         }
 
@@ -1026,7 +1023,8 @@ public class CustomerAuthAPIController extends HttpServlet {
         String tempDocId = extractParam(request, body, "tempDocId");
 
         if (licensePlate == null || licensePlate.trim().isEmpty() || vehicleTypeIdStr == null || vehicleTypeIdStr.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing required plate or vehicle type parameter.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Missing required plate or vehicle type parameter.");
             return;
         }
 
@@ -1034,10 +1032,10 @@ public class CustomerAuthAPIController extends HttpServlet {
         BlacklistRecord financialRestriction = blacklistDao.findFinancialMatch(
                 owner.getEmail(), licensePlate);
         if (financialRestriction != null) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            response.getWriter().write("{\"success\":false,\"errorCode\":\"OUTSTANDING_PARKING_FEE\","
-                    + "\"message\":\"You have an outstanding unpaid parking fee — please settle it to continue booking.\","
-                    + "\"debtId\":" + financialRestriction.getSourceDebtId() + "}");
+            JsonResponse.status(response, HttpServletResponse.SC_FORBIDDEN, false,
+                    "errorCode", "OUTSTANDING_PARKING_FEE",
+                    "message", "You have an outstanding unpaid parking fee — please settle it to continue booking.",
+                    "debtId", financialRestriction.getSourceDebtId());
             return;
         }
         boolean isTempPlate = upperPlate.startsWith("T");
@@ -1056,8 +1054,8 @@ public class CustomerAuthAPIController extends HttpServlet {
         } catch (Exception ignored) {}
 
         if (alreadyExists) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"success\":false,\"message\":\"This vehicle is already registered under your account.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "This vehicle is already registered under your account.");
             return;
         }
 
@@ -1094,17 +1092,20 @@ public class CustomerAuthAPIController extends HttpServlet {
             } catch (Exception ignored) {}
         }
         if (regCardPart == null || regCardPart.getSize() == 0) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Vehicle registration card file is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Vehicle registration card file is required.");
             return;
         }
         try {
             regCardPath = saveRegistrationCardFile(request, regCardPart, customerId);
         } catch (Exception e) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to upload registration card: " + e.getMessage());
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to upload registration card: " + e.getMessage());
             return;
         }
         if (regCardPath == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid registration card file format. Only images and videos are allowed.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Invalid registration card file format. Only images and videos are allowed.");
             return;
         }
 
@@ -1116,21 +1117,25 @@ public class CustomerAuthAPIController extends HttpServlet {
             } catch (Exception ignored) {}
             if (filePart == null || filePart.getSize() == 0) {
                 if (isConflict) {
-                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                    response.getWriter().write("{\"success\":false,\"errorCode\":\"OWNERSHIP_CONFLICT_PROOF_REQUIRED\",\"message\":\"This license plate is registered to another account. You must upload proof of new ownership (Sales Contract or Transfer Document) to proceed.\"}");
+                    JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "OWNERSHIP_CONFLICT_PROOF_REQUIRED",
+                            "This license plate is registered to another account. You must upload proof of new ownership (Sales Contract or Transfer Document) to proceed.");
                 } else {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST, "An attachment of your temporary registration document is required.");
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                            "An attachment of your temporary registration document is required.");
                 }
                 return;
             }
             try {
                 fileRelativePath = savePlateApprovalFile(request, filePart, customerId, isConflict);
             } catch (Exception e) {
-                writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to upload document image: " + e.getMessage());
+                JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                        "Failed to upload document image: " + e.getMessage());
                 return;
             }
             if (fileRelativePath == null) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid file format. Only images and videos are allowed.");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Invalid file format. Only images and videos are allowed.");
                 return;
             }
         }
@@ -1179,13 +1184,13 @@ public class CustomerAuthAPIController extends HttpServlet {
             }
 
             boolean approved = !isConflict && service.VehicleService.getInstance().isPlateApproved(licensePlate);
-            response.getWriter().write("{\"success\":true,\"message\":\"Vehicle registered successfully.\",\"approved\":" + approved + "}");
+            JsonResponse.ok(response, "message", "Vehicle registered successfully.", "approved", approved);
         } catch (service.VehicleService.VehicleException ex) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"success\":false,\"errorCode\":\"" + ex.getCode().toUpperCase() + "\",\"message\":\"" + escape(ex.getMessage()) + "\"}");
+            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
+                    ex.getCode().toUpperCase(), ex.getMessage());
         } catch (Exception ex) {
             log("Unable to register vehicle", ex);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to register vehicle.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to register vehicle.");
         }
     }
 
@@ -1193,19 +1198,20 @@ public class CustomerAuthAPIController extends HttpServlet {
         String token = extractToken(request);
         Integer customerId = sessionStore.getCustomerIdByToken(token);
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
             return;
         }
         sessionStore.touchToken(token);
         Customer owner = customerDao.findCustomer(customerId);
         if (owner == null || !"ACTIVE".equalsIgnoreCase(owner.getStatus())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Account is disabled or no longer exists.");
             return;
         }
 
         String vehicleIdStr = request.getParameter("vehicleId");
         if (vehicleIdStr == null || vehicleIdStr.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing vehicleId parameter.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing vehicleId parameter.");
             return;
         }
 
@@ -1213,12 +1219,12 @@ public class CustomerAuthAPIController extends HttpServlet {
             int vehicleId = Integer.parseInt(vehicleIdStr.trim());
             dto.Vehicle vehicle = JpaFactory.getVehicleController().findVehicle(vehicleId);
             if (vehicle == null) {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Vehicle not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Vehicle not found.");
                 return;
             }
 
             if (vehicle.getCustomerId() == null || !vehicle.getCustomerId().getCustomerId().equals(customerId)) {
-                writeError(response, HttpServletResponse.SC_FORBIDDEN, "You do not own this vehicle.");
+                JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN, "You do not own this vehicle.");
                 return;
             }
 
@@ -1233,7 +1239,8 @@ public class CustomerAuthAPIController extends HttpServlet {
                     .setMaxResults(1)
                     .getResultList();
                 if (!activeSessions.isEmpty()) {
-                    writeError(response, HttpServletResponse.SC_CONFLICT, "Cannot remove vehicle while an active parking session is in progress.");
+                    JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                            "Cannot remove vehicle while an active parking session is in progress.");
                     return;
                 }
             } finally {
@@ -1304,7 +1311,7 @@ public class CustomerAuthAPIController extends HttpServlet {
                 em.merge(mergedVehicle);
 
                 tx.commit();
-                response.getWriter().write("{\"success\":true,\"message\":\"Vehicle successfully removed.\"}");
+                JsonResponse.ok(response, "message", "Vehicle successfully removed.");
             } catch (Exception ex) {
                 if (tx.isActive()) tx.rollback();
                 throw ex;
@@ -1313,7 +1320,7 @@ public class CustomerAuthAPIController extends HttpServlet {
             }
         } catch (Exception ex) {
             log("Unable to delete/unlink vehicle", ex);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to remove vehicle.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to remove vehicle.");
         }
     }
 
@@ -1321,13 +1328,14 @@ public class CustomerAuthAPIController extends HttpServlet {
         String token = extractToken(request);
         Integer customerId = sessionStore.getCustomerIdByToken(token);
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
             return;
         }
         sessionStore.touchToken(token);
         Customer owner = customerDao.findCustomer(customerId);
         if (owner == null || !"ACTIVE".equalsIgnoreCase(owner.getStatus())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Account is disabled or no longer exists.");
             return;
         }
 
@@ -1337,7 +1345,7 @@ public class CustomerAuthAPIController extends HttpServlet {
         String color = extractParam(request, body, "color");
 
         if (vehicleIdStr == null || vehicleIdStr.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing vehicleId parameter.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing vehicleId parameter.");
             return;
         }
 
@@ -1345,12 +1353,12 @@ public class CustomerAuthAPIController extends HttpServlet {
             int vehicleId = Integer.parseInt(vehicleIdStr.trim());
             dto.Vehicle vehicle = JpaFactory.getVehicleController().findVehicle(vehicleId);
             if (vehicle == null) {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Vehicle not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Vehicle not found.");
                 return;
             }
 
             if (vehicle.getCustomerId() == null || !vehicle.getCustomerId().getCustomerId().equals(customerId)) {
-                writeError(response, HttpServletResponse.SC_FORBIDDEN, "You do not own this vehicle.");
+                JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN, "You do not own this vehicle.");
                 return;
             }
 
@@ -1383,7 +1391,8 @@ public class CustomerAuthAPIController extends HttpServlet {
                         }
                     }
                     if (alreadyExists) {
-                        writeError(response, HttpServletResponse.SC_BAD_REQUEST, "This vehicle is already registered under your account.");
+                        JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                                "This vehicle is already registered under your account.");
                         tx.rollback();
                         return;
                     }
@@ -1473,11 +1482,11 @@ public class CustomerAuthAPIController extends HttpServlet {
 
                 boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate != null && !licensePlate.trim().isEmpty() ? licensePlate : mergedVehicle.getLicensePlate());
                 tx.commit();
-                response.getWriter().write("{\"success\":true,\"message\":\"Vehicle details updated successfully.\",\"approved\":" + approved + "}");
+                JsonResponse.ok(response, "message", "Vehicle details updated successfully.", "approved", approved);
             } catch (service.VehicleService.VehicleException ex) {
                 if (tx.isActive()) tx.rollback();
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write("{\"success\":false,\"errorCode\":\"" + ex.getCode().toUpperCase() + "\",\"message\":\"" + escape(ex.getMessage()) + "\"}");
+                JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
+                        ex.getCode().toUpperCase(), ex.getMessage());
             } catch (Exception ex) {
                 if (tx.isActive()) tx.rollback();
                 throw ex;
@@ -1492,9 +1501,11 @@ public class CustomerAuthAPIController extends HttpServlet {
             }
             String msg = t.getMessage();
             if (msg != null && (msg.contains("UQ_Vehicle_Plate") || msg.contains("duplicate key"))) {
-                writeError(response, HttpServletResponse.SC_CONFLICT, "This vehicle plate is already registered to another owner.");
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                        "This vehicle plate is already registered to another owner.");
             } else {
-                writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update vehicle details: " + ex.getMessage());
+                JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                        "Failed to update vehicle details: " + ex.getMessage());
             }
         }
     }
@@ -1503,13 +1514,14 @@ public class CustomerAuthAPIController extends HttpServlet {
         String token = extractToken(request);
         Integer customerId = sessionStore.getCustomerIdByToken(token);
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthenticated session.");
             return;
         }
         sessionStore.touchToken(token);
         Customer customer = customerDao.findCustomer(customerId);
         if (customer == null || !"ACTIVE".equalsIgnoreCase(customer.getStatus())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Account is disabled or no longer exists.");
             return;
         }
 
@@ -1546,23 +1558,17 @@ public class CustomerAuthAPIController extends HttpServlet {
                 }
             }
 
-            StringBuilder json = new StringBuilder("{\"success\":true,\"notifications\":[");
-            int totalIndex = 0;
-            
+            List<Map<String, Object>> notifications = new ArrayList<>();
+
             // Serialize claimant notifications
-            for (int index = 0; index < list.size(); index++) {
-                Refundexception ex = list.get(index);
-                if (totalIndex > 0) json.append(',');
-                json.append('{');
-                json.append("\"id\":\"plate-approval-").append(ex.getRefundExceptionId()).append("\",");
-                
+            for (Refundexception ex : list) {
                 String type = "warning";
                 boolean isDispute = "OWNERSHIP_CONFLICT".equals(ex.getExceptionType());
                 String title = isDispute ? "Vehicle Dispute Pending" : "Special Plate Pending";
-                String message = isDispute 
+                String message = isDispute
                     ? "Your ownership dispute for license plate " + ex.getLicensePlate() + " is waiting for Manager approval."
                     : "Your special temporary license plate " + ex.getLicensePlate() + " is waiting for Manager approval.";
-                
+
                 String status = ex.getStatus() != null ? ex.getStatus().trim().toLowerCase() : "";
                 if ("resolved".equals(status) || "approved".equals(status)) {
                     type = "success";
@@ -1580,40 +1586,35 @@ public class CustomerAuthAPIController extends HttpServlet {
                         message += " Reason: " + ex.getStaffNote().trim();
                     }
                 }
-                
-                json.append("\"type\":\"").append(type).append("\",");
-                json.append("\"title\":\"").append(escape(title)).append("\",");
-                json.append("\"message\":\"").append(escape(message)).append("\",");
-                json.append("\"licensePlate\":\"").append(escape(ex.getLicensePlate())).append("\",");
-                json.append("\"status\":\"").append(escape(status)).append("\",");
-                json.append("\"isOriginalOwnerNotice\":false");
-                json.append('}');
-                totalIndex++;
+
+                notifications.add(JsonResponse.obj(
+                        "id", "plate-approval-" + ex.getRefundExceptionId(),
+                        "type", type, "title", JsonResponse.str(title),
+                        "message", JsonResponse.str(message),
+                        "licensePlate", JsonResponse.str(ex.getLicensePlate()),
+                        "status", JsonResponse.str(status),
+                        "isOriginalOwnerNotice", false));
             }
 
             // Serialize original owner notifications
-            for (int index = 0; index < originalOwnerDisputes.size(); index++) {
-                Refundexception ex = originalOwnerDisputes.get(index);
-                if (totalIndex > 0) json.append(',');
-                json.append('{');
-                json.append("\"id\":\"original-owner-dispute-").append(ex.getRefundExceptionId()).append("\",");
-                json.append("\"type\":\"danger\",");
-                json.append("\"title\":\"").append("License Plate Dispute Notice").append("\",");
-                String message = "Another customer has filed an ownership dispute for your vehicle with license plate " + ex.getLicensePlate() + ". An administrator is reviewing this request.";
-                json.append("\"message\":\"").append(escape(message)).append("\",");
-                json.append("\"licensePlate\":\"").append(escape(ex.getLicensePlate())).append("\",");
-                json.append("\"status\":\"pending_review\",");
-                json.append("\"isOriginalOwnerNotice\":true");
-                json.append('}');
-                totalIndex++;
+            for (Refundexception ex : originalOwnerDisputes) {
+                String message = "Another customer has filed an ownership dispute for your vehicle with license plate "
+                        + ex.getLicensePlate() + ". An administrator is reviewing this request.";
+                notifications.add(JsonResponse.obj(
+                        "id", "original-owner-dispute-" + ex.getRefundExceptionId(),
+                        "type", "danger", "title", "License Plate Dispute Notice",
+                        "message", message,
+                        "licensePlate", JsonResponse.str(ex.getLicensePlate()),
+                        "status", "pending_review",
+                        "isOriginalOwnerNotice", true));
             }
 
-            json.append("]}");
             em.close();
-            response.getWriter().write(json.toString());
+            JsonResponse.ok(response, "notifications", notifications);
         } catch (Exception exception) {
             log("Unable to load customer notifications", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to load notifications.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to load notifications.");
         }
     }
 

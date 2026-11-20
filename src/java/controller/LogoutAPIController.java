@@ -18,6 +18,7 @@ import dto.Staff;
 
 // Project utilities
 import utils.JpaFactory;
+import utils.JsonResponse;
 import constants.ParkingConstants;
 import utils.SessionManager;
 
@@ -56,19 +57,17 @@ public class LogoutAPIController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
         response.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
         try {
             invalidateActiveToken(request);
             clearAuthCookie(response, request);
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write("{\"success\":true}");
+            JsonResponse.ok(response);
         } catch (Exception e) {
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write("{\"success\":false,\"message\":\"Server error during logout.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Server error during logout.");
         }
     }
 

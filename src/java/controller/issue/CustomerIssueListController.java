@@ -5,6 +5,7 @@ import dao.CustomerIssueJpaController;
 import dao.IssueAttachmentJpaController;
 import dto.Customerissue;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 import java.io.IOException;
 import java.util.List;
@@ -36,26 +37,21 @@ public class CustomerIssueListController extends BaseHttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         try {
             Integer customerId = CustomerIssueSupport.resolveCustomerId(request);
             if (customerId == null) {
-                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Customer sign-in is required.");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Customer sign-in is required.");
                 return;
             }
+            String contextPath = request.getContextPath();
             List<Customerissue> issues = issueDao.findIssuesByCustomerId(customerId);
-            StringBuilder json = new StringBuilder("{\"success\":true,\"issues\":[");
-            for (int i = 0; i < issues.size(); i++) {
-                if (i > 0) json.append(',');
-                CustomerIssueSupport.appendIssueJson(json, issues.get(i), null,
-                        issueAttachmentDao.findByIssueId(issues.get(i).getCustomerIssueId()),
-                        request.getContextPath());
-            }
-            json.append("]}");
-            response.getWriter().write(json.toString());
+            JsonResponse.ok(response, "issues", JsonResponse.mapList(issues, issue ->
+                    CustomerIssueSupport.issueMap(issue, null,
+                            issueAttachmentDao.findByIssueId(issue.getCustomerIssueId()), contextPath)));
         } catch (RuntimeException exception) {
             log("Unable to load issues.", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load issues.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load issues.");
         }
     }
 }

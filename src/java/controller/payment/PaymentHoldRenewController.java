@@ -7,6 +7,8 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import utils.JsonResponse;
+
 /**
  * Renews a slot hold.
  */
@@ -18,21 +20,21 @@ public class PaymentHoldRenewController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
-        PaymentSupport.prepareJson(response);
+        JsonResponse.prepare(response);
 
         Integer holdId = PaymentSupport.parseInteger(request.getParameter("holdId"));
         if (holdId == null) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid hold id.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid hold id.");
             return;
         }
         boolean renewed = PaymentSupport.holdDao().renewSlotHold(holdId,
                 request.getParameter("holdToken"), PaymentSupport.SLOT_HOLD_MINUTES);
         if (!renewed) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_CONFLICT,
+            JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                     "Your slot hold has expired. Please select again.");
             return;
         }
-        response.getWriter().write("{\"success\":true}");
+        JsonResponse.ok(response);
     }
 
     @Override

@@ -7,6 +7,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import utils.HelperUtils;
+import utils.JsonResponse;
 
 /**
  * Abstract base class for all SmartParking controllers.
@@ -56,7 +57,7 @@ public abstract class BaseHttpServlet extends HttpServlet {
      * @param response the HTTP response to configure
      */
     protected void prepareJson(HttpServletResponse response) {
-        HelperUtils.prepareJsonResponse(response);
+        JsonResponse.prepare(response);
     }
 
     /**
@@ -69,6 +70,6 @@ public abstract class BaseHttpServlet extends HttpServlet {
      */
     protected void writeError(HttpServletResponse response, int status, String message)
             throws IOException {
-        HelperUtils.writeJsonError(response, status, message);
+        JsonResponse.error(response, status, message);
     }
 }

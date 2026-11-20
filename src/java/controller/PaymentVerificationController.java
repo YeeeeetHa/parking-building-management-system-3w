@@ -9,6 +9,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.PaymentValidationService;
 import utils.PaymentValidationService.ValidationResult;
 import utils.SessionManager;
@@ -45,7 +46,8 @@ public class PaymentVerificationController extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
-        prepareJson(response);
+        response.setHeader("Cache-Control", "no-store");
+        JsonResponse.prepare(response);
 
         String pathInfo = request.getPathInfo();
         if ("/collect".equals(pathInfo)) {
@@ -55,7 +57,7 @@ public class PaymentVerificationController extends HttpServlet {
         } else if ("/override".equals(pathInfo)) {
             handleOverride(request, response);
         } else {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "UNKNOWN_ENDPOINT",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_NOT_FOUND, "UNKNOWN_ENDPOINT",
                     "Unknown payment endpoint.");
         }
     }
@@ -72,7 +74,7 @@ public class PaymentVerificationController extends HttpServlet {
         BigDecimal amount = parseBigDecimal(request.getParameter("amount"));
 
         if (paymentId == null || amount == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS",
                     "paymentId and amount are required.");
             return;
         }
@@ -92,7 +94,7 @@ public class PaymentVerificationController extends HttpServlet {
         Integer paymentId = parsePositiveInt(request.getParameter("paymentId"));
 
         if (paymentId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS",
                     "paymentId is required.");
             return;
         }
@@ -113,7 +115,7 @@ public class PaymentVerificationController extends HttpServlet {
 
         Integer staffId = parseStaffId(token);
         if (staffId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED",
                     "Could not resolve staff identity.");
             return;
         }
@@ -123,7 +125,7 @@ public class PaymentVerificationController extends HttpServlet {
         String reason = trim(request.getParameter("reason"));
 
         if (paymentId == null || newStatus == null || reason == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS",
                     "paymentId, newStatus, and reason are required.");
             return;
         }
@@ -144,7 +146,7 @@ public class PaymentVerificationController extends HttpServlet {
         if (token == null) return null;
         Integer staffId = parseStaffId(token);
         if (staffId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED",
                     "Could not resolve staff identity.");
             return null;
         }
@@ -163,11 +165,8 @@ public class PaymentVerificationController extends HttpServlet {
     private void writeResult(HttpServletResponse response, ValidationResult result)
             throws IOException {
         if (result.isSuccess()) {
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write("{\"success\":true,\"message\":\""
-                    + escapeJson(result.getMessage()) + "\",\"status\":\""
-                    + (result.getPayment() != null ? escapeJson(result.getPayment().getStatus()) : "")
-                    + "\"}");
+            String paymentStatus = result.getPayment() != null ? JsonResponse.str(result.getPayment().getStatus()) : "";
+            JsonResponse.ok(response, "message", JsonResponse.str(result.getMessage()), "status", paymentStatus);
         } else {
             int httpStatus;
             switch (result.getErrorCode()) {
@@ -187,24 +186,8 @@ public class PaymentVerificationController extends HttpServlet {
                 default:
                     httpStatus = HttpServletResponse.SC_CONFLICT;
             }
-            response.setStatus(httpStatus);
-            response.getWriter().write("{\"success\":false,\"error\":\""
-                    + escapeJson(result.getErrorCode()) + "\",\"message\":\""
-                    + escapeJson(result.getMessage()) + "\"}");
+            JsonResponse.errorKey(response, httpStatus, result.getErrorCode(), result.getMessage());
         }
-    }
-
-    private void writeError(HttpServletResponse response, int status, String code, String message)
-            throws IOException {
-        response.setStatus(status);
-        response.getWriter().write("{\"success\":false,\"error\":\""
-                + escapeJson(code) + "\",\"message\":\"" + escapeJson(message) + "\"}");
-    }
-
-    private void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Cache-Control", "no-store");
-        response.setHeader("Access-Control-Allow-Origin", "*");
     }
 
     private Integer parsePositiveInt(String value) {
@@ -226,11 +209,6 @@ public class PaymentVerificationController extends HttpServlet {
 
     private String trim(String value) {
         return value == null ? null : value.trim();
-    }
-
-    private String escapeJson(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\r", "\\r").replace("\n", "\\n");
     }
 
     private static final class AuthContext {

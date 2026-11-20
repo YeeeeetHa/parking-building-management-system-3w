@@ -2,12 +2,12 @@ package controller;
 
 import dao.SystemConfigJpaController;
 import java.io.IOException;
-import java.io.PrintWriter;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 /**
  * Provides a public endpoint for the frontend to check whether the
@@ -33,19 +33,13 @@ public class MaintenanceStatusController extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
         try {
             String value = configDao.getValue("MAINTENANCE_MODE");
             boolean active = "TRUE".equalsIgnoreCase(value != null ? value.trim() : "");
-            try (PrintWriter writer = response.getWriter()) {
-                writer.print("{\"maintenanceMode\":" + active + "}");
-            }
+            JsonResponse.send(response, JsonResponse.obj("maintenanceMode", Boolean.valueOf(active)));
         } catch (Exception exception) {
             log("Unable to read maintenance mode status", exception);
-            try (PrintWriter writer = response.getWriter()) {
-                writer.print("{\"maintenanceMode\":false}");
-            }
+            JsonResponse.send(response, JsonResponse.obj("maintenanceMode", Boolean.FALSE));
         }
     }
 }

@@ -15,6 +15,7 @@ import dto.MonthlyPass;
 import dto.Ticket;
 import utils.GmailNotifier;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 import java.io.File;
 import java.io.IOException;
@@ -67,25 +68,25 @@ public class CustomerIssueCreateController extends BaseHttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         request.setCharacterEncoding("UTF-8");
         try {
             handleCreate(request, response);
         } catch (RuntimeException exception) {
             log("Unable to process issue request.", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to process issue request.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to process issue request.");
         }
     }
 
     private void handleCreate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Integer customerId = CustomerIssueSupport.resolveCustomerId(request);
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Customer sign-in is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Customer sign-in is required.");
             return;
         }
         Customer customer = customerDao.findCustomer(customerId);
         if (customer == null || !"ACTIVE".equalsIgnoreCase(customer.getStatus())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN, "Account is disabled or no longer exists.");
             return;
         }
 
@@ -103,16 +104,16 @@ public class CustomerIssueCreateController extends BaseHttpServlet {
                 CustomerIssueSupport.value(request, body, "description"));
 
         if (!CustomerIssueSupport.isAllowedIssueType(issueType)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "A valid issue type is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "A valid issue type is required.");
             return;
         }
         if (description.isEmpty() || description.length() > 1000) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "A description between 1 and 1000 characters is required.");
             return;
         }
         if (bookingId == null && passId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "An issue must be linked to a booking or a monthly pass.");
             return;
         }
@@ -139,13 +140,13 @@ public class CustomerIssueCreateController extends BaseHttpServlet {
         if (bookingId != null) {
             Booking booking = bookingDao.findBookingDetails(bookingId);
             if (booking == null) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Booking not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Booking not found.");
                 return;
             }
             boolean owns = booking.getCustomer() != null
                     && customerId.equals(booking.getCustomer().getCustomerId());
             if (!owns) {
-                writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                         "This booking does not belong to the signed-in account.");
                 return;
             }
@@ -156,13 +157,13 @@ public class CustomerIssueCreateController extends BaseHttpServlet {
         if (passId != null) {
             MonthlyPass pass = monthlyPassDao.findMonthlyPass(passId);
             if (pass == null) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Monthly pass not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Monthly pass not found.");
                 return;
             }
             boolean owns = pass.getCustomer() != null
                     && customerId.equals(pass.getCustomer().getCustomerId());
             if (!owns) {
-                writeError(response, HttpServletResponse.SC_FORBIDDEN,
+                JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                         "This monthly pass does not belong to the signed-in account.");
                 return;
             }
@@ -190,8 +191,7 @@ public class CustomerIssueCreateController extends BaseHttpServlet {
             log("Failed to send issue confirmation email for #" + issueId);
         }
 
-        response.setStatus(HttpServletResponse.SC_CREATED);
-        response.getWriter().write("{\"success\":true,\"customerIssueId\":" + issueId + "}");
+        JsonResponse.created(response, "customerIssueId", issueId);
     }
 
     /* ── Attachment Handling ────────────────── */

@@ -9,6 +9,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dto.MonthlyPassPlan;
+import utils.JsonResponse;
 
 /**
  * Lists all monthly-pass plans including inactive tiers for parking managers.
@@ -20,15 +21,14 @@ public class MonthlyPassAllPlansController extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         MonthlyPassSupport.passDao().updateStatusForExpiredPasses();
         if (!"manager".equals(MonthlyPassSupport.getStaffRole(request))) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
-                    "Manager access required.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN, "Manager access required.");
             return;
         }
         List<MonthlyPassPlan> allPlans = MonthlyPassSupport.planDao().findMonthlyPassPlanEntities();
-        response.getWriter().write("{\"success\":true,\"plans\":" + MonthlyPassSupport.plansToJson(allPlans) + "}");
+        JsonResponse.ok(response, "plans", MonthlyPassSupport.plansList(allPlans));
     }
 
     @Override

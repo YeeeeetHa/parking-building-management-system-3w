@@ -1,5 +1,6 @@
 package controller.assignment;
 
+import dto.Building;
 import dto.Floor;
 import dto.Parkingarea;
 import dto.Shifttemplate;
@@ -12,10 +13,11 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Scanner;
 import javax.servlet.http.HttpServletRequest;
-import utils.HelperUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
@@ -57,113 +59,7 @@ final class StaffAssignmentSupport {
 
     static String value(HttpServletRequest request, String body, String name) {
         String formValue = request.getParameter(name);
-        return trim(formValue).isEmpty() ? trim(extractJsonValue(body, name)) : formValue.trim();
-    }
-
-    static String extractJsonValue(String json, String key) {
-        if (json == null || json.isEmpty()) {
-            return null;
-        }
-        int keyIndex = json.indexOf('"' + key + '"');
-        int colonIndex = keyIndex < 0 ? -1 : json.indexOf(':', keyIndex);
-        if (colonIndex < 0) {
-            return null;
-        }
-        int start = colonIndex + 1;
-        while (start < json.length() && Character.isWhitespace(json.charAt(start))) {
-            start++;
-        }
-        if (start >= json.length()) {
-            return null;
-        }
-        if (json.charAt(start) == 'n'
-                && json.regionMatches(true, start, "null", 0, 4)) {
-            return null;
-        }
-        if (json.charAt(start) == '"') {
-            int end = json.indexOf('"', start + 1);
-            return end < 0 ? null : json.substring(start + 1, end);
-        }
-        int end = start;
-        while (end < json.length() && ",}]".indexOf(json.charAt(end)) < 0) {
-            end++;
-        }
-        return json.substring(start, end).trim();
-    }
-
-    static List<Integer> extractJsonIntArray(String json, String key) {
-        List<Integer> values = new ArrayList<Integer>();
-        String raw = extractJsonArrayRaw(json, key);
-        if (raw == null) {
-            return values;
-        }
-        String[] parts = raw.split(",");
-        for (int i = 0; i < parts.length; i++) {
-            Integer parsed = positiveInteger(parts[i].replace("\"", "").trim());
-            if (parsed != null) {
-                values.add(parsed);
-            }
-        }
-        return values;
-    }
-
-    static List<String> extractJsonStringArray(String json, String key) {
-        List<String> values = new ArrayList<String>();
-        String raw = extractJsonArrayRaw(json, key);
-        if (raw == null) {
-            return values;
-        }
-        int i = 0;
-        while (i < raw.length()) {
-            while (i < raw.length() && (raw.charAt(i) == ',' || Character.isWhitespace(raw.charAt(i)))) {
-                i++;
-            }
-            if (i >= raw.length()) {
-                break;
-            }
-            if (raw.charAt(i) == '"') {
-                int end = raw.indexOf('"', i + 1);
-                if (end < 0) {
-                    break;
-                }
-                values.add(raw.substring(i + 1, end));
-                i = end + 1;
-            } else {
-                int end = i;
-                while (end < raw.length() && raw.charAt(end) != ',') {
-                    end++;
-                }
-                String token = raw.substring(i, end).trim();
-                if (!token.isEmpty()) {
-                    values.add(token);
-                }
-                i = end;
-            }
-        }
-        return values;
-    }
-
-    private static String extractJsonArrayRaw(String json, String key) {
-        if (json == null || json.isEmpty()) {
-            return null;
-        }
-        int keyIndex = json.indexOf('"' + key + '"');
-        int colonIndex = keyIndex < 0 ? -1 : json.indexOf(':', keyIndex);
-        if (colonIndex < 0) {
-            return null;
-        }
-        int start = colonIndex + 1;
-        while (start < json.length() && Character.isWhitespace(json.charAt(start))) {
-            start++;
-        }
-        if (start >= json.length() || json.charAt(start) != '[') {
-            return null;
-        }
-        int end = json.indexOf(']', start);
-        if (end < 0) {
-            return null;
-        }
-        return json.substring(start + 1, end).trim();
+        return trim(formValue).isEmpty() ? trim(JsonResponse.jsonString(body, name)) : formValue.trim();
     }
 
     static String trim(String value) {
@@ -261,65 +157,37 @@ final class StaffAssignmentSupport {
                 && "active".equalsIgnoreCase(staff.getStatus().trim());
     }
 
-    static String jsonString(String value) {
-        if (value == null) {
-            return "null";
-        }
-        return "\"" + HelperUtils.escapeJson(value) + "\"";
-    }
-
-    static String jsonNumber(Integer value) {
-        return value == null ? "null" : String.valueOf(value);
-    }
-
-    static String toAssignmentJson(Staffassignment a) {
-        StringBuilder json = new StringBuilder();
-        json.append('{');
-        json.append("\"assignmentId\":").append(jsonNumber(a.getAssignmentId())).append(',');
-
+    static Map<String, Object> assignmentMap(Staffassignment a) {
         Staff staff = a.getStaffId();
-        json.append("\"staffId\":").append(jsonNumber(staff == null ? null : staff.getStaffId())).append(',');
-        json.append("\"staffName\":").append(jsonString(staff == null ? null : staff.getName())).append(',');
-        json.append("\"staffRole\":").append(jsonString(staff == null ? null : staff.getRole())).append(',');
-
         Staff assignedBy = a.getAssignedByStaffId();
-        json.append("\"assignedByStaffId\":")
-                .append(jsonNumber(assignedBy == null ? null : assignedBy.getStaffId())).append(',');
-        json.append("\"assignedByName\":")
-                .append(jsonString(assignedBy == null ? null : assignedBy.getName())).append(',');
-
-        Integer buildingId = a.getBuildingId() == null ? null : a.getBuildingId().getBuildingId();
-        String buildingCode = a.getBuildingId() == null ? null : a.getBuildingId().getCode();
-        String buildingName = a.getBuildingId() == null ? null : a.getBuildingId().getName();
-        json.append("\"buildingId\":").append(jsonNumber(buildingId)).append(',');
-        json.append("\"buildingCode\":").append(jsonString(buildingCode)).append(',');
-        json.append("\"buildingName\":").append(jsonString(buildingName)).append(',');
-
+        Building building = a.getBuildingId();
         Floor floor = a.getFloorId();
-        Integer floorId = floor == null ? null : floor.getFloorId();
-        String floorCode = floor == null ? null : floor.getFloorCode();
-        String floorName = floor == null ? null : floor.getName();
         Parkingarea area = a.getAreaId();
-        Integer areaId = area == null ? null : area.getAreaId();
-        String areaCode = area == null ? null : area.getAreaCode();
-        json.append("\"floorId\":").append(jsonNumber(floorId)).append(',');
-        json.append("\"floorCode\":").append(jsonString(floorCode)).append(',');
-        json.append("\"floorName\":").append(jsonString(floorName)).append(',');
-        json.append("\"areaId\":").append(jsonNumber(areaId)).append(',');
-        json.append("\"areaCode\":").append(jsonString(areaCode)).append(',');
         Shifttemplate template = a.getShiftTemplateId();
-        json.append("\"shiftTemplateId\":").append(jsonNumber(
-                template == null ? null : template.getShiftTemplateId())).append(',');
-        json.append("\"shiftTemplateName\":").append(jsonString(template == null ? null : template.getName())).append(',');
-        json.append("\"crossesMidnight\":").append(assignmentCrossesMidnight(a) ? "true" : "false").append(',');
-        json.append("\"dutyType\":").append(jsonString(a.getDutyType())).append(',');
-        json.append("\"startAt\":").append(jsonString(formatDate(a.getStartAt()))).append(',');
-        json.append("\"endAt\":").append(jsonString(formatDate(a.getEndAt()))).append(',');
-        json.append("\"status\":").append(jsonString(a.getStatus())).append(',');
-        json.append("\"effectiveStatus\":").append(jsonString(effectiveStatus(a))).append(',');
-        json.append("\"note\":").append(jsonString(a.getNote()));
-        json.append('}');
-        return json.toString();
+        return JsonResponse.obj(
+                "assignmentId", a.getAssignmentId(),
+                "staffId", staff == null ? null : staff.getStaffId(),
+                "staffName", staff == null ? null : staff.getName(),
+                "staffRole", staff == null ? null : staff.getRole(),
+                "assignedByStaffId", assignedBy == null ? null : assignedBy.getStaffId(),
+                "assignedByName", assignedBy == null ? null : assignedBy.getName(),
+                "buildingId", building == null ? null : building.getBuildingId(),
+                "buildingCode", building == null ? null : building.getCode(),
+                "buildingName", building == null ? null : building.getName(),
+                "floorId", floor == null ? null : floor.getFloorId(),
+                "floorCode", floor == null ? null : floor.getFloorCode(),
+                "floorName", floor == null ? null : floor.getName(),
+                "areaId", area == null ? null : area.getAreaId(),
+                "areaCode", area == null ? null : area.getAreaCode(),
+                "shiftTemplateId", template == null ? null : template.getShiftTemplateId(),
+                "shiftTemplateName", template == null ? null : template.getName(),
+                "crossesMidnight", Boolean.valueOf(assignmentCrossesMidnight(a)),
+                "dutyType", a.getDutyType(),
+                "startAt", formatDate(a.getStartAt()),
+                "endAt", formatDate(a.getEndAt()),
+                "status", a.getStatus(),
+                "effectiveStatus", effectiveStatus(a),
+                "note", a.getNote());
     }
 
     static String effectiveStatus(Staffassignment a) {
@@ -464,47 +332,36 @@ final class StaffAssignmentSupport {
         return "true".equalsIgnoreCase(trimmed) || "1".equals(trimmed);
     }
 
-    static String jsonBoolean(Boolean value) {
-        if (value == null) {
-            return "null";
-        }
-        return Boolean.TRUE.equals(value) ? "true" : "false";
-    }
-
-    static String toTemplateJson(Shifttemplate t) {
+    static Map<String, Object> templateMap(Shifttemplate t) {
         if (t == null) {
-            return "null";
+            return null;
         }
-        return appendTemplateFields(new StringBuilder("{"), t).append('}').toString();
+        return JsonResponse.obj(
+                "shiftTemplateId", t.getShiftTemplateId(),
+                "name", t.getName(),
+                "startTime", formatTime(t.getStartTime()),
+                "endTime", formatTime(t.getEndTime()),
+                "crossesMidnight", t.getCrossesMidnight(),
+                "sortOrder", t.getSortOrder(),
+                "isActive", t.getIsActive());
     }
 
     /**
-     * Board variant of {@link #toTemplateJson(Shifttemplate)} carrying the hours the
+     * Board variant of {@link #templateMap(Shifttemplate)} carrying the hours the
      * shift actually ran during the requested week. A past week keeps showing its own
      * hours after the template is edited; {@code hoursVary} flags a week where the
      * template was changed mid-way and both sets of hours are present.
      */
-    static String toBoardTemplateJson(Shifttemplate t, String effectiveStartTime, String effectiveEndTime,
-            boolean hoursVary) {
-        if (t == null) {
-            return "null";
+    static Map<String, Object> boardTemplateMap(Shifttemplate t, String effectiveStartTime,
+            String effectiveEndTime, boolean hoursVary) {
+        Map<String, Object> map = templateMap(t);
+        if (map == null) {
+            return null;
         }
-        StringBuilder json = appendTemplateFields(new StringBuilder("{"), t);
-        json.append(",\"effectiveStartTime\":").append(jsonString(effectiveStartTime));
-        json.append(",\"effectiveEndTime\":").append(jsonString(effectiveEndTime));
-        json.append(",\"hoursVary\":").append(hoursVary ? "true" : "false");
-        return json.append('}').toString();
-    }
-
-    private static StringBuilder appendTemplateFields(StringBuilder json, Shifttemplate t) {
-        json.append("\"shiftTemplateId\":").append(jsonNumber(t.getShiftTemplateId())).append(',');
-        json.append("\"name\":").append(jsonString(t.getName())).append(',');
-        json.append("\"startTime\":").append(jsonString(formatTime(t.getStartTime()))).append(',');
-        json.append("\"endTime\":").append(jsonString(formatTime(t.getEndTime()))).append(',');
-        json.append("\"crossesMidnight\":").append(jsonBoolean(t.getCrossesMidnight())).append(',');
-        json.append("\"sortOrder\":").append(jsonNumber(t.getSortOrder())).append(',');
-        json.append("\"isActive\":").append(jsonBoolean(t.getIsActive()));
-        return json;
+        map.put("effectiveStartTime", effectiveStartTime);
+        map.put("effectiveEndTime", effectiveEndTime);
+        map.put("hoursVary", Boolean.valueOf(hoursVary));
+        return map;
     }
 
     /**

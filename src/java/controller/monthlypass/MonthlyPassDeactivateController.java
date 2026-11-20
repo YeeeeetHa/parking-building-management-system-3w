@@ -9,6 +9,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dto.MonthlyPass;
+import utils.JsonResponse;
 
 /**
  * Deactivates an active monthly pass (owner or manager).
@@ -21,7 +22,7 @@ public class MonthlyPassDeactivateController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         String body;
         try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
             body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
@@ -30,21 +31,20 @@ public class MonthlyPassDeactivateController extends HttpServlet {
         String passIdStr = MonthlyPassSupport.extractParam(request, body, "passId");
         String reason = MonthlyPassSupport.extractParam(request, body, "reason");
         if (passIdStr == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Missing pass ID to deactivate.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing pass ID to deactivate.");
             return;
         }
         Integer passId;
         try {
             passId = Integer.parseInt(passIdStr);
         } catch (NumberFormatException e) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid pass ID format.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid pass ID format.");
             return;
         }
 
         MonthlyPass pass = MonthlyPassSupport.passDao().findMonthlyPass(passId);
         if (pass == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_NOT_FOUND, "Monthly pass not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Monthly pass not found.");
             return;
         }
 
@@ -54,7 +54,7 @@ public class MonthlyPassDeactivateController extends HttpServlet {
                 && pass.getCustomer().getCustomerId().equals(custId);
 
         if (!isManager && !isOwner) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                     "Unauthorized to deactivate this monthly pass.");
             return;
         }
@@ -65,10 +65,10 @@ public class MonthlyPassDeactivateController extends HttpServlet {
                 pass.setDeactivationReason(reason.trim());
             }
             MonthlyPassSupport.passDao().edit(pass);
-            response.getWriter().write("{\"success\":true,\"message\":\"Monthly pass deactivated successfully.\","
-                    + "\"pass\":" + MonthlyPassSupport.passToJson(pass) + "}");
+            JsonResponse.ok(response, "message", "Monthly pass deactivated successfully.",
+                    "pass", MonthlyPassSupport.passMap(pass));
         } catch (Exception e) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Failed to update pass status: " + e.getMessage());
         }
     }

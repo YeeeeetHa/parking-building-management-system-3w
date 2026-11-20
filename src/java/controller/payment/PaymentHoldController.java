@@ -10,6 +10,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dao.SlotholdJpaController.SlotHoldResult;
+import utils.JsonResponse;
 
 /**
  * Acquires a slot hold while the customer completes the booking form.
@@ -23,12 +24,12 @@ public class PaymentHoldController extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
-        PaymentSupport.prepareJson(response);
+        JsonResponse.prepare(response);
 
         Integer slotId = PaymentSupport.parseInteger(request.getParameter("slotId"));
         String holdToken = PaymentSupport.trim(request.getParameter("holdToken"));
         if (slotId == null || PaymentSupport.blank(holdToken)) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Invalid slot or missing hold token.");
             return;
         }
@@ -38,7 +39,7 @@ public class PaymentHoldController extends HttpServlet {
             int bookingLead = PaymentSupport.getBookingLeadMinutes();
             Date earliestArrival = new Date(System.currentTimeMillis() + bookingLead * 60_000L);
             if (arrival.before(earliestArrival) || !departure.after(arrival)) {
-                PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                         "Please book at least " + bookingLead
                                 + " minutes before arrival and choose a later departure time.");
                 return;
@@ -46,12 +47,12 @@ public class PaymentHoldController extends HttpServlet {
             SlotHoldResult hold = PaymentSupport.holdDao().acquireSlotHold(
                     slotId, arrival, departure, holdToken, PaymentSupport.SLOT_HOLD_MINUTES);
             if (!hold.isSuccess()) {
-                PaymentSupport.writeError(response, HttpServletResponse.SC_CONFLICT, hold.getMessage());
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT, hold.getMessage());
                 return;
             }
-            response.getWriter().write("{\"success\":true,\"holdId\":" + hold.getHoldId()
-                    + ",\"holdUntil\":\"" + PaymentSupport.escapeJson(hold.getHoldUntil())
-                    + "\",\"message\":\"Slot reserved while you complete the form.\"}");
+            JsonResponse.ok(response, "holdId", Integer.valueOf(hold.getHoldId()),
+                    "holdUntil", JsonResponse.str(hold.getHoldUntil()),
+                    "message", "Slot reserved while you complete the form.");
         } catch (Exception exception) {
             throw new ServletException(exception);
         }

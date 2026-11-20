@@ -4,11 +4,14 @@ import controller.BaseHttpServlet;
 import dao.CustomerIssueJpaController;
 import dao.IssueAttachmentJpaController;
 import dto.Customerissue;
+import dto.Ticket;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 import javax.servlet.ServletException;
@@ -40,7 +43,7 @@ public class StaffIssueQueueController extends BaseHttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         try {
             String token = AuthUtils.requireRole(request, response, sessionDao,
                     "manager", "staff", "attendant");
@@ -55,9 +58,9 @@ public class StaffIssueQueueController extends BaseHttpServlet {
             String q = CustomerIssueSupport.lower(
                     CustomerIssueSupport.trim(request.getParameter("q")));
 
+            String contextPath = request.getContextPath();
             List<Customerissue> issues = issueDao.findAllIssues();
-            StringBuilder json = new StringBuilder("{\"success\":true,\"items\":[");
-            int count = 0;
+            List<Object> items = new ArrayList<>();
             for (Customerissue issue : issues) {
                 if (!statusFilter.isEmpty() && !"all".equals(statusFilter)
                         && !statusFilter.equals(CustomerIssueSupport.lower(issue.getStatus()))) continue;
@@ -66,21 +69,16 @@ public class StaffIssueQueueController extends BaseHttpServlet {
                 if (!priorityFilter.isEmpty() && !"all".equals(priorityFilter)
                         && !priorityFilter.equals(CustomerIssueSupport.lower(issue.getPriority()))) continue;
                 if (!q.isEmpty() && !CustomerIssueSupport.matchesQuery(issue, q)) continue;
-                if (count > 0) json.append(',');
-                CustomerIssueSupport.appendIssueJson(json, issue,
-                        CustomerIssueSupport.buildSessionJson(issue,
-                                issue.getBooking() != null
-                                        ? issueDao.findLatestTicketByBookingId(issue.getBooking().getBookingId())
-                                        : null),
-                        issueAttachmentDao.findByIssueId(issue.getCustomerIssueId()),
-                        request.getContextPath());
-                count++;
+                Ticket latestTicket = issue.getBooking() != null
+                        ? issueDao.findLatestTicketByBookingId(issue.getBooking().getBookingId()) : null;
+                items.add(CustomerIssueSupport.issueMap(
+                        issue, CustomerIssueSupport.sessionMap(issue, latestTicket),
+                        issueAttachmentDao.findByIssueId(issue.getCustomerIssueId()), contextPath));
             }
-            json.append("]}");
-            response.getWriter().write(json.toString());
+            JsonResponse.ok(response, "items", items);
         } catch (RuntimeException exception) {
             log("Unable to load issues.", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load issues.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load issues.");
         }
     }
 }

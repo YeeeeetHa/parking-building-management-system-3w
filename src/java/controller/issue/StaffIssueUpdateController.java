@@ -8,6 +8,7 @@ import dto.Staff;
 import utils.AuthUtils;
 import utils.GmailNotifier;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 import java.io.IOException;
@@ -40,13 +41,13 @@ public class StaffIssueUpdateController extends BaseHttpServlet {
     @Override
     protected void doPut(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         request.setCharacterEncoding("UTF-8");
         try {
             handleUpdate(request, response);
         } catch (RuntimeException exception) {
             log("Unable to update issue.", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to update issue.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to update issue.");
         }
     }
 
@@ -57,7 +58,7 @@ public class StaffIssueUpdateController extends BaseHttpServlet {
 
         Integer issueId = CustomerIssueSupport.parseId(request.getPathInfo());
         if (issueId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid issue ID.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid issue ID.");
             return;
         }
 
@@ -69,11 +70,11 @@ public class StaffIssueUpdateController extends BaseHttpServlet {
         String staffNote = CustomerIssueSupport.trim(
                 CustomerIssueSupport.value(request, body, "staffNote"));
         if (status.isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "A status is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "A status is required.");
             return;
         }
         if (!CustomerIssueSupport.isAllowedStatus(status)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid status.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid status.");
             return;
         }
 
@@ -82,7 +83,7 @@ public class StaffIssueUpdateController extends BaseHttpServlet {
                 CustomerIssueSupport.emptyToNull(staffResponse),
                 CustomerIssueSupport.emptyToNull(staffNote), handledBy);
         if (updated == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
             return;
         }
 
@@ -109,6 +110,6 @@ public class StaffIssueUpdateController extends BaseHttpServlet {
             }
         }, "issue-response-email-" + issueId).start();
 
-        response.getWriter().write("{\"success\":true}");
+        JsonResponse.ok(response);
     }
 }

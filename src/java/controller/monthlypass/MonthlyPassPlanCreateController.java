@@ -12,6 +12,7 @@ import javax.servlet.http.HttpServletResponse;
 
 import dto.MonthlyPassPlan;
 import dto.Vehicletype;
+import utils.JsonResponse;
 
 /**
  * Creates a new monthly-pass pricing plan (manager only).
@@ -24,7 +25,7 @@ public class MonthlyPassPlanCreateController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         String body;
         try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
             body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
@@ -32,7 +33,7 @@ public class MonthlyPassPlanCreateController extends HttpServlet {
 
         String role = MonthlyPassSupport.getStaffRole(request);
         if (!"manager".equals(role)) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                     "Plan tier creation and modification is restricted to managers.");
             return;
         }
@@ -42,7 +43,7 @@ public class MonthlyPassPlanCreateController extends HttpServlet {
         String description = MonthlyPassSupport.extractParam(request, body, "description");
         if (name == null || name.trim().isEmpty() || priceStr == null || priceStr.trim().isEmpty()
                 || vehicleTypeIdStr == null || vehicleTypeIdStr.trim().isEmpty()) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Plan name, vehicle type, and monthly price are required.");
             return;
         }
@@ -58,10 +59,9 @@ public class MonthlyPassPlanCreateController extends HttpServlet {
             MonthlyPassSupport.auditDao().record(MonthlyPassSupport.resolveStaffId(request),
                     "MONTHLY_PASS_PLAN_CREATE", "MonthlyPassPlan", String.valueOf(plan.getPlanId()),
                     "vehicleTypeId=" + vehicleTypeIdStr.trim() + ", price=" + plan.getMonthlyPrice());
-            response.setStatus(HttpServletResponse.SC_CREATED);
-            response.getWriter().write("{\"success\":true,\"message\":\"Plan created successfully.\"}");
+            JsonResponse.created(response, "message", "Plan created successfully.");
         } catch (Exception e) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Failed to create plan: " + e.getMessage());
         }
     }

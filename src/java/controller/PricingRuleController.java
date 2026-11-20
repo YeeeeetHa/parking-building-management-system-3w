@@ -2,7 +2,6 @@ package controller;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.text.SimpleDateFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +18,7 @@ import dto.Vehicletype;
 import utils.AuthUtils;
 import utils.HelperUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
@@ -32,7 +32,6 @@ public class PricingRuleController extends BaseHttpServlet {
     private final PricingrulesJpaController pricingRuleDao = JpaFactory.getPricingrulesController();
     private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
     private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
-    private final SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
 
     /* ── CORS configuration ────────────────── */
 
@@ -78,17 +77,23 @@ public class PricingRuleController extends BaseHttpServlet {
                     uniqueRules.put(rule.getVehicleTypeId().getVehicleTypeId(), rule);
                 }
             }
-            StringBuilder json = new StringBuilder("[");
-            boolean first = true;
-            for (Pricingrules rule : uniqueRules.values()) {
-                if (!first) {
-                    json.append(',');
-                }
-                first = false;
-                appendRule(json, rule);
-            }
-            json.append(']');
-            response.getWriter().write(json.toString());
+            List<Object> items = JsonResponse.mapList(uniqueRules.values(), rule -> {
+                Vehicletype type = rule.getVehicleTypeId();
+                return JsonResponse.obj(
+                        "ruleId", rule.getRuleId(),
+                        "vehicleTypeId", type != null ? type.getVehicleTypeId() : null,
+                        "vehicleTypeName", JsonResponse.str(type != null ? type.getTypeName() : null),
+                        "firstHourPrice", rule.getFirstHourPrice() != null ? rule.getFirstHourPrice() : BigDecimal.ZERO,
+                        "nextHourPrice", rule.getNextHourPrice() != null ? rule.getNextHourPrice() : BigDecimal.ZERO,
+                        "maxDailyPrice", rule.getMaxDailyPrice() != null ? rule.getMaxDailyPrice() : BigDecimal.ZERO,
+                        "isActive", Boolean.valueOf(rule.getIsActive()),
+                        "effectiveFrom", JsonResponse.fmtDate(rule.getEffectiveFrom(), "yyyy-MM-dd"),
+                        "effectiveTo", JsonResponse.fmtDate(rule.getEffectiveTo(), "yyyy-MM-dd"),
+                        "revision", Integer.valueOf(rule.getRevisionNo()),
+                        "replacesRuleId", rule.getReplacesRuleId(),
+                        "description", JsonResponse.str(type != null ? type.getDescription() : null));
+            });
+            JsonResponse.send(response, items);
         } catch (Exception exception) {
             log("Unable to load pricing rules", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load pricing rules.");
@@ -139,38 +144,12 @@ public class PricingRuleController extends BaseHttpServlet {
                     + ", nextHour=" + nextHourPrice + ", maxDaily=" + maxDailyPrice + ", active=" + active;
             auditDao.record(HelperUtils.parseInteger(staffDao.getStaffIdByToken(token)), "PRICING_RULE_UPDATE",
                     "Pricing_rules", String.valueOf(ruleId), detail);
-            response.getWriter().write("{\"success\":true,\"ruleId\":" + updated.ruleId
-                    + ",\"previousRuleId\":" + updated.previousRuleId
-                    + ",\"revision\":" + updated.revision
-                    + ",\"revised\":" + updated.revised + "}");
+            JsonResponse.ok(response, "ruleId", updated.ruleId, "previousRuleId", updated.previousRuleId,
+                    "revision", updated.revision, "revised", updated.revised);
         } catch (Exception exception) {
             log("Unable to save pricing rule", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to save pricing rule.");
         }
-    }
-
-    /**
-     * Appends one pricing rule JSON object.
-     *
-     * @param json JSON builder
-     * @param rule pricing rule entity
-     */
-    private void appendRule(StringBuilder json, Pricingrules rule) {
-        Vehicletype type = rule.getVehicleTypeId();
-        json.append('{')
-                .append("\"ruleId\":").append(number(rule.getRuleId())).append(',')
-                .append("\"vehicleTypeId\":").append(type != null ? number(type.getVehicleTypeId()) : "null").append(',')
-                .append("\"vehicleTypeName\":\"").append(HelperUtils.escapeJson(type != null ? type.getTypeName() : "")).append("\",")
-                .append("\"firstHourPrice\":").append(money(rule.getFirstHourPrice())).append(',')
-                .append("\"nextHourPrice\":").append(money(rule.getNextHourPrice())).append(',')
-                .append("\"maxDailyPrice\":").append(money(rule.getMaxDailyPrice())).append(',')
-                .append("\"isActive\":").append(rule.getIsActive()).append(',')
-                .append("\"effectiveFrom\":\"").append(rule.getEffectiveFrom() != null ? dateFormat.format(rule.getEffectiveFrom()) : "").append("\",")
-                .append("\"effectiveTo\":\"").append(rule.getEffectiveTo() != null ? dateFormat.format(rule.getEffectiveTo()) : "").append("\",")
-                .append("\"revision\":").append(rule.getRevisionNo()).append(',')
-                .append("\"replacesRuleId\":").append(rule.getReplacesRuleId() != null ? rule.getReplacesRuleId() : "null").append(',')
-                .append("\"description\":\"").append(HelperUtils.escapeJson(type != null ? type.getDescription() : "")).append("\"")
-                .append('}');
     }
 
     /**
@@ -187,25 +166,5 @@ public class PricingRuleController extends BaseHttpServlet {
         } catch (NumberFormatException exception) {
             return null;
         }
-    }
-
-    /**
-     * Formats a nullable number.
-     *
-     * @param value number value
-     * @return JSON number text
-     */
-    private String number(Integer value) {
-        return value == null ? "null" : value.toString();
-    }
-
-    /**
-     * Formats a money value.
-     *
-     * @param value money value
-     * @return JSON number text
-     */
-    private String money(BigDecimal value) {
-        return value == null ? "0" : value.toPlainString();
     }
 }

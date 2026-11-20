@@ -4,12 +4,15 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+
+import utils.JsonResponse;
 
 /**
  * Auto-picks a batch of candidate slots for the selected vehicle type and window.
@@ -22,17 +25,17 @@ public class PaymentAutoPickController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        PaymentSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         Integer vehicleTypeId = PaymentSupport.parseInteger(request.getParameter("vehicleTypeId"));
         if (vehicleTypeId == null) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid vehicle type.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid vehicle type.");
             return;
         }
         try {
             Date arrival = PaymentSupport.parseDate(request.getParameter("arrivalTime"));
             Date departure = PaymentSupport.parseDate(request.getParameter("departureTime"));
             if (!departure.after(arrival)) {
-                PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                         "Valid arrival and departure time are required.");
                 return;
             }
@@ -47,22 +50,14 @@ public class PaymentAutoPickController extends HttpServlet {
             }
             List<Object[]> candidates = PaymentSupport.slotDao().findAutoPickSlots(
                     vehicleTypeId, arrival, departure, exclude, limit);
-            StringBuilder json = new StringBuilder("{\"success\":true,\"candidates\":[");
-            for (int i = 0; i < candidates.size(); i++) {
-                if (i > 0) json.append(',');
-                Object[] row = candidates.get(i);
-                json.append("{\"slotId\":").append(row[0])
-                    .append(",\"slotCode\":\"").append(PaymentSupport.escapeJson(row[1] == null ? "" : row[1].toString()))
-                    .append("\",\"areaId\":").append(row[2] == null ? "null" : row[2].toString())
-                    .append(",\"areaCode\":\"").append(PaymentSupport.escapeJson(row[3] == null ? "" : row[3].toString()))
-                    .append("\",\"floorId\":").append(row[4] == null ? "null" : row[4].toString())
-                    .append(",\"floorName\":\"").append(PaymentSupport.escapeJson(row[5] == null ? "" : row[5].toString()))
-                    .append("\",\"buildingName\":\"").append(PaymentSupport.escapeJson(row[6] == null ? "" : row[6].toString()))
-                    .append("\",\"slotType\":\"").append(PaymentSupport.escapeJson(row[7] == null ? "" : row[7].toString()))
-                    .append("\"}");
-            }
-            json.append("],\"exhausted\":").append(candidates.size() < limit).append('}');
-            response.getWriter().write(json.toString());
+            JsonResponse.ok(response,
+                    "candidates", JsonResponse.mapList(candidates, row -> JsonResponse.obj(
+                            "slotId", row[0], "slotCode", Objects.toString(row[1], ""),
+                            "areaId", row[2], "areaCode", Objects.toString(row[3], ""),
+                            "floorId", row[4], "floorName", Objects.toString(row[5], ""),
+                            "buildingName", Objects.toString(row[6], ""),
+                            "slotType", Objects.toString(row[7], ""))),
+                    "exhausted", Boolean.valueOf(candidates.size() < limit));
         } catch (Exception exception) {
             throw new ServletException(exception);
         }

@@ -9,6 +9,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dao.TicketJpaController.TicketView;
+import utils.JsonResponse;
 
 /**
  * Returns a ticket by transaction reference.
@@ -21,20 +22,24 @@ public class PaymentTicketController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        PaymentSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         String txnRef = PaymentSupport.trim(request.getParameter("ref"));
         if (PaymentSupport.blank(txnRef)) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Missing transaction reference.");
             return;
         }
         try {
             TicketView ticket = PaymentSupport.ticketDao().findByTxnRef(txnRef);
             if (ticket == null) {
-                PaymentSupport.writeError(response, HttpServletResponse.SC_NOT_FOUND, "Ticket not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Ticket not found.");
                 return;
             }
-            response.getWriter().write(PaymentSupport.ticketJson(ticket));
+            JsonResponse.ok(response, "ticketId", Integer.valueOf(ticket.getTicketId()),
+                    "bookingId", Integer.valueOf(ticket.getBookingId()),
+                    "qrText", JsonResponse.str(ticket.getQrText()),
+                    "slot", JsonResponse.str(ticket.getSlotCode()),
+                    "status", JsonResponse.str(ticket.getStatus()));
         } catch (Exception exception) {
             throw new ServletException(exception);
         }

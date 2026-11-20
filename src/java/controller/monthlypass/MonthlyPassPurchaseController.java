@@ -13,6 +13,7 @@ import dto.Customer;
 import dto.MonthlyPass;
 import dto.MonthlyPassPlan;
 import dto.Paymentmethod;
+import utils.JsonResponse;
 import utils.VNPayService;
 
 /**
@@ -26,12 +27,12 @@ public class MonthlyPassPurchaseController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         String body = readBody(request);
 
         Integer customerId = MonthlyPassSupport.resolveCustomerId(request);
         if (customerId == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
                     "Please log in to purchase a monthly pass.");
             return;
         }
@@ -41,7 +42,7 @@ public class MonthlyPassPurchaseController extends HttpServlet {
         String paymentMethod = MonthlyPassSupport.extractParam(request, body, "paymentMethod");
 
         if (planIdStr == null || licensePlate == null || licensePlate.trim().isEmpty()) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Plan selection and license plate are required.");
             return;
         }
@@ -50,13 +51,13 @@ public class MonthlyPassPurchaseController extends HttpServlet {
         try {
             planId = Integer.parseInt(planIdStr);
         } catch (NumberFormatException e) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid plan ID format.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid plan ID format.");
             return;
         }
 
         MonthlyPassPlan plan = MonthlyPassSupport.planDao().findMonthlyPassPlan(planId);
         if (plan == null || !Boolean.TRUE.equals(plan.getIsActive())) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Selected monthly pass plan is inactive or no longer available.");
             return;
         }
@@ -64,7 +65,7 @@ public class MonthlyPassPurchaseController extends HttpServlet {
         String cleanPlate = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
         MonthlyPass existing = MonthlyPassSupport.passDao().findActiveByLicensePlate(cleanPlate);
         if (existing != null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_CONFLICT,
+            JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                     "Vehicle (" + cleanPlate + ") already has an active monthly pass valid until "
                             + MonthlyPassSupport.formatDate(existing.getEndDate()) + ".");
             return;
@@ -72,21 +73,21 @@ public class MonthlyPassPurchaseController extends HttpServlet {
 
         boolean approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
         if (!approved) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "This temporary license plate is pending approval. You must wait for admin approval before you can register a monthly pass.");
             return;
         }
 
         Customer cust = MonthlyPassSupport.customerDao().findCustomer(customerId);
         if (cust == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN, "Customer account not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN, "Customer account not found.");
             return;
         }
 
         boolean isPlateBl = utils.JpaFactory.getBlacklistController().isLicensePlateBlacklisted(cleanPlate);
         boolean isEmailBl = cust.getEmail() != null && utils.JpaFactory.getBlacklistController().isEmailBlacklisted(cust.getEmail());
         if (isPlateBl || isEmailBl) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                     "This vehicle or customer account is currently blacklisted and cannot purchase a monthly pass.");
             return;
         }
@@ -120,7 +121,7 @@ public class MonthlyPassPurchaseController extends HttpServlet {
             String txnRef = isRealVnpay ? "MP" + nowMs + "-" + Math.abs((cleanPlate + customerId).hashCode()) : null;
             pass.setVnpayTxnRef(txnRef);
             if (!MonthlyPassSupport.passDao().createIfNotActive(pass)) {
-                MonthlyPassSupport.writeError(response, HttpServletResponse.SC_CONFLICT,
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                         "Vehicle (" + cleanPlate + ") already has an active monthly pass registered concurrently.");
                 return;
             }
@@ -130,18 +131,15 @@ public class MonthlyPassPurchaseController extends HttpServlet {
                 long amountToPay = plan.getMonthlyPrice().longValue();
                 String paymentUrl = VNPayService.buildPaymentUrl(amountToPay, txnRef,
                         "Thanh toan ve thang " + cleanPlate, returnUrl, MonthlyPassSupport.getClientIp(request));
-                response.setStatus(HttpServletResponse.SC_CREATED);
-                response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,"
-                        + "\"message\":\"Redirecting to VNPay\",\"paymentUrl\":\"" + paymentUrl
-                        + "\",\"pass\":" + MonthlyPassSupport.passToJson(pass) + "}");
+                JsonResponse.created(response, "requiresRedirect", true, "message", "Redirecting to VNPay",
+                        "paymentUrl", JsonResponse.str(paymentUrl), "pass", MonthlyPassSupport.passMap(pass));
                 return;
             }
 
-            response.setStatus(HttpServletResponse.SC_CREATED);
-            response.getWriter().write("{\"success\":true,\"message\":\"Monthly pass activated successfully.\",\"pass\":"
-                    + MonthlyPassSupport.passToJson(pass) + "}");
+            JsonResponse.created(response, "message", "Monthly pass activated successfully.",
+                    "pass", MonthlyPassSupport.passMap(pass));
         } catch (Exception e) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Failed to activate monthly pass: " + e.getMessage());
         }
     }

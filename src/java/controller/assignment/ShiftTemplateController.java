@@ -14,6 +14,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
@@ -55,16 +56,7 @@ public class ShiftTemplateController extends BaseHttpServlet {
             }
             boolean activeOnly = StaffAssignmentSupport.jsonFlagTrue(request.getParameter("activeOnly"), true);
             List<Shifttemplate> rows = templateDao.list(activeOnly);
-            StringBuilder json = new StringBuilder("[");
-            for (int i = 0; i < rows.size(); i++) {
-                if (i > 0) {
-                    json.append(',');
-                }
-                json.append(StaffAssignmentSupport.toTemplateJson(rows.get(i)));
-            }
-            json.append(']');
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write(json.toString());
+            JsonResponse.send(response, JsonResponse.mapList(rows, StaffAssignmentSupport::templateMap));
         } catch (RuntimeException exception) {
             log("Unable to list shift templates.", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -157,8 +149,8 @@ public class ShiftTemplateController extends BaseHttpServlet {
         } catch (RuntimeException exception) {
             log("Shift template created but audit logging failed", exception);
         }
-        response.setStatus(HttpServletResponse.SC_CREATED);
-        response.getWriter().write(StaffAssignmentSupport.toTemplateJson(created));
+        JsonResponse.send(response, HttpServletResponse.SC_CREATED,
+                StaffAssignmentSupport.templateMap(created));
     }
 
     private void handleUpdate(HttpServletRequest request, HttpServletResponse response, Integer id)
@@ -216,8 +208,7 @@ public class ShiftTemplateController extends BaseHttpServlet {
         } catch (RuntimeException exception) {
             log("Shift template updated but audit logging failed", exception);
         }
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write(StaffAssignmentSupport.toTemplateJson(updated));
+        JsonResponse.send(response, StaffAssignmentSupport.templateMap(updated));
     }
 
     private void handleDeactivate(HttpServletRequest request, HttpServletResponse response, Integer id)
@@ -248,9 +239,7 @@ public class ShiftTemplateController extends BaseHttpServlet {
         } catch (RuntimeException exception) {
             log("Shift template deactivated but audit logging failed", exception);
         }
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write("{\"success\":true,\"template\":"
-                + StaffAssignmentSupport.toTemplateJson(updated) + "}");
+        JsonResponse.ok(response, "template", StaffAssignmentSupport.templateMap(updated));
     }
 
     private TemplatePayload parseTemplatePayload(HttpServletRequest request, String body) {

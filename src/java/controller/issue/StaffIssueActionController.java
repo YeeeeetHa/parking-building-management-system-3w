@@ -8,6 +8,7 @@ import dto.Staff;
 import utils.AuthUtils;
 import utils.GmailNotifier;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 import java.io.IOException;
@@ -50,13 +51,13 @@ public class StaffIssueActionController extends BaseHttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         request.setCharacterEncoding("UTF-8");
         try {
             handleAction(request, response);
         } catch (RuntimeException exception) {
             log("Unable to process issue action.", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to process issue action.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to process issue action.");
         }
     }
 
@@ -67,7 +68,7 @@ public class StaffIssueActionController extends BaseHttpServlet {
 
         Integer issueId = CustomerIssueSupport.parseId(request.getPathInfo());
         if (issueId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid issue ID.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid issue ID.");
             return;
         }
 
@@ -75,7 +76,7 @@ public class StaffIssueActionController extends BaseHttpServlet {
         String action = CustomerIssueSupport.lower(CustomerIssueSupport.trim(
                 CustomerIssueSupport.value(request, body, "action")));
         if (!"relocate".equals(action) && !"checkout".equals(action) && !"reject".equals(action)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Action must be relocate, checkout or reject.");
             return;
         }
@@ -86,7 +87,7 @@ public class StaffIssueActionController extends BaseHttpServlet {
 
         Customerissue issue = issueDao.findIssue(issueId);
         if (issue == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
             return;
         }
 
@@ -94,18 +95,18 @@ public class StaffIssueActionController extends BaseHttpServlet {
         boolean linkedBooking = issue.getBooking() != null;
         if ("relocate".equals(action)
                 && !"occupied_slot".equals(issueType) && !"slot_maintenance".equals(issueType)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Relocate is only available for occupied-slot or slot-maintenance issues.");
             return;
         }
         if ("checkout".equals(action)
                 && !"cannot_checkout".equals(issueType) && !"lost_ticket".equals(issueType)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Check-out is only available for cannot-checkout or lost-ticket issues.");
             return;
         }
         if (("relocate".equals(action) || "checkout".equals(action)) && !linkedBooking) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "This issue has no linked booking to act on.");
             return;
         }
@@ -117,7 +118,7 @@ public class StaffIssueActionController extends BaseHttpServlet {
                 CustomerIssueSupport.emptyToNull(staffResponse),
                 CustomerIssueSupport.emptyToNull(staffNote), handledBy);
         if (updated == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
             return;
         }
 
@@ -144,7 +145,6 @@ public class StaffIssueActionController extends BaseHttpServlet {
             }
         }, "issue-action-email-" + issueId).start();
 
-        response.getWriter().write("{\"success\":true,\"status\":\""
-                + status + "\",\"staffAction\":\"" + action + "\"}");
+        JsonResponse.ok(response, "status", status, "staffAction", action);
     }
 }

@@ -2,8 +2,8 @@ package controller;
 
 // Java standard library
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.util.List;
+import java.util.Map;
 
 // Jakarta / Servlet API
 import javax.servlet.ServletException;
@@ -17,8 +17,8 @@ import utils.SessionManager;
 
 // Project utilities
 import utils.AuthUtils;
-import utils.HelperUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 /**
  * Read-only parking-slot operational-state API used by vehicle tracking.
@@ -108,78 +108,53 @@ public class SlotOperationalStateController extends BaseHttpServlet {
      */
     private void handleList(HttpServletResponse response, String token)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        prepareJson(response);
 
         boolean staffView = "staff".equalsIgnoreCase(normalizeRole(staffDao.getRoleByToken(token)));
 
         try {
             List<Object[]> rows = slotDao.getSlotOperationalList();
-            PrintWriter out = response.getWriter();
-
-            StringBuilder json = new StringBuilder("[");
-            boolean first = true;
-            for (Object[] row : rows) {
-                if (!first) {
-                    json.append(',');
-                }
-                first = false;
-                if (staffView) {
-                    appendStaffSlotJson(json, row);
-                } else {
-                    appendFullSlotJson(json, row);
-                }
-            }
-            json.append(']');
-
-            response.setStatus(HttpServletResponse.SC_OK);
-            out.write(json.toString());
+            List<Object> items = JsonResponse.mapList(rows,
+                    row -> staffView ? toStaffSlotMap(row) : toFullSlotMap(row));
+            JsonResponse.send(response, items);
         } catch (Exception e) {
             e.printStackTrace();
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write("{\"success\":false,\"message\":\"Server error.\"}");
+            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Server error.");
         }
     }
 
     // ---------- JSON builders ----------
 
     /**
-     * Appends a full slot JSON object (for manager view) to the
-     * string builder, including customer email.
+     * Builds a full slot map (for manager view), including customer email.
      *
-     * @param json the accumulating JSON string builder
-     * @param row  a row from {@link ParkingslotJpaController#getSlotOperationalList()}
+     * @param row a row from {@link ParkingslotJpaController#getSlotOperationalList()}
+     * @return the projected slot fields
      */
-    private void appendFullSlotJson(StringBuilder json, Object[] row) {
-        json.append("{\"slotId\":").append(row[0])
-                .append(",\"slotCode\":\"").append(HelperUtils.escapeJson((String) row[1])).append('"')
-                .append(",\"slotType\":\"").append(HelperUtils.escapeJson((String) row[2])).append('"')
-                .append(",\"status\":\"").append(HelperUtils.escapeJson((String) row[3])).append('"')
-                .append(",\"areaCode\":\"").append(HelperUtils.escapeJson((String) row[4])).append('"')
-                .append(",\"hasLiveBooking\":").append(((Number) row[5]).intValue() == 1)
-                .append(",\"customerEmail\":\"").append(HelperUtils.escapeJson((String) row[6])).append('"')
-                .append('}');
+    private Map<String, Object> toFullSlotMap(Object[] row) {
+        return JsonResponse.obj(
+                "slotId", row[0], "slotCode", JsonResponse.str((String) row[1]),
+                "slotType", JsonResponse.str((String) row[2]), "status", JsonResponse.str((String) row[3]),
+                "areaCode", JsonResponse.str((String) row[4]),
+                "hasLiveBooking", Boolean.valueOf(((Number) row[5]).intValue() == 1),
+                "customerEmail", JsonResponse.str((String) row[6]));
     }
 
     /**
-     * Appends a staff-view slot JSON object (reduced visibility) to the
-     * string builder.
+     * Builds a staff-view slot map (reduced visibility).
      *
-     * @param json the accumulating JSON string builder
-     * @param row  a row from {@link ParkingslotJpaController#getSlotOperationalList()}
+     * @param row a row from {@link ParkingslotJpaController#getSlotOperationalList()}
+     * @return the projected slot fields
      */
-    private void appendStaffSlotJson(StringBuilder json, Object[] row) {
+    private Map<String, Object> toStaffSlotMap(Object[] row) {
         String status = (String) row[3];
         boolean hasLiveBooking = ((Number) row[5]).intValue() == 1;
-
-        json.append("{\"slotId\":").append(row[0])
-                .append(",\"slotCode\":\"").append(HelperUtils.escapeJson((String) row[1])).append('"')
-                .append(",\"areaCode\":\"").append(HelperUtils.escapeJson((String) row[4])).append('"')
-                .append(",\"slotType\":\"").append(HelperUtils.escapeJson((String) row[2])).append('"')
-                .append(",\"operationalState\":\"").append(HelperUtils.escapeJson(status)).append('"')
-                .append(",\"bookingState\":\"").append(hasLiveBooking ? "live_booking" : "none").append('"')
-                .append(",\"occupied\":").append(isOccupiedOrReserved(status, hasLiveBooking))
-                .append('}');
+        return JsonResponse.obj(
+                "slotId", row[0], "slotCode", JsonResponse.str((String) row[1]),
+                "areaCode", JsonResponse.str((String) row[4]), "slotType", JsonResponse.str((String) row[2]),
+                "operationalState", JsonResponse.str(status),
+                "bookingState", hasLiveBooking ? "live_booking" : "none",
+                "occupied", Boolean.valueOf(isOccupiedOrReserved(status, hasLiveBooking)));
     }
 
     // ---------- Utility methods ----------

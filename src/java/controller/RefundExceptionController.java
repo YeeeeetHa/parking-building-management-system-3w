@@ -1,11 +1,14 @@
 package controller;
 
+import com.google.gson.JsonObject;
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.math.BigDecimal;
 import java.net.URLDecoder;
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -23,6 +26,7 @@ import dto.Ticket;
 
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
@@ -74,7 +78,7 @@ public class RefundExceptionController extends HttpServlet {
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         if (requireManager(request, response) == null) {
             return;
         }
@@ -87,19 +91,20 @@ public class RefundExceptionController extends HttpServlet {
 
             Integer id = parseId(pathInfo);
             if (id == null) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid exception id.");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid exception id.");
                 return;
             }
             Refundexception item = refundDao.findById(id);
             if (item == null) {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Exception not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Exception not found.");
                 return;
             }
-            writeJson(response, HttpServletResponse.SC_OK, "{\"success\":true,\"item\":" + itemJson(item)
-                    + ",\"timeline\":" + timelineJson(auditDao.listForTarget("RefundException", String.valueOf(id))) + "}");
+            JsonResponse.ok(response, "item", itemPayload(item), "timeline",
+                    JsonResponse.mapList(auditDao.listForTarget("RefundException", String.valueOf(id)),
+                            this::timelinePayload));
         } catch (Exception exception) {
             log("Unable to load exceptions", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load exceptions.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load exceptions.");
         }
     }
 
@@ -112,46 +117,50 @@ public class RefundExceptionController extends HttpServlet {
      */
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         String token = requireManager(request, response);
         if (token == null) {
             return;
         }
 
         String body = readBody(request);
-        Integer bookingId = parseInteger(value(request, body, "booking_id"));
-        String category = safe(value(request, body, "exception_category")).toLowerCase();
+        JsonObject jsonBody = JsonResponse.parseObject(body);
+        Integer bookingId = parseInteger(value(request, jsonBody, body, "booking_id"));
+        String category = safe(value(request, jsonBody, body, "exception_category")).toLowerCase();
         if (category.isEmpty()) {
             category = bookingId == null ? "general" : "refund";
         }
-        String priority = safe(value(request, body, "priority")).toLowerCase();
+        String priority = safe(value(request, jsonBody, body, "priority")).toLowerCase();
         if (priority.isEmpty()) {
             priority = "medium";
         }
-        String title = safe(value(request, body, "title"));
-        String description = value(request, body, "description");
+        String title = safe(value(request, jsonBody, body, "title"));
+        String description = value(request, jsonBody, body, "description");
         if (description == null) {
-            description = value(request, body, "refund_reason");
+            description = value(request, jsonBody, body, "refund_reason");
         }
 
         if (!oneOf(category, "general", "booking", "payment", "check_in", "check_out", "parking", "customer", "system", "refund")) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported exception category.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported exception category.");
             return;
         }
         if (!oneOf(priority, "low", "medium", "high", "critical")) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported priority.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported priority.");
             return;
         }
         if (title.isEmpty() || title.length() > 150) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "title is required and must not exceed 150 characters.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "title is required and must not exceed 150 characters.");
             return;
         }
         if (description != null && description.length() > 1000) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "description must not exceed 1000 characters.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "description must not exceed 1000 characters.");
             return;
         }
         if ("refund".equals(category) && bookingId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "A booking ID is required for refund exceptions.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "A booking ID is required for refund exceptions.");
             return;
         }
 
@@ -160,31 +169,31 @@ public class RefundExceptionController extends HttpServlet {
             Refundexception item = new Refundexception();
             if (bookingId != null) item.setBookingId(new Booking(bookingId));
             item.setExceptionCategory(category);
-            item.setExceptionType(defaultValue(value(request, body, "exception_type"), "manual_staff_request"));
+            item.setExceptionType(defaultValue(value(request, jsonBody, body, "exception_type"), "manual_staff_request"));
             item.setTitle(title);
             item.setDescription(description);
             item.setRefundReason(description);
-            item.setReferenceType(value(request, body, "reference_type"));
-            item.setReferenceId(value(request, body, "reference_id"));
+            item.setReferenceType(value(request, jsonBody, body, "reference_type"));
+            item.setReferenceId(value(request, jsonBody, body, "reference_id"));
             item.setPriority(priority);
-            item.setStatus(defaultValue(value(request, body, "status"), "pending_review"));
+            item.setStatus(defaultValue(value(request, jsonBody, body, "status"), "pending_review"));
             if (staffId != null) item.setCreatedBy(new Staff(staffId));
             int id = refundDao.createOperationalException(item);
             if (id == -1) {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Booking not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Booking not found.");
                 return;
             }
             if (id == -2) {
-                writeError(response, HttpServletResponse.SC_CONFLICT, "An open refund exception already exists for this booking/payment.");
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                        "An open refund exception already exists for this booking/payment.");
                 return;
             }
             auditDao.record(staffId, "EXCEPTION_CREATE", "RefundException", String.valueOf(id),
                     "category=" + category + ", booking_id=" + bookingId);
-            writeJson(response, HttpServletResponse.SC_CREATED,
-                    "{\"success\":true,\"exceptionId\":" + id + ",\"refundExceptionId\":" + id + "}");
+            JsonResponse.created(response, "exceptionId", id, "refundExceptionId", id);
         } catch (Exception exception) {
             log("Unable to create exception", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to create exception.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to create exception.");
         }
     }
 
@@ -197,7 +206,7 @@ public class RefundExceptionController extends HttpServlet {
      */
     @Override
     protected void doPut(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         String token = requireManager(request, response);
         if (token == null) {
             return;
@@ -205,16 +214,17 @@ public class RefundExceptionController extends HttpServlet {
 
         ActionPath path = parseActionPath(request.getPathInfo());
         if (path == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Expected /{id}/{acknowledge|approve|start|hold|escalate|retry|resolve|fine|fail|reject|cancel|reopen}.");
             return;
         }
         String body = readBody(request);
-        String note = value(request, body, "note");
-        BigDecimal fineAmount = parseDecimal(value(request, body, "fineAmount"));
-        String financialReference = value(request, body, "financialReference");
+        JsonObject jsonBody = JsonResponse.parseObject(body);
+        String note = value(request, jsonBody, body, "note");
+        BigDecimal fineAmount = parseDecimal(value(request, jsonBody, body, "fineAmount"));
+        String financialReference = value(request, jsonBody, body, "financialReference");
         if (requiresNote(path.action) && (note == null || note.trim().isEmpty())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "note is required for this action.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "note is required for this action.");
             return;
         }
 
@@ -223,7 +233,7 @@ public class RefundExceptionController extends HttpServlet {
             ActionResult result = refundDao.applyAction(path.id, path.action, note,
                     staffId, fineAmount, financialReference);
             if (!result.success) {
-                writeError(response, result.httpStatus, result.message);
+                JsonResponse.error(response, result.httpStatus, result.message);
                 return;
             }
             
@@ -237,14 +247,15 @@ public class RefundExceptionController extends HttpServlet {
             }
             auditDao.record(staffId, "EXCEPTION_" + path.action.toUpperCase(), "RefundException", String.valueOf(path.id), auditDetail);
 
-            writeJson(response, HttpServletResponse.SC_OK, "{\"success\":true,\"message\":\""
-                    + escapeJson(result.message) + "\",\"status\":\"" + escapeJson(result.status)
-                    + "\",\"paymentStatus\":" + (result.paymentStatus == null ? "null" : "\"" + escapeJson(result.paymentStatus) + "\"")
-                    + ",\"retryCount\":" + result.retryCount
-                    + ",\"emailRequested\":false,\"emailSent\":false}");
+            JsonResponse.ok(response,
+                    "message", JsonResponse.str(result.message),
+                    "status", JsonResponse.str(result.status),
+                    "paymentStatus", result.paymentStatus,
+                    "retryCount", result.retryCount,
+                    "emailRequested", false, "emailSent", false);
         } catch (Exception exception) {
             log("Unable to apply exception action", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to update exception.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to update exception.");
         }
     }
 
@@ -293,7 +304,7 @@ public class RefundExceptionController extends HttpServlet {
         boolean paginate = request.getParameter("page") != null || request.getParameter("pageSize") != null;
         if (!paginate) {
             List<Refundexception> items = refundDao.findDirectoryPage(filter, 0, -1);
-            writeJson(response, HttpServletResponse.SC_OK, listJson(items));
+            JsonResponse.ok(response, "items", JsonResponse.mapList(items, this::itemPayload));
             return;
         }
 
@@ -308,35 +319,10 @@ public class RefundExceptionController extends HttpServlet {
         }
         int firstResult = (page - 1) * pageSize;
         List<Refundexception> items = total == 0
-                ? new java.util.ArrayList<Refundexception>()
+                ? new ArrayList<Refundexception>()
                 : refundDao.findDirectoryPage(filter, firstResult, pageSize);
-        writeJson(response, HttpServletResponse.SC_OK, listJson(items, page, pageSize, total, totalPages));
-    }
-
-    /**
-     * Creates list JSON.
-     *
-     * @param items refund exceptions
-     * @return JSON body
-     */
-    private String listJson(List<Refundexception> items) {
-        return listJson(items, -1, -1, -1, -1);
-    }
-
-    private String listJson(List<Refundexception> items, int page, int pageSize, int total, int totalPages) {
-        StringBuilder json = new StringBuilder("{\"success\":true,\"items\":[");
-        for (int i = 0; i < items.size(); i++) {
-            if (i > 0) json.append(',');
-            json.append(itemJson(items.get(i)));
-        }
-        json.append(']');
-        if (page >= 0) {
-            json.append(",\"page\":").append(page)
-                .append(",\"pageSize\":").append(pageSize)
-                .append(",\"total\":").append(total)
-                .append(",\"totalPages\":").append(totalPages);
-        }
-        return json.append('}').toString();
+        JsonResponse.ok(response, "items", JsonResponse.mapList(items, this::itemPayload),
+                "page", page, "pageSize", pageSize, "total", total, "totalPages", totalPages);
     }
 
     private int parsePositiveInt(String raw, int defaultValue, int max) {
@@ -351,42 +337,41 @@ public class RefundExceptionController extends HttpServlet {
     }
 
     /**
-     * Creates one item JSON object.
+     * Creates one item projection map.
      *
      * @param item refund exception
-     * @return JSON object
+     * @return map payload
      */
-    private String itemJson(Refundexception item) {
-        StringBuilder json = new StringBuilder("{");
-        append(json, "refund_exception_id", item.getRefundExceptionId()).append(',');
-        append(json, "booking_id", id(item.getBookingId())).append(',');
-        append(json, "ticket_id", id(item.getTicketId())).append(',');
-        append(json, "payment_id", id(item.getPaymentId())).append(',');
-        append(json, "customer_name", item.getCustomerName()).append(',');
-        append(json, "customer_email", item.getCustomerEmail()).append(',');
-        append(json, "license_plate", item.getLicensePlate()).append(',');
-        append(json, "payment_method", item.getPaymentMethod()).append(',');
-        append(json, "original_amount", item.getOriginalAmount()).append(',');
-        append(json, "refund_amount", item.getRefundAmount()).append(',');
-        append(json, "refund_percent", refundPercent(item)).append(',');
-        append(json, "refund_status", refundStatus(item)).append(',');
-        append(json, "refund_reason", item.getRefundReason()).append(',');
-        append(json, "exception_type", item.getExceptionType()).append(',');
-        append(json, "exception_category", item.getExceptionCategory()).append(',');
-        append(json, "title", item.getTitle()).append(',');
-        append(json, "description", item.getDescription()).append(',');
-        append(json, "reference_type", item.getReferenceType()).append(',');
-        append(json, "reference_id", item.getReferenceId()).append(',');
-        append(json, "priority", item.getPriority()).append(',');
-        append(json, "status", item.getStatus()).append(',');
-        append(json, "retry_count", item.getRetryCount()).append(',');
-        append(json, "staff_note", item.getStaffNote()).append(',');
-        append(json, "created_by", id(item.getCreatedBy())).append(',');
-        append(json, "handled_by", id(item.getHandledBy())).append(',');
-        append(json, "created_at", item.getCreatedAt()).append(',');
-        append(json, "updated_at", item.getUpdatedAt()).append(',');
-        append(json, "resolved_at", item.getResolvedAt());
-        return json.append('}').toString();
+    private Map<String, Object> itemPayload(Refundexception item) {
+        return JsonResponse.obj(
+                "refund_exception_id", item.getRefundExceptionId(),
+                "booking_id", id(item.getBookingId()),
+                "ticket_id", id(item.getTicketId()),
+                "payment_id", id(item.getPaymentId()),
+                "customer_name", item.getCustomerName(),
+                "customer_email", item.getCustomerEmail(),
+                "license_plate", item.getLicensePlate(),
+                "payment_method", item.getPaymentMethod(),
+                "original_amount", item.getOriginalAmount(),
+                "refund_amount", item.getRefundAmount(),
+                "refund_percent", refundPercent(item),
+                "refund_status", refundStatus(item),
+                "refund_reason", item.getRefundReason(),
+                "exception_type", item.getExceptionType(),
+                "exception_category", item.getExceptionCategory(),
+                "title", item.getTitle(),
+                "description", item.getDescription(),
+                "reference_type", item.getReferenceType(),
+                "reference_id", item.getReferenceId(),
+                "priority", item.getPriority(),
+                "status", item.getStatus(),
+                "retry_count", item.getRetryCount(),
+                "staff_note", item.getStaffNote(),
+                "created_by", id(item.getCreatedBy()),
+                "handled_by", id(item.getHandledBy()),
+                "created_at", dateText(item.getCreatedAt()),
+                "updated_at", dateText(item.getUpdatedAt()),
+                "resolved_at", dateText(item.getResolvedAt()));
     }
 
     /**
@@ -425,40 +410,22 @@ public class RefundExceptionController extends HttpServlet {
     }
 
     /**
-     * Creates audit timeline JSON.
+     * Creates one audit timeline projection map.
      *
-     * @param entries audit entries
-     * @return JSON array
+     * @param entry audit entry
+     * @return map payload
      */
-    private String timelineJson(List<Auditlog> entries) {
-        StringBuilder json = new StringBuilder("[");
-        for (int i = 0; i < entries.size(); i++) {
-            if (i > 0) json.append(',');
-            Auditlog entry = entries.get(i);
-            json.append('{');
-            append(json, "audit_id", entry.getAuditId()).append(',');
-            append(json, "staff_id", entry.getStaffId() != null ? entry.getStaffId().getStaffId() : null).append(',');
-            append(json, "action", entry.getAction()).append(',');
-            append(json, "detail", entry.getDetail()).append(',');
-            append(json, "created_at", entry.getCreatedAt()).append('}');
-        }
-        return json.append(']').toString();
+    private Map<String, Object> timelinePayload(Auditlog entry) {
+        return JsonResponse.obj(
+                "audit_id", entry.getAuditId(),
+                "staff_id", entry.getStaffId() != null ? entry.getStaffId().getStaffId() : null,
+                "action", entry.getAction(),
+                "detail", entry.getDetail(),
+                "created_at", dateText(entry.getCreatedAt()));
     }
 
-    /**
-     * Appends a JSON field.
-     *
-     * @param json JSON builder
-     * @param key field key
-     * @param value field value
-     * @return builder
-     */
-    private StringBuilder append(StringBuilder json, String key, Object value) {
-        json.append('\"').append(key).append("\":");
-        if (value == null) json.append("null");
-        else if (value instanceof Number) json.append(value.toString());
-        else json.append('\"').append(escapeJson(value.toString())).append('\"');
-        return json;
+    private String dateText(Date value) {
+        return value == null ? null : value.toString();
     }
 
     /**
@@ -525,56 +492,17 @@ public class RefundExceptionController extends HttpServlet {
      * Resolves a value from query params, JSON, or form body.
      *
      * @param request HTTP request
+     * @param jsonBody parsed JSON body
      * @param body request body
      * @param key field key
      * @return value or null
      * @throws IOException if form decoding fails
      */
-    private String value(HttpServletRequest request, String body, String key) throws IOException {
+    private String value(HttpServletRequest request, JsonObject jsonBody, String body, String key) throws IOException {
         String param = request.getParameter(key);
         if (param != null) return param;
-        String jsonValue = jsonValue(body, key);
+        String jsonValue = JsonResponse.jsonString(jsonBody, key);
         return jsonValue != null ? jsonValue : formValue(body, key);
-    }
-
-    /**
-     * Extracts a simple JSON scalar.
-     *
-     * @param body JSON body
-     * @param key field key
-     * @return value or null
-     */
-    private String jsonValue(String body, String key) {
-        if (body == null || body.trim().isEmpty()) return null;
-        String needle = "\"" + key + "\"";
-        int keyIndex = body.indexOf(needle);
-        if (keyIndex < 0) return null;
-        int colon = body.indexOf(':', keyIndex + needle.length());
-        if (colon < 0) return null;
-        int start = colon + 1;
-        while (start < body.length() && Character.isWhitespace(body.charAt(start))) start++;
-        if (start >= body.length()) return null;
-        if (body.charAt(start) == '"') {
-            StringBuilder result = new StringBuilder();
-            boolean escaped = false;
-            for (int i = start + 1; i < body.length(); i++) {
-                char ch = body.charAt(i);
-                if (escaped) {
-                    result.append(ch);
-                    escaped = false;
-                } else if (ch == '\\') {
-                    escaped = true;
-                } else if (ch == '"') {
-                    return result.toString();
-                } else {
-                    result.append(ch);
-                }
-            }
-            return null;
-        }
-        int end = start;
-        while (end < body.length() && body.charAt(end) != ',' && body.charAt(end) != '}') end++;
-        return body.substring(start, end).trim();
     }
 
     /**
@@ -595,43 +523,6 @@ public class RefundExceptionController extends HttpServlet {
             if (key.equals(formKey)) return URLDecoder.decode(part.substring(eq + 1), "UTF-8");
         }
         return null;
-    }
-
-    /**
-     * Writes JSON body.
-     *
-     * @param response HTTP response
-     * @param status HTTP status
-     * @param json response body
-     * @throws IOException if response cannot be written
-     */
-    private void writeJson(HttpServletResponse response, int status, String json) throws IOException {
-        response.setStatus(status);
-        try (PrintWriter writer = response.getWriter()) {
-            writer.print(json);
-        }
-    }
-
-    /**
-     * Writes JSON error.
-     *
-     * @param response HTTP response
-     * @param status HTTP status
-     * @param message message
-     * @throws IOException if response cannot be written
-     */
-    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        writeJson(response, status, "{\"success\":false,\"message\":\"" + escapeJson(message) + "\"}");
-    }
-
-    /**
-     * Prepares JSON headers.
-     *
-     * @param response HTTP response
-     */
-    private void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
     }
 
     /**
@@ -691,17 +582,6 @@ public class RefundExceptionController extends HttpServlet {
      */
     private String defaultValue(String value, String fallback) {
         return value == null || value.trim().isEmpty() ? fallback : value.trim();
-    }
-
-    /**
-     * Escapes JSON text.
-     *
-     * @param value raw value
-     * @return escaped value
-     */
-    private String escapeJson(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\r", "\\r").replace("\n", "\\n");
     }
 
     /** Parsed exception action path. */

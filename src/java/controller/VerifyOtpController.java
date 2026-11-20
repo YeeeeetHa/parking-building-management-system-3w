@@ -2,7 +2,6 @@ package controller;
 
 // Java standard library
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.util.UUID;
 
 // Servlet API
@@ -13,6 +12,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 // Project utilities
+import utils.JsonResponse;
 import utils.OtpStore;
 
 /**
@@ -52,11 +52,9 @@ public class VerifyOtpController extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
         response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        PrintWriter out = response.getWriter();
 
         try {
             // Extract HTTP parameters
@@ -65,8 +63,7 @@ public class VerifyOtpController extends HttpServlet {
 
             // Check if essential parameters are missing or blank
             if (email == null || otp == null || email.trim().isEmpty() || otp.trim().isEmpty()) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"success\":false,\"message\":\"Email and OTP are required.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Email and OTP are required.");
                 return;
             }
 
@@ -83,27 +80,26 @@ public class VerifyOtpController extends HttpServlet {
                     String resetToken = UUID.randomUUID().toString().replace("-", "");
                     // Store the reset token in memory with a 10-minute expiry window
                     OtpStore.storeResetToken(email, resetToken, 10);
-                    
-                    response.setStatus(HttpServletResponse.SC_OK);
-                    out.print("{\"success\":true,\"reset_token\":\"" + resetToken + "\"}");
+
+                    JsonResponse.ok(response, "reset_token", resetToken);
                     break;
 
                 case EXPIRED:
                     // OTP is valid but timed out
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    out.print("{\"success\":false,\"message\":\"OTP has expired. Please request a new one.\"}");
+                    JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
+                            "OTP has expired. Please request a new one.");
                     break;
 
                 case INVALID:
                 default:
                     // OTP does not match
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    out.print("{\"success\":false,\"message\":\"Incorrect OTP. Please try again.\"}");
+                    JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
+                            "Incorrect OTP. Please try again.");
                     break;
             }
         } catch (Exception e) {
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.print("{\"success\":false,\"message\":\"Server error verifying OTP.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Server error verifying OTP.");
         }
     }
 

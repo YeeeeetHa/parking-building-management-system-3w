@@ -1,5 +1,6 @@
 package controller.scan;
 
+import com.google.gson.JsonObject;
 import service.QrCardService;
 import service.QrCardService.CardTicket;
 import service.QrCardService.QrCardException;
@@ -7,6 +8,7 @@ import service.QrPreviewService;
 import service.QrPreviewService.PreviewResult;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.QRUtils;
 import utils.SessionManager;
 import java.io.IOException;
@@ -27,7 +29,7 @@ public class QRScanPreviewController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
+        JsonResponse.prepare(response);
 
         if (authenticate(request, response) == null) {
             return;
@@ -38,15 +40,15 @@ public class QRScanPreviewController extends HttpServlet {
             body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
         }
 
-        String qrText = extractJsonValue(body, "qrText");
+        String qrText = JsonResponse.jsonString(body, "qrText");
         QRUtils.ParsedQRCode parsed = QRUtils.parse(qrText);
         String qrCardCode = "";
 
         if (parsed == null) {
             QRUtils.ParsedWalkInCard parsedCard = QRUtils.parseWalkInCard(qrText);
             if (parsedCard == null) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write(errorJson("INVALID_QR", "Invalid QR code — could not be read.", 0));
+                JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "INVALID_QR", "Invalid QR code — could not be read.", "ticketId", 0);
                 return;
             }
             try {
@@ -54,13 +56,13 @@ public class QRScanPreviewController extends HttpServlet {
                 parsed = new QRUtils.ParsedQRCode(cardTicket.ticketId, cardTicket.ticketToken);
                 qrCardCode = cardTicket.cardCode;
             } catch (QrCardException ex) {
-                response.setStatus(ex.httpStatus);
-                response.getWriter().write(errorJson(ex.code, ex.getMessage(), 0));
+                JsonResponse.errorKey(response, ex.httpStatus, ex.code, ex.getMessage(), "ticketId", 0);
                 return;
             } catch (Exception ex) {
                 log("Unable to preview fixed QR card", ex);
-                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-                response.getWriter().write(errorJson("SYSTEM_UNAVAILABLE", "Parking service is temporarily offline. Do not open the barrier; retry or use the manual outage procedure.", 0));
+                JsonResponse.errorKey(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
+                        "Parking service is temporarily offline. Do not open the barrier; retry or use the manual outage procedure.",
+                        "ticketId", 0);
                 return;
             }
         }
@@ -68,28 +70,39 @@ public class QRScanPreviewController extends HttpServlet {
         try {
             PreviewResult preview = qrPreviewService.loadPreview(parsed.getTicketId(), parsed.getToken(), qrCardCode);
             if (preview == null) {
-                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                response.getWriter().write(errorJson("TICKET_NOT_FOUND", "Ticket not found in the system.", parsed.getTicketId()));
+                JsonResponse.errorKey(response, HttpServletResponse.SC_NOT_FOUND, "TICKET_NOT_FOUND",
+                        "Ticket not found in the system.", "ticketId", parsed.getTicketId());
                 return;
             }
             if (preview.earlyArrival) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                response.getWriter().write(errorJson("EARLY_ARRIVAL",
-                        "Check-in opens " + preview.earlyCheckInMinutes
-                        + " minutes before the booked arrival time.", parsed.getTicketId()));
+                JsonResponse.errorKey(response, HttpServletResponse.SC_CONFLICT, "EARLY_ARRIVAL",
+                        "Check-in opens " + preview.earlyCheckInMinutes + " minutes before the booked arrival time.",
+                        "ticketId", parsed.getTicketId());
                 return;
             }
             if (!preview.validToken) {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                response.getWriter().write(errorJson("TOKEN_MISMATCH", "Invalid QR code — security token does not match.", parsed.getTicketId()));
+                JsonResponse.errorKey(response, HttpServletResponse.SC_FORBIDDEN, "TOKEN_MISMATCH",
+                        "Invalid QR code — security token does not match.", "ticketId", parsed.getTicketId());
                 return;
             }
 
-            response.getWriter().write(previewJson(preview));
+            JsonObject tree = JsonResponse.toTree(preview).getAsJsonObject();
+            tree.remove("validToken");
+            tree.remove("earlyArrival");
+            tree.remove("earlyCheckInMinutes");
+            for (String key : tree.keySet()) {
+                if (tree.get(key).isJsonNull()) {
+                    tree.addProperty(key, "");
+                }
+            }
+            tree.addProperty("success", true);
+            tree.addProperty("message", "QR preview ready");
+            JsonResponse.send(response, tree);
         } catch (Exception ex) {
             log("Unable to preview QR scan", ex);
-            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-            response.getWriter().write(errorJson("SYSTEM_UNAVAILABLE", "Parking service is temporarily offline. Do not open the barrier; retry or use the manual outage procedure.", parsed.getTicketId()));
+            JsonResponse.errorKey(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
+                    "Parking service is temporarily offline. Do not open the barrier; retry or use the manual outage procedure.",
+                    "ticketId", parsed.getTicketId());
         }
     }
 
@@ -104,59 +117,5 @@ public class QRScanPreviewController extends HttpServlet {
     private String authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return AuthUtils.requireRole(request, response, staffDao,
                 "staff", "parking_staff", "attendant");
-    }
-
-    private String previewJson(PreviewResult result) {
-        return "{\"success\":true,"
-                + "\"action\":\"" + escapeJson(result.action) + "\","
-                + "\"message\":\"QR preview ready\","
-                + "\"ticketId\":" + result.ticketId + ","
-                + "\"bookingId\":" + result.bookingId + ","
-                + "\"slot\":\"" + escapeJson(result.slot) + "\","
-                + "\"slotStatus\":\"" + escapeJson(result.slotStatus) + "\","
-                + "\"relocationRequired\":" + result.relocationRequired + ","
-                + "\"qrCardCode\":\"" + escapeJson(result.qrCardCode) + "\","
-                + "\"customerName\":\"" + escapeJson(result.customerName) + "\","
-                + "\"licensePlate\":\"" + escapeJson(result.licensePlate) + "\","
-                + "\"vehicleType\":\"" + escapeJson(result.vehicleType) + "\","
-                + "\"targetTime\":\"" + escapeJson(result.targetTime) + "\","
-                + "\"entryTime\":\"" + escapeJson(result.entryTime) + "\","
-                + "\"exitTime\":\"" + escapeJson(result.exitTime) + "\","
-                + "\"status\":\"" + escapeJson(result.status) + "\"}";
-    }
-
-    private String extractJsonValue(String json, String key) {
-        if (json == null) {
-            return null;
-        }
-        try {
-            int keyIdx = json.indexOf("\"" + key + "\"");
-            if (keyIdx == -1) {
-                return null;
-            }
-            int colonIdx = json.indexOf(":", keyIdx);
-            int startQuote = json.indexOf("\"", colonIdx);
-            int endQuote = json.indexOf("\"", startQuote + 1);
-            return json.substring(startQuote + 1, endQuote);
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
-    private String errorJson(String code, String message, int ticketId) {
-        return "{\"success\":false,"
-                + "\"error\":\"" + escapeJson(code) + "\","
-                + "\"message\":\"" + escapeJson(message) + "\","
-                + "\"ticketId\":" + ticketId + "}";
-    }
-
-    private String escapeJson(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r");
     }
 }

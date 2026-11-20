@@ -26,6 +26,7 @@ import dto.Booking;
 import dto.MonthlyPass;
 import utils.CustomerSessionManager;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 /**
  * Stateless shared helpers for the single-purpose payment servlets.
@@ -90,15 +91,10 @@ public final class PaymentSupport {
     }
 
     public static void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
     }
 
-    public static void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        response.setStatus(status);
-        response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(message) + "\"}");
-    }
-
+    /** Retained for external captcha servlets until refactored to {@link JsonResponse}. */
     public static String escapeJson(String value) {
         return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
                 .replace("\r", "\\r").replace("\n", "\\n");
@@ -173,14 +169,6 @@ public final class PaymentSupport {
     public static LocalDateTime parseDateTimeSafely(String value) {
         if (blank(value)) throw new DateTimeParseException("Missing date", "", 0);
         return LocalDateTime.parse(value.trim().replace(" ", "T").replaceAll("\\.\\d+$", ""));
-    }
-
-    public static String ticketJson(TicketView ticket) {
-        return "{\"success\":true,\"ticketId\":" + ticket.getTicketId()
-                + ",\"bookingId\":" + ticket.getBookingId()
-                + ",\"qrText\":\"" + escapeJson(ticket.getQrText())
-                + "\",\"slot\":\"" + escapeJson(ticket.getSlotCode())
-                + "\",\"status\":\"" + escapeJson(ticket.getStatus()) + "\"}";
     }
 
     public static PricingrulesJpaController.FeeBreakdown calculateQuote(

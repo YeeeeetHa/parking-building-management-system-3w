@@ -17,6 +17,7 @@ import dto.Staff;
 // Project utilities
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.PasswordUtils;
 import utils.SessionManager;
 
@@ -58,8 +59,7 @@ public class ProfileController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
         response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
@@ -75,36 +75,26 @@ public class ProfileController extends HttpServlet {
             try {
                 numericStaffId = Integer.valueOf(staffIdStr);
             } catch (NumberFormatException e) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                response.getWriter().write("{\"error\":\"Unauthorized\"}");
+                JsonResponse.send(response, HttpServletResponse.SC_UNAUTHORIZED, JsonResponse.obj("error", "Unauthorized"));
                 return;
             }
 
             // Find the staff details in the database
             Staff staff = staffDao.findStaff(numericStaffId);
             if (staff == null) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                response.getWriter().write("{\"error\":\"Unauthorized\"}");
+                JsonResponse.send(response, HttpServletResponse.SC_UNAUTHORIZED, JsonResponse.obj("error", "Unauthorized"));
                 return;
             }
 
-            String roleStr = staff.getRole() == null ? "" : esc(staff.getRole().toLowerCase());
+            String roleStr = staff.getRole() == null ? "" : staff.getRole().toLowerCase();
 
             // Build and return the JSON profile payload
-            StringBuilder json = new StringBuilder();
-            json.append("{");
-            json.append("\"success\":true,");
-            json.append("\"staff_id\":\"").append(esc(String.valueOf(staff.getStaffId()))).append("\",");
-            json.append("\"name\":\"").append(esc(staff.getName())).append("\",");
-            json.append("\"role\":\"").append(roleStr).append("\",");
-            json.append("\"phone\":\"").append(esc(staff.getPhone())).append("\",");
-            json.append("\"email\":\"").append(esc(staff.getEmail())).append("\"");
-            json.append("}");
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write(json.toString());
+            JsonResponse.ok(response, "staff_id", String.valueOf(staff.getStaffId()),
+                    "name", JsonResponse.str(staff.getName()), "role", roleStr,
+                    "phone", JsonResponse.str(staff.getPhone()), "email", JsonResponse.str(staff.getEmail()));
         } catch (Exception e) {
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write("{\"success\":false,\"message\":\"Server error loading profile.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Server error loading profile.");
         }
     }
 
@@ -126,8 +116,7 @@ public class ProfileController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
         response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
@@ -142,8 +131,7 @@ public class ProfileController extends HttpServlet {
             try {
                 numericStaffId = Integer.valueOf(staffIdStr);
             } catch (NumberFormatException e) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                response.getWriter().write("{\"success\":false,\"message\":\"Unauthorized\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized");
                 return;
             }
 
@@ -152,8 +140,7 @@ public class ProfileController extends HttpServlet {
 
             // Ensure email parameter is specified
             if (email == null || email.trim().isEmpty()) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write("{\"success\":false,\"message\":\"Email is required.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Email is required.");
                 return;
             }
 
@@ -162,30 +149,28 @@ public class ProfileController extends HttpServlet {
 
             // Validate format constraints
             if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write("{\"success\":false,\"message\":\"Invalid email format.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid email format.");
                 return;
             }
 
             // Conflict check: Make sure no other user is already using this email
             if (staffDao.isEmailUsedByAnotherStaff(email, numericStaffId)) {
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                response.getWriter().write("{\"success\":false,\"message\":\"This email is already used by another account.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                        "This email is already used by another account.");
                 return;
             }
 
             // Commit the updated contact details to database
             boolean updated = staffDao.updateOwnContact(numericStaffId, phone, email);
             if (updated) {
-                response.setStatus(HttpServletResponse.SC_OK);
-                response.getWriter().write("{\"success\":true,\"message\":\"Account information updated successfully.\"}");
+                JsonResponse.ok(response, "message", "Account information updated successfully.");
             } else {
-                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                response.getWriter().write("{\"success\":false,\"message\":\"Failed to update account information.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                        "Failed to update account information.");
             }
         } catch (Exception e) {
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write("{\"success\":false,\"message\":\"Server error updating account information.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Server error updating account information.");
         }
     }
 
@@ -207,8 +192,7 @@ public class ProfileController extends HttpServlet {
     @Override
     protected void doPut(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
         response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
@@ -223,8 +207,7 @@ public class ProfileController extends HttpServlet {
             try {
                 numericStaffId = Integer.valueOf(staffIdStr);
             } catch (NumberFormatException e) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                response.getWriter().write("{\"success\":false,\"message\":\"Unauthorized\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized");
                 return;
             }
 
@@ -237,29 +220,27 @@ public class ProfileController extends HttpServlet {
             if (oldPassword == null || oldPassword.trim().isEmpty()
                     || newPassword == null || newPassword.trim().isEmpty()
                     || confirmPassword == null || confirmPassword.trim().isEmpty()) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write("{\"success\":false,\"message\":\"All password fields are required.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "All password fields are required.");
                 return;
             }
 
             // Ensure new password and confirm password fields match
             if (!newPassword.equals(confirmPassword)) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write("{\"success\":false,\"message\":\"New password and confirmation do not match.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "New password and confirmation do not match.");
                 return;
             }
 
             // Validate password length constraints
             if (newPassword.trim().length() < 6) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write("{\"success\":false,\"message\":\"New password must be at least 6 characters.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "New password must be at least 6 characters.");
                 return;
             }
 
             // Verify current password is correct before allowing change
             if (!staffDao.verifyPasswordByStaffId(numericStaffId, oldPassword.trim())) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                response.getWriter().write("{\"success\":false,\"message\":\"Current password is incorrect.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Current password is incorrect.");
                 return;
             }
 
@@ -267,15 +248,14 @@ public class ProfileController extends HttpServlet {
             String newHashedPassword = PasswordUtils.hash(newPassword.trim());
             boolean changed = staffDao.updatePasswordByStaffId(numericStaffId, newHashedPassword);
             if (changed) {
-                response.setStatus(HttpServletResponse.SC_OK);
-                response.getWriter().write("{\"success\":true,\"message\":\"Password changed successfully.\"}");
+                JsonResponse.ok(response, "message", "Password changed successfully.");
             } else {
-                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                response.getWriter().write("{\"success\":false,\"message\":\"Failed to change password.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                        "Failed to change password.");
             }
         } catch (Exception e) {
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write("{\"success\":false,\"message\":\"Server error changing password.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Server error changing password.");
         }
     }
 
@@ -294,20 +274,6 @@ public class ProfileController extends HttpServlet {
     }
 
     // ── Private Helper Methods ─────────────────────────────────────
-
-    /**
-     * Escapes special characters in a string to be safely included in JSON.
-     *
-     * @param value the string to escape
-     * @return the escaped string, or an empty string if null
-     */
-    private String esc(String value) {
-        return value == null ? "" : value
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "");
-    }
 
     /**
      * Checks if the user is authenticated, and returns their staff ID.

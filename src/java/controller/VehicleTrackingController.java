@@ -2,9 +2,9 @@ package controller;
 
 import dao.TicketJpaController;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.util.List;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -49,64 +49,44 @@ public class VehicleTrackingController extends HttpServlet {
         }
         
         // Establishes JSON content format.
-        response.setContentType("application/json;charset=UTF-8");
-        PrintWriter out = response.getWriter();
+        JsonResponse.prepare(response);
 
         try {
             // Retrieves real-time vehicle movement sequences from the primary data store.
             List<Object[]> rows = ticketDao.getActiveVehicleTrackingList();
-            
-            // Initiates array structures for data serialization.
-            StringBuilder json = new StringBuilder("[");
-            boolean first = true;
-            for (Object[] row : rows) {
-                // Appends a dividing comma between items.
-                if (!first) {
-                    json.append(",");
-                }
-                
-                // Normalizes date fields for payload inclusion.
+            List<Object> items = JsonResponse.mapList(rows, row -> {
                 String entryTime = row[6] != null ? row[6].toString() : null;
                 String checkOutTime = row[7] != null ? row[7].toString() : null;
                 String latestActionTime = row[13] != null ? row[13].toString() : null;
                 String mismatchNote = row.length > 17 && row[17] != null ? row[17].toString() : null;
-                
-                // Compiles complex event models directly into JSON formatting.
-                json.append("{")
-                    .append("\"ticket_id\":").append(row[0]).append(",")
-                    .append("\"booking_id\":").append(row[1]).append(",")
-                    .append("\"customer_name\":\"").append(escapeJson((String)row[2])).append("\",")
-                    .append("\"license_plate\":\"").append(escapeJson((String)row[3])).append("\",")
-                    .append("\"vehicle_type\":\"").append(escapeJson((String)row[4])).append("\",")
-                    .append("\"slot_code\":\"").append(escapeJson((String)row[5])).append("\",")
-                    .append("\"entry_time\":\"").append(escapeJson(entryTime)).append("\",")
-                    .append("\"check_out_time\":\"").append(escapeJson(checkOutTime)).append("\",")
-                    .append("\"ticket_status\":\"").append(escapeJson((String)row[8])).append("\",")
-                    .append("\"booking_status\":\"").append(escapeJson((String)row[9])).append("\",")
-                    .append("\"check_in_staff\":\"").append(escapeJson((String)row[10])).append("\",")
-                    .append("\"check_out_staff\":\"").append(escapeJson((String)row[11])).append("\",")
-                    .append("\"latest_action\":\"").append(escapeJson((String)row[12])).append("\",")
-                    .append("\"latest_action_time\":\"").append(escapeJson(latestActionTime)).append("\",")
-                    .append("\"latest_action_staff\":\"").append(escapeJson((String)row[14])).append("\",")
-                    .append("\"customer_email\":\"").append(escapeJson((String)row[15])).append("\",")
-                    .append("\"customer_type\":\"").append(escapeJson((String)row[16])).append("\",")
-                    .append("\"mismatch_note\":\"").append(escapeJson(mismatchNote)).append("\"")
-                    .append("}");
-                first = false;
-            }
-            // Closes the serialized vehicle list array.
-            json.append("]");
+                return JsonResponse.obj(
+                        "ticket_id", row[0], "booking_id", row[1],
+                        "customer_name", JsonResponse.str((String) row[2]),
+                        "license_plate", JsonResponse.str((String) row[3]),
+                        "vehicle_type", JsonResponse.str((String) row[4]),
+                        "slot_code", JsonResponse.str((String) row[5]),
+                        "entry_time", JsonResponse.str(entryTime),
+                        "check_out_time", JsonResponse.str(checkOutTime),
+                        "ticket_status", JsonResponse.str((String) row[8]),
+                        "booking_status", JsonResponse.str((String) row[9]),
+                        "check_in_staff", JsonResponse.str((String) row[10]),
+                        "check_out_staff", JsonResponse.str((String) row[11]),
+                        "latest_action", JsonResponse.str((String) row[12]),
+                        "latest_action_time", JsonResponse.str(latestActionTime),
+                        "latest_action_staff", JsonResponse.str((String) row[14]),
+                        "customer_email", JsonResponse.str((String) row[15]),
+                        "customer_type", JsonResponse.str((String) row[16]),
+                        "mismatch_note", JsonResponse.str(mismatchNote));
+            });
 
             // Broadcasts generated vehicle tracking report to client.
-            out.print(json.toString());
-
+            JsonResponse.send(response, items);
         } catch (Exception e) {
             // Logs unanticipated execution errors.
             e.printStackTrace();
-            
+
             // Overrides response with failure HTTP state.
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.print("{\"success\":false,\"message\":\"Database error\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Database error");
         }
     }
 
@@ -119,17 +99,5 @@ public class VehicleTrackingController extends HttpServlet {
         
         // Acknowledges preflight criteria with OK response.
         response.setStatus(HttpServletResponse.SC_OK);
-    }
-
-    /* ── Internal Utilities ─────────────────── */
-
-    private String escapeJson(String value) {
-        // Prevents processing failures by addressing null input references.
-        if (value == null) return "";
-        // Mitigates injection risks by neutralizing escape sequences inside strings.
-        return value.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r");
     }
 }

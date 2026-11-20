@@ -14,6 +14,7 @@ import dto.Staff;
 
 import utils.GmailNotifier;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.OtpStore;
 
 /**
@@ -108,8 +109,7 @@ public class ForgotPasswordController extends BaseHttpServlet {
             OtpStore.store(email, otp, OTP_EXPIRY_SECONDS);
             
             // Respond with success
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().print("{\"success\":true,\"message\":\"OTP sent.\"}");
+            JsonResponse.ok(response, "message", "OTP sent.");
         } catch (RuntimeException exception) {
             log("Unable to process password reset request.", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Server error.");

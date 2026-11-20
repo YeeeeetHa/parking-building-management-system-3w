@@ -13,6 +13,7 @@ import javax.servlet.http.HttpServletResponse;
 
 import dto.Parkingslot;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 /**
  * Validates whether a specific slot is still available considering the buffer.
@@ -25,7 +26,7 @@ public class PaymentValidateSlotController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        PaymentSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         try {
             Integer slotId = PaymentSupport.parseInteger(request.getParameter("slotId"));
             String slotCode = PaymentSupport.trim(request.getParameter("slotCode"));
@@ -34,26 +35,28 @@ public class PaymentValidateSlotController extends HttpServlet {
             Date arrival = PaymentSupport.parseDate(request.getParameter("arrivalTime"));
             Date departure = PaymentSupport.parseDate(request.getParameter("departureTime"));
             if (slotId == null) {
-                PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                         "slotId, arrivalTime, and departureTime are required.");
                 return;
             }
             if (!departure.after(arrival)) {
-                PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                         "Departure time must be after arrival time.");
                 return;
             }
 
             Parkingslot slot = PaymentSupport.slotDao().findParkingslot(slotId);
             if (slot == null) {
-                response.getWriter().write(
-                        "{\"available\":false,\"reason\":\"This parking space no longer exists.\"}");
+                JsonResponse.send(response, JsonResponse.obj(
+                        "available", Boolean.FALSE,
+                        "reason", "This parking space no longer exists."));
                 return;
             }
             if ("maintenance".equalsIgnoreCase(slot.getStatus())
                     || "out of service".equalsIgnoreCase(slot.getStatus())) {
-                response.getWriter().write(
-                        "{\"available\":false,\"reason\":\"This parking space is currently out of service.\"}");
+                JsonResponse.send(response, JsonResponse.obj(
+                        "available", Boolean.FALSE,
+                        "reason", "This parking space is currently out of service."));
                 return;
             }
 
@@ -84,13 +87,12 @@ public class PaymentValidateSlotController extends HttpServlet {
                 if (conflicts != null && conflicts.longValue() > 0L) {
                     String displayCode = (slotCode != null && !slotCode.isEmpty())
                             ? slotCode : "Slot #" + slotId;
-                    response.getWriter().write(
-                            "{\"available\":false,\"reason\":\""
-                            + PaymentSupport.escapeJson(displayCode + " has just been booked by another customer "
-                            + "for a time that overlaps with yours. "
-                            + "Please choose a different space or adjust your times "
-                            + "so there is at least " + bufferMin + " minutes between bookings.")
-                            + "\"}");
+                    JsonResponse.send(response, JsonResponse.obj(
+                            "available", Boolean.FALSE,
+                            "reason", displayCode + " has just been booked by another customer "
+                                    + "for a time that overlaps with yours. "
+                                    + "Please choose a different space or adjust your times "
+                                    + "so there is at least " + bufferMin + " minutes between bookings."));
                     return;
                 }
 
@@ -116,20 +118,20 @@ public class PaymentValidateSlotController extends HttpServlet {
                 if (holdConflicts != null && holdConflicts.longValue() > 0L) {
                     String displayCode = (slotCode != null && !slotCode.isEmpty())
                             ? slotCode : "Slot #" + slotId;
-                    response.getWriter().write(
-                            "{\"available\":false,\"reason\":\""
-                            + PaymentSupport.escapeJson(displayCode + " is temporarily held by another customer "
-                            + "for a time that overlaps with yours. "
-                            + "Please choose a different space or try again in a few minutes.")
-                            + "\"}");
+                    JsonResponse.send(response, JsonResponse.obj(
+                            "available", Boolean.FALSE,
+                            "reason", displayCode + " is temporarily held by another customer "
+                                    + "for a time that overlaps with yours. "
+                                    + "Please choose a different space or try again in a few minutes."));
                     return;
                 }
             } finally {
                 em.close();
             }
 
-            response.getWriter().write(
-                    "{\"available\":true,\"message\":\"This parking space is available for your selected time.\"}");
+            JsonResponse.send(response, JsonResponse.obj(
+                    "available", Boolean.TRUE,
+                    "message", "This parking space is available for your selected time."));
         } catch (Exception exception) {
             throw new ServletException(exception);
         }

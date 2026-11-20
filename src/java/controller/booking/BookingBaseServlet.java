@@ -6,6 +6,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -32,6 +33,7 @@ import dto.Vehicletype;
 
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 /**
  * Shared base for the booking servlets (split from the former
@@ -113,69 +115,68 @@ public abstract class BookingBaseServlet extends HttpServlet {
 
     /* ── JSON helpers ──────────────────────────────── */
 
-    protected void appendFullBookingJson(StringBuilder json, Booking booking) {
-        json.append('{');
-        appendJsonNumber(json, "bookingId", booking.getBookingId()).append(',');
-        appendJsonNumber(json, "customerId", booking.getCustomer() == null
-                ? null : booking.getCustomer().getCustomerId()).append(',');
-        appendJsonString(json, "customerName", booking.getCustomerName()).append(',');
-        appendJsonString(json, "customerEmail", booking.getCustomerEmail()).append(',');
-        appendJsonString(json, "licensePlate", booking.getLicensePlate()).append(',');
-        appendJsonNumber(json, "vehicleTypeId", booking.getVehicleTypeId() == null ? null : booking.getVehicleTypeId().getVehicleTypeId()).append(',');
-        appendJsonString(json, "vehicleTypeName", vehicleTypeName(booking)).append(',');
-        appendJsonNumber(json, "slotId", booking.getSlotId() == null ? null : booking.getSlotId().getSlotId()).append(',');
-        appendJsonString(json, "slotCode", slotCode(booking.getSlotId())).append(',');
-        appendJsonString(json, "areaCode", areaCode(booking.getSlotId())).append(',');
-        appendJsonString(json, "targetTime", formatDate(booking.getTargetTime())).append(',');
-        appendJsonString(json, "departureTime", formatDate(booking.getDepartureTime())).append(',');
-        appendJsonNumber(json, "overstayMinutes", booking.getOverstayMinutes()).append(',');
-        appendJsonNumber(json, "overstayPenalty", booking.getOverstayPenalty()).append(',');
-        appendJsonString(json, "createdAt", formatDate(booking.getCreatedAt())).append(',');
-        appendJsonString(json, "status", booking.getStatus()).append(',');
-        appendJsonString(json, "paymentMethod", booking.getPaymentMethod()).append(',');
-        appendJsonString(json, "cancellationReason", booking.getCancellationReason()).append(',');
-        appendJsonString(json, "editReason", booking.getEditReason()).append(',');
-        appendJsonString(json, "bookingType", resolveBookingType(booking)).append(',');
-        appendJsonString(json, "sourceType", booking.getSourceType() != null ? booking.getSourceType() : "ONLINE");
-        json.append('}');
+    protected Map<String, Object> fullBookingMap(Booking booking) {
+        if (booking == null) return null;
+        return JsonResponse.obj(
+                "bookingId", booking.getBookingId(),
+                "customerId", booking.getCustomer() == null ? null : booking.getCustomer().getCustomerId(),
+                "customerName", JsonResponse.str(booking.getCustomerName()),
+                "customerEmail", JsonResponse.str(booking.getCustomerEmail()),
+                "licensePlate", JsonResponse.str(booking.getLicensePlate()),
+                "vehicleTypeId", booking.getVehicleTypeId() == null ? null : booking.getVehicleTypeId().getVehicleTypeId(),
+                "vehicleTypeName", vehicleTypeName(booking),
+                "slotId", booking.getSlotId() == null ? null : booking.getSlotId().getSlotId(),
+                "slotCode", slotCode(booking.getSlotId()),
+                "areaCode", areaCode(booking.getSlotId()),
+                "targetTime", formatDate(booking.getTargetTime()),
+                "departureTime", formatDate(booking.getDepartureTime()),
+                "overstayMinutes", Integer.valueOf(booking.getOverstayMinutes()),
+                "overstayPenalty", booking.getOverstayPenalty(),
+                "createdAt", formatDate(booking.getCreatedAt()),
+                "status", JsonResponse.str(booking.getStatus()),
+                "paymentMethod", JsonResponse.str(booking.getPaymentMethod()),
+                "cancellationReason", JsonResponse.str(booking.getCancellationReason()),
+                "editReason", JsonResponse.str(booking.getEditReason()),
+                "bookingType", resolveBookingType(booking),
+                "sourceType", booking.getSourceType() != null ? booking.getSourceType() : "ONLINE");
     }
 
-    protected void appendTrackingBookingJson(StringBuilder json, Booking booking) {
+    protected Map<String, Object> trackingBookingMap(Booking booking) {
+        if (booking == null) return null;
         CustomerCancellationSummary refund = bookingDao.findCustomerCancellationSummary(booking.getBookingId());
-        json.append('{');
-        appendJsonNumber(json, "bookingId", booking.getBookingId()).append(',');
-        appendJsonString(json, "customerName", booking.getCustomerName()).append(',');
-        appendJsonString(json, "customerEmail", booking.getCustomerEmail()).append(',');
-        appendJsonString(json, "licensePlate", booking.getLicensePlate()).append(',');
-        appendJsonString(json, "vehicleTypeName", vehicleTypeName(booking)).append(',');
-        appendJsonString(json, "slotCode", slotCode(booking.getSlotId())).append(',');
-        appendJsonString(json, "areaCode", areaCode(booking.getSlotId())).append(',');
-        appendJsonString(json, "targetTime", formatDate(booking.getTargetTime())).append(',');
-        appendJsonString(json, "departureTime", formatDate(booking.getDepartureTime())).append(',');
-        appendJsonNumber(json, "overstayPenalty", booking.getOverstayPenalty()).append(',');
-        appendJsonString(json, "createdAt", formatDate(booking.getCreatedAt())).append(',');
-        appendJsonString(json, "status", booking.getStatus()).append(',');
-        appendJsonString(json, "paymentMethod", booking.getPaymentMethod()).append(',');
-        appendJsonString(json, "cancellationReason", booking.getCancellationReason()).append(',');
-        appendJsonNumber(json, "originalAmount", refund == null ? null : refund.getOriginalAmount()).append(',');
-        appendJsonNumber(json, "refundAmount", refund == null ? null : refund.getRefundAmount()).append(',');
-        appendJsonNumber(json, "retainedAmount", refund == null ? null : refund.getRetainedAmount()).append(',');
-        appendJsonNumber(json, "refundPercentage", refund == null ? null : refund.getRefundPercentage()).append(',');
-        appendJsonString(json, "refundStatus", refund == null ? "" : refund.getRefundStatus()).append(',');
-        appendJsonString(json, "bookingType", resolveBookingType(booking)).append(',');
-        appendJsonString(json, "sourceType", booking.getSourceType() != null ? booking.getSourceType() : "ONLINE");
-        json.append('}');
+        return JsonResponse.obj(
+                "bookingId", booking.getBookingId(),
+                "customerName", JsonResponse.str(booking.getCustomerName()),
+                "customerEmail", JsonResponse.str(booking.getCustomerEmail()),
+                "licensePlate", JsonResponse.str(booking.getLicensePlate()),
+                "vehicleTypeName", vehicleTypeName(booking),
+                "slotCode", slotCode(booking.getSlotId()),
+                "areaCode", areaCode(booking.getSlotId()),
+                "targetTime", formatDate(booking.getTargetTime()),
+                "departureTime", formatDate(booking.getDepartureTime()),
+                "overstayPenalty", booking.getOverstayPenalty(),
+                "createdAt", formatDate(booking.getCreatedAt()),
+                "status", JsonResponse.str(booking.getStatus()),
+                "paymentMethod", JsonResponse.str(booking.getPaymentMethod()),
+                "cancellationReason", JsonResponse.str(booking.getCancellationReason()),
+                "originalAmount", refund == null ? null : refund.getOriginalAmount(),
+                "refundAmount", refund == null ? null : refund.getRefundAmount(),
+                "retainedAmount", refund == null ? null : refund.getRetainedAmount(),
+                "refundPercentage", refund == null ? null : Integer.valueOf(refund.getRefundPercentage()),
+                "refundStatus", refund == null ? "" : JsonResponse.str(refund.getRefundStatus()),
+                "bookingType", resolveBookingType(booking),
+                "sourceType", booking.getSourceType() != null ? booking.getSourceType() : "ONLINE");
     }
 
-    protected void appendAttendantBookingJson(StringBuilder json, Booking booking) {
-        json.append('{');
-        appendJsonNumber(json, "bookingId", booking.getBookingId()).append(',');
-        appendJsonString(json, "vehiclePlate", booking.getLicensePlate()).append(',');
-        appendJsonString(json, "bookingStatus", booking.getStatus()).append(',');
-        appendJsonString(json, "checkInState", checkInState(booking.getStatus())).append(',');
-        appendJsonString(json, "checkOutState", checkOutState(booking.getStatus())).append(',');
-        appendJsonString(json, "bookingType", resolveBookingType(booking));
-        json.append('}');
+    protected Map<String, Object> attendantBookingMap(Booking booking) {
+        if (booking == null) return null;
+        return JsonResponse.obj(
+                "bookingId", booking.getBookingId(),
+                "vehiclePlate", JsonResponse.str(booking.getLicensePlate()),
+                "bookingStatus", JsonResponse.str(booking.getStatus()),
+                "checkInState", checkInState(booking.getStatus()),
+                "checkOutState", checkOutState(booking.getStatus()),
+                "bookingType", resolveBookingType(booking));
     }
 
     protected String resolveBookingType(Booking booking) {
@@ -192,39 +193,21 @@ public abstract class BookingBaseServlet extends HttpServlet {
         return "GUEST";
     }
 
-    protected StringBuilder appendJsonString(StringBuilder json, String name, String value) {
-        return json.append('"').append(name).append("\":\"").append(escapeJson(value)).append('"');
-    }
-
-    protected StringBuilder appendJsonNumber(StringBuilder json, String name, Number value) {
-        return json.append('"').append(name).append("\":").append(value == null ? "null" : value);
-    }
-
     protected void writeTrackingBookings(HttpServletResponse response, List<Booking> bookings,
             String verification) throws IOException {
-        StringBuilder json = new StringBuilder("{\"success\":true,\"verification\":\"")
-                .append(escapeJson(verification)).append("\",\"bookings\":[");
-        for (int index = 0; index < bookings.size(); index++) {
-            appendTrackingBookingJson(json, bookings.get(index));
-            if (index + 1 < bookings.size()) {
-                json.append(',');
-            }
-        }
-        json.append("]}");
-        response.getWriter().write(json.toString());
+        JsonResponse.ok(response,
+                "verification", JsonResponse.str(verification),
+                "bookings", JsonResponse.mapList(bookings, this::trackingBookingMap));
     }
 
     /* ── Response helpers ─────────────────────────── */
 
     protected void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
     }
 
     protected void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        prepareJson(response);
-        response.setStatus(status);
-        response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(message) + "\"}");
+        JsonResponse.error(response, status, message);
     }
 
     protected void writeOperationError(HttpServletResponse response, BookingOperationResult result) throws IOException {
@@ -268,7 +251,7 @@ public abstract class BookingBaseServlet extends HttpServlet {
     }
 
     protected String formatDate(Date value) {
-        return value == null ? "" : new SimpleDateFormat(DATE_PATTERN).format(value);
+        return JsonResponse.fmtDate(value, DATE_PATTERN);
     }
 
     protected String trim(String value) {
@@ -376,22 +359,17 @@ public abstract class BookingBaseServlet extends HttpServlet {
         return maskedLocal + "@" + domain;
     }
 
-    protected String escapeJson(String value) {
-        return trim(value).replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r");
-    }
-
     protected String slotCode(Parkingslot slot) {
-        return slot == null ? "" : slot.getSlotCode();
+        return slot == null ? "" : JsonResponse.str(slot.getSlotCode());
     }
 
     protected String areaCode(Parkingslot slot) {
-        return slot == null || slot.getAreaId() == null ? "" : slot.getAreaId().getAreaCode();
+        return slot == null || slot.getAreaId() == null ? "" : JsonResponse.str(slot.getAreaId().getAreaCode());
     }
 
     protected String vehicleTypeName(Booking booking) {
         Vehicletype type = booking == null ? null : booking.getVehicleTypeId();
-        return type == null ? "" : type.getTypeName();
+        return type == null ? "" : JsonResponse.str(type.getTypeName());
     }
 
     protected String checkInState(String status) {

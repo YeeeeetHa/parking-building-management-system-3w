@@ -9,6 +9,7 @@ import javax.servlet.http.HttpServletResponse;
 
 import controller.payment.PaymentSupport;
 import utils.CaptchaStore.CaptchaInfo;
+import utils.JsonResponse;
 
 /**
  * Issues a math CAPTCHA challenge for guest booking tracking lookups.
@@ -24,15 +25,14 @@ public class BookingTrackCaptchaController extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        PaymentSupport.prepareJson(response);
         if (!PaymentSupport.captchaEnabled()) {
-            response.getWriter().write("{\"success\":true,\"captchaEnabled\":false}");
+            JsonResponse.ok(response, "captchaEnabled", Boolean.FALSE);
             return;
         }
         CaptchaInfo info = utils.CaptchaStore.getInstance().generateCaptcha();
-        response.getWriter().write("{\"success\":true,\"captchaEnabled\":true,\"captchaToken\":\""
-                + PaymentSupport.escapeJson(info.getToken()) + "\",\"question\":\""
-                + PaymentSupport.escapeJson(info.getQuestion()) + "\"}");
+        JsonResponse.ok(response, "captchaEnabled", Boolean.TRUE,
+                "captchaToken", JsonResponse.str(info.getToken()),
+                "question", JsonResponse.str(info.getQuestion()));
     }
 
     @Override

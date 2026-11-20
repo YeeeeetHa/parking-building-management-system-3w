@@ -5,6 +5,7 @@ import dao.CustomerIssueJpaController;
 import dao.IssueAttachmentJpaController;
 import dto.Customerissue;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 import java.io.IOException;
 
@@ -34,33 +35,30 @@ public class CustomerIssueDetailController extends BaseHttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         try {
             Integer customerId = CustomerIssueSupport.resolveCustomerId(request);
             if (customerId == null) {
-                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Customer sign-in is required.");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Customer sign-in is required.");
                 return;
             }
             Integer issueId = CustomerIssueSupport.parseId(request.getPathInfo());
             if (issueId == null) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid issue ID.");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid issue ID.");
                 return;
             }
             Customerissue issue = issueDao.findIssue(issueId);
             if (issue == null || issue.getCustomer() == null
                     || !customerId.equals(issue.getCustomer().getCustomerId())) {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
                 return;
             }
-            StringBuilder json = new StringBuilder("{\"success\":true,\"issue\":");
-            CustomerIssueSupport.appendIssueJson(json, issue, null,
-                    issueAttachmentDao.findByIssueId(issue.getCustomerIssueId()),
-                    request.getContextPath());
-            json.append('}');
-            response.getWriter().write(json.toString());
+            JsonResponse.ok(response, "issue", CustomerIssueSupport.issueMap(
+                    issue, null, issueAttachmentDao.findByIssueId(issue.getCustomerIssueId()),
+                    request.getContextPath()));
         } catch (RuntimeException exception) {
             log("Unable to load issues.", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load issues.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load issues.");
         }
     }
 }

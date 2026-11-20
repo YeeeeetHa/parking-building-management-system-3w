@@ -13,6 +13,7 @@ import dto.Customer;
 import dto.MonthlyPass;
 import dto.MonthlyPassPlan;
 import dto.Paymentmethod;
+import utils.JsonResponse;
 
 /**
  * Issues a monthly pass on behalf of a customer (manager only).
@@ -25,7 +26,7 @@ public class MonthlyPassStaffIssueController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         String body;
         try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
             body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
@@ -33,7 +34,7 @@ public class MonthlyPassStaffIssueController extends HttpServlet {
 
         String role = MonthlyPassSupport.getStaffRole(request);
         if (!"manager".equals(role)) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                     "Direct pass issuance is restricted to Managers.");
             return;
         }
@@ -43,7 +44,7 @@ public class MonthlyPassStaffIssueController extends HttpServlet {
         String licensePlate = MonthlyPassSupport.extractParam(request, body, "licensePlate");
         String paymentMethod = MonthlyPassSupport.extractParam(request, body, "paymentMethod");
         if (planIdStr == null || licensePlate == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Plan ID and license plate are required.");
             return;
         }
@@ -54,21 +55,21 @@ public class MonthlyPassStaffIssueController extends HttpServlet {
             cust = MonthlyPassSupport.customerDao().findByEmail(identifier.trim().toLowerCase());
         }
         if (cust == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_NOT_FOUND,
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
                     "Target customer account could not be found.");
             return;
         }
         MonthlyPassPlan plan = MonthlyPassSupport.planDao()
                 .findMonthlyPassPlan(Integer.parseInt(planIdStr.trim()));
         if (plan == null || !Boolean.TRUE.equals(plan.getIsActive())) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Selected monthly pass plan is inactive or no longer available.");
             return;
         }
         String cleanPlate = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
         MonthlyPass existing = MonthlyPassSupport.passDao().findActiveByLicensePlate(cleanPlate);
         if (existing != null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_CONFLICT,
+            JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                     "Vehicle plate (" + cleanPlate + ") already possesses an active subscription.");
             return;
         }
@@ -97,7 +98,7 @@ public class MonthlyPassStaffIssueController extends HttpServlet {
             pass.setCreatedAt(new Date());
 
             if (!MonthlyPassSupport.passDao().createIfNotActive(pass)) {
-                MonthlyPassSupport.writeError(response, HttpServletResponse.SC_CONFLICT,
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                         "Concurrent subscription creation detected for vehicle plate.");
                 return;
             }
@@ -105,11 +106,10 @@ public class MonthlyPassStaffIssueController extends HttpServlet {
                     "MONTHLY_PASS_STAFF_ISSUE", "MonthlyPass", String.valueOf(pass.getPassId()),
                     "customerId=" + cust.getCustomerId() + ", planId=" + plan.getPlanId()
                             + ", plate=" + cleanPlate + ", status=" + targetStatus);
-            response.setStatus(HttpServletResponse.SC_CREATED);
-            response.getWriter().write("{\"success\":true,\"message\":\"Pass issued successfully to customer.\","
-                    + "\"pass\":" + MonthlyPassSupport.passToJson(pass) + "}");
+            JsonResponse.created(response, "message", "Pass issued successfully to customer.",
+                    "pass", MonthlyPassSupport.passMap(pass));
         } catch (Exception e) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Staff issuance failed: " + e.getMessage());
         }
     }

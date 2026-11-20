@@ -1,9 +1,11 @@
 package controller.scan;
 
+import com.google.gson.JsonObject;
 import dao.AuditlogJpaController;
 import dao.TicketJpaController;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 import utils.SmartParkingConfig;
 import java.io.File;
@@ -43,7 +45,7 @@ public class FaceCaptureController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
+        JsonResponse.prepare(response);
 
         AuthContext auth = authenticate(request, response);
         if (auth == null) {
@@ -62,24 +64,24 @@ public class FaceCaptureController extends HttpServlet {
                     request.getParameter("licensePlate"));
         }
         if (ticketId <= 0) {
-            response.getWriter().write("{\"success\":true,\"ticketId\":null,"
-                    + "\"checkInFace\":null,\"checkOutFace\":null,\"checkOutExit\":null}");
+            JsonResponse.ok(response, "ticketId", null,
+                    "checkInFace", null, "checkOutFace", null, "checkOutExit", null);
             return;
         }
 
         try {
-            response.getWriter().write(faceJson(ticketId));
+            sendFace(response, ticketId);
         } catch (Exception ex) {
             log("Unable to load face photo", ex);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write(errorJson("FACE_LOAD_FAILED", "Unable to load the face photo."));
+            JsonResponse.errorKey(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "FACE_LOAD_FAILED", "Unable to load the face photo.");
         }
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
+        JsonResponse.prepare(response);
 
         AuthContext auth = authenticate(request, response);
         if (auth == null) {
@@ -91,21 +93,21 @@ public class FaceCaptureController extends HttpServlet {
             body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
         }
 
-        int ticketId = parsePositiveInt(extractJsonValue(body, "ticketId"));
-        String action = normalizeAction(extractJsonValue(body, "action"));
-        String image = extractJsonValue(body, "image");
+        JsonObject bodyObj = JsonResponse.parseObject(body);
+        int ticketId = parsePositiveInt(JsonResponse.jsonString(bodyObj, "ticketId"));
+        String action = normalizeAction(JsonResponse.jsonString(bodyObj, "action"));
+        String image = JsonResponse.jsonString(bodyObj, "image");
         if (ticketId <= 0 || action == null) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write(errorJson("INVALID_FACE",
-                    "A valid ticketId and CHECK_IN/CHECK_OUT action are required."));
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_FACE",
+                    "A valid ticketId and CHECK_IN/CHECK_OUT action are required.");
             return;
         }
 
         try {
             byte[] bytes = decodeImage(image);
             if (bytes == null || bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write(errorJson("INVALID_IMAGE", "Face image is missing or too large."));
+                JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "INVALID_IMAGE", "Face image is missing or too large.");
                 return;
             }
 
@@ -122,14 +124,13 @@ public class FaceCaptureController extends HttpServlet {
                     String.valueOf(ticketId), "Saved customer face photo at "
                             + ("CHECK_IN".equals(action) ? "check-in" : "check-out"));
 
-            response.getWriter().write(faceJson(ticketId));
+            sendFace(response, ticketId);
         } catch (IllegalArgumentException ex) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write(errorJson("INVALID_IMAGE", ex.getMessage()));
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_IMAGE", ex.getMessage());
         } catch (Exception ex) {
             log("Unable to save face photo", ex);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write(errorJson("FACE_SAVE_FAILED", "Unable to save the face photo."));
+            JsonResponse.errorKey(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "FACE_SAVE_FAILED", "Unable to save the face photo.");
         }
     }
 
@@ -183,17 +184,15 @@ public class FaceCaptureController extends HttpServlet {
         }
     }
 
-    private String faceJson(int ticketId) throws IOException {
+    private void sendFace(HttpServletResponse response, int ticketId) throws IOException {
         File checkIn = new File(ticketEvidenceDir(ticketId), fileName("CHECK_IN"));
         File checkOut = new File(ticketEvidenceDir(ticketId), fileName("CHECK_OUT"));
         if (!checkOut.exists()) {
             checkOut = new File(ticketEvidenceDir(ticketId), "check-out-exit.jpg");
         }
-        String checkOutJson = imageDataJson(checkOut);
-        return "{\"success\":true,\"ticketId\":" + ticketId
-                + ",\"checkInFace\":" + imageDataJson(checkIn)
-                + ",\"checkOutFace\":" + checkOutJson
-                + ",\"checkOutExit\":" + checkOutJson + "}";
+        String checkOutData = imageData(checkOut);
+        JsonResponse.ok(response, "ticketId", ticketId,
+                "checkInFace", imageData(checkIn), "checkOutFace", checkOutData, "checkOutExit", checkOutData);
     }
 
     private int findTicketIdByBooking(int bookingId) {
@@ -259,12 +258,12 @@ public class FaceCaptureController extends HttpServlet {
         }
     }
 
-    private String imageDataJson(File file) throws IOException {
+    private String imageData(File file) throws IOException {
         if (file == null || !file.exists()) {
-            return "null";
+            return null;
         }
-        return "\"data:image/jpeg;base64,"
-                + Base64.getEncoder().encodeToString(Files.readAllBytes(file.toPath())) + "\"";
+        return "data:image/jpeg;base64,"
+                + Base64.getEncoder().encodeToString(Files.readAllBytes(file.toPath()));
     }
 
     private byte[] decodeImage(String dataUrl) {
@@ -337,37 +336,6 @@ public class FaceCaptureController extends HttpServlet {
 
     private String trimToNull(String value) {
         return value == null || value.trim().isEmpty() ? null : value.trim();
-    }
-
-    private String extractJsonValue(String json, String key) {
-        if (json == null) {
-            return null;
-        }
-        try {
-            int keyIdx = json.indexOf("\"" + key + "\"");
-            if (keyIdx == -1) {
-                return null;
-            }
-            int colonIdx = json.indexOf(":", keyIdx);
-            int startQuote = json.indexOf("\"", colonIdx);
-            int endQuote = json.indexOf("\"", startQuote + 1);
-            return json.substring(startQuote + 1, endQuote);
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
-    private String errorJson(String code, String message) {
-        return "{\"success\":false,\"error\":\"" + escapeJson(code)
-                + "\",\"message\":\"" + escapeJson(message) + "\"}";
-    }
-
-    private String escapeJson(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r");
     }
 
     private static final class AuthContext {

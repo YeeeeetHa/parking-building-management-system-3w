@@ -29,8 +29,8 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.AuthUtils;
-import utils.HelperUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
@@ -232,8 +232,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "Assignment not found.");
             return;
         }
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write(StaffAssignmentSupport.toAssignmentJson(assignment));
+        JsonResponse.send(response, StaffAssignmentSupport.assignmentMap(assignment));
     }
 
     private void handleMy(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -295,22 +294,10 @@ public class StaffAssignmentController extends BaseHttpServlet {
             }
         }
 
-        StringBuilder json = new StringBuilder();
-        json.append('{');
-        json.append("\"current\":").append(current == null ? "null" : StaffAssignmentSupport.toAssignmentJson(current));
-        json.append(",\"next\":").append(next == null ? "null" : StaffAssignmentSupport.toAssignmentJson(next));
-        json.append(",\"today\":[");
-        boolean first = true;
-        for (Staffassignment row : today) {
-            if (!first) {
-                json.append(',');
-            }
-            first = false;
-            json.append(StaffAssignmentSupport.toAssignmentJson(row));
-        }
-        json.append("]}");
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write(json.toString());
+        JsonResponse.send(response, JsonResponse.obj(
+                "current", current == null ? null : StaffAssignmentSupport.assignmentMap(current),
+                "next", next == null ? null : StaffAssignmentSupport.assignmentMap(next),
+                "today", JsonResponse.mapList(today, StaffAssignmentSupport::assignmentMap)));
     }
 
     private void handleOnDuty(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -330,23 +317,9 @@ public class StaffAssignmentController extends BaseHttpServlet {
             return;
         }
         List<Staff> staffList = staffDao.listAssignableStaff();
-        StringBuilder json = new StringBuilder("[");
-        boolean first = true;
-        for (Staff s : staffList) {
-            if (!first) {
-                json.append(',');
-            }
-            first = false;
-            json.append('{')
-                    .append("\"staffId\":").append(s.getStaffId()).append(',')
-                    .append("\"name\":").append(StaffAssignmentSupport.jsonString(s.getName())).append(',')
-                    .append("\"role\":").append(StaffAssignmentSupport.jsonString(s.getRole())).append(',')
-                    .append("\"email\":").append(StaffAssignmentSupport.jsonString(s.getEmail()))
-                    .append('}');
-        }
-        json.append(']');
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write(json.toString());
+        JsonResponse.send(response, JsonResponse.mapList(staffList, s -> JsonResponse.obj(
+                "staffId", s.getStaffId(), "name", s.getName(),
+                "role", s.getRole(), "email", s.getEmail())));
     }
 
     private void handleBuildings(HttpServletRequest request, HttpServletResponse response)
@@ -356,8 +329,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
             return;
         }
         List<Building> buildings = buildingDao.findBuildingEntities();
-        StringBuilder json = new StringBuilder("[");
-        boolean first = true;
+        List<Map<String, Object>> out = new ArrayList<>();
         for (Building b : buildings) {
             if (b == null) {
                 continue;
@@ -366,20 +338,10 @@ public class StaffAssignmentController extends BaseHttpServlet {
             if (!"ACTIVE".equalsIgnoreCase(status)) {
                 continue;
             }
-            if (!first) {
-                json.append(',');
-            }
-            first = false;
-            json.append('{')
-                    .append("\"buildingId\":").append(b.getBuildingId() == null ? "null" : b.getBuildingId()).append(',')
-                    .append("\"code\":").append(StaffAssignmentSupport.jsonString(b.getCode())).append(',')
-                    .append("\"name\":").append(StaffAssignmentSupport.jsonString(b.getName())).append(',')
-                    .append("\"status\":").append(StaffAssignmentSupport.jsonString(status))
-                    .append('}');
+            out.add(JsonResponse.obj("buildingId", b.getBuildingId(),
+                    "code", b.getCode(), "name", b.getName(), "status", status));
         }
-        json.append(']');
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write(json.toString());
+        JsonResponse.send(response, out);
     }
 
     private void handleFloors(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -393,24 +355,9 @@ public class StaffAssignmentController extends BaseHttpServlet {
             return;
         }
         List<Floor> floors = assignmentDao.listActiveFloorsByBuilding(buildingId);
-        StringBuilder json = new StringBuilder("[");
-        boolean first = true;
-        for (Floor f : floors) {
-            if (!first) {
-                json.append(',');
-            }
-            first = false;
-            json.append('{')
-                    .append("\"floorId\":").append(f.getFloorId()).append(',')
-                    .append("\"floorCode\":").append(StaffAssignmentSupport.jsonString(f.getFloorCode())).append(',')
-                    .append("\"name\":").append(StaffAssignmentSupport.jsonString(f.getName())).append(',')
-                    .append("\"buildingId\":")
-                    .append(f.getBuildingId() == null ? "null" : String.valueOf(f.getBuildingId().getBuildingId()))
-                    .append('}');
-        }
-        json.append(']');
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write(json.toString());
+        JsonResponse.send(response, JsonResponse.mapList(floors, f -> JsonResponse.obj(
+                "floorId", f.getFloorId(), "floorCode", f.getFloorCode(), "name", f.getName(),
+                "buildingId", f.getBuildingId() == null ? null : f.getBuildingId().getBuildingId())));
     }
 
     private void handleAreas(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -424,24 +371,10 @@ public class StaffAssignmentController extends BaseHttpServlet {
             return;
         }
         List<Parkingarea> areas = assignmentDao.listActiveAreasByFloor(floorId);
-        StringBuilder json = new StringBuilder("[");
-        boolean first = true;
-        for (Parkingarea area : areas) {
-            if (!first) {
-                json.append(',');
-            }
-            first = false;
-            json.append('{')
-                    .append("\"areaId\":").append(area.getAreaId()).append(',')
-                    .append("\"areaCode\":").append(StaffAssignmentSupport.jsonString(area.getAreaCode())).append(',')
-                    .append("\"description\":").append(StaffAssignmentSupport.jsonString(area.getDescription())).append(',')
-                    .append("\"floorId\":")
-                    .append(area.getFloorId() == null ? "null" : String.valueOf(area.getFloorId().getFloorId()))
-                    .append('}');
-        }
-        json.append(']');
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write(json.toString());
+        JsonResponse.send(response, JsonResponse.mapList(areas, area -> JsonResponse.obj(
+                "areaId", area.getAreaId(), "areaCode", area.getAreaCode(),
+                "description", area.getDescription(),
+                "floorId", area.getFloorId() == null ? null : area.getFloorId().getFloorId())));
     }
 
     private void handleBoard(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -473,8 +406,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
             return;
         }
         BoardSnapshot board = buildBoard(building, from, to);
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write(board.toJson());
+        JsonResponse.send(response, board.toMap());
     }
 
     private void handleAvailable(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -514,8 +446,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
         final List<Staffassignment> weekRows = assignmentDao.list(weekFromBound, weekQueryTo, buildingId, null, null);
         List<Staff> staffList = staffDao.listAssignableStaff();
         List<Staff> available = new ArrayList<Staff>();
-        StringBuilder busyJson = new StringBuilder("[");
-        boolean firstBusy = true;
+        List<Map<String, Object>> busy = new ArrayList<>();
         for (int i = 0; i < staffList.size(); i++) {
             Staff staff = staffList.get(i);
             Integer staffId = staff.getStaffId();
@@ -526,27 +457,18 @@ public class StaffAssignmentController extends BaseHttpServlet {
                         shiftTemplateId);
             }
             if (onPost != null) {
-                if (!firstBusy) {
-                    busyJson.append(',');
-                }
-                firstBusy = false;
-                busyJson.append(availableStaffJson(staff, shiftsThisWeek, "SAME_SLOT",
+                busy.add(availableStaffMap(staff, shiftsThisWeek, "SAME_SLOT",
                         StaffAssignmentSupport.conflictDetail(onPost)));
                 continue;
             }
             Staffassignment overlap = assignmentDao.findFirstOverlap(staffId, startAt, endAt);
             if (overlap != null) {
-                if (!firstBusy) {
-                    busyJson.append(',');
-                }
-                firstBusy = false;
-                busyJson.append(availableStaffJson(staff, shiftsThisWeek, "OVERLAP",
+                busy.add(availableStaffMap(staff, shiftsThisWeek, "OVERLAP",
                         StaffAssignmentSupport.conflictDetail(overlap)));
                 continue;
             }
             available.add(staff);
         }
-        busyJson.append(']');
         Collections.sort(available, new Comparator<Staff>() {
             @Override
             public int compare(Staff left, Staff right) {
@@ -560,34 +482,20 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 return leftName.compareToIgnoreCase(rightName);
             }
         });
-        StringBuilder availableOut = new StringBuilder("[");
-        for (int i = 0; i < available.size(); i++) {
-            if (i > 0) {
-                availableOut.append(',');
-            }
-            Staff staff = available.get(i);
-            int shiftsThisWeek = countShiftsThisWeek(weekRows, staff.getStaffId(), weekFromBound, weekToBound);
-            availableOut.append(availableStaffJson(staff, shiftsThisWeek, null, null));
-        }
-        availableOut.append(']');
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write("{\"available\":" + availableOut
-                + ",\"busy\":" + busyJson + "}");
+        List<Object> availableOut = JsonResponse.mapList(available, staff -> availableStaffMap(
+                staff, countShiftsThisWeek(weekRows, staff.getStaffId(), weekFromBound, weekToBound), null, null));
+        JsonResponse.send(response, JsonResponse.obj("available", availableOut, "busy", busy));
     }
 
-    private String availableStaffJson(Staff staff, int shiftsThisWeek, String reason, String detail) {
-        StringBuilder json = new StringBuilder();
-        json.append('{')
-                .append("\"staffId\":").append(StaffAssignmentSupport.jsonNumber(staff.getStaffId())).append(',')
-                .append("\"name\":").append(StaffAssignmentSupport.jsonString(staff.getName())).append(',')
-                .append("\"role\":").append(StaffAssignmentSupport.jsonString(staff.getRole())).append(',')
-                .append("\"shiftsThisWeek\":").append(shiftsThisWeek);
+    private Map<String, Object> availableStaffMap(Staff staff, int shiftsThisWeek, String reason, String detail) {
+        Map<String, Object> map = JsonResponse.obj(
+                "staffId", staff.getStaffId(), "name", staff.getName(),
+                "role", staff.getRole(), "shiftsThisWeek", Integer.valueOf(shiftsThisWeek));
         if (reason != null) {
-            json.append(",\"reason\":").append(StaffAssignmentSupport.jsonString(reason));
-            json.append(",\"detail\":").append(StaffAssignmentSupport.jsonString(detail));
+            map.put("reason", reason);
+            map.put("detail", detail);
         }
-        json.append('}');
-        return json.toString();
+        return map;
     }
 
     private void handleBulk(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -601,14 +509,14 @@ public class StaffAssignmentController extends BaseHttpServlet {
             return;
         }
         String body = StaffAssignmentSupport.readBody(request);
-        List<Integer> staffIds = StaffAssignmentSupport.extractJsonIntArray(body, "staffIds");
+        List<Integer> staffIds = JsonResponse.jsonIntList(body, "staffIds");
         if (staffIds.isEmpty()) {
             Integer one = StaffAssignmentSupport.positiveInteger(StaffAssignmentSupport.value(request, body, "staffId"));
             if (one != null) {
                 staffIds.add(one);
             }
         }
-        List<String> dates = StaffAssignmentSupport.extractJsonStringArray(body, "dates");
+        List<String> dates = JsonResponse.jsonStringList(body, "dates");
         if (dates.isEmpty()) {
             String oneDate = StaffAssignmentSupport.trim(StaffAssignmentSupport.value(request, body, "date"));
             if (!oneDate.isEmpty()) {
@@ -889,16 +797,14 @@ public class StaffAssignmentController extends BaseHttpServlet {
     }
 
     private void writeBulkResult(HttpServletResponse response, BulkResult result) throws IOException {
-        response.setStatus(HttpServletResponse.SC_OK);
-        StringBuilder json = new StringBuilder();
-        json.append("{\"created\":").append(result.created)
-                .append(",\"skipped\":").append(result.skipped)
-                .append(",\"errors\":").append(result.errorsJson());
+        Map<String, Object> body = JsonResponse.obj(
+                "created", Integer.valueOf(result.created),
+                "skipped", Integer.valueOf(result.skipped),
+                "errors", result.errors);
         if (result.openRemaining >= 0) {
-            json.append(",\"openRemaining\":").append(result.openRemaining);
+            body.put("openRemaining", Integer.valueOf(result.openRemaining));
         }
-        json.append('}');
-        response.getWriter().write(json.toString());
+        JsonResponse.send(response, body);
     }
 
     private void handleCreate(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -957,8 +863,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
             log("Assignment created but audit logging failed", exception);
         }
 
-        response.setStatus(HttpServletResponse.SC_CREATED);
-        response.getWriter().write(StaffAssignmentSupport.toAssignmentJson(created));
+        JsonResponse.send(response, HttpServletResponse.SC_CREATED,
+                StaffAssignmentSupport.assignmentMap(created));
     }
 
     private void handleUpdate(HttpServletRequest request, HttpServletResponse response, Integer id)
@@ -1036,8 +942,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
             } catch (RuntimeException exception) {
                 log("Assignment updated but audit logging failed", exception);
             }
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write(StaffAssignmentSupport.toAssignmentJson(updated));
+            JsonResponse.send(response, StaffAssignmentSupport.assignmentMap(updated));
         } catch (IllegalStateException ex) {
             if ("ONLY_SCHEDULED_EDITABLE".equals(ex.getMessage())) {
                 writeError(response, HttpServletResponse.SC_BAD_REQUEST,
@@ -1097,10 +1002,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
             } catch (RuntimeException exception) {
                 log("Assignment transition succeeded but audit logging failed", exception);
             }
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write("{\"success\":true,\"message\":\""
-                    + HelperUtils.escapeJson(successMessage) + "\",\"assignment\":"
-                    + StaffAssignmentSupport.toAssignmentJson(updated) + "}");
+            JsonResponse.ok(response, "message", successMessage,
+                    "assignment", StaffAssignmentSupport.assignmentMap(updated));
         } catch (IllegalStateException ex) {
             String code = ex.getMessage();
             if ("START_REQUIRES_SCHEDULED".equals(code)) {
@@ -1301,18 +1204,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
 
     private void writeAssignmentList(HttpServletResponse response, List<Staffassignment> rows)
             throws IOException {
-        StringBuilder json = new StringBuilder("[");
-        boolean first = true;
-        for (Staffassignment row : rows) {
-            if (!first) {
-                json.append(',');
-            }
-            first = false;
-            json.append(StaffAssignmentSupport.toAssignmentJson(row));
-        }
-        json.append(']');
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.getWriter().write(json.toString());
+        JsonResponse.send(response, JsonResponse.mapList(rows, StaffAssignmentSupport::assignmentMap));
     }
 
     private static final class AssignmentPayload {
@@ -1337,8 +1229,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
         int created;
         int skipped;
         int openRemaining = -1;
-        private final StringBuilder errors = new StringBuilder("[");
-        private boolean firstError = true;
+        final List<Map<String, Object>> errors = new ArrayList<>();
 
         void addError(Integer staffId, String date, String reason, Staffassignment source) {
             String staffName = null;
@@ -1360,21 +1251,9 @@ public class StaffAssignmentController extends BaseHttpServlet {
 
         void addError(Integer staffId, String date, String reason, String staffName,
                 String floorCode, String shiftName) {
-            if (!firstError) {
-                errors.append(',');
-            }
-            firstError = false;
-            errors.append("{\"staffId\":").append(staffId == null ? "null" : staffId)
-                    .append(",\"staffName\":").append(StaffAssignmentSupport.jsonString(staffName))
-                    .append(",\"date\":").append(StaffAssignmentSupport.jsonString(date))
-                    .append(",\"reason\":").append(StaffAssignmentSupport.jsonString(reason))
-                    .append(",\"floorCode\":").append(StaffAssignmentSupport.jsonString(floorCode))
-                    .append(",\"shiftName\":").append(StaffAssignmentSupport.jsonString(shiftName))
-                    .append('}');
-        }
-
-        String errorsJson() {
-            return errors.append(']').toString();
+            errors.add(JsonResponse.obj(
+                    "staffId", staffId, "staffName", staffName, "date", date,
+                    "reason", reason, "floorCode", floorCode, "shiftName", shiftName));
         }
     }
 
@@ -1444,8 +1323,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
         int filled = 0;
         int missed = 0;
         int total = floors.size() * templates.size() * days.size();
-        StringBuilder cells = new StringBuilder("[");
-        boolean firstCell = true;
+        List<Map<String, Object>> cells = new ArrayList<>();
         for (int t = 0; t < templates.size(); t++) {
             Shifttemplate template = templates.get(t);
             for (int d = 0; d < days.size(); d++) {
@@ -1496,50 +1374,25 @@ public class StaffAssignmentController extends BaseHttpServlet {
                     } else if (!"OPEN".equals(status)) {
                         filled++;
                     }
-                    if (!firstCell) {
-                        cells.append(',');
-                    }
-                    firstCell = false;
-                    cells.append('{')
-                            .append("\"date\":")
-                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDateKey(day)))
-                            .append(',')
-                            .append("\"shiftTemplateId\":")
-                            .append(StaffAssignmentSupport.jsonNumber(template.getShiftTemplateId())).append(',')
-                            .append("\"floorId\":")
-                            .append(StaffAssignmentSupport.jsonNumber(floor.getFloorId())).append(',')
-                            .append("\"startAt\":")
-                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(cellStart)))
-                            .append(',')
-                            .append("\"endAt\":")
-                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(cellEnd)))
-                            .append(',')
-                            .append("\"plannedStartAt\":")
-                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(planned[0])))
-                            .append(',')
-                            .append("\"plannedEndAt\":")
-                            .append(StaffAssignmentSupport.jsonString(StaffAssignmentSupport.formatDate(planned[1])))
-                            .append(',')
-                            .append("\"status\":").append(StaffAssignmentSupport.jsonString(status)).append(',')
-                            .append("\"phase\":").append(StaffAssignmentSupport.jsonString(phase)).append(',')
-                            .append("\"assignable\":").append(assignable ? "true" : "false").append(',')
-                            .append("\"assignments\":[");
-                    for (int m = 0; m < matches.size(); m++) {
-                        if (m > 0) {
-                            cells.append(',');
-                        }
-                        cells.append(StaffAssignmentSupport.toAssignmentJson(matches.get(m)));
-                    }
-                    cells.append("]}");
+                    cells.add(JsonResponse.obj(
+                            "date", StaffAssignmentSupport.formatDateKey(day),
+                            "shiftTemplateId", template.getShiftTemplateId(),
+                            "floorId", floor.getFloorId(),
+                            "startAt", StaffAssignmentSupport.formatDate(cellStart),
+                            "endAt", StaffAssignmentSupport.formatDate(cellEnd),
+                            "plannedStartAt", StaffAssignmentSupport.formatDate(planned[0]),
+                            "plannedEndAt", StaffAssignmentSupport.formatDate(planned[1]),
+                            "status", status, "phase", phase,
+                            "assignable", Boolean.valueOf(assignable),
+                            "assignments", JsonResponse.mapList(matches, StaffAssignmentSupport::assignmentMap)));
                 }
             }
         }
-        cells.append(']');
         board.open = open;
         board.filled = filled;
         board.missed = missed;
         board.total = total;
-        board.cellsJson = cells.toString();
+        board.cells = cells;
         board.hoursByTemplate = hoursByTemplate;
         board.unmatched = collectUnmatched(rows, consumed, from, to);
         return board;
@@ -1586,7 +1439,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
         return leftovers;
     }
 
-    private int countShiftsThisWeek(List<Staffassignment> rows, Integer staffId, Date weekFrom, Date weekTo) {
+    private static int countShiftsThisWeek(List<Staffassignment> rows, Integer staffId, Date weekFrom, Date weekTo) {
         if (staffId == null || rows == null) {
             return 0;
         }
@@ -1623,97 +1476,38 @@ public class StaffAssignmentController extends BaseHttpServlet {
         int filled;
         int missed;
         int total;
-        String cellsJson;
+        List<Map<String, Object>> cells;
 
-        String toJson() {
-            StringBuilder json = new StringBuilder();
-            json.append('{');
-            json.append("\"building\":{")
-                    .append("\"buildingId\":")
-                    .append(StaffAssignmentSupport.jsonNumber(building.getBuildingId())).append(',')
-                    .append("\"code\":").append(StaffAssignmentSupport.jsonString(building.getCode())).append(',')
-                    .append("\"name\":").append(StaffAssignmentSupport.jsonString(building.getName()))
-                    .append("},");
-            json.append("\"templates\":[");
-            for (int i = 0; i < templates.size(); i++) {
-                if (i > 0) {
-                    json.append(',');
-                }
-                json.append(boardTemplateJson(templates.get(i)));
-            }
-            json.append("],\"floors\":[");
-            for (int i = 0; i < floors.size(); i++) {
-                if (i > 0) {
-                    json.append(',');
-                }
-                Floor floor = floors.get(i);
-                json.append('{')
-                        .append("\"floorId\":").append(StaffAssignmentSupport.jsonNumber(floor.getFloorId()))
-                        .append(',')
-                        .append("\"floorCode\":").append(StaffAssignmentSupport.jsonString(floor.getFloorCode()))
-                        .append(',')
-                        .append("\"name\":").append(StaffAssignmentSupport.jsonString(floor.getName()))
-                        .append('}');
-            }
-            json.append("],\"staff\":[");
+        Map<String, Object> toMap() {
             int noShifts = 0;
+            List<Map<String, Object>> staffOut = new ArrayList<>();
             for (int i = 0; i < staff.size(); i++) {
-                if (i > 0) {
-                    json.append(',');
-                }
                 Staff person = staff.get(i);
-                int shifts = 0;
-                String fromKey = StaffAssignmentSupport.formatDateKey(from);
-                String toKey = StaffAssignmentSupport.formatDateKey(to);
-                for (int r = 0; r < rows.size(); r++) {
-                    Staffassignment row = rows.get(r);
-                    if (StaffAssignmentSupport.isCancelled(row)) {
-                        continue;
-                    }
-                    if (row.getStaffId() == null || !person.getStaffId().equals(row.getStaffId().getStaffId())) {
-                        continue;
-                    }
-                    String startKey = StaffAssignmentSupport.formatDateKey(row.getStartAt());
-                    if (startKey.compareTo(fromKey) >= 0 && startKey.compareTo(toKey) <= 0) {
-                        shifts++;
-                    }
-                }
+                int shifts = countShiftsThisWeek(rows, person.getStaffId(), from, to);
                 if (shifts == 0) {
                     noShifts++;
                 }
-                json.append('{')
-                        .append("\"staffId\":").append(StaffAssignmentSupport.jsonNumber(person.getStaffId()))
-                        .append(',')
-                        .append("\"name\":").append(StaffAssignmentSupport.jsonString(person.getName()))
-                        .append(',')
-                        .append("\"role\":").append(StaffAssignmentSupport.jsonString(person.getRole()))
-                        .append(',')
-                        .append("\"shiftsThisWeek\":").append(shifts)
-                        .append('}');
+                staffOut.add(JsonResponse.obj(
+                        "staffId", person.getStaffId(), "name", person.getName(),
+                        "role", person.getRole(), "shiftsThisWeek", Integer.valueOf(shifts)));
             }
-            json.append("],\"summary\":{")
-                    .append("\"open\":").append(open).append(',')
-                    .append("\"filled\":").append(filled).append(',')
-                    .append("\"missed\":").append(missed).append(',')
-                    .append("\"total\":").append(total).append(',')
-                    .append("\"staffWithNoShifts\":").append(noShifts)
-                    .append("},\"cells\":").append(cellsJson)
-                    .append(",\"unmatched\":[");
-            if (unmatched != null) {
-                for (int i = 0; i < unmatched.size(); i++) {
-                    if (i > 0) {
-                        json.append(',');
-                    }
-                    json.append(StaffAssignmentSupport.toAssignmentJson(unmatched.get(i)));
-                }
-            }
-            json.append(']');
-            json.append('}');
-            return json.toString();
+            return JsonResponse.obj(
+                    "building", JsonResponse.obj("buildingId", building.getBuildingId(),
+                            "code", building.getCode(), "name", building.getName()),
+                    "templates", JsonResponse.mapList(templates, this::boardTemplateMap),
+                    "floors", JsonResponse.mapList(floors, floor -> JsonResponse.obj(
+                            "floorId", floor.getFloorId(), "floorCode", floor.getFloorCode(),
+                            "name", floor.getName())),
+                    "staff", staffOut,
+                    "summary", JsonResponse.obj("open", Integer.valueOf(open), "filled", Integer.valueOf(filled),
+                            "missed", Integer.valueOf(missed), "total", Integer.valueOf(total),
+                            "staffWithNoShifts", Integer.valueOf(noShifts)),
+                    "cells", cells,
+                    "unmatched", JsonResponse.mapList(unmatched, StaffAssignmentSupport::assignmentMap));
         }
 
         /** Template plus the hours it actually ran this week (null when the week is empty). */
-        private String boardTemplateJson(Shifttemplate template) {
+        private Map<String, Object> boardTemplateMap(Shifttemplate template) {
             Set<String> hours = hoursByTemplate == null
                     ? null
                     : hoursByTemplate.get(template.getShiftTemplateId());
@@ -1725,7 +1519,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 effectiveStart = parts[0];
                 effectiveEnd = parts.length > 1 ? parts[1] : null;
             }
-            return StaffAssignmentSupport.toBoardTemplateJson(template, effectiveStart, effectiveEnd,
+            return StaffAssignmentSupport.boardTemplateMap(template, effectiveStart, effectiveEnd,
                     hoursVary);
         }
     }

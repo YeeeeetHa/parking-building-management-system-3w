@@ -10,6 +10,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dto.MonthlyPassPlan;
+import utils.JsonResponse;
 
 /**
  * Updates an existing monthly-pass pricing plan (manager only).
@@ -22,7 +23,7 @@ public class MonthlyPassPlanUpdateController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         String body;
         try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
             body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
@@ -30,20 +31,20 @@ public class MonthlyPassPlanUpdateController extends HttpServlet {
 
         String role = MonthlyPassSupport.getStaffRole(request);
         if (!"manager".equals(role)) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                     "Plan tier creation and modification is restricted to managers.");
             return;
         }
         String planIdStr = MonthlyPassSupport.extractParam(request, body, "planId");
         if (planIdStr == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Plan ID is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Plan ID is required.");
             return;
         }
         try {
             MonthlyPassPlan plan = MonthlyPassSupport.planDao()
                     .findMonthlyPassPlan(Integer.parseInt(planIdStr.trim()));
             if (plan == null) {
-                MonthlyPassSupport.writeError(response, HttpServletResponse.SC_NOT_FOUND, "Plan not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Plan not found.");
                 return;
             }
             BigDecimal previousPrice = plan.getMonthlyPrice();
@@ -62,9 +63,9 @@ public class MonthlyPassPlanUpdateController extends HttpServlet {
                     "MONTHLY_PASS_PLAN_UPDATE", "MonthlyPassPlan", String.valueOf(plan.getPlanId()),
                     "price=" + previousPrice + "->" + plan.getMonthlyPrice()
                             + ", active=" + previousActive + "->" + plan.getIsActive());
-            response.getWriter().write("{\"success\":true,\"message\":\"Plan updated successfully.\"}");
+            JsonResponse.ok(response, "message", "Plan updated successfully.");
         } catch (Exception e) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Failed to update plan: " + e.getMessage());
         }
     }

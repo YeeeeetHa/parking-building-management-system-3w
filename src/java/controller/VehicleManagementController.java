@@ -9,6 +9,7 @@ import dto.VehicleOwnershipHistory;
 import dto.Vehicletype;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 import java.io.IOException;
@@ -60,7 +61,7 @@ public class VehicleManagementController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJsonResponse(response);
+        JsonResponse.prepare(response);
 
         String token = AuthUtils.requireRole(request, response, staffSessionStore, "manager");
         if (token == null) {
@@ -109,42 +110,25 @@ public class VehicleManagementController extends HttpServlet {
             Map<Integer, List<VehicleOwnershipHistory>> historyByVehicle = groupHistory(ids);
             VehicleJpaController.DirectoryStats stats = vehicleDao.loadDirectoryStats();
 
-            StringBuilder json = new StringBuilder("{\"success\":true,\"vehicles\":[");
-            boolean firstVeh = true;
-            for (Vehicle v : vehicles) {
-                if (!firstVeh) json.append(",");
-                firstVeh = false;
-                appendVehicle(json, v, historyByVehicle.get(v.getVehicleId()));
-            }
-            json.append("],")
-                .append("\"page\":").append(page).append(",")
-                .append("\"pageSize\":").append(pageSize).append(",")
-                .append("\"total\":").append(total).append(",")
-                .append("\"totalPages\":").append(totalPages).append(",")
-                .append("\"stats\":{")
-                .append("\"total\":").append(stats.total).append(",")
-                .append("\"cars\":").append(stats.cars).append(",")
-                .append("\"motorbikes\":").append(stats.motorbikes).append(",")
-                .append("\"disputed\":").append(stats.disputed)
-                .append("},")
-                .append("\"vehicleTypes\":[");
-            boolean firstType = true;
-            List<Vehicletype> types = vehicleTypeDao.findVehicletypeEntities();
-            for (Vehicletype type : types) {
+            List<String> vehicleTypes = new ArrayList<String>();
+            for (Vehicletype type : vehicleTypeDao.findVehicletypeEntities()) {
                 if (type == null || type.getTypeName() == null || type.getTypeName().trim().isEmpty()) continue;
                 if (!type.getIsActive()) continue;
-                if (!firstType) json.append(",");
-                firstType = false;
-                json.append("\"").append(escapeJson(type.getTypeName())).append("\"");
+                vehicleTypes.add(type.getTypeName());
             }
-            json.append("]}");
-            response.getWriter().write(json.toString());
+
+            JsonResponse.ok(response,
+                    "vehicles", JsonResponse.mapList(vehicles, v -> vehiclePayload(v, historyByVehicle.get(v.getVehicleId()))),
+                    "page", page, "pageSize", pageSize,
+                    "total", total, "totalPages", totalPages,
+                    "stats", stats, "vehicleTypes", vehicleTypes);
         } catch (Exception ex) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to fetch vehicle directory: " + ex.getMessage());
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to fetch vehicle directory: " + ex.getMessage());
         }
     }
 
-    private void appendVehicle(StringBuilder json, Vehicle v, List<VehicleOwnershipHistory> history) {
+    private Map<String, Object> vehiclePayload(Vehicle v, List<VehicleOwnershipHistory> history) {
         Integer typeId = 0;
         String typeName = "";
         if (v.getVehicleTypeId() != null) {
@@ -156,43 +140,26 @@ public class VehicleManagementController extends HttpServlet {
             }
         }
 
-        json.append("{")
-            .append("\"vehicleId\":").append(v.getVehicleId()).append(",")
-            .append("\"licensePlate\":\"").append(escapeJson(v.getLicensePlate())).append("\",")
-            .append("\"vehicleTypeId\":").append(typeId).append(",")
-            .append("\"vehicleTypeName\":\"").append(escapeJson(typeName)).append("\",")
-            .append("\"model\":\"").append(v.getModel() != null ? escapeJson(v.getModel()) : "").append("\",")
-            .append("\"color\":\"").append(v.getColor() != null ? escapeJson(v.getColor()) : "").append("\",")
-            .append("\"registrationCard\":\"").append(v.getRegistrationCard() != null ? escapeJson(v.getRegistrationCard()) : "").append("\",")
-            .append("\"createdAt\":\"").append(formatTimestamp(v.getCreatedAt())).append("\",");
-
         Customer owner = v.getCustomerId();
-        if (owner != null) {
-            json.append("\"owner\":{")
-                .append("\"customerId\":").append(owner.getCustomerId()).append(",")
-                .append("\"name\":\"").append(escapeJson(owner.getName())).append("\",")
-                .append("\"email\":\"").append(escapeJson(owner.getEmail())).append("\"")
-                .append("},");
-        } else {
-            json.append("\"owner\":null,");
-        }
+        Map<String, Object> ownerMap = owner == null ? null : JsonResponse.obj(
+                "customerId", owner.getCustomerId(),
+                "name", JsonResponse.str(owner.getName()),
+                "email", JsonResponse.str(owner.getEmail()));
 
-        json.append("\"history\":[");
-        boolean firstHist = true;
-        if (history != null) {
-            for (VehicleOwnershipHistory h : history) {
-                if (!firstHist) json.append(",");
-                firstHist = false;
-                json.append("{")
-                    .append("\"historyId\":").append(h.getHistoryId()).append(",")
-                    .append("\"oldOwnerName\":\"").append(h.getOldCustomer() != null ? escapeJson(h.getOldCustomer().getName()) : "None").append("\",")
-                    .append("\"newOwnerName\":\"").append(h.getNewCustomer() != null ? escapeJson(h.getNewCustomer().getName()) : "None").append("\",")
-                    .append("\"changedAt\":\"").append(formatTimestamp(h.getChangedAt())).append("\",")
-                    .append("\"notes\":\"").append(h.getNotes() != null ? escapeJson(h.getNotes()) : "").append("\"")
-                    .append("}");
-            }
-        }
-        json.append("]}");
+        List<Object> historyList = JsonResponse.mapList(history, h -> JsonResponse.obj(
+                "historyId", h.getHistoryId(),
+                "oldOwnerName", h.getOldCustomer() != null ? JsonResponse.str(h.getOldCustomer().getName()) : "None",
+                "newOwnerName", h.getNewCustomer() != null ? JsonResponse.str(h.getNewCustomer().getName()) : "None",
+                "changedAt", JsonResponse.fmtDate(h.getChangedAt(), "yyyy-MM-dd HH:mm:ss"),
+                "notes", JsonResponse.str(h.getNotes())));
+
+        return JsonResponse.obj(
+                "vehicleId", v.getVehicleId(), "licensePlate", JsonResponse.str(v.getLicensePlate()),
+                "vehicleTypeId", typeId, "vehicleTypeName", JsonResponse.str(typeName),
+                "model", JsonResponse.str(v.getModel()), "color", JsonResponse.str(v.getColor()),
+                "registrationCard", JsonResponse.str(v.getRegistrationCard()),
+                "createdAt", JsonResponse.fmtDate(v.getCreatedAt(), "yyyy-MM-dd HH:mm:ss"),
+                "owner", ownerMap, "history", historyList);
     }
 
     private Map<Integer, List<VehicleOwnershipHistory>> groupHistory(List<Integer> ids) {
@@ -243,27 +210,5 @@ public class VehicleManagementController extends HttpServlet {
 
     private String trim(String value) {
         return value == null ? "" : value.trim();
-    }
-
-    private void prepareJsonResponse(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-    }
-
-    private void writeError(HttpServletResponse response, int statusCode, String errMessage) throws IOException {
-        prepareJsonResponse(response);
-        response.setStatus(statusCode);
-        response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(errMessage) + "\"}");
-    }
-
-    private String escapeJson(String rawText) {
-        if (rawText == null) return "";
-        return rawText.replace("\\", "\\\\").replace("\"", "\\\"")
-                      .replace("\n", "\\n").replace("\r", "\\r");
-    }
-
-    private String formatTimestamp(Date time) {
-        if (time == null) return "";
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(time);
     }
 }

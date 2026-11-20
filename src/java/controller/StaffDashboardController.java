@@ -10,6 +10,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
@@ -35,37 +36,21 @@ public class StaffDashboardController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         if (AuthUtils.requireRole(request, response, sessions,
                 "manager", "staff", "attendant") == null) {
             return;
         }
         try {
             AnalyticsFilter filter = AnalyticsSupport.parseFilter(request);
-            response.getWriter().print(AnalyticsSupport.dashboardJson(
+            JsonResponse.sendRaw(response, AnalyticsSupport.dashboardJson(
                     analyticsDao.getDashboard(filter)));
         } catch (IllegalArgumentException exception) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, exception.getMessage());
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, exception.getMessage());
         } catch (Exception exception) {
             log("Unable to generate dashboard analytics", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Unable to load dashboard data.");
         }
-    }
-
-    private void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-    }
-
-    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        response.setStatus(status);
-        response.getWriter().print("{\"success\":false,\"message\":\""
-                + escape(message) + "\"}");
-    }
-
-    private String escape(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\r", "\\r").replace("\n", "\\n");
     }
 }

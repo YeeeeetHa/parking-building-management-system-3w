@@ -7,8 +7,10 @@ import dao.WalkInJpaController.WalkInException;
 import dao.WalkInJpaController.WalkInResult;
 import dao.ParkingslotJpaController;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -16,6 +18,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 import utils.WalkInRequestValidator;
 import utils.WalkInRequestValidator.ValidationResult;
@@ -34,7 +37,8 @@ public class WalkInController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        response.setHeader("Cache-Control", "no-store");
+        JsonResponse.prepare(response);
         AuthContext auth = authenticate(request, response);
         if (auth == null) {
             return;
@@ -48,28 +52,23 @@ public class WalkInController extends HttpServlet {
             return;
         }
         if (!request.getServletPath().endsWith("/slots")) {
-            writeError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
                     "Use GET /slots or POST /walk-ins.");
             return;
         }
 
         Integer vehicleTypeId = parsePositiveInteger(request.getParameter("vehicleTypeId"));
         if (vehicleTypeId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_VEHICLE_TYPE",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_VEHICLE_TYPE",
                     "Select a valid vehicle type.");
             return;
         }
         try {
             List<SlotOption> slots = walkIns.findAvailableSlots(vehicleTypeId.intValue());
-            StringBuilder json = new StringBuilder("{\"success\":true,\"slots\":[");
-            for (int i = 0; i < slots.size(); i++) {
-                if (i > 0) json.append(',');
-                json.append(slotJson(slots.get(i)));
-            }
-            response.getWriter().write(json.append("]}").toString());
+            JsonResponse.ok(response, "slots", JsonResponse.mapList(slots, this::slotMap));
         } catch (RuntimeException exception) {
             log("Unable to load walk-in slots", exception);
-            writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
                     "Parking availability is temporarily unavailable.");
         }
     }
@@ -77,17 +76,12 @@ public class WalkInController extends HttpServlet {
     private void writeAvailableQrCards(HttpServletResponse response) throws IOException {
         try {
             List<QrCardOption> cards = walkIns.findAvailableQrCards();
-            StringBuilder json = new StringBuilder("{\"success\":true,\"cards\":[");
-            for (int i = 0; i < cards.size(); i++) {
-                if (i > 0) json.append(',');
-                QrCardOption card = cards.get(i);
-                json.append("{\"cardCode\":\"").append(escapeJson(card.getCardCode()))
-                        .append("\",\"qrCardText\":\"").append(escapeJson(card.getQrCardText())).append("\"}");
-            }
-            response.getWriter().write(json.append("]}").toString());
+            JsonResponse.ok(response, "cards", JsonResponse.mapList(cards,
+                    c -> JsonResponse.obj("cardCode", JsonResponse.str(c.getCardCode()),
+                            "qrCardText", JsonResponse.str(c.getQrCardText()))));
         } catch (RuntimeException exception) {
             log("Unable to load walk-in QR cards", exception);
-            writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
                     "Fixed QR cards are temporarily unavailable.");
         }
     }
@@ -95,7 +89,7 @@ public class WalkInController extends HttpServlet {
     private void handleAutoPick(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Integer vehicleTypeId = parsePositiveInteger(request.getParameter("vehicleTypeId"));
         if (vehicleTypeId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_VEHICLE_TYPE",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_VEHICLE_TYPE",
                     "Select a valid vehicle type.");
             return;
         }
@@ -110,22 +104,17 @@ public class WalkInController extends HttpServlet {
             Date arrival = new Date();
             Date departure = new Date(arrival.getTime() + 2L * 60L * 60L * 1000L);
             List<Object[]> rows = slotDao.findAutoPickSlots(vehicleTypeId, arrival, departure, null, limit);
-            StringBuilder json = new StringBuilder("{\"success\":true,\"slots\":[");
-            for (int i = 0; i < rows.size(); i++) {
-                if (i > 0) json.append(',');
-                Object[] row = rows.get(i);
-                // Row: [slotId, slotCode, areaId, areaCode, floorId, floorName,
-                //       buildingName, slotType, buildingId, buildingCode,
-                //       floorCode, mapLayout, status]
-                json.append(slotJson(new SlotOption(
+            List<Map<String, Object>> slots = new ArrayList<>(rows.size());
+            for (Object[] row : rows) {
+                slots.add(slotMap(new SlotOption(
                         toInt(row[0]), str(row[1]), str(row[7]), str(row[3]), str(row[12]),
                         toInt(row[2]), str(row[11]), toInt(row[4]), str(row[5]), str(row[10]),
                         toInt(row[8]), str(row[9]), str(row[6]))));
             }
-            response.getWriter().write(json.append("]}").toString());
+            JsonResponse.ok(response, "slots", slots);
         } catch (RuntimeException exception) {
             log("Unable to auto-select walk-in slot", exception);
-            writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
                     "Parking availability is temporarily unavailable.");
         }
     }
@@ -133,14 +122,15 @@ public class WalkInController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        response.setHeader("Cache-Control", "no-store");
+        JsonResponse.prepare(response);
         request.setCharacterEncoding("UTF-8");
         AuthContext auth = authenticate(request, response);
         if (auth == null) {
             return;
         }
         if (request.getServletPath().endsWith("/slots") || request.getServletPath().endsWith("/qr-cards")) {
-            writeError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
                     "Slot discovery only supports GET.");
             return;
         }
@@ -156,7 +146,8 @@ public class WalkInController extends HttpServlet {
         ValidationResult validation = WalkInRequestValidator.validate(customerName, email, licensePlate,
                 vehicleTypeId, slotId, idempotencyKey);
         if (!validation.isValid()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, validation.getCode(), validation.getMessage());
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
+                    validation.getCode(), validation.getMessage());
             return;
         }
 
@@ -169,13 +160,23 @@ public class WalkInController extends HttpServlet {
                 sendConfirmationEmailAsync(result.getBookingId(), result.getTicketId(), result.getSlotCode(), result.getQrText());
             }
 
-            response.setStatus(result.isReplayed() ? HttpServletResponse.SC_OK : HttpServletResponse.SC_CREATED);
-            response.getWriter().write(resultJson(result));
+            JsonResponse.status(response,
+                    result.isReplayed() ? HttpServletResponse.SC_OK : HttpServletResponse.SC_CREATED, true,
+                    "replayed", result.isReplayed(), "bookingId", result.getBookingId(),
+                    "ticketId", result.getTicketId(), "qrText", JsonResponse.str(result.getQrText()),
+                    "qrCardCode", JsonResponse.str(result.getQrCardCode()),
+                    "qrCardText", JsonResponse.str(result.getQrCardText()),
+                    "slotCode", JsonResponse.str(result.getSlotCode()),
+                    "licensePlate", JsonResponse.str(result.getLicensePlate()),
+                    "vehicleType", JsonResponse.str(result.getVehicleType()),
+                    "customerName", JsonResponse.str(result.getCustomerName()),
+                    "customerEmail", JsonResponse.str(result.getCustomerEmail()),
+                    "entryTime", JsonResponse.str(result.getEntryTime()), "status", "CHECKED_IN");
         } catch (WalkInException exception) {
-            writeError(response, exception.getHttpStatus(), exception.getCode(), exception.getMessage());
+            JsonResponse.errorKey(response, exception.getHttpStatus(), exception.getCode(), exception.getMessage());
         } catch (RuntimeException exception) {
             log("Walk-in creation failed", exception);
-            writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
                     "The walk-in could not be completed. No partial check-in was saved; retry with the same request.");
         }
     }
@@ -197,39 +198,10 @@ public class WalkInController extends HttpServlet {
         try {
             return new AuthContext(Integer.parseInt(sessions.getStaffIdByToken(token)));
         } catch (RuntimeException exception) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED",
                     "The staff session is invalid.");
             return null;
         }
-    }
-
-    private String resultJson(WalkInResult result) {
-        return "{\"success\":true,\"replayed\":" + result.isReplayed()
-                + ",\"bookingId\":" + result.getBookingId()
-                + ",\"ticketId\":" + result.getTicketId()
-                + ",\"qrText\":\"" + escapeJson(result.getQrText())
-                + "\",\"qrCardCode\":\"" + escapeJson(result.getQrCardCode())
-                + "\",\"qrCardText\":\"" + escapeJson(result.getQrCardText())
-                + "\",\"slotCode\":\"" + escapeJson(result.getSlotCode())
-                + "\",\"licensePlate\":\"" + escapeJson(result.getLicensePlate())
-                + "\",\"vehicleType\":\"" + escapeJson(result.getVehicleType())
-                + "\",\"customerName\":\"" + escapeJson(result.getCustomerName())
-                + "\",\"customerEmail\":\"" + escapeJson(result.getCustomerEmail())
-                + "\",\"entryTime\":\"" + escapeJson(result.getEntryTime())
-                + "\",\"status\":\"CHECKED_IN\"}";
-    }
-
-    private void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Cache-Control", "no-store");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-    }
-
-    private void writeError(HttpServletResponse response, int status, String code, String message)
-            throws IOException {
-        response.setStatus(status);
-        response.getWriter().write("{\"success\":false,\"error\":\"" + escapeJson(code)
-                + "\",\"message\":\"" + escapeJson(message) + "\"}");
     }
 
     private Integer parsePositiveInteger(String value) {
@@ -260,26 +232,16 @@ public class WalkInController extends HttpServlet {
         }
     }
 
-    private String slotJson(SlotOption slot) {
-        return "{\"slotId\":" + slot.getSlotId()
-                + ",\"slotCode\":\"" + escapeJson(slot.getSlotCode())
-                + "\",\"slotType\":\"" + escapeJson(slot.getSlotType())
-                + "\",\"status\":\"" + escapeJson(slot.getStatus())
-                + "\",\"areaId\":\"" + (slot.getAreaId() > 0 ? String.valueOf(slot.getAreaId()) : "")
-                + "\",\"areaCode\":\"" + escapeJson(slot.getAreaCode())
-                + "\",\"mapLayout\":\"" + escapeJson(slot.getMapLayout())
-                + "\",\"floorId\":\"" + (slot.getFloorId() > 0 ? String.valueOf(slot.getFloorId()) : "")
-                + "\",\"floorName\":\"" + escapeJson(slot.getFloorName())
-                + "\",\"floorCode\":\"" + escapeJson(slot.getFloorCode())
-                + "\",\"buildingId\":\"" + (slot.getBuildingId() > 0 ? String.valueOf(slot.getBuildingId()) : "")
-                + "\",\"buildingCode\":\"" + escapeJson(slot.getBuildingCode())
-                + "\",\"buildingName\":\"" + escapeJson(slot.getBuildingName())
-                + "\"}";
-    }
-
-    private String escapeJson(String value) {
-        return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\r", "\\r").replace("\n", "\\n");
+    private Map<String, Object> slotMap(SlotOption slot) {
+        return JsonResponse.obj("slotId", slot.getSlotId(), "slotCode", JsonResponse.str(slot.getSlotCode()),
+                "slotType", JsonResponse.str(slot.getSlotType()), "status", JsonResponse.str(slot.getStatus()),
+                "areaId", slot.getAreaId() > 0 ? String.valueOf(slot.getAreaId()) : "",
+                "areaCode", JsonResponse.str(slot.getAreaCode()), "mapLayout", JsonResponse.str(slot.getMapLayout()),
+                "floorId", slot.getFloorId() > 0 ? String.valueOf(slot.getFloorId()) : "",
+                "floorName", JsonResponse.str(slot.getFloorName()), "floorCode", JsonResponse.str(slot.getFloorCode()),
+                "buildingId", slot.getBuildingId() > 0 ? String.valueOf(slot.getBuildingId()) : "",
+                "buildingCode", JsonResponse.str(slot.getBuildingCode()),
+                "buildingName", JsonResponse.str(slot.getBuildingName()));
     }
 
     private void sendConfirmationEmailAsync(final int bookingId, final int ticketId, final String slotCode, final String qrText) {

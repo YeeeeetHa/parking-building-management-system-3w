@@ -10,6 +10,8 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import utils.JsonResponse;
+
 /**
  * Returns the slot map for the booking UI.
  */
@@ -21,17 +23,17 @@ public class PaymentSlotsController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        PaymentSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         try {
             Date arrival = PaymentSupport.optionalDate(request.getParameter("arrivalTime"));
             Date departure = PaymentSupport.optionalDate(request.getParameter("departureTime"));
             if ((arrival == null) != (departure == null)) {
-                PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                         "Provide both arrival and departure time.");
                 return;
             }
             if (arrival != null && !departure.after(arrival)) {
-                PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                         "Departure time must be after arrival time.");
                 return;
             }
@@ -41,27 +43,18 @@ public class PaymentSlotsController extends HttpServlet {
             String ownHoldToken = PaymentSupport.trim(request.getParameter("holdToken"));
             List<String[]> slots = PaymentSupport.slotDao()
                     .getAllSlotsForMap(arrival, departure, ownHoldId, ownHoldToken);
-            StringBuilder json = new StringBuilder("[");
-            for (int i = 0; i < slots.size(); i++) {
-                if (i > 0) json.append(',');
-                String[] s = slots.get(i);
-                json.append("{\"slotId\":").append(s[0])
-                        .append(",\"slotCode\":\"").append(PaymentSupport.escapeJson(s[1]))
-                        .append("\",\"slotType\":\"").append(PaymentSupport.escapeJson(s[2]))
-                        .append("\",\"status\":\"").append(PaymentSupport.escapeJson(s[3]))
-                        .append("\",\"areaId\":\"").append(PaymentSupport.escapeJson(s[4]))
-                        .append("\",\"areaCode\":\"").append(PaymentSupport.escapeJson(s[5]))
-                        .append("\",\"mapLayout\":\"")
-                        .append(PaymentSupport.escapeJson(s.length > 6 && s[6] != null ? s[6] : "STANDARD_CAR"))
-                        .append("\",\"floorId\":\"").append(PaymentSupport.escapeJson(s.length > 7 ? s[7] : ""))
-                        .append("\",\"floorName\":\"").append(PaymentSupport.escapeJson(s.length > 8 ? s[8] : ""))
-                        .append("\",\"floorCode\":\"").append(PaymentSupport.escapeJson(s.length > 9 ? s[9] : ""))
-                        .append("\",\"buildingId\":\"").append(PaymentSupport.escapeJson(s.length > 10 ? s[10] : ""))
-                        .append("\",\"buildingCode\":\"").append(PaymentSupport.escapeJson(s.length > 11 ? s[11] : ""))
-                        .append("\",\"buildingName\":\"")
-                        .append(PaymentSupport.escapeJson(s.length > 12 ? s[12] : "")).append("\"}");
-            }
-            response.getWriter().write(json.append(']').toString());
+            JsonResponse.send(response, JsonResponse.mapList(slots, s -> JsonResponse.obj(
+                    "slotId", PaymentSupport.parseInteger(s[0]),
+                    "slotCode", JsonResponse.str(s[1]), "slotType", JsonResponse.str(s[2]),
+                    "status", JsonResponse.str(s[3]), "areaId", JsonResponse.str(s[4]),
+                    "areaCode", JsonResponse.str(s[5]),
+                    "mapLayout", s.length > 6 && s[6] != null ? s[6] : "STANDARD_CAR",
+                    "floorId", JsonResponse.str(s.length > 7 ? s[7] : ""),
+                    "floorName", JsonResponse.str(s.length > 8 ? s[8] : ""),
+                    "floorCode", JsonResponse.str(s.length > 9 ? s[9] : ""),
+                    "buildingId", JsonResponse.str(s.length > 10 ? s[10] : ""),
+                    "buildingCode", JsonResponse.str(s.length > 11 ? s[11] : ""),
+                    "buildingName", JsonResponse.str(s.length > 12 ? s[12] : ""))));
         } catch (Exception exception) {
             throw new ServletException(exception);
         }

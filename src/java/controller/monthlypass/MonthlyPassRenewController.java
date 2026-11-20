@@ -11,6 +11,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dto.MonthlyPass;
+import utils.JsonResponse;
 import utils.VNPayService;
 
 /**
@@ -24,7 +25,7 @@ public class MonthlyPassRenewController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         String body;
         try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
             body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
@@ -33,22 +34,19 @@ public class MonthlyPassRenewController extends HttpServlet {
         String passIdStr = MonthlyPassSupport.extractParam(request, body, "passId");
         String paymentMethod = MonthlyPassSupport.extractParam(request, body, "paymentMethod");
         if (passIdStr == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Missing pass ID to renew.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing pass ID to renew.");
             return;
         }
         Integer passId;
         try {
             passId = Integer.parseInt(passIdStr);
         } catch (NumberFormatException exception) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Invalid pass ID format.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid pass ID format.");
             return;
         }
         MonthlyPass pass = MonthlyPassSupport.passDao().findMonthlyPass(passId);
         if (pass == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_NOT_FOUND,
-                    "Subscription record not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Subscription record not found.");
             return;
         }
         boolean isStaff = MonthlyPassSupport.isStaffAuthenticated(request);
@@ -56,8 +54,7 @@ public class MonthlyPassRenewController extends HttpServlet {
         boolean isOwner = custId != null && pass.getCustomer() != null
                 && pass.getCustomer().getCustomerId().equals(custId);
         if (!isStaff && !isOwner) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
-                    "Access denied for renewing this pass.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN, "Access denied for renewing this pass.");
             return;
         }
         try {
@@ -83,22 +80,21 @@ public class MonthlyPassRenewController extends HttpServlet {
                         "Gia han ve thang " + pass.getLicensePlate(), returnUrl,
                         MonthlyPassSupport.getClientIp(request));
 
-                response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,"
-                        + "\"message\":\"Redirecting to VNPay\",\"paymentUrl\":\"" + paymentUrl
-                        + "\",\"pass\":" + MonthlyPassSupport.passToJson(pass) + "}");
+                JsonResponse.ok(response, "requiresRedirect", true, "message", "Redirecting to VNPay",
+                        "paymentUrl", JsonResponse.str(paymentUrl), "pass", MonthlyPassSupport.passMap(pass));
                 return;
             }
 
             boolean renewed = MonthlyPassSupport.passDao().renew(pass.getPassId(), 1);
             if (!renewed) {
-                MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Pass cannot be renewed.");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Pass cannot be renewed.");
                 return;
             }
             pass = MonthlyPassSupport.passDao().findMonthlyPass(pass.getPassId());
-            response.getWriter().write("{\"success\":true,\"message\":\"Pass renewed successfully for 30 additional days.\","
-                    + "\"pass\":" + MonthlyPassSupport.passToJson(pass) + "}");
+            JsonResponse.ok(response, "message", "Pass renewed successfully for 30 additional days.",
+                    "pass", MonthlyPassSupport.passMap(pass));
         } catch (Exception e) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Renewal failed: " + e.getMessage());
         }
     }

@@ -9,12 +9,12 @@ import dto.Staff;
 import dto.Ticket;
 import utils.CustomerSessionManager;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Scanner;
 
 import javax.servlet.http.Cookie;
@@ -88,81 +88,64 @@ public final class CustomerIssueSupport {
 
     /* ── JSON serialization ─────────────────────────── */
 
-    public static void appendIssueJson(StringBuilder json, Customerissue issue, String sessionJson,
-                                       List<IssueAttachment> attachments, String contextPath) {
-        json.append('{');
-        json.append("\"customerIssueId\":").append(n(issue.getCustomerIssueId())).append(',');
-        json.append("\"issueType\":\"").append(escape(issue.getIssueType())).append("\",");
-        json.append("\"description\":\"").append(escape(issue.getDescription())).append("\",");
-        json.append("\"status\":\"").append(escape(issue.getStatus())).append("\",");
-        json.append("\"priority\":\"").append(escape(issue.getPriority())).append("\",");
-        json.append("\"staffResponse\":\"").append(escape(issue.getStaffResponse())).append("\",");
-        json.append("\"staffNote\":\"").append(escape(issue.getStaffNote())).append("\",");
-        json.append("\"staffAction\":\"").append(escape(issue.getStaffAction())).append("\",");
-        json.append("\"bookingId\":").append(issue.getBooking() != null ? issue.getBooking().getBookingId() : null).append(',');
-        json.append("\"passId\":").append(issue.getPass() != null ? issue.getPass().getPassId() : null).append(',');
-        json.append("\"ticketId\":").append(issue.getTicket() != null ? issue.getTicket().getTicketId() : null).append(',');
-        json.append("\"licensePlate\":\"").append(escape(issuePlate(issue))).append("\",");
-        json.append("\"customerName\":\"").append(escape(issue.getCustomer() != null ? issue.getCustomer().getName() : "")).append("\",");
-        json.append("\"createdAt\":\"").append(formatDate(issue.getCreatedAt())).append("\",");
-        json.append("\"updatedAt\":\"").append(formatDate(issue.getUpdatedAt())).append("\",");
-        json.append("\"resolvedAt\":\"").append(formatDate(issue.getResolvedAt())).append("\"");
-        if (sessionJson != null) {
-            json.append(",\"session\":").append(sessionJson);
+    public static Map<String, Object> issueMap(Customerissue issue, Map<String, Object> sessionMap,
+            List<IssueAttachment> attachments, String contextPath) {
+        Map<String, Object> map = JsonResponse.obj(
+                "customerIssueId", issue.getCustomerIssueId(), "issueType", JsonResponse.str(issue.getIssueType()),
+                "description", JsonResponse.str(issue.getDescription()), "status", JsonResponse.str(issue.getStatus()),
+                "priority", JsonResponse.str(issue.getPriority()), "staffResponse", JsonResponse.str(issue.getStaffResponse()),
+                "staffNote", JsonResponse.str(issue.getStaffNote()), "staffAction", JsonResponse.str(issue.getStaffAction()),
+                "bookingId", issue.getBooking() != null ? issue.getBooking().getBookingId() : null,
+                "passId", issue.getPass() != null ? issue.getPass().getPassId() : null,
+                "ticketId", issue.getTicket() != null ? issue.getTicket().getTicketId() : null,
+                "licensePlate", JsonResponse.str(issuePlate(issue)),
+                "customerName", issue.getCustomer() != null ? JsonResponse.str(issue.getCustomer().getName()) : "",
+                "createdAt", JsonResponse.fmtDate(issue.getCreatedAt(), DATE_PATTERN),
+                "updatedAt", JsonResponse.fmtDate(issue.getUpdatedAt(), DATE_PATTERN),
+                "resolvedAt", JsonResponse.fmtDate(issue.getResolvedAt(), DATE_PATTERN));
+        if (sessionMap != null) {
+            map.put("session", sessionMap);
         }
-        json.append(",\"attachments\":[");
-        if (attachments != null) {
-            boolean first = true;
-            for (IssueAttachment attachment : attachments) {
-                if (!first) json.append(',');
-                first = false;
-                json.append("{\"attachmentId\":").append(n(attachment.getAttachmentId()))
-                    .append(",\"fileName\":\"").append(escape(attachment.getFileName()))
-                    .append("\",\"filePath\":\"").append(escape(contextPath + attachment.getFilePath()))
-                    .append("\",\"fileType\":\"").append(escape(attachment.getFileType()))
-                    .append("\",\"fileSize\":").append(attachment.getFileSize())
-                    .append('}');
-            }
-        }
-        json.append(']');
-        json.append('}');
+        map.put("attachments", JsonResponse.mapList(attachments, att -> JsonResponse.obj(
+                "attachmentId", att.getAttachmentId(), "fileName", JsonResponse.str(att.getFileName()),
+                "filePath", JsonResponse.str(contextPath) + JsonResponse.str(att.getFilePath()),
+                "fileType", JsonResponse.str(att.getFileType()), "fileSize", att.getFileSize())));
+        return map;
     }
 
     /**
      * Builds the embedded session block for the staff queue. The latest
      * ticket is resolved by the caller so this helper stays stateless.
      */
-    public static String buildSessionJson(Customerissue issue, Ticket latestTicket) {
-        StringBuilder session = new StringBuilder("{");
+    public static Map<String, Object> sessionMap(Customerissue issue, Ticket latestTicket) {
         Integer bookingId = issue.getBooking() != null ? issue.getBooking().getBookingId() : null;
         if (bookingId != null) {
             Booking booking = issue.getBooking();
             Ticket ticket = issue.getTicket() != null ? issue.getTicket() : latestTicket;
-            session.append("\"bookingId\":").append(bookingId).append(',');
-            session.append("\"customerId\":")
-                    .append(booking.getCustomer() == null ? "null" : booking.getCustomer().getCustomerId())
-                    .append(',');
-            session.append("\"accountCustomer\":").append(booking.getCustomer() != null).append(',');
-            session.append("\"ticketId\":").append(ticket != null ? ticket.getTicketId() : null).append(',');
-            session.append("\"licensePlate\":\"").append(escape(booking.getLicensePlate())).append("\",");
             Parkingslot slot = booking.getSlotId();
-            session.append("\"slotCode\":\"").append(escape(slot == null ? "" : slot.getSlotCode())).append("\",");
-            session.append("\"areaCode\":\"").append(escape(slot == null || slot.getAreaId() == null ? "" : slot.getAreaId().getAreaCode())).append("\",");
-            session.append("\"status\":\"").append(escape(booking.getStatus())).append("\",");
-            session.append("\"paymentMethod\":\"").append(escape(booking.getPaymentMethod())).append("\",");
-            session.append("\"entryTime\":\"").append(formatDate(ticket != null ? ticket.getEntryTime() : null)).append("\",");
-            session.append("\"expectedCheckOutAt\":\"").append(formatDate(ticket != null ? ticket.getExpectedCheckOutAt() : null)).append("\",");
-            session.append("\"departureTime\":\"").append(formatDate(booking.getDepartureTime())).append("\"");
-        } else if (issue.getPass() != null) {
-            MonthlyPass pass = issue.getPass();
-            session.append("\"passId\":").append(pass.getPassId()).append(',');
-            session.append("\"licensePlate\":\"").append(escape(pass.getLicensePlate())).append("\",");
-            session.append("\"status\":\"").append(escape(pass.getStatus())).append("\",");
-            session.append("\"startDate\":\"").append(formatDate(pass.getStartDate())).append("\",");
-            session.append("\"endDate\":\"").append(formatDate(pass.getEndDate())).append("\"");
+            return JsonResponse.obj(
+                    "bookingId", bookingId,
+                    "customerId", booking.getCustomer() == null ? null : booking.getCustomer().getCustomerId(),
+                    "accountCustomer", Boolean.valueOf(booking.getCustomer() != null),
+                    "ticketId", ticket != null ? ticket.getTicketId() : null,
+                    "licensePlate", JsonResponse.str(booking.getLicensePlate()),
+                    "slotCode", slot == null ? "" : JsonResponse.str(slot.getSlotCode()),
+                    "areaCode", slot == null || slot.getAreaId() == null ? "" : JsonResponse.str(slot.getAreaId().getAreaCode()),
+                    "status", JsonResponse.str(booking.getStatus()),
+                    "paymentMethod", JsonResponse.str(booking.getPaymentMethod()),
+                    "entryTime", JsonResponse.fmtDate(ticket != null ? ticket.getEntryTime() : null, DATE_PATTERN),
+                    "expectedCheckOutAt", JsonResponse.fmtDate(ticket != null ? ticket.getExpectedCheckOutAt() : null, DATE_PATTERN),
+                    "departureTime", JsonResponse.fmtDate(booking.getDepartureTime(), DATE_PATTERN));
         }
-        session.append('}');
-        return session.toString();
+        if (issue.getPass() != null) {
+            MonthlyPass pass = issue.getPass();
+            return JsonResponse.obj(
+                    "passId", pass.getPassId(), "licensePlate", JsonResponse.str(pass.getLicensePlate()),
+                    "status", JsonResponse.str(pass.getStatus()),
+                    "startDate", JsonResponse.fmtDate(pass.getStartDate(), DATE_PATTERN),
+                    "endDate", JsonResponse.fmtDate(pass.getEndDate(), DATE_PATTERN));
+        }
+        return JsonResponse.obj();
     }
 
     public static String issuePlate(Customerissue issue) {
@@ -272,31 +255,10 @@ public final class CustomerIssueSupport {
     /** Reads a value from a form parameter first, then from the JSON body. */
     public static String value(HttpServletRequest request, String body, String name) {
         String formValue = request.getParameter(name);
-        return trim(formValue).isEmpty() ? trim(extractJsonValue(body, name)) : formValue.trim();
+        return trim(formValue).isEmpty() ? trim(JsonResponse.jsonString(body, name)) : formValue.trim();
     }
 
-    private static String extractJsonValue(String json, String key) {
-        if (json == null || json.isEmpty()) return null;
-        int keyIndex = json.indexOf('"' + key + '"');
-        int colonIndex = keyIndex < 0 ? -1 : json.indexOf(':', keyIndex);
-        if (colonIndex < 0) return null;
-        int start = colonIndex + 1;
-        while (start < json.length() && Character.isWhitespace(json.charAt(start))) start++;
-        if (start >= json.length()) return null;
-        if (json.charAt(start) == '"') {
-            int end = json.indexOf('"', start + 1);
-            return end < 0 ? null : json.substring(start + 1, end);
-        }
-        int end = start;
-        while (end < json.length() && ",}".indexOf(json.charAt(end)) < 0) end++;
-        return json.substring(start, end).trim();
-    }
-
-    /* ── Small string/date helpers ──────────────────── */
-
-    public static String formatDate(Date value) {
-        return value == null ? "" : new SimpleDateFormat(DATE_PATTERN).format(value);
-    }
+    /* ── Small string helpers ───────────────────────── */
 
     public static String trim(String value) {
         return value == null ? "" : value.trim();
@@ -309,14 +271,5 @@ public final class CustomerIssueSupport {
     public static String emptyToNull(String value) {
         String trimmed = trim(value);
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    public static String escape(String value) {
-        return trim(value).replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r");
-    }
-
-    public static String n(Integer value) {
-        return value == null ? "null" : String.valueOf(value);
     }
 }

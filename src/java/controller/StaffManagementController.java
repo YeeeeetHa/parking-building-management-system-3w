@@ -4,6 +4,7 @@ package controller;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.util.List;
+import java.util.Map;
 
 // Jakarta / Servlet API
 import javax.servlet.ServletException;
@@ -21,6 +22,7 @@ import dto.Staff;
 // Project utilities
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.PasswordUtils;
 
 /**
@@ -65,8 +67,7 @@ public class StaffManagementController extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
 
         String token = authorize(request, response, "admin");
         if (token == null) {
@@ -110,45 +111,24 @@ public class StaffManagementController extends HttpServlet {
                 else staffCount++;
             }
 
-            StringBuilder json = new StringBuilder("{\"success\":true,\"metrics\":{");
-            json.append("\"totalStaff\":").append(staffList.size())
-                .append(",\"activeStaff\":").append(activeCount)
-                .append(",\"lockedStaff\":").append(lockedCount)
-                .append(",\"deletedStaff\":").append(deletedCount)
-                .append(",\"loginsToday\":").append(loginsToday)
-                .append(",\"adminsCount\":").append(adminsCount)
-                .append(",\"managersCount\":").append(managersCount)
-                .append(",\"staffCount\":").append(staffCount)
-                .append("},\"staff\":[");
+            Map<String, Object> metrics = JsonResponse.obj(
+                    "totalStaff", staffList.size(), "activeStaff", activeCount,
+                    "lockedStaff", lockedCount, "deletedStaff", deletedCount,
+                    "loginsToday", loginsToday, "adminsCount", adminsCount,
+                    "managersCount", managersCount, "staffCount", staffCount);
 
             java.util.Set<Integer> onlineStaffIds = SessionManager.getOnlineStaffIds();
-            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-            boolean first = true;
-            for (Staff s : staffList) {
-                if (!first) {
-                    json.append(',');
-                }
-                first = false;
-                boolean isOnline = onlineStaffIds.contains(s.getStaffId());
-                String createdAtStr = s.getCreateAt() != null ? sdf.format(s.getCreateAt()) : "";
-                json.append("{\"staff_id\":").append(s.getStaffId())
-                    .append(",\"name\":\"").append(esc(s.getName())).append('"')
-                    .append(",\"phone\":\"").append(esc(s.getPhone())).append('"')
-                    .append(",\"email\":\"").append(esc(s.getEmail())).append('"')
-                    .append(",\"role\":\"").append(esc(s.getRole())).append('"')
-                    .append(",\"status\":\"").append(esc(s.getStatus())).append('"')
-                    .append(",\"is_online\":").append(isOnline)
-                    .append(",\"create_at\":\"").append(createdAtStr).append('"')
-                    .append('}');
-            }
-            json.append("]}");
+            List<Object> staffItems = JsonResponse.mapList(staffList, s -> JsonResponse.obj(
+                    "staff_id", s.getStaffId(), "name", JsonResponse.str(s.getName()),
+                    "phone", JsonResponse.str(s.getPhone()), "email", JsonResponse.str(s.getEmail()),
+                    "role", JsonResponse.str(s.getRole()), "status", JsonResponse.str(s.getStatus()),
+                    "is_online", onlineStaffIds.contains(s.getStaffId()),
+                    "create_at", JsonResponse.fmtDate(s.getCreateAt(), "yyyy-MM-dd HH:mm:ss")));
 
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().print(json.toString());
+            JsonResponse.ok(response, "metrics", metrics, "staff", staffItems);
         } catch (Exception e) {
             e.printStackTrace();
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().print("{\"success\":false,\"message\":\"Server error.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Server error.");
         }
     }
 
@@ -165,8 +145,7 @@ public class StaffManagementController extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
 
         String token = authorize(request, response, "admin");
         if (token == null) {
@@ -200,8 +179,7 @@ public class StaffManagementController extends HttpServlet {
     protected void doPut(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
 
         String token = authorize(request, response, "admin");
         if (token == null) {
@@ -225,8 +203,7 @@ public class StaffManagementController extends HttpServlet {
     protected void doDelete(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
 
         String token = authorize(request, response, "admin");
         if (token == null) {
@@ -271,26 +248,26 @@ public class StaffManagementController extends HttpServlet {
         String password = paramFromBody(body, "password");
 
         if (isBlank(name) || isBlank(email) || isBlank(role) || isBlank(password)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "name, email, role, password are required.");
             return;
         }
 
         role = role.trim().toLowerCase();
         if (!isValidRole(role)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Invalid role. Must be admin/manager/staff.");
             return;
         }
 
         try {
             if (staffDao.staffExistsByNameOrEmail(name.trim(), email.trim().toLowerCase())) {
-                writeError(response, HttpServletResponse.SC_CONFLICT,
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                         "A staff member with this name or email already exists.");
                 return;
             }
             if (phone != null && !phone.trim().isEmpty() && staffDao.staffExistsByPhone(phone.trim())) {
-                writeError(response, HttpServletResponse.SC_CONFLICT,
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                         "A staff member with this phone number already exists.");
                 return;
             }
@@ -304,13 +281,10 @@ public class StaffManagementController extends HttpServlet {
             recordAudit(token, "STAFF_CREATE", email.trim().toLowerCase(),
                     "role=" + role);
 
-            response.setStatus(HttpServletResponse.SC_CREATED);
-            response.getWriter().print("{\"success\":true,\"message\":\"Staff added successfully.\"}");
+            JsonResponse.created(response, "message", "Staff added successfully.");
         } catch (Exception e) {
             e.printStackTrace();
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().print("{\"success\":false,\"message\":\""
-                    + esc(e.getMessage()) + "\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
         }
     }
 
@@ -332,7 +306,7 @@ public class StaffManagementController extends HttpServlet {
         String role  = paramFromBody(body, "role");
 
         if (isBlank(staffIdStr) || isBlank(name) || isBlank(email)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "staff_id, name and email are required.");
             return;
         }
@@ -341,19 +315,19 @@ public class StaffManagementController extends HttpServlet {
         try {
             staffId = Integer.parseInt(staffIdStr);
         } catch (NumberFormatException e) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Invalid staff_id.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid staff_id.");
             return;
         }
 
         Staff target = staffDao.findStaff(staffId);
         if (target == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
             return;
         }
 
         if ("deleted".equalsIgnoreCase(target.getStatus())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot modify a deleted staff account.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Cannot modify a deleted staff account.");
             return;
         }
 
@@ -362,25 +336,27 @@ public class StaffManagementController extends HttpServlet {
 
         // Admin peer protection: Admins cannot modify peer admin accounts
         if ("admin".equalsIgnoreCase(target.getRole()) && (callerStaffId == null || callerStaffId.intValue() != staffId)) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Administrators cannot modify peer admin accounts.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Administrators cannot modify peer admin accounts.");
             return;
         }
 
         // Online concurrency guard: Cannot edit profile while staff member has an active online session
         if (SessionManager.isStaffOnline(staffId)) {
-            writeError(response, HttpServletResponse.SC_CONFLICT, "Cannot edit profile while staff member has an active online session.");
+            JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                    "Cannot edit profile while staff member has an active online session.");
             return;
         }
 
         try {
             if (staffDao.staffExistsByNameOrEmailExcluding(
                     name.trim(), email.trim().toLowerCase(), staffId)) {
-                writeError(response, HttpServletResponse.SC_CONFLICT,
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                         "A staff member with this name or email already exists.");
                 return;
             }
             if (phone != null && !phone.trim().isEmpty() && staffDao.staffExistsByPhoneExcluding(phone.trim(), staffId)) {
-                writeError(response, HttpServletResponse.SC_CONFLICT,
+                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                         "A staff member with this phone number already exists.");
                 return;
             }
@@ -390,8 +366,7 @@ public class StaffManagementController extends HttpServlet {
                     email.trim().toLowerCase());
 
             if (updated == 0) {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND,
-                        "Staff member was not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
                 return;
             }
 
@@ -399,13 +374,13 @@ public class StaffManagementController extends HttpServlet {
             if (role != null && !role.trim().isEmpty()) {
                 String newRole = role.trim().toLowerCase();
                 if (!isValidRole(newRole)) {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Invalid role. Must be admin/manager/staff.");
                     return;
                 }
                 if (!newRole.equalsIgnoreCase(target.getRole())) {
                     if (callerStaffId != null && callerStaffId.intValue() == staffId) {
-                        writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                        JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                                 "You cannot change your own administrator role.");
                         return;
                     }
@@ -416,13 +391,10 @@ public class StaffManagementController extends HttpServlet {
 
             recordAudit(token, "STAFF_UPDATE", staffIdStr, "profile updated");
 
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().print("{\"success\":true,\"message\":\"Staff profile updated successfully.\"}");
+            JsonResponse.ok(response, "message", "Staff profile updated successfully.");
         } catch (Exception e) {
             e.printStackTrace();
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().print("{\"success\":false,\"message\":\""
-                    + esc(e.getMessage()) + "\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
         }
     }
 
@@ -441,19 +413,17 @@ public class StaffManagementController extends HttpServlet {
         String reason     = paramFromBody(body, "reason");
 
         if (isBlank(staffIdStr)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "staff_id is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "staff_id is required.");
             return;
         }
 
         if (isBlank(action)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "action is required (lock/unlock).");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "action is required (lock/unlock).");
             return;
         }
 
         if ("lock".equalsIgnoreCase(action) && isBlank(reason)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Reason for account suspension is required.");
             return;
         }
@@ -462,32 +432,33 @@ public class StaffManagementController extends HttpServlet {
         try {
             staffId = Integer.parseInt(staffIdStr);
         } catch (NumberFormatException e) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Invalid staff_id.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid staff_id.");
             return;
         }
 
         String callerStaffIdStr = staffAuthDao.getStaffIdByToken(token);
         Integer callerStaffId = callerStaffIdStr != null ? Integer.parseInt(callerStaffIdStr) : null;
         if (callerStaffId != null && callerStaffId.intValue() == staffId) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "You cannot lock your own administrator account.");
             return;
         }
 
         Staff target = staffDao.findStaff(staffId);
         if (target == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
             return;
         }
 
         if ("admin".equalsIgnoreCase(target.getRole())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Administrators cannot lock peer admin accounts.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Administrators cannot lock peer admin accounts.");
             return;
         }
 
         if ("deleted".equalsIgnoreCase(target.getStatus())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot modify a deleted staff account.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Cannot modify a deleted staff account.");
             return;
         }
 
@@ -497,8 +468,7 @@ public class StaffManagementController extends HttpServlet {
             int updated = staffDao.setStaffStatus(staffId, newStatus);
 
             if (updated == 0) {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND,
-                        "Staff member was not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
                 return;
             }
 
@@ -513,15 +483,11 @@ public class StaffManagementController extends HttpServlet {
                 recordAudit(token, "STAFF_UNLOCK", staffIdStr, "status=active");
             }
 
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().print("{\"success\":true,\"status\":\""
-                    + newStatus + "\",\"message\":\"Staff account "
-                    + ("lock".equalsIgnoreCase(action) ? "suspended and notice email delivered." : "unlocked successfully.") + "\"}");
+            JsonResponse.ok(response, "status", newStatus, "message", "Staff account "
+                    + ("lock".equalsIgnoreCase(action) ? "suspended and notice email delivered." : "unlocked successfully."));
         } catch (Exception e) {
             e.printStackTrace();
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().print("{\"success\":false,\"message\":\""
-                    + esc(e.getMessage()) + "\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
         }
     }
 
@@ -539,14 +505,13 @@ public class StaffManagementController extends HttpServlet {
         String newRole    = paramFromBody(body, "role");
 
         if (isBlank(staffIdStr) || isBlank(newRole)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "staff_id and role required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "staff_id and role required.");
             return;
         }
 
         String role = newRole.trim().toLowerCase();
         if (!isValidRole(role)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Invalid role. Must be admin/manager/staff.");
             return;
         }
@@ -555,32 +520,33 @@ public class StaffManagementController extends HttpServlet {
         try {
             staffId = Integer.parseInt(staffIdStr);
         } catch (NumberFormatException e) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Invalid staff_id.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid staff_id.");
             return;
         }
 
         String callerStaffIdStr = staffAuthDao.getStaffIdByToken(token);
         Integer callerStaffId = callerStaffIdStr != null ? Integer.parseInt(callerStaffIdStr) : null;
         if (callerStaffId != null && callerStaffId.intValue() == staffId) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "You cannot change your own administrator role.");
             return;
         }
 
         Staff target = staffDao.findStaff(staffId);
         if (target == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
             return;
         }
 
         if ("admin".equalsIgnoreCase(target.getRole())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "Administrators cannot change roles of peer admin accounts.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "Administrators cannot change roles of peer admin accounts.");
             return;
         }
 
         if ("deleted".equalsIgnoreCase(target.getStatus())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot modify a deleted staff account.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Cannot modify a deleted staff account.");
             return;
         }
 
@@ -588,21 +554,16 @@ public class StaffManagementController extends HttpServlet {
             int updated = staffDao.setStaffRole(staffId, role);
 
             if (updated == 0) {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND,
-                        "Staff member was not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
                 return;
             }
 
             recordAudit(token, "STAFF_ROLE", staffIdStr, role);
 
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().print("{\"success\":true,\"role\":\""
-                    + role + "\"}");
+            JsonResponse.ok(response, "role", role);
         } catch (Exception e) {
             e.printStackTrace();
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().print("{\"success\":false,\"message\":\""
-                    + esc(e.getMessage()) + "\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
         }
     }
 
@@ -620,12 +581,13 @@ public class StaffManagementController extends HttpServlet {
         String reason     = paramFromBody(body, "reason");
 
         if (isBlank(staffIdStr)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "staff_id is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "staff_id is required.");
             return;
         }
 
         if (isBlank(reason)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Reason for account removal is required.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Reason for account removal is required.");
             return;
         }
 
@@ -633,39 +595,39 @@ public class StaffManagementController extends HttpServlet {
         try {
             staffId = Integer.parseInt(staffIdStr);
         } catch (NumberFormatException e) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid staff_id.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid staff_id.");
             return;
         }
 
         String callerStaffIdStr = staffAuthDao.getStaffIdByToken(token);
         Integer callerStaffId = callerStaffIdStr != null ? Integer.parseInt(callerStaffIdStr) : null;
         if (callerStaffId != null && callerStaffId.intValue() == staffId) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "You cannot remove your own administrator account.");
             return;
         }
 
         Staff target = staffDao.findStaff(staffId);
         if (target == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
             return;
         }
 
         if ("admin".equalsIgnoreCase(target.getRole())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN,
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                     "Administrators cannot remove peer admin accounts.");
             return;
         }
 
         if ("deleted".equalsIgnoreCase(target.getStatus())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "This account is already removed.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "This account is already removed.");
             return;
         }
 
         try {
             int updated = staffDao.setStaffStatus(staffId, "deleted");
             if (updated == 0) {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Staff member was not found.");
                 return;
             }
 
@@ -677,12 +639,10 @@ public class StaffManagementController extends HttpServlet {
 
             recordAudit(token, "STAFF_REMOVE", staffIdStr, "reason=" + reason.trim());
 
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().print("{\"success\":true,\"message\":\"Staff account removed and deactivation email sent.\"}");
+            JsonResponse.ok(response, "message", "Staff account removed and deactivation email sent.");
         } catch (Exception e) {
             e.printStackTrace();
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().print("{\"success\":false,\"message\":\"" + esc(e.getMessage()) + "\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
         }
     }
 
@@ -751,34 +711,12 @@ public class StaffManagementController extends HttpServlet {
         if (body == null || body.isEmpty()) {
             return null;
         }
-        String value = extractJsonValue(body, key);
+        String value = JsonResponse.jsonString(body, key);
         if (value != null) {
             return value.trim();
         }
         value = extractFormValue(body, key);
         return value != null ? value.trim() : null;
-    }
-
-    /**
-     * Extracts a string value from a simple JSON object by key.
-     *
-     * @param json the raw JSON string
-     * @param key  the JSON key to look up
-     * @return the string value, or {@code null} if not found
-     */
-    private String extractJsonValue(String json, String key) {
-        try {
-            int i = json.indexOf('"' + key + '"');
-            if (i < 0) {
-                return null;
-            }
-            int colon = json.indexOf(':', i);
-            int start = json.indexOf('"', colon);
-            int end = json.indexOf('"', start + 1);
-            return json.substring(start + 1, end).trim();
-        } catch (Exception e) {
-            return null;
-        }
     }
 
     /**
@@ -808,38 +746,6 @@ public class StaffManagementController extends HttpServlet {
     }
 
     // ---------- Utility methods ----------
-
-    /**
-     * Writes a JSON error response.
-     *
-     * @param response the HTTP response to write to
-     * @param status   the HTTP status code
-     * @param message  the human-readable error message
-     * @throws IOException if an I/O error occurs
-     */
-    private void writeError(HttpServletResponse response, int status, String message)
-            throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.getWriter().print("{\"success\":false,\"message\":\""
-                + esc(message) + "\"}");
-    }
-
-    /**
-     * Escapes a string for safe inclusion in a JSON string value.
-     *
-     * @param s the raw string, may be null
-     * @return the JSON-escaped string, or an empty string if null
-     */
-    private String esc(String s) {
-        if (s == null) {
-            return "";
-        }
-        return s.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n");
-    }
 
     /**
      * Checks whether a string is null or consists only of whitespace.

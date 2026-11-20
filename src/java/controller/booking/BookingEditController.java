@@ -15,6 +15,7 @@ import javax.servlet.http.HttpServletResponse;
 import dao.BookingJpaController.BookingOperationResult;
 import dto.Booking;
 import utils.InputValidator;
+import utils.JsonResponse;
 
 /**
  * Manager-only booking edits:
@@ -107,10 +108,9 @@ public class BookingEditController extends BookingBaseServlet {
             Booking neu = result.getBooking();
             recordAudit(token, "BOOKING_RESCHEDULE", bookingId,
                     "Rescheduled to booking " + (neu != null ? neu.getBookingId() : "?"));
-            response.getWriter().write("{\"success\":true,"
-                    + "\"oldBookingId\":" + bookingId + ","
-                    + "\"newBookingId\":" + (neu != null ? neu.getBookingId() : -1) + ","
-                    + "\"message\":\"" + escapeJson(result.getMessage()) + "\"}");
+            JsonResponse.ok(response, "oldBookingId", bookingId,
+                    "newBookingId", neu != null ? neu.getBookingId() : Integer.valueOf(-1),
+                    "message", JsonResponse.str(result.getMessage()));
         } catch (Exception exception) {
             handleServerError(response, "Unable to reschedule booking.", exception);
         }
@@ -130,8 +130,8 @@ public class BookingEditController extends BookingBaseServlet {
                 return;
             }
             recordAudit(token, "BOOKING_CANCEL", bookingId, reason);
-            response.getWriter().write("{\"success\":true,\"refundRequired\":false,\"message\":\""
-                    + escapeJson(result.getMessage()) + "\"}");
+            JsonResponse.ok(response, "refundRequired", Boolean.FALSE,
+                    "message", JsonResponse.str(result.getMessage()));
         } catch (Exception exception) {
             handleServerError(response, "Unable to cancel booking.", exception);
         }
@@ -150,7 +150,7 @@ public class BookingEditController extends BookingBaseServlet {
                 return;
             }
             recordAudit(token, "BOOKING_REMOVE", bookingId, result.getMessage());
-            response.getWriter().write("{\"success\":true,\"message\":\"" + escapeJson(result.getMessage()) + "\"}");
+            JsonResponse.ok(response, "message", JsonResponse.str(result.getMessage()));
         } catch (Exception exception) {
             handleServerError(response, "This booking cannot be removed safely.", exception);
         }
@@ -202,10 +202,8 @@ public class BookingEditController extends BookingBaseServlet {
             }
             Booking updated = bookingDao.findBookingDetails(bookingId);
             recordAudit(token, "BOOKING_EDIT", bookingId, reason);
-            StringBuilder json = new StringBuilder("{\"success\":true,\"message\":\"Booking updated successfully.\",\"booking\":");
-            appendFullBookingJson(json, updated);
-            json.append('}');
-            response.getWriter().write(json.toString());
+            JsonResponse.ok(response, "message", "Booking updated successfully.",
+                    "booking", fullBookingMap(updated));
         } catch (Exception exception) {
             handleServerError(response, "Unable to update booking.", exception);
         }

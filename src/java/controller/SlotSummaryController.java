@@ -2,7 +2,6 @@ package controller;
 
 // Java standard library
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.util.List;
 
 // Jakarta / Servlet API
@@ -17,6 +16,7 @@ import dao.ParkingslotJpaController;
 
 // Project utilities
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 /**
  * Provides a public, unauthenticated summary of parking slot availability.
@@ -57,20 +57,15 @@ public class SlotSummaryController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        // Prepares response headers for JSON and broad Cross-Origin Resource Sharing.
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-
-        try (PrintWriter out = response.getWriter()) {
-
+        try {
             // Delegates global slot count retrieval to the data access object.
             int[] totals = slotDao.getSlotSummaryTotals();
-            
+
             // Extracts individual totals from the results array.
             int total    = totals[0];
             int occupied = totals[1];
             int reserved = totals[2];
-            
+
             // Calculates available slots and prevents negative values.
             int available = Math.max(0, total - occupied - reserved);
 
@@ -81,49 +76,21 @@ public class SlotSummaryController extends HttpServlet {
 
             // Delegates localized slot availability retrieval to the data access object.
             List<Object[]> zoneRows = slotDao.getSlotZoneBreakdown();
+            List<Object> zones = JsonResponse.mapList(zoneRows, row -> JsonResponse.obj(
+                    "name", JsonResponse.str((String) row[0]),
+                    "total", ((Number) row[1]).intValue(),
+                    "occupied", ((Number) row[2]).intValue()));
 
-            // Initializes the JSON array representation for zone breakdowns.
-            StringBuilder zonesJson = new StringBuilder("[");
-            boolean first = true;
-            for (Object[] row : zoneRows) {
-                // Appends separator before subsequent elements.
-                if (!first) zonesJson.append(",");
-                first = false;
-                
-                // Extracts zone specific counters.
-                String  areaCode = (String) row[0];
-                int     zoneTotal    = ((Number) row[1]).intValue();
-                int     zoneOccupied = ((Number) row[2]).intValue();
-
-                // Formats the individual zone payload as a JSON object.
-                zonesJson.append("{")
-                    .append("\"name\":\"").append(areaCode).append("\",")
-                    .append("\"total\":").append(zoneTotal).append(",")
-                    .append("\"occupied\":").append(zoneOccupied)
-                    .append("}");
-            }
-            // Closes the JSON array representation.
-            zonesJson.append("]");
-
-            // Writes the aggregated JSON response structure to the client output stream.
-            out.print("{"
-                + "\"total\":" + total + ","
-                + "\"occupied\":" + occupied + ","
-                + "\"reserved\":" + reserved + ","
-                + "\"available\":" + available + ","
-                + "\"awaitingArrival\":" + awaitingArrival + ","
-                + "\"todayScheduled\":" + todayScheduled + ","
-                + "\"advancePipeline\":" + advancePipeline + ","
-                + "\"zones\":" + zonesJson.toString()
-                + "}");
-
+            JsonResponse.send(response, JsonResponse.obj(
+                    "total", total, "occupied", occupied, "reserved", reserved, "available", available,
+                    "awaitingArrival", awaitingArrival, "todayScheduled", todayScheduled,
+                    "advancePipeline", advancePipeline, "zones", zones));
         } catch (Exception e) {
             // Logs execution failures.
             e.printStackTrace();
-            
+
             // Transmits internal server error and fallback JSON message to the client.
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().print("{\"success\":false,\"message\":\"Server error.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Server error.");
         }
     }
 }

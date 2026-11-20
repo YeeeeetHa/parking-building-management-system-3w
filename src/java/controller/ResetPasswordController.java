@@ -2,7 +2,6 @@ package controller;
 
 // Java standard library
 import java.io.IOException;
-import java.io.PrintWriter;
 
 // Servlet API
 import javax.servlet.ServletException;
@@ -16,6 +15,7 @@ import dao.StaffJpaController;
 
 // Project utilities
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.OtpStore;
 import utils.PasswordUtils;
 
@@ -61,11 +61,9 @@ public class ResetPasswordController extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
         response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-        PrintWriter out = response.getWriter();
 
         try {
             // Extract HTTP parameters
@@ -76,15 +74,14 @@ public class ResetPasswordController extends HttpServlet {
             // Ensure all input parameters are present and not blank
             if (email == null || token == null || newPassword == null ||
                 email.trim().isEmpty() || token.trim().isEmpty() || newPassword.trim().isEmpty()) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"success\":false,\"message\":\"All fields are required.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "All fields are required.");
                 return;
             }
 
             // Enforce minimum password length rules
             if (newPassword.trim().length() < 6) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"success\":false,\"message\":\"Password must be at least 6 characters.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Password must be at least 6 characters.");
                 return;
             }
 
@@ -93,8 +90,8 @@ public class ResetPasswordController extends HttpServlet {
 
             // Verify that the reset token matches the memory record generated during VerifyOtpController step
             if (!OtpStore.verifyResetToken(email, token)) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                out.print("{\"success\":false,\"message\":\"Invalid or expired reset token. Please start over.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
+                        "Invalid or expired reset token. Please start over.");
                 return;
             }
 
@@ -106,16 +103,14 @@ public class ResetPasswordController extends HttpServlet {
             if (updated) {
                 // Success: clean up the reset token in memory to prevent reuse
                 OtpStore.invalidateResetToken(email);
-                response.setStatus(HttpServletResponse.SC_OK);
-                out.print("{\"success\":true,\"message\":\"Password updated successfully.\"}");
+                JsonResponse.ok(response, "message", "Password updated successfully.");
             } else {
                 // If update returned false (e.g. account deleted in the interim)
-                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                out.print("{\"success\":false,\"message\":\"Staff account not found.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Staff account not found.");
             }
         } catch (Exception e) {
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.print("{\"success\":false,\"message\":\"Server error updating password.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Server error updating password.");
         }
     }
 

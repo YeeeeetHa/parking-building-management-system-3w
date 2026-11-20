@@ -8,6 +8,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dto.MonthlyPass;
+import utils.JsonResponse;
 
 /**
  * Checks whether a license plate has an active monthly pass.
@@ -19,21 +20,18 @@ public class MonthlyPassCheckController extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         MonthlyPassSupport.passDao().updateStatusForExpiredPasses();
         String plate = request.getParameter("plate");
         if (plate == null || plate.trim().isEmpty()) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Missing license plate parameter.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing license plate parameter.");
             return;
         }
         MonthlyPass active = MonthlyPassSupport.passDao().findActiveByLicensePlate(plate);
         if (active != null) {
-            response.getWriter().write("{\"success\":true,\"hasActivePass\":true,\"pass\":"
-                    + MonthlyPassSupport.passToJson(active) + "}");
+            JsonResponse.ok(response, "hasActivePass", true, "pass", MonthlyPassSupport.passMap(active));
         } else {
-            response.getWriter().write("{\"success\":true,\"hasActivePass\":false,"
-                    + "\"message\":\"No active pass found for vehicle.\"}");
+            JsonResponse.ok(response, "hasActivePass", false, "message", "No active pass found for vehicle.");
         }
     }
 

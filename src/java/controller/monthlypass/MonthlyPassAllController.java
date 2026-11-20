@@ -16,6 +16,7 @@ import javax.servlet.http.HttpServletResponse;
 
 import dao.MonthlyPassJpaController;
 import dto.MonthlyPass;
+import utils.JsonResponse;
 
 /**
  * Lists issued monthly passes for parking managers, with server-side paging and filters.
@@ -27,11 +28,10 @@ public class MonthlyPassAllController extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         MonthlyPassSupport.passDao().updateStatusForExpiredPasses();
         if (!"manager".equals(MonthlyPassSupport.getStaffRole(request))) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
-                    "Manager access required.");
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN, "Manager access required.");
             return;
         }
 
@@ -76,22 +76,14 @@ public class MonthlyPassAllController extends HttpServlet {
                     : passDao.findDirectoryPage(filter, firstResult, pageSize);
 
             MonthlyPassJpaController.DirectoryStats stats = passDao.loadDirectoryStats();
-            String revenue = stats.revenue == null ? "0" : stats.revenue.toPlainString();
+            BigDecimal revenue = stats.revenue == null ? BigDecimal.ZERO : stats.revenue;
 
-            StringBuilder json = new StringBuilder("{\"success\":true,\"passes\":")
-                    .append(MonthlyPassSupport.passesToJson(list))
-                    .append(",\"page\":").append(page)
-                    .append(",\"pageSize\":").append(pageSize)
-                    .append(",\"total\":").append(total)
-                    .append(",\"totalPages\":").append(totalPages)
-                    .append(",\"stats\":{")
-                    .append("\"active\":").append(stats.active).append(",")
-                    .append("\"revenue\":").append(revenue).append(",")
-                    .append("\"total\":").append(stats.total)
-                    .append("}}");
-            response.getWriter().write(json.toString());
+            JsonResponse.ok(response,
+                    "passes", MonthlyPassSupport.passesList(list),
+                    "page", page, "pageSize", pageSize, "total", total, "totalPages", totalPages,
+                    "stats", JsonResponse.obj("active", stats.active, "revenue", revenue, "total", stats.total));
         } catch (Exception ex) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Failed to fetch monthly pass directory: " + ex.getMessage());
         }
     }

@@ -9,6 +9,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dto.MonthlyPass;
+import utils.JsonResponse;
 
 /**
  * Lists the authenticated customer's monthly passes.
@@ -20,16 +21,16 @@ public class MonthlyPassMyPassesController extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         MonthlyPassSupport.passDao().updateStatusForExpiredPasses();
         Integer customerId = MonthlyPassSupport.resolveCustomerId(request);
         if (customerId == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
                     "Please log in to view your monthly passes.");
             return;
         }
         List<MonthlyPass> list = MonthlyPassSupport.passDao().findByCustomerId(customerId);
-        response.getWriter().write("{\"success\":true,\"passes\":" + MonthlyPassSupport.passesToJson(list) + "}");
+        JsonResponse.ok(response, "passes", MonthlyPassSupport.passesList(list));
     }
 
     @Override

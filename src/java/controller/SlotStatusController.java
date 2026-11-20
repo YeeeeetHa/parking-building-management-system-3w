@@ -12,6 +12,7 @@ import javax.servlet.http.HttpServletResponse;
 import dao.ParkingslotJpaController;
 
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 /**
  * Returns the current status of every parking slot.
@@ -96,61 +97,20 @@ public class SlotStatusController extends HttpServlet {
      * @throws IOException if an I/O error occurs while writing the response
      */
     private void processRequest(HttpServletResponse response) throws IOException {
-        // Configures HTTP response content type and permissions.
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-
         try {
             // Retrieves current slot assignments from the database layer.
             List<Object[]> rows = slotDao.getSlotStatuses();
-
-            // Constructs the root JSON array.
-            StringBuilder json = new StringBuilder("[");
-            boolean first = true;
-            for (Object[] row : rows) {
-                // Appends object delimiters between entries.
-                if (!first) {
-                    json.append(',');
-                }
-                first = false;
-                
-                // Formats slot code and corresponding status mapping into a JSON object.
-                json.append("{\"slot_code\":\"")
-                    .append(escapeJson((String) row[0]))
-                    .append("\",\"status\":\"")
-                    .append(escapeJson((String) row[1]))
-                    .append('\"');
-                json.append('}');
-            }
-            json.append(']');
-
-            // Applies success status and writes the serialized JSON to the output stream.
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().write(json.toString());
+            List<Object> items = JsonResponse.mapList(rows, row -> JsonResponse.obj(
+                    "slot_code", JsonResponse.str((String) row[0]),
+                    "status", JsonResponse.str((String) row[1])));
+            JsonResponse.send(response, items);
         } catch (Exception e) {
             // Logs data retrieval failures.
             e.printStackTrace();
-            
-            // Reverts to an internal server error response on failure.
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write(
-                "{\"success\":false,\"message\":\"Unable to retrieve slot statuses.\"}");
-        }
-    }
 
-    /**
-     * Escapes a string for safe inclusion in a JSON string value.
-     *
-     * @param s the raw string, may be null
-     * @return the JSON-escaped string, or an empty string if {@code s} is null
-     */
-    private String escapeJson(String s) {
-        if (s == null) {
-            return "";
+            // Reverts to an internal server error response on failure.
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Unable to retrieve slot statuses.");
         }
-        return s.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r");
     }
 }

@@ -12,6 +12,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.CustomerSessionManager;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 /**
  * Serves the static QR token to the two customer audiences:
@@ -37,7 +38,7 @@ public class TicketUseController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         String servletPath = request.getServletPath();
         try {
             if ("/api/v1/ticket/use".equals(servletPath)) {
@@ -45,10 +46,10 @@ public class TicketUseController extends HttpServlet {
             } else if ("/api/v1/customer/auth/ticket-qr".equals(servletPath)) {
                 handleAccountUse(request, response);
             } else {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
             }
         } catch (Exception exception) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Unable to load the ticket QR code.");
         }
     }
@@ -58,12 +59,12 @@ public class TicketUseController extends HttpServlet {
         String code = trim(request.getParameter("code"));
         String key = trim(request.getParameter("key"));
         if (code.isEmpty() || key.isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing ticket code or link key.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing ticket code or link key.");
             return;
         }
         Integer ticketId = ticketDao.findTicketIdByCodeAndClaim(code, key);
         if (ticketId == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND,
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
                     "This booking link is invalid or has expired. Use Track Booking to re-send your booking.");
             return;
         }
@@ -74,19 +75,20 @@ public class TicketUseController extends HttpServlet {
             throws IOException {
         Integer customerId = resolveCustomerId(request);
         if (customerId == null) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Please log in to view your booking QR.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "Please log in to view your booking QR.");
             return;
         }
         Integer bookingId = parsePositiveId(request.getParameter("bookingId"));
         if (bookingId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
             return;
         }
         Booking booking = bookingDao.findBookingDetails(bookingId);
         if (booking == null
                 || booking.getCustomer() == null
                 || !customerId.equals(booking.getCustomer().getCustomerId())) {
-            writeError(response, HttpServletResponse.SC_FORBIDDEN,
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                     "This booking does not belong to your account.");
             return;
         }
@@ -96,23 +98,17 @@ public class TicketUseController extends HttpServlet {
     private void writeTicketDetails(HttpServletResponse response, TicketJpaController.TicketQrDetails details)
             throws IOException {
         if (details == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Ticket not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Ticket not found.");
             return;
         }
-        response.getWriter().write("{\"success\":true,"
-                + "\"ticketId\":" + details.getTicketId() + ","
-                + "\"bookingId\":" + details.getBookingId() + ","
-                + "\"qrText\":\"" + escapeJson(details.getQrText()) + "\","
-                + "\"ticketCode\":\"" + escapeJson(details.getTicketCode()) + "\","
-                + "\"slot\":\"" + escapeJson(details.getSlot()) + "\","
-                + "\"areaCode\":\"" + escapeJson(details.getAreaCode()) + "\","
-                + "\"floorName\":\"" + escapeJson(details.getFloorName()) + "\","
-                + "\"buildingName\":\"" + escapeJson(details.getBuildingName()) + "\","
-                + "\"customerName\":\"" + escapeJson(details.getCustomerName()) + "\","
-                + "\"licensePlate\":\"" + escapeJson(details.getLicensePlate()) + "\","
-                + "\"targetTime\":\"" + escapeJson(details.getTargetTime()) + "\","
-                + "\"departureTime\":\"" + escapeJson(details.getDepartureTime()) + "\","
-                + "\"status\":\"" + escapeJson(details.getStatus()) + "\"}");
+        JsonResponse.ok(response,
+                "ticketId", details.getTicketId(), "bookingId", details.getBookingId(),
+                "qrText", JsonResponse.str(details.getQrText()), "ticketCode", JsonResponse.str(details.getTicketCode()),
+                "slot", JsonResponse.str(details.getSlot()), "areaCode", JsonResponse.str(details.getAreaCode()),
+                "floorName", JsonResponse.str(details.getFloorName()), "buildingName", JsonResponse.str(details.getBuildingName()),
+                "customerName", JsonResponse.str(details.getCustomerName()), "licensePlate", JsonResponse.str(details.getLicensePlate()),
+                "targetTime", JsonResponse.str(details.getTargetTime()), "departureTime", JsonResponse.str(details.getDepartureTime()),
+                "status", JsonResponse.str(details.getStatus()));
     }
 
     /* ── Helpers ─────────────────────────────────────────── */
@@ -144,23 +140,7 @@ public class TicketUseController extends HttpServlet {
         }
     }
 
-    private void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-    }
-
-    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        response.setStatus(status);
-        response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(message) + "\"}");
-    }
-
     private String trim(String value) {
         return value == null ? "" : value.trim();
-    }
-
-    private String escapeJson(String value) {
-        if (value == null) return "";
-        return value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r");
     }
 }

@@ -2,9 +2,10 @@ package controller;
 
 import dto.Vehicletype;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import dao.VehicletypeJpaController;
 import java.io.IOException;
-import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.List;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -32,9 +33,6 @@ public class VehicleTypeAPIController extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // Sets response content type to JSON.
-        response.setContentType("application/json;charset=UTF-8");
-
         // Disables client-side caching to ensure fresh data delivery.
         response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
         response.setHeader("Pragma", "no-cache");
@@ -43,52 +41,26 @@ public class VehicleTypeAPIController extends HttpServlet {
         try {
             // Retrieves all vehicle types using the JPA generated method.
             List<Vehicletype> types = vehicleTypeDao.findVehicletypeEntities();
-            
-            // Builds the JSON array string for active vehicle types only.
-            StringBuilder json = new StringBuilder("[");
-            boolean first = true;
+            List<Object> items = new ArrayList<>();
             for (Vehicletype vt : types) {
                 if (vt.getIsActive() != null && !vt.getIsActive()) {
                     continue;
                 }
-                // Appends a comma separator between array elements.
-                if (!first) {
-                    json.append(',');
-                }
-                first = false;
-                
-                // Constructs individual JSON object representations for each active vehicle type.
-                json.append("{")
-                    .append("\"typeId\":").append(vt.getVehicleTypeId()).append(",")
-                    .append("\"typeName\":\"").append(escapeJson(vt.getTypeName())).append("\",")
-                    .append("\"description\":\"").append(escapeJson(vt.getDescription() != null ? vt.getDescription() : "")).append("\"")
-                    .append("}");
+                items.add(JsonResponse.obj(
+                        "typeId", vt.getVehicleTypeId(),
+                        "typeName", JsonResponse.str(vt.getTypeName()),
+                        "description", JsonResponse.str(vt.getDescription())));
             }
-            // Finalizes the JSON array structure.
-            json.append("]");
 
             // Writes the generated JSON payload to the HTTP response stream.
-            try (PrintWriter out = response.getWriter()) {
-                out.print(json.toString());
-            }
+            JsonResponse.send(response, items);
         } catch (Exception e) {
             // Logs server-side exceptions during retrieval process.
             log("Unable to load vehicle types", e);
-            
+
             // Signals an internal server error to the client.
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            try (PrintWriter out = response.getWriter()) {
-                out.print("{\"error\":\"Unable to load vehicle types.\"}");
-            }
+            JsonResponse.send(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    JsonResponse.obj("error", "Unable to load vehicle types."));
         }
-    }
-
-    /* ── Internal Utilities ─────────────────── */
-
-    private String escapeJson(String value) {
-        // Handles null inputs by returning an empty string.
-        if (value == null) return "";
-        // Escapes backslashes and double quotes to preserve JSON formatting.
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

@@ -5,6 +5,7 @@ import dto.Customer;
 import dto.Staff;
 import dto.SystemNotification;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -13,7 +14,6 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -32,7 +32,6 @@ public class NotificationAPIController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Access-Control-Allow-Origin", "*");
         response.setHeader("Access-Control-Allow-Credentials", "true");
 
@@ -52,38 +51,24 @@ public class NotificationAPIController extends HttpServlet {
         SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
         isoFmt.setTimeZone(TimeZone.getTimeZone("UTC"));
 
-        PrintWriter out = response.getWriter();
-        StringBuilder sb = new StringBuilder("{");
-        sb.append("\"success\":true,");
-        
         long unreadCount = list.stream().filter(n -> !Boolean.TRUE.equals(n.getIsRead())).count();
-        sb.append("\"unreadCount\":").append(unreadCount).append(',');
-        sb.append("\"data\":[");
+        List<Object> data = JsonResponse.mapList(list, n -> JsonResponse.obj(
+                "notificationId", n.getNotificationId(),
+                "eventType", JsonResponse.str(n.getEventType()),
+                "title", JsonResponse.str(n.getTitle()),
+                "body", JsonResponse.str(n.getBody()),
+                "targetRole", JsonResponse.str(n.getTargetRole()),
+                "entityType", n.getEntityType(),
+                "entityId", n.getEntityId(),
+                "createdAt", n.getCreatedAt() != null ? isoFmt.format(n.getCreatedAt()) : "",
+                "isRead", Boolean.valueOf(Boolean.TRUE.equals(n.getIsRead()))));
 
-        boolean first = true;
-        for (SystemNotification n : list) {
-            if (!first) sb.append(',');
-            first = false;
-            sb.append('{')
-              .append("\"notificationId\":").append(n.getNotificationId()).append(',')
-              .append("\"eventType\":\"").append(escapeJson(n.getEventType())).append("\",")
-              .append("\"title\":\"").append(escapeJson(n.getTitle())).append("\",")
-              .append("\"body\":\"").append(escapeJson(n.getBody() != null ? n.getBody() : "")).append("\",")
-              .append("\"targetRole\":\"").append(escapeJson(n.getTargetRole())).append("\",")
-              .append("\"entityType\":").append(n.getEntityType() != null ? "\"" + escapeJson(n.getEntityType()) + "\"" : "null").append(',')
-              .append("\"entityId\":").append(n.getEntityId() != null ? n.getEntityId() : "null").append(',')
-              .append("\"createdAt\":\"").append(n.getCreatedAt() != null ? isoFmt.format(n.getCreatedAt()) : "").append("\",")
-              .append("\"isRead\":").append(Boolean.TRUE.equals(n.getIsRead()))
-              .append('}');
-        }
-        sb.append("]}");
-        out.write(sb.toString());
+        JsonResponse.ok(response, "unreadCount", Long.valueOf(unreadCount), "data", data);
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Access-Control-Allow-Origin", "*");
         response.setHeader("Access-Control-Allow-Credentials", "true");
 
@@ -94,12 +79,11 @@ public class NotificationAPIController extends HttpServlet {
                 try {
                     int id = Integer.parseInt(idStr.trim());
                     boolean ok = notificationDao.markAsRead(id);
-                    response.getWriter().write("{\"success\":" + ok + "}");
+                    JsonResponse.status(response, HttpServletResponse.SC_OK, ok);
                     return;
                 } catch (NumberFormatException ignored) {}
             }
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write("{\"success\":false,\"message\":\"Invalid notification ID\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid notification ID");
             return;
         }
 
@@ -107,7 +91,7 @@ public class NotificationAPIController extends HttpServlet {
             String role = resolveRole(request);
             Integer customerId = resolveCustomerId(request);
             notificationDao.markAllAsRead(role, customerId);
-            response.getWriter().write("{\"success\":true,\"message\":\"All marked as read\"}");
+            JsonResponse.ok(response, "message", "All marked as read");
             return;
         }
 
@@ -129,14 +113,12 @@ public class NotificationAPIController extends HttpServlet {
                 notif.setIsRead(false);
                 notificationDao.create(notif);
 
-                response.setStatus(HttpServletResponse.SC_CREATED);
-                response.getWriter().write("{\"success\":true,\"notificationId\":" + notif.getNotificationId() + "}");
+                JsonResponse.created(response, "notificationId", notif.getNotificationId());
                 return;
             }
         }
 
-        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        response.getWriter().write("{\"success\":false,\"message\":\"Invalid request action\"}");
+        JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid request action");
     }
 
     private String resolveRole(HttpServletRequest request) {
@@ -175,16 +157,5 @@ public class NotificationAPIController extends HttpServlet {
             } catch (NumberFormatException ignored) {}
         }
         return null;
-    }
-
-    private String escapeJson(String s) {
-        if (s == null) return "";
-        return s.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\b", "\\b")
-                .replace("\f", "\\f")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                .replace("\t", "\\t");
     }
 }

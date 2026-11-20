@@ -16,6 +16,7 @@ import dto.Booking;
 import dto.Parkingslot;
 import dto.Ticket;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 /**
  * Manual session operations performed by staff and attendants:
@@ -95,7 +96,7 @@ public class BookingOpsController extends BookingBaseServlet {
                 return;
             }
             recordAudit(token, "BOOKING_CHECK_IN", bookingId, result.getMessage());
-            response.getWriter().write("{\"success\":true,\"message\":\"" + escapeJson(result.getMessage()) + "\"}");
+            JsonResponse.ok(response, "message", JsonResponse.str(result.getMessage()));
         } catch (Exception exception) {
             handleServerError(response, "Unable to check in booking.", exception);
         }
@@ -136,36 +137,26 @@ public class BookingOpsController extends BookingBaseServlet {
             ScanResult result = ticketDao.processBookingCheckout(
                     bookingId.intValue(), staffId.intValue(), decision);
             if (!result.isSuccess()) {
-                response.setStatus(result.getHttpStatus());
-                response.getWriter().write("{\"success\":false,\"error\":\""
-                        + escapeJson(result.getErrorCode()) + "\",\"message\":\""
-                        + escapeJson(result.getMessage()) + "\",\"bookingId\":"
-                        + bookingId + ",\"ticketId\":" + result.getTicketId()
-                        + ",\"penaltyAmount\":" + jsonNumber(result.getOverdueFee())
-                        + ",\"amountDue\":" + jsonNumber(result.getParkingFee()) + "}");
+                JsonResponse.errorKey(response, result.getHttpStatus(),
+                        result.getErrorCode(), result.getMessage(),
+                        "bookingId", bookingId, "ticketId", Integer.valueOf(result.getTicketId()),
+                        "penaltyAmount", result.getOverdueFee(), "amountDue", result.getParkingFee());
                 return;
             }
             recordAudit(token, "BOOKING_CHECK_OUT", bookingId, result.getMessage());
-            response.getWriter().write("{\"success\":true,\"nextBookingExists\":"
-                    + result.isNextBookingExists() + ",\"overstayMinutes\":"
-                    + result.getOverstayMinutes() + ",\"penaltyAmount\":"
-                    + jsonNumber(result.getOverdueFee()) + ",\"earlyCheckout\":false"
-                    + ",\"debtCreated\":" + result.isDebtCreated()
-                    + ",\"debtId\":" + nullableNumber(result.getDebtId())
-                    + ",\"dueAt\":\"" + escapeJson(result.getDueAt()) + "\""
-                    + ",\"amount\":" + jsonNumber(result.getDebtAmount())
-                    + ",\"message\":\"" + escapeJson(result.getMessage()) + "\"}");
+            JsonResponse.ok(response,
+                    "nextBookingExists", Boolean.valueOf(result.isNextBookingExists()),
+                    "overstayMinutes", Integer.valueOf(result.getOverstayMinutes()),
+                    "penaltyAmount", result.getOverdueFee(),
+                    "earlyCheckout", Boolean.FALSE,
+                    "debtCreated", Boolean.valueOf(result.isDebtCreated()),
+                    "debtId", result.getDebtId(),
+                    "dueAt", JsonResponse.str(result.getDueAt()),
+                    "amount", result.getDebtAmount(),
+                    "message", JsonResponse.str(result.getMessage()));
         } catch (Exception exception) {
             handleServerError(response, "Unable to check out booking.", exception);
         }
-    }
-
-    private String jsonNumber(Object value) {
-        return value == null ? "null" : value.toString();
-    }
-
-    private String nullableNumber(Integer value) {
-        return value == null ? "null" : value.toString();
     }
 
     private void handleRelocate(HttpServletRequest request, HttpServletResponse response, String token) throws IOException {
@@ -193,9 +184,9 @@ public class BookingOpsController extends BookingBaseServlet {
             Booking booking = bookingDao.findBookingDetails(bookingId);
             String oldSlotCode = (String) result.getPreviousValue();
             recordAudit(token, "SLOT_RELOCATE", bookingId, reason);
-            response.getWriter().write("{\"success\":true,\"oldSlotCode\":\"" + escapeJson(oldSlotCode)
-                    + "\",\"newSlotCode\":\"" + escapeJson(slotCode(booking == null ? null : booking.getSlotId()))
-                    + "\",\"message\":\"Vehicle relocated successfully.\"}");
+            JsonResponse.ok(response, "oldSlotCode", JsonResponse.str(oldSlotCode),
+                    "newSlotCode", slotCode(booking == null ? null : booking.getSlotId()),
+                    "message", "Vehicle relocated successfully.");
         } catch (Exception exception) {
             handleServerError(response, "Unable to relocate vehicle.", exception);
         }
@@ -259,19 +250,15 @@ public class BookingOpsController extends BookingBaseServlet {
                     ? "No available slot on the current floor — suggested move to another floor."
                     : "Suggested same-floor relocation destination.";
 
-            StringBuilder json = new StringBuilder("{\"success\":true,\"suggestions\":[");
-            for (int i = 0; i < candidates.size(); i++) {
-                if (i > 0) json.append(',');
-                Object[] row = candidates.get(i);
-                json.append("{\"slotId\":").append(row[0])
-                    .append(",\"slotCode\":\"").append(escapeJson(row[1] == null ? "" : row[1].toString()))
-                    .append("\",\"areaCode\":\"").append(escapeJson(row[2] == null ? "" : row[2].toString()))
-                    .append("\",\"floorId\":").append(row[3] == null ? "null" : row[3].toString())
-                    .append(",\"sameFloor\":").append(!fallback)
-                    .append('}');
-            }
-            json.append("],\"message\":\"").append(escapeJson(message)).append("\"}");
-            response.getWriter().write(json.toString());
+            final boolean isSameFloor = !fallback;
+            JsonResponse.ok(response,
+                    "suggestions", JsonResponse.mapList(candidates, row -> JsonResponse.obj(
+                            "slotId", row[0],
+                            "slotCode", row[1] == null ? "" : row[1].toString(),
+                            "areaCode", row[2] == null ? "" : row[2].toString(),
+                            "floorId", row[3],
+                            "sameFloor", Boolean.valueOf(isSameFloor))),
+                    "message", JsonResponse.str(message));
         } catch (Exception exception) {
             handleServerError(response, "Unable to suggest a relocation destination.", exception);
         }

@@ -8,6 +8,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dao.PricingrulesJpaController.FeeBreakdown;
+import utils.JsonResponse;
 
 /**
  * Returns a fee quote.
@@ -19,32 +20,33 @@ public class PaymentQuoteController extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        PaymentSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         Integer vehicleTypeId = PaymentSupport.parseInteger(request.getParameter("vehicleType"));
         if (vehicleTypeId == null) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid vehicle type.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid vehicle type.");
             return;
         }
         try {
             FeeBreakdown quote = PaymentSupport.calculateQuote(vehicleTypeId,
                     PaymentSupport.parseDate(request.getParameter("arrivalTime")),
                     PaymentSupport.parseDate(request.getParameter("departureTime")));
-            response.getWriter().write("{\"success\":true,\"amount\":" + quote.finalAmount.longValue()
-                    + ",\"baseAmount\":" + quote.baseAmount.longValue()
-                    + ",\"baseFee\":" + quote.baseFee.longValue()
-                    + ",\"extraHoursFee\":" + quote.extraHoursFee.longValue()
-                    + ",\"peakSurcharge\":" + quote.peakSurcharge.longValue()
-                    + ",\"overdueFee\":" + quote.overdueFee.longValue()
-                    + ",\"discount\":" + quote.discount.longValue()
-                    + ",\"pricingRuleId\":" + (quote.pricingRuleId != null ? quote.pricingRuleId : "null")
-                    + ",\"rateRevision\":" + quote.rateRevision
-                    + ",\"roundingMinutes\":" + quote.snapshotRoundingMinutes
-                    + ",\"billedHours\":" + quote.billedHours
-                    + ",\"billedDays\":" + quote.billedDays
-                    + ",\"billedNights\":" + quote.billedNights
-                    + ",\"currency\":\"VND\"}");
+            JsonResponse.ok(response,
+                    "amount", Long.valueOf(quote.finalAmount.longValue()),
+                    "baseAmount", Long.valueOf(quote.baseAmount.longValue()),
+                    "baseFee", Long.valueOf(quote.baseFee.longValue()),
+                    "extraHoursFee", Long.valueOf(quote.extraHoursFee.longValue()),
+                    "peakSurcharge", Long.valueOf(quote.peakSurcharge.longValue()),
+                    "overdueFee", Long.valueOf(quote.overdueFee.longValue()),
+                    "discount", Long.valueOf(quote.discount.longValue()),
+                    "pricingRuleId", quote.pricingRuleId,
+                    "rateRevision", Integer.valueOf(quote.rateRevision),
+                    "roundingMinutes", Integer.valueOf(quote.snapshotRoundingMinutes),
+                    "billedHours", Integer.valueOf(quote.billedHours),
+                    "billedDays", Integer.valueOf(quote.billedDays),
+                    "billedNights", Integer.valueOf(quote.billedNights),
+                    "currency", "VND");
         } catch (Exception exception) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Invalid arrival or departure time.");
         }
     }

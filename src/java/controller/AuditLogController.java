@@ -15,6 +15,7 @@ import dto.Auditlog;
 import dto.Staff;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
@@ -39,8 +40,7 @@ public class AuditLogController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
 
         String token = AuthUtils.requireRole(request, response, sessionDao, "admin");
         if (token == null) {
@@ -75,56 +75,26 @@ public class AuditLogController extends HttpServlet {
             int firstResult = (page - 1) * pageSize;
             List<Auditlog> logs = auditDao.findDirectoryPage(filter, firstResult, pageSize);
 
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-            StringBuilder json = new StringBuilder();
-            if (paginate) {
-                json.append("{\"success\":true,\"total\":").append(total)
-                    .append(",\"page\":").append(page)
-                    .append(",\"pageSize\":").append(pageSize)
-                    .append(",\"totalPages\":").append(totalPages)
-                    .append(",\"items\":[");
-            } else {
-                json.append("[");
-            }
-
-            boolean first = true;
-            for (Auditlog log : logs) {
-                if (!first) {
-                    json.append(',');
-                }
-                first = false;
-
-                String staffName = "";
-                String staffEmail = "";
+            List<Object> items = JsonResponse.mapList(logs, log -> {
                 Staff staff = log.getStaffId();
-                if (staff != null) {
-                    staffName = staff.getName();
-                    staffEmail = staff.getEmail();
-                }
-
-                json.append("{\"auditId\":").append(log.getAuditId())
-                    .append(",\"action\":\"").append(esc(log.getAction())).append('"')
-                    .append(",\"targetType\":\"").append(esc(log.getTargetType())).append('"')
-                    .append(",\"targetId\":\"").append(esc(log.getTargetId())).append('"')
-                    .append(",\"detail\":\"").append(esc(log.getDetail())).append('"')
-                    .append(",\"createdAt\":\"").append(log.getCreatedAt() != null ? sdf.format(log.getCreatedAt()) : "").append('"')
-                    .append(",\"staffName\":\"").append(esc(staffName)).append('"')
-                    .append(",\"staffEmail\":\"").append(esc(staffEmail)).append('"')
-                    .append('}');
-            }
+                return JsonResponse.obj(
+                        "auditId", log.getAuditId(), "action", JsonResponse.str(log.getAction()),
+                        "targetType", JsonResponse.str(log.getTargetType()), "targetId", JsonResponse.str(log.getTargetId()),
+                        "detail", JsonResponse.str(log.getDetail()),
+                        "createdAt", JsonResponse.fmtDate(log.getCreatedAt(), "yyyy-MM-dd HH:mm:ss"),
+                        "staffName", JsonResponse.str(staff != null ? staff.getName() : null),
+                        "staffEmail", JsonResponse.str(staff != null ? staff.getEmail() : null));
+            });
 
             if (paginate) {
-                json.append("]}");
+                JsonResponse.ok(response, "total", total, "page", page,
+                        "pageSize", pageSize, "totalPages", totalPages, "items", items);
             } else {
-                json.append(']');
+                JsonResponse.send(response, items);
             }
-
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().print(json.toString());
         } catch (Exception e) {
             e.printStackTrace();
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().print("{\"success\":false,\"message\":\"Server error.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Server error.");
         }
     }
 
@@ -155,15 +125,5 @@ public class AuditLogController extends HttpServlet {
         } catch (Exception e) {
             return fallback;
         }
-    }
-
-    private String esc(String s) {
-        if (s == null) {
-            return "";
-        }
-        return s.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r");
     }
 }

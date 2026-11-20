@@ -1,5 +1,6 @@
 package controller;
 
+import com.google.gson.JsonObject;
 import dao.BlacklistJpaController;
 import dao.CustomerJpaController;
 import dto.Booking;
@@ -8,6 +9,7 @@ import dto.MonthlyPass;
 import dto.Vehicle;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 import java.io.IOException;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -64,7 +67,7 @@ public class CustomerManagementController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJsonResponse(response);
+        JsonResponse.prepare(response);
 
         String token = AuthUtils.requireRole(request, response, staffSessionStore, "manager", "staff", "attendant");
         if (token == null) {
@@ -80,17 +83,19 @@ public class CustomerManagementController extends HttpServlet {
             } else if (pathInfo.isEmpty() || pathInfo.equals("/") || pathInfo.equals("/list")) {
                 handleListAllCustomers(request, response);
             } else {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown customer management endpoint requested.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
+                        "Unknown customer management endpoint requested.");
             }
         } catch (Exception ex) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "An internal administrative error occurred: " + ex.getMessage());
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "An internal administrative error occurred: " + ex.getMessage());
         }
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJsonResponse(response);
+        JsonResponse.prepare(response);
 
         // Customer status changes and direct blacklist enforcement are reviewer-level actions.
         String token = AuthUtils.requireRole(request, response, staffSessionStore, "admin", "manager");
@@ -109,10 +114,12 @@ public class CustomerManagementController extends HttpServlet {
             } else if (pathInfo.equals("/blacklist")) {
                 handleBlacklistCustomer(token, response, body);
             } else {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown action endpoint for customer management.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
+                        "Unknown action endpoint for customer management.");
             }
         } catch (Exception ex) {
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to complete administrative operation: " + ex.getMessage());
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to complete administrative operation: " + ex.getMessage());
         }
     }
 
@@ -156,35 +163,18 @@ public class CustomerManagementController extends HttpServlet {
         }
         CustomerJpaController.ActivityCounts activity = customerDao.countActivityByCustomerIds(ids);
 
-        StringBuilder json = new StringBuilder("{\"success\":true,\"customers\":[");
-        boolean first = true;
         Date now = new Date();
-        for (Customer c : customers) {
-            if (!first) json.append(",");
-            first = false;
-            int totalBookings = activity.bookingsFor(c.getCustomerId());
-            int totalPasses = activity.passesFor(c.getCustomerId());
-            boolean isLocked = c.getLockedUntil() != null && c.getLockedUntil().after(now);
+        List<Object> items = JsonResponse.mapList(customers, c -> JsonResponse.obj(
+                "customerId", c.getCustomerId(), "name", JsonResponse.str(c.getName()),
+                "email", JsonResponse.str(c.getEmail()), "status", JsonResponse.str(c.getStatus()),
+                "isLocked", c.getLockedUntil() != null && c.getLockedUntil().after(now),
+                "failedAttempts", c.getFailedAttempts() != null ? c.getFailedAttempts() : 0,
+                "totalBookings", activity.bookingsFor(c.getCustomerId()),
+                "totalPasses", activity.passesFor(c.getCustomerId()),
+                "createdAt", JsonResponse.fmtDate(c.getCreatedAt(), "yyyy-MM-dd HH:mm:ss")));
 
-            json.append("{")
-                .append("\"customerId\":").append(c.getCustomerId()).append(",")
-                .append("\"name\":\"").append(escapeJson(c.getName())).append("\",")
-                .append("\"email\":\"").append(escapeJson(c.getEmail())).append("\",")
-                .append("\"status\":\"").append(escapeJson(c.getStatus())).append("\",")
-                .append("\"isLocked\":").append(isLocked).append(",")
-                .append("\"failedAttempts\":").append(c.getFailedAttempts() != null ? c.getFailedAttempts() : 0).append(",")
-                .append("\"totalBookings\":").append(totalBookings).append(",")
-                .append("\"totalPasses\":").append(totalPasses).append(",")
-                .append("\"createdAt\":\"").append(formatTimestamp(c.getCreatedAt())).append("\"")
-                .append("}");
-        }
-        json.append("],")
-            .append("\"page\":").append(page).append(",")
-            .append("\"pageSize\":").append(pageSize).append(",")
-            .append("\"total\":").append(total).append(",")
-            .append("\"totalPages\":").append(totalPages)
-            .append("}");
-        response.getWriter().write(json.toString());
+        JsonResponse.ok(response, "customers", items,
+                "page", page, "pageSize", pageSize, "total", total, "totalPages", totalPages);
     }
 
     /**
@@ -193,125 +183,97 @@ public class CustomerManagementController extends HttpServlet {
     private void handleViewCustomerDetail(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String idParam = request.getParameter("id");
         if (idParam == null || idParam.trim().isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing customer account ID parameter.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing customer account ID parameter.");
             return;
         }
 
         Customer c = customerDao.findCustomer(Integer.parseInt(idParam.trim()));
         if (c == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Target customer account was not found in the repository.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
+                    "Target customer account was not found in the repository.");
             return;
         }
 
-        StringBuilder json = new StringBuilder("{");
-        json.append("\"success\":true,\"customer\":{")
-            .append("\"customerId\":").append(c.getCustomerId()).append(",")
-            .append("\"name\":\"").append(escapeJson(c.getName())).append("\",")
-            .append("\"email\":\"").append(escapeJson(c.getEmail())).append("\",")
-            .append("\"identityCard\":\"").append(escapeJson(c.getIdentityCard())).append("\",")
-            .append("\"address\":\"").append(escapeJson(c.getAddress())).append("\",")
-            .append("\"status\":\"").append(escapeJson(c.getStatus())).append("\",")
-            .append("\"createdAt\":\"").append(formatTimestamp(c.getCreatedAt())).append("\",");
+        List<Object> vehicles = JsonResponse.mapList(c.getVehicleList(), v -> JsonResponse.obj(
+                "vehicleId", v.getVehicleId(),
+                "licensePlate", JsonResponse.str(v.getLicensePlate()),
+                "model", JsonResponse.str(v.getModel())));
 
-        // Attach registered vehicles
-        json.append("\"vehicles\":[");
-        if (c.getVehicleList() != null) {
-            boolean firstVeh = true;
-            for (Vehicle v : c.getVehicleList()) {
-                if (!firstVeh) json.append(",");
-                firstVeh = false;
-                json.append("{\"vehicleId\":").append(v.getVehicleId()).append(",")
-                    .append("\"licensePlate\":\"").append(escapeJson(v.getLicensePlate())).append("\",")
-                    .append("\"model\":\"").append(escapeJson(v.getModel())).append("\"}");
-            }
-        }
-        json.append("],");
+        List<Object> bookings = JsonResponse.mapList(c.getBookingList(), b -> {
+            String slotName = b.getSlotId() != null ? JsonResponse.str(b.getSlotId().getSlotCode()) : "Unspecified";
+            return JsonResponse.obj(
+                    "bookingId", b.getBookingId(), "slotNumber", slotName,
+                    "licensePlate", JsonResponse.str(b.getLicensePlate()),
+                    "status", JsonResponse.str(b.getStatus()),
+                    "sourceType", JsonResponse.str(b.getSourceType()),
+                    "checkInTime", JsonResponse.fmtDate(b.getTargetTime(), "yyyy-MM-dd HH:mm:ss"),
+                    "checkOutTime", JsonResponse.fmtDate(b.getDepartureTime(), "yyyy-MM-dd HH:mm:ss"));
+        });
 
-        // Attach reservation history
-        json.append("\"bookings\":[");
-        if (c.getBookingList() != null) {
-            boolean firstBook = true;
-            for (Booking b : c.getBookingList()) {
-                if (!firstBook) json.append(",");
-                firstBook = false;
-                String slotName = b.getSlotId() != null ? b.getSlotId().getSlotCode() : "Unspecified";
-                json.append("{\"bookingId\":").append(b.getBookingId()).append(",")
-                    .append("\"slotNumber\":\"").append(escapeJson(slotName)).append("\",")
-                    .append("\"licensePlate\":\"").append(escapeJson(b.getLicensePlate())).append("\",")
-                    .append("\"status\":\"").append(escapeJson(b.getStatus())).append("\",")
-                    .append("\"sourceType\":\"").append(escapeJson(b.getSourceType())).append("\",")
-                    .append("\"checkInTime\":\"").append(formatTimestamp(b.getTargetTime())).append("\",")
-                    .append("\"checkOutTime\":\"").append(formatTimestamp(b.getDepartureTime())).append("\"}");
-            }
-        }
-        json.append("],");
-
-        // Attach monthly pass history
-        json.append("\"monthlyPasses\":[");
-        if (c.getMonthlyPassList() != null) {
-            boolean firstPass = true;
-            for (MonthlyPass mp : c.getMonthlyPassList()) {
-                if (!firstPass) json.append(",");
-                firstPass = false;
-                String planName = mp.getPlan() != null ? mp.getPlan().getPlanName() : "Standard Subscription";
-                
-                String model = "";
-                String color = "";
-                if (mp.getLicensePlate() != null) {
-                    javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
-                    try {
-                        List<dto.Vehicle> vList = em.createNamedQuery("Vehicle.findByLicensePlate", dto.Vehicle.class)
+        List<Object> monthlyPasses = JsonResponse.mapList(c.getMonthlyPassList(), mp -> {
+            String planName = mp.getPlan() != null ? JsonResponse.str(mp.getPlan().getPlanName()) : "Standard Subscription";
+            String model = "";
+            String color = "";
+            if (mp.getLicensePlate() != null) {
+                javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+                try {
+                    List<dto.Vehicle> vList = em.createNamedQuery("Vehicle.findByLicensePlate", dto.Vehicle.class)
                             .setParameter("licensePlate", mp.getLicensePlate())
                             .getResultList();
-                        if (!vList.isEmpty()) {
-                            dto.Vehicle v = vList.get(0);
-                            if (v.getModel() != null) model = v.getModel();
-                            if (v.getColor() != null) color = v.getColor();
-                        }
-                    } catch (Exception ex) {
-                        // ignore
-                    } finally {
-                        em.close();
+                    if (!vList.isEmpty()) {
+                        dto.Vehicle v = vList.get(0);
+                        if (v.getModel() != null) model = v.getModel();
+                        if (v.getColor() != null) color = v.getColor();
                     }
+                } catch (Exception ex) {
+                    // ignore
+                } finally {
+                    em.close();
                 }
-
-                json.append("{\"passId\":").append(mp.getPassId()).append(",")
-                    .append("\"passCode\":\"").append(escapeJson(mp.getPassCode())).append("\",")
-                    .append("\"planName\":\"").append(escapeJson(planName)).append("\",")
-                    .append("\"licensePlate\":\"").append(escapeJson(mp.getLicensePlate())).append("\",")
-                    .append("\"model\":\"").append(escapeJson(model)).append("\",")
-                    .append("\"color\":\"").append(escapeJson(color)).append("\",")
-                    .append("\"status\":\"").append(escapeJson(mp.getStatus())).append("\",")
-                    .append("\"startDate\":\"").append(formatTimestamp(mp.getStartDate())).append("\",")
-                    .append("\"endDate\":\"").append(formatTimestamp(mp.getEndDate())).append("\"}");
             }
-        }
-        json.append("]}}");
+            return JsonResponse.obj(
+                    "passId", mp.getPassId(), "passCode", JsonResponse.str(mp.getPassCode()),
+                    "planName", planName, "licensePlate", JsonResponse.str(mp.getLicensePlate()),
+                    "model", model, "color", color, "status", JsonResponse.str(mp.getStatus()),
+                    "startDate", JsonResponse.fmtDate(mp.getStartDate(), "yyyy-MM-dd HH:mm:ss"),
+                    "endDate", JsonResponse.fmtDate(mp.getEndDate(), "yyyy-MM-dd HH:mm:ss"));
+        });
 
-        response.getWriter().write(json.toString());
+        Map<String, Object> customer = JsonResponse.obj(
+                "customerId", c.getCustomerId(), "name", JsonResponse.str(c.getName()),
+                "email", JsonResponse.str(c.getEmail()), "identityCard", JsonResponse.str(c.getIdentityCard()),
+                "address", JsonResponse.str(c.getAddress()), "status", JsonResponse.str(c.getStatus()),
+                "createdAt", JsonResponse.fmtDate(c.getCreatedAt(), "yyyy-MM-dd HH:mm:ss"),
+                "vehicles", vehicles, "bookings", bookings, "monthlyPasses", monthlyPasses);
+
+        JsonResponse.ok(response, "customer", customer);
     }
 
     /**
      * Updates an account's administrative state. Reactivating an account clears previous failed authentication strikes and lift lockouts.
      */
     private void handleUpdateStatus(HttpServletResponse response, String body) throws Exception {
-        String customerIdStr = parseJsonAttribute(body, "customerId");
-        String newStatus = parseJsonAttribute(body, "status");
+        JsonObject json = JsonResponse.parseObject(body);
+        String customerIdStr = JsonResponse.jsonString(json, "customerId");
+        String newStatus = JsonResponse.jsonString(json, "status");
 
-        if (customerIdStr == null || newStatus == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Both customer ID and target status are mandatory.");
+        if (customerIdStr == null || customerIdStr.trim().isEmpty() || newStatus == null || newStatus.trim().isEmpty()) {
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Both customer ID and target status are mandatory.");
             return;
         }
 
         Customer customer = customerDao.findCustomer(Integer.parseInt(customerIdStr.trim()));
         if (customer == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Specified customer profile could not be retrieved.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
+                    "Specified customer profile could not be retrieved.");
             return;
         }
 
         String cleanStatus = newStatus.trim().toUpperCase();
         if (!cleanStatus.equals("ACTIVE") && !cleanStatus.equals("LOCKED") && !cleanStatus.equals("SUSPENDED")) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid account status specified. Accepted values: ACTIVE, LOCKED, SUSPENDED.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Invalid account status specified. Accepted values: ACTIVE, LOCKED, SUSPENDED.");
             return;
         }
 
@@ -323,23 +285,26 @@ public class CustomerManagementController extends HttpServlet {
         }
 
         customerDao.edit(customer);
-        response.getWriter().write("{\"success\":true,\"message\":\"Customer profile state transitioned successfully to " + cleanStatus + ".\"}");
+        JsonResponse.ok(response, "message",
+                "Customer profile state transitioned successfully to " + cleanStatus + ".");
     }
 
     /**
      * Enrolls the customer's email address and any associated primary vehicle plates into the facility security blacklist.
      */
     private void handleBlacklistCustomer(String token, HttpServletResponse response, String body) throws Exception {
-        String customerIdStr = parseJsonAttribute(body, "customerId");
-        String reason = parseJsonAttribute(body, "reason");
-        if (customerIdStr == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Target customer ID must be supplied.");
+        JsonObject json = JsonResponse.parseObject(body);
+        String customerIdStr = JsonResponse.jsonString(json, "customerId");
+        String reason = JsonResponse.jsonString(json, "reason");
+        if (customerIdStr == null || customerIdStr.trim().isEmpty()) {
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Target customer ID must be supplied.");
             return;
         }
 
         Customer cust = customerDao.findCustomer(Integer.parseInt(customerIdStr.trim()));
         if (cust == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Specified customer record could not be found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
+                    "Specified customer record could not be found.");
             return;
         }
 
@@ -359,28 +324,8 @@ public class CustomerManagementController extends HttpServlet {
         cust.setStatus("SUSPENDED");
         customerDao.edit(cust);
 
-        response.getWriter().write("{\"success\":true,\"message\":\"Customer identifiers registered to system blacklist and account status suspended.\"}");
-    }
-
-    private void prepareJsonResponse(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-    }
-
-    private void writeError(HttpServletResponse response, int statusCode, String errMessage) throws IOException {
-        response.setStatus(statusCode);
-        response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(errMessage) + "\"}");
-    }
-
-    private String escapeJson(String rawText) {
-        if (rawText == null) return "";
-        return rawText.replace("\\", "\\\\").replace("\"", "\\\"")
-                      .replace("\n", "\\n").replace("\r", "\\r");
-    }
-
-    private String formatTimestamp(Date time) {
-        if (time == null) return "";
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(time);
+        JsonResponse.ok(response, "message",
+                "Customer identifiers registered to system blacklist and account status suspended.");
     }
 
     private String readRequestBody(HttpServletRequest req) throws IOException {
@@ -433,19 +378,6 @@ public class CustomerManagementController extends HttpServlet {
         if (status.equals("active")) return "ACTIVE";
         if (status.equals("suspended")) return "SUSPENDED";
         if (status.equals("blacklisted") || status.equals("locked")) return "LOCKED";
-        return null;
-    }
-
-    private String parseJsonAttribute(String jsonBody, String attributeName) {
-        if (jsonBody == null || jsonBody.isEmpty()) return null;
-        String stringRegex = "\"" + attributeName + "\"\\s*:\\s*\"([^\"]+)\"";
-        java.util.regex.Pattern p = java.util.regex.Pattern.compile(stringRegex);
-        java.util.regex.Matcher m = p.matcher(jsonBody);
-        if (m.find()) return m.group(1);
-        String numberRegex = "\"" + attributeName + "\"\\s*:\\s*([0-9a-zA-Z._-]+)";
-        p = java.util.regex.Pattern.compile(numberRegex);
-        m = p.matcher(jsonBody);
-        if (m.find()) return m.group(1);
         return null;
     }
 }

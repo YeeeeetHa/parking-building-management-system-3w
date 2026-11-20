@@ -9,6 +9,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dto.MonthlyPass;
+import utils.JsonResponse;
 
 /**
  * Returns whether the authenticated customer's vehicle is covered by a monthly pass.
@@ -21,10 +22,10 @@ public class PaymentMonthlyPassEligibilityController extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        PaymentSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         Integer customerId = PaymentSupport.resolveCustomerId(request);
         if (customerId == null) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
                     "Please log in to check monthly-pass coverage.");
             return;
         }
@@ -32,7 +33,7 @@ public class PaymentMonthlyPassEligibilityController extends HttpServlet {
         String licensePlate = PaymentSupport.trim(request.getParameter("licensePlate"));
         Integer vehicleType = PaymentSupport.parseInteger(request.getParameter("vehicleType"));
         if (PaymentSupport.blank(licensePlate) || vehicleType == null) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "License plate and vehicle type are required.");
             return;
         }
@@ -41,14 +42,14 @@ public class PaymentMonthlyPassEligibilityController extends HttpServlet {
             Date arrival = PaymentSupport.parseDate(request.getParameter("arrivalTime"));
             Date departure = PaymentSupport.parseDate(request.getParameter("departureTime"));
             if (!departure.after(arrival)) {
-                PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                         "Departure time must be after arrival time.");
                 return;
             }
             MonthlyPass pass = PaymentSupport.findEligibleMonthlyPass(
                     customerId, licensePlate, vehicleType, arrival, departure);
             if (pass == null) {
-                response.getWriter().write("{\"success\":true,\"eligible\":false}");
+                JsonResponse.ok(response, "eligible", Boolean.FALSE);
                 return;
             }
 
@@ -56,16 +57,16 @@ public class PaymentMonthlyPassEligibilityController extends HttpServlet {
             if (slotId != null && pass.getPlan() != null && pass.getPlan().getArea() != null) {
                 dto.Parkingslot s = PaymentSupport.slotDao().findParkingslot(slotId);
                 if (s != null && s.getAreaId() != null && !pass.getPlan().getArea().getAreaId().equals(s.getAreaId().getAreaId())) {
-                    response.getWriter().write("{\"success\":true,\"eligible\":false,\"reason\":\"ZONE_MISMATCH\"}");
+                    JsonResponse.ok(response, "eligible", Boolean.FALSE, "reason", "ZONE_MISMATCH");
                     return;
                 }
             }
 
-            response.getWriter().write("{\"success\":true,\"eligible\":true,\"passId\":"
-                    + pass.getPassId() + ",\"passCode\":\"" + PaymentSupport.escapeJson(pass.getPassCode())
-                    + "\",\"endDate\":" + pass.getEndDate().getTime() + "}");
+            JsonResponse.ok(response, "eligible", Boolean.TRUE, "passId", pass.getPassId(),
+                    "passCode", JsonResponse.str(pass.getPassCode()),
+                    "endDate", Long.valueOf(pass.getEndDate().getTime()));
         } catch (Exception exception) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Unable to verify monthly-pass coverage for this booking period.");
         }
     }

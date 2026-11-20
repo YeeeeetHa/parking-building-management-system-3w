@@ -8,6 +8,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /** Returns valid floor, zone, vehicle-type and revenue-source filter options. */
@@ -31,18 +32,16 @@ public class AnalyticsFilterController extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
         if (AuthUtils.requireRole(request, response, sessions, "manager") == null) {
             return;
         }
         try {
-            response.getWriter().print(AnalyticsSupport.filtersJson(analyticsDao.getFilterOptions()));
+            JsonResponse.sendRaw(response, AnalyticsSupport.filtersJson(analyticsDao.getFilterOptions()));
         } catch (Exception exception) {
             log("Unable to load analytics filters", exception);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().print(
-                    "{\"success\":false,\"message\":\"Unable to load analytics filters.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Unable to load analytics filters.");
         }
     }
 }

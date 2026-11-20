@@ -11,6 +11,7 @@ import javax.servlet.http.HttpServletResponse;
 import dao.BookingJpaController.BookingOperationResult;
 import dto.Booking;
 import utils.InputValidator;
+import utils.JsonResponse;
 
 /**
  * Manager-only booking approvals:
@@ -64,7 +65,7 @@ public class BookingApprovalController extends BookingBaseServlet {
                 return;
             }
             recordAudit(token, "BOOKING_APPROVE", bookingId, result.getMessage());
-            response.getWriter().write("{\"success\":true,\"message\":\"" + escapeJson(result.getMessage()) + "\"}");
+            JsonResponse.ok(response, "message", JsonResponse.str(result.getMessage()));
         } catch (Exception exception) {
             handleServerError(response, "Unable to approve booking.", exception);
         }
@@ -88,9 +89,9 @@ public class BookingApprovalController extends BookingBaseServlet {
                 return;
             }
             recordAudit(token, "BOOKING_VEHICLE_CHANGE_APPROVED", bookingId, reason);
-            response.getWriter().write("{\"success\":true,\"bookingId\":" + bookingId
-                    + ",\"oldLicensePlate\":\"" + escapeJson(before == null ? "" : before.getLicensePlate())
-                    + "\",\"newLicensePlate\":\"" + escapeJson(licensePlate) + "\"}");
+            JsonResponse.ok(response, "bookingId", bookingId,
+                    "oldLicensePlate", before == null ? "" : JsonResponse.str(before.getLicensePlate()),
+                    "newLicensePlate", JsonResponse.str(licensePlate));
         } catch (Exception exception) {
             handleServerError(response, "Unable to approve vehicle change.", exception);
         }
@@ -117,9 +118,9 @@ public class BookingApprovalController extends BookingBaseServlet {
             }
             Booking updated = bookingDao.findBookingDetails(bookingId);
             recordAudit(token, "BOOKING_VEHICLE_TYPE_CHANGE_APPROVED", bookingId, reason);
-            response.getWriter().write("{\"success\":true,\"bookingId\":" + bookingId
-                    + ",\"oldVehicleType\":\"" + escapeJson(vehicleTypeName(before))
-                    + "\",\"newVehicleType\":\"" + escapeJson(vehicleTypeName(updated)) + "\"}");
+            JsonResponse.ok(response, "bookingId", bookingId,
+                    "oldVehicleType", JsonResponse.str(vehicleTypeName(before)),
+                    "newVehicleType", JsonResponse.str(vehicleTypeName(updated)));
         } catch (Exception exception) {
             handleServerError(response, "Unable to approve vehicle type change.", exception);
         }

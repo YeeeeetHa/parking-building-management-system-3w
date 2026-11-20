@@ -1,8 +1,10 @@
 package controller.scan;
 
+import com.google.gson.JsonObject;
 import dao.AuditlogJpaController;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 import utils.SmartParkingConfig;
 import java.io.File;
@@ -31,7 +33,7 @@ public class QRScanEvidenceController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
+        JsonResponse.prepare(response);
 
         AuthContext auth = authenticate(request, response);
         if (auth == null) {
@@ -40,18 +42,18 @@ public class QRScanEvidenceController extends HttpServlet {
 
         int ticketId = parsePositiveInt(request.getParameter("ticketId"));
         if (ticketId <= 0) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write(errorJson("INVALID_TICKET", "A valid ticketId is required."));
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "INVALID_TICKET", "A valid ticketId is required.");
             return;
         }
 
-        response.getWriter().write(evidenceJson(ticketId));
+        sendEvidence(response, ticketId);
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
+        JsonResponse.prepare(response);
 
         AuthContext auth = authenticate(request, response);
         if (auth == null) {
@@ -63,12 +65,12 @@ public class QRScanEvidenceController extends HttpServlet {
             body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
         }
 
-        int ticketId = parsePositiveInt(extractJsonValue(body, "ticketId"));
-        String action = normalizeAction(extractJsonValue(body, "action"));
+        JsonObject bodyObj = JsonResponse.parseObject(body);
+        int ticketId = parsePositiveInt(JsonResponse.jsonString(bodyObj, "ticketId"));
+        String action = normalizeAction(JsonResponse.jsonString(bodyObj, "action"));
         if (ticketId <= 0 || action == null) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write(errorJson("INVALID_EVIDENCE",
-                    "A valid ticketId and CHECK_IN/CHECK_OUT action are required."));
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_EVIDENCE",
+                    "A valid ticketId and CHECK_IN/CHECK_OUT action are required.");
             return;
         }
 
@@ -77,26 +79,25 @@ public class QRScanEvidenceController extends HttpServlet {
             ensureDirectory(ticketDir);
 
             boolean savedAny = false;
-            savedAny |= saveImage(ticketDir, action, "cameraA", extractJsonValue(body, "cameraA"));
-            savedAny |= saveImage(ticketDir, action, "cameraB", extractJsonValue(body, "cameraB"));
+            savedAny |= saveImage(ticketDir, action, "cameraA", JsonResponse.jsonString(bodyObj, "cameraA"));
+            savedAny |= saveImage(ticketDir, action, "cameraB", JsonResponse.jsonString(bodyObj, "cameraB"));
             writeMetadata(ticketDir, action);
 
             if (!savedAny) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write(errorJson("NO_IMAGE", "No camera image was supplied."));
+                JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "NO_IMAGE", "No camera image was supplied.");
                 return;
             }
 
             auditLogDAO.record(auth.staffId, "QR_SCAN_EVIDENCE_" + action, "Ticket",
                     String.valueOf(ticketId), "Saved camera evidence images");
-            response.getWriter().write(evidenceJson(ticketId));
+            sendEvidence(response, ticketId);
         } catch (IllegalArgumentException ex) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.getWriter().write(errorJson("INVALID_IMAGE", ex.getMessage()));
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_IMAGE", ex.getMessage());
         } catch (Exception ex) {
             log("Unable to save QR scan evidence", ex);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().write(errorJson("EVIDENCE_SAVE_FAILED", "Unable to save scan evidence images."));
+            JsonResponse.errorKey(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "EVIDENCE_SAVE_FAILED", "Unable to save scan evidence images.");
         }
     }
 
@@ -154,22 +155,21 @@ public class QRScanEvidenceController extends HttpServlet {
         Files.write(target.toPath(), String.valueOf(System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
     }
 
-    private String evidenceJson(int ticketId) throws IOException {
+    private void sendEvidence(HttpServletResponse response, int ticketId) throws IOException {
         File ticketDir = ticketEvidenceDir(ticketId);
         File legacyTicketDir = legacyTicketEvidenceDir(ticketId);
-        return "{\"success\":true,"
-                + "\"ticketId\":" + ticketId + ","
-                + "\"checkIn\":" + captureJson(ticketDir, legacyTicketDir, ticketId, "CHECK_IN") + ","
-                + "\"checkOut\":" + captureJson(ticketDir, legacyTicketDir, ticketId, "CHECK_OUT") + "}";
+        JsonResponse.ok(response, "ticketId", ticketId,
+                "checkIn", captureMap(ticketDir, legacyTicketDir, ticketId, "CHECK_IN"),
+                "checkOut", captureMap(ticketDir, legacyTicketDir, ticketId, "CHECK_OUT"));
     }
 
-    private String captureJson(File ticketDir, File legacyTicketDir,
-            int ticketId, String action) throws IOException {
+    private Object captureMap(File ticketDir, File legacyTicketDir, int ticketId, String action)
+            throws IOException {
         File cameraA = existingFile(ticketDir, legacyTicketDir, fileName(action, "cameraA"));
         File cameraB = existingFile(ticketDir, legacyTicketDir, fileName(action, "cameraB"));
         File metadata = existingFile(ticketDir, legacyTicketDir, action.toLowerCase() + ".txt");
         if (!cameraA.exists() && !cameraB.exists()) {
-            return "null";
+            return null;
         }
 
         long capturedAt = Math.max(cameraA.exists() ? cameraA.lastModified() : 0L,
@@ -178,20 +178,17 @@ public class QRScanEvidenceController extends HttpServlet {
             capturedAt = Math.max(capturedAt, metadata.lastModified());
         }
 
-        return "{\"action\":\"" + action + "\","
-                + "\"ticketId\":\"" + ticketId + "\","
-                + "\"capturedAt\":\"" + new Date(capturedAt).toInstant().toString() + "\","
-                + "\"cameraA\":" + imageDataJson(cameraA) + ","
-                + "\"cameraB\":" + imageDataJson(cameraB) + "}";
+        return JsonResponse.obj("action", action, "ticketId", String.valueOf(ticketId),
+                "capturedAt", new Date(capturedAt).toInstant().toString(),
+                "cameraA", imageData(cameraA), "cameraB", imageData(cameraB));
     }
 
-    private String imageDataJson(File file) throws IOException {
+    private String imageData(File file) throws IOException {
         if (!file.exists()) {
-            return "null";
+            return null;
         }
-        String dataUrl = "data:image/jpeg;base64,"
+        return "data:image/jpeg;base64,"
                 + Base64.getEncoder().encodeToString(Files.readAllBytes(file.toPath()));
-        return "\"" + dataUrl + "\"";
     }
 
     private File ticketEvidenceDir(int ticketId) {
@@ -251,87 +248,6 @@ public class QRScanEvidenceController extends HttpServlet {
         } catch (Exception ex) {
             return 0;
         }
-    }
-
-    private String extractJsonValue(String json, String key) {
-        if (json == null) {
-            return null;
-        }
-        try {
-            int keyIdx = json.indexOf("\"" + key + "\"");
-            if (keyIdx == -1) {
-                return null;
-            }
-            int colonIdx = json.indexOf(":", keyIdx);
-            if (colonIdx == -1) {
-                return null;
-            }
-
-            int valueStart = colonIdx + 1;
-            while (valueStart < json.length() && Character.isWhitespace(json.charAt(valueStart))) {
-                valueStart++;
-            }
-            if (valueStart >= json.length()) {
-                return null;
-            }
-
-            if (json.charAt(valueStart) == '"') {
-                int endQuote = valueStart;
-                boolean escaped = false;
-                for (int i = valueStart + 1; i < json.length(); i++) {
-                    char ch = json.charAt(i);
-                    if (ch == '"' && !escaped) {
-                        endQuote = i;
-                        break;
-                    }
-                    escaped = ch == '\\' && !escaped;
-                }
-                if (endQuote <= valueStart) {
-                    return null;
-                }
-                return unescapeJson(json.substring(valueStart + 1, endQuote));
-            }
-
-            int valueEnd = valueStart;
-            while (valueEnd < json.length()) {
-                char ch = json.charAt(valueEnd);
-                if (ch == ',' || ch == '}' || ch == ']') {
-                    break;
-                }
-                valueEnd++;
-            }
-            String value = json.substring(valueStart, valueEnd).trim();
-            if (value.isEmpty() || "null".equalsIgnoreCase(value)) {
-                return null;
-            }
-            return value;
-        } catch (Exception ex) {
-            return null;
-        }
-    }
-
-    private String unescapeJson(String value) {
-        return value.replace("\\\"", "\"")
-                .replace("\\\\", "\\")
-                .replace("\\/", "/")
-                .replace("\\n", "\n")
-                .replace("\\r", "\r");
-    }
-
-    private String errorJson(String code, String message) {
-        return "{\"success\":false,"
-                + "\"error\":\"" + escapeJson(code) + "\","
-                + "\"message\":\"" + escapeJson(message) + "\"}";
-    }
-
-    private String escapeJson(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r");
     }
 
     private static class AuthContext {

@@ -21,6 +21,7 @@ import javax.servlet.http.HttpServletResponse;
 import utils.AuthUtils;
 import utils.InputValidator;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
@@ -42,16 +43,6 @@ public class StaffBookingController extends HttpServlet {
         response.setStatus(HttpServletResponse.SC_OK);
     }
 
-    private void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-    }
-
-    private void writeError(HttpServletResponse response, int status, String code, String message) throws IOException {
-        response.setStatus(status);
-        response.getWriter().write("{\"success\":false,\"errorCode\":\"" + code + "\",\"message\":\"" + escapeJson(message) + "\"}");
-    }
-
     private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String token = AuthUtils.requireRole(request, response, sessions, "manager", "staff");
         if (token == null) {
@@ -60,7 +51,8 @@ public class StaffBookingController extends HttpServlet {
         try {
             return new AuthContext(Integer.parseInt(sessions.getStaffIdByToken(token)));
         } catch (RuntimeException exception) {
-            writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED", "Invalid staff session.");
+            JsonResponse.errorCode(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "UNAUTHORIZED", "Invalid staff session.");
             return null;
         }
     }
@@ -68,7 +60,7 @@ public class StaffBookingController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         AuthContext auth = authenticate(request, response);
         if (auth == null) {
             return;
@@ -78,14 +70,15 @@ public class StaffBookingController extends HttpServlet {
         if (request.getServletPath().endsWith("/slots")) {
             handleGetSlots(request, response);
         } else {
-            writeError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", "Use GET /slots or POST /bookings.");
+            JsonResponse.errorCode(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED,
+                    "METHOD_NOT_ALLOWED", "Use GET /slots or POST /bookings.");
         }
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         request.setCharacterEncoding("UTF-8");
         AuthContext auth = authenticate(request, response);
         if (auth == null) {
@@ -108,22 +101,26 @@ public class StaffBookingController extends HttpServlet {
 
         if (blank(customerName) || blank(customerEmail) || blank(licensePlate)
                 || vehicleType == null || slotId == null || arrivalTime == null || departureTime == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS", "All fields are required.");
+            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "MISSING_FIELDS", "All fields are required.");
             return;
         }
 
         if (!InputValidator.isValidVietnameseName(customerName)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_NAME", "Customer Name contains invalid characters.");
+            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "INVALID_NAME", "Customer Name contains invalid characters.");
             return;
         }
 
         if (!customerEmail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_EMAIL", "Enter a valid email address.");
+            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "INVALID_EMAIL", "Enter a valid email address.");
             return;
         }
 
         if (!InputValidator.isValidLicensePlate(licensePlate, vehicleType)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_PLATE", "Invalid license plate format for this vehicle type.");
+            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "INVALID_PLATE", "Invalid license plate format for this vehicle type.");
             return;
         }
 
@@ -136,12 +133,13 @@ public class StaffBookingController extends HttpServlet {
                     : emailBlacklisted && licensePlateBlacklisted
                     ? "Mail and license plate are blacklisted"
                     : emailBlacklisted ? "Mail is blacklisted" : "License plate is blacklisted";
-            writeError(response, HttpServletResponse.SC_FORBIDDEN, "BLACKLISTED_CUSTOMER", message);
+            JsonResponse.errorCode(response, HttpServletResponse.SC_FORBIDDEN, "BLACKLISTED_CUSTOMER", message);
             return;
         }
 
         if (!departureTime.after(arrivalTime)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_TIME", "Departure time must be after arrival time.");
+            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "INVALID_TIME", "Departure time must be after arrival time.");
             return;
         }
 
@@ -154,10 +152,9 @@ public class StaffBookingController extends HttpServlet {
                     TicketView ticket = ticketDao.createTicketForPaidBooking(
                             existing.getBookingId(), existing.getPaymentMethod(), 0L); // fetch existing ticket
                     if (ticket != null) {
-                        response.getWriter().write("{\"success\":true,\"replayed\":true,\"bookingId\":" + existing.getBookingId()
-                                + ",\"ticketId\":" + ticket.getTicketId()
-                                + ",\"qrText\":\"" + escapeJson(ticket.getQrText())
-                                + "\",\"message\":\"Booking replayed successfully.\"}");
+                        JsonResponse.ok(response, "replayed", Boolean.TRUE, "bookingId", existing.getBookingId(),
+                                "ticketId", ticket.getTicketId(), "qrText", JsonResponse.str(ticket.getQrText()),
+                                "message", "Booking replayed successfully.");
                         return;
                     }
                 }
@@ -170,14 +167,16 @@ public class StaffBookingController extends HttpServlet {
             
             Vehicletype vt = em.find(Vehicletype.class, vehicleType);
             if (vt == null) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_VEHICLE_TYPE", "Vehicle type not found.");
+                JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "INVALID_VEHICLE_TYPE", "Vehicle type not found.");
                 return;
             }
             booking.setVehicleTypeId(vt);
 
             Parkingslot ps = em.find(Parkingslot.class, slotId);
             if (ps == null) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_SLOT", "Parking slot not found.");
+                JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "INVALID_SLOT", "Parking slot not found.");
                 return;
             }
             booking.setSlotId(ps);
@@ -193,16 +192,18 @@ public class StaffBookingController extends HttpServlet {
 
             int bookingId = bookingDao.createAdvanceBooking(booking, null, null);
             if (bookingId == -6) {
-                writeError(response, HttpServletResponse.SC_FORBIDDEN, "BLACKLISTED_CUSTOMER",
+                JsonResponse.errorCode(response, HttpServletResponse.SC_FORBIDDEN, "BLACKLISTED_CUSTOMER",
                         "This email address or license plate is on the blacklist and cannot be booked.");
                 return;
             }
             if (bookingId == -2) {
-                writeError(response, HttpServletResponse.SC_CONFLICT, "VEHICLE_TIME_CONFLICT", "This vehicle already has an active booking during that time.");
+                JsonResponse.errorCode(response, HttpServletResponse.SC_CONFLICT, "VEHICLE_TIME_CONFLICT",
+                        "This vehicle already has an active booking during that time.");
                 return;
             }
             if (bookingId <= 0) {
-                writeError(response, HttpServletResponse.SC_CONFLICT, "SLOT_CONFLICT", "That slot was just taken. Please select another slot.");
+                JsonResponse.errorCode(response, HttpServletResponse.SC_CONFLICT, "SLOT_CONFLICT",
+                        "That slot was just taken. Please select another slot.");
                 return;
             }
 
@@ -217,7 +218,8 @@ public class StaffBookingController extends HttpServlet {
 
             TicketView ticket = ticketDao.createTicketForBooking(bookingId, paymentMethod, amount, false);
             if (ticket == null) {
-                writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "TICKET_ERROR", "Unable to issue ticket.");
+                JsonResponse.errorCode(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                        "TICKET_ERROR", "Unable to issue ticket.");
                 return;
             }
 
@@ -231,10 +233,9 @@ public class StaffBookingController extends HttpServlet {
                     .executeUpdate();
             em.getTransaction().commit();
 
-            response.getWriter().write("{\"success\":true,\"bookingId\":" + bookingId
-                    + ",\"ticketId\":" + ticket.getTicketId()
-                    + ",\"qrText\":\"" + escapeJson(ticket.getQrText())
-                    + "\",\"message\":\"Booking created successfully by staff\"}");
+            JsonResponse.ok(response, "bookingId", bookingId, "ticketId", ticket.getTicketId(),
+                    "qrText", JsonResponse.str(ticket.getQrText()),
+                    "message", "Booking created successfully by staff");
         } catch (Exception exception) {
             throw new ServletException(exception);
         } finally {
@@ -248,7 +249,8 @@ public class StaffBookingController extends HttpServlet {
         Date departureTime = parseDate(request.getParameter("departureTime"));
 
         if (vehicleType == null || arrivalTime == null || departureTime == null || !departureTime.after(arrivalTime)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_PARAMS", "Provide valid vehicleType, arrivalTime, and departureTime.");
+            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_PARAMS",
+                    "Provide valid vehicleType, arrivalTime, and departureTime.");
             return;
         }
 
@@ -265,22 +267,21 @@ public class StaffBookingController extends HttpServlet {
                     + "AND b.target_time < ? "
                     + "AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > ?) "
                     + "ORDER BY pa.area_code, ps.slot_code";
-            List rows = em.createNativeQuery(sql)
+            List<?> rows = em.createNativeQuery(sql)
                     .setParameter(1, vehicleType)
                     .setParameter(2, departureTime)
                     .setParameter(3, arrivalTime)
                     .getResultList();
 
-            StringBuilder json = new StringBuilder("{\"success\":true,\"slots\":[");
-            for (int i = 0; i < rows.size(); i++) {
-                if (i > 0) json.append(',');
-                Object[] row = (Object[]) rows.get(i);
-                json.append("{\"slotId\":").append(row[0])
-                        .append(",\"slotCode\":\"").append(escapeJson(row[1].toString()))
-                        .append("\",\"slotType\":\"").append(escapeJson(row[2].toString()))
-                        .append("\",\"areaCode\":\"").append(escapeJson(row[3].toString())).append("\"}");
-            }
-            response.getWriter().write(json.append("]}").toString());
+            List<Object> slots = JsonResponse.mapList(rows, item -> {
+                Object[] row = (Object[]) item;
+                return JsonResponse.obj(
+                        "slotId", row[0],
+                        "slotCode", row[1] != null ? row[1].toString() : "",
+                        "slotType", row[2] != null ? row[2].toString() : "",
+                        "areaCode", row[3] != null ? row[3].toString() : "");
+            });
+            JsonResponse.ok(response, "slots", slots);
         } finally {
             em.close();
         }
@@ -300,7 +301,6 @@ public class StaffBookingController extends HttpServlet {
     private String trim(String value) { return value == null ? null : value.trim(); }
     private String defaultValue(String value, String fallback) { return blank(value) ? fallback : value.trim(); }
     private Integer parseInteger(String value) { try { return blank(value) ? null : Integer.valueOf(value.trim()); } catch (Exception e) { return null; } }
-    private String escapeJson(String value) { return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n"); }
 
     private Date parseDate(String value) {
         if (blank(value)) return null;

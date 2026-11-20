@@ -10,6 +10,7 @@ import javax.servlet.http.HttpServletResponse;
 
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import constants.ParkingConstants;
 import utils.SessionManager;
 import utils.TokenProvider;
@@ -52,21 +53,20 @@ public class TokenRefreshController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
         response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
 
         try {
             String currentToken = AuthUtils.resolveToken(request);
             if (currentToken == null) {
-                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "No session token provided.");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "No session token provided.");
                 return;
             }
 
             String staffId = sessionManager.getStaffIdByToken(currentToken);
             if (staffId == null) {
-                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "Session expired or invalid.");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Session expired or invalid.");
                 return;
             }
 
@@ -78,13 +78,12 @@ public class TokenRefreshController extends HttpServlet {
             // Set updated cookie
             setAuthCookie(response, request, newToken);
 
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.getWriter().print(
-                "{\"success\":true,\"access_token\":\"" + newToken + "\",\"staff_id\":\"" + staffId + "\"}"
-            );
+            JsonResponse.ok(response, "access_token", JsonResponse.str(newToken),
+                    "staff_id", JsonResponse.str(staffId));
         } catch (Exception e) {
             getServletContext().log("Token refresh failed: " + e.getMessage(), e);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to refresh session.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Unable to refresh session.");
         }
     }
 
@@ -109,12 +108,5 @@ public class TokenRefreshController extends HttpServlet {
             cookie += "; Secure";
         }
         response.addHeader("Set-Cookie", cookie);
-    }
-
-    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        response.setStatus(status);
-        response.getWriter().print(
-            "{\"success\":false,\"message\":\"" + message.replace("\"", "\\\"") + "\"}"
-        );
     }
 }

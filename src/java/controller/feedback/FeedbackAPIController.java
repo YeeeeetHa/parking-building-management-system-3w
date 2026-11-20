@@ -40,6 +40,7 @@ import utils.AuthUtils;
 import utils.GmailNotifier;
 import utils.InputValidator;
 import utils.JpaFactory;
+import utils.JsonResponse;
 
 /**
  * Accepts customer feedback and lets managers update its workflow status.
@@ -83,7 +84,7 @@ public class FeedbackAPIController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         request.setCharacterEncoding("UTF-8");
 
         try {
@@ -138,7 +139,7 @@ public class FeedbackAPIController extends HttpServlet {
                 feedback.setEmail(customer.getEmail());
 
                 if (feedbackType == null || content == null) {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Issue type and description are required.");
                     return;
                 }
@@ -151,26 +152,26 @@ public class FeedbackAPIController extends HttpServlet {
                 // Validate required guest fields
                 if (customerName == null
                         || feedbackType == null || content == null) {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Full name, issue type, and description are required.");
                     return;
                 }
 
                 // Name format validation
                 if (!InputValidator.isValidVietnameseName(customerName)) {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Customer name must contain only letters, spaces, apostrophes, dots, or hyphens.");
                     return;
                 }
 
                 // Email format (required for guest)
                 if (email == null) {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Email is required for guest feedback submissions.");
                     return;
                 }
                 if (!InputValidator.isValidEmail(email)) {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Invalid email address format.");
                     return;
                 }
@@ -178,7 +179,7 @@ public class FeedbackAPIController extends HttpServlet {
                 // Security verification (math CAPTCHA) for guests
                 if (PaymentSupport.captchaEnabled()
                         && !utils.CaptchaStore.getInstance().verifyCaptcha(captchaToken, captchaAnswer)) {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Security verification failed. Please solve the math question and try again.");
                     return;
                 }
@@ -212,8 +213,7 @@ public class FeedbackAPIController extends HttpServlet {
             }
 
             // ── 7. Return success ──
-            response.setStatus(HttpServletResponse.SC_CREATED);
-            response.getWriter().write("{\"success\":true,\"feedbackId\":" + id + "}");
+            JsonResponse.created(response, "feedbackId", id);
         } catch (RuntimeException exception) {
             handleError(response, "Unable to save feedback.", exception);
         }
@@ -229,7 +229,7 @@ public class FeedbackAPIController extends HttpServlet {
     @Override
     protected void doPut(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         request.setCharacterEncoding("UTF-8");
 
         try {
@@ -237,15 +237,16 @@ public class FeedbackAPIController extends HttpServlet {
             if (token == null) return;
 
             String body = readRequestBody(request);
-            String feedbackIdStr = parseJsonAttribute(body, "feedbackId");
-            String action = parseJsonAttribute(body, "action");
+            String feedbackIdStr = JsonResponse.jsonString(body, "feedbackId");
+            String action = JsonResponse.jsonString(body, "action");
 
             if (feedbackIdStr == null || feedbackIdStr.trim().isEmpty()) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "feedbackId is required.");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "feedbackId is required.");
                 return;
             }
             if (action == null || action.trim().isEmpty()) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "action is required (received | resolve).");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "action is required (received | resolve).");
                 return;
             }
 
@@ -253,13 +254,13 @@ public class FeedbackAPIController extends HttpServlet {
             try {
                 feedbackId = Integer.parseInt(feedbackIdStr.trim());
             } catch (NumberFormatException ex) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid feedbackId.");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid feedbackId.");
                 return;
             }
 
             Feedback feedback = feedbackDao.findFeedback(feedbackId);
             if (feedback == null) {
-                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Feedback not found.");
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Feedback not found.");
                 return;
             }
 
@@ -268,7 +269,7 @@ public class FeedbackAPIController extends HttpServlet {
 
             if ("received".equalsIgnoreCase(action.trim())) {
                 if (!isOpenStatus(currentStatus)) {
-                    writeError(response, HttpServletResponse.SC_CONFLICT,
+                    JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                             "Only Open feedback can be marked as received.");
                     return;
                 }
@@ -276,27 +277,27 @@ public class FeedbackAPIController extends HttpServlet {
                         feedback.getStaffNote(), feedback.getSeverity(), staff);
                 feedback = feedbackDao.findFeedback(feedbackId);
                 sendProcessingEmail(feedbackId, feedback);
-                writeSuccess(response, feedbackId, STATUS_PROCESSING);
+                JsonResponse.ok(response, "feedbackId", feedbackId, "status", STATUS_PROCESSING);
                 return;
             }
 
             if ("resolve".equalsIgnoreCase(action.trim())) {
-                String decision = parseJsonAttribute(body, "decision");
-                String reply = parseJsonAttribute(body, "reply");
+                String decision = JsonResponse.jsonString(body, "decision");
+                String reply = JsonResponse.jsonString(body, "reply");
 
                 if (!isProcessingStatus(currentStatus)) {
-                    writeError(response, HttpServletResponse.SC_CONFLICT,
+                    JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                             "Only Processing feedback can be resolved.");
                     return;
                 }
                 if (decision == null || (!STATUS_CONFIRMED.equalsIgnoreCase(decision.trim())
                         && !STATUS_REJECTED.equalsIgnoreCase(decision.trim()))) {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "decision must be Confirmed or Rejected.");
                     return;
                 }
                 if (reply == null || reply.trim().isEmpty()) {
-                    writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Reply to customer is required.");
                     return;
                 }
@@ -307,11 +308,11 @@ public class FeedbackAPIController extends HttpServlet {
                         reply.trim(), feedback.getSeverity(), staff);
                 feedback = feedbackDao.findFeedback(feedbackId);
                 sendResolutionEmail(feedbackId, feedback, targetStatus, reply.trim());
-                writeSuccess(response, feedbackId, targetStatus);
+                JsonResponse.ok(response, "feedbackId", feedbackId, "status", targetStatus);
                 return;
             }
 
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown action. Use received | resolve.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown action. Use received | resolve.");
         } catch (RuntimeException exception) {
             handleError(response, "Unable to update feedback.", exception);
         }
@@ -325,18 +326,13 @@ public class FeedbackAPIController extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         String contextPath = request.getContextPath(); // e.g. "/Parking_Slot" or ""
         try {
             Integer customerId = resolveCustomerIdFromRequest(request);
             if (customerId != null) {
                 List<Feedback> items = feedbackDao.findFeedbackByCustomerId(customerId);
-                StringBuilder json = new StringBuilder("[");
-                for (Feedback feedback : items) {
-                    if (json.length() > 1) json.append(',');
-                    appendFeedback(json, feedback, contextPath);
-                }
-                response.getWriter().write(json.append(']').toString());
+                JsonResponse.send(response, JsonResponse.mapList(items, fb -> feedbackMap(fb, contextPath)));
                 return;
             }
 
@@ -384,22 +380,10 @@ public class FeedbackAPIController extends HttpServlet {
             }
             Map<Integer, List<FeedbackAttachment>> attachmentsByFeedback = groupAttachments(ids);
 
-            StringBuilder json = new StringBuilder("{\"success\":true,\"feedbacks\":[");
-            boolean first = true;
-            for (Feedback feedback : items) {
-                if (!first) json.append(',');
-                first = false;
-                List<FeedbackAttachment> atts = attachmentsByFeedback.get(feedback.getFeedbackId());
-                if (atts == null) atts = Collections.emptyList();
-                appendFeedback(json, feedback, contextPath, atts);
-            }
-            json.append("],")
-                .append("\"page\":").append(page).append(",")
-                .append("\"pageSize\":").append(pageSize).append(",")
-                .append("\"total\":").append(total).append(",")
-                .append("\"totalPages\":").append(totalPages)
-                .append("}");
-            response.getWriter().write(json.toString());
+            List<Object> feedbacks = JsonResponse.mapList(items, fb ->
+                    feedbackMap(fb, contextPath, attachmentsByFeedback.get(fb.getFeedbackId())));
+            JsonResponse.ok(response, "feedbacks", feedbacks,
+                    "page", page, "pageSize", pageSize, "total", total, "totalPages", totalPages);
         } catch (RuntimeException exception) {
             handleError(response, "Unable to load feedback.", exception);
         }
@@ -508,54 +492,33 @@ public class FeedbackAPIController extends HttpServlet {
 
     /* ── Serialization ──────────────────────── */
 
-    private void appendFeedback(StringBuilder json, Feedback feedback, String contextPath) {
+    private Map<String, Object> feedbackMap(Feedback feedback, String contextPath) {
         List<FeedbackAttachment> atts;
         try {
             atts = attachmentDao.findByFeedbackId(feedback.getFeedbackId());
         } catch (Exception ignored) {
             atts = Collections.emptyList();
         }
-        appendFeedback(json, feedback, contextPath, atts);
+        return feedbackMap(feedback, contextPath, atts);
     }
 
-    private void appendFeedback(StringBuilder json, Feedback feedback, String contextPath,
+    private Map<String, Object> feedbackMap(Feedback feedback, String contextPath,
             List<FeedbackAttachment> attachments) {
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-        String createdAtStr = feedback.getCreatedAt() != null ? sdf.format(feedback.getCreatedAt())
-                : (feedback.getUpdatedAt() != null ? sdf.format(feedback.getUpdatedAt()) : "");
-        String resolvedAtStr = feedback.getResolvedAt() != null ? sdf.format(feedback.getResolvedAt()) : "";
-        String updatedAtStr = feedback.getUpdatedAt() != null ? sdf.format(feedback.getUpdatedAt()) : "";
-
-        json.append("{\"feedbackId\":").append(feedback.getFeedbackId())
-                .append(",\"customerName\":\"").append(escape(feedback.getCustomerName()))
-                .append("\",\"email\":\"").append(escape(feedback.getEmail()))
-                .append("\",\"feedbackType\":\"").append(escape(feedback.getFeedbackType()))
-                .append("\",\"content\":\"").append(escape(feedback.getContent()))
-                .append("\",\"status\":\"").append(escape(feedback.getStatus()))
-                .append("\",\"handledBy\":\"").append(escape(feedback.getHandledBy() == null ? "" : feedback.getHandledBy().getName()))
-                .append("\",\"createdAt\":\"").append(createdAtStr)
-                .append("\",\"submittedAt\":\"").append(createdAtStr)
-                .append("\",\"resolvedAt\":\"").append(resolvedAtStr)
-                .append("\",\"updatedAt\":\"").append(updatedAtStr)
-                .append("\",\"staffNote\":\"").append(escape(feedback.getStaffNote()))
-                .append("\"");
-
-        json.append(",\"attachments\":[");
-        boolean firstAtt = true;
-        if (attachments != null) {
-            for (FeedbackAttachment att : attachments) {
-                if (!firstAtt) json.append(',');
-                firstAtt = false;
-                json.append("{\"attachmentId\":").append(att.getAttachmentId())
-                    .append(",\"fileName\":\"").append(escape(att.getFileName()))
-                    .append("\",\"filePath\":\"").append(escape(contextPath + att.getFilePath()))
-                    .append("\",\"fileType\":\"").append(escape(att.getFileType()))
-                    .append("\",\"fileSize\":").append(att.getFileSize())
-                    .append("}");
-            }
-        }
-        json.append(']');
-        json.append('}');
+        Date createdDate = feedback.getCreatedAt() != null ? feedback.getCreatedAt() : feedback.getUpdatedAt();
+        String createdAtStr = JsonResponse.fmtDate(createdDate, "yyyy-MM-dd HH:mm:ss");
+        return JsonResponse.obj(
+                "feedbackId", feedback.getFeedbackId(), "customerName", JsonResponse.str(feedback.getCustomerName()),
+                "email", JsonResponse.str(feedback.getEmail()), "feedbackType", JsonResponse.str(feedback.getFeedbackType()),
+                "content", JsonResponse.str(feedback.getContent()), "status", JsonResponse.str(feedback.getStatus()),
+                "handledBy", feedback.getHandledBy() == null ? "" : JsonResponse.str(feedback.getHandledBy().getName()),
+                "createdAt", createdAtStr, "submittedAt", createdAtStr,
+                "resolvedAt", JsonResponse.fmtDate(feedback.getResolvedAt(), "yyyy-MM-dd HH:mm:ss"),
+                "updatedAt", JsonResponse.fmtDate(feedback.getUpdatedAt(), "yyyy-MM-dd HH:mm:ss"),
+                "staffNote", JsonResponse.str(feedback.getStaffNote()),
+                "attachments", JsonResponse.mapList(attachments, att -> JsonResponse.obj(
+                        "attachmentId", att.getAttachmentId(), "fileName", JsonResponse.str(att.getFileName()),
+                        "filePath", JsonResponse.str(contextPath) + JsonResponse.str(att.getFilePath()),
+                        "fileType", JsonResponse.str(att.getFileType()), "fileSize", att.getFileSize())));
     }
 
     private Map<Integer, List<FeedbackAttachment>> groupAttachments(List<Integer> ids) {
@@ -687,14 +650,6 @@ public class FeedbackAPIController extends HttpServlet {
         }, "feedback-resolution-email-" + feedbackId).start();
     }
 
-    /** Writes a success JSON payload with the new status. */
-    private void writeSuccess(HttpServletResponse response, Integer feedbackId, String status) throws IOException {
-        response.setStatus(HttpServletResponse.SC_OK);
-        char dq = 34;
-        response.getWriter().write("{" + dq + "success" + dq + ":true," + dq + "feedbackId" + dq + ":" + feedbackId
-                + "," + dq + "status" + dq + ":" + dq + escape(status) + dq + "}");
-    }
-
     /** Reads the raw request body as a UTF-8 string. */
     private String readRequestBody(HttpServletRequest request) throws IOException {
         StringBuilder sb = new StringBuilder();
@@ -708,48 +663,13 @@ public class FeedbackAPIController extends HttpServlet {
         return sb.toString();
     }
 
-    /** Extracts a string or number JSON attribute value without a JSON library. */
-    private String parseJsonAttribute(String jsonBody, String attributeName) {
-        if (jsonBody == null || jsonBody.isEmpty()) return null;
-        char dq = 34; // double quote
-        String key = dq + attributeName + dq;
-        int keyIdx = jsonBody.indexOf(key);
-        if (keyIdx < 0) return null;
-        int colonIdx = jsonBody.indexOf(58, keyIdx + key.length());
-        if (colonIdx < 0) return null;
-        int start = colonIdx + 1;
-        while (start < jsonBody.length() && Character.isWhitespace(jsonBody.charAt(start))) start++;
-        if (start >= jsonBody.length()) return null;
-        if (jsonBody.charAt(start) == dq) {
-            int end = jsonBody.indexOf(dq, start + 1);
-            if (end < 0) return null;
-            return jsonBody.substring(start + 1, end);
-        }
-        int end = start;
-        while (end < jsonBody.length() && (Character.isLetterOrDigit(jsonBody.charAt(end))
-                || jsonBody.charAt(end) == 46 || jsonBody.charAt(end) == 95 || jsonBody.charAt(end) == 45)) end++;
-        return jsonBody.substring(start, end);
-    }
-
     private String value(HttpServletRequest request, String name) { return trim(request.getParameter(name)); }
     private String blankToNull(String value) { return blank(value) ? null : value; }
     private boolean blank(String value) { return trim(value).isEmpty(); }
     private String trim(String value) { return value == null ? "" : value.trim(); }
-    private String escape(String value) {
-        return trim(value).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
-    }
-    private void prepareJson(HttpServletResponse response) {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-    }
-    private void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        prepareJson(response);
-        response.setStatus(status);
-        response.getWriter().write("{\"success\":false,\"message\":\"" + escape(message) + "\"}");
-    }
     private void handleError(HttpServletResponse response, String message, RuntimeException exception) throws IOException {
         log(message, exception);
-        writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, message);
+        JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, message);
     }
     /** Reads the value of a non-file Part as a UTF-8 string. */
     private String readPartValue(Part part) throws IOException {

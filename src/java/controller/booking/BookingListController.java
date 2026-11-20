@@ -9,6 +9,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dto.Booking;
+import utils.JsonResponse;
 
 /**
  * Staff booking ledger.
@@ -38,19 +39,10 @@ public class BookingListController extends BookingBaseServlet {
         try {
             List<Booking> bookings = bookingDao.findBookingsForLedger();
             boolean attendant = "attendant".equalsIgnoreCase(sessionDao.getRoleByToken(token));
-            StringBuilder json = new StringBuilder("[");
-            for (int index = 0; index < bookings.size(); index++) {
-                if (attendant) {
-                    appendAttendantBookingJson(json, bookings.get(index));
-                } else {
-                    appendFullBookingJson(json, bookings.get(index));
-                }
-                if (index + 1 < bookings.size()) {
-                    json.append(',');
-                }
-            }
-            json.append(']');
-            response.getWriter().write(json.toString());
+            List<Object> payload = attendant
+                    ? JsonResponse.mapList(bookings, this::attendantBookingMap)
+                    : JsonResponse.mapList(bookings, this::fullBookingMap);
+            JsonResponse.send(response, payload);
         } catch (Exception exception) {
             log("Unable to load the booking ledger", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load bookings.");

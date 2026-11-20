@@ -7,6 +7,8 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import utils.JsonResponse;
+
 /**
  * Releases a slot hold.
  */
@@ -18,17 +20,17 @@ public class PaymentHoldReleaseController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
-        PaymentSupport.prepareJson(response);
+        JsonResponse.prepare(response);
 
         Integer holdId = PaymentSupport.parseInteger(request.getParameter("holdId"));
         if (holdId == null) {
-            PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid hold id.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid hold id.");
             return;
         }
         boolean released = PaymentSupport.holdDao().releaseSlotHold(holdId,
                 request.getParameter("holdToken"),
                 PaymentSupport.defaultValue(request.getParameter("reason"), "released by customer"));
-        response.getWriter().write("{\"success\":" + released + "}");
+        JsonResponse.status(response, HttpServletResponse.SC_OK, released);
     }
 
     @Override

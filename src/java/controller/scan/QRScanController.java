@@ -1,5 +1,7 @@
 package controller.scan;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import dao.AuditlogJpaController;
 import dao.TicketJpaController;
 import service.QrCardService;
@@ -7,6 +9,7 @@ import service.QrCardService.WalkInCardScan;
 import service.QrCardService.QrCardException;
 import utils.AuthUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.QRUtils;
 import utils.SessionManager;
 import java.io.IOException;
@@ -40,7 +43,7 @@ public class QRScanController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setContentType("application/json;charset=UTF-8");
+        JsonResponse.prepare(response);
 
         AuthContext auth = authenticate(request, response);
         if (auth == null) {
@@ -52,10 +55,11 @@ public class QRScanController extends HttpServlet {
             body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
         }
 
-        String qrText = extractJsonValue(body, "qrText");
-        String observedSlot = extractJsonValue(body, "observedSlot");
-        String observedVehicleType = extractJsonValue(body, "observedVehicleType");
-        String scanDecision = extractJsonValue(body, "scanDecision");
+        JsonObject bodyObj = JsonResponse.parseObject(body);
+        String qrText = JsonResponse.jsonString(bodyObj, "qrText");
+        String observedSlot = JsonResponse.jsonString(bodyObj, "observedSlot");
+        String observedVehicleType = JsonResponse.jsonString(bodyObj, "observedVehicleType");
+        String scanDecision = JsonResponse.jsonString(bodyObj, "scanDecision");
         QRUtils.ParsedQRCode parsed = QRUtils.parse(qrText);
         WalkInCardScan cardScan = null;
         if (parsed == null) {
@@ -63,8 +67,8 @@ public class QRScanController extends HttpServlet {
             if (parsedCard == null) {
                 auditLogDAO.record(auth.staffId, "QR_SCAN_FAILED", "Ticket", null,
                         "INVALID_QR - Invalid QR code");
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().write(errorJson("INVALID_QR", "Invalid QR code", 0));
+                JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "INVALID_QR", "Invalid QR code", "ticketId", 0);
                 return;
             }
             try {
@@ -74,15 +78,13 @@ public class QRScanController extends HttpServlet {
             } catch (QrCardException ex) {
                 auditLogDAO.record(auth.staffId, "QR_SCAN_FAILED", "QR_card", parsedCard.getCardCode(),
                         ex.code + " - " + ex.getMessage());
-                response.setStatus(ex.httpStatus);
-                response.getWriter().write(errorJson(ex.code, ex.getMessage(), 0));
+                JsonResponse.errorKey(response, ex.httpStatus, ex.code, ex.getMessage(), "ticketId", 0);
                 return;
             } catch (Exception ex) {
                 log("Unable to resolve fixed walk-in QR card", ex);
-                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-                response.getWriter().write(errorJson("SYSTEM_UNAVAILABLE",
+                JsonResponse.errorKey(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
                         "Parking service is temporarily offline. Do not open the barrier; retry or use the manual outage procedure.",
-                        0));
+                        "ticketId", 0);
                 return;
             }
         }
@@ -95,70 +97,12 @@ public class QRScanController extends HttpServlet {
                 qrCardService.releaseCard(cardScan, auth.staffId);
             }
             recordQrScan(auth.staffId, result);
-
-            response.setStatus(result.getHttpStatus());
-            if (result.isSuccess()) {
-                response.getWriter().write("{\"success\":true,"
-                        + "\"action\":\"" + escapeJson(result.getAction()) + "\","
-                        + "\"message\":\"" + escapeJson(result.getMessage()) + "\","
-                        + "\"ticketId\":" + result.getTicketId() + ","
-                        + "\"bookingId\":" + result.getBookingId() + ","
-                        + "\"slot\":\"" + escapeJson(result.getSlot()) + "\","
-                        + "\"qrCardCode\":\"" + escapeJson(cardScan != null ? cardScan.cardCode : "") + "\","
-                        + "\"customerName\":\"" + escapeJson(result.getCustomerName()) + "\","
-                        + "\"licensePlate\":\"" + escapeJson(result.getLicensePlate()) + "\","
-                        + "\"vehicleType\":\"" + escapeJson(result.getVehicleType()) + "\","
-                        + "\"targetTime\":\"" + escapeJson(result.getTargetTime()) + "\","
-                        + "\"entryTime\":\"" + escapeJson(result.getEntryTime()) + "\","
-                        + "\"exitTime\":\"" + escapeJson(result.getExitTime()) + "\","
-                        + "\"status\":\"" + escapeJson(result.getStatus()) + "\","
-                        + "\"parkingFee\":" + (result.getParkingFee() != null ? result.getParkingFee() : "null") + ","
-                        + "\"overdueFee\":" + (result.getOverdueFee() != null ? result.getOverdueFee() : "null") + ","
-                        + "\"overstayMinutes\":" + result.getOverstayMinutes() + ","
-                        + "\"nextBookingExists\":" + result.isNextBookingExists() + ","
-                        + "\"debtCreated\":" + result.isDebtCreated() + ","
-                        + "\"debtId\":" + (result.getDebtId() != null ? result.getDebtId() : "null") + ","
-                        + "\"dueAt\":\"" + escapeJson(result.getDueAt()) + "\","
-                        + "\"debtAmount\":" + (result.getDebtAmount() != null ? result.getDebtAmount() : "null") + ","
-                        + "\"accountCustomer\":" + result.isAccountCustomer() + ","
-                        + "\"refundAmount\":" + (result.getRefundAmount() != null ? result.getRefundAmount() : "null") + ","
-                        + "\"creditAmount\":" + (result.getCreditAmount() != null ? result.getCreditAmount() : "null") + ","
-                        + "\"slotMismatch\":" + result.isSlotMismatch() + ","
-                        + "\"actualSlot\":\"" + escapeJson(result.getActualSlot() != null ? result.getActualSlot() : "") + "\","
-                        + "\"refundPercent\":0}");
-            } else {
-                response.getWriter().write("{\"success\":false,"
-                        + "\"error\":\"" + escapeJson(result.getErrorCode()) + "\","
-                        + "\"action\":\"" + escapeJson(result.getAction()) + "\","
-                        + "\"message\":\"" + escapeJson(result.getMessage()) + "\","
-                        + "\"ticketId\":" + result.getTicketId() + ","
-                        + "\"bookingId\":" + result.getBookingId() + ","
-                        + "\"slot\":\"" + escapeJson(result.getSlot()) + "\","
-                        + "\"qrCardCode\":\"" + escapeJson(cardScan != null ? cardScan.cardCode : "") + "\","
-                        + "\"customerName\":\"" + escapeJson(result.getCustomerName()) + "\","
-                        + "\"licensePlate\":\"" + escapeJson(result.getLicensePlate()) + "\","
-                        + "\"vehicleType\":\"" + escapeJson(result.getVehicleType()) + "\","
-                        + "\"paymentMethod\":\"" + escapeJson(result.getPaymentMethod()) + "\","
-                        + "\"monthlyPass\":" + result.isMonthlyPass() + ","
-                        + "\"targetTime\":\"" + escapeJson(result.getTargetTime()) + "\","
-                        + "\"entryTime\":\"" + escapeJson(result.getEntryTime()) + "\","
-                        + "\"exitTime\":\"" + escapeJson(result.getExitTime()) + "\","
-                        + "\"status\":\"" + escapeJson(result.getStatus()) + "\","
-                        + "\"parkingFee\":" + (result.getParkingFee() != null ? result.getParkingFee() : "null") + ","
-                        + "\"overdueFee\":" + (result.getOverdueFee() != null ? result.getOverdueFee() : "null") + ","
-                        + "\"accountCustomer\":" + result.isAccountCustomer() + ","
-                        + "\"refundAmount\":" + (result.getRefundAmount() != null ? result.getRefundAmount() : "null") + ","
-                        + "\"creditAmount\":" + (result.getCreditAmount() != null ? result.getCreditAmount() : "null") + ","
-                        + "\"slotMismatch\":" + result.isSlotMismatch() + ","
-                        + "\"actualSlot\":\"" + escapeJson(result.getActualSlot() != null ? result.getActualSlot() : "") + "\","
-                        + "\"refundPercent\":0}");
-            }
+            writeScanResult(response, result, cardScan);
         } catch (Exception ex) {
             log("QR scan failed because the parking database is unavailable", ex);
-            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-            response.getWriter().write(errorJson("SYSTEM_UNAVAILABLE",
+            JsonResponse.errorKey(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
                     "Parking service is temporarily offline. Do not open the barrier; retry or use the manual outage procedure.",
-                    parsed.getTicketId()));
+                    "ticketId", parsed.getTicketId());
         }
     }
 
@@ -220,39 +164,31 @@ public class QRScanController extends HttpServlet {
         auditLogDAO.record(staffId, action, "Ticket", String.valueOf(result.getTicketId()), detail);
     }
 
-    private String extractJsonValue(String json, String key) {
-        if (json == null) {
-            return null;
-        }
-        try {
-            int keyIdx = json.indexOf("\"" + key + "\"");
-            if (keyIdx == -1) {
-                return null;
+    private void writeScanResult(HttpServletResponse response, TicketJpaController.ScanResult result,
+            WalkInCardScan cardScan) throws IOException {
+        JsonObject tree = JsonResponse.toTree(result).getAsJsonObject();
+        tree.remove("httpStatus");
+        JsonElement errCode = tree.remove("errorCode");
+        for (String key : new String[] { "action", "message", "slot", "customerName", "licensePlate",
+                "vehicleType", "targetTime", "entryTime", "exitTime", "status", "dueAt",
+                "paymentMethod", "actualSlot" }) {
+            if (tree.has(key) && tree.get(key).isJsonNull()) {
+                tree.addProperty(key, "");
             }
-            int colonIdx = json.indexOf(":", keyIdx);
-            int startQuote = json.indexOf("\"", colonIdx);
-            int endQuote = json.indexOf("\"", startQuote + 1);
-            return json.substring(startQuote + 1, endQuote);
-        } catch (Exception ex) {
-            return null;
         }
-    }
-
-    private String errorJson(String code, String message, int ticketId) {
-        return "{\"success\":false,"
-                + "\"error\":\"" + escapeJson(code) + "\","
-                + "\"message\":\"" + escapeJson(message) + "\","
-                + "\"ticketId\":" + ticketId + "}";
-    }
-
-    private String escapeJson(String value) {
-        if (value == null) {
-            return "";
+        if (result.isSuccess()) {
+            tree.remove("paymentMethod");
+            tree.remove("monthlyPass");
+        } else {
+            tree.addProperty("error", errCode != null && errCode.isJsonPrimitive() ? errCode.getAsString() : "");
+            for (String key : new String[] { "overstayMinutes", "nextBookingExists", "debtCreated",
+                    "debtId", "dueAt", "debtAmount" }) {
+                tree.remove(key);
+            }
         }
-        return value.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r");
+        tree.addProperty("qrCardCode", cardScan != null ? cardScan.cardCode : "");
+        tree.addProperty("refundPercent", 0);
+        JsonResponse.send(response, result.getHttpStatus(), tree);
     }
 
     private static class AuthContext {

@@ -2,6 +2,7 @@ package controller;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -13,6 +14,7 @@ import dao.SystemConfigJpaController;
 import utils.AuthUtils;
 import utils.HelperUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
@@ -103,20 +105,13 @@ public class SystemConfigController extends BaseHttpServlet {
         }
         try {
             Map<String, String> config = configDao.getAllValues();
-            StringBuilder json = new StringBuilder("{");
-            boolean first = true;
+            Map<String, String> filtered = new LinkedHashMap<>();
             for (Map.Entry<String, String> entry : config.entrySet()) {
-                if (isSensitiveKey(entry.getKey())) {
-                    continue;
+                if (!isSensitiveKey(entry.getKey())) {
+                    filtered.put(entry.getKey(), JsonResponse.str(entry.getValue()));
                 }
-                if (!first) {
-                    json.append(',');
-                }
-                first = false;
-                append(json, entry.getKey(), entry.getValue());
             }
-            json.append('}');
-            response.getWriter().print(json.toString());
+            JsonResponse.send(response, filtered);
         } catch (Exception exception) {
             log("Unable to load system configuration", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load configuration.");
@@ -132,21 +127,14 @@ public class SystemConfigController extends BaseHttpServlet {
     private void handlePublicGet(HttpServletResponse response) throws IOException {
         try {
             Map<String, String> allConfig = configDao.getAllValues();
-            StringBuilder json = new StringBuilder("{");
-            boolean first = true;
+            Map<String, String> publicConfig = new LinkedHashMap<>();
             for (String key : PUBLIC_KEYS) {
                 String value = allConfig.get(key);
-                if (value == null) {
-                    continue;
+                if (value != null) {
+                    publicConfig.put(key, value);
                 }
-                if (!first) {
-                    json.append(',');
-                }
-                first = false;
-                append(json, key, value);
             }
-            json.append('}');
-            response.getWriter().print(json.toString());
+            JsonResponse.send(response, publicConfig);
         } catch (Exception exception) {
             log("Unable to load public configuration", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load configuration.");
@@ -184,7 +172,7 @@ public class SystemConfigController extends BaseHttpServlet {
             }
             Integer staffId = HelperUtils.parseInteger(staffDao.getStaffIdByToken(token));
             auditDao.record(staffId, "CONFIG_UPDATE", "SystemConfig", key, key + "=" + normalizedValue);
-            response.getWriter().print("{\"success\":true}");
+            JsonResponse.ok(response);
         } catch (Exception exception) {
             log("Unable to save system configuration", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to save configuration.");
@@ -292,17 +280,5 @@ public class SystemConfigController extends BaseHttpServlet {
         return normalized.contains("password") || normalized.contains("secret")
                 || normalized.contains("token") || normalized.contains("api_key")
                 || normalized.contains("connection");
-    }
-
-    /**
-     * Appends a string JSON field.
-     *
-     * @param json JSON builder
-     * @param key field key
-     * @param value field value
-     * @return the builder
-     */
-    private StringBuilder append(StringBuilder json, String key, String value) {
-        return json.append('"').append(HelperUtils.escapeJson(key)).append("\":\"").append(HelperUtils.escapeJson(value)).append('"');
     }
 }

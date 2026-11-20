@@ -13,8 +13,8 @@ import utils.SessionManager;
 import dto.Staff;
 
 import utils.GoogleIdTokenVerifier;
-import utils.HelperUtils;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import constants.ParkingConstants;
 import utils.TokenProvider;
 
@@ -61,8 +61,8 @@ public class GoogleLoginAPIController extends BaseHttpServlet {
         try {
             // Check if client ID is configured in system environment variables or web.xml parameters
             String clientId = configuredClientId();
-            response.getWriter().write("{\"enabled\":" + !clientId.isEmpty()
-                    + ",\"clientId\":\"" + HelperUtils.escapeJson(clientId) + "\"}");
+            JsonResponse.send(response, JsonResponse.obj("enabled", !clientId.isEmpty(),
+                    "clientId", JsonResponse.str(clientId)));
         } catch (RuntimeException exception) {
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to load Google sign-in configuration.");
         }
@@ -122,9 +122,9 @@ public class GoogleLoginAPIController extends BaseHttpServlet {
             }
             
             // 5. Respond with success state and account roles
-            response.getWriter().write("{\"success\":true,\"access_token\":\"" + HelperUtils.escapeJson(accessToken)
-                    + "\",\"staff_id\":\"" + staff.getStaffId() + "\",\"name\":\""
-                    + HelperUtils.escapeJson(staff.getName()) + "\",\"role\":\"" + HelperUtils.escapeJson(staff.getRole()) + "\"}");
+            JsonResponse.ok(response, "access_token", JsonResponse.str(accessToken),
+                    "staff_id", String.valueOf(staff.getStaffId()),
+                    "name", JsonResponse.str(staff.getName()), "role", JsonResponse.str(staff.getRole()));
         } catch (IllegalStateException exception) {
             writeError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Google sign-in is not configured.");
         } catch (SecurityException exception) {

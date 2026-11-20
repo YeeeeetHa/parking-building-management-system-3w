@@ -8,6 +8,7 @@ import dto.Staff;
 import utils.AuthUtils;
 import utils.GmailNotifier;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.SessionManager;
 
 import java.io.IOException;
@@ -40,13 +41,13 @@ public class StaffIssueResolveController extends BaseHttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
+        JsonResponse.prepare(response);
         request.setCharacterEncoding("UTF-8");
         try {
             handleResolve(request, response);
         } catch (RuntimeException exception) {
             log("Unable to process issue request.", exception);
-            writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to process issue request.");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to process issue request.");
         }
     }
 
@@ -57,7 +58,7 @@ public class StaffIssueResolveController extends BaseHttpServlet {
 
         Integer issueId = CustomerIssueSupport.parseId(request.getPathInfo());
         if (issueId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid issue ID.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid issue ID.");
             return;
         }
 
@@ -72,7 +73,7 @@ public class StaffIssueResolveController extends BaseHttpServlet {
                 CustomerIssueSupport.emptyToNull(staffResponse),
                 CustomerIssueSupport.emptyToNull(staffNote), handledBy);
         if (updated == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
             return;
         }
 
@@ -90,6 +91,6 @@ public class StaffIssueResolveController extends BaseHttpServlet {
             log("Failed to send issue response email for #" + issueId);
         }
 
-        response.getWriter().write("{\"success\":true}");
+        JsonResponse.ok(response);
     }
 }

@@ -17,8 +17,10 @@ import dao.StaffJpaController;
 import dto.Staff;
 
 // Project utilities
+import com.google.gson.JsonObject;
 import utils.InputValidator;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import constants.ParkingConstants;
 import utils.RateLimiter;
 import utils.SessionManager;
@@ -77,16 +79,15 @@ public class LoginAPIController extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         // Set content type and CORS headers to allow requests from the Vite frontend port
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
+        JsonResponse.prepare(response);
         response.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
         response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
         request.setCharacterEncoding("UTF-8");
 
         // IP-based rate limit to throttle brute-force login attempts
         if (RateLimiter.getInstance().isRateLimited(getClientIp(request), null)) {
-            response.setStatus(429); // HTTP 429 Too Many Requests
-            response.getWriter().print("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\",\"message\":\"Too many login attempts. Please wait a moment and try again.\"}");
+            JsonResponse.errorKey(response, 429, "RATE_LIMIT_EXCEEDED",
+                    "Too many login attempts. Please wait a moment and try again.");
             return;
         }
 
@@ -101,16 +102,19 @@ public class LoginAPIController extends HttpServlet {
                 try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
                     body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
                 }
-                name = extractJsonValue(body, "name");
-                password = extractJsonValue(body, "password");
+                JsonObject payload = JsonResponse.parseObject(body);
+                name = JsonResponse.jsonString(payload, "name");
+                password = JsonResponse.jsonString(payload, "password");
+                if (name != null) name = name.trim();
+                if (password != null) password = password.trim();
             }
 
             // Validate that parameters are not null and fall within length and character constraints
             if (name == null || password == null ||
                 !InputValidator.isValidLoginInput(name, 100) ||
                 !InputValidator.isValidLoginInput(password, 30)) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                response.getWriter().print("{\"success\":false,\"message\":\"Input contains invalid characters.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "Input contains invalid characters.");
                 return;
             }
 
@@ -142,15 +146,9 @@ public class LoginAPIController extends HttpServlet {
                 }
 
                 // Respond with success state and account info
-                response.setStatus(HttpServletResponse.SC_OK);
-                String jsonResponse = String.format(
-                    "{\"success\":true,\"access_token\":\"%s\",\"staff_id\":\"%s\",\"name\":\"%s\",\"role\":\"%s\"}",
-                    accessToken,
-                    staffIdStr,
-                    authenticatedStaff.getName().replace("\"", "\\\""),
-                    roleStr
-                );
-                response.getWriter().print(jsonResponse);
+                JsonResponse.ok(response, "access_token", JsonResponse.str(accessToken),
+                        "staff_id", staffIdStr, "name", JsonResponse.str(authenticatedStaff.getName()),
+                        "role", roleStr);
             } else {
                 // Failure: Determine if the account is locked, inactive, or credentials are simply incorrect
                 String credentialStatus = staffDao.getStatusForValidCredentials(name, password);
@@ -162,8 +160,8 @@ public class LoginAPIController extends HttpServlet {
                     } catch (Exception auditEx) {
                         getServletContext().log("Audit logging failed for locked login", auditEx);
                     }
-                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                    response.getWriter().print("{\"success\":false,\"message\":\"Account temporarily locked due to too many failed attempts. Please try again later.\"}");
+                    JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                            "Account temporarily locked due to too many failed attempts. Please try again later.");
                     return;
                 }
                 if (credentialStatus != null && "inactive".equalsIgnoreCase(credentialStatus)) {
@@ -174,8 +172,7 @@ public class LoginAPIController extends HttpServlet {
                     } catch (Exception auditEx) {
                         getServletContext().log("Audit logging failed for blocked login", auditEx);
                     }
-                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                    response.getWriter().print("{\"success\":false,\"message\":\"Account is Inactive\"}");
+                    JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN, "Account is Inactive");
                     return;
                 }
                 
@@ -192,13 +189,12 @@ public class LoginAPIController extends HttpServlet {
                 } catch (Exception auditEx) {
                     getServletContext().log("Audit logging failed for failed login", auditEx);
                 }
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                response.getWriter().print("{\"success\":false,\"message\":\"Invalid credentials.\"}");
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid credentials.");
             }
         } catch (Exception e) {
             getServletContext().log("Authentication handler exception: " + e.getMessage(), e);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.getWriter().print("{\"success\":false,\"message\":\"Server error during authentication.\"}");
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Server error during authentication.");
         }
     }
 
@@ -252,26 +248,6 @@ public class LoginAPIController extends HttpServlet {
         if (value == null) return "";
         String clean = value.replace("\r", " ").replace("\n", " ").trim();
         return clean.length() > 100 ? clean.substring(0, 100) : clean;
-    }
-
-    /**
-     * Extracts a string field value from a simple JSON string representation.
-     *
-     * @param json the raw JSON string
-     * @param key  the JSON property key to search for
-     * @return the extracted string value, or {@code null} if not found
-     */
-    private String extractJsonValue(String json, String key) {
-        try {
-            int keyIdx = json.indexOf("\"" + key + "\"");
-            if (keyIdx == -1) return null;
-            int colonIdx = json.indexOf(":", keyIdx);
-            int startQuote = json.indexOf("\"", colonIdx);
-            int endQuote = json.indexOf("\"", startQuote + 1);
-            return json.substring(startQuote + 1, endQuote).trim();
-        } catch (Exception e) {
-            return null;
-        }
     }
 
     /**

@@ -9,6 +9,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import dto.MonthlyPass;
+import utils.JsonResponse;
 import utils.VNPayService;
 
 /**
@@ -22,7 +23,7 @@ public class MonthlyPassPayPendingController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
-        MonthlyPassSupport.prepareJson(response);
+        JsonResponse.prepare(response);
         String body;
         try (Scanner scanner = new Scanner(request.getInputStream(), "UTF-8")) {
             body = scanner.useDelimiter("\\A").hasNext() ? scanner.next() : "";
@@ -30,14 +31,13 @@ public class MonthlyPassPayPendingController extends HttpServlet {
 
         Integer customerId = MonthlyPassSupport.resolveCustomerId(request);
         if (customerId == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
-                    "Please log in to make a payment.");
+            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Please log in to make a payment.");
             return;
         }
 
         String passIdStr = MonthlyPassSupport.extractParam(request, body, "passId");
         if (passIdStr == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing pass ID.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing pass ID.");
             return;
         }
 
@@ -45,32 +45,31 @@ public class MonthlyPassPayPendingController extends HttpServlet {
         try {
             passId = Integer.parseInt(passIdStr);
         } catch (NumberFormatException e) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid pass ID format.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid pass ID format.");
             return;
         }
 
         MonthlyPass pass = MonthlyPassSupport.passDao().findMonthlyPass(passId);
         if (pass == null) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_NOT_FOUND, "Monthly pass not found.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Monthly pass not found.");
             return;
         }
 
         boolean isOwner = pass.getCustomer() != null && pass.getCustomer().getCustomerId().equals(customerId);
         if (!isOwner) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_FORBIDDEN,
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                     "Access denied for modifying this pass.");
             return;
         }
 
         if (!"PENDING_PAYMENT".equalsIgnoreCase(pass.getStatus())) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "This pass is not pending payment.");
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "This pass is not pending payment.");
             return;
         }
 
         boolean approved = service.VehicleService.getInstance().isPlateApproved(pass.getLicensePlate());
         if (!approved) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "This temporary license plate is pending approval. You must wait for admin approval before you can pay for this pass.");
             return;
         }
@@ -88,10 +87,9 @@ public class MonthlyPassPayPendingController extends HttpServlet {
                     MonthlyPassSupport.getFrontendUrl() + "/api/v1/monthly-pass/vnpay-return",
                     MonthlyPassSupport.getClientIp(request));
 
-            response.getWriter().write("{\"success\":true,\"requiresRedirect\":true,\"paymentUrl\":\""
-                    + MonthlyPassSupport.escape(paymentUrl) + "\"}");
+            JsonResponse.ok(response, "requiresRedirect", true, "paymentUrl", JsonResponse.str(paymentUrl));
         } catch (Exception e) {
-            MonthlyPassSupport.writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Failed to initiate payment: " + e.getMessage());
         }
     }

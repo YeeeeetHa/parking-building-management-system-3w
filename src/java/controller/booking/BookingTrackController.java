@@ -18,6 +18,7 @@ import dto.Booking;
 import dto.Customer;
 import utils.GmailNotifier;
 import utils.JpaFactory;
+import utils.JsonResponse;
 import utils.OtpStore;
 
 /**
@@ -168,8 +169,7 @@ public class BookingTrackController extends BookingBaseServlet {
                 }
             }, "booking-track-otp-" + recipientEmail).start();
 
-            response.getWriter().write("{\"success\":true,\"maskedEmail\":\"" + escapeJson(maskEmail(email))
-                    + "\",\"message\":\"OTP sent.\"}");
+            JsonResponse.ok(response, "maskedEmail", JsonResponse.str(maskEmail(email)), "message", "OTP sent.");
         } catch (Exception exception) {
             log("Unable to send booking tracking OTP", exception);
             writeError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to send OTP.");
@@ -277,13 +277,14 @@ public class BookingTrackController extends BookingBaseServlet {
             boolean emailSent = GmailNotifier.sendCancellationRefundEmail(booking,
                     refund.getRefundAmount(), refund.getRefundPercentage() / 100.0d);
 
-            response.getWriter().write("{\"success\":true,\"refundPercentage\":" + refund.getRefundPercentage()
-                    + ",\"originalAmount\":" + refund.getOriginalAmount()
-                    + ",\"refundAmount\":" + refund.getRefundAmount()
-                    + ",\"retainedAmount\":" + refund.getRetainedAmount()
-                    + ",\"refundStatus\":\"" + escapeJson(refund.getRefundStatus()) + "\""
-                    + ",\"emailSent\":" + emailSent
-                    + ",\"message\":\"Booking cancelled successfully.\"}");
+            JsonResponse.ok(response,
+                    "refundPercentage", Integer.valueOf(refund.getRefundPercentage()),
+                    "originalAmount", refund.getOriginalAmount(),
+                    "refundAmount", refund.getRefundAmount(),
+                    "retainedAmount", refund.getRetainedAmount(),
+                    "refundStatus", JsonResponse.str(refund.getRefundStatus()),
+                    "emailSent", Boolean.valueOf(emailSent),
+                    "message", "Booking cancelled successfully.");
         } catch (Exception exception) {
             handleServerError(response, "Unable to cancel booking.", exception);
         }
