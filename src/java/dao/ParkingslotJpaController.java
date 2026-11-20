@@ -11,13 +11,9 @@ import java.io.Serializable;
 import javax.persistence.Query;
 import javax.persistence.EntityNotFoundException;
 import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Root;
 import dto.Parkingarea;
 import dto.Booking;
 import dto.Parkingslot;
-import dto.Refundexception;
-import dto.Staff;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -63,7 +59,7 @@ public class ParkingslotJpaController implements Serializable {
             em.persist(parkingslot);
             if (areaId != null) {
                 areaId.getParkingslotList().add(parkingslot);
-                areaId = em.merge(areaId);
+                em.merge(areaId);
             }
             for (Booking bookingListBooking : parkingslot.getBookingList()) {
                 Parkingslot oldSlotIdOfBookingListBooking = bookingListBooking.getSlotId();
@@ -71,83 +67,13 @@ public class ParkingslotJpaController implements Serializable {
                 bookingListBooking = em.merge(bookingListBooking);
                 if (oldSlotIdOfBookingListBooking != null) {
                     oldSlotIdOfBookingListBooking.getBookingList().remove(bookingListBooking);
-                    oldSlotIdOfBookingListBooking = em.merge(oldSlotIdOfBookingListBooking);
+                    em.merge(oldSlotIdOfBookingListBooking);
                 }
             }
             em.getTransaction().commit();
         } catch (Exception ex) {
             if (findParkingslot(parkingslot.getSlotId()) != null) {
                 throw new PreexistingEntityException("Parkingslot " + parkingslot + " already exists.", ex);
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    public void edit(Parkingslot parkingslot) throws IllegalOrphanException, NonexistentEntityException, Exception {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Parkingslot persistentParkingslot = em.find(Parkingslot.class, parkingslot.getSlotId());
-            Parkingarea areaIdOld = persistentParkingslot.getAreaId();
-            Parkingarea areaIdNew = parkingslot.getAreaId();
-            List<Booking> bookingListOld = persistentParkingslot.getBookingList();
-            List<Booking> bookingListNew = parkingslot.getBookingList();
-            List<String> illegalOrphanMessages = null;
-            for (Booking bookingListOldBooking : bookingListOld) {
-                if (!bookingListNew.contains(bookingListOldBooking)) {
-                    if (illegalOrphanMessages == null) {
-                        illegalOrphanMessages = new ArrayList<String>();
-                    }
-                    illegalOrphanMessages.add("You must retain Booking " + bookingListOldBooking + " since its slotId field is not nullable.");
-                }
-            }
-            if (illegalOrphanMessages != null) {
-                throw new IllegalOrphanException(illegalOrphanMessages);
-            }
-            if (areaIdNew != null) {
-                areaIdNew = em.getReference(areaIdNew.getClass(), areaIdNew.getAreaId());
-                parkingslot.setAreaId(areaIdNew);
-            }
-            List<Booking> attachedBookingListNew = new ArrayList<Booking>();
-            for (Booking bookingListNewBookingToAttach : bookingListNew) {
-                bookingListNewBookingToAttach = em.getReference(bookingListNewBookingToAttach.getClass(), bookingListNewBookingToAttach.getBookingId());
-                attachedBookingListNew.add(bookingListNewBookingToAttach);
-            }
-            bookingListNew = attachedBookingListNew;
-            parkingslot.setBookingList(bookingListNew);
-            parkingslot = em.merge(parkingslot);
-            if (areaIdOld != null && !areaIdOld.equals(areaIdNew)) {
-                areaIdOld.getParkingslotList().remove(parkingslot);
-                areaIdOld = em.merge(areaIdOld);
-            }
-            if (areaIdNew != null && !areaIdNew.equals(areaIdOld)) {
-                areaIdNew.getParkingslotList().add(parkingslot);
-                areaIdNew = em.merge(areaIdNew);
-            }
-            for (Booking bookingListNewBooking : bookingListNew) {
-                if (!bookingListOld.contains(bookingListNewBooking)) {
-                    Parkingslot oldSlotIdOfBookingListNewBooking = bookingListNewBooking.getSlotId();
-                    bookingListNewBooking.setSlotId(parkingslot);
-                    bookingListNewBooking = em.merge(bookingListNewBooking);
-                    if (oldSlotIdOfBookingListNewBooking != null && !oldSlotIdOfBookingListNewBooking.equals(parkingslot)) {
-                        oldSlotIdOfBookingListNewBooking.getBookingList().remove(bookingListNewBooking);
-                        oldSlotIdOfBookingListNewBooking = em.merge(oldSlotIdOfBookingListNewBooking);
-                    }
-                }
-            }
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            String msg = ex.getLocalizedMessage();
-            if (msg == null || msg.length() == 0) {
-                Integer id = parkingslot.getSlotId();
-                if (findParkingslot(id) == null) {
-                    throw new NonexistentEntityException("The parkingslot with id " + id + " no longer exists.");
-                }
             }
             throw ex;
         } finally {
@@ -186,7 +112,7 @@ public class ParkingslotJpaController implements Serializable {
                 .setParameter(8, parkingslot.getSlotId())
                 .executeUpdate();
             em.getTransaction().commit();
-            if (emf != null && emf.getCache() != null) {
+            if (emf.getCache() != null) {
                 emf.getCache().evict(Parkingslot.class);
             }
         } catch (Exception ex) {
@@ -261,9 +187,7 @@ public class ParkingslotJpaController implements Serializable {
         } catch (Exception ex) {
             return radarMap;
         } finally {
-            if (em != null) {
-                em.close();
-            }
+            em.close();
         }
     }
 
@@ -335,12 +259,12 @@ public class ParkingslotJpaController implements Serializable {
             map.put("vehicleTypeName", r[12] != null ? r[12].toString().trim() : "Standard");
             map.put("slotCode", r[13] != null ? r[13].toString().trim() : "");
             map.put("slotStatus", r[14] != null ? r[14].toString().trim() : "");
-            map.put("sourceType", r.length > 15 && r[15] != null ? r[15].toString().trim() : "STANDARD");
-            map.put("paymentMethod", r.length > 16 && r[16] != null ? r[16].toString().trim() : "Cash");
-            map.put("isHistorical", r.length > 17 && r[17] != null && Boolean.parseBoolean(r[17].toString()));
-            map.put("hasMonthlyPass", r.length > 18 && r[18] != null && Boolean.parseBoolean(r[18].toString()));
-            map.put("monthlyPassCode", r.length > 19 && r[19] != null ? r[19].toString().trim() : null);
-            map.put("monthlyPassPlan", r.length > 20 && r[20] != null ? r[20].toString().trim() : null);
+            map.put("sourceType", r[15] != null ? r[15].toString().trim() : "STANDARD");
+            map.put("paymentMethod", r[16] != null ? r[16].toString().trim() : "Cash");
+            map.put("isHistorical", r[17] != null && Boolean.parseBoolean(r[17].toString()));
+            map.put("hasMonthlyPass", r[18] != null && Boolean.parseBoolean(r[18].toString()));
+            map.put("monthlyPassCode", r[19] != null ? r[19].toString().trim() : null);
+            map.put("monthlyPassPlan", r[20] != null ? r[20].toString().trim() : null);
             return map;
         } finally {
             em.close();
@@ -373,7 +297,7 @@ public class ParkingslotJpaController implements Serializable {
             Parkingarea areaId = parkingslot.getAreaId();
             if (areaId != null) {
                 areaId.getParkingslotList().remove(parkingslot);
-                areaId = em.merge(areaId);
+                em.merge(areaId);
             }
             em.remove(parkingslot);
             em.getTransaction().commit();
@@ -385,23 +309,11 @@ public class ParkingslotJpaController implements Serializable {
     }
 
     public List<Parkingslot> findParkingslotEntities() {
-        return findParkingslotEntities(true, -1, -1);
-    }
-
-    public List<Parkingslot> findParkingslotEntities(int maxResults, int firstResult) {
-        return findParkingslotEntities(false, maxResults, firstResult);
-    }
-
-    private List<Parkingslot> findParkingslotEntities(boolean all, int maxResults, int firstResult) {
         EntityManager em = getEntityManager();
         try {
             CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
             cq.select(cq.from(Parkingslot.class));
             Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
             return q.getResultList();
         } finally {
             em.close();
@@ -412,19 +324,6 @@ public class ParkingslotJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             return em.find(Parkingslot.class, id);
-        } finally {
-            em.close();
-        }
-    }
-
-    public int getParkingslotCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Parkingslot> rt = cq.from(Parkingslot.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
         } finally {
             em.close();
         }
@@ -630,7 +529,7 @@ public class ParkingslotJpaController implements Serializable {
                     string(row[0]), string(row[1]), string(row[2]),
                     string(row[3]).isEmpty() ? "Empty" : string(row[3]),
                     string(row[4]), string(row[5]),
-                    row.length > 6 && row[6] != null ? row[6].toString() : "STANDARD_CAR",
+                    row[6] != null ? row[6].toString() : "STANDARD_CAR",
                     string(row[7]), string(row[8]), string(row[9]),
                     string(row[10]), string(row[11]), string(row[12])
                 });

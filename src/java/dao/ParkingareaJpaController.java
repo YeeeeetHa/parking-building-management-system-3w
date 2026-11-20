@@ -14,7 +14,6 @@ import javax.persistence.EntityManagerFactory;
 import javax.persistence.EntityNotFoundException;
 import javax.persistence.Query;
 import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Root;
 
 /**
  * JPA controller for managing {@link Parkingarea} entity persistence.
@@ -80,7 +79,7 @@ public class ParkingareaJpaController implements Serializable {
                 parkingslotListParkingslot = em.merge(parkingslotListParkingslot);
                 if (oldAreaIdOfParkingslotListParkingslot != null) {
                     oldAreaIdOfParkingslotListParkingslot.getParkingslotList().remove(parkingslotListParkingslot);
-                    oldAreaIdOfParkingslotListParkingslot = em.merge(oldAreaIdOfParkingslotListParkingslot);
+                    em.merge(oldAreaIdOfParkingslotListParkingslot);
                 }
             }
             em.getTransaction().commit();
@@ -144,7 +143,7 @@ public class ParkingareaJpaController implements Serializable {
                     parkingslotListNewParkingslot = em.merge(parkingslotListNewParkingslot);
                     if (oldAreaIdOfParkingslotListNewParkingslot != null && !oldAreaIdOfParkingslotListNewParkingslot.equals(parkingarea)) {
                         oldAreaIdOfParkingslotListNewParkingslot.getParkingslotList().remove(parkingslotListNewParkingslot);
-                        oldAreaIdOfParkingslotListNewParkingslot = em.merge(oldAreaIdOfParkingslotListNewParkingslot);
+                        em.merge(oldAreaIdOfParkingslotListNewParkingslot);
                     }
                 }
             }
@@ -213,30 +212,11 @@ public class ParkingareaJpaController implements Serializable {
      * @return list of all parking area entities
      */
     public List<Parkingarea> findParkingareaEntities() {
-        return findParkingareaEntities(true, -1, -1);
-    }
-
-    /**
-     * Retrieves a paginated list of {@link Parkingarea} entities.
-     *
-     * @param maxResults  maximum number of records to return
-     * @param firstResult index of first result record
-     * @return paginated list of parking area entities
-     */
-    public List<Parkingarea> findParkingareaEntities(int maxResults, int firstResult) {
-        return findParkingareaEntities(false, maxResults, firstResult);
-    }
-
-    private List<Parkingarea> findParkingareaEntities(boolean all, int maxResults, int firstResult) {
         EntityManager em = getEntityManager();
         try {
             CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
             cq.select(cq.from(Parkingarea.class));
             Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
             return q.getResultList();
         } finally {
             em.close();
@@ -253,24 +233,6 @@ public class ParkingareaJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             return em.find(Parkingarea.class, id);
-        } finally {
-            em.close();
-        }
-    }
-
-    /**
-     * Returns the total count of {@link Parkingarea} entities in the database.
-     *
-     * @return total record count
-     */
-    public int getParkingareaCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Parkingarea> rt = cq.from(Parkingarea.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
         } finally {
             em.close();
         }

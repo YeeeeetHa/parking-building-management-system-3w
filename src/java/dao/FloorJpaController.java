@@ -5,14 +5,12 @@ import dto.Parkingarea;
 import dao.exceptions.NonexistentEntityException;
 import dao.exceptions.PreexistingEntityException;
 import java.io.Serializable;
-import java.util.ArrayList;
 import java.util.List;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.EntityNotFoundException;
 import javax.persistence.Query;
 import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Root;
 
 /**
  * JPA controller for Floor entity. Provides basic CRUD operations and simple
@@ -93,7 +91,7 @@ public class FloorJpaController implements Serializable {
                 throw new IllegalStateException("Cannot delete floor with id " + id + " while areas are still assigned.");
             }
 
-            em.remove(em.contains(floor) ? floor : em.merge(floor));
+            em.remove(floor);
             em.getTransaction().commit();
         } finally {
             if (em != null) {
@@ -103,23 +101,11 @@ public class FloorJpaController implements Serializable {
     }
 
     public List<Floor> findFloorEntities() {
-        return findFloorEntities(true, -1, -1);
-    }
-
-    public List<Floor> findFloorEntities(int maxResults, int firstResult) {
-        return findFloorEntities(false, maxResults, firstResult);
-    }
-
-    private List<Floor> findFloorEntities(boolean all, int maxResults, int firstResult) {
         EntityManager em = getEntityManager();
         try {
             CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
             cq.select(cq.from(Floor.class));
             Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
             return q.getResultList();
         } finally {
             em.close();
@@ -130,19 +116,6 @@ public class FloorJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             return em.find(Floor.class, id);
-        } finally {
-            em.close();
-        }
-    }
-
-    public int getFloorCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Floor> rt = cq.from(Floor.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
         } finally {
             em.close();
         }

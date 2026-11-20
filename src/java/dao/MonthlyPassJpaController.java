@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Locale;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
-import javax.persistence.EntityNotFoundException;
 import javax.persistence.Query;
 import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
@@ -40,25 +39,6 @@ public class MonthlyPassJpaController implements Serializable {
 
     public EntityManager getEntityManager() {
         return emf.createEntityManager();
-    }
-
-    /**
-     * Persists a new monthly pass subscription to the database.
-     *
-     * @param pass entity instance to create
-     */
-    public void create(MonthlyPass pass) {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            em.persist(pass);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
     }
 
     /**
@@ -129,59 +109,6 @@ public class MonthlyPassJpaController implements Serializable {
         }
     }
 
-    /**
-     * Deletes a monthly pass record by ID.
-     *
-     * @param id primary key of the pass
-     * @throws NonexistentEntityException if not found
-     */
-    public void destroy(Integer id) throws NonexistentEntityException {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            MonthlyPass pass;
-            try {
-                pass = em.getReference(MonthlyPass.class, id);
-                pass.getPassId();
-            } catch (EntityNotFoundException enfe) {
-                throw new NonexistentEntityException("The monthly pass with id " + id + " no longer exists.", enfe);
-            }
-            em.remove(pass);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    public List<MonthlyPass> findMonthlyPassEntities() {
-        return findMonthlyPassEntities(true, -1, -1);
-    }
-
-    public List<MonthlyPass> findMonthlyPassEntities(int maxResults, int firstResult) {
-        return findMonthlyPassEntities(false, maxResults, firstResult);
-    }
-
-    private List<MonthlyPass> findMonthlyPassEntities(boolean all, int maxResults, int firstResult) {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<MonthlyPass> rt = cq.from(MonthlyPass.class);
-            cq.select(rt);
-            cq.orderBy(em.getCriteriaBuilder().desc(rt.get("createdAt")));
-            Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
-            return q.getResultList();
-        } finally {
-            em.close();
-        }
-    }
-
     public MonthlyPass findMonthlyPass(Integer id) {
         if (id == null) return null;
         EntityManager em = getEntityManager();
@@ -238,25 +165,6 @@ public class MonthlyPassJpaController implements Serializable {
         }
     }
 
-    /**
-     * Finds a monthly pass by its unique alphanumeric code (e.g., MP-2026-XXXX).
-     *
-     * @param passCode pass code string
-     * @return matching MonthlyPass or null
-     */
-    public MonthlyPass findByPassCode(String passCode) {
-        if (passCode == null) return null;
-        EntityManager em = getEntityManager();
-        try {
-            List<MonthlyPass> list = em.createQuery("SELECT m FROM MonthlyPass m WHERE m.passCode = :code", MonthlyPass.class)
-                    .setParameter("code", passCode.trim())
-                    .getResultList();
-            return list.isEmpty() ? null : list.get(0);
-        } finally {
-            em.close();
-        }
-    }
-
     /** Finds a pass awaiting a VNPay callback by its immutable transaction reference. */
     public MonthlyPass findByVnpayTxnRef(String txnRef) {
         if (txnRef == null || txnRef.trim().isEmpty()) return null;
@@ -300,7 +208,7 @@ public class MonthlyPassJpaController implements Serializable {
             em.getTransaction().commit();
             
             // Invalidate L2 cache so subsequent JPQL queries reflect the new status
-            if (emf != null) emf.getCache().evict(MonthlyPass.class, row[0]);
+            emf.getCache().evict(MonthlyPass.class, row[0]);
             
             return true;
         } catch (RuntimeException exception) {
@@ -319,50 +227,6 @@ public class MonthlyPassJpaController implements Serializable {
                     + "WHERE vnpay_txn_ref=? AND status='PENDING_PAYMENT'")
                     .setParameter(1, "VNPay payment was not completed").setParameter(2, txnRef).executeUpdate();
             em.getTransaction().commit();
-        } finally {
-            em.close();
-        }
-    }
-
-    /** Creates a durable pending renewal without extending the pass yet. */
-    public boolean createPendingVnpayRenewal(Integer passId, String txnRef,
-            java.math.BigDecimal price, Integer paymentMethodId) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-            List<Object[]> rows = em.createNativeQuery(
-                    "SELECT end_date,status FROM dbo.Monthly_pass WITH (UPDLOCK,HOLDLOCK) WHERE pass_id=?")
-                    .setParameter(1, passId).getResultList();
-            String passStatus = rows.isEmpty() ? "" : String.valueOf(rows.get(0)[1]);
-            if (rows.isEmpty() || "CANCELLED".equalsIgnoreCase(passStatus)
-                    || "PENDING_PAYMENT".equalsIgnoreCase(passStatus)) {
-                em.getTransaction().rollback();
-                return false;
-            }
-            Number pending = (Number) em.createNativeQuery(
-                    "SELECT COUNT(*) FROM dbo.Monthly_pass_renewal WITH (UPDLOCK,HOLDLOCK) "
-                    + "WHERE pass_id=? AND status='PENDING'")
-                    .setParameter(1, passId).getSingleResult();
-            if (pending.intValue() > 0) {
-                em.getTransaction().rollback();
-                return false;
-            }
-            Date previousEnd = (Date) rows.get(0)[0];
-            long base = previousEnd != null && previousEnd.after(new Date())
-                    ? previousEnd.getTime() : System.currentTimeMillis();
-            Date newEnd = new Date(base + 30L * 86400_000L);
-            em.createNativeQuery("INSERT INTO dbo.Monthly_pass_renewal "
-                    + "(pass_id,previous_end_date,new_end_date,price_snapshot,payment_method_id,"
-                    + "revenue_source,status,vnpay_txn_ref) VALUES (?,?,?,?,?,'MONTHLY_PASS','PENDING',?)")
-                    .setParameter(1, passId)
-                    .setParameter(2, previousEnd != null ? previousEnd : new Date(base))
-                    .setParameter(3, newEnd).setParameter(4, price)
-                    .setParameter(5, paymentMethodId).setParameter(6, txnRef).executeUpdate();
-            em.getTransaction().commit();
-            return true;
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) em.getTransaction().rollback();
-            throw exception;
         } finally {
             em.close();
         }
@@ -402,7 +266,7 @@ public class MonthlyPassJpaController implements Serializable {
                     .setParameter(1, row[0]).executeUpdate();
             em.getTransaction().commit();
             
-            if (emf != null) emf.getCache().evict(MonthlyPass.class, row[1]);
+            emf.getCache().evict(MonthlyPass.class, row[1]);
             
             return true;
         } catch (RuntimeException exception) {
@@ -478,7 +342,7 @@ public class MonthlyPassJpaController implements Serializable {
                     .setParameter(3, newEnd).setParameter(4, price).setParameter(5, method).executeUpdate();
             em.getTransaction().commit();
             
-            if (emf != null) emf.getCache().evict(MonthlyPass.class, passId);
+            emf.getCache().evict(MonthlyPass.class, passId);
             
             return true;
         } catch (RuntimeException exception) {
@@ -504,19 +368,6 @@ public class MonthlyPassJpaController implements Serializable {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
             }
-        } finally {
-            em.close();
-        }
-    }
-
-    public int getMonthlyPassCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<MonthlyPass> rt = cq.from(MonthlyPass.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
         } finally {
             em.close();
         }
@@ -689,7 +540,6 @@ public class MonthlyPassJpaController implements Serializable {
     }
 
     private static String escapeLike(String raw) {
-        if (raw == null) return "";
         return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

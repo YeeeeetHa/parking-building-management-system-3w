@@ -83,31 +83,4 @@ public class IssueAttachmentJpaController implements Serializable {
             em.close();
         }
     }
-
-    /**
-     * Deletes a single attachment by its primary key.
-     *
-     * @param id the attachment identifier
-     */
-    public void destroy(Integer id) {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            IssueAttachment attachment = em.find(IssueAttachment.class, id);
-            if (attachment != null) {
-                em.remove(attachment);
-            }
-            em.getTransaction().commit();
-        } catch (RuntimeException ex) {
-            if (em != null && em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
 }

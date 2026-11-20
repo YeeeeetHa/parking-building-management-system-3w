@@ -5,8 +5,6 @@
  */
 package dao;
 
-import dao.exceptions.NonexistentEntityException;
-import dao.exceptions.PreexistingEntityException;
 import dto.Feedback;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -19,7 +17,6 @@ import java.util.Set;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.Query;
-import javax.persistence.EntityNotFoundException;
 import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
 import javax.persistence.criteria.Expression;
@@ -51,150 +48,7 @@ public class FeedbackJpaController implements Serializable {
         return emf.createEntityManager();
     }
 
-    /* ── Core CRUD Operations ───────────────────────── */
-
-    /**
-     * Persists a new Feedback entity into the database.
-     * Manages the transaction lifecycle, rolling back if an error occurs.
-     *
-     * @param feedback the entity to persist
-     * @throws PreexistingEntityException if the entity already exists in the database
-     * @throws Exception if a database error occurs during the transaction
-     */
-    public void create(Feedback feedback) throws PreexistingEntityException, Exception {
-        EntityManager em = null;
-        try {
-            // Initialize the database transaction
-            em = getEntityManager();
-            em.getTransaction().begin();
-            // Persist the entity
-            em.persist(feedback);
-            // Finalize the transaction
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            // Check if entity already exists to throw a specific exception
-            if (findFeedback(feedback.getFeedbackId()) != null) {
-                throw new PreexistingEntityException("Feedback " + feedback + " already exists.", ex);
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    /**
-     * Updates an existing Feedback entity in the database.
-     * Synchronizes the provided entity state with the database.
-     *
-     * @param feedback the entity containing updated fields
-     * @throws NonexistentEntityException if the entity does not exist
-     * @throws Exception if an error occurs during the update process
-     */
-    public void edit(Feedback feedback) throws NonexistentEntityException, Exception {
-        EntityManager em = null;
-        try {
-            // Begin the merge transaction
-            em = getEntityManager();
-            em.getTransaction().begin();
-            // Merge the updated state into the persistence context
-            feedback = em.merge(feedback);
-            em.getTransaction().commit();
-        } catch (Exception ex) {
-            String msg = ex.getLocalizedMessage();
-            if (msg == null || msg.length() == 0) {
-                Integer id = feedback.getFeedbackId();
-                if (findFeedback(id) == null) {
-                    throw new NonexistentEntityException("The feedback with id " + id + " no longer exists.");
-                }
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
-    /**
-     * Removes a Feedback entity from the database by its identifier.
-     *
-     * @param id the unique identifier of the entity to remove
-     * @throws NonexistentEntityException if no entity is found with the given id
-     */
-    public void destroy(Integer id) throws NonexistentEntityException {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Feedback feedback;
-            try {
-                // Obtain a reference to the entity before attempting removal
-                feedback = em.getReference(Feedback.class, id);
-                feedback.getFeedbackId();
-            } catch (EntityNotFoundException enfe) {
-                throw new NonexistentEntityException("The feedback with id " + id + " no longer exists.", enfe);
-            }
-            // Execute the delete operation
-            em.remove(feedback);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
     /* ── Retrieval Operations ───────────────────────── */
-
-    /**
-     * Retrieves all Feedback entities from the database.
-     *
-     * @return a list containing all Feedback records
-     */
-    public List<Feedback> findFeedbackEntities() {
-        return findFeedbackEntities(true, -1, -1);
-    }
-
-    /**
-     * Retrieves a paginated list of Feedback entities.
-     *
-     * @param maxResults the maximum number of results to return
-     * @param firstResult the starting position of the first result
-     * @return a paginated list of Feedback records
-     */
-    public List<Feedback> findFeedbackEntities(int maxResults, int firstResult) {
-        return findFeedbackEntities(false, maxResults, firstResult);
-    }
-
-    /**
-     * Internal helper method for retrieving Feedback entities.
-     * Constructs a CriteriaQuery to select the entities, optionally applying pagination.
-     *
-     * @param all true if all results should be fetched, false for paginated results
-     * @param maxResults the maximum number of results to return
-     * @param firstResult the starting position
-     * @return the list of matched entities
-     */
-    private List<Feedback> findFeedbackEntities(boolean all, int maxResults, int firstResult) {
-        EntityManager em = getEntityManager();
-        try {
-            // Build the criteria query for selecting Feedback entities
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Feedback> rt = cq.from(Feedback.class);
-            cq.select(rt);
-            cq.orderBy(em.getCriteriaBuilder().desc(rt.get("createdAt")));
-            Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
-            return q.getResultList();
-        } finally {
-            em.close();
-        }
-    }
 
     /**
      * Finds a single Feedback entity by its primary key.
@@ -206,26 +60,6 @@ public class FeedbackJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             return em.find(Feedback.class, id);
-        } finally {
-            em.close();
-        }
-    }
-
-    /**
-     * Counts the total number of Feedback entities in the database.
-     * Evaluates a count query using the Criteria API.
-     *
-     * @return the total count of Feedback records
-     */
-    public int getFeedbackCount() {
-        EntityManager em = getEntityManager();
-        try {
-            // Set up count query
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Feedback> rt = cq.from(Feedback.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
         } finally {
             em.close();
         }
@@ -342,14 +176,11 @@ public class FeedbackJpaController implements Serializable {
             aliases.addAll(Arrays.asList("processing", "in_progress", "in-progress"));
         } else if ("confirmed".equals(target) || "resolved".equals(target)) {
             aliases.addAll(Arrays.asList("confirmed", "resolved", "closed", "completed"));
-        } else if ("rejected".equals(target)) {
-            aliases.add("rejected");
         }
         return new ArrayList<String>(aliases);
     }
 
     private static String escapeLike(String raw) {
-        if (raw == null) return "";
         return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
@@ -447,10 +278,6 @@ public class FeedbackJpaController implements Serializable {
         } finally {
             em.close();
         }
-    }
-
-    public Feedback updateFeedbackStatus(Integer feedbackId, String status, String staffNote) {
-        return updateFeedbackStatus(feedbackId, status, staffNote, null, null);
     }
 
 }

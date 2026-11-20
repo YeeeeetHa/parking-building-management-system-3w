@@ -112,7 +112,7 @@ public class BookingExpirationScheduler implements ServletContextListener {
             Date noShowCutoff = new Date(now.getTime() - TimeUnit.MINUTES.toMillis(graceMinutes));
             String noShowReason = "No-show: arrival exceeded the " + graceMinutes + "-minute holding period";
             int expired = getBookingDao().expireNoShowBookings(noShowCutoff, noShowReason);
-            int overstay = getBookingDao().markOverstayBookings(now);
+            int overstay = getBookingDao().markOverstayBookings();
             int abandoned = getBookingDao().expireAbandonedPayments(15);
             int synced = getBookingDao().syncImminentSlotReservations(30);
             if (expired > 0 || overstay > 0 || abandoned > 0 || synced > 0) {

@@ -1344,7 +1344,7 @@ public class AnalyticsJpaController implements Serializable {
             sql.append(" AND LOWER(ra.adjustment_type)='refund'");
         } else if ("ADJUSTMENT".equals(source)) {
             sql.append(" AND LOWER(ra.adjustment_type)<>'refund'");
-        } else {
+        } else if (source != null) {
             sql.append(" AND 1=0");
         }
         return sql.toString();
