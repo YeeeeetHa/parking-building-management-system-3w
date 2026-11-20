@@ -17,7 +17,6 @@ import dao.AuditlogJpaController;
 import dao.StaffJpaController;
 import utils.SessionManager;
 import dto.Staff;
-import javax.persistence.EntityManager;
 
 // Project utilities
 import utils.AuthUtils;
@@ -410,14 +409,6 @@ public class StaffManagementController extends HttpServlet {
                                 "You cannot change your own administrator role.");
                         return;
                     }
-                    if ("admin".equalsIgnoreCase(target.getRole()) && !"admin".equalsIgnoreCase(newRole)) {
-                        long activeAdmins = countActiveAdmins();
-                        if (activeAdmins <= 1 && "active".equalsIgnoreCase(target.getStatus())) {
-                            writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                                    "Cannot demote the last active administrator account.");
-                            return;
-                        }
-                    }
                     staffDao.setStaffRole(staffId, newRole);
                     recordAudit(token, "STAFF_ROLE", staffIdStr, newRole);
                 }
@@ -490,7 +481,7 @@ public class StaffManagementController extends HttpServlet {
             return;
         }
 
-        if ("admin".equalsIgnoreCase(target.getRole()) && (callerStaffId == null || callerStaffId.intValue() != staffId)) {
+        if ("admin".equalsIgnoreCase(target.getRole())) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Administrators cannot lock peer admin accounts.");
             return;
         }
@@ -498,16 +489,6 @@ public class StaffManagementController extends HttpServlet {
         if ("deleted".equalsIgnoreCase(target.getStatus())) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot modify a deleted staff account.");
             return;
-        }
-
-        if ("lock".equalsIgnoreCase(action) && "admin".equalsIgnoreCase(target.getRole())
-                && "active".equalsIgnoreCase(target.getStatus())) {
-            long activeAdmins = countActiveAdmins();
-            if (activeAdmins <= 1) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Cannot lock the last active administrator account.");
-                return;
-            }
         }
 
         String newStatus = "unlock".equalsIgnoreCase(action) ? "active" : "inactive";
@@ -593,7 +574,7 @@ public class StaffManagementController extends HttpServlet {
             return;
         }
 
-        if ("admin".equalsIgnoreCase(target.getRole()) && (callerStaffId == null || callerStaffId.intValue() != staffId)) {
+        if ("admin".equalsIgnoreCase(target.getRole())) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN, "Administrators cannot change roles of peer admin accounts.");
             return;
         }
@@ -601,16 +582,6 @@ public class StaffManagementController extends HttpServlet {
         if ("deleted".equalsIgnoreCase(target.getStatus())) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Cannot modify a deleted staff account.");
             return;
-        }
-
-        if ("admin".equalsIgnoreCase(target.getRole()) && !"admin".equalsIgnoreCase(role)
-                && "active".equalsIgnoreCase(target.getStatus())) {
-            long activeAdmins = countActiveAdmins();
-            if (activeAdmins <= 1) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Cannot demote the last active administrator account.");
-                return;
-            }
         }
 
         try {
@@ -691,15 +662,6 @@ public class StaffManagementController extends HttpServlet {
             return;
         }
 
-        if ("admin".equalsIgnoreCase(target.getRole()) && "active".equalsIgnoreCase(target.getStatus())) {
-            long activeAdmins = countActiveAdmins();
-            if (activeAdmins <= 1) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Cannot remove the last active administrator account.");
-                return;
-            }
-        }
-
         try {
             int updated = staffDao.setStaffStatus(staffId, "deleted");
             if (updated == 0) {
@@ -721,22 +683,6 @@ public class StaffManagementController extends HttpServlet {
             e.printStackTrace();
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             response.getWriter().print("{\"success\":false,\"message\":\"" + esc(e.getMessage()) + "\"}");
-        }
-    }
-
-    /**
-     * Returns the count of currently active administrator accounts.
-     */
-    private long countActiveAdmins() {
-        EntityManager em = staffDao.getEntityManager();
-        try {
-            return em.createQuery(
-                    "SELECT COUNT(s) FROM Staff s WHERE LOWER(s.role) = 'admin' AND LOWER(s.status) = 'active'", Long.class)
-                    .getSingleResult();
-        } catch (Exception e) {
-            return 1;
-        } finally {
-            em.close();
         }
     }
 

@@ -27,9 +27,7 @@ public class SystemConfigDaoTest {
         System.out.println("  Input:  (none)");
         Map<String, String> baseline = dao.getAllValues();
         System.out.println("  Return: " + baseline.size() + " config entries");
-        System.out.println("  Sample keys: " + (baseline.size() > 0 
-                ? baseline.keySet().stream().limit(5).reduce((a,b) -> a + ", " + b).orElse("none") 
-                : "none"));
+        System.out.println("  Sample keys: " + baseline.keySet().stream().limit(5).reduce((a,b) -> a + ", " + b).orElse("none"));
         System.out.println("  PASS\n");
 
         // ── Test 2: getValue() — known key ────────────────────────────────

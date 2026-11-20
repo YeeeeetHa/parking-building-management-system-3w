@@ -104,7 +104,7 @@ public class BookingEditController extends BookingBaseServlet {
                 writeOperationError(response, result);
                 return;
             }
-            Booking neu = (Booking) result.getBooking();
+            Booking neu = result.getBooking();
             recordAudit(token, "BOOKING_RESCHEDULE", bookingId,
                     "Rescheduled to booking " + (neu != null ? neu.getBookingId() : "?"));
             response.getWriter().write("{\"success\":true,"
@@ -179,7 +179,7 @@ public class BookingEditController extends BookingBaseServlet {
         if (customerEmail.isEmpty()) {
             customerEmail = normalizeEmail(current.getCustomerEmail());
         }
-        if (bookingId == null || vehicleTypeId == null || slotId == null || reason.isEmpty()
+        if (vehicleTypeId == null || slotId == null || reason.isEmpty()
                 || targetTime == null || departureTime == null || !departureTime.after(targetTime)
                 || !InputValidator.isValidLicensePlate(licensePlate, vehicleTypeId)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid or missing booking edit parameters.");

@@ -106,12 +106,9 @@ public class MonthlyPassPurchaseController extends HttpServlet {
             pass.setStartDate(startDate);
             pass.setEndDate(endDate);
 
-            approved = service.VehicleService.getInstance().isPlateApproved(licensePlate);
-            String targetStatus = approved ? "ACTIVE" : "PENDING_APPROVAL";
-
             boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
                     || "VNPay".equalsIgnoreCase(paymentMethod);
-            pass.setStatus(isRealVnpay ? "PENDING_PAYMENT" : targetStatus);
+            pass.setStatus(isRealVnpay ? "PENDING_PAYMENT" : "ACTIVE");
             pass.setPricePaid(plan.getMonthlyPrice());
             pass.setTotalPaid(isRealVnpay ? java.math.BigDecimal.ZERO : plan.getMonthlyPrice());
             pass.setRenewalCount(0);

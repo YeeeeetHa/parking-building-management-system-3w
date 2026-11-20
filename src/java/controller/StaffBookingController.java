@@ -10,7 +10,6 @@ import dto.Vehicletype;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.EntityManager;
@@ -75,7 +74,6 @@ public class StaffBookingController extends HttpServlet {
             return;
         }
 
-        String pathInfo = request.getPathInfo();
         // Since mapped to /bookings and /bookings/slots, check path
         if (request.getServletPath().endsWith("/slots")) {
             handleGetSlots(request, response);

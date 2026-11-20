@@ -1178,7 +1178,7 @@ public class FacilityManagementController extends HttpServlet {
         if (slotType != null && !slotType.trim().isEmpty() && !isHybridVehicleType(slotType)) {
             List<Vehicletype> all = vehicleTypeDao.findVehicletypeEntities();
             for (Vehicletype vt : all) {
-                if (vt.getTypeName().equalsIgnoreCase(slotType.trim()) && !isHybridVehicleType(vt.getTypeName())) {
+                if (vt.getTypeName().equalsIgnoreCase(slotType.trim())) {
                     return vt;
                 }
             }
@@ -1336,7 +1336,7 @@ public class FacilityManagementController extends HttpServlet {
         s.setCreatedAt(new Date());
 
         Vehicletype vt = resolveConcreteVehicleType(reqVtId, targetArea, type);
-        if (targetArea != null && targetArea.getVehicleTypeId() == null && vt == null) {
+        if (targetArea.getVehicleTypeId() == null && vt == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             response.getWriter().write("{\"success\":false,\"message\":\"Zone '" + escapeJson(targetArea.getAreaCode()) + "' is a Hybrid Zone. Please select a specific Vehicle Type for the slot.\"}");
             return;
@@ -1770,7 +1770,7 @@ public class FacilityManagementController extends HttpServlet {
                     case "enable":
                         Parkingarea parentArea = s.getAreaId();
                         String parentErr = checkParentHierarchyActive(parentArea);
-                        if (parentErr != null && parentArea != null && !"REMOVED".equalsIgnoreCase(parentArea.getStatus())) {
+                        if (parentErr != null && !"REMOVED".equalsIgnoreCase(parentArea.getStatus())) {
                             Floor fl = parentArea.getFloorId();
                             boolean floorActive = fl == null || (!Boolean.FALSE.equals(fl.getIsActive()) && !"INACTIVE".equalsIgnoreCase(fl.getStatus()) && !"REMOVED".equalsIgnoreCase(fl.getStatus()));
                             boolean buildingActive = fl == null || fl.getBuildingId() == null || !"INACTIVE".equalsIgnoreCase(fl.getBuildingId().getStatus());
@@ -2007,7 +2007,7 @@ public class FacilityManagementController extends HttpServlet {
                 BigDecimal firstHp = row[4] != null ? new BigDecimal(row[4].toString()) : BigDecimal.ZERO;
                 BigDecimal nextHp = row[5] != null ? new BigDecimal(row[5].toString()) : firstHp;
                 BigDecimal maxDp = row[6] != null ? new BigDecimal(row[6].toString()) : BigDecimal.ZERO;
-                String createdAtStr = row.length > 7 && row[7] != null ? row[7].toString() : null;
+                String createdAtStr = row[7] != null ? row[7].toString() : null;
 
                 if (!first) sb.append(',');
                 first = false;

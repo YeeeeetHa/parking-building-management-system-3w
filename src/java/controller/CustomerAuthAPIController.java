@@ -13,12 +13,10 @@ import dto.Booking;
 import dto.Building;
 import dto.Customer;
 import dto.Floor;
-import dto.Parkingarea;
 import dto.Parkingslot;
 import dto.Refundexception;
 import utils.CustomerSessionManager;
 import utils.GoogleIdTokenVerifier;
-import utils.InputValidator;
 import utils.JpaFactory;
 import constants.ParkingConstants;
 import utils.PasswordUtils;
@@ -959,7 +957,6 @@ public class CustomerAuthAPIController extends HttpServlet {
     }
 
     private void writeError(HttpServletResponse response, int status, String message) throws IOException {
-        prepareJson(response);
         response.setStatus(status);
         response.getWriter().write("{\"success\":false,\"message\":\"" + escape(message) + "\"}");
     }
@@ -1043,7 +1040,7 @@ public class CustomerAuthAPIController extends HttpServlet {
                     + "\"debtId\":" + financialRestriction.getSourceDebtId() + "}");
             return;
         }
-        boolean isTempPlate = upperPlate.startsWith("T") || upperPlate.startsWith("TEMP");
+        boolean isTempPlate = upperPlate.startsWith("T");
         // Prevent duplicate registration for the same customer
         String normalizedPlate = utils.InputValidator.normalizePlate(licensePlate);
         boolean alreadyExists = false;
@@ -1114,11 +1111,9 @@ public class CustomerAuthAPIController extends HttpServlet {
         // Process temporary doc file if applicable
         if (isTempPlate || isConflict) {
             Part filePart = null;
-            if (isMultipart) {
-                try {
-                    filePart = request.getPart("tempDocFile");
-                } catch (Exception ignored) {}
-            }
+            try {
+                filePart = request.getPart("tempDocFile");
+            } catch (Exception ignored) {}
             if (filePart == null || filePart.getSize() == 0) {
                 if (isConflict) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -1163,7 +1158,7 @@ public class CustomerAuthAPIController extends HttpServlet {
                 dto.Vehicle mergedVehicle = em.find(dto.Vehicle.class, vehicle.getVehicleId());
                 if (model != null) mergedVehicle.setModel(model.trim());
                 if (color != null) mergedVehicle.setColor(color.trim());
-                if (regCardPath != null) mergedVehicle.setRegistrationCard(regCardPath);
+                mergedVehicle.setRegistrationCard(regCardPath);
                 em.merge(mergedVehicle);
                 
                 // If plate is approved, activate any pending monthly passes

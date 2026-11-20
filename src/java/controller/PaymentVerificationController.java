@@ -1,9 +1,7 @@
 package controller;
 
-import dao.AuditlogJpaController;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.util.Scanner;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -34,7 +32,6 @@ public class PaymentVerificationController extends HttpServlet {
     private final PaymentValidationService paymentService =
             new PaymentValidationService(JpaFactory.getEntityManagerFactory());
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
-    private final AuditlogJpaController auditLogDao = JpaFactory.getAuditlogController();
 
     @Override
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {

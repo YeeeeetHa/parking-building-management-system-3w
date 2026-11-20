@@ -131,7 +131,7 @@ public class AnalyticsReadModelIntegrationTest {
                         filter.getStartDate(), filter.getEndDate(), null, null, null, source);
                 analytics.getDashboard(sourceFilter);
                 AnalyticsJpaController.ReportData sourceReport = analytics.getReport(sourceFilter);
-                if (!"REFUND".equals(source) && !"ADJUSTMENT".equals(source)) {
+                if (!"REFUND".equals(source)) {
                     require(sumRevenue(sourceReport.byDay)
                             .compareTo(sourceReport.revenue.settledAmount) == 0,
                             source + " daily trend matches filtered revenue");
@@ -144,10 +144,9 @@ public class AnalyticsReadModelIntegrationTest {
                 }
             }
 
-            Integer buildingId = options.buildings.isEmpty() ? null
-                    : Integer.valueOf(options.buildings.get(0).id);
+            Integer buildingId = Integer.valueOf(options.buildings.get(0).id);
             Integer floorId = options.floors.stream()
-                    .filter(floor -> buildingId == null || buildingId.equals(floor.buildingId))
+                    .filter(floor -> buildingId.equals(floor.buildingId))
                     .findFirst()
                     .map(floor -> Integer.valueOf(floor.id))
                     .orElse(null);

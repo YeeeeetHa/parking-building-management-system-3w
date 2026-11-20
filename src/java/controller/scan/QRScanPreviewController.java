@@ -6,7 +6,6 @@ import service.QrCardService.QrCardException;
 import service.QrPreviewService;
 import service.QrPreviewService.PreviewResult;
 import utils.AuthUtils;
-import utils.HelperUtils;
 import utils.JpaFactory;
 import utils.QRUtils;
 import utils.SessionManager;
@@ -20,8 +19,6 @@ import javax.servlet.http.HttpServletResponse;
 
 @WebServlet(name = "QRScanPreviewController", urlPatterns = { "/api/v1/scan/qr/preview" })
 public class QRScanPreviewController extends HttpServlet {
-
-    private static final String BOOKING_NOTE_PREFIX = "BOOKING:";
 
     private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
     private final QrCardService qrCardService = new QrCardService();

@@ -45,7 +45,7 @@ public class QRScanEvidenceController extends HttpServlet {
             return;
         }
 
-        response.getWriter().write(evidenceJson(request, ticketId));
+        response.getWriter().write(evidenceJson(ticketId));
     }
 
     @Override
@@ -89,7 +89,7 @@ public class QRScanEvidenceController extends HttpServlet {
 
             auditLogDAO.record(auth.staffId, "QR_SCAN_EVIDENCE_" + action, "Ticket",
                     String.valueOf(ticketId), "Saved camera evidence images");
-            response.getWriter().write(evidenceJson(request, ticketId));
+            response.getWriter().write(evidenceJson(ticketId));
         } catch (IllegalArgumentException ex) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             response.getWriter().write(errorJson("INVALID_IMAGE", ex.getMessage()));
@@ -154,16 +154,16 @@ public class QRScanEvidenceController extends HttpServlet {
         Files.write(target.toPath(), String.valueOf(System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
     }
 
-    private String evidenceJson(HttpServletRequest request, int ticketId) throws IOException {
+    private String evidenceJson(int ticketId) throws IOException {
         File ticketDir = ticketEvidenceDir(ticketId);
         File legacyTicketDir = legacyTicketEvidenceDir(ticketId);
         return "{\"success\":true,"
                 + "\"ticketId\":" + ticketId + ","
-                + "\"checkIn\":" + captureJson(request, ticketDir, legacyTicketDir, ticketId, "CHECK_IN") + ","
-                + "\"checkOut\":" + captureJson(request, ticketDir, legacyTicketDir, ticketId, "CHECK_OUT") + "}";
+                + "\"checkIn\":" + captureJson(ticketDir, legacyTicketDir, ticketId, "CHECK_IN") + ","
+                + "\"checkOut\":" + captureJson(ticketDir, legacyTicketDir, ticketId, "CHECK_OUT") + "}";
     }
 
-    private String captureJson(HttpServletRequest request, File ticketDir, File legacyTicketDir,
+    private String captureJson(File ticketDir, File legacyTicketDir,
             int ticketId, String action) throws IOException {
         File cameraA = existingFile(ticketDir, legacyTicketDir, fileName(action, "cameraA"));
         File cameraB = existingFile(ticketDir, legacyTicketDir, fileName(action, "cameraB"));
@@ -285,9 +285,6 @@ public class QRScanEvidenceController extends HttpServlet {
                         break;
                     }
                     escaped = ch == '\\' && !escaped;
-                    if (ch != '\\') {
-                        escaped = false;
-                    }
                 }
                 if (endQuote <= valueStart) {
                     return null;

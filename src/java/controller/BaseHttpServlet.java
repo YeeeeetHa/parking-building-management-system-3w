@@ -76,16 +76,6 @@ public abstract class BaseHttpServlet extends HttpServlet {
     }
 
     /**
-     * Configures the response for JSON output with no-cache headers.
-     * Used by payment and walk-in endpoints.
-     *
-     * @param response the HTTP response to configure
-     */
-    protected void prepareJsonNoCache(HttpServletResponse response) {
-        HelperUtils.prepareJsonResponseNoCache(response);
-    }
-
-    /**
      * Writes a standard JSON error response.
      *
      * @param response the HTTP response to write to
@@ -96,33 +86,5 @@ public abstract class BaseHttpServlet extends HttpServlet {
     protected void writeError(HttpServletResponse response, int status, String message)
             throws IOException {
         HelperUtils.writeJsonError(response, status, message);
-    }
-
-    /**
-     * Writes a JSON error response with an error code.
-     *
-     * @param response the HTTP response to write to
-     * @param status   the HTTP status code
-     * @param code     the machine-readable error code
-     * @param message  the human-readable error message
-     * @throws IOException if writing the response fails
-     */
-    protected void writeError(HttpServletResponse response, int status,
-            String code, String message) throws IOException {
-        HelperUtils.writeJsonError(response, status, code, message);
-    }
-
-    /**
-     * Writes a JSON error response with an error code (using {@code errorCode} key).
-     *
-     * @param response the HTTP response to write to
-     * @param status   the HTTP status code
-     * @param code     the machine-readable error code
-     * @param message  the human-readable error message
-     * @throws IOException if writing the response fails
-     */
-    protected void writeErrorCode(HttpServletResponse response, int status,
-            String code, String message) throws IOException {
-        HelperUtils.writeJsonErrorCode(response, status, code, message);
     }
 }

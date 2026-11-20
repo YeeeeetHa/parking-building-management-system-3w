@@ -11,7 +11,6 @@ import javax.servlet.http.HttpServletResponse;
 
 import dao.ParkingslotJpaController;
 
-import utils.HelperUtils;
 import utils.JpaFactory;
 
 /**

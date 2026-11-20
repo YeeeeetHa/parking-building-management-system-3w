@@ -1,7 +1,6 @@
 package test;
 
 import utils.ParkingExceptionPolicy;
-import utils.PaymentStatus;
 
 /**
  * Tests that ParkingExceptionPolicy correctly enforces payment verification

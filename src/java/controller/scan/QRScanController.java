@@ -1,7 +1,6 @@
 package controller.scan;
 
 import dao.AuditlogJpaController;
-import dao.StaffJpaController;
 import dao.TicketJpaController;
 import service.QrCardService;
 import service.QrCardService.WalkInCardScan;

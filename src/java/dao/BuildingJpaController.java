@@ -108,7 +108,7 @@ public class BuildingJpaController implements Serializable {
                 throw new IllegalStateException("Cannot delete building with id " + id + " because floors are still assigned to it.");
             }
 
-            em.remove(em.contains(building) ? building : em.merge(building));
+            em.remove(building);
             em.getTransaction().commit();
         } finally {
             if (em != null) {
@@ -123,21 +123,9 @@ public class BuildingJpaController implements Serializable {
      * @return List of all buildings.
      */
     public List<Building> findBuildingEntities() {
-        return findBuildingEntities(true, -1, -1);
-    }
-
-    public List<Building> findBuildingEntities(int maxResults, int firstResult) {
-        return findBuildingEntities(false, maxResults, firstResult);
-    }
-
-    private List<Building> findBuildingEntities(boolean all, int maxResults, int firstResult) {
         EntityManager em = getEntityManager();
         try {
             Query q = em.createQuery("SELECT b FROM Building b", Building.class);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
             return q.getResultList();
         } finally {
             em.close();

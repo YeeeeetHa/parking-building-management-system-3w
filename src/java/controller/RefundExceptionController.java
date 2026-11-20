@@ -456,7 +456,7 @@ public class RefundExceptionController extends HttpServlet {
     private StringBuilder append(StringBuilder json, String key, Object value) {
         json.append('\"').append(key).append("\":");
         if (value == null) json.append("null");
-        else if (value instanceof Number || value instanceof BigDecimal) json.append(value.toString());
+        else if (value instanceof Number) json.append(value.toString());
         else json.append('\"').append(escapeJson(value.toString())).append('\"');
         return json;
     }

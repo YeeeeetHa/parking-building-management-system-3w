@@ -62,7 +62,7 @@ public class OverstayDebtScheduler implements ServletContextListener {
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            if (scheduler != null) scheduler.shutdownNow();
+            scheduler.shutdownNow();
         } catch (RuntimeException exception) {
             LOGGER.log(Level.WARNING, "Unable to stop overstay-debt scheduler cleanly.", exception);
         } finally {

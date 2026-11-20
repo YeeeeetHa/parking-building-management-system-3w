@@ -1,8 +1,6 @@
 package controller;
 
-import dao.StaffJpaController;
 import dao.TicketJpaController;
-import utils.HelperUtils;
 import utils.JpaFactory;
 import utils.SessionManager;
 import java.io.IOException;

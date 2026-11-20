@@ -164,7 +164,7 @@ public class FeedbackAPIController extends HttpServlet {
                 }
 
                 // Email format (required for guest)
-                if (email == null || email.isEmpty()) {
+                if (email == null) {
                     writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Email is required for guest feedback submissions.");
                     return;
@@ -606,7 +606,7 @@ public class FeedbackAPIController extends HttpServlet {
 
     private String normalizeSort(String raw) {
         String sort = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
-        if ("newest".equals(sort) || "oldest".equals(sort) || "id".equals(sort)) {
+        if ("newest".equals(sort) || "oldest".equals(sort)) {
             return sort;
         }
         return "id";

@@ -129,7 +129,7 @@ public class OverstayPaymentController extends HttpServlet {
         if (customerId == null) return;
 
         Integer debtId = readDebtId(request);
-        if (debtId == null || debtId.intValue() <= 0) {
+        if (debtId == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                     "INVALID_DEBT_ID", "A valid debtId is required.");
             return;

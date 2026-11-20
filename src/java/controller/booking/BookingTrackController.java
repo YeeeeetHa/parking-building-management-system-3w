@@ -43,7 +43,6 @@ public class BookingTrackController extends BookingBaseServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        prepareJson(response);
         writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                 "Please request and verify an email OTP before viewing bookings.");
     }

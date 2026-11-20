@@ -4,12 +4,8 @@ import java.io.IOException;
 import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.math.BigDecimal;
-import utils.GmailNotifier;
-import utils.OtpStore;
 import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
@@ -35,7 +31,6 @@ import dto.Vehicle;
 import dto.Vehicletype;
 
 import utils.AuthUtils;
-import utils.InputValidator;
 import utils.JpaFactory;
 
 /**
@@ -416,47 +411,5 @@ public abstract class BookingBaseServlet extends HttpServlet {
             return "canceled";
         }
         return "occupied".equals(normalized) ? "pending" : "not_started";
-    }
-
-    /* ── Misc helpers retained for completeness ───── */
-
-    protected String escapeJsonOrEmpty(String value) {
-        return value == null ? "" : value;
-    }
-
-    protected BigDecimal decimalOrZero(String value) {
-        String trimmed = trim(value);
-        if (trimmed.isEmpty()) return BigDecimal.ZERO;
-        try {
-            return new BigDecimal(trimmed);
-        } catch (NumberFormatException exception) {
-            return null;
-        }
-    }
-
-    protected void sendCancellationRefundEmailIfPossible(Booking booking,
-            CustomerCancellationSummary refund) {
-        try {
-            if (refund != null) {
-                GmailNotifier.sendCancellationRefundEmail(booking,
-                        refund.getRefundAmount(), refund.getRefundPercentage() / 100.0d);
-            }
-        } catch (Exception ignored) {
-            log("Unable to send cancellation refund email");
-        }
-    }
-
-    protected void sendTrackOtp(String email, String name, String otp) {
-        log("[DEVELOPMENT] Booking track OTP for " + email + " is: " + otp);
-        System.out.println("[DEVELOPMENT] Booking track OTP for " + email + " is: " + otp);
-        GmailNotifier.sendBookingTrackOtp(email, name, otp);
-    }
-
-    protected OtpStore.VerifyResult verifyTrackOtp(String email, String otp) {
-        return OtpStore.verify(trackOtpKey(email), otp);
-    }
-
-    protected void storeTrackOtp(String email, String otp) {
-        OtpStore.store(trackOtpKey(email), otp, TRACK_OTP_EXPIRY_SECONDS);
     }
 }

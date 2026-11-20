@@ -83,10 +83,7 @@ public final class PaymentSupport {
         return true;
     }
 
-    public static boolean isRateLimitedPaymentAction(String pathInfo, HttpServletRequest request) {
-        if (!"/create".equals(pathInfo)) {
-            return false;
-        }
+    public static boolean isRateLimitedPaymentAction(HttpServletRequest request) {
         return utils.RateLimiter.getInstance().isRateLimited(
                 getClientIp(request),
                 request.getParameter("customerEmail"));

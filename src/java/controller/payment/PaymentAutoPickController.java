@@ -31,7 +31,7 @@ public class PaymentAutoPickController extends HttpServlet {
         try {
             Date arrival = PaymentSupport.parseDate(request.getParameter("arrivalTime"));
             Date departure = PaymentSupport.parseDate(request.getParameter("departureTime"));
-            if (arrival == null || departure == null || !departure.after(arrival)) {
+            if (!departure.after(arrival)) {
                 PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                         "Valid arrival and departure time are required.");
                 return;

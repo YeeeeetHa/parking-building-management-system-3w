@@ -33,7 +33,7 @@ public class PaymentCreateController extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         PaymentSupport.prepareJson(response);
 
-        if (PaymentSupport.isRateLimitedPaymentAction("/create", request)) {
+        if (PaymentSupport.isRateLimitedPaymentAction(request)) {
             response.setStatus(429);
             response.getWriter().write("{\"success\":false,\"error\":\"RATE_LIMIT_EXCEEDED\","
                     + "\"message\":\"Too many payment attempts. Please wait a moment and try again.\"}");
@@ -244,7 +244,6 @@ public class PaymentCreateController extends HttpServlet {
                         "That slot was just taken. Please pick another one.");
                 return;
             }
-            booking.setBookingId(bookingId);
 
             long amount = coveringPass != null ? 0L
                     : PaymentSupport.calculateAmount(vehicleType, targetTime, departureTime);

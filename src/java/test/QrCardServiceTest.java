@@ -105,7 +105,7 @@ public class QrCardServiceTest {
 
                     // Verify card is now AVAILABLE
                     try {
-                        CardTicket afterRelease = service.resolveForPreview(parsed);
+                        service.resolveForPreview(parsed);
                         System.out.println("  FAIL — card should be AVAILABLE, not IN_USE after release");
                         System.exit(1);
                     } catch (QrCardException e) {

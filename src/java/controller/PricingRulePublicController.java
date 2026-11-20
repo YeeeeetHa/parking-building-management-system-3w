@@ -61,7 +61,6 @@ public class PricingRulePublicController extends HttpServlet {
             Map<Integer, VehicleTypeGroup> groups = new LinkedHashMap<>();
             for (Pricingrules rule : latestRules.values()) {
                 Vehicletype vt = rule.getVehicleTypeId();
-                if (vt == null || Boolean.FALSE.equals(vt.getIsActive())) continue;
 
                 VehicleTypeGroup group = groups.computeIfAbsent(vt.getVehicleTypeId(), k -> {
                     VehicleTypeGroup g = new VehicleTypeGroup();
@@ -77,7 +76,6 @@ public class PricingRulePublicController extends HttpServlet {
                 entry.nextHourPrice = rule.getNextHourPrice();
                 entry.maxDailyPrice = rule.getMaxDailyPrice();
 
-                group.rules.append(group.ruleCount > 0 ? "," : "");
                 group.rules.append("{")
                     .append("\"ruleId\":").append(entry.ruleId).append(",")
                     .append("\"firstHourPrice\":").append(entry.firstHourPrice).append(",")
@@ -127,13 +125,6 @@ public class PricingRulePublicController extends HttpServlet {
     private String escapeJson(String value) {
         if (value == null) return "";
         return value.replace("\\", "\\\\").replace("\"", "\\\"");
-    }
-
-    private java.math.BigDecimal securePrice(java.math.BigDecimal price) {
-        if (price == null || price.compareTo(new java.math.BigDecimal("10000")) < 0) {
-            return new java.math.BigDecimal("10000");
-        }
-        return price;
     }
 
     /* ── Inner helper types ─────────────────── */

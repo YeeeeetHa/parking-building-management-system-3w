@@ -1268,16 +1268,13 @@ public class StaffAssignmentController extends BaseHttpServlet {
             }
             Floor areaFloor = area.getFloorId();
             Integer areaFloorId = areaFloor.getFloorId();
-            if (payload.floorId != null && !payload.floorId.equals(areaFloorId)) {
+            if (!payload.floorId.equals(areaFloorId)) {
                 return "Parking area does not belong to the selected floor.";
             }
             if (areaFloor.getBuildingId() == null
                     || areaFloor.getBuildingId().getBuildingId() == null
                     || !areaFloor.getBuildingId().getBuildingId().equals(payload.buildingId)) {
                 return "Parking area does not belong to the selected building.";
-            }
-            if (floor == null) {
-                floor = areaFloor;
             }
         }
 
@@ -1342,10 +1339,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
         int openRemaining = -1;
         private final StringBuilder errors = new StringBuilder("[");
         private boolean firstError = true;
-
-        void addError(Integer staffId, String date, String reason) {
-            addError(staffId, date, reason, null, null, null);
-        }
 
         void addError(Integer staffId, String date, String reason, Staffassignment source) {
             String staffName = null;

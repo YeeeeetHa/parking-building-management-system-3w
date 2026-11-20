@@ -993,7 +993,7 @@ public class AnalyticsJpaController implements Serializable {
 
     private String activityCategory(String source, String action, String targetType) {
         String value = (action + " " + targetType).toUpperCase();
-        if (value.contains("SLOT") || value.contains("PARKING_SLOT")) return "SLOT";
+        if (value.contains("SLOT")) return "SLOT";
         if ("STAFF".equalsIgnoreCase(source) || value.contains("LOGIN")
                 || value.contains("LOGOUT") || value.contains("STAFF")
                 || value.contains("MANAGER") || value.contains("ADMIN")) return "STAFF";
@@ -1267,10 +1267,7 @@ public class AnalyticsJpaController implements Serializable {
 
         Date start = filter.getStartTime();
         Date end = filter.getEndExclusiveTime();
-        List<Object> params = new ArrayList<Object>();
-        params.add(start); params.add(start); params.add(end); params.add(end);
-        params.add(end); params.add(start); params.add(end);
-        String filters = ticketFilters(filter, params);
+        String filters = ticketFilters(filter, new ArrayList<Object>());
         Number occupiedMinutes = number(scalar(em,
                 "SELECT COALESCE(SUM(CASE WHEN t.entry_time IS NULL THEN 0 ELSE "
                 + "CASE WHEN DATEDIFF(minute, CASE WHEN t.entry_time < ? THEN ? ELSE t.entry_time END, "
@@ -1321,7 +1318,7 @@ public class AnalyticsJpaController implements Serializable {
         } else if ("OVERDUE_FEE".equals(source)) {
             sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" <> 'MONTHLY_PASS'")
                     .append(" AND ").append(OVERDUE_PAYMENT_AMOUNT).append(" > 0");
-        } else if (source != null) {
+        } else {
             sql.append(" AND 1=0");
         }
         return sql.toString();
@@ -1347,7 +1344,7 @@ public class AnalyticsJpaController implements Serializable {
             sql.append(" AND LOWER(ra.adjustment_type)='refund'");
         } else if ("ADJUSTMENT".equals(source)) {
             sql.append(" AND LOWER(ra.adjustment_type)<>'refund'");
-        } else if (source != null) {
+        } else {
             sql.append(" AND 1=0");
         }
         return sql.toString();

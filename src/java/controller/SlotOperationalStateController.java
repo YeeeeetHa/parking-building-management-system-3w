@@ -185,24 +185,6 @@ public class SlotOperationalStateController extends BaseHttpServlet {
     // ---------- Utility methods ----------
 
     /**
-     * Writes a JSON error response with the given HTTP status code and message.
-     *
-     * @param response the HTTP response to write to
-     * @param status   the HTTP status code
-     * @param message  the human-readable error message
-     * @throws IOException if an I/O error occurs
-     */
-    @Override
-    protected void writeError(HttpServletResponse response, int status, String message)
-            throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.getWriter().write("{\"success\":false,\"message\":\""
-                + HelperUtils.escapeJson(message) + "\"}");
-    }
-
-    /**
      * Normalizes a role string to lowercase for case-insensitive comparison.
      *
      * @param role the raw role string, may be null

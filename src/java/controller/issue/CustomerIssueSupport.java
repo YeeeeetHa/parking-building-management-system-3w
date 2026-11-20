@@ -11,7 +11,6 @@ import utils.CustomerSessionManager;
 import utils.JpaFactory;
 import utils.SessionManager;
 
-import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -88,10 +87,6 @@ public final class CustomerIssueSupport {
     }
 
     /* ── JSON serialization ─────────────────────────── */
-
-    public static void appendIssueJson(StringBuilder json, Customerissue issue, String sessionJson) {
-        appendIssueJson(json, issue, sessionJson, null, "");
-    }
 
     public static void appendIssueJson(StringBuilder json, Customerissue issue, String sessionJson,
                                        List<IssueAttachment> attachments, String contextPath) {
@@ -256,14 +251,6 @@ public final class CustomerIssueSupport {
         try {
             int parsed = Integer.parseInt(trim(value));
             return parsed > 0 ? Integer.valueOf(parsed) : null;
-        } catch (NumberFormatException exception) {
-            return null;
-        }
-    }
-
-    public static BigDecimal decimal(String value) {
-        try {
-            return trim(value).isEmpty() ? null : new BigDecimal(trim(value));
         } catch (NumberFormatException exception) {
             return null;
         }

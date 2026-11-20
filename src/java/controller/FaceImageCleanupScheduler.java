@@ -78,9 +78,7 @@ public class FaceImageCleanupScheduler implements ServletContextListener {
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            if (scheduler != null) {
-                scheduler.shutdownNow();
-            }
+            scheduler.shutdownNow();
         } catch (RuntimeException exception) {
             LOGGER.log(Level.WARNING, "Unable to stop face-image cleanup scheduler cleanly.", exception);
         } finally {

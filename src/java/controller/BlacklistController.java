@@ -199,20 +199,20 @@ public class BlacklistController extends HttpServlet {
         if (action == null || action.isEmpty() || "/".equals(action)) {
             if (!requireReviewer(auth, response)) return;
             handleCreate(request, response, auth.staffId);
-        } else if ("/update".equals(action) || (action != null && action.matches("^/\\d+$"))) {
+        } else if ("/update".equals(action) || action.matches("^/\\d+$")) {
             if (!requireReviewer(auth, response)) return;
             handleUpdate(request, response, auth.staffId);
-        } else if ("/delete".equals(action) || (action != null && action.matches("^/delete/\\d+$"))) {
+        } else if ("/delete".equals(action) || action.matches("^/delete/\\d+$")) {
             if (!requireReviewer(auth, response)) return;
             handleDelete(request, response, auth.staffId);
-        } else if ("/debt/delete".equals(action) || (action != null && action.matches("^/debt/delete/\\d+$"))) {
+        } else if ("/debt/delete".equals(action) || action.matches("^/debt/delete/\\d+$")) {
             if (!requireReviewer(auth, response)) return;
             handleDeleteDebt(request, response, auth.staffId);
         } else if ("/debt/payment-request".equals(action)) {
             handleSendDebtPaymentRequest(request, response, auth.staffId);
         } else if ("/reports".equals(action)) {
             handleCreateReport(request, response, auth.staffId);
-        } else if ("/reports/review".equals(action) || (action != null && action.matches("^/reports/\\d+/review$"))) {
+        } else if ("/reports/review".equals(action) || action.matches("^/reports/\\d+/review$")) {
             if (!requireReviewer(auth, response)) return;
             handleReviewReport(request, response, auth.staffId);
         } else {

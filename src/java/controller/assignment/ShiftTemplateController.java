@@ -131,7 +131,7 @@ public class ShiftTemplateController extends BaseHttpServlet {
             return;
         }
         String body = StaffAssignmentSupport.readBody(request);
-        TemplatePayload payload = parseTemplatePayload(request, body, true);
+        TemplatePayload payload = parseTemplatePayload(request, body);
         if (payload.errorMessage != null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, payload.errorMessage);
             return;
@@ -178,7 +178,7 @@ public class ShiftTemplateController extends BaseHttpServlet {
             return;
         }
         String body = StaffAssignmentSupport.readBody(request);
-        TemplatePayload payload = parseTemplatePayload(request, body, false);
+        TemplatePayload payload = parseTemplatePayload(request, body);
         if (payload.errorMessage != null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, payload.errorMessage);
             return;
@@ -253,7 +253,7 @@ public class ShiftTemplateController extends BaseHttpServlet {
                 + StaffAssignmentSupport.toTemplateJson(updated) + "}");
     }
 
-    private TemplatePayload parseTemplatePayload(HttpServletRequest request, String body, boolean creating) {
+    private TemplatePayload parseTemplatePayload(HttpServletRequest request, String body) {
         TemplatePayload payload = new TemplatePayload();
         String name = StaffAssignmentSupport.trim(StaffAssignmentSupport.value(request, body, "name"));
         Date startTime = StaffAssignmentSupport.parseTimeOfDay(
@@ -281,8 +281,6 @@ public class ShiftTemplateController extends BaseHttpServlet {
         }
         if (!activeRaw.isEmpty()) {
             payload.isActive = Boolean.valueOf(StaffAssignmentSupport.jsonFlagTrue(activeRaw, true));
-        } else if (creating) {
-            payload.isActive = Boolean.TRUE;
         }
         payload.name = name;
         payload.startTime = startTime;

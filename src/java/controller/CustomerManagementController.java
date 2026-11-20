@@ -368,7 +368,6 @@ public class CustomerManagementController extends HttpServlet {
     }
 
     private void writeError(HttpServletResponse response, int statusCode, String errMessage) throws IOException {
-        prepareJsonResponse(response);
         response.setStatus(statusCode);
         response.getWriter().write("{\"success\":false,\"message\":\"" + escapeJson(errMessage) + "\"}");
     }

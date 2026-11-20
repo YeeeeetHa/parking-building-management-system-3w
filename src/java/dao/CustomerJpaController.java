@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
-import javax.persistence.EntityNotFoundException;
 import javax.persistence.Query;
 import javax.persistence.criteria.AbstractQuery;
 import javax.persistence.criteria.CriteriaBuilder;
@@ -88,7 +87,7 @@ public class CustomerJpaController implements Serializable {
                 vehicleListVehicle = em.merge(vehicleListVehicle);
                 if (oldCustomerIdOfVehicleListVehicle != null) {
                     oldCustomerIdOfVehicleListVehicle.getVehicleList().remove(vehicleListVehicle);
-                    oldCustomerIdOfVehicleListVehicle = em.merge(oldCustomerIdOfVehicleListVehicle);
+                    em.merge(oldCustomerIdOfVehicleListVehicle);
                 }
             }
             em.getTransaction().commit();
@@ -148,7 +147,7 @@ public class CustomerJpaController implements Serializable {
                     vehicleListNewVehicle = em.merge(vehicleListNewVehicle);
                     if (oldCustomerIdOfVehicleListNewVehicle != null && !oldCustomerIdOfVehicleListNewVehicle.equals(customer)) {
                         oldCustomerIdOfVehicleListNewVehicle.getVehicleList().remove(vehicleListNewVehicle);
-                        oldCustomerIdOfVehicleListNewVehicle = em.merge(oldCustomerIdOfVehicleListNewVehicle);
+                        em.merge(oldCustomerIdOfVehicleListNewVehicle);
                     }
                 }
             }
@@ -169,85 +168,7 @@ public class CustomerJpaController implements Serializable {
         }
     }
 
-    /**
-     * Deletes a {@link Customer} entity by primary key ID.
-     * Verifies that no dependent {@link Vehicle} entities exist before deletion.
-     *
-     * @param id primary key identifier of customer to delete
-     * @throws IllegalOrphanException if dependent vehicle records remain associated
-     * @throws NonexistentEntityException if customer entity is not found
-     */
-    public void destroy(Integer id) throws IllegalOrphanException, NonexistentEntityException {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Customer customer;
-            try {
-                customer = em.getReference(Customer.class, id);
-                customer.getCustomerId();
-            } catch (EntityNotFoundException enfe) {
-                throw new NonexistentEntityException("The customer with id " + id + " no longer exists.", enfe);
-            }
-            List<String> illegalOrphanMessages = null;
-            List<Vehicle> vehicleListOrphanCheck = customer.getVehicleList();
-            for (Vehicle vehicleListOrphanCheckVehicle : vehicleListOrphanCheck) {
-                if (illegalOrphanMessages == null) {
-                    illegalOrphanMessages = new ArrayList<String>();
-                }
-                illegalOrphanMessages.add("This Customer (" + customer + ") cannot be destroyed since the Vehicle " + vehicleListOrphanCheckVehicle + " in its vehicleList field has a non-nullable customerId field.");
-            }
-            if (illegalOrphanMessages != null) {
-                throw new IllegalOrphanException(illegalOrphanMessages);
-            }
-            em.remove(customer);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
-    }
-
     /* ── Query & Retrieval Operations ────────────────────────────────────────── */
-
-    /**
-     * Retrieves all {@link Customer} entities.
-     *
-     * @return list of all customer entities
-     */
-    public List<Customer> findCustomerEntities() {
-        return findCustomerEntities(true, -1, -1);
-    }
-
-    /**
-     * Retrieves a paginated list of {@link Customer} entities.
-     *
-     * @param maxResults  maximum number of records to return
-     * @param firstResult index of first result record
-     * @return paginated list of customer entities
-     */
-    public List<Customer> findCustomerEntities(int maxResults, int firstResult) {
-        return findCustomerEntities(false, maxResults, firstResult);
-    }
-
-    private List<Customer> findCustomerEntities(boolean all, int maxResults, int firstResult) {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Customer> rt = cq.from(Customer.class);
-            cq.select(rt);
-            cq.orderBy(em.getCriteriaBuilder().desc(rt.get("createdAt")));
-            Query q = em.createQuery(cq);
-            if (!all) {
-                q.setMaxResults(maxResults);
-                q.setFirstResult(firstResult);
-            }
-            return q.getResultList();
-        } finally {
-            em.close();
-        }
-    }
 
     /**
      * Finds a single {@link Customer} entity by primary key ID.
@@ -260,24 +181,6 @@ public class CustomerJpaController implements Serializable {
         EntityManager em = getEntityManager();
         try {
             return em.find(Customer.class, id);
-        } finally {
-            em.close();
-        }
-    }
-
-    /**
-     * Returns the total count of {@link Customer} entities in the database.
-     *
-     * @return total customer record count
-     */
-    public int getCustomerCount() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            Root<Customer> rt = cq.from(Customer.class);
-            cq.select(em.getCriteriaBuilder().count(rt));
-            Query q = em.createQuery(cq);
-            return ((Long) q.getSingleResult()).intValue();
         } finally {
             em.close();
         }
@@ -444,7 +347,6 @@ public class CustomerJpaController implements Serializable {
     }
 
     private static String escapeLike(String raw) {
-        if (raw == null) return "";
         return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 

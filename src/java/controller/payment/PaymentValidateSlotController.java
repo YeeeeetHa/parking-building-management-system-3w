@@ -33,7 +33,7 @@ public class PaymentValidateSlotController extends HttpServlet {
             String holdToken = PaymentSupport.trim(request.getParameter("holdToken"));
             Date arrival = PaymentSupport.parseDate(request.getParameter("arrivalTime"));
             Date departure = PaymentSupport.parseDate(request.getParameter("departureTime"));
-            if (slotId == null || arrival == null || departure == null) {
+            if (slotId == null) {
                 PaymentSupport.writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                         "slotId, arrivalTime, and departureTime are required.");
                 return;
