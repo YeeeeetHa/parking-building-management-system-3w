@@ -76,9 +76,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/auth/login",
+                            "raw": "{{baseUrl}}/api/v1/auth/staff/login",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "auth", "login"]
+                            "path": ["api", "v1", "auth", "staff", "login"]
                         },
                         "description": "Authenticates staff. Returns {success, access_token, staff_id, name, role} and sets SP_AUTH cookie."
                     }
@@ -89,24 +89,11 @@
                         "method": "POST",
                         "header": [],
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/auth/logout",
+                            "raw": "{{baseUrl}}/api/v1/auth/staff/logout",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "auth", "logout"]
+                            "path": ["api", "v1", "auth", "staff", "logout"]
                         },
                         "description": "Invalidates session token. Returns {success: true}."
-                    }
-                },
-                {
-                    "name": "GET Logout (alias)",
-                    "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/auth/logout",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "auth", "logout"]
-                        },
-                        "description": "Convenience GET alias for logout."
                     }
                 }
             ]
@@ -119,9 +106,9 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/auth/google",
+                            "raw": "{{baseUrl}}/api/v1/auth/staff/google",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "auth", "google"]
+                            "path": ["api", "v1", "auth", "staff", "google"]
                         },
                         "description": "Returns {enabled, clientId} — whether Google sign-in is configured."
                     }
@@ -140,9 +127,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/auth/google",
+                            "raw": "{{baseUrl}}/api/v1/auth/staff/google",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "auth", "google"]
+                            "path": ["api", "v1", "auth", "staff", "google"]
                         },
                         "description": "Verifies Google token, creates session. Returns {success, access_token, staff_id, name, role}."
                     }
@@ -166,9 +153,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/auth/forgot-password",
+                            "raw": "{{baseUrl}}/api/v1/auth/staff/forgot-password",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "auth", "forgot-password"]
+                            "path": ["api", "v1", "auth", "staff", "forgot-password"]
                         },
                         "description": "Sends a 6-digit OTP to staff email. Returns {success, message: 'OTP sent.'}."
                     }
@@ -188,9 +175,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/auth/verify-otp",
+                            "raw": "{{baseUrl}}/api/v1/auth/staff/verify-otp",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "auth", "verify-otp"]
+                            "path": ["api", "v1", "auth", "staff", "verify-otp"]
                         },
                         "description": "Validates OTP. Returns {success, reset_token} or error for expired/invalid."
                     }
@@ -211,9 +198,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/auth/reset-password",
+                            "raw": "{{baseUrl}}/api/v1/auth/staff/reset-password",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "auth", "reset-password"]
+                            "path": ["api", "v1", "auth", "staff", "reset-password"]
                         },
                         "description": "Resets password (min 6 chars). Returns {success, message}."
                     }
@@ -228,24 +215,32 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/list",
+                            "raw": "{{baseUrl}}/api/v1/bookings",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "list"]
+                            "path": ["api", "v1", "bookings"]
                         },
                         "description": "Returns staff booking ledger. Auth: staff+."
                     }
                 },
                 {
-                    "name": "GET Track Booking (public)",
+                    "name": "POST Track Booking OTP (public)",
                     "request": {
-                        "method": "GET",
-                        "header": [],
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/track",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "track"]
+                        "method": "POST",
+                        "header": [
+                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+                        ],
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                { "key": "query", "value": "nguyenvana@email.com", "type": "text" }
+                            ]
                         },
-                        "description": "Public — returns bookings matched by customer email/license plate."
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/public/bookings/tracking/otp",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "public", "bookings", "tracking", "otp"]
+                        },
+                        "description": "Public — sends lookup OTP for bookings matching customer email/license plate (verify via POST /api/v1/public/bookings/tracking/verify)."
                     }
                 },
                 {
@@ -262,9 +257,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/checkin",
+                            "raw": "{{baseUrl}}/api/v1/bookings/1/check-in",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "checkin"]
+                            "path": ["api", "v1", "bookings", "1", "check-in"]
                         },
                         "description": "Manually checks in a booking. Auth: staff+."
                     }
@@ -283,9 +278,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/checkout",
+                            "raw": "{{baseUrl}}/api/v1/bookings/1/check-out",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "checkout"]
+                            "path": ["api", "v1", "bookings", "1", "check-out"]
                         },
                         "description": "Manually checks out a booking. Auth: staff+."
                     }
@@ -305,9 +300,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/relocate",
+                            "raw": "{{baseUrl}}/api/v1/bookings/1/relocate",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "relocate"]
+                            "path": ["api", "v1", "bookings", "1", "relocate"]
                         },
                         "description": "Relocates a booking to another slot. Auth: staff+."
                     }
@@ -326,9 +321,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/approve",
+                            "raw": "{{baseUrl}}/api/v1/bookings/1/approve",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "approve"]
+                            "path": ["api", "v1", "bookings", "1", "approve"]
                         },
                         "description": "Approves a pending booking. Auth: admin/manager."
                     }
@@ -343,14 +338,14 @@
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "bookingId", "value": "1", "type": "text" },
-                                { "key": "newPlate", "value": "59A-12345", "type": "text" }
+                                { "key": "newLicensePlate", "value": "59A-12345", "type": "text" },
+                                { "key": "reason", "value": "Customer updated plate at gate", "type": "text" }
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/approve-vehicle-change",
+                            "raw": "{{baseUrl}}/api/v1/bookings/1/vehicle-change",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "approve-vehicle-change"]
+                            "path": ["api", "v1", "bookings", "1", "vehicle-change"]
                         },
                         "description": "Approves a license plate change. Auth: admin/manager."
                     }
@@ -365,14 +360,14 @@
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "bookingId", "value": "1", "type": "text" },
-                                { "key": "newVehicleType", "value": "2", "type": "text" }
+                                { "key": "newVehicleType", "value": "2", "type": "text" },
+                                { "key": "reason", "value": "Verified vehicle category on entry", "type": "text" }
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/approve-vehicle-type-change",
+                            "raw": "{{baseUrl}}/api/v1/bookings/1/vehicle-type-change",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "approve-vehicle-type-change"]
+                            "path": ["api", "v1", "bookings", "1", "vehicle-type-change"]
                         },
                         "description": "Approves a vehicle type change. Auth: admin/manager."
                     }
@@ -387,35 +382,34 @@
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "bookingId", "value": "1", "type": "text" },
                                 { "key": "customerName", "value": "Updated Name", "type": "text" }
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/edit",
+                            "raw": "{{baseUrl}}/api/v1/bookings/1",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "edit"]
+                            "path": ["api", "v1", "bookings", "1"]
                         },
                         "description": "Edits an existing booking. Auth: admin/manager."
                     }
                 },
                 {
-                    "name": "DELETE Cancel Booking",
+                    "name": "POST Cancel Booking",
                     "request": {
-                        "method": "DELETE",
+                        "method": "POST",
                         "header": [
                             { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
                         ],
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "bookingId", "value": "1", "type": "text" }
+                                { "key": "reason", "value": "Cancelled by manager request", "type": "text" }
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/cancel",
+                            "raw": "{{baseUrl}}/api/v1/bookings/1/cancel",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "cancel"]
+                            "path": ["api", "v1", "bookings", "1", "cancel"]
                         },
                         "description": "Soft-cancels a booking. Auth: admin/manager."
                     }
@@ -427,18 +421,12 @@
                         "header": [
                             { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
                         ],
-                        "body": {
-                            "mode": "urlencoded",
-                            "urlencoded": [
-                                { "key": "bookingId", "value": "1", "type": "text" }
-                            ]
-                        },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/remove",
+                            "raw": "{{baseUrl}}/api/v1/bookings/1",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "remove"]
+                            "path": ["api", "v1", "bookings", "1"]
                         },
-                        "description": "Hard-removes a booking. Auth: admin/manager."
+                        "description": "Hard-removes a booking. Auth: admin."
                     }
                 }
             ]
@@ -451,9 +439,9 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/payment/slots?arrivalTime=2026-07-22T08:00:00&departureTime=2026-07-22T18:00:00",
+                            "raw": "{{baseUrl}}/api/v1/public/bookings/slots?arrivalTime=2026-07-22T08:00:00&departureTime=2026-07-22T18:00:00",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "payment", "slots"],
+                            "path": ["api", "v1", "public", "bookings", "slots"],
                             "query": [
                                 { "key": "arrivalTime", "value": "2026-07-22T08:00:00", "description": "yyyy-MM-dd'T'HH:mm:ss" },
                                 { "key": "departureTime", "value": "2026-07-22T18:00:00", "description": "yyyy-MM-dd'T'HH:mm:ss" }
@@ -467,9 +455,9 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/payment/quote?vehicleType=1&arrivalTime=2026-07-22T08:00:00&departureTime=2026-07-22T18:00:00",
+                            "raw": "{{baseUrl}}/api/v1/public/bookings/quote?vehicleType=1&arrivalTime=2026-07-22T08:00:00&departureTime=2026-07-22T18:00:00",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "payment", "quote"],
+                            "path": ["api", "v1", "public", "bookings", "quote"],
                             "query": [
                                 { "key": "vehicleType", "value": "1" },
                                 { "key": "arrivalTime", "value": "2026-07-22T08:00:00" },
@@ -484,9 +472,9 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/payment/ticket?ref=YOUR_TXN_REF",
+                            "raw": "{{baseUrl}}/api/v1/public/bookings/ticket?ref=YOUR_TXN_REF",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "payment", "ticket"],
+                            "path": ["api", "v1", "public", "bookings", "ticket"],
                             "query": [
                                 { "key": "ref", "value": "YOUR_TXN_REF" }
                             ]
@@ -516,9 +504,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/payment/create",
+                            "raw": "{{baseUrl}}/api/v1/public/bookings",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "payment", "create"]
+                            "path": ["api", "v1", "public", "bookings"]
                         },
                         "description": "Public. Creates booking. VNPay returns {success, bookingId, txnRef, amount, paymentUrl}. Cash returns {success, bookingId, ticketId, qrText}."
                     }
@@ -540,78 +528,70 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/payment/hold",
+                            "raw": "{{baseUrl}}/api/v1/public/bookings/holds",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "payment", "hold"]
+                            "path": ["api", "v1", "public", "bookings", "holds"]
                         },
                         "description": "Public. Acquires 10-min slot hold. Returns {success, holdId, holdUntil}."
                     }
                 },
                 {
-                    "name": "POST Release Hold",
+                    "name": "DELETE Release Hold",
                     "request": {
-                        "method": "POST",
+                        "method": "DELETE",
                         "header": [
                             { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
                         ],
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "holdId", "value": "1", "type": "text" },
-                                { "key": "holdToken", "value": "some-client-token", "type": "text" }
+                                { "key": "holdId", "value": "1", "type": "text" }
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/payment/hold/release",
+                            "raw": "{{baseUrl}}/api/v1/public/bookings/holds/some-client-token",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "payment", "hold", "release"]
+                            "path": ["api", "v1", "public", "bookings", "holds", "some-client-token"]
                         },
-                        "description": "Public. Releases slot hold. Returns {success: true/false}."
+                        "description": "Public. Releases slot hold (POST /api/v1/public/bookings/holds/{holdToken}/release also supported for navigator.sendBeacon). Returns {success: true/false}."
                     }
                 },
                 {
-                    "name": "POST Renew Hold",
+                    "name": "PUT Renew Hold",
                     "request": {
-                        "method": "POST",
+                        "method": "PUT",
                         "header": [
                             { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
                         ],
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "holdId", "value": "1", "type": "text" },
-                                { "key": "holdToken", "value": "some-client-token", "type": "text" }
+                                { "key": "holdId", "value": "1", "type": "text" }
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/payment/hold/renew",
+                            "raw": "{{baseUrl}}/api/v1/public/bookings/holds/some-client-token",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "payment", "hold", "renew"]
+                            "path": ["api", "v1", "public", "bookings", "holds", "some-client-token"]
                         },
                         "description": "Public. Renews hold for another 10 min. Returns {success: true}."
                     }
                 },
                 {
-                    "name": "POST AI Slot Suggestion",
+                    "name": "GET Auto-Pick Slots",
                     "request": {
-                        "method": "POST",
-                        "header": [
-                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
-                        ],
-                        "body": {
-                            "mode": "urlencoded",
-                            "urlencoded": [
-                                { "key": "vehicleType", "value": "Car", "type": "text" },
-                                { "key": "arrivalTime", "value": "2026-07-22T08:00:00", "type": "text" },
-                                { "key": "departureTime", "value": "2026-07-22T18:00:00", "type": "text" }
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/api/v1/public/bookings/slots/auto-pick?vehicleTypeId=1&arrivalTime=2026-07-22T08:00:00&departureTime=2026-07-22T18:00:00",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["api", "v1", "public", "bookings", "slots", "auto-pick"],
+                            "query": [
+                                { "key": "vehicleTypeId", "value": "1" },
+                                { "key": "arrivalTime", "value": "2026-07-22T08:00:00" },
+                                { "key": "departureTime", "value": "2026-07-22T18:00:00" }
                             ]
                         },
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/payment/ai-slot",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "payment", "ai-slot"]
-                        },
-                        "description": "Public. AI slot suggestion. Returns {success, slotId, slotCode, slotType, areaCode, vehicleTypeId}."
+                        "description": "Public. Auto-picks candidate slots. Returns {success, candidates, exhausted}."
                     }
                 }
             ]
@@ -624,17 +604,17 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/profile",
+                            "raw": "{{baseUrl}}/api/v1/me/profile",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "profile"]
+                            "path": ["api", "v1", "me", "profile"]
                         },
                         "description": "Returns {success, staff_id, name, role, phone, email} of logged-in user."
                     }
                 },
                 {
-                    "name": "POST Update Contact",
+                    "name": "PUT Update Contact",
                     "request": {
-                        "method": "POST",
+                        "method": "PUT",
                         "header": [
                             { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
                         ],
@@ -646,9 +626,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/profile",
+                            "raw": "{{baseUrl}}/api/v1/me/profile",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "profile"]
+                            "path": ["api", "v1", "me", "profile"]
                         },
                         "description": "Updates own email/phone. Returns {success, message}."
                     }
@@ -668,9 +648,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/profile",
+                            "raw": "{{baseUrl}}/api/v1/me/password",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "profile"]
+                            "path": ["api", "v1", "me", "password"]
                         },
                         "description": "Changes own password. Returns {success, message}."
                     }
@@ -720,12 +700,12 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\"staff_id\":\"2\",\"name\":\"Updated Name\",\"email\":\"updated@email.com\",\"phone\":\"0909999888\"}"
+                            "raw": "{\"name\":\"Updated Name\",\"email\":\"updated@email.com\",\"phone\":\"0909999888\"}"
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/staff",
+                            "raw": "{{baseUrl}}/api/v1/staff/2",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "staff"]
+                            "path": ["api", "v1", "staff", "2"]
                         },
                         "description": "Updates staff profile. Auth: admin."
                     }
@@ -739,12 +719,12 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\"staff_id\":\"2\",\"action\":\"lock\"}"
+                            "raw": "{\"action\":\"lock\"}"
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/staff/lock",
+                            "raw": "{{baseUrl}}/api/v1/staff/2/lock",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "staff", "lock"]
+                            "path": ["api", "v1", "staff", "2", "lock"]
                         },
                         "description": "action: lock or unlock. Returns {success, status}. Auth: admin."
                     }
@@ -758,12 +738,12 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\"staff_id\":\"2\",\"role\":\"manager\"}"
+                            "raw": "{\"role\":\"manager\"}"
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/staff/role",
+                            "raw": "{{baseUrl}}/api/v1/staff/2/role",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "staff", "role"]
+                            "path": ["api", "v1", "staff", "2", "role"]
                         },
                         "description": "role: admin/manager/staff/attendant. Returns {success: true}. Auth: admin."
                     }
@@ -778,9 +758,9 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/refund-exceptions",
+                            "raw": "{{baseUrl}}/api/v1/refund-exceptions",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "refund-exceptions"]
+                            "path": ["api", "v1", "refund-exceptions"]
                         },
                         "description": "Returns {success, items:[...]}. Query: ?status=, type=, category=, priority=, q=. Auth: admin/manager."
                     }
@@ -790,9 +770,9 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/refund-exceptions/1",
+                            "raw": "{{baseUrl}}/api/v1/refund-exceptions/1",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "refund-exceptions", "1"]
+                            "path": ["api", "v1", "refund-exceptions", "1"]
                         },
                         "description": "Returns {success, item:{...}, timeline:[...]}. Auth: admin/manager."
                     }
@@ -809,17 +789,17 @@
                             "raw": "{\"title\":\"Refund for double charge\",\"exception_category\":\"refund\",\"priority\":\"high\",\"description\":\"Customer was charged twice\",\"booking_id\":1}"
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/refund-exceptions",
+                            "raw": "{{baseUrl}}/api/v1/refund-exceptions",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "refund-exceptions"]
+                            "path": ["api", "v1", "refund-exceptions"]
                         },
                         "description": "Creates exception. Returns {success, exceptionId, refundExceptionId}. Auth: admin/manager."
                     }
                 },
                 {
-                    "name": "PUT Apply Action",
+                    "name": "POST Apply Action",
                     "request": {
-                        "method": "PUT",
+                        "method": "POST",
                         "header": [
                             { "key": "Content-Type", "value": "application/json" }
                         ],
@@ -828,9 +808,9 @@
                             "raw": "{\"note\":\"Reviewed and approved\"}"
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/refund-exceptions/1/approve",
+                            "raw": "{{baseUrl}}/api/v1/refund-exceptions/1/approve",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "refund-exceptions", "1", "approve"]
+                            "path": ["api", "v1", "refund-exceptions", "1", "approve"]
                         },
                         "description": "Actions: acknowledge, approve, start, hold, escalate, retry, resolve, fine, fail, reject, cancel, reopen. Returns {success, message, status, paymentStatus, retryCount}. Auth: admin/manager."
                     }
@@ -845,24 +825,23 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/pricing-rules",
+                            "raw": "{{baseUrl}}/api/v1/pricing-rules",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "pricing-rules"]
+                            "path": ["api", "v1", "pricing-rules"]
                         },
                         "description": "Returns [{ruleId, vehicleTypeId, vehicleTypeName, firstHourPrice, nextHourPrice, maxDailyPrice, isActive, ...}]. Auth: admin/manager."
                     }
                 },
                 {
-                    "name": "POST Update Pricing Rule",
+                    "name": "PUT Update Pricing Rule",
                     "request": {
-                        "method": "POST",
+                        "method": "PUT",
                         "header": [
                             { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
                         ],
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "ruleId", "value": "1", "type": "text" },
                                 { "key": "vehicleTypeId", "value": "1", "type": "text" },
                                 { "key": "firstHourPrice", "value": "20000", "type": "text" },
                                 { "key": "nextHourPrice", "value": "15000", "type": "text" },
@@ -871,9 +850,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/pricing-rules",
+                            "raw": "{{baseUrl}}/api/v1/pricing-rules/1",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "pricing-rules"]
+                            "path": ["api", "v1", "pricing-rules", "1"]
                         },
                         "description": "Updates pricing rule. Returns {success: true}. Auth: admin/manager."
                     }
@@ -888,17 +867,17 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/config",
+                            "raw": "{{baseUrl}}/api/v1/system-config",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "config"]
+                            "path": ["api", "v1", "system-config"]
                         },
                         "description": "Returns all non-sensitive config keys/values. Auth: admin/manager."
                     }
                 },
                 {
-                    "name": "POST Update Config",
+                    "name": "PUT Update Config",
                     "request": {
-                        "method": "POST",
+                        "method": "PUT",
                         "header": [
                             { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
                         ],
@@ -910,9 +889,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/config",
+                            "raw": "{{baseUrl}}/api/v1/system-config",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "config"]
+                            "path": ["api", "v1", "system-config"]
                         },
                         "description": "Updates config. Keys: CAPACITY_THRESHOLD, EARLY_CHECK_IN_MINUTES, GRACE_PERIOD_MINUTES, REFUND_FULL_REFUND_HOURS, REFUND_FULL_PERCENT, REFUND_PARTIAL_PERCENT, MAX_OVERDUE_DAYS, MAX_OVERNIGHT_CHARGE, MIN_PARKING_FEE, OVERDUE_FEE_PER_HOUR, CURRENCY_SYMBOL, MAINTENANCE_MODE. Auth: admin."
                     }
@@ -927,23 +906,11 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/slots/summary",
+                            "raw": "{{baseUrl}}/api/v1/public/slots/summary",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "slots", "summary"]
+                            "path": ["api", "v1", "public", "slots", "summary"]
                         },
                         "description": "Public. Returns {total, occupied, reserved, available, zones:[{name, total, occupied}]}."
-                    }
-                },
-                {
-                    "name": "GET Slot Status (legacy)",
-                    "request": {
-                        "method": "GET",
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/slots/status",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "slots", "status"]
-                        },
-                        "description": "Public (deprecated). Returns [{slotCode, status}]."
                     }
                 },
                 {
@@ -951,34 +918,32 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/slots/list",
+                            "raw": "{{baseUrl}}/api/v1/slots/operational",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "slots", "list"]
+                            "path": ["api", "v1", "slots", "operational"]
                         },
                         "description": "Returns all slots with operational state, booking status, customer email. Auth: admin/manager/staff."
                     }
                 },
                 {
-                    "name": "POST Update Slot State",
+                    "name": "PUT Update Slot State",
                     "request": {
-                        "method": "POST",
+                        "method": "PUT",
                         "header": [
                             { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
                         ],
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "slotId", "value": "1", "type": "text" },
-                                { "key": "state", "value": "Maintenance", "type": "text", "description": "Empty/Reserved/Occupied/Maintenance/Blocked" },
-                                { "key": "reason", "value": "Scheduled repair", "type": "text" }
+                                { "key": "status", "value": "Maintenance", "type": "text", "description": "Available/Maintenance" }
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/admin/slots/state",
+                            "raw": "{{baseUrl}}/api/v1/slots/1",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "admin", "slots", "state"]
+                            "path": ["api", "v1", "slots", "1"]
                         },
-                        "description": "Updates slot operational state. Auth: admin/manager."
+                        "description": "Updates slot operational status via FacilityManagementController. Auth: admin."
                     }
                 }
             ]
@@ -991,9 +956,9 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/staff/dashboard",
+                            "raw": "{{baseUrl}}/api/v1/dashboard/staff",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "staff", "dashboard"]
+                            "path": ["api", "v1", "dashboard", "staff"]
                         },
                         "description": "Returns full dashboard: slot totals, zone breakdown, active vehicles, revenue, today's payments. Auth: staff roles."
                     }
@@ -1008,9 +973,9 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/ReportController?startDate=2026-07-01&endDate=2026-07-21",
+                            "raw": "{{baseUrl}}/api/v1/reports?startDate=2026-07-01&endDate=2026-07-21",
                             "host": ["{{baseUrl}}"],
-                            "path": ["ReportController"],
+                            "path": ["api", "v1", "reports"],
                             "query": [
                                 { "key": "startDate", "value": "2026-07-01" },
                                 { "key": "endDate", "value": "2026-07-21" }
@@ -1046,12 +1011,9 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/ticket/qr?ticketId=1",
+                            "raw": "{{baseUrl}}/api/v1/public/tickets/1/qr",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "ticket", "qr"],
-                            "query": [
-                                { "key": "ticketId", "value": "1" }
-                            ]
+                            "path": ["api", "v1", "public", "tickets", "1", "qr"]
                         },
                         "description": "Public. Returns {success, ticketId, bookingId, qrText, ticketCode, slot, areaCode, floorName, buildingName, customerName, licensePlate, targetTime, departureTime, status}. The QR is static — the embedded token is derived from the ticket code and valid for the whole stay; the response has no expiresInSeconds."
                     }
@@ -1073,9 +1035,9 @@
                             "raw": "{\"qrText\":\"TICKET-123|TOKEN-abc\",\"observedPlate\":\"59A-12345\",\"observedSlot\":\"A1\",\"observedVehicleType\":\"Car\",\"scanDecision\":\"ENTRY\"}"
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/scan/qr",
+                            "raw": "{{baseUrl}}/api/v1/gate/qr/scan",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "scan", "qr"]
+                            "path": ["api", "v1", "gate", "qr", "scan"]
                         },
                         "description": "Processes QR scan at barriers. JSON body: qrText, observedPlate, observedSlot, observedVehicleType, scanDecision. Token validation compares the scanned token with the static token derived from the ticket code (TOKEN_MISMATCH on mismatch). Returns {success, action, message, ticketId, bookingId, slot, customerName, licensePlate, parkingFee, overdueFee, refundAmount, ...}. Auth: staff+."
                     }
@@ -1104,9 +1066,9 @@
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/feedback",
+                            "raw": "{{baseUrl}}/api/v1/public/feedback",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "feedback"]
+                            "path": ["api", "v1", "public", "feedback"]
                         },
                         "description": "Public. Submits feedback. Returns {success, feedbackId}."
                     }
@@ -1116,34 +1078,33 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/feedback",
+                            "raw": "{{baseUrl}}/api/v1/feedback",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "feedback"]
+                            "path": ["api", "v1", "feedback"]
                         },
-                        "description": "Returns [{feedbackId, customerName, phone, email, licensePlate, feedbackType, content, status, staffNote}]. Optional ?status=pending. Auth: admin/manager."
+                        "description": "Returns paginated feedback directory. Optional ?status=Open&page=1&pageSize=10. Auth: admin/manager/staff."
                     }
                 },
                 {
-                    "name": "PUT Update Feedback Status",
+                    "name": "POST Resolve Feedback",
                     "request": {
-                        "method": "PUT",
+                        "method": "POST",
                         "header": [
                             { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
                         ],
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "feedbackId", "value": "1", "type": "text" },
-                                { "key": "status", "value": "resolved", "type": "text", "description": "pending/in_progress/resolved/rejected" },
-                                { "key": "staffNote", "value": "Issue resolved via phone", "type": "text" }
+                                { "key": "decision", "value": "Confirmed", "type": "text", "description": "Confirmed or Rejected" },
+                                { "key": "reply", "value": "Issue resolved via phone", "type": "text" }
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/feedback",
+                            "raw": "{{baseUrl}}/api/v1/feedback/1/resolve",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "feedback"]
+                            "path": ["api", "v1", "feedback", "1", "resolve"]
                         },
-                        "description": "Updates feedback status. Returns {success: true}. Auth: admin/manager."
+                        "description": "Resolves Processing feedback (acknowledge first via POST /api/v1/feedback/{id}/acknowledge). Returns {success, feedbackId, status}. Auth: admin/manager/staff."
                     }
                 }
             ]
@@ -1156,44 +1117,17 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/vehicle-types",
+                            "raw": "{{baseUrl}}/api/v1/public/vehicle-types",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "vehicle-types"]
+                            "path": ["api", "v1", "public", "vehicle-types"]
                         },
-                        "description": "Public. Returns [{typeId, typeName, description}]. Rates come from /api/v1/pricing-rules/public."
+                        "description": "Public. Returns [{typeId, typeName, description}]. Rates come from /api/v1/public/pricing-rules."
                     }
                 }
             ]
         },
         {
-            "name": "20. Parking Assistant Chat",
-            "item": [
-                {
-                    "name": "POST Chat",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
-                        ],
-                        "body": {
-                            "mode": "urlencoded",
-                            "urlencoded": [
-                                { "key": "message", "value": "How do I book a parking slot?", "type": "text" },
-                                { "key": "page", "value": "book.html", "type": "text" }
-                            ]
-                        },
-                        "url": {
-                            "raw": "{{baseUrl}}/api/v1/assistant/chat",
-                            "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "assistant", "chat"]
-                        },
-                        "description": "Public (POST only). Sends question to AI assistant. Returns {success, reply}."
-                    }
-                }
-            ]
-        },
-        {
-            "name": "21. Overstay Debt & Penalty",
+            "name": "20. Overstay Debt & Penalty",
             "item": [
                 {
                     "name": "POST Customer Login (capture token)",
@@ -1219,9 +1153,9 @@
                             "raw": "{\"identifier\":\"customer@example.com\",\"password\":\"123456\"}"
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/customer/auth/login",
+                            "raw": "{{baseUrl}}/api/v1/auth/customer/login",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "customer", "auth", "login"]
+                            "path": ["api", "v1", "auth", "customer", "login"]
                         },
                         "description": "Authenticates an account customer and stores customerToken for debt endpoints."
                     }
@@ -1234,14 +1168,13 @@
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "bookingId", "value": "{{bookingId}}", "type": "text" },
                                 { "key": "paymentDecision", "value": "paid", "type": "text" }
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/checkout",
+                            "raw": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/check-out",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "checkout"]
+                            "path": ["api", "v1", "bookings", "{{bookingId}}", "check-out"]
                         },
                         "description": "Cash-paid checkout for either a guest or account customer. Auth: staff/manager/attendant."
                     }
@@ -1267,20 +1200,19 @@
                         "body": {
                             "mode": "urlencoded",
                             "urlencoded": [
-                                { "key": "bookingId", "value": "{{bookingId}}", "type": "text" },
                                 { "key": "paymentDecision", "value": "unpaid", "type": "text" }
                             ]
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/bookings/checkout",
+                            "raw": "{{baseUrl}}/api/v1/bookings/{{bookingId}}/check-out",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "bookings", "checkout"]
+                            "path": ["api", "v1", "bookings", "{{bookingId}}", "check-out"]
                         },
                         "description": "Cash-unpaid checkout for either a guest or account customer. Checkout completes and immediately creates a BLACKLISTED debt plus a FINANCIAL blacklist row; response returns debtCreated/debtId/amount."
                     }
                 },
                 {
-                    "name": "POST Manager Delete Debt",
+                    "name": "POST Manager Waive Debt",
                     "event": [
                         {
                             "listen": "test",
@@ -1298,14 +1230,12 @@
                         "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
                         "body": {
                             "mode": "urlencoded",
-                            "urlencoded": [
-                                { "key": "debtId", "value": "{{debtId}}", "type": "text" }
-                            ]
+                            "urlencoded": []
                         },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/blacklist/debt/delete",
+                            "raw": "{{baseUrl}}/api/v1/overstay-debts/{{debtId}}/waive",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "blacklist", "debt", "delete"]
+                            "path": ["api", "v1", "overstay-debts", "{{debtId}}", "waive"]
                         },
                         "description": "Manager/admin only. Cancels the active debt, removes its linked FINANCIAL blacklist restriction, and preserves the cancelled debt for audit history."
                     }
@@ -1319,9 +1249,9 @@
                     "request": {
                         "method": "GET",
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/overstay/debts",
+                            "raw": "{{baseUrl}}/api/v1/customer/overstay-debts",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "overstay", "debts"]
+                            "path": ["api", "v1", "customer", "overstay-debts"]
                         },
                         "description": "Lists the authenticated customer's PENDING and BLACKLISTED overstay debts."
                     }
@@ -1335,11 +1265,11 @@
                     "request": {
                         "method": "POST",
                         "header": [{ "key": "Content-Type", "value": "application/json" }],
-                        "body": { "mode": "raw", "raw": "{\"debtId\":{{debtId}}}" },
+                        "body": { "mode": "raw", "raw": "{}" },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/overstay/pay",
+                            "raw": "{{baseUrl}}/api/v1/customer/overstay-debts/{{debtId}}/pay",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "overstay", "pay"]
+                            "path": ["api", "v1", "customer", "overstay-debts", "{{debtId}}", "pay"]
                         },
                         "description": "Returns a VNPay paymentUrl for a debt owned by the authenticated customer."
                     }
@@ -1349,11 +1279,11 @@
                     "request": {
                         "method": "POST",
                         "header": [{ "key": "Content-Type", "value": "application/json" }],
-                        "body": { "mode": "raw", "raw": "{\"debtId\":{{debtId}}}" },
+                        "body": { "mode": "raw", "raw": "{}" },
                         "url": {
-                            "raw": "{{baseUrl}}/api/v1/overstay/mark-paid",
+                            "raw": "{{baseUrl}}/api/v1/overstay-debts/{{debtId}}/mark-paid",
                             "host": ["{{baseUrl}}"],
-                            "path": ["api", "v1", "overstay", "mark-paid"]
+                            "path": ["api", "v1", "overstay-debts", "{{debtId}}", "mark-paid"]
                         },
                         "description": "Staff cash-settlement path. Marks PAID and removes only the linked FINANCIAL blacklist row."
                     }

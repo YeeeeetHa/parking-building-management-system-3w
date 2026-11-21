@@ -13,7 +13,7 @@ import utils.JsonResponse;
 /**
  * Returns a fee quote.
  */
-@WebServlet(name = "PaymentQuoteController", urlPatterns = { "/api/v1/payment/quote" })
+@WebServlet(name = "PaymentQuoteController", urlPatterns = { "/api/v1/public/bookings/quote" })
 public class PaymentQuoteController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -51,5 +51,5 @@ public class PaymentQuoteController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 }

@@ -20,7 +20,7 @@ import utils.TokenProvider;
  *
  * <p>Endpoints:
  * <ul>
- *   <li>POST /api/v1/auth/refresh — validates the current token and issues a
+ *   <li>POST /api/v1/auth/staff/refresh — validates the current token and issues a
  *       fresh token with a new expiry and cookie</li>
  * </ul></p>
  *
@@ -30,7 +30,7 @@ import utils.TokenProvider;
  *
  * @author SmartParking Team
  */
-@WebServlet(name = "TokenRefreshController", urlPatterns = {"/api/v1/auth/refresh"})
+@WebServlet(name = "TokenRefreshController", urlPatterns = {"/api/v1/auth/staff/refresh"})
 public class TokenRefreshController extends BaseHttpServlet {
 
     private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
@@ -53,8 +53,7 @@ public class TokenRefreshController extends BaseHttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
-        response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        utils.HelperUtils.setCorsHeaders(response, getAllowedMethods());
 
         try {
             String currentToken = AuthUtils.resolveToken(request);

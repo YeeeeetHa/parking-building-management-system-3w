@@ -33,12 +33,12 @@ import javax.servlet.http.HttpServletResponse;
  *
  * <p>Endpoints available:
  * <ul>
- *   <li>GET /api/v1/admin/vehicles — retrieves a paginated directory of registered vehicles and their history</li>
+ *   <li>GET /api/v1/vehicles — retrieves a paginated directory of registered vehicles and their history</li>
  * </ul>
  * </p>
  */
 @WebServlet(name = "VehicleManagementController", urlPatterns = {
-    "/api/v1/admin/vehicles"
+    "/api/v1/vehicles"
 })
 public class VehicleManagementController extends BaseHttpServlet {
 
@@ -56,7 +56,7 @@ public class VehicleManagementController extends BaseHttpServlet {
             throws ServletException, IOException {
         JsonResponse.prepare(response);
 
-        String token = AuthUtils.requireRole(request, response, staffSessionStore, "manager");
+        String token = AuthUtils.requireRole(request, response, staffSessionStore, "admin", "manager");
         if (token == null) {
             return; // AuthUtils has already written the 401/403 response
         }

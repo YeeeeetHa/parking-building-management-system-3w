@@ -24,7 +24,7 @@ public final class SQLCommands {
     }
 
     // =========================================================================
-    // SlotSummaryController  (GET /api/v1/slots/summary)
+    // SlotSummaryController  (GET /api/v1/public/slots/summary)
     // =========================================================================
 
     /**
@@ -96,11 +96,11 @@ public final class SQLCommands {
         + "ORDER BY a.area_code";
 
     // =========================================================================
-    // BookingAPIController  (/api/v1/bookings/*)
+    // BookingController  (/api/v1/bookings, /api/v1/bookings/*)
     // =========================================================================
 
     /**
-     * <b>Controller:</b> {@code BookingAPIController}
+     * <b>Controller:</b> {@code BookingController}
      * <br><b>DAO method:</b> {@code BookingJpaController.findBookingsForLedger()}
      *
      * <p>Returns every booking with its slot, parking area, and vehicle type
@@ -112,7 +112,7 @@ public final class SQLCommands {
         + "ORDER BY b.targetTime DESC";
 
     /**
-     * <b>Controller:</b> {@code BookingAPIController}
+     * <b>Controller:</b> {@code BookingController}
      * <br><b>DAO method:</b> {@code BookingJpaController.findBookingsForTracking(String)}
      *
      * <p>Returns customer bookings matching an email address or license
@@ -126,7 +126,7 @@ public final class SQLCommands {
         + "ORDER BY b.targetTime DESC";
 
     /**
-     * <b>Controller:</b> {@code BookingAPIController}
+     * <b>Controller:</b> {@code BookingController}
      * <br><b>DAO method:</b> {@code BookingJpaController.findBookingDetails(Integer)}
      *
      * <p>Returns one booking with its slot, parking area, and vehicle type
@@ -137,7 +137,7 @@ public final class SQLCommands {
         + "JOIN FETCH b.vehicleTypeId WHERE b.bookingId = :bookingId";
 
     /**
-     * <b>Controller:</b> {@code BookingAPIController}
+     * <b>Controller:</b> {@code BookingController}
      * <br><b>DAO method:</b> {@code BookingJpaController.hasSlotConflict(Integer, Integer, Date, Date)}
      *
      * <p>Returns the count of live bookings that overlap a proposed booking
@@ -154,7 +154,7 @@ public final class SQLCommands {
         + "AND UPPER(t.status) NOT IN ('CANCELLED','EXPIRED')) )";
 
     /**
-     * <b>Controller:</b> {@code BookingAPIController}
+     * <b>Controller:</b> {@code BookingController}
      * <br><b>DAO method:</b> {@code BookingJpaController.findVehicleTypeByName(String)}
      *
      * <p>Returns the vehicle type whose name matches the supplied staff value,
@@ -164,7 +164,7 @@ public final class SQLCommands {
         "SELECT v FROM Vehicletype v WHERE LOWER(v.typeName) = LOWER(:typeName)";
 
     /**
-     * <b>Controller:</b> {@code BookingAPIController}
+     * <b>Controller:</b> {@code BookingController}
      * <br><b>DAO method:</b> {@code AuditlogJpaController.record(Integer, String, String, String, String)}
      *
      * <p>Creates an audit row for a booking operation. The database assigns the
@@ -202,11 +202,11 @@ public final class SQLCommands {
         + "AND t.entryTime IS NULL AND LOWER(t.status) = 'active'";
 
     // =========================================================================
-    // SlotStatusController  (GET/POST /api/v1/slots/status)
+    // ParkingslotJpaController  (SlotStatusController removed in v1; see SlotSummaryController)
     // =========================================================================
 
     /**
-     * <b>Controller:</b> {@code SlotStatusController}
+     * <b>Controller:</b> {@code ParkingslotJpaController (legacy; SlotStatusController removed)}
      * <br><b>DAO method:</b> {@code ParkingslotJpaController.getSlotStatuses()}
      *
      * <p>Returns every parking slot's code and current status, ordered by
@@ -216,7 +216,7 @@ public final class SQLCommands {
         "SELECT s.slotCode, s.status FROM Parkingslot s ORDER BY s.slotCode";
 
     // =========================================================================
-    // ForgotPasswordController  (POST /api/v1/auth/forgot-password)
+    // ForgotPasswordController  (POST /api/v1/auth/staff/forgot-password)
     // =========================================================================
 
     /**
@@ -243,7 +243,7 @@ public final class SQLCommands {
         + "AND LOWER(s.status) = 'active'";
 
     // =========================================================================
-    // SlotOperationalStateController  (GET/POST /api/v1/admin/slots/*)
+    // SlotOperationalStateController  (GET /api/v1/slots/operational)
     // =========================================================================
 
     /**
@@ -298,7 +298,7 @@ public final class SQLCommands {
         + "ORDER BY b.bookingId DESC";
 
     // =========================================================================
-    // StaffManagementController  (/api/v1/staff, /api/v1/staff/lock, /api/v1/staff/role)
+    // StaffManagementController  (/api/v1/staff, /api/v1/staff/*)
     // =========================================================================
 
     /**
@@ -337,7 +337,7 @@ public final class SQLCommands {
         + "AND s.staffId <> :excludeId";
 
     // =========================================================================
-    // LoginAPIController  (POST /api/v1/auth/login)
+    // LoginAPIController  (POST /api/v1/auth/staff/login)
     // =========================================================================
 
     /**
@@ -426,7 +426,7 @@ public final class SQLCommands {
         + "ORDER BY p.vehicleTypeId.vehicleTypeId, p.ruleId";
 
     /**
-     * <b>Controller:</b> {@code PaymentController}
+     * <b>Controller:</b> {@code controller.payment.*}
      * <br><b>DAO method:</b> {@code PricingrulesJpaController.calculateFee(...)}
      *
      * <p>Finds the active pricing rule applicable to a vehicle type on the
@@ -459,7 +459,7 @@ public final class SQLCommands {
         + "ORDER BY a.createdAt";
 
     /**
-     * <b>Controller:</b> {@code PaymentController}
+     * <b>Controller:</b> {@code controller.payment.*}
      * <br><b>DAO method:</b> {@code BookingJpaController.findByTxnRef(String)}
      *
      * <p>Finds a booking by VNPay transaction reference.</p>
@@ -469,11 +469,11 @@ public final class SQLCommands {
         + "JOIN FETCH b.vehicleTypeId WHERE b.vnpayTxnRef = :txnRef";
 
     // =========================================================================
-    // PaymentController  (/api/v1/payment/*)
+    // Payment controllers  (/api/v1/public/bookings/*, /api/v1/callbacks/vnpay/bookings)
     // =========================================================================
 
     /**
-     * <b>Controller:</b> {@code PaymentController}
+     * <b>Controller:</b> {@code controller.payment.*}
      * <br><b>DAO method:</b> {@code TicketJpaController.findByBookingIdInTx(EntityManager, int)}
      *
      * <p>Returns the latest ticket row for a booking with slot display data.</p>
@@ -485,7 +485,7 @@ public final class SQLCommands {
         + "WHERE b.booking_id = ? ORDER BY t.ticket_id DESC";
 
     /**
-     * <b>Controller:</b> {@code PaymentController}
+     * <b>Controller:</b> {@code controller.payment.*}
      * <br><b>DAO method:</b> {@code TicketJpaController.createTicketForBooking(int, String, long, boolean)}
      *
      * <p>Returns booking slot and license data needed to create a ticket.</p>
@@ -495,7 +495,7 @@ public final class SQLCommands {
         + "JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id WHERE b.booking_id = ?";
 
     /**
-     * <b>Controller:</b> {@code PaymentController}
+     * <b>Controller:</b> {@code controller.payment.*}
      * <br><b>DAO method:</b> {@code TicketJpaController.createTicketForBooking(int, String, long, boolean)}
      *
      * <p>Creates a ticket for a booking and returns the generated ticket id.</p>
@@ -506,7 +506,7 @@ public final class SQLCommands {
         + "VALUES (?, ?, ?, NULL, NULL, 'ACTIVE', ?)";
 
     /**
-     * <b>Controller:</b> {@code PaymentController}
+     * <b>Controller:</b> {@code controller.payment.*}
      * <br><b>DAO method:</b> {@code TicketJpaController.createTicketForMonthlyPass(int, int)}
      *
      * <p>Creates a booking ticket covered by an active monthly pass. No
@@ -522,7 +522,7 @@ public final class SQLCommands {
         "UPDATE dbo.Ticket SET monthly_pass_id = ?, ticket_type = 'MONTHLY_PASS' WHERE ticket_id = ?";
 
     /**
-     * <b>Controller:</b> {@code PaymentController}
+     * <b>Controller:</b> {@code controller.payment.*}
      * <br><b>DAO method:</b> {@code TicketJpaController.findByTxnRef(String)}
      *
      * <p>Finds a ticket by the VNPay transaction reference stored on booking.</p>
@@ -533,7 +533,7 @@ public final class SQLCommands {
         + "JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id WHERE b.vnpay_txn_ref = ?";
 
     /**
-     * <b>Controller:</b> {@code PaymentController}
+     * <b>Controller:</b> {@code controller.payment.*}
      * <br><b>DAO method:</b> {@code TicketJpaController.markPaymentStatusByBooking(int, String, String)}
      *
      * <p>Updates payment status for tickets that belong to a booking.</p>
@@ -544,7 +544,7 @@ public final class SQLCommands {
         + "WHERE t.booking_id = ? OR t.note = 'BOOKING_ID=' + CAST(? AS varchar(20))";
 
     /**
-     * <b>Controller:</b> {@code PaymentController}
+     * <b>Controller:</b> {@code controller.payment.*}
      * <br><b>DAO method:</b> {@code TicketJpaController.ensurePaymentMethod(EntityManager, String)}
      *
      * <p>Finds a payment method id by method name.</p>
@@ -553,7 +553,7 @@ public final class SQLCommands {
         "SELECT payment_method_id FROM dbo.Payment_method WHERE LOWER(method_name) = LOWER(?)";
 
     /**
-     * <b>Controller:</b> {@code PaymentController}
+     * <b>Controller:</b> {@code controller.payment.*}
      * <br><b>DAO method:</b> {@code TicketJpaController.ensurePaymentMethod(EntityManager, String)}
      *
      * <p>Creates a missing payment method and returns its id.</p>

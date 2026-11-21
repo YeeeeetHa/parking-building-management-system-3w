@@ -44,8 +44,6 @@ import utils.SessionManager;
  *   <li>GET /my/current — current, next, and today's assignments for the session user</li>
  *   <li>GET /on-duty — ACTIVE assignments (manager, admin)</li>
  *   <li>GET /assignable-staff — dropdown (manager, admin)</li>
- *   <li>GET /buildings — ACTIVE buildings dropdown (manager, admin)</li>
- *   <li>GET /areas — parking areas of a floor</li>
  *   <li>GET /board — coverage grid (manager, admin)</li>
  *   <li>GET /available — staff free vs busy for a slot</li>
  *   <li>POST / — create SCHEDULED (manager, admin)</li>
@@ -54,8 +52,10 @@ import utils.SessionManager;
  * </ul>
  */
 @WebServlet(name = "StaffAssignmentController", urlPatterns = {
-    "/api/v1/staff-assignments",
-    "/api/v1/staff-assignments/*"
+    "/api/v1/shift-assignments",
+    "/api/v1/shift-assignments/*",
+    "/api/v1/me/assignments",
+    "/api/v1/me/assignments/*"
 })
 public class StaffAssignmentController extends BaseHttpServlet {
 
@@ -80,37 +80,29 @@ public class StaffAssignmentController extends BaseHttpServlet {
         request.setCharacterEncoding("UTF-8");
         try {
             String[] segments = StaffAssignmentSupport.pathSegments(request.getPathInfo());
+            if ("/api/v1/me/assignments".equals(request.getServletPath())) {
+                if (segments.length == 0) {
+                    handleMy(request, response);
+                    return;
+                }
+                if (segments.length == 1 && "current".equalsIgnoreCase(segments[0])) {
+                    handleMyCurrent(request, response);
+                    return;
+                }
+                writeError(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+                return;
+            }
             if (segments.length == 0) {
                 handleList(request, response);
                 return;
             }
             String first = segments[0].toLowerCase(Locale.ROOT);
-            if ("my".equals(first)) {
-                if (segments.length >= 2 && "current".equalsIgnoreCase(segments[1])) {
-                    handleMyCurrent(request, response);
-                    return;
-                }
-                handleMy(request, response);
-                return;
-            }
             if ("on-duty".equals(first)) {
                 handleOnDuty(request, response);
                 return;
             }
             if ("assignable-staff".equals(first)) {
                 handleAssignableStaff(request, response);
-                return;
-            }
-            if ("buildings".equals(first)) {
-                handleBuildings(request, response);
-                return;
-            }
-            if ("floors".equals(first)) {
-                handleFloors(request, response);
-                return;
-            }
-            if ("areas".equals(first)) {
-                handleAreas(request, response);
                 return;
             }
             if ("board".equals(first)) {
@@ -320,61 +312,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
         JsonResponse.send(response, JsonResponse.mapList(staffList, s -> JsonResponse.obj(
                 "staffId", s.getStaffId(), "name", s.getName(),
                 "role", s.getRole(), "email", s.getEmail())));
-    }
-
-    private void handleBuildings(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        String token = AuthUtils.requireRole(request, response, sessionDao, "manager", "admin");
-        if (token == null) {
-            return;
-        }
-        List<Building> buildings = buildingDao.findBuildingEntities();
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (Building b : buildings) {
-            if (b == null) {
-                continue;
-            }
-            String status = b.getStatus() == null ? "ACTIVE" : b.getStatus().trim();
-            if (!"ACTIVE".equalsIgnoreCase(status)) {
-                continue;
-            }
-            out.add(JsonResponse.obj("buildingId", b.getBuildingId(),
-                    "code", b.getCode(), "name", b.getName(), "status", status));
-        }
-        JsonResponse.send(response, out);
-    }
-
-    private void handleFloors(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String token = AuthUtils.requireRole(request, response, sessionDao, "manager", "admin");
-        if (token == null) {
-            return;
-        }
-        Integer buildingId = StaffAssignmentSupport.positiveInteger(request.getParameter("buildingId"));
-        if (buildingId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "buildingId is required.");
-            return;
-        }
-        List<Floor> floors = assignmentDao.listActiveFloorsByBuilding(buildingId);
-        JsonResponse.send(response, JsonResponse.mapList(floors, f -> JsonResponse.obj(
-                "floorId", f.getFloorId(), "floorCode", f.getFloorCode(), "name", f.getName(),
-                "buildingId", f.getBuildingId() == null ? null : f.getBuildingId().getBuildingId())));
-    }
-
-    private void handleAreas(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String token = AuthUtils.requireRole(request, response, sessionDao, "manager", "admin");
-        if (token == null) {
-            return;
-        }
-        Integer floorId = StaffAssignmentSupport.positiveInteger(request.getParameter("floorId"));
-        if (floorId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "floorId is required.");
-            return;
-        }
-        List<Parkingarea> areas = assignmentDao.listActiveAreasByFloor(floorId);
-        JsonResponse.send(response, JsonResponse.mapList(areas, area -> JsonResponse.obj(
-                "areaId", area.getAreaId(), "areaCode", area.getAreaCode(),
-                "description", area.getDescription(),
-                "floorId", area.getFloorId() == null ? null : area.getFloorId().getFloorId())));
     }
 
     private void handleBoard(HttpServletRequest request, HttpServletResponse response) throws IOException {

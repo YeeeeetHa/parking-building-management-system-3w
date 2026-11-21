@@ -25,14 +25,14 @@ import javax.servlet.http.HttpServletResponse;
  *
  * <p>Endpoints:
  * <ul>
- *   <li>POST /api/v1/scan/face — save the customer face at CHECK_IN or CHECK_OUT</li>
- *   <li>GET  /api/v1/scan/face?ticketId= — return the stored face photo</li>
+ *   <li>POST /api/v1/gate/face — save the customer face at CHECK_IN or CHECK_OUT</li>
+ *   <li>GET  /api/v1/gate/face?ticketId= — return the stored face photo</li>
  * </ul>
  * Images are written to disk under the scan-evidence directory; only the disk
  * path is persisted to {@code Ticket.face_image_path} (check-in) or
  * {@code Ticket.entry_image_url} (check-out face).</p>
  */
-@WebServlet(name = "FaceCaptureController", urlPatterns = { "/api/v1/scan/face" })
+@WebServlet(name = "FaceCaptureController", urlPatterns = { "/api/v1/gate/face" })
 public class FaceCaptureController extends BaseHttpServlet {
 
     private static final long MAX_IMAGE_BYTES = 4L * 1024L * 1024L;
@@ -52,9 +52,9 @@ public class FaceCaptureController extends BaseHttpServlet {
             return;
         }
 
-        int ticketId = parsePositiveInt(request.getParameter("ticketId"));
+        int ticketId = parsePositiveIntOrZero(request.getParameter("ticketId"));
         if (ticketId <= 0) {
-            int bookingId = parsePositiveInt(request.getParameter("bookingId"));
+            int bookingId = parsePositiveIntOrZero(request.getParameter("bookingId"));
             if (bookingId > 0) {
                 ticketId = findTicketIdByBooking(bookingId);
             }
@@ -94,7 +94,7 @@ public class FaceCaptureController extends BaseHttpServlet {
         }
 
         JsonObject bodyObj = JsonResponse.parseObject(body);
-        int ticketId = parsePositiveInt(JsonResponse.jsonString(bodyObj, "ticketId"));
+        int ticketId = parsePositiveIntOrZero(JsonResponse.jsonString(bodyObj, "ticketId"));
         String action = normalizeAction(JsonResponse.jsonString(bodyObj, "action"));
         String image = JsonResponse.jsonString(bodyObj, "image");
         if (ticketId <= 0 || action == null) {
@@ -307,7 +307,7 @@ public class FaceCaptureController extends BaseHttpServlet {
 
     private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String token = AuthUtils.requireRole(request, response, staffDao,
-                "admin", "manager", "staff", "parking_staff", "attendant");
+                "admin", "manager", "staff", "attendant");
         if (token == null) {
             return null;
         }
@@ -319,7 +319,7 @@ public class FaceCaptureController extends BaseHttpServlet {
         }
     }
 
-    private int parsePositiveInt(String value) {
+    private int parsePositiveIntOrZero(String value) {
         try {
             int parsed = Integer.parseInt(value == null ? "" : value.trim());
             return parsed > 0 ? parsed : 0;

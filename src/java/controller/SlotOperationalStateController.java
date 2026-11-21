@@ -25,18 +25,18 @@ import utils.JsonResponse;
  *
  * <p>Endpoints:
  * <ul>
- *   <li>GET /api/v1/admin/slots/list — returns every slot with current state,
+ *   <li>GET /api/v1/slots/operational — returns every slot with current state,
  *       live-booking status, and customer email</li>
  * </ul></p>
  *
  * <p>Role requirements:
  * <ul>
- *   <li>List: manager or staff</li>
+ *   <li>List: admin, manager, or staff</li>
  * </ul></p>
  *
  * @author SmartParking Team
  */
-@WebServlet(name = "SlotOperationalStateController", urlPatterns = { "/api/v1/admin/slots/*" })
+@WebServlet(name = "SlotOperationalStateController", urlPatterns = { "/api/v1/slots/operational" })
 public class SlotOperationalStateController extends BaseHttpServlet {
 
     // DAO fields
@@ -69,19 +69,14 @@ public class SlotOperationalStateController extends BaseHttpServlet {
             return;
         }
 
-        String pathInfo = request.getPathInfo();
-        if (pathInfo == null || "/".equals(pathInfo) || "/list".equals(pathInfo)) {
-            handleList(response, token);
-        } else {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-        }
+        handleList(response, token);
     }
 
     // ---------- Authentication helpers ----------
 
     /**
      * Authenticates the caller for read-only list access.
-     * Manager and staff roles are permitted.
+     * Admin, manager, and staff roles are permitted.
      *
      * @param request  the HTTP request containing the auth token
      * @param response the HTTP response used to send auth errors
@@ -90,7 +85,7 @@ public class SlotOperationalStateController extends BaseHttpServlet {
      */
     private String authenticateList(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        return AuthUtils.requireRole(request, response, staffDao, "manager", "staff");
+        return AuthUtils.requireRole(request, response, staffDao, "admin", "manager", "staff");
     }
 
     // ---------- Request handlers ----------

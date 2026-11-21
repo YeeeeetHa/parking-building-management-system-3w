@@ -19,12 +19,12 @@ import utils.OtpStore;
  *
  * <p>Endpoints:
  * <ul>
- *   <li>POST /api/v1/auth/verify-otp — validates single-use OTP code and generates reset token</li>
+ *   <li>POST /api/v1/auth/staff/verify-otp — validates single-use OTP code and generates reset token</li>
  * </ul></p>
  *
  * @author SmartParking Team
  */
-@WebServlet(name = "VerifyOtpController", urlPatterns = {"/api/v1/auth/verify-otp"})
+@WebServlet(name = "VerifyOtpController", urlPatterns = {"/api/v1/auth/staff/verify-otp"})
 public class VerifyOtpController extends BaseHttpServlet {
 
     // ── HTTP Handlers ──────────────────────────────────────────────
@@ -52,8 +52,7 @@ public class VerifyOtpController extends BaseHttpServlet {
             throws ServletException, IOException {
 
         JsonResponse.prepare(response);
-        response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        utils.HelperUtils.setCorsHeaders(response, getAllowedMethods());
 
         try {
             // Extract HTTP parameters

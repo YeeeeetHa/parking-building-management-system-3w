@@ -34,13 +34,11 @@ public class VehicleTrackingController extends BaseHttpServlet {
             throws ServletException, IOException {
 
         // Assigns Cross-Origin Resource Sharing parameters.
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        utils.HelperUtils.setCorsHeaders(response, getAllowedMethods());
 
         // Validates request authorization using configured security tiers.
         String token = AuthUtils.requireRole(request, response, staffService,
-                "admin", "manager", "staff", "parking_staff", "attendant");
+                "admin", "manager", "staff", "attendant");
         
         // Terminates request processing if authentication requirements are unmet.
         if (token == null) {
@@ -89,5 +87,5 @@ public class VehicleTrackingController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 }

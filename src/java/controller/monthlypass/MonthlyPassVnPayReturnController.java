@@ -17,7 +17,7 @@ import utils.VNPayService;
  * VNPay return/callback for monthly-pass purchase and renewal.
  */
 @WebServlet(name = "MonthlyPassVnPayReturnController",
-        urlPatterns = { "/api/v1/monthly-pass/vnpay-return" })
+        urlPatterns = { "/api/v1/callbacks/vnpay/monthly-passes" })
 public class MonthlyPassVnPayReturnController extends HttpServlet {
 
     private static final long serialVersionUID = 1L;

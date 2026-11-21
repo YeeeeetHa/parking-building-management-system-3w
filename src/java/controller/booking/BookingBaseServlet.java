@@ -1,6 +1,7 @@
 package controller.booking;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -22,6 +23,7 @@ import dao.MonthlyPassJpaController;
 import dao.TicketJpaController;
 import dao.VehicleJpaController;
 import utils.CustomerSessionManager;
+import utils.GmailNotifier;
 import utils.SessionManager;
 import dto.Booking;
 import dto.Customer;
@@ -65,14 +67,14 @@ public abstract class BookingBaseServlet extends HttpServlet {
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Access-Control-Allow-Origin", "*");
         response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key");
         response.setStatus(HttpServletResponse.SC_OK);
     }
 
     /* ── Authorization helpers ─────────────────────── */
 
     protected String requireOps(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, sessionDao, "manager", "staff", "attendant");
+        return AuthUtils.requireRole(request, response, sessionDao, "admin", "manager", "staff", "attendant");
     }
 
     /**
@@ -80,15 +82,15 @@ public abstract class BookingBaseServlet extends HttpServlet {
      * Attendants are included as the on-the-ground operators.
      */
     protected String requireManualOps(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, sessionDao, "manager", "staff", "attendant");
+        return AuthUtils.requireRole(request, response, sessionDao, "admin", "manager", "staff", "attendant");
     }
 
     protected String requireManager(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, sessionDao, "manager");
+        return AuthUtils.requireRole(request, response, sessionDao, "admin", "manager");
     }
 
     protected String requireAdmin(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, sessionDao, "manager");
+        return AuthUtils.requireRole(request, response, sessionDao, "admin", "manager");
     }
 
     /* ── Ticket lookup ─────────────────────────────── */
@@ -389,5 +391,130 @@ public abstract class BookingBaseServlet extends HttpServlet {
             return "canceled";
         }
         return "occupied".equals(normalized) ? "pending" : "not_started";
+    }
+
+    /**
+     * Serializes a booking record using the customer tracking projection (with refund summary).
+     */
+    public static Map<String, Object> serializeTrackingBooking(BookingJpaController dao, Booking booking) {
+        if (booking == null) {
+            return null;
+        }
+        CustomerCancellationSummary refund = dao.findCustomerCancellationSummary(booking.getBookingId());
+        String source = booking.getSourceType();
+        String bookingType = "GUEST";
+        if (source != null && !source.trim().isEmpty()) {
+            String clean = source.trim().toUpperCase(Locale.ROOT);
+            if ("MONTHLY_PASS".equals(clean) || "ACCOUNT_LINKED".equals(clean)
+                    || "WALK_IN".equals(clean) || "GUEST".equals(clean)) {
+                bookingType = clean;
+            } else if ("STAFF".equals(clean) || "WALKIN".equals(clean)) {
+                bookingType = "WALK_IN";
+            }
+        } else if (booking.getCustomer() != null) {
+            bookingType = "ACCOUNT_LINKED";
+        } else if (booking.getCreatedByStaff() != null) {
+            bookingType = "WALK_IN";
+        }
+        Parkingslot slot = booking.getSlotId();
+        Vehicletype type = booking.getVehicleTypeId();
+        return JsonResponse.obj(
+                "bookingId", booking.getBookingId(),
+                "customerName", JsonResponse.str(booking.getCustomerName()),
+                "customerEmail", JsonResponse.str(booking.getCustomerEmail()),
+                "licensePlate", JsonResponse.str(booking.getLicensePlate()),
+                "vehicleTypeName", JsonResponse.str(type == null ? "" : type.getTypeName()),
+                "slotCode", JsonResponse.str(slot == null ? "" : slot.getSlotCode()),
+                "areaCode", JsonResponse.str(slot == null || slot.getAreaId() == null ? "" : slot.getAreaId().getAreaCode()),
+                "targetTime", JsonResponse.fmtDate(booking.getTargetTime(), DATE_PATTERN),
+                "departureTime", JsonResponse.fmtDate(booking.getDepartureTime(), DATE_PATTERN),
+                "overstayPenalty", booking.getOverstayPenalty(),
+                "createdAt", JsonResponse.fmtDate(booking.getCreatedAt(), DATE_PATTERN),
+                "status", JsonResponse.str(booking.getStatus()),
+                "paymentMethod", JsonResponse.str(booking.getPaymentMethod()),
+                "cancellationReason", JsonResponse.str(booking.getCancellationReason()),
+                "originalAmount", refund == null ? null : refund.getOriginalAmount(),
+                "refundAmount", refund == null ? null : refund.getRefundAmount(),
+                "retainedAmount", refund == null ? null : refund.getRetainedAmount(),
+                "refundPercentage", refund == null ? null : Integer.valueOf(refund.getRefundPercentage()),
+                "refundStatus", refund == null ? "" : JsonResponse.str(refund.getRefundStatus()),
+                "bookingType", bookingType,
+                "sourceType", booking.getSourceType() != null ? booking.getSourceType() : "ONLINE");
+    }
+
+    /**
+     * Reads an integer refund policy value from SystemConfig, clamped to {@code [min, max]}.
+     */
+    public static int readRefundPolicyConfig(String key, int fallback, int min, int max) {
+        try {
+            String raw = JpaFactory.getSystemConfigController().getValue(key);
+            if (raw == null) {
+                return fallback;
+            }
+            int value = Integer.parseInt(raw.trim());
+            return Math.max(min, Math.min(max, value));
+        } catch (Exception ignored) {
+            return fallback;
+        }
+    }
+
+    /**
+     * Validates timing &amp; policy tier, cancels {@code booking}, sends confirmation email, and writes JSON.
+     */
+    public static void executeCustomerCancellation(BookingJpaController dao, Booking booking,
+            HttpServletResponse response) throws IOException {
+        Integer bookingId = booking.getBookingId();
+        String bookingStatus = booking.getStatus() == null ? "" : booking.getStatus().trim().toLowerCase(Locale.ROOT);
+        boolean cancellable = "active".equals(bookingStatus) || "confirmed".equals(bookingStatus)
+                || "pending-approval".equals(bookingStatus) || "needs-review".equals(bookingStatus);
+        if (!cancellable) {
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Booking is not active and cannot be cancelled.");
+            return;
+        }
+
+        Date targetTime = booking.getTargetTime();
+        Date now = new Date();
+        if (targetTime == null) {
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Booking arrival time is unavailable.");
+            return;
+        }
+        if (!targetTime.after(now)) {
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "Cannot cancel a booking that has already started.");
+            return;
+        }
+
+        long diffMs = targetTime.getTime() - now.getTime();
+        int fullRefundHours = readRefundPolicyConfig("REFUND_FULL_REFUND_HOURS", 24, 0, 720);
+        int fullPercent = readRefundPolicyConfig("REFUND_FULL_PERCENT", 100, 0, 100);
+        int partialPercent = readRefundPolicyConfig("REFUND_PARTIAL_PERCENT", 75, 0, 100);
+        long thresholdMs = fullRefundHours * 60L * 60L * 1000L;
+        int refundPercent = diffMs >= thresholdMs ? fullPercent : partialPercent;
+        double refundPct = refundPercent / 100.0d;
+
+        BookingOperationResult result = dao.customerCancel(bookingId.intValue(), refundPct);
+        if (!result.isSuccess()) {
+            int status = "SLOT_UNAVAILABLE".equals(result.getCode()) || "SLOT_CONFLICT".equals(result.getCode())
+                    ? HttpServletResponse.SC_CONFLICT : HttpServletResponse.SC_BAD_REQUEST;
+            JsonResponse.error(response, status, result.getMessage());
+            return;
+        }
+
+        CustomerCancellationSummary refund = result.getPreviousValue() instanceof CustomerCancellationSummary
+                ? (CustomerCancellationSummary) result.getPreviousValue()
+                : new CustomerCancellationSummary(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                        (int) Math.round(refundPct * 100), "not_applicable");
+        boolean emailSent = GmailNotifier.sendCancellationRefundEmail(booking,
+                refund.getRefundAmount(), refund.getRefundPercentage() / 100.0d);
+
+        JsonResponse.ok(response,
+                "refundPercentage", Integer.valueOf(refund.getRefundPercentage()),
+                "originalAmount", refund.getOriginalAmount(),
+                "refundAmount", refund.getRefundAmount(),
+                "retainedAmount", refund.getRetainedAmount(),
+                "refundStatus", JsonResponse.str(refund.getRefundStatus()),
+                "emailSent", Boolean.valueOf(emailSent),
+                "message", "Booking cancelled successfully.");
     }
 }

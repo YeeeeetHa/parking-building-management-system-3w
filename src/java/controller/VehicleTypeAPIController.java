@@ -16,12 +16,12 @@ import javax.servlet.http.HttpServletResponse;
  * VehicleTypeAPIController
  * Provides a read-only endpoint for retrieving all available vehicle types.
  * Vehicle types are classification-only; rates come from
- * /api/v1/pricing-rules/public.
+ * /api/v1/public/pricing-rules.
  * 
  * Endpoints:
- * - GET /api/v1/vehicle-types
+ * - GET /api/v1/public/vehicle-types
  */
-@WebServlet(name = "VehicleTypeAPIController", urlPatterns = {"/api/v1/vehicle-types"})
+@WebServlet(name = "VehicleTypeAPIController", urlPatterns = {"/api/v1/public/vehicle-types"})
 public class VehicleTypeAPIController extends HttpServlet {
 
     /* ── Dependencies ───────────────────────── */

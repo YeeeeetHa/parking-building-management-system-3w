@@ -19,7 +19,7 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-@WebServlet(name = "QRScanPreviewController", urlPatterns = { "/api/v1/scan/qr/preview" })
+@WebServlet(name = "QRScanPreviewController", urlPatterns = { "/api/v1/gate/qr/preview" })
 public class QRScanPreviewController extends BaseHttpServlet {
 
     private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
@@ -110,6 +110,6 @@ public class QRScanPreviewController extends BaseHttpServlet {
 
     private String authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return AuthUtils.requireRole(request, response, staffDao,
-                "staff", "parking_staff", "attendant");
+                "admin", "manager", "staff", "attendant");
     }
 }

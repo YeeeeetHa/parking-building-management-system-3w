@@ -30,12 +30,12 @@ import utils.TokenProvider;
  *
  * <p>Endpoints:
  * <ul>
- *   <li>POST /api/v1/auth/login — authenticates staff member credentials and sets auth cookie</li>
+ *   <li>POST /api/v1/auth/staff/login — authenticates staff member credentials and sets auth cookie</li>
  * </ul></p>
  *
  * @author SmartParking Team
  */
-@WebServlet(name = "LoginAPIController", urlPatterns = {"/api/v1/auth/login"})
+@WebServlet(name = "LoginAPIController", urlPatterns = {"/api/v1/auth/staff/login"})
 public class LoginAPIController extends BaseHttpServlet {
 
     // DAO / Service fields
@@ -79,8 +79,7 @@ public class LoginAPIController extends BaseHttpServlet {
             throws ServletException, IOException {
         // Set content type and CORS headers to allow requests from the Vite frontend port
         JsonResponse.prepare(response);
-        response.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        utils.HelperUtils.setCorsHeaders(response, getAllowedMethods());
         request.setCharacterEncoding("UTF-8");
 
         // IP-based rate limit to throttle brute-force login attempts
@@ -197,7 +196,7 @@ public class LoginAPIController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }
 
     /**
      * Sets the authentication cookie on the HTTP response header.

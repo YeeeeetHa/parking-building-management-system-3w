@@ -119,7 +119,7 @@ public final class HelperUtils {
     public static void setCorsHeaders(HttpServletResponse response, String allowedMethods) {
         response.setHeader("Access-Control-Allow-Origin", "*");
         response.setHeader("Access-Control-Allow-Methods", allowedMethods);
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key");
     }
 
     /**

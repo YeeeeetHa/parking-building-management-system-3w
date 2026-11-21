@@ -15,7 +15,7 @@ import utils.JsonResponse;
 /**
  * Returns the slot map for the booking UI.
  */
-@WebServlet(name = "PaymentSlotsController", urlPatterns = { "/api/v1/payment/slots" })
+@WebServlet(name = "PaymentSlotsController", urlPatterns = { "/api/v1/public/bookings/slots" })
 public class PaymentSlotsController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -60,5 +60,5 @@ public class PaymentSlotsController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 }

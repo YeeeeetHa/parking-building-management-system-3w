@@ -19,9 +19,9 @@ import utils.SessionManager;
 
 /**
  * Handles system audit log listing for administrators.
- * Endpoint: GET /api/v1/admin/audit-logs
+ * Endpoint: GET /api/v1/audit-logs
  */
-@WebServlet(name = "AuditLogController", urlPatterns = { "/api/v1/admin/audit-logs" })
+@WebServlet(name = "AuditLogController", urlPatterns = { "/api/v1/audit-logs" })
 public class AuditLogController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;

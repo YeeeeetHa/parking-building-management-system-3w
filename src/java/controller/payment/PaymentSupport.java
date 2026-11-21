@@ -121,7 +121,7 @@ public final class PaymentSupport {
         url.append(request.getScheme()).append("://").append(request.getServerName());
         int port = request.getServerPort();
         if (port > 0 && port != 80 && port != 443) url.append(":").append(port);
-        return url.append(request.getContextPath()).append("/api/v1/payment/return").toString();
+        return url.append(request.getContextPath()).append("/api/v1/callbacks/vnpay/bookings").toString();
     }
 
     public static String getClientIp(HttpServletRequest request) {
@@ -214,6 +214,12 @@ public final class PaymentSupport {
     }
 
     public static Integer resolveCustomerId(HttpServletRequest request) {
+        if (request != null) {
+            Object attr = request.getAttribute("authenticatedCustomerId");
+            if (attr instanceof Integer) {
+                return (Integer) attr;
+            }
+        }
         String authorization = request.getHeader("Authorization");
         if (authorization != null && authorization.startsWith("Bearer ")) {
             String token = authorization.substring(7).trim();

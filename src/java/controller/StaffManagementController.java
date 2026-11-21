@@ -2,7 +2,6 @@ package controller;
 
 // Java standard library
 import java.io.IOException;
-import java.net.URLDecoder;
 import java.util.List;
 import java.util.Map;
 
@@ -13,6 +12,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 // Project DAO / DTO
+import com.google.gson.JsonObject;
 import dao.AuditlogJpaController;
 import dao.StaffJpaController;
 import utils.SessionManager;
@@ -25,24 +25,23 @@ import utils.JsonResponse;
 import utils.PasswordUtils;
 
 /**
- * Staff management API for the admin dashboard.
+ * Staff management API for the admin dashboard ({@code /api/v1/staff}).
  *
  * <p>Endpoints:
  * <ul>
- *   <li>GET  /api/v1/staff       — lists all staff members (admin only)</li>
- *   <li>POST /api/v1/staff       — adds a new staff member (admin only)</li>
- *   <li>PUT  /api/v1/staff       — updates a staff member's profile (admin only)</li>
- *   <li>POST /api/v1/staff/lock  — locks or unlocks a staff account (admin only)</li>
- *   <li>POST /api/v1/staff/role  — changes a staff member's role (admin only)</li>
+ *   <li>GET    /api/v1/staff           — lists all staff members (admin only)</li>
+ *   <li>POST   /api/v1/staff           — adds a new staff member (admin only)</li>
+ *   <li>PUT    /api/v1/staff/{id}      — updates a staff member's profile (admin only)</li>
+ *   <li>DELETE /api/v1/staff/{id}      — soft-removes a staff account (admin only)</li>
+ *   <li>POST   /api/v1/staff/{id}/lock — locks or unlocks a staff account (admin only)</li>
+ *   <li>POST   /api/v1/staff/{id}/role — changes a staff member's role (admin only)</li>
  * </ul></p>
  *
  * @author SmartParking Team
  */
 @WebServlet(name = "StaffManagementController", urlPatterns = {
     "/api/v1/staff",
-    "/api/v1/staff/lock",
-    "/api/v1/staff/role",
-    "/api/v1/staff/remove"
+    "/api/v1/staff/*"
 })
 public class StaffManagementController extends BaseHttpServlet {
 
@@ -70,6 +69,10 @@ public class StaffManagementController extends BaseHttpServlet {
 
         String token = authorize(request, response, "admin");
         if (token == null) {
+            return;
+        }
+        if (pathSegments(request).length != 0) {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
             return;
         }
 
@@ -151,17 +154,17 @@ public class StaffManagementController extends BaseHttpServlet {
             return;
         }
 
-        String path = request.getServletPath();
+        String[] segs = pathSegments(request);
         String body = readBody(request);
 
-        if (path.endsWith("/lock")) {
-            handleLock(response, body, token);
-        } else if (path.endsWith("/role")) {
-            handleRoleChange(response, body, token);
-        } else if (path.endsWith("/remove")) {
-            handleRemove(response, body, token);
+        if (segs.length == 0) {
+            handleAdd(request, response, body, token);
+        } else if (segs.length == 2 && "lock".equalsIgnoreCase(segs[1])) {
+            handleLock(request, response, body, token, segs[0]);
+        } else if (segs.length == 2 && "role".equalsIgnoreCase(segs[1])) {
+            handleRoleChange(request, response, body, token, segs[0]);
         } else {
-            handleAdd(response, body, token);
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
         }
     }
 
@@ -185,8 +188,14 @@ public class StaffManagementController extends BaseHttpServlet {
             return;
         }
 
+        String[] segs = pathSegments(request);
+        if (segs.length != 1) {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+            return;
+        }
+
         String body = readBody(request);
-        handleUpdate(response, body, token);
+        handleUpdate(request, response, body, token, segs[0]);
     }
 
     /**
@@ -209,8 +218,14 @@ public class StaffManagementController extends BaseHttpServlet {
             return;
         }
 
+        String[] segs = pathSegments(request);
+        if (segs.length != 1) {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+            return;
+        }
+
         String body = readBody(request);
-        handleRemove(response, body, token);
+        handleRemove(request, response, body, token, segs[0]);
     }
 
     @Override protected String getAllowedMethods() { return "GET, POST, PUT, DELETE, OPTIONS"; }
@@ -219,18 +234,21 @@ public class StaffManagementController extends BaseHttpServlet {
      * Adds a new staff member after validating input and checking for
      * duplicate names or emails.
      *
+     * @param request  the HTTP request
      * @param response the HTTP response to write the result to
      * @param body     the raw request body
      * @param token    the authenticated admin token
      * @throws IOException if an I/O error occurs
      */
-    private void handleAdd(HttpServletResponse response, String body, String token)
+    private void handleAdd(HttpServletRequest request, HttpServletResponse response, String body, String token)
             throws IOException {
-        String name     = paramFromBody(body, "name");
-        String phone    = paramFromBody(body, "phone");
-        String email    = paramFromBody(body, "email");
-        String role     = paramFromBody(body, "role");
-        String password = paramFromBody(body, "password");
+        JsonObject json = parseJsonObject(body);
+        Map<String, String> form = parseFormBody(body);
+        String name     = paramFromBody(request, json, form, "name");
+        String phone    = paramFromBody(request, json, form, "phone");
+        String email    = paramFromBody(request, json, form, "email");
+        String role     = paramFromBody(request, json, form, "role");
+        String password = paramFromBody(request, json, form, "password");
 
         if (isBlank(name) || isBlank(email) || isBlank(role) || isBlank(password)) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
@@ -282,13 +300,14 @@ public class StaffManagementController extends BaseHttpServlet {
      * @param token    the authenticated admin token
      * @throws IOException if an I/O error occurs
      */
-    private void handleUpdate(HttpServletResponse response, String body, String token)
-            throws IOException {
-        String staffIdStr = paramFromBody(body, "staff_id");
-        String name  = paramFromBody(body, "name");
-        String phone = paramFromBody(body, "phone");
-        String email = paramFromBody(body, "email");
-        String role  = paramFromBody(body, "role");
+    private void handleUpdate(HttpServletRequest request, HttpServletResponse response,
+            String body, String token, String staffIdStr) throws IOException {
+        JsonObject json = parseJsonObject(body);
+        Map<String, String> form = parseFormBody(body);
+        String name  = paramFromBody(request, json, form, "name");
+        String phone = paramFromBody(request, json, form, "phone");
+        String email = paramFromBody(request, json, form, "email");
+        String role  = paramFromBody(request, json, form, "role");
 
         if (isBlank(staffIdStr) || isBlank(name) || isBlank(email)) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
@@ -391,11 +410,12 @@ public class StaffManagementController extends BaseHttpServlet {
      * @param token    the authenticated admin token
      * @throws IOException if an I/O error occurs
      */
-    private void handleLock(HttpServletResponse response, String body, String token)
-            throws IOException {
-        String staffIdStr = paramFromBody(body, "staff_id");
-        String action     = paramFromBody(body, "action");
-        String reason     = paramFromBody(body, "reason");
+    private void handleLock(HttpServletRequest request, HttpServletResponse response,
+            String body, String token, String staffIdStr) throws IOException {
+        JsonObject json = parseJsonObject(body);
+        Map<String, String> form = parseFormBody(body);
+        String action     = paramFromBody(request, json, form, "action");
+        String reason     = paramFromBody(request, json, form, "reason");
 
         if (isBlank(staffIdStr)) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "staff_id is required.");
@@ -484,10 +504,11 @@ public class StaffManagementController extends BaseHttpServlet {
      * @param token    the authenticated admin token
      * @throws IOException if an I/O error occurs
      */
-    private void handleRoleChange(HttpServletResponse response, String body, String token)
-            throws IOException {
-        String staffIdStr = paramFromBody(body, "staff_id");
-        String newRole    = paramFromBody(body, "role");
+    private void handleRoleChange(HttpServletRequest request, HttpServletResponse response,
+            String body, String token, String staffIdStr) throws IOException {
+        JsonObject json = parseJsonObject(body);
+        Map<String, String> form = parseFormBody(body);
+        String newRole    = paramFromBody(request, json, form, "role");
 
         if (isBlank(staffIdStr) || isBlank(newRole)) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "staff_id and role required.");
@@ -560,10 +581,11 @@ public class StaffManagementController extends BaseHttpServlet {
      * @param token    the authenticated admin token
      * @throws IOException if an I/O error occurs
      */
-    private void handleRemove(HttpServletResponse response, String body, String token)
-            throws IOException {
-        String staffIdStr = paramFromBody(body, "staff_id");
-        String reason     = paramFromBody(body, "reason");
+    private void handleRemove(HttpServletRequest request, HttpServletResponse response,
+            String body, String token, String staffIdStr) throws IOException {
+        JsonObject json = parseJsonObject(body);
+        Map<String, String> form = parseFormBody(body);
+        String reason     = paramFromBody(request, json, form, "reason");
 
         if (isBlank(staffIdStr)) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "staff_id is required.");
@@ -670,64 +692,12 @@ public class StaffManagementController extends BaseHttpServlet {
     // ---------- Body parsing ----------
 
     /**
-     * Reads the full request body as a UTF-8 string.
-     *
-     * @param request the HTTP request
-     * @return the body content, or an empty string
-     * @throws IOException if an I/O error occurs
+     * Extracts a trimmed parameter value across JSON body, form body, and query parameters.
      */
-    private String readBody(HttpServletRequest request) throws IOException {
-        try (java.util.Scanner sc = new java.util.Scanner(request.getInputStream(), "UTF-8")) {
-            return sc.useDelimiter("\\A").hasNext() ? sc.next() : "";
-        } catch (IllegalStateException ex) {
-            return "";
-        }
-    }
-
-    /**
-     * Extracts a parameter value from the request body, trying JSON, form
-     * encoding, and query-string formats in that order.
-     *
-     * @param body the raw request body
-     * @param key  the parameter name
-     * @return the trimmed value, or {@code null} if not found
-     */
-    private String paramFromBody(String body, String key) {
-        if (body == null || body.isEmpty()) {
-            return null;
-        }
-        String value = JsonResponse.jsonString(body, key);
-        if (value != null) {
-            return value.trim();
-        }
-        value = extractFormValue(body, key);
+    private String paramFromBody(HttpServletRequest request, JsonObject json,
+            Map<String, String> form, String key) {
+        String value = extractParam(request, json, form, key);
         return value != null ? value.trim() : null;
-    }
-
-    /**
-     * Extracts a value from a URL-form-encoded body by key.
-     *
-     * @param body the form-encoded body string
-     * @param key  the form field name
-     * @return the decoded value, or {@code null} if not found
-     */
-    private String extractFormValue(String body, String key) {
-        try {
-            String[] parts = body.split("&");
-            for (String part : parts) {
-                int eq = part.indexOf('=');
-                if (eq <= 0) {
-                    continue;
-                }
-                String k = URLDecoder.decode(part.substring(0, eq), "UTF-8");
-                if (key.equals(k)) {
-                    return URLDecoder.decode(part.substring(eq + 1), "UTF-8");
-                }
-            }
-        } catch (Exception e) {
-            return null;
-        }
-        return null;
     }
 
     // ---------- Utility methods ----------

@@ -71,6 +71,12 @@ public final class MonthlyPassSupport {
     }
 
     public static Integer resolveCustomerId(HttpServletRequest request) {
+        if (request != null) {
+            Object attr = request.getAttribute("authenticatedCustomerId");
+            if (attr instanceof Integer) {
+                return (Integer) attr;
+            }
+        }
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7).trim();
@@ -272,5 +278,113 @@ public final class MonthlyPassSupport {
             // serialize without model/color when lookup fails
         }
         return byPlate;
+    }
+
+    public static void executeRenew(HttpServletRequest request, javax.servlet.http.HttpServletResponse response,
+            MonthlyPass pass, String paymentMethod) throws Exception {
+        boolean isRealVnpay = "VNPay_Sandbox".equalsIgnoreCase(paymentMethod)
+                || "VNPay".equalsIgnoreCase(paymentMethod);
+        long baseMs = pass.getEndDate() != null && pass.getEndDate().after(new Date())
+                ? pass.getEndDate().getTime() : System.currentTimeMillis();
+        long extensionMs = 30L * 86400_000L;
+        Date previousEnd = pass.getEndDate() != null ? pass.getEndDate() : new Date(baseMs);
+        Date newEnd = new Date(baseMs + extensionMs);
+        BigDecimal price = pass.getPlan().getMonthlyPrice();
+
+        if (isRealVnpay) {
+            String txnRef = "RN" + System.currentTimeMillis() + "-" + pass.getPassId();
+            long amountToPay = price.longValue();
+            passDao().createPendingVnpayRenewal(pass.getPassId(), 2, previousEnd, newEnd, price, txnRef);
+            String returnUrl = getFrontendUrl() + "/api/v1/callbacks/vnpay/monthly-passes";
+            String paymentUrl = utils.VNPayService.buildPaymentUrl(amountToPay, txnRef,
+                    "Gia han ve thang " + pass.getLicensePlate(), returnUrl, getClientIp(request));
+            JsonResponse.ok(response, "requiresRedirect", true, "message", "Redirecting to VNPay",
+                    "paymentUrl", JsonResponse.str(paymentUrl), "pass", passMap(pass));
+            return;
+        }
+
+        boolean renewed = passDao().renew(pass.getPassId(), 1);
+        if (!renewed) {
+            JsonResponse.error(response, javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST,
+                    "Pass cannot be renewed.");
+            return;
+        }
+        MonthlyPass updated = passDao().findMonthlyPass(pass.getPassId());
+        JsonResponse.ok(response, "message", "Pass renewed successfully for 30 additional days.",
+                "pass", passMap(updated));
+    }
+
+    public static void executeSuspend(javax.servlet.http.HttpServletResponse response, MonthlyPass pass)
+            throws Exception {
+        pass.setStatus("SUSPENDED");
+        passDao().edit(pass);
+        JsonResponse.ok(response, "message", "Monthly pass paused successfully.", "pass", passMap(pass));
+    }
+
+    public static void executeResume(javax.servlet.http.HttpServletResponse response, MonthlyPass pass)
+            throws Exception {
+        if (!"SUSPENDED".equalsIgnoreCase(pass.getStatus())) {
+            JsonResponse.error(response, javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST,
+                    "Subscription is not currently suspended.");
+            return;
+        }
+        if (pass.getEndDate() != null && pass.getEndDate().before(new Date())) {
+            JsonResponse.error(response, javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST,
+                    "Cannot resume pass because the validity duration has expired.");
+            return;
+        }
+        pass.setStatus("ACTIVE");
+        passDao().edit(pass);
+        JsonResponse.ok(response, "message", "Monthly pass resumed successfully.", "pass", passMap(pass));
+    }
+
+    public static void executeDeactivate(javax.servlet.http.HttpServletResponse response, MonthlyPass pass,
+            String reason) throws Exception {
+        pass.setStatus("CANCELLED");
+        if (reason != null && !reason.trim().isEmpty()) {
+            pass.setDeactivationReason(reason.trim());
+        }
+        passDao().edit(pass);
+        JsonResponse.ok(response, "message", "Monthly pass deactivated successfully.", "pass", passMap(pass));
+    }
+
+    public static void executeChangePlate(javax.servlet.http.HttpServletResponse response, MonthlyPass pass,
+            String newPlate) throws Exception {
+        String cleanPlate = newPlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
+        MonthlyPass existing = passDao().findActiveByLicensePlate(cleanPlate);
+        if (existing != null && !existing.getPassId().equals(pass.getPassId())) {
+            JsonResponse.error(response, javax.servlet.http.HttpServletResponse.SC_CONFLICT,
+                    "Vehicle plate (" + cleanPlate + ") is already registered to another active pass.");
+            return;
+        }
+        if (JpaFactory.getBlacklistController().isLicensePlateBlacklisted(cleanPlate)) {
+            JsonResponse.error(response, javax.servlet.http.HttpServletResponse.SC_FORBIDDEN,
+                    "The target license plate (" + cleanPlate + ") is blacklisted and cannot be registered to a pass.");
+            return;
+        }
+
+        String currentPlate = pass.getLicensePlate();
+        if (currentPlate != null && !currentPlate.trim().isEmpty()) {
+            String normCurrent = currentPlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
+            javax.persistence.EntityManager em = passDao().getEntityManager();
+            try {
+                Number insideCount = (Number) em.createNativeQuery(
+                        "SELECT COUNT(1) FROM dbo.Ticket t JOIN dbo.Booking b ON t.booking_id = b.booking_id "
+                                + "WHERE t.status = 'CHECKED_IN' AND UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(b.license_plate)),'-',''),' ',''),'.','')) = ?")
+                        .setParameter(1, normCurrent)
+                        .getSingleResult();
+                if (insideCount != null && insideCount.longValue() > 0L) {
+                    JsonResponse.error(response, javax.servlet.http.HttpServletResponse.SC_CONFLICT,
+                            "Cannot change license plate while vehicle (" + currentPlate + ") is currently parked inside the facility.");
+                    return;
+                }
+            } finally {
+                em.close();
+            }
+        }
+
+        pass.setLicensePlate(cleanPlate);
+        passDao().edit(pass);
+        JsonResponse.ok(response, "message", "License plate updated successfully.", "pass", passMap(pass));
     }
 }

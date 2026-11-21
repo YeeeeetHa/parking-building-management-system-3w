@@ -32,10 +32,13 @@ import utils.SessionManager;
  * Handles refund and operational exception center APIs.
  *
  * <p>Endpoints:
- * GET/POST /api/v1/admin/refund-exceptions,
- * GET/PUT /api/v1/admin/refund-exceptions/{id}[/{action}].</p>
+ * GET/POST /api/v1/refund-exceptions,
+ * GET/POST /api/v1/refund-exceptions/{id}[/{action}].</p>
  */
-@WebServlet(name = "RefundExceptionController", urlPatterns = { "/api/v1/admin/refund-exceptions/*" })
+@WebServlet(name = "RefundExceptionController", urlPatterns = {
+    "/api/v1/refund-exceptions",
+    "/api/v1/refund-exceptions/*"
+})
 public class RefundExceptionController extends BaseHttpServlet {
 
     private final RefundexceptionJpaController refundDao = JpaFactory.getRefundexceptionController();
@@ -43,7 +46,7 @@ public class RefundExceptionController extends BaseHttpServlet {
     private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
 
     /**
-     * Requires the admin role.
+     * Requires the admin or manager role.
      *
      * @param request the HTTP request
      * @param response the HTTP response
@@ -51,10 +54,10 @@ public class RefundExceptionController extends BaseHttpServlet {
      * @throws IOException if the error response cannot be written
      */
     private String requireManager(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, staffDao, "manager");
+        return AuthUtils.requireRole(request, response, staffDao, "admin", "manager");
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 
     /**
      * Lists exceptions or returns a detail record.
@@ -96,7 +99,7 @@ public class RefundExceptionController extends BaseHttpServlet {
     }
 
     /**
-     * Creates a manual exception.
+     * Creates a manual exception or executes a workflow transition when called on {@code /{id}/{action}}.
      *
      * @param request the HTTP request
      * @param response the HTTP response
@@ -107,6 +110,11 @@ public class RefundExceptionController extends BaseHttpServlet {
         JsonResponse.prepare(response);
         String token = requireManager(request, response);
         if (token == null) {
+            return;
+        }
+
+        if (parseActionPath(request.getPathInfo()) != null) {
+            handleWorkflowAction(request, response, token);
             return;
         }
 
@@ -185,20 +193,10 @@ public class RefundExceptionController extends BaseHttpServlet {
     }
 
     /**
-     * Applies an action to an exception.
-     *
-     * @param request the HTTP request
-     * @param response the HTTP response
-     * @throws IOException if the response cannot be written
+     * Applies an action to an exception via {@code POST /api/v1/refund-exceptions/{id}/{action}}.
      */
-    @Override
-    protected void doPut(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        JsonResponse.prepare(response);
-        String token = requireManager(request, response);
-        if (token == null) {
-            return;
-        }
-
+    private void handleWorkflowAction(HttpServletRequest request, HttpServletResponse response, String token)
+            throws IOException {
         ActionPath path = parseActionPath(request.getPathInfo());
         if (path == null) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
@@ -457,22 +455,6 @@ public class RefundExceptionController extends BaseHttpServlet {
         if (pathInfo == null || pathInfo.length() <= 1) return null;
         String raw = pathInfo.substring(1);
         return raw.contains("/") ? null : parseInteger(raw);
-    }
-
-    /**
-     * Reads the request body.
-     *
-     * @param request HTTP request
-     * @return body text
-     * @throws IOException if the body cannot be read
-     */
-    private String readBody(HttpServletRequest request) throws IOException {
-        StringBuilder builder = new StringBuilder();
-        try (BufferedReader reader = request.getReader()) {
-            String line;
-            while ((line = reader.readLine()) != null) builder.append(line);
-        }
-        return builder.toString();
     }
 
     /**

@@ -25,8 +25,8 @@ import utils.WalkInRequestValidator.ValidationResult;
 
 /** Staff-only API for slot discovery and atomic walk-in check-in. */
 @WebServlet(name = "WalkInController", urlPatterns = {
-    "/api/v1/walk-ins", "/api/v1/walk-ins/slots", "/api/v1/walk-ins/qr-cards",
-    "/api/v1/walk-ins/slots/auto-pick"
+    "/api/v1/walk-ins", "/api/v1/walk-ins/available-slots", "/api/v1/walk-ins/qr-cards",
+    "/api/v1/walk-ins/available-slots/auto-pick"
 })
 public class WalkInController extends HttpServlet {
 
@@ -47,13 +47,13 @@ public class WalkInController extends HttpServlet {
             writeAvailableQrCards(response);
             return;
         }
-        if (request.getServletPath().endsWith("/slots/auto-pick")) {
+        if (request.getServletPath().endsWith("/available-slots/auto-pick")) {
             handleAutoPick(request, response);
             return;
         }
-        if (!request.getServletPath().endsWith("/slots")) {
+        if (!request.getServletPath().endsWith("/available-slots")) {
             JsonResponse.errorKey(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
-                    "Use GET /slots or POST /walk-ins.");
+                    "Use GET /available-slots or POST /walk-ins.");
             return;
         }
 
@@ -129,7 +129,9 @@ public class WalkInController extends HttpServlet {
         if (auth == null) {
             return;
         }
-        if (request.getServletPath().endsWith("/slots") || request.getServletPath().endsWith("/qr-cards")) {
+        if (request.getServletPath().endsWith("/available-slots")
+                || request.getServletPath().endsWith("/available-slots/auto-pick")
+                || request.getServletPath().endsWith("/qr-cards")) {
             JsonResponse.errorKey(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
                     "Slot discovery only supports GET.");
             return;
@@ -191,7 +193,7 @@ public class WalkInController extends HttpServlet {
 
     private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String token = AuthUtils.requireRole(request, response, sessions,
-                "manager", "staff", "parking_staff", "attendant");
+                "admin", "manager", "staff", "attendant");
         if (token == null) {
             return null;
         }

@@ -20,7 +20,7 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-@WebServlet(name = "QRScanController", urlPatterns = { "/api/v1/scan/qr" })
+@WebServlet(name = "QRScanController", urlPatterns = { "/api/v1/gate/qr/scan" })
 public class QRScanController extends BaseHttpServlet {
 
     private final AuditlogJpaController auditLogDAO = JpaFactory.getAuditlogController();
@@ -124,7 +124,7 @@ public class QRScanController extends BaseHttpServlet {
      */
     private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String token = AuthUtils.requireRole(request, response, staffDao,
-                "staff", "parking_staff", "attendant");
+                "admin", "manager", "staff", "attendant");
         if (token == null) {
             return null;
         }

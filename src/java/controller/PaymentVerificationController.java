@@ -2,26 +2,30 @@ package controller;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.Map;
+
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+
+import com.google.gson.JsonObject;
+
+import utils.PaymentValidationService;
+import utils.PaymentValidationService.ValidationResult;
 import utils.AuthUtils;
 import utils.JpaFactory;
 import utils.JsonResponse;
-import utils.PaymentValidationService;
-import utils.PaymentValidationService.ValidationResult;
 import utils.SessionManager;
 
 /**
  * Staff-facing endpoints for cash payment collection, verification, and
  * manager/admin payment status overrides.
  *
- * <p>Endpoints under /api/v1/payments/*:</p>
  * <ul>
- *   <li>POST /api/v1/payments/collect — collect cash (any active staff)</li>
- *   <li>POST /api/v1/payments/verify  — verify collected payment (any active staff)</li>
- *   <li>POST /api/v1/payments/override — override payment status (Manager/Admin only)</li>
+ *   <li>{@code POST /api/v1/payments/{id}/collect} — collect cash (admin, manager, staff)</li>
+ *   <li>{@code POST /api/v1/payments/{id}/verify} — verify collected payment (admin, manager, staff)</li>
+ *   <li>{@code POST /api/v1/payments/{id}/override} — override payment status (admin, manager)</li>
  * </ul>
  */
 @WebServlet(name = "PaymentVerificationController", urlPatterns = { "/api/v1/payments/*" })
@@ -33,7 +37,10 @@ public class PaymentVerificationController extends BaseHttpServlet {
             new PaymentValidationService(JpaFactory.getEntityManagerFactory());
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
 
-    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }
+    @Override
+    protected String getAllowedMethods() {
+        return "POST, OPTIONS";
+    }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
@@ -42,68 +49,67 @@ public class PaymentVerificationController extends BaseHttpServlet {
         response.setHeader("Cache-Control", "no-store");
         JsonResponse.prepare(response);
 
-        String pathInfo = request.getPathInfo();
-        if ("/collect".equals(pathInfo)) {
-            handleCollect(request, response);
-        } else if ("/verify".equals(pathInfo)) {
-            handleVerify(request, response);
-        } else if ("/override".equals(pathInfo)) {
-            handleOverride(request, response);
+        String[] segs = pathSegments(request);
+        if (segs.length != 2) {
+            JsonResponse.errorKey(response, HttpServletResponse.SC_NOT_FOUND, "UNKNOWN_ENDPOINT",
+                    "Unknown payment endpoint.");
+            return;
+        }
+        Integer paymentId = parsePositiveInt(segs[0]);
+        String action = segs[1];
+
+        String rawBody = readBody(request);
+        JsonObject json = parseJsonObject(rawBody);
+        Map<String, String> form = parseFormBody(rawBody);
+
+        if (paymentId == null) {
+            paymentId = parsePositiveInt(extractParam(request, json, form, "paymentId"));
+        }
+
+        if ("collect".equals(action)) {
+            handleCollect(request, response, paymentId, json, form);
+        } else if ("verify".equals(action)) {
+            handleVerify(request, response, paymentId);
+        } else if ("override".equals(action)) {
+            handleOverride(request, response, paymentId, json, form);
         } else {
             JsonResponse.errorKey(response, HttpServletResponse.SC_NOT_FOUND, "UNKNOWN_ENDPOINT",
                     "Unknown payment endpoint.");
         }
     }
 
-    /**
-     * POST /api/v1/payments/collect — staff collects cash for a payment.
-     */
-    private void handleCollect(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
+    private void handleCollect(HttpServletRequest request, HttpServletResponse response,
+            Integer paymentId, JsonObject json, Map<String, String> form) throws IOException {
         AuthContext auth = authenticate(request, response);
         if (auth == null) return;
 
-        Integer paymentId = parsePositiveInt(request.getParameter("paymentId"));
-        BigDecimal amount = parseBigDecimal(request.getParameter("amount"));
-
+        BigDecimal amount = parseBigDecimal(extractParam(request, json, form, "amount"));
         if (paymentId == null || amount == null) {
             JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS",
                     "paymentId and amount are required.");
             return;
         }
-
         ValidationResult result = paymentService.collectCash(paymentId, auth.staffId, amount);
         writeResult(response, result);
     }
 
-    /**
-     * POST /api/v1/payments/verify — staff confirms a collected payment.
-     */
-    private void handleVerify(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
+    private void handleVerify(HttpServletRequest request, HttpServletResponse response,
+            Integer paymentId) throws IOException {
         AuthContext auth = authenticate(request, response);
         if (auth == null) return;
-
-        Integer paymentId = parsePositiveInt(request.getParameter("paymentId"));
 
         if (paymentId == null) {
             JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS",
                     "paymentId is required.");
             return;
         }
-
         ValidationResult result = paymentService.verifyPayment(paymentId, auth.staffId);
         writeResult(response, result);
     }
 
-    /**
-     * POST /api/v1/payments/override — Manager/Admin overrides payment status.
-     * Requires a mandatory reason.
-     */
-    private void handleOverride(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        // Require Manager role specifically
-        String token = AuthUtils.requireRole(request, response, sessions, "manager");
+    private void handleOverride(HttpServletRequest request, HttpServletResponse response,
+            Integer paymentId, JsonObject json, Map<String, String> form) throws IOException {
+        String token = AuthUtils.requireRole(request, response, sessions, "admin", "manager");
         if (token == null) return;
 
         Integer staffId = parseStaffId(token);
@@ -113,29 +119,21 @@ public class PaymentVerificationController extends BaseHttpServlet {
             return;
         }
 
-        Integer paymentId = parsePositiveInt(request.getParameter("paymentId"));
-        String newStatus = trim(request.getParameter("newStatus"));
-        String reason = trim(request.getParameter("reason"));
+        String newStatus = trim(extractParam(request, json, form, "newStatus"));
+        String reason = trim(extractParam(request, json, form, "reason"));
 
-        if (paymentId == null || newStatus == null || reason == null) {
+        if (paymentId == null || newStatus == null || newStatus.isEmpty() || reason == null || reason.isEmpty()) {
             JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "MISSING_FIELDS",
                     "paymentId, newStatus, and reason are required.");
             return;
         }
 
-        ValidationResult result = paymentService.overridePaymentStatus(
-                paymentId, staffId, newStatus, reason);
+        ValidationResult result = paymentService.overridePaymentStatus(paymentId, staffId, newStatus, reason);
         writeResult(response, result);
     }
 
-    // ═══════════════════════════════════════════════════════════
-    //  Helpers
-    // ═══════════════════════════════════════════════════════════
-
-    private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        String token = AuthUtils.requireRole(request, response, sessions,
-                "manager", "staff");
+    private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String token = AuthUtils.requireRole(request, response, sessions, "admin", "manager", "staff");
         if (token == null) return null;
         Integer staffId = parseStaffId(token);
         if (staffId == null) {
@@ -155,8 +153,7 @@ public class PaymentVerificationController extends BaseHttpServlet {
         }
     }
 
-    private void writeResult(HttpServletResponse response, ValidationResult result)
-            throws IOException {
+    private void writeResult(HttpServletResponse response, ValidationResult result) throws IOException {
         if (result.isSuccess()) {
             String paymentStatus = result.getPayment() != null ? JsonResponse.str(result.getPayment().getStatus()) : "";
             JsonResponse.ok(response, "message", JsonResponse.str(result.getMessage()), "status", paymentStatus);
@@ -180,15 +177,6 @@ public class PaymentVerificationController extends BaseHttpServlet {
                     httpStatus = HttpServletResponse.SC_CONFLICT;
             }
             JsonResponse.errorKey(response, httpStatus, result.getErrorCode(), result.getMessage());
-        }
-    }
-
-    private Integer parsePositiveInt(String value) {
-        try {
-            int parsed = Integer.parseInt(value != null ? value.trim() : "");
-            return parsed > 0 ? parsed : null;
-        } catch (RuntimeException e) {
-            return null;
         }
     }
 

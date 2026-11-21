@@ -21,11 +21,11 @@ import utils.OtpStore;
  * Sends a password-reset OTP to an active staff email address.
  *
  * <p>Endpoints:
- * <ul><li>POST /api/v1/auth/forgot-password - validates an email and sends an OTP</li></ul></p>
+ * <ul><li>POST /api/v1/auth/staff/forgot-password - validates an email and sends an OTP</li></ul></p>
  *
  * @author SmartParking Team
  */
-@WebServlet(name = "ForgotPasswordController", urlPatterns = { "/api/v1/auth/forgot-password" })
+@WebServlet(name = "ForgotPasswordController", urlPatterns = { "/api/v1/auth/staff/forgot-password" })
 public class ForgotPasswordController extends BaseHttpServlet {
 
     private final StaffJpaController staffDao = JpaFactory.getStaffController();

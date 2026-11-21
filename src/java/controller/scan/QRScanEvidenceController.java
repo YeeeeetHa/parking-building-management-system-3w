@@ -20,7 +20,7 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-@WebServlet(name = "QRScanEvidenceController", urlPatterns = { "/api/v1/scan/evidence" })
+@WebServlet(name = "QRScanEvidenceController", urlPatterns = { "/api/v1/gate/evidence" })
 public class QRScanEvidenceController extends BaseHttpServlet {
 
     private static final String EVIDENCE_ROOT = "/scan-evidence";
@@ -40,7 +40,7 @@ public class QRScanEvidenceController extends BaseHttpServlet {
             return;
         }
 
-        int ticketId = parsePositiveInt(request.getParameter("ticketId"));
+        int ticketId = parsePositiveIntOrZero(request.getParameter("ticketId"));
         if (ticketId <= 0) {
             JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
                     "INVALID_TICKET", "A valid ticketId is required.");
@@ -66,7 +66,7 @@ public class QRScanEvidenceController extends BaseHttpServlet {
         }
 
         JsonObject bodyObj = JsonResponse.parseObject(body);
-        int ticketId = parsePositiveInt(JsonResponse.jsonString(bodyObj, "ticketId"));
+        int ticketId = parsePositiveIntOrZero(JsonResponse.jsonString(bodyObj, "ticketId"));
         String action = normalizeAction(JsonResponse.jsonString(bodyObj, "action"));
         if (ticketId <= 0 || action == null) {
             JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_EVIDENCE",
@@ -105,7 +105,7 @@ public class QRScanEvidenceController extends BaseHttpServlet {
 
     private AuthContext authenticate(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String token = AuthUtils.requireRole(request, response, staffDao,
-                "admin", "staff", "parking_staff", "attendant");
+                "admin", "manager", "staff", "attendant");
         if (token == null) {
             return null;
         }
@@ -235,7 +235,7 @@ public class QRScanEvidenceController extends BaseHttpServlet {
         return null;
     }
 
-    private int parsePositiveInt(String value) {
+    private int parsePositiveIntOrZero(String value) {
         try {
             int parsed = Integer.parseInt(value == null ? "" : value.trim());
             return parsed > 0 ? parsed : 0;

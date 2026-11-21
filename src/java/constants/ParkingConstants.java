@@ -17,6 +17,9 @@ public final class ParkingConstants {
     /** Name of the cookie that carries the session token. */
     public static final String AUTH_COOKIE = "SP_AUTH";
 
+    /** Name of the cookie that carries the customer portal session token. */
+    public static final String CUST_AUTH_COOKIE = "SP_CUST_AUTH";
+
     /** JSON body returned for 401 Unauthorized responses. */
     public static final String UNAUTHORIZED_JSON =
             "{\"success\":false,\"error\":\"UNAUTHORIZED\",\"message\":\"Authentication required\"}";

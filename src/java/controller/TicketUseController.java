@@ -1,98 +1,53 @@
 package controller;
 
-import dao.BookingJpaController;
-import dao.TicketJpaController;
-import dto.Booking;
 import java.io.IOException;
+
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.Cookie;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import utils.CustomerSessionManager;
-import utils.JpaFactory;
+
+import dao.TicketJpaController;
 import utils.JsonResponse;
 
 /**
- * Serves the static QR token to the two customer audiences:
- *
- * <ul>
- *   <li>Guest — {@code GET /api/v1/ticket/use?code=<ticketCode>&key=<claimToken>}
- *       (the "Use booking" link from the confirmation email).</li>
- *   <li>Account — {@code GET /api/v1/customer/auth/ticket-qr?bookingId=<id>}
- *       (the "Use" button popup in My Bookings).</li>
- * </ul>
+ * Serves the static QR token for guests via confirmation email link:
+ * {@code GET /api/v1/public/tickets/use?code=<ticketCode>&key=<claimToken>}.
  */
-@WebServlet(name = "TicketUseController", urlPatterns = {
-        "/api/v1/ticket/use",
-        "/api/v1/customer/auth/ticket-qr" })
-public class TicketUseController extends HttpServlet {
+@WebServlet(name = "TicketUseController", urlPatterns = { "/api/v1/public/tickets/use" })
+public class TicketUseController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final TicketJpaController ticketDao = JpaFactory.getTicketController();
-    private final BookingJpaController bookingDao = JpaFactory.getBookingController();
-    private final CustomerSessionManager customerSessions = CustomerSessionManager.getInstance();
+    private final TicketJpaController ticketDao = JpaFactoryHolder.ticketDao();
+
+    @Override
+    protected String getAllowedMethods() {
+        return "GET, OPTIONS";
+    }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
-        String servletPath = request.getServletPath();
         try {
-            if ("/api/v1/ticket/use".equals(servletPath)) {
-                handleGuestUse(request, response);
-            } else if ("/api/v1/customer/auth/ticket-qr".equals(servletPath)) {
-                handleAccountUse(request, response);
-            } else {
-                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+            String code = utils.HelperUtils.trim(request.getParameter("code"));
+            String key = utils.HelperUtils.trim(request.getParameter("key"));
+            if (code == null || code.isEmpty() || key == null || key.isEmpty()) {
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing ticket code or link key.");
+                return;
             }
+            Integer ticketId = ticketDao.findTicketIdByCodeAndClaim(code, key);
+            if (ticketId == null) {
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
+                        "This booking link is invalid or has expired. Use Track Booking to re-send your booking.");
+                return;
+            }
+            writeTicketDetails(response, ticketDao.getQrDetails(ticketId));
         } catch (Exception exception) {
             JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Unable to load the ticket QR code.");
         }
-    }
-
-    private void handleGuestUse(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        String code = trim(request.getParameter("code"));
-        String key = trim(request.getParameter("key"));
-        if (code.isEmpty() || key.isEmpty()) {
-            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing ticket code or link key.");
-            return;
-        }
-        Integer ticketId = ticketDao.findTicketIdByCodeAndClaim(code, key);
-        if (ticketId == null) {
-            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
-                    "This booking link is invalid or has expired. Use Track Booking to re-send your booking.");
-            return;
-        }
-        writeTicketDetails(response, ticketDao.getQrDetails(ticketId));
-    }
-
-    private void handleAccountUse(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        Integer customerId = resolveCustomerId(request);
-        if (customerId == null) {
-            JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
-                    "Please log in to view your booking QR.");
-            return;
-        }
-        Integer bookingId = parsePositiveId(request.getParameter("bookingId"));
-        if (bookingId == null) {
-            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
-            return;
-        }
-        Booking booking = bookingDao.findBookingDetails(bookingId);
-        if (booking == null
-                || booking.getCustomer() == null
-                || !customerId.equals(booking.getCustomer().getCustomerId())) {
-            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
-                    "This booking does not belong to your account.");
-            return;
-        }
-        writeTicketDetails(response, ticketDao.getAccountTicketQr(bookingId));
     }
 
     private void writeTicketDetails(HttpServletResponse response, TicketJpaController.TicketQrDetails details)
@@ -111,36 +66,9 @@ public class TicketUseController extends HttpServlet {
                 "status", JsonResponse.str(details.getStatus()));
     }
 
-    /* ── Helpers ─────────────────────────────────────────── */
-
-    private Integer resolveCustomerId(HttpServletRequest request) {
-        String authorization = request.getHeader("Authorization");
-        if (authorization != null && authorization.startsWith("Bearer ")) {
-            Integer customerId = customerSessions.getCustomerIdByToken(authorization.substring(7).trim());
-            if (customerId != null) return customerId;
+    private static final class JpaFactoryHolder {
+        private static TicketJpaController ticketDao() {
+            return utils.JpaFactory.getTicketController();
         }
-        Cookie[] cookies = request.getCookies();
-        if (cookies != null) {
-            for (Cookie cookie : cookies) {
-                if ("SP_CUST_AUTH".equals(cookie.getName())) {
-                    Integer customerId = customerSessions.getCustomerIdByToken(cookie.getValue());
-                    if (customerId != null) return customerId;
-                }
-            }
-        }
-        return null;
-    }
-
-    private Integer parsePositiveId(String value) {
-        try {
-            int parsed = Integer.parseInt(trim(value));
-            return parsed > 0 ? Integer.valueOf(parsed) : null;
-        } catch (NumberFormatException exception) {
-            return null;
-        }
-    }
-
-    private String trim(String value) {
-        return value == null ? "" : value.trim();
     }
 }

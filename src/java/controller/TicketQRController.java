@@ -1,66 +1,74 @@
 package controller;
 
-import dao.TicketJpaController;
-import dao.TicketJpaController.TicketQrDetails;
 import java.io.IOException;
+
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import dao.TicketJpaController;
+import dao.TicketJpaController.TicketQrDetails;
+import utils.AuthUtils;
 import utils.JpaFactory;
 import utils.JsonResponse;
+import utils.SessionManager;
 
 /**
- * TicketQRController
- * Handles GET requests to retrieve the QR code details for a specific ticket.
- * 
- * Endpoints:
- * - GET /api/v1/ticket/qr
+ * TicketQRController — retrieves QR code details for a specific ticket.
+ *
+ * <p>Endpoints:
+ * <ul>
+ *   <li>{@code GET /api/v1/tickets/{id}/qr} — staff-authenticated (admin, manager, staff, attendant)</li>
+ *   <li>{@code GET /api/v1/public/tickets/{id}/qr} — public guest post-booking QR screen</li>
+ * </ul></p>
  */
-@WebServlet(name = "TicketQRController", urlPatterns = { "/api/v1/ticket/qr" })
-public class TicketQRController extends HttpServlet {
-    
+@WebServlet(name = "TicketQRController", urlPatterns = { "/api/v1/tickets/*", "/api/v1/public/tickets/*" })
+public class TicketQRController extends BaseHttpServlet {
+
+    private static final long serialVersionUID = 1L;
+
     private final TicketJpaController ticketDao = JpaFactory.getTicketController();
+    private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
 
-    /* ── HTTP Method Handlers ───────────────── */
+    @Override
+    protected String getAllowedMethods() {
+        return "GET, OPTIONS";
+    }
 
-    /**
-     * Handles GET requests to retrieve the QR code details for a specific ticket.
-     * 
-     * @param request  the HTTP request containing the ticketId parameter
-     * @param response the HTTP response used to write the JSON QR details
-     * @throws ServletException if a servlet-specific error occurs
-     * @throws IOException      if an I/O error occurs
-     */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        // Extracts ticket ID from the request parameters.
-        String ticketIdParam = request.getParameter("ticketId");
-        int ticketId;
-        try {
-            // Parses the ticket ID string into an integer.
-            ticketId = Integer.parseInt(ticketIdParam);
-        } catch (Exception ex) {
-            // Returns bad request status on invalid ticket ID format.
+        JsonResponse.prepare(response);
+        String servletPath = request.getServletPath();
+        if ("/api/v1/tickets".equals(servletPath)) {
+            if (AuthUtils.requireRole(request, response, sessionManager, "admin", "manager", "staff", "attendant") == null) {
+                return;
+            }
+        } else if (!"/api/v1/public/tickets".equals(servletPath)) {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+            return;
+        }
+
+        String[] segs = pathSegments(request);
+        if (segs.length != 2 || !"qr".equals(segs[1])) {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+            return;
+        }
+
+        Integer ticketId = parsePositiveInt(segs[0]);
+        if (ticketId == null) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid ticketId.");
             return;
         }
 
         try {
-            // Fetches QR code details from the database layer.
-            TicketQrDetails details = ticketDao.getQrDetails(ticketId);
-
-            // Validates the existence of the retrieved details.
+            TicketQrDetails details = ticketDao.getQrDetails(ticketId.intValue());
             if (details == null) {
-                // Returns not found status for nonexistent tickets.
                 JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Ticket not found.");
                 return;
             }
 
-            // Constructs and sends the successful JSON response containing QR metadata.
             JsonResponse.ok(response,
                     "ticketId", details.getTicketId(), "bookingId", details.getBookingId(),
                     "qrText", JsonResponse.str(details.getQrText()), "ticketCode", JsonResponse.str(details.getTicketCode()),
@@ -70,7 +78,6 @@ public class TicketQRController extends HttpServlet {
                     "targetTime", JsonResponse.str(details.getTargetTime()), "departureTime", JsonResponse.str(details.getDepartureTime()),
                     "status", JsonResponse.str(details.getStatus()));
         } catch (Exception ex) {
-            // Escalates unexpected exceptions to the servlet container.
             throw new ServletException(ex);
         }
     }

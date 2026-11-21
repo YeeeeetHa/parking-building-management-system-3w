@@ -21,13 +21,13 @@ import utils.TokenProvider;
 /**
  * Authenticates active staff accounts using verified Google ID tokens.
  *
- * <p>Endpoints: GET /api/v1/auth/google returns public Google-sign-in
- * configuration; POST /api/v1/auth/google verifies a credential and creates
+ * <p>Endpoints: GET /api/v1/auth/staff/google returns public Google-sign-in
+ * configuration; POST /api/v1/auth/staff/google verifies a credential and creates
  * the application's normal staff session.</p>
  *
  * @author SmartParking Team
  */
-@WebServlet(name = "GoogleLoginAPIController", urlPatterns = { "/api/v1/auth/google" })
+@WebServlet(name = "GoogleLoginAPIController", urlPatterns = { "/api/v1/auth/staff/google" })
 public class GoogleLoginAPIController extends BaseHttpServlet {
 
     private final StaffJpaController staffDao = JpaFactory.getStaffController();

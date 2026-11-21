@@ -13,7 +13,7 @@ import utils.SessionManager;
 
 /** Supplies filterable manager analytics and historical reports. */
 @WebServlet(name = "ReportController", urlPatterns = {
-    "/ReportController", "/api/v1/admin/reports"
+    "/api/v1/reports"
 })
 public class ReportController extends BaseHttpServlet {
 
@@ -27,7 +27,7 @@ public class ReportController extends BaseHttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         JsonResponse.prepare(response);
-        if (AuthUtils.requireRole(request, response, sessions, "manager") == null) {
+        if (AuthUtils.requireRole(request, response, sessions, "admin", "manager") == null) {
             return;
         }
         try {

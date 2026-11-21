@@ -18,21 +18,24 @@ import javax.servlet.http.HttpServletResponse;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.persistence.EntityManager;
-import service.OverstayDebtService;
-import service.OverstayDebtService.SettlementResult;
 import utils.AuthUtils;
 import utils.DebtPaymentInstructions;
-import utils.GmailNotifier;
 import utils.InputValidator;
 import utils.JpaFactory;
 import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
- * Parking blacklist API. Gate staff submit reports; managers and admins review
- * them and own all mutations of the effective blacklist.
+ * Parking blacklist API ({@code /api/v1/blacklist}, {@code /api/v1/blacklist-reports}).
+ * Gate staff submit reports; managers and admins review them and own all mutations
+ * of the effective blacklist.
  */
-@WebServlet(name = "BlacklistController", urlPatterns = { "/api/v1/blacklist", "/api/v1/blacklist/*" })
+@WebServlet(name = "BlacklistController", urlPatterns = {
+    "/api/v1/blacklist",
+    "/api/v1/blacklist/*",
+    "/api/v1/blacklist-reports",
+    "/api/v1/blacklist-reports/*"
+})
 public class BlacklistController extends BaseHttpServlet {
 
     private final ConcurrentHashMap<Integer, String> noShowEmailMap = new ConcurrentHashMap<>();
@@ -41,8 +44,6 @@ public class BlacklistController extends BaseHttpServlet {
     private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
     private final BlacklistJpaController blacklist = JpaFactory.getBlacklistController();
     private final OverstayDebtJpaController debts = JpaFactory.getOverstayDebtController();
-    private final OverstayDebtService debtService = new OverstayDebtService(
-            debts, JpaFactory.getBlacklistController());
 
     @Override protected String getAllowedMethods() { return "GET, POST, PUT, DELETE, OPTIONS"; }
 
@@ -54,12 +55,22 @@ public class BlacklistController extends BaseHttpServlet {
         if (auth == null) {
             return;
         }
+        String sp = request.getServletPath();
+        String[] segs = pathSegments(request);
         try {
-            if ("/reports".equals(request.getPathInfo())) {
-                List<BlacklistReportRecord> reports = "staff".equalsIgnoreCase(auth.role)
+            if ("/api/v1/blacklist-reports".equals(sp)) {
+                if (segs.length != 0) {
+                    JsonResponse.errorCode(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND", "Endpoint not found.");
+                    return;
+                }
+                List<BlacklistReportRecord> reports = !auth.canReview()
                         ? blacklist.findReports(auth.staffId)
                         : blacklist.findReports(null);
                 JsonResponse.ok(response, "reports", reports);
+                return;
+            }
+            if (!"/api/v1/blacklist".equals(sp) || segs.length != 0) {
+                JsonResponse.errorCode(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND", "Endpoint not found.");
                 return;
             }
             List<BlacklistRecord> entries = new ArrayList<>(blacklist.findAll());
@@ -129,23 +140,29 @@ public class BlacklistController extends BaseHttpServlet {
         request.setCharacterEncoding("UTF-8");
         AuthContext auth = authenticate(request, response);
         if (auth == null) return;
+        String[] segs = pathSegments(request);
+        if (!"/api/v1/blacklist".equals(request.getServletPath()) || segs.length != 1) {
+            JsonResponse.errorCode(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND", "Endpoint not found.");
+            return;
+        }
         if (!requireReviewer(auth, response)) return;
-        handleUpdate(request, response, auth.staffId);
+        handleUpdate(request, response, auth.staffId, segs[0]);
     }
 
     @Override
     protected void doDelete(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
+        request.setCharacterEncoding("UTF-8");
         AuthContext auth = authenticate(request, response);
         if (auth == null) return;
-        if (!requireReviewer(auth, response)) return;
-        String action = request.getPathInfo();
-        if (action != null && (action.startsWith("/debt/") || action.startsWith("/overstay-debt/"))) {
-            handleDeleteDebt(request, response, auth.staffId);
-        } else {
-            handleDelete(request, response, auth.staffId);
+        String[] segs = pathSegments(request);
+        if (!"/api/v1/blacklist".equals(request.getServletPath()) || segs.length != 1) {
+            JsonResponse.errorCode(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND", "Endpoint not found.");
+            return;
         }
+        if (!requireReviewer(auth, response)) return;
+        handleDelete(response, auth.staffId, segs[0]);
     }
 
     @Override
@@ -158,48 +175,45 @@ public class BlacklistController extends BaseHttpServlet {
             return;
         }
 
-        String action = request.getPathInfo();
-        if (action == null || action.isEmpty() || "/".equals(action)) {
+        String sp = request.getServletPath();
+        String[] segs = pathSegments(request);
+        if ("/api/v1/blacklist".equals(sp) && segs.length == 0) {
             if (!requireReviewer(auth, response)) return;
             handleCreate(request, response, auth.staffId);
-        } else if ("/update".equals(action) || action.matches("^/\\d+$")) {
-            if (!requireReviewer(auth, response)) return;
-            handleUpdate(request, response, auth.staffId);
-        } else if ("/delete".equals(action) || action.matches("^/delete/\\d+$")) {
-            if (!requireReviewer(auth, response)) return;
-            handleDelete(request, response, auth.staffId);
-        } else if ("/debt/delete".equals(action) || action.matches("^/debt/delete/\\d+$")) {
-            if (!requireReviewer(auth, response)) return;
-            handleDeleteDebt(request, response, auth.staffId);
-        } else if ("/debt/payment-request".equals(action)) {
-            handleSendDebtPaymentRequest(request, response, auth.staffId);
-        } else if ("/reports".equals(action)) {
+        } else if ("/api/v1/blacklist-reports".equals(sp) && segs.length == 0) {
             handleCreateReport(request, response, auth.staffId);
-        } else if ("/reports/review".equals(action) || action.matches("^/reports/\\d+/review$")) {
+        } else if ("/api/v1/blacklist-reports".equals(sp) && segs.length == 2
+                && ("approve".equalsIgnoreCase(segs[1]) || "reject".equalsIgnoreCase(segs[1]))) {
             if (!requireReviewer(auth, response)) return;
-            handleReviewReport(request, response, auth.staffId);
+            handleReviewReport(request, response, auth.staffId, segs[0], segs[1].toUpperCase(Locale.ROOT));
         } else {
             JsonResponse.errorCode(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND", "Endpoint not found.");
         }
     }
 
+    private PayloadParams parsePayload(HttpServletRequest request) throws IOException {
+        String raw = readBody(request);
+        return new PayloadParams(request, parseJsonObject(raw), parseFormBody(raw));
+    }
+
     private void handleCreateReport(HttpServletRequest request, HttpServletResponse response, int staffId)
             throws IOException {
-        if (!validateReport(request, response)) {
+        PayloadParams p = parsePayload(request);
+        if (!validateReport(p, response)) {
             return;
         }
-        Integer bookingId = trim(request.getParameter("bookingId")) == null
-                ? null : parsePositiveId(request.getParameter("bookingId"));
-        if (trim(request.getParameter("bookingId")) != null && bookingId == null) {
+        String bookingIdRaw = p.get("bookingId");
+        Integer bookingId = bookingIdRaw == null ? null : parsePositiveInt(bookingIdRaw);
+        if (bookingIdRaw != null && bookingId == null) {
             JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_BOOKING_ID",
                     "Booking ID must be a positive number.");
             return;
         }
         try {
             BlacklistReportRecord report = blacklist.createReport(
-                    request.getParameter("customerName"), request.getParameter("email"),
-                    request.getParameter("licensePlate"), request.getParameter("reason"),
-                    request.getParameter("evidenceUrl"), bookingId, staffId);
+                    p.get("customerName"), p.get("email"),
+                    p.get("licensePlate"), p.get("reason"),
+                    p.get("evidenceUrl"), bookingId, staffId);
             JsonResponse.created(response, "message", "Violation report submitted for review.", "report", report);
         } catch (BlacklistException exception) {
             writeBlacklistError(response, exception);
@@ -210,17 +224,11 @@ public class BlacklistController extends BaseHttpServlet {
         }
     }
 
-    private void handleReviewReport(HttpServletRequest request, HttpServletResponse response, int staffId)
-            throws IOException {
-        Integer reportId = parsePositiveId(request.getParameter("reportId"));
-        if (reportId == null && request.getPathInfo() != null) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/reports/(\\d+)/review$").matcher(request.getPathInfo());
-            if (m.find()) {
-                reportId = parsePositiveId(m.group(1));
-            }
-        }
-        String decision = trim(request.getParameter("decision"));
-        String reviewNote = trim(request.getParameter("reviewNote"));
+    private void handleReviewReport(HttpServletRequest request, HttpServletResponse response,
+            int staffId, String reportIdRaw, String decision) throws IOException {
+        Integer reportId = parsePositiveInt(reportIdRaw);
+        PayloadParams p = parsePayload(request);
+        String reviewNote = p.get("reviewNote");
         if (reportId == null) {
             JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_REPORT_ID",
                     "Invalid blacklist report ID.");
@@ -258,13 +266,14 @@ public class BlacklistController extends BaseHttpServlet {
 
     private void handleCreate(HttpServletRequest request, HttpServletResponse response, int staffId)
             throws IOException {
-        if (!validate(request, response)) {
+        PayloadParams p = parsePayload(request);
+        if (!validate(p, response)) {
             return;
         }
         try {
-            BlacklistRecord record = blacklist.create(request.getParameter("customerName"),
-                    request.getParameter("email"), request.getParameter("licensePlate"),
-                    request.getParameter("reason"), staffId);
+            BlacklistRecord record = blacklist.create(p.get("customerName"),
+                    p.get("email"), p.get("licensePlate"),
+                    p.get("reason"), staffId);
             JsonResponse.created(response, "message", "Customer added to blacklist.", "entry", record);
         } catch (BlacklistException exception) {
             writeBlacklistError(response, exception);
@@ -275,26 +284,21 @@ public class BlacklistController extends BaseHttpServlet {
         }
     }
 
-    private void handleUpdate(HttpServletRequest request, HttpServletResponse response, int staffId)
+    private void handleUpdate(HttpServletRequest request, HttpServletResponse response, int staffId, String idRaw)
             throws IOException {
-        Integer blacklistId = parsePositiveId(request.getParameter("blacklistId"));
-        if (blacklistId == null && request.getPathInfo() != null) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/(\\d+)$").matcher(request.getPathInfo());
-            if (m.find()) {
-                blacklistId = parsePositiveId(m.group(1));
-            }
-        }
+        Integer blacklistId = parsePositiveInt(idRaw);
         if (blacklistId == null) {
             JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_ID", "Invalid blacklist ID.");
             return;
         }
-        if (!validate(request, response)) {
+        PayloadParams p = parsePayload(request);
+        if (!validate(p, response)) {
             return;
         }
         try {
             BlacklistRecord record = blacklist.update(blacklistId.intValue(),
-                    request.getParameter("customerName"), request.getParameter("email"),
-                    request.getParameter("licensePlate"), request.getParameter("reason"), staffId);
+                    p.get("customerName"), p.get("email"),
+                    p.get("licensePlate"), p.get("reason"), staffId);
             JsonResponse.ok(response, "message", "Blacklist entry updated.", "entry", record);
         } catch (BlacklistException exception) {
             writeBlacklistError(response, exception);
@@ -305,19 +309,9 @@ public class BlacklistController extends BaseHttpServlet {
         }
     }
 
-    private void handleDelete(HttpServletRequest request, HttpServletResponse response, int staffId)
+    private void handleDelete(HttpServletResponse response, int staffId, String rawId)
             throws IOException {
-        String rawId = request.getParameter("blacklistId");
-        if (rawId == null && request.getPathInfo() != null) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/(?:delete/)?(-?\\d+)$").matcher(request.getPathInfo());
-            if (m.find()) {
-                rawId = m.group(1);
-            }
-        }
-        Integer blacklistId = null;
-        try {
-            blacklistId = Integer.parseInt(rawId);
-        } catch (Exception ignored) {}
+        Integer blacklistId = parseSignedInt(rawId);
 
         if (blacklistId == null) {
             JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_ID", "Invalid blacklist ID.");
@@ -369,11 +363,11 @@ public class BlacklistController extends BaseHttpServlet {
         }
     }
 
-    private boolean validate(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String name = trim(request.getParameter("customerName"));
-        String email = trim(request.getParameter("email"));
-        String plate = trim(request.getParameter("licensePlate"));
-        String reason = trim(request.getParameter("reason"));
+    private boolean validate(PayloadParams p, HttpServletResponse response) throws IOException {
+        String name = p.get("customerName");
+        String email = p.get("email");
+        String plate = p.get("licensePlate");
+        String reason = p.get("reason");
         if (name == null || name.length() > 100 || !InputValidator.isValidVietnameseName(name)) {
             JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_NAME",
                     "Enter a valid customer name.");
@@ -402,12 +396,12 @@ public class BlacklistController extends BaseHttpServlet {
         return true;
     }
 
-    private boolean validateReport(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!validate(request, response)) {
+    private boolean validateReport(PayloadParams p, HttpServletResponse response) throws IOException {
+        if (!validate(p, response)) {
             return false;
         }
-        String reason = trim(request.getParameter("reason"));
-        String evidenceUrl = trim(request.getParameter("evidenceUrl"));
+        String reason = p.get("reason");
+        String evidenceUrl = p.get("evidenceUrl");
         if (reason == null) {
             JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "REASON_REQUIRED",
                     "A violation reason is required.");
@@ -448,86 +442,6 @@ public class BlacklistController extends BaseHttpServlet {
         return false;
     }
 
-    private void handleDeleteDebt(HttpServletRequest request, HttpServletResponse response, int staffId)
-            throws IOException {
-        Integer debtId = parsePositiveId(request.getParameter("debtId"));
-        if (debtId == null && request.getPathInfo() != null) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/(?:(?:overstay-)?debt/(?:delete/)?)?(\\d+)$").matcher(request.getPathInfo());
-            if (m.find()) {
-                debtId = parsePositiveId(m.group(1));
-            }
-        }
-        if (debtId == null) {
-            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_DEBT_ID",
-                    "Invalid debt ID.");
-            return;
-        }
-        try {
-            SettlementResult result = debtService.cancel(debtId.intValue());
-            if (!result.isSettled()) {
-                JsonResponse.errorCode(response, HttpServletResponse.SC_CONFLICT, "DEBT_NOT_PAYABLE",
-                        "This debt was not found or is no longer active.");
-                return;
-            }
-            try {
-                JpaFactory.getAuditlogController().record(Integer.valueOf(staffId),
-                        "OVERSTAY_DEBT_CANCELLED_BY_STAFF", "OverstayDebt",
-                        String.valueOf(debtId), "Financial blacklist removed="
-                                + result.isBlacklistRemoved());
-            } catch (RuntimeException auditException) {
-                log("Unable to record debt cancellation audit", auditException);
-            }
-            JsonResponse.ok(response, "message", "Debt cancelled and financial blacklist removed.",
-                    "debtId", debtId, "status", "CANCELLED", "blacklistRemoved", result.isBlacklistRemoved());
-        } catch (RuntimeException exception) {
-            log("Unable to delete financial debt", exception);
-            JsonResponse.errorCode(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "SYSTEM_UNAVAILABLE", "Unable to cancel this debt and remove its blacklist restriction.");
-        }
-    }
-
-    private void handleSendDebtPaymentRequest(HttpServletRequest request,
-            HttpServletResponse response, int staffId) throws IOException {
-        Integer debtId = parsePositiveId(request.getParameter("debtId"));
-        if (debtId == null) {
-            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_DEBT_ID",
-                    "Invalid debt ID.");
-            return;
-        }
-        try {
-            OverstayDebt debt = debts.findById(debtId.intValue());
-            if (debt == null) {
-                JsonResponse.errorCode(response, HttpServletResponse.SC_NOT_FOUND, "DEBT_NOT_FOUND",
-                        "Debt was not found.");
-                return;
-            }
-            if (!DebtPaymentInstructions.isEligible(debt)) {
-                JsonResponse.errorCode(response, HttpServletResponse.SC_CONFLICT, "PAYMENT_REQUEST_NOT_ELIGIBLE",
-                        "Payment requests are available only for active debts with a valid email address.");
-                return;
-            }
-            if (!GmailNotifier.sendGuestDebtPaymentRequest(debt)) {
-                JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_GATEWAY, "EMAIL_DELIVERY_FAILED",
-                        "Unable to deliver the payment request email. Check the SMTP configuration and try again.");
-                return;
-            }
-            try {
-                JpaFactory.getAuditlogController().record(Integer.valueOf(staffId),
-                        "GUEST_DEBT_PAYMENT_REQUEST_SENT", "OverstayDebt", String.valueOf(debtId),
-                        "recipient=" + debt.getCustomerEmail() + "; reference="
-                                + DebtPaymentInstructions.reference(debt));
-            } catch (RuntimeException auditException) {
-                log("Payment request sent but audit logging failed", auditException);
-            }
-            JsonResponse.ok(response, "message", "Payment request sent to " + debt.getCustomerEmail() + ".",
-                    "debtId", debtId);
-        } catch (RuntimeException exception) {
-            log("Unable to send guest debt payment request", exception);
-            JsonResponse.errorCode(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "SYSTEM_UNAVAILABLE", "Unable to send this payment request.");
-        }
-    }
-
     private Map<String, Object> debtMap(OverstayDebt debt) {
         Object paymentRequest = !DebtPaymentInstructions.isEligible(debt) ? null : JsonResponse.obj(
                 "bankName", DebtPaymentInstructions.BANK_NAME, "accountName", DebtPaymentInstructions.ACCOUNT_NAME,
@@ -553,17 +467,24 @@ public class BlacklistController extends BaseHttpServlet {
         JsonResponse.errorCode(response, status, exception.getCode(), exception.getMessage());
     }
 
-    private Integer parsePositiveId(String value) {
-        try {
-            int parsed = Integer.parseInt(value);
-            return parsed > 0 ? Integer.valueOf(parsed) : null;
-        } catch (Exception exception) {
-            return null;
-        }
-    }
-
     private String trim(String value) {
         return value == null || value.trim().isEmpty() ? null : value.trim();
+    }
+
+    private final class PayloadParams {
+        private final HttpServletRequest request;
+        private final com.google.gson.JsonObject json;
+        private final Map<String, String> form;
+
+        private PayloadParams(HttpServletRequest request, com.google.gson.JsonObject json, Map<String, String> form) {
+            this.request = request;
+            this.json = json;
+            this.form = form;
+        }
+
+        private String get(String key) {
+            return trim(extractParam(request, json, form, key));
+        }
     }
 
     private static final class AuthContext {

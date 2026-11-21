@@ -1,42 +1,87 @@
 package controller;
 
-import dao.SystemNotificationJpaController;
-import dto.Customer;
-import dto.Staff;
-import dto.SystemNotification;
-import utils.JpaFactory;
-import utils.JsonResponse;
-
-import javax.servlet.ServletException;
-import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
 
+import javax.servlet.ServletException;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import com.google.gson.JsonObject;
+
+import dao.SystemNotificationJpaController;
+import dto.SystemNotification;
+import utils.AuthUtils;
+import utils.HelperUtils;
+import utils.JpaFactory;
+import utils.JsonResponse;
+import utils.SessionManager;
+
 /**
- * Controller providing REST API endpoints for global system notifications.
- * Supports retrieval, real-time unread counts, and read status management for
- * administrative staff, parking attendants, and logged-in customers.
+ * Provides REST endpoints for system notifications, authenticated strictly via
+ * {@code SP_CUST_AUTH} (customer portal) or {@code SP_AUTH} (staff/admin portal).
+ *
+ * <ul>
+ *   <li>{@code GET  /api/v1/customer/notifications} — customer's notifications</li>
+ *   <li>{@code POST /api/v1/customer/notifications/read-all} — mark customer notifications read</li>
+ *   <li>{@code POST /api/v1/customer/notifications/{id}/read} — mark single notification read</li>
+ *   <li>{@code GET  /api/v1/me/notifications} — staff member's role notifications</li>
+ *   <li>{@code POST /api/v1/me/notifications/read-all} — mark staff role notifications read</li>
+ *   <li>{@code POST /api/v1/me/notifications/{id}/read} — mark single notification read</li>
+ *   <li>{@code POST /api/v1/notifications} — publish announcement (admin, manager, staff)</li>
+ * </ul>
  */
-@WebServlet(name = "NotificationAPIController", urlPatterns = {"/api/v1/notifications", "/api/v1/notifications/*"})
-public class NotificationAPIController extends HttpServlet {
+@WebServlet(name = "NotificationAPIController", urlPatterns = {
+        "/api/v1/customer/notifications",
+        "/api/v1/customer/notifications/*",
+        "/api/v1/me/notifications",
+        "/api/v1/me/notifications/*",
+        "/api/v1/notifications" })
+public class NotificationAPIController extends BaseHttpServlet {
+
+    private static final long serialVersionUID = 1L;
 
     private final SystemNotificationJpaController notificationDao = JpaFactory.getSystemNotificationController();
+    private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
+
+    @Override
+    protected String getAllowedMethods() {
+        return "GET, POST, OPTIONS";
+    }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Credentials", "true");
+        JsonResponse.prepare(response);
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
 
-        String role = resolveRole(request);
-        Integer customerId = resolveCustomerId(request);
+        String path = apiPath(request);
+        String role;
+        Integer customerId = null;
+
+        if ("/api/v1/customer/notifications".equals(path)) {
+            customerId = resolveCustomerId(request);
+            if (customerId == null) {
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized");
+                return;
+            }
+            role = "CUSTOMER";
+        } else if ("/api/v1/me/notifications".equals(path)) {
+            String token = AuthUtils.requireAuthenticated(request, response, sessionManager);
+            if (token == null) return;
+            String staffRole = sessionManager.getRoleByToken(token);
+            role = staffRole != null && !staffRole.trim().isEmpty()
+                    ? staffRole.trim().toUpperCase(Locale.ROOT) : "STAFF";
+        } else {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+            return;
+        }
 
         int limit = 50;
         String limitParam = request.getParameter("limit");
@@ -47,7 +92,6 @@ public class NotificationAPIController extends HttpServlet {
         }
 
         List<SystemNotification> list = notificationDao.findNotificationsForUser(role, customerId, limit);
-
         SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
         isoFmt.setTimeZone(TimeZone.getTimeZone("UTC"));
 
@@ -69,93 +113,89 @@ public class NotificationAPIController extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        response.setHeader("Access-Control-Allow-Origin", "*");
-        response.setHeader("Access-Control-Allow-Credentials", "true");
+        JsonResponse.prepare(response);
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
 
-        String action = request.getParameter("action");
-        if ("mark-read".equalsIgnoreCase(action)) {
-            String idStr = request.getParameter("id");
-            if (idStr != null && !idStr.trim().isEmpty()) {
-                try {
-                    int id = Integer.parseInt(idStr.trim());
-                    boolean ok = notificationDao.markAsRead(id);
-                    JsonResponse.status(response, HttpServletResponse.SC_OK, ok);
-                    return;
-                } catch (NumberFormatException ignored) {}
-            }
-            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid notification ID");
+        String servletPath = request.getServletPath();
+        String path = apiPath(request);
+
+        if ("/api/v1/notifications".equals(path)) {
+            handleCreateAnnouncement(request, response);
             return;
         }
 
-        if ("mark-all-read".equalsIgnoreCase(action)) {
-            String role = resolveRole(request);
+        if ("/api/v1/customer/notifications".equals(servletPath)) {
             Integer customerId = resolveCustomerId(request);
+            if (customerId == null) {
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized");
+                return;
+            }
+            handleMarkAction(request, response, "CUSTOMER", customerId);
+            return;
+        }
+
+        if ("/api/v1/me/notifications".equals(servletPath)) {
+            String token = AuthUtils.requireAuthenticated(request, response, sessionManager);
+            if (token == null) return;
+            String staffRole = sessionManager.getRoleByToken(token);
+            String role = staffRole != null && !staffRole.trim().isEmpty()
+                    ? staffRole.trim().toUpperCase(Locale.ROOT) : "STAFF";
+            handleMarkAction(request, response, role, null);
+            return;
+        }
+
+        JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+    }
+
+    private void handleMarkAction(HttpServletRequest request, HttpServletResponse response,
+            String role, Integer customerId) throws IOException {
+        String[] segs = pathSegments(request);
+        if (segs.length == 1 && "read-all".equals(segs[0])) {
             notificationDao.markAllAsRead(role, customerId);
             JsonResponse.ok(response, "message", "All marked as read");
             return;
         }
-
-        // Custom notification creation (Admin / Staff only)
-        String role = resolveRole(request);
-        if ("ADMIN".equalsIgnoreCase(role) || "STAFF".equalsIgnoreCase(role) || "MANAGER".equalsIgnoreCase(role)) {
-            String title = request.getParameter("title");
-            String body = request.getParameter("body");
-            String targetRole = request.getParameter("targetRole");
-            String eventType = request.getParameter("eventType");
-
-            if (title != null && !title.trim().isEmpty()) {
-                SystemNotification notif = new SystemNotification();
-                notif.setTitle(title.trim());
-                notif.setBody(body != null ? body.trim() : "");
-                notif.setTargetRole(targetRole != null && !targetRole.trim().isEmpty() ? targetRole.trim() : "ALL");
-                notif.setEventType(eventType != null && !eventType.trim().isEmpty() ? eventType.trim() : "CUSTOM_ANNOUNCEMENT");
-                notif.setCreatedAt(new Date());
-                notif.setIsRead(false);
-                notificationDao.create(notif);
-
-                JsonResponse.created(response, "notificationId", notif.getNotificationId());
+        if (segs.length == 2 && "read".equals(segs[1])) {
+            Integer id = parsePositiveInt(segs[0]);
+            if (id == null) {
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid notification ID");
                 return;
             }
+            boolean ok = notificationDao.markAsRead(id);
+            JsonResponse.status(response, HttpServletResponse.SC_OK, ok);
+            return;
         }
-
-        JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid request action");
+        JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Invalid notification action");
     }
 
-    private String resolveRole(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            Object staffObj = session.getAttribute("staff");
-            if (staffObj instanceof Staff) {
-                Staff s = (Staff) staffObj;
-                return s.getRole() != null ? s.getRole().trim().toUpperCase() : "STAFF";
-            }
-            Object custObj = session.getAttribute("customer");
-            if (custObj instanceof Customer) {
-                return "CUSTOMER";
-            }
+    private void handleCreateAnnouncement(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        if (AuthUtils.requireRole(request, response, sessionManager, "admin", "manager", "staff") == null) {
+            return;
         }
-        // Fallback header for API clients
-        String roleHeader = request.getHeader("X-User-Role");
-        if (roleHeader != null && !roleHeader.trim().isEmpty()) {
-            return roleHeader.trim().toUpperCase();
-        }
-        return "CUSTOMER";
-    }
+        String rawBody = readBody(request);
+        JsonObject json = parseJsonObject(rawBody);
+        Map<String, String> form = parseFormBody(rawBody);
 
-    private Integer resolveCustomerId(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            Object custObj = session.getAttribute("customer");
-            if (custObj instanceof Customer) {
-                return ((Customer) custObj).getCustomerId();
-            }
+        String title = extractParam(request, json, form, "title");
+        String body = extractParam(request, json, form, "body");
+        String targetRole = extractParam(request, json, form, "targetRole");
+        String eventType = extractParam(request, json, form, "eventType");
+
+        if (title == null || title.trim().isEmpty()) {
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Notification title is required.");
+            return;
         }
-        String custIdHeader = request.getHeader("X-Customer-Id");
-        if (custIdHeader != null && !custIdHeader.trim().isEmpty()) {
-            try {
-                return Integer.parseInt(custIdHeader.trim());
-            } catch (NumberFormatException ignored) {}
-        }
-        return null;
+
+        SystemNotification notif = new SystemNotification();
+        notif.setTitle(title.trim());
+        notif.setBody(body != null ? body.trim() : "");
+        notif.setTargetRole(targetRole != null && !targetRole.trim().isEmpty() ? targetRole.trim() : "ALL");
+        notif.setEventType(eventType != null && !eventType.trim().isEmpty() ? eventType.trim() : "CUSTOM_ANNOUNCEMENT");
+        notif.setCreatedAt(new Date());
+        notif.setIsRead(false);
+        notificationDao.create(notif);
+
+        JsonResponse.created(response, "notificationId", notif.getNotificationId());
     }
 }

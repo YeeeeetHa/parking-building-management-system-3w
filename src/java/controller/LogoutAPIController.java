@@ -26,13 +26,12 @@ import utils.SessionManager;
  *
  * <p>Endpoints:
  * <ul>
- *   <li>POST /api/v1/auth/logout — invalidates active session token and clears auth cookie</li>
- *   <li>GET /api/v1/auth/logout — convenience GET alias delegating to POST handler</li>
+ *   <li>POST /api/v1/auth/staff/logout — invalidates active session token and clears auth cookie</li>
  * </ul></p>
  *
  * @author SmartParking Team
  */
-@WebServlet(name = "LogoutAPIController", urlPatterns = { "/api/v1/auth/logout" })
+@WebServlet(name = "LogoutAPIController", urlPatterns = { "/api/v1/auth/staff/logout" })
 public class LogoutAPIController extends BaseHttpServlet {
 
     // DAO / Service fields
@@ -57,8 +56,7 @@ public class LogoutAPIController extends BaseHttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
-        response.setHeader("Access-Control-Allow-Methods", "POST, GET, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        utils.HelperUtils.setCorsHeaders(response, getAllowedMethods());
 
         try {
             invalidateActiveToken(request);
@@ -70,21 +68,7 @@ public class LogoutAPIController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Handles GET requests for logging out by delegating to the POST handler.
-     *
-     * @param request  the HTTP request
-     * @param response the HTTP response
-     * @throws ServletException if a servlet-specific error occurs
-     * @throws IOException      if an I/O error occurs
-     */
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        doPost(request, response);
-    }
-
-    @Override protected String getAllowedMethods() { return "POST, GET, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "POST, OPTIONS"; }
 
     /**
      * Invalidates the active token retrieved from either the Authorization header

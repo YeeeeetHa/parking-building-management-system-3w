@@ -1,6 +1,9 @@
 package filter;
 
+import constants.ParkingConstants;
 import utils.AuthUtils;
+import utils.CustomerSessionManager;
+import utils.HelperUtils;
 import utils.JpaFactory;
 import utils.SessionManager;
 import java.io.IOException;
@@ -9,16 +12,12 @@ import javax.servlet.annotation.WebFilter;
 import javax.servlet.http.*;
 
 /**
- * Centralizes API authentication for all /api/v1/* endpoints.
- *
- * What this filter does:
- *   1. Skips public endpoints (e.g. /api/v1/bookings/track, auth endpoints)
- *   2. Validates the SP_AUTH token (from Bearer header, cookie, or query param) via SessionManager
- *   3. Injects auth attributes (token, role, staffId) into the request
- *
- * What this filter does NOT do:
- *   - Role-based authorization (controllers still check roles where needed)
- *   - This keeps the filter simple and avoids duplicating per-endpoint role logic.
+ * Centralizes API authentication for all /api/v1/* endpoints across four security zones:
+ * <ul>
+ *   <li>Public auth, reference/guest, and callback routes: /api/v1/auth/*, /api/v1/public/*, /api/v1/callbacks/*</li>
+ *   <li>Customer portal routes: /api/v1/customer/* (enforces SP_CUST_AUTH)</li>
+ *   <li>Staff &amp; internal routes: all other /api/v1/* (enforces SP_AUTH; fail-closed)</li>
+ * </ul>
  */
 @WebFilter(urlPatterns = {"/api/v1/*"})
 public class ApiAuthFilter implements Filter {
@@ -37,15 +36,31 @@ public class ApiAuthFilter implements Filter {
             return;
         }
 
-        String path = request.getRequestURI();
+        String path = normalizeApiPath(request);
 
-        // ── Public endpoints (no auth required) ────────────────
+        // ── Public endpoints: /api/v1/auth/*, /api/v1/public/*, /api/v1/callbacks/* ──
         if (isPublicPath(path)) {
             chain.doFilter(req, res);
             return;
         }
 
-        // ── Validate token ────────────────────────────────────
+        // ── Customer portal endpoints: /api/v1/customer/* ─────
+        if (isCustomerPath(path)) {
+            String custToken = resolveCustomerToken(request);
+            Integer customerId = custToken == null ? null
+                    : CustomerSessionManager.getInstance().getCustomerIdByToken(custToken);
+            if (custToken == null || customerId == null) {
+                writeJsonError(response, 401, "Unauthorized");
+                return;
+            }
+            CustomerSessionManager.getInstance().touchToken(custToken);
+            request.setAttribute("authenticatedCustomerId", customerId);
+            request.setAttribute("authenticatedCustomerToken", custToken);
+            chain.doFilter(req, res);
+            return;
+        }
+
+        // ── Staff / internal endpoints (fail-closed) ──────────
         String token = AuthUtils.resolveToken(request);
         if (token == null || !sessionManager.isValidToken(token)) {
             writeJsonError(response, 401, "Unauthorized");
@@ -54,40 +69,58 @@ public class ApiAuthFilter implements Filter {
 
         // ── Extend session on activity (sliding expiration) ──
         sessionManager.touchToken(token);
+        request.setAttribute("authenticatedStaffToken", token);
 
         chain.doFilter(req, res);
     }
 
-    /**
-     * Paths that do not require authentication.
-     */
+    private String normalizeApiPath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (uri == null) {
+            return "";
+        }
+        int semi = uri.indexOf(';');
+        if (semi >= 0) {
+            uri = uri.substring(0, semi);
+        }
+        String ctx = request.getContextPath();
+        if (ctx != null && !ctx.isEmpty() && uri.startsWith(ctx)) {
+            return uri.substring(ctx.length());
+        }
+        return uri;
+    }
+
     private boolean isPublicPath(String path) {
-        return path.endsWith("/api/v1/bookings/track")
-                // The controller performs customer-session and ownership checks.
-                || path.endsWith("/api/v1/bookings/track/account")
-                || path.endsWith("/api/v1/bookings/track/request-otp")
-                || path.endsWith("/api/v1/bookings/track/verify")
-                || path.endsWith("/api/v1/bookings/track/captcha")
-                || path.endsWith("/api/v1/bookings/customer-cancel")
-                || path.endsWith("/api/v1/slots/summary")
-                || path.endsWith("/api/v1/vehicle-types")
-                || path.endsWith("/api/v1/pricing-rules/public")
-                || path.contains("/api/v1/auth/")
-                // Customer "Report Issue" endpoints are customer-token auth'd
-                // inside the controller (like the customer auth endpoints).
-                || path.contains("/api/v1/customer/issues")
-                || path.contains("/api/v1/customer/auth")
-                // This controller mixes public, customer-auth, and staff-auth actions
-                // and performs the appropriate authorization for each sub-path itself.
-                || path.contains("/api/v1/monthly-pass/")
-                || path.contains("/api/v1/public/")
-                || path.contains("/api/v1/config/public")
-                || (path.contains("/api/v1/payment/") && !path.contains("/api/v1/payments/"))
-                // Guest feedback CAPTCHA challenge is public (like the booking one).
-                || path.endsWith("/api/v1/feedback/captcha")
-                // Customer debt endpoints self-authenticate; VNPay return is public.
-                || path.contains("/api/v1/overstay/")
-                || path.contains("/api/v1/ticket/");
+        return path.equals("/api/v1/auth") || path.startsWith("/api/v1/auth/")
+                || path.equals("/api/v1/public") || path.startsWith("/api/v1/public/")
+                || path.equals("/api/v1/callbacks") || path.startsWith("/api/v1/callbacks/");
+    }
+
+    private boolean isCustomerPath(String path) {
+        return path.equals("/api/v1/customer") || path.startsWith("/api/v1/customer/");
+    }
+
+    private String resolveCustomerToken(HttpServletRequest request) {
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7).trim();
+            if (!token.isEmpty()) {
+                return token;
+            }
+        }
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (Cookie cookie : cookies) {
+                if (ParkingConstants.CUST_AUTH_COOKIE.equals(cookie.getName())) {
+                    String token = HelperUtils.trim(cookie.getValue());
+                    if (!HelperUtils.blank(token)) {
+                        return token;
+                    }
+                }
+            }
+        }
+        String qToken = HelperUtils.trim(request.getParameter("token"));
+        return HelperUtils.blank(qToken) ? null : qToken;
     }
 
     private void writeJsonError(HttpServletResponse response, int status, String message)

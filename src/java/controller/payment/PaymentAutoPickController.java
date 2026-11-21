@@ -17,7 +17,7 @@ import utils.JsonResponse;
 /**
  * Auto-picks a batch of candidate slots for the selected vehicle type and window.
  */
-@WebServlet(name = "PaymentAutoPickController", urlPatterns = { "/api/v1/payment/slots/auto-pick" })
+@WebServlet(name = "PaymentAutoPickController", urlPatterns = { "/api/v1/public/bookings/slots/auto-pick" })
 public class PaymentAutoPickController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -63,5 +63,5 @@ public class PaymentAutoPickController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 }

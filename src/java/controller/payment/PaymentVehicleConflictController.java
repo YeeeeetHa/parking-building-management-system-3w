@@ -15,7 +15,7 @@ import utils.JsonResponse;
 /**
  * Returns whether a vehicle already has an overlapping active booking.
  */
-@WebServlet(name = "PaymentVehicleConflictController", urlPatterns = { "/api/v1/payment/vehicle-conflict" })
+@WebServlet(name = "PaymentVehicleConflictController", urlPatterns = { "/api/v1/public/bookings/vehicle-conflict" })
 public class PaymentVehicleConflictController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -46,5 +46,5 @@ public class PaymentVehicleConflictController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 }

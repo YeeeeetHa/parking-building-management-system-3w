@@ -16,7 +16,7 @@ import utils.SessionManager;
  * Filterable operational dashboard backed by real slot, session, customer,
  * vehicle, settled-payment, adjustment, and monthly-pass data.
  */
-@WebServlet(name = "StaffDashboardController", urlPatterns = { "/api/v1/staff/dashboard" })
+@WebServlet(name = "StaffDashboardController", urlPatterns = { "/api/v1/dashboard/staff" })
 public class StaffDashboardController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -31,7 +31,7 @@ public class StaffDashboardController extends BaseHttpServlet {
             throws ServletException, IOException {
         JsonResponse.prepare(response);
         if (AuthUtils.requireRole(request, response, sessions,
-                "manager", "staff", "attendant") == null) {
+                "admin", "manager", "staff", "attendant") == null) {
             return;
         }
         try {

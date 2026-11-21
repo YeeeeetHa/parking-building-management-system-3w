@@ -14,7 +14,7 @@ import utils.JsonResponse;
 /**
  * Returns a ticket by transaction reference.
  */
-@WebServlet(name = "PaymentTicketController", urlPatterns = { "/api/v1/payment/ticket" })
+@WebServlet(name = "PaymentTicketController", urlPatterns = { "/api/v1/public/bookings/ticket" })
 public class PaymentTicketController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -45,5 +45,5 @@ public class PaymentTicketController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 }

@@ -23,7 +23,7 @@ import utils.VNPayService;
 /**
  * Creates a booking and either starts VNPay or creates a cash/monthly-pass ticket.
  */
-@WebServlet(name = "PaymentCreateController", urlPatterns = { "/api/v1/payment/create" })
+@WebServlet(name = "PaymentCreateController", urlPatterns = { "/api/v1/public/bookings" })
 public class PaymentCreateController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;

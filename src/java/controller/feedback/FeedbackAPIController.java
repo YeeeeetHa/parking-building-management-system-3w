@@ -43,15 +43,25 @@ import utils.JpaFactory;
 import utils.JsonResponse;
 
 /**
- * Accepts customer feedback and lets managers update its workflow status.
+ * Accepts public/customer feedback and lets staff (admin/manager/staff) triage it.
  *
  * <p>Endpoints:
- * POST /api/feedback — submits feedback (multipart/form-data, auth-aware);
- * GET  /api/feedback — lists feedback for managers or a customer's own.</p>
+ * <ul>
+ *   <li>{@code POST /api/v1/public/feedback} — guest feedback submission (multipart/form-data + CAPTCHA)</li>
+ *   <li>{@code POST /api/v1/customer/feedback} — authenticated customer feedback submission</li>
+ *   <li>{@code GET  /api/v1/customer/feedback} — list signed-in customer's own feedback</li>
+ *   <li>{@code GET  /api/v1/feedback} — staff paginated directory</li>
+ *   <li>{@code POST /api/v1/feedback/{id}/acknowledge} — mark Open feedback as Processing</li>
+ *   <li>{@code POST /api/v1/feedback/{id}/resolve} — resolve Processing feedback (Confirmed / Rejected)</li>
+ * </ul></p>
  *
  * @author SmartParking Team
  */
-@WebServlet(name = "FeedbackAPIController", urlPatterns = { "/api/feedback" })
+@WebServlet(name = "FeedbackAPIController", urlPatterns = {
+        "/api/v1/public/feedback",
+        "/api/v1/customer/feedback",
+        "/api/v1/feedback",
+        "/api/v1/feedback/*" })
 @MultipartConfig(
     maxFileSize = 10 * 1024 * 1024,       // 10 MB per file
     maxRequestSize = 50 * 1024 * 1024,     // 50 MB total request
@@ -87,12 +97,27 @@ public class FeedbackAPIController extends BaseHttpServlet {
         JsonResponse.prepare(response);
         request.setCharacterEncoding("UTF-8");
 
+        String servletPath = request.getServletPath();
+        if ("/api/v1/feedback".equals(servletPath)) {
+            handleStaffWorkflowAction(request, response);
+            return;
+        }
+        if (!"/api/v1/public/feedback".equals(servletPath) && !"/api/v1/customer/feedback".equals(servletPath)) {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+            return;
+        }
+
         try {
             // ── 1. Detect auth state ──
-            Integer customerId = resolveCustomerIdFromRequest(request);
+            boolean isCustomerEndpoint = "/api/v1/customer/feedback".equals(servletPath);
+            Integer customerId = isCustomerEndpoint ? resolveCustomerId(request) : resolveCustomerIdFromRequest(request);
             Customer customer = null;
             if (customerId != null) {
                 customer = customerDao.findCustomer(customerId);
+            }
+            if (isCustomerEndpoint && (customerId == null || customer == null)) {
+                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Customer sign-in is required.");
+                return;
             }
             boolean isAuthenticated = customer != null;
 
@@ -219,41 +244,20 @@ public class FeedbackAPIController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Updates a feedback item's workflow status (manager/staff only).
-     *
-     * <p>Actions:
-     * "received" -> Open to Processing;
-     * "resolve"  -> Processing to Confirmed or Rejected (reply required).</p>
-     */
-    @Override
-    protected void doPut(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        JsonResponse.prepare(response);
-        request.setCharacterEncoding("UTF-8");
-
+    private void handleStaffWorkflowAction(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         try {
             String token = requireFeedbackStaff(request, response);
             if (token == null) return;
 
-            String body = readRequestBody(request);
-            String feedbackIdStr = JsonResponse.jsonString(body, "feedbackId");
-            String action = JsonResponse.jsonString(body, "action");
-
-            if (feedbackIdStr == null || feedbackIdStr.trim().isEmpty()) {
-                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "feedbackId is required.");
+            String[] segs = pathSegments(request);
+            if (segs.length != 2) {
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
                 return;
             }
-            if (action == null || action.trim().isEmpty()) {
-                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "action is required (received | resolve).");
-                return;
-            }
-
-            Integer feedbackId;
-            try {
-                feedbackId = Integer.parseInt(feedbackIdStr.trim());
-            } catch (NumberFormatException ex) {
+            Integer feedbackId = parsePositiveInt(segs[0]);
+            String actionSegment = segs[1];
+            if (feedbackId == null) {
                 JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid feedbackId.");
                 return;
             }
@@ -267,7 +271,7 @@ public class FeedbackAPIController extends BaseHttpServlet {
             dto.Staff staff = resolveStaff(token);
             String currentStatus = feedback.getStatus() == null ? "" : feedback.getStatus().trim();
 
-            if ("received".equalsIgnoreCase(action.trim())) {
+            if ("acknowledge".equalsIgnoreCase(actionSegment)) {
                 if (!isOpenStatus(currentStatus)) {
                     JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                             "Only Open feedback can be marked as received.");
@@ -281,9 +285,12 @@ public class FeedbackAPIController extends BaseHttpServlet {
                 return;
             }
 
-            if ("resolve".equalsIgnoreCase(action.trim())) {
-                String decision = JsonResponse.jsonString(body, "decision");
-                String reply = JsonResponse.jsonString(body, "reply");
+            if ("resolve".equalsIgnoreCase(actionSegment)) {
+                String rawBody = readBody(request);
+                com.google.gson.JsonObject json = parseJsonObject(rawBody);
+                Map<String, String> form = parseFormBody(rawBody);
+                String decision = extractParam(request, json, form, "decision");
+                String reply = extractParam(request, json, form, "reply");
 
                 if (!isProcessingStatus(currentStatus)) {
                     JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
@@ -312,7 +319,8 @@ public class FeedbackAPIController extends BaseHttpServlet {
                 return;
             }
 
-            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown action. Use received | resolve.");
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
+                    "Unknown feedback action. Use acknowledge | resolve.");
         } catch (RuntimeException exception) {
             handleError(response, "Unable to update feedback.", exception);
         }
@@ -320,19 +328,29 @@ public class FeedbackAPIController extends BaseHttpServlet {
 
     /**
      * Returns feedback records.
-     * Customer-auth returns only that customer's feedback.
-     * Staff-auth returns all with optional filters.
+     * {@code /api/v1/customer/feedback} returns the customer's own feedback.
+     * {@code /api/v1/feedback} returns all with optional filters for staff/manager/admin.
      */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
-        String contextPath = request.getContextPath(); // e.g. "/Parking_Slot" or ""
+        String contextPath = request.getContextPath();
+        String servletPath = request.getServletPath();
         try {
-            Integer customerId = resolveCustomerIdFromRequest(request);
-            if (customerId != null) {
+            if ("/api/v1/customer/feedback".equals(servletPath)) {
+                Integer customerId = resolveCustomerId(request);
+                if (customerId == null) {
+                    JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Customer sign-in is required.");
+                    return;
+                }
                 List<Feedback> items = feedbackDao.findFeedbackByCustomerId(customerId);
                 JsonResponse.send(response, JsonResponse.mapList(items, fb -> feedbackMap(fb, contextPath)));
+                return;
+            }
+
+            if (!"/api/v1/feedback".equals(servletPath) || pathSegments(request).length != 0) {
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
                 return;
             }
 
@@ -389,7 +407,7 @@ public class FeedbackAPIController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
 
     /* ── Attachment Handling ────────────────── */
 
@@ -572,7 +590,7 @@ public class FeedbackAPIController extends BaseHttpServlet {
     /* ── Internal Utilities ─────────────────── */
 
     private String requireFeedbackStaff(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return AuthUtils.requireRole(request, response, sessionDao, "manager", "staff");
+        return AuthUtils.requireRole(request, response, sessionDao, "admin", "manager", "staff");
     }
 
     /** Resolves the currently authenticated staff member, or null. */

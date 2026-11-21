@@ -20,32 +20,29 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.Scanner;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 /**
- * Administrative controller for staff-led supervision and management of customer accounts.
- * Provides endpoint functionalities for auditing customer directories, reviewing activity histories
- * (including parking reservations and monthly subscription usage), modifying account states (suspension, lockout recovery),
- * and applying security measures such as blacklisting problem accounts or vehicles.
+ * Administrative controller for staff-led supervision and management of customer accounts
+ * ({@code /api/v1/customers}).
  *
  * <p>Endpoints available:
  * <ul>
- *   <li>GET  /api/v1/admin/customers — retrieves a paginated directory of customer accounts with usage metrics</li>
- *   <li>GET  /api/v1/admin/customers/detail?id=XXX — retrieves in-depth history and linked records for an individual account</li>
- *   <li>POST /api/v1/admin/customers/status — modifies account status (ACTIVE, SUSPENDED, LOCKED) and clears security lockouts when reactivated</li>
- *   <li>POST /api/v1/admin/customers/blacklist — records customer identifiers and registered vehicle plates into the facility blacklist</li>
+ *   <li>GET  /api/v1/customers                — retrieves a paginated directory of customer accounts</li>
+ *   <li>GET  /api/v1/customers/{id}           — retrieves in-depth history and linked records</li>
+ *   <li>PUT  /api/v1/customers/{id}/status    — modifies account status (ACTIVE, SUSPENDED, LOCKED)</li>
+ *   <li>POST /api/v1/customers/{id}/blacklist — blacklists customer email &amp; plates</li>
  * </ul>
  * </p>
  *
  * @author SmartParking Team
  */
 @WebServlet(name = "CustomerManagementController", urlPatterns = {
-    "/api/v1/admin/customers",
-    "/api/v1/admin/customers/*"
+    "/api/v1/customers",
+    "/api/v1/customers/*"
 })
 public class CustomerManagementController extends BaseHttpServlet {
 
@@ -62,19 +59,19 @@ public class CustomerManagementController extends BaseHttpServlet {
             throws ServletException, IOException {
         JsonResponse.prepare(response);
 
-        String token = AuthUtils.requireRole(request, response, staffSessionStore, "manager", "staff", "attendant");
+        String token = AuthUtils.requireRole(request, response, staffSessionStore,
+                "admin", "manager", "staff", "attendant");
         if (token == null) {
             return; // AuthUtils has already written the 401/403 response
         }
 
-        String pathInfo = request.getPathInfo();
-        if (pathInfo == null) pathInfo = "";
+        String[] segs = pathSegments(request);
 
         try {
-            if (pathInfo.equals("/detail") || (request.getParameter("id") != null && !request.getParameter("id").trim().isEmpty())) {
-                handleViewCustomerDetail(request, response);
-            } else if (pathInfo.isEmpty() || pathInfo.equals("/") || pathInfo.equals("/list")) {
+            if (segs.length == 0) {
                 handleListAllCustomers(request, response);
+            } else if (segs.length == 1) {
+                handleViewCustomerDetail(response, segs[0]);
             } else {
                 JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
                         "Unknown customer management endpoint requested.");
@@ -86,26 +83,49 @@ public class CustomerManagementController extends BaseHttpServlet {
     }
 
     @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+    protected void doPut(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
+        request.setCharacterEncoding("UTF-8");
 
-        // Customer status changes and direct blacklist enforcement are reviewer-level actions.
         String token = AuthUtils.requireRole(request, response, staffSessionStore, "admin", "manager");
         if (token == null) {
             return;
         }
 
-        String pathInfo = request.getPathInfo();
-        if (pathInfo == null) pathInfo = "";
+        String[] segs = pathSegments(request);
+        String body = readBody(request);
+        try {
+            if (segs.length == 2 && "status".equalsIgnoreCase(segs[1])) {
+                handleUpdateStatus(request, response, body, segs[0]);
+            } else {
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
+                        "Unknown action endpoint for customer management.");
+            }
+        } catch (Exception ex) {
+            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Failed to complete administrative operation: " + ex.getMessage());
+        }
+    }
 
-        String body = readRequestBody(request);
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        JsonResponse.prepare(response);
+        request.setCharacterEncoding("UTF-8");
+
+        // Customer direct blacklist enforcement is a reviewer-level action.
+        String token = AuthUtils.requireRole(request, response, staffSessionStore, "admin", "manager");
+        if (token == null) {
+            return;
+        }
+
+        String[] segs = pathSegments(request);
+        String body = readBody(request);
 
         try {
-            if (pathInfo.equals("/status")) {
-                handleUpdateStatus(response, body);
-            } else if (pathInfo.equals("/blacklist")) {
-                handleBlacklistCustomer(token, response, body);
+            if (segs.length == 2 && "blacklist".equalsIgnoreCase(segs[1])) {
+                handleBlacklistCustomer(token, request, response, body, segs[0]);
             } else {
                 JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
                         "Unknown action endpoint for customer management.");
@@ -173,14 +193,14 @@ public class CustomerManagementController extends BaseHttpServlet {
     /**
      * Retrieves fine-grained transaction history, vehicle list, and subscription details for a targeted customer ID.
      */
-    private void handleViewCustomerDetail(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String idParam = request.getParameter("id");
-        if (idParam == null || idParam.trim().isEmpty()) {
-            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing customer account ID parameter.");
+    private void handleViewCustomerDetail(HttpServletResponse response, String idParam) throws Exception {
+        Integer customerId = parsePositiveInt(idParam);
+        if (customerId == null) {
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid customer account ID.");
             return;
         }
 
-        Customer c = customerDao.findCustomer(Integer.parseInt(idParam.trim()));
+        Customer c = customerDao.findCustomer(customerId.intValue());
         if (c == null) {
             JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
                     "Target customer account was not found in the repository.");
@@ -245,18 +265,20 @@ public class CustomerManagementController extends BaseHttpServlet {
     /**
      * Updates an account's administrative state. Reactivating an account clears previous failed authentication strikes and lift lockouts.
      */
-    private void handleUpdateStatus(HttpServletResponse response, String body) throws Exception {
-        JsonObject json = JsonResponse.parseObject(body);
-        String customerIdStr = JsonResponse.jsonString(json, "customerId");
-        String newStatus = JsonResponse.jsonString(json, "status");
+    private void handleUpdateStatus(HttpServletRequest request, HttpServletResponse response,
+            String body, String pathCustomerId) throws Exception {
+        JsonObject json = parseJsonObject(body);
+        Map<String, String> form = parseFormBody(body);
+        Integer customerId = parsePositiveInt(pathCustomerId);
+        String newStatus = extractParam(request, json, form, "status");
 
-        if (customerIdStr == null || customerIdStr.trim().isEmpty() || newStatus == null || newStatus.trim().isEmpty()) {
+        if (customerId == null || newStatus == null || newStatus.trim().isEmpty()) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                     "Both customer ID and target status are mandatory.");
             return;
         }
 
-        Customer customer = customerDao.findCustomer(Integer.parseInt(customerIdStr.trim()));
+        Customer customer = customerDao.findCustomer(customerId.intValue());
         if (customer == null) {
             JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
                     "Specified customer profile could not be retrieved.");
@@ -285,16 +307,18 @@ public class CustomerManagementController extends BaseHttpServlet {
     /**
      * Enrolls the customer's email address and any associated primary vehicle plates into the facility security blacklist.
      */
-    private void handleBlacklistCustomer(String token, HttpServletResponse response, String body) throws Exception {
-        JsonObject json = JsonResponse.parseObject(body);
-        String customerIdStr = JsonResponse.jsonString(json, "customerId");
-        String reason = JsonResponse.jsonString(json, "reason");
-        if (customerIdStr == null || customerIdStr.trim().isEmpty()) {
-            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Target customer ID must be supplied.");
+    private void handleBlacklistCustomer(String token, HttpServletRequest request,
+            HttpServletResponse response, String body, String pathCustomerId) throws Exception {
+        JsonObject json = parseJsonObject(body);
+        Map<String, String> form = parseFormBody(body);
+        Integer customerId = parsePositiveInt(pathCustomerId);
+        String reason = extractParam(request, json, form, "reason");
+        if (customerId == null) {
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Target customer ID must be valid.");
             return;
         }
 
-        Customer cust = customerDao.findCustomer(Integer.parseInt(customerIdStr.trim()));
+        Customer cust = customerDao.findCustomer(customerId.intValue());
         if (cust == null) {
             JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND,
                     "Specified customer record could not be found.");
@@ -319,12 +343,6 @@ public class CustomerManagementController extends BaseHttpServlet {
 
         JsonResponse.ok(response, "message",
                 "Customer identifiers registered to system blacklist and account status suspended.");
-    }
-
-    private String readRequestBody(HttpServletRequest req) throws IOException {
-        try (Scanner sc = new Scanner(req.getInputStream(), "UTF-8")) {
-            return sc.useDelimiter("\\A").hasNext() ? sc.next() : "";
-        }
     }
 
     private int parsePositiveInt(String raw, int defaultValue, int max) {

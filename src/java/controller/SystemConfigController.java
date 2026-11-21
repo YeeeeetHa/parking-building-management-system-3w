@@ -21,10 +21,10 @@ import utils.SessionManager;
  * Handles administrator system configuration APIs.
  *
  * <p>Endpoints:
- * GET/POST /api/v1/admin/config
- * GET       /api/v1/config/public  (no auth, booking keys only).</p>
+ * GET/PUT /api/v1/system-config
+ * GET     /api/v1/public/config (no auth, public booking/policy keys only).</p>
  */
-@WebServlet(name = "SystemConfigController", urlPatterns = { "/api/v1/admin/config", "/api/v1/config/public" })
+@WebServlet(name = "SystemConfigController", urlPatterns = { "/api/v1/system-config", "/api/v1/public/config" })
 public class SystemConfigController extends BaseHttpServlet {
 
     /* ── Dependencies ───────────────────────── */
@@ -37,7 +37,7 @@ public class SystemConfigController extends BaseHttpServlet {
 
     @Override
     protected String getAllowedMethods() {
-        return "GET, POST, OPTIONS";
+        return "GET, PUT, OPTIONS";
     }
 
     /* ── Internal Utilities ─────────────────── */
@@ -92,8 +92,7 @@ public class SystemConfigController extends BaseHttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         prepareJson(response);
 
-        boolean isPublic = request.getRequestURI() != null
-                && request.getRequestURI().endsWith("/config/public");
+        boolean isPublic = "/api/v1/public/config".equals(apiPath(request));
 
         if (isPublic) {
             handlePublicGet(response);
@@ -149,15 +148,19 @@ public class SystemConfigController extends BaseHttpServlet {
      * @throws IOException if the response cannot be written
      */
     @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    protected void doPut(HttpServletRequest request, HttpServletResponse response) throws IOException {
         prepareJson(response);
         String token = requireAdmin(request, response);
         if (token == null) {
             return;
         }
 
-        String key = HelperUtils.trim(request.getParameter("key"));
-        String value = request.getParameter("value");
+        String rawBody = readBody(request);
+        com.google.gson.JsonObject json = parseJsonObject(rawBody);
+        Map<String, String> form = parseFormBody(rawBody);
+
+        String key = HelperUtils.trim(extractParam(request, json, form, "key"));
+        String value = extractParam(request, json, form, "value");
         String validationError = validate(key, value);
         if (validationError != null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, validationError);

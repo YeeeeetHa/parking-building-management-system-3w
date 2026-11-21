@@ -1,74 +1,61 @@
 package controller;
 
-// Java standard library
 import java.io.IOException;
+import java.util.Map;
 
-// Servlet API
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-// Project DAO / DTO
+import com.google.gson.JsonObject;
+
 import dao.StaffJpaController;
 import dto.Staff;
-
-// Project utilities
 import utils.AuthUtils;
+import utils.HelperUtils;
 import utils.JpaFactory;
 import utils.JsonResponse;
 import utils.PasswordUtils;
 import utils.SessionManager;
 
 /**
- * ProfileController — handles reading and updating staff member profile and credentials.
+ * ProfileController — handles reading and updating the signed-in staff member's own profile &amp; password.
  *
  * <p>Endpoints:
  * <ul>
- *   <li>GET /api/v1/admin/profile — retrieves the profile details of the authenticated staff member</li>
- *   <li>POST /api/v1/admin/profile — updates contact details (email and phone)</li>
- *   <li>PUT /api/v1/admin/profile — changes account password</li>
+ *   <li>{@code GET /api/v1/me/profile} — retrieves the authenticated staff member's profile</li>
+ *   <li>{@code PUT /api/v1/me/profile} — updates contact details (email and phone)</li>
+ *   <li>{@code PUT /api/v1/me/password} — changes account password</li>
  * </ul></p>
- *
- * @author SmartParking Team
  */
-@WebServlet(name = "ProfileController", urlPatterns = {"/api/v1/admin/profile"})
+@WebServlet(name = "ProfileController", urlPatterns = { "/api/v1/me/profile", "/api/v1/me/password" })
 public class ProfileController extends BaseHttpServlet {
 
-    // DAO / Service fields
+    private static final long serialVersionUID = 1L;
+
     private final StaffJpaController staffDao = JpaFactory.getStaffController();
     private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
 
-    // ── HTTP Handlers ──────────────────────────────────────────────
+    @Override
+    protected String getAllowedMethods() {
+        return "GET, PUT, OPTIONS";
+    }
 
-    /**
-     * Handles GET requests to retrieve the profile of the currently logged-in staff.
-     * What it does:
-     * - Checks user authorization by resolving the token from the request cookie/header.
-     * - Extracts the numeric staff ID from the valid token session.
-     * - Queries the database via StaffJpaController to load the staff's profile details.
-     * - Returns HTTP 200 with a JSON representation of the staff ID, name, role, phone, and email.
-     * - If authentication fails or the session is invalid, returns HTTP 401 Unauthorized.
-     *
-     * @param request  the HTTP request
-     * @param response the HTTP response used to write the JSON profile
-     * @throws ServletException if a servlet-specific error occurs
-     * @throws IOException      if an I/O error occurs
-     */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
+
+        if (!"/api/v1/me/profile".equals(apiPath(request))) {
+            JsonResponse.error(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Method not allowed.");
+            return;
+        }
 
         try {
-            // Require valid authentication and get the logged-in staff ID
             String staffIdStr = requireAuthenticatedStaffId(request, response);
-            if (staffIdStr == null) {
-                // If not authenticated, requireAuthenticatedStaffId already responded with HTTP 401
-                return;
-            }
+            if (staffIdStr == null) return;
 
             Integer numericStaffId;
             try {
@@ -78,7 +65,6 @@ public class ProfileController extends BaseHttpServlet {
                 return;
             }
 
-            // Find the staff details in the database
             Staff staff = staffDao.findStaff(numericStaffId);
             if (staff == null) {
                 JsonResponse.send(response, HttpServletResponse.SC_UNAUTHORIZED, JsonResponse.obj("error", "Unauthorized"));
@@ -86,8 +72,6 @@ public class ProfileController extends BaseHttpServlet {
             }
 
             String roleStr = staff.getRole() == null ? "" : staff.getRole().toLowerCase();
-
-            // Build and return the JSON profile payload
             JsonResponse.ok(response, "staff_id", String.valueOf(staff.getStaffId()),
                     "name", JsonResponse.str(staff.getName()), "role", roleStr,
                     "phone", JsonResponse.str(staff.getPhone()), "email", JsonResponse.str(staff.getEmail()));
@@ -97,34 +81,26 @@ public class ProfileController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Handles POST requests to update the staff's contact information (email and phone).
-     * What it does:
-     * - Verifies session authentication.
-     * - Extracts the new `email` and `phone` parameters.
-     * - Validates the email parameter is present and matches general email regex constraints.
-     * - Verifies that the new email address is not already claimed by a different staff member in the DB.
-     * - Updates the contact details in the database using StaffJpaController.
-     * - Returns HTTP 200 on success. If conflict occurs (duplicate email), returns HTTP 409.
-     *
-     * @param request  the HTTP request containing the new email and phone
-     * @param response the HTTP response used to write the JSON result
-     * @throws ServletException if a servlet-specific error occurs
-     * @throws IOException      if an I/O error occurs
-     */
     @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+    protected void doPut(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         JsonResponse.prepare(response);
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
 
+        String path = apiPath(request);
+        if ("/api/v1/me/profile".equals(path)) {
+            handleUpdateProfile(request, response);
+        } else if ("/api/v1/me/password".equals(path)) {
+            handleChangePassword(request, response);
+        } else {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+        }
+    }
+
+    private void handleUpdateProfile(HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
-            // Require valid authentication
             String staffIdStr = requireAuthenticatedStaffId(request, response);
-            if (staffIdStr == null) {
-                return;
-            }
+            if (staffIdStr == null) return;
 
             Integer numericStaffId;
             try {
@@ -134,10 +110,13 @@ public class ProfileController extends BaseHttpServlet {
                 return;
             }
 
-            String email = request.getParameter("email");
-            String phone = request.getParameter("phone");
+            String rawBody = readBody(request);
+            JsonObject json = parseJsonObject(rawBody);
+            Map<String, String> form = parseFormBody(rawBody);
 
-            // Ensure email parameter is specified
+            String email = extractParam(request, json, form, "email");
+            String phone = extractParam(request, json, form, "phone");
+
             if (email == null || email.trim().isEmpty()) {
                 JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Email is required.");
                 return;
@@ -146,20 +125,17 @@ public class ProfileController extends BaseHttpServlet {
             email = email.trim().toLowerCase();
             phone = phone == null ? "" : phone.trim();
 
-            // Validate format constraints
             if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
                 JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid email format.");
                 return;
             }
 
-            // Conflict check: Make sure no other user is already using this email
             if (staffDao.isEmailUsedByAnotherStaff(email, numericStaffId)) {
                 JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
                         "This email is already used by another account.");
                 return;
             }
 
-            // Commit the updated contact details to database
             boolean updated = staffDao.updateOwnContact(numericStaffId, phone, email);
             if (updated) {
                 JsonResponse.ok(response, "message", "Account information updated successfully.");
@@ -173,34 +149,10 @@ public class ProfileController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Handles PUT requests to change the staff's password.
-     * What it does:
-     * - Verifies session authentication.
-     * - Extracts `oldPassword`, `newPassword`, and `confirmPassword` from the HTTP PUT payload parameters.
-     * - Validates that all fields are supplied, match, and that the new password meets the 6-character length minimum.
-     * - Calls StaffJpaController to verify that the `oldPassword` matches the current stored credential.
-     * - Hashes the new password via PasswordUtils and commits the updated hash to the database.
-     * - Returns HTTP 200 on success. If the current password check fails, returns HTTP 401.
-     *
-     * @param request  the HTTP request containing the old and new passwords
-     * @param response the HTTP response used to write the JSON result
-     * @throws ServletException if a servlet-specific error occurs
-     * @throws IOException      if an I/O error occurs
-     */
-    @Override
-    protected void doPut(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        JsonResponse.prepare(response);
-        response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-
+    private void handleChangePassword(HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
-            // Require valid authentication
             String staffIdStr = requireAuthenticatedStaffId(request, response);
-            if (staffIdStr == null) {
-                return;
-            }
+            if (staffIdStr == null) return;
 
             Integer numericStaffId;
             try {
@@ -210,12 +162,14 @@ public class ProfileController extends BaseHttpServlet {
                 return;
             }
 
-            // Extract password modification parameters
-            String oldPassword = request.getParameter("oldPassword");
-            String newPassword = request.getParameter("newPassword");
-            String confirmPassword = request.getParameter("confirmPassword");
+            String rawBody = readBody(request);
+            JsonObject json = parseJsonObject(rawBody);
+            Map<String, String> form = parseFormBody(rawBody);
 
-            // Validate that all fields are supplied
+            String oldPassword = extractParam(request, json, form, "oldPassword");
+            String newPassword = extractParam(request, json, form, "newPassword");
+            String confirmPassword = extractParam(request, json, form, "confirmPassword");
+
             if (oldPassword == null || oldPassword.trim().isEmpty()
                     || newPassword == null || newPassword.trim().isEmpty()
                     || confirmPassword == null || confirmPassword.trim().isEmpty()) {
@@ -223,27 +177,23 @@ public class ProfileController extends BaseHttpServlet {
                 return;
             }
 
-            // Ensure new password and confirm password fields match
             if (!newPassword.equals(confirmPassword)) {
                 JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                         "New password and confirmation do not match.");
                 return;
             }
 
-            // Validate password length constraints
             if (newPassword.trim().length() < 6) {
                 JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                         "New password must be at least 6 characters.");
                 return;
             }
 
-            // Verify current password is correct before allowing change
             if (!staffDao.verifyPasswordByStaffId(numericStaffId, oldPassword.trim())) {
                 JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Current password is incorrect.");
                 return;
             }
 
-            // Hash the new password and update in database
             String newHashedPassword = PasswordUtils.hash(newPassword.trim());
             boolean changed = staffDao.updatePasswordByStaffId(numericStaffId, newHashedPassword);
             if (changed) {
@@ -258,17 +208,8 @@ public class ProfileController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }
-
-    /**
-     * Checks if the user is authenticated, and returns their staff ID.
-     *
-     * @param request  the HTTP request
-     * @param response the HTTP response
-     * @return the staff ID if authenticated, or null if unauthorized
-     * @throws IOException if an I/O error occurs
-     */
-    private String requireAuthenticatedStaffId(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    private String requireAuthenticatedStaffId(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         String token = AuthUtils.requireAuthenticated(request, response, sessionManager);
         if (token == null) return null;
         return sessionManager.getStaffIdByToken(token);

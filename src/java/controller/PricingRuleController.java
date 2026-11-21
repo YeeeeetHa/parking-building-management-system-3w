@@ -5,16 +5,18 @@ import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+
+import com.google.gson.JsonObject;
 
 import dao.AuditlogJpaController;
 import dao.PricingrulesJpaController;
 import dao.PricingrulesJpaController.RevisionResult;
 import dto.Pricingrules;
 import dto.Vehicletype;
-
 import utils.AuthUtils;
 import utils.HelperUtils;
 import utils.JpaFactory;
@@ -22,51 +24,40 @@ import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
- * Handles administrator pricing rule APIs.
+ * Handles pricing rule management APIs.
  *
- * <p>Endpoints: GET/POST /api/v1/admin/pricing-rules.</p>
+ * <ul>
+ *   <li>{@code GET /api/v1/pricing-rules} — list active pricing rules by vehicle type (admin, manager)</li>
+ *   <li>{@code PUT /api/v1/pricing-rules/{id}} — revise an existing pricing rule or create initial rule (admin, manager)</li>
+ * </ul>
  */
-@WebServlet(name = "PricingRuleController", urlPatterns = { "/api/v1/admin/pricing-rules" })
+@WebServlet(name = "PricingRuleController", urlPatterns = {
+        "/api/v1/pricing-rules",
+        "/api/v1/pricing-rules/*" })
 public class PricingRuleController extends BaseHttpServlet {
+
+    private static final long serialVersionUID = 1L;
 
     private final PricingrulesJpaController pricingRuleDao = JpaFactory.getPricingrulesController();
     private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
     private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
 
-    /* ── CORS configuration ────────────────── */
-
     @Override
     protected String getAllowedMethods() {
-        return "GET, POST, OPTIONS";
+        return "GET, PUT, OPTIONS";
     }
 
-    /* ── HTTP Method Handlers ───────────────── */
-
-    /**
-     * Requires admin or manager role.
-     *
-     * @param request the HTTP request
-     * @param response the HTTP response
-     * @return auth token or null
-     * @throws IOException if the error response cannot be written
-     */
     private String requireManager(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return AuthUtils.requireRole(request, response, staffDao, "admin", "manager");
     }
 
-    /* ── Internal Utilities ─────────────────── */
-
-    /**
-     * Returns pricing rules in the JSON shape used by the admin config page.
-     *
-     * @param request the HTTP request
-     * @param response the HTTP response
-     * @throws IOException if the response cannot be written
-     */
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         prepareJson(response);
-        if (requireManager(request, response) == null) {
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
+        if (requireManager(request, response) == null) return;
+        if (pathSegments(request).length != 0) {
+            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
             return;
         }
         try {
@@ -100,28 +91,28 @@ public class PricingRuleController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Updates an existing pricing rule.
-     *
-     * @param request the HTTP request
-     * @param response the HTTP response
-     * @throws IOException if the response cannot be written
-     */
     @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    protected void doPut(HttpServletRequest request, HttpServletResponse response) throws IOException {
         prepareJson(response);
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
         String token = requireManager(request, response);
-        if (token == null) {
-            return;
-        }
+        if (token == null) return;
 
-        Integer ruleId = HelperUtils.parseInteger(request.getParameter("ruleId"));
-        Integer vehicleTypeId = HelperUtils.parseInteger(request.getParameter("vehicleTypeId"));
-        BigDecimal firstHourPrice = parseMoney(request.getParameter("firstHourPrice"));
-        BigDecimal nextHourPrice = parseMoney(request.getParameter("nextHourPrice"));
-        BigDecimal maxDailyPrice = parseMoney(request.getParameter("maxDailyPrice"));
-        boolean active = Boolean.parseBoolean(request.getParameter("isActive"));
-        String description = request.getParameter("description");
+        String rawBody = readBody(request);
+        JsonObject json = parseJsonObject(rawBody);
+        Map<String, String> form = parseFormBody(rawBody);
+
+        String[] segs = pathSegments(request);
+        Integer ruleId = segs.length == 1
+                ? parseNonNegativeInt(segs[0])
+                : parseNonNegativeInt(extractParam(request, json, form, "ruleId"));
+        Integer vehicleTypeId = parsePositiveInt(extractParam(request, json, form, "vehicleTypeId"));
+        BigDecimal firstHourPrice = parseMoney(extractParam(request, json, form, "firstHourPrice"));
+        BigDecimal nextHourPrice = parseMoney(extractParam(request, json, form, "nextHourPrice"));
+        BigDecimal maxDailyPrice = parseMoney(extractParam(request, json, form, "maxDailyPrice"));
+        String isActiveStr = extractParam(request, json, form, "isActive");
+        boolean active = isActiveStr == null || Boolean.parseBoolean(isActiveStr);
+        String description = extractParam(request, json, form, "description");
 
         if (ruleId == null || ruleId < 0 || vehicleTypeId == null || vehicleTypeId <= 0) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "ruleId and vehicleTypeId are required.");
@@ -152,12 +143,6 @@ public class PricingRuleController extends BaseHttpServlet {
         }
     }
 
-    /**
-     * Parses a non-negative money value.
-     *
-     * @param value raw value
-     * @return parsed money or null
-     */
     private BigDecimal parseMoney(String value) {
         try {
             BigDecimal amount = value == null || value.trim().isEmpty()

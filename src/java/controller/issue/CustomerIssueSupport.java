@@ -49,6 +49,12 @@ public final class CustomerIssueSupport {
      * {@code SP_CUST_AUTH} cookie.
      */
     public static Integer resolveCustomerId(HttpServletRequest request) {
+        if (request != null) {
+            Object attr = request.getAttribute("authenticatedCustomerId");
+            if (attr instanceof Integer) {
+                return (Integer) attr;
+            }
+        }
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7).trim();

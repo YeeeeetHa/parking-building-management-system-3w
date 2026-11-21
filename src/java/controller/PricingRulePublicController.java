@@ -26,9 +26,9 @@ import javax.servlet.http.HttpServletResponse;
  * any day of the week.
  *
  * Endpoints:
- * - GET /api/v1/pricing-rules/public
+ * - GET /api/v1/public/pricing-rules
  */
-@WebServlet(name = "PricingRulePublicController", urlPatterns = {"/api/v1/pricing-rules/public"})
+@WebServlet(name = "PricingRulePublicController", urlPatterns = {"/api/v1/public/pricing-rules"})
 public class PricingRulePublicController extends HttpServlet {
 
     /* ── Dependencies ───────────────────────── */

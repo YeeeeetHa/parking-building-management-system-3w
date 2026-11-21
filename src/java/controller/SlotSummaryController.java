@@ -28,12 +28,12 @@ import utils.JsonResponse;
  *
  * <p>Endpoint:
  * <ul>
- *   <li>{@code GET /api/v1/slots/summary} — JSON summary of all slots and zones</li>
+ *   <li>{@code GET /api/v1/public/slots/summary} — JSON summary of all slots and zones</li>
  * </ul></p>
  *
  * @author Walter Otter
  */
-@WebServlet(name = "SlotSummaryController", urlPatterns = {"/api/v1/slots/summary"})
+@WebServlet(name = "SlotSummaryController", urlPatterns = {"/api/v1/public/slots/summary"})
 public class SlotSummaryController extends HttpServlet {
 
     /* ── Dependencies ───────────────────────── */

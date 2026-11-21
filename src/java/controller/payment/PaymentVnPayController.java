@@ -17,7 +17,7 @@ import utils.VNPayService;
 /**
  * VNPay return/callback.
  */
-@WebServlet(name = "PaymentVnPayController", urlPatterns = { "/api/v1/payment/return" })
+@WebServlet(name = "PaymentVnPayController", urlPatterns = { "/api/v1/callbacks/vnpay/bookings" })
 public class PaymentVnPayController extends HttpServlet {
 
     private static final long serialVersionUID = 1L;

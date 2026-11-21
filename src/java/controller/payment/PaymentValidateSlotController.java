@@ -18,7 +18,7 @@ import utils.JsonResponse;
 /**
  * Validates whether a specific slot is still available considering the buffer.
  */
-@WebServlet(name = "PaymentValidateSlotController", urlPatterns = { "/api/v1/payment/validate-slot" })
+@WebServlet(name = "PaymentValidateSlotController", urlPatterns = { "/api/v1/public/bookings/validate-slot" })
 public class PaymentValidateSlotController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -137,5 +137,5 @@ public class PaymentValidateSlotController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 }

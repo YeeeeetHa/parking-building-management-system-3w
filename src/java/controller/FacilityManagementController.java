@@ -26,9 +26,11 @@ import javax.persistence.EntityTransaction;
 import javax.persistence.Query;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
-import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 
 import utils.AuthUtils;
 import utils.HelperUtils;
@@ -74,8 +76,19 @@ import dao.VehicletypeJpaController;
  *   PUT    /vehicle-types
  *   DELETE /vehicle-types
  */
-@WebServlet(name = "FacilityManagementController", urlPatterns = { "/api/v1/admin/facility/*", "/api/v1/admin/hierarchy/*" })
-public class FacilityManagementController extends HttpServlet {
+@WebServlet(name = "FacilityManagementController", urlPatterns = {
+    "/api/v1/buildings",
+    "/api/v1/buildings/*",
+    "/api/v1/floors",
+    "/api/v1/floors/*",
+    "/api/v1/areas",
+    "/api/v1/areas/*",
+    "/api/v1/slots",
+    "/api/v1/slots/*",
+    "/api/v1/vehicle-types",
+    "/api/v1/vehicle-types/*"
+})
+public class FacilityManagementController extends BaseHttpServlet {
 
     private final BuildingJpaController buildingDao = JpaFactory.getBuildingController();
     private final FloorJpaController floorDao = JpaFactory.getFloorController();
@@ -87,77 +100,80 @@ public class FacilityManagementController extends HttpServlet {
     private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
 
     @Override
+    protected String getAllowedMethods() {
+        return "GET, POST, PUT, DELETE, OPTIONS";
+    }
+
+    @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        String token = AuthUtils.requireRole(request, response, sessionDao, "admin");
-        if (token == null) return;
+        JsonResponse.prepare(response);
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
 
-        String path = request.getPathInfo();
-        if (path == null || "/".equals(path)) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return;
-        }
+        String servletPath = request.getServletPath();
+        String[] segs = pathSegments(request);
 
-        switch (path) {
-            case "/buildings":
-                listBuildings(response);
-                break;
-            case "/floors":
-                listFloors(response);
-                break;
-            case "/areas":
-                listAreas(response);
-                break;
-            case "/slots":
+        if ("/api/v1/buildings".equals(servletPath) && segs.length == 0) {
+            if (AuthUtils.requireRole(request, response, sessionDao, "admin", "manager") == null) return;
+            listBuildings(request, response);
+        } else if ("/api/v1/floors".equals(servletPath) && segs.length == 0) {
+            if (AuthUtils.requireRole(request, response, sessionDao, "admin", "manager") == null) return;
+            listFloors(request, response);
+        } else if ("/api/v1/areas".equals(servletPath) && segs.length == 0) {
+            if (AuthUtils.requireRole(request, response, sessionDao, "admin", "manager") == null) return;
+            listAreas(request, response);
+        } else if ("/api/v1/vehicle-types".equals(servletPath) && segs.length == 0) {
+            if (AuthUtils.requireRole(request, response, sessionDao, "admin", "manager") == null) return;
+            listVehicleTypes(response);
+        } else if ("/api/v1/slots".equals(servletPath)) {
+            if (AuthUtils.requireRole(request, response, sessionDao, "admin") == null) return;
+            if (segs.length == 0) {
                 listSlots(response);
-                break;
-            case "/slots/session":
+            } else if ((segs.length == 2 && "session".equals(segs[1]))
+                    || (segs.length == 1 && "session".equals(segs[0]))) {
                 getSlotSession(request, response);
-                break;
-            case "/vehicle-types":
-                listVehicleTypes(response);
-                break;
-            default:
-                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            } else {
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
+            }
+        } else {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
         }
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        JsonResponse.prepare(response);
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
+
         String token = AuthUtils.requireRole(request, response, sessionDao, "admin");
         if (token == null) return;
 
-        String path = request.getPathInfo();
-        if (path == null) { response.setStatus(HttpServletResponse.SC_NOT_FOUND); return; }
-
+        String servletPath = request.getServletPath();
+        String[] segs = pathSegments(request);
         Map<String, String> body = readFormBody(request);
 
         try {
-            switch (path) {
-                case "/buildings":
-                    createBuilding(request, response, body);
-                    break;
-                case "/floors":
-                    createFloor(request, response, body);
-                    break;
-                case "/areas":
-                    createArea(request, response, body);
-                    break;
-                case "/slots":
+            if ("/api/v1/buildings".equals(servletPath) && segs.length == 0) {
+                createBuilding(request, response, body);
+            } else if ("/api/v1/floors".equals(servletPath) && segs.length == 0) {
+                createFloor(request, response, body);
+            } else if ("/api/v1/areas".equals(servletPath) && segs.length == 0) {
+                createArea(request, response, body);
+            } else if ("/api/v1/slots".equals(servletPath)) {
+                if (segs.length == 0) {
                     createSlot(request, response, body);
-                    break;
-                case "/slots/bulk-create":
+                } else if (segs.length == 1 && ("bulk".equals(segs[0]) || "bulk-create".equals(segs[0]))) {
                     bulkCreateSlots(request, response, body);
-                    break;
-                case "/slots/batch":
+                } else if (segs.length == 1 && "batch".equals(segs[0])) {
                     handleSlotsBatchAction(request, response, body);
-                    break;
-                case "/vehicle-types":
-                    createVehicleType(request, response, body);
-                    break;
-                default:
-                    JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found: " + path);
+                } else {
+                    JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found: " + apiPath(request));
+                }
+            } else if ("/api/v1/vehicle-types".equals(servletPath) && segs.length == 0) {
+                createVehicleType(request, response, body);
+            } else {
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found: " + apiPath(request));
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -169,36 +185,34 @@ public class FacilityManagementController extends HttpServlet {
     @Override
     protected void doPut(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        JsonResponse.prepare(response);
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
+
         String token = AuthUtils.requireRole(request, response, sessionDao, "admin");
         if (token == null) return;
 
-        String path = request.getPathInfo();
-        if (path == null) {
-            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Missing path info");
+        String servletPath = request.getServletPath();
+        String[] segs = pathSegments(request);
+        if (segs.length > 1) {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found: " + apiPath(request));
             return;
         }
-
         Map<String, String> body = readFormBody(request);
+        injectPathEntityId(servletPath, segs, body);
 
         try {
-            switch (path) {
-                case "/buildings":
-                    updateBuilding(request, response, body);
-                    break;
-                case "/floors":
-                    updateFloor(request, response, body);
-                    break;
-                case "/areas":
-                    updateArea(request, response, body);
-                    break;
-                case "/slots":
-                    updateSlot(request, response, body);
-                    break;
-                case "/vehicle-types":
-                    updateVehicleType(request, response, body);
-                    break;
-                default:
-                    JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found: " + path);
+            if ("/api/v1/buildings".equals(servletPath)) {
+                updateBuilding(request, response, body);
+            } else if ("/api/v1/floors".equals(servletPath)) {
+                updateFloor(request, response, body);
+            } else if ("/api/v1/areas".equals(servletPath)) {
+                updateArea(request, response, body);
+            } else if ("/api/v1/slots".equals(servletPath)) {
+                updateSlot(request, response, body);
+            } else if ("/api/v1/vehicle-types".equals(servletPath)) {
+                updateVehicleType(request, response, body);
+            } else {
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found: " + apiPath(request));
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -210,42 +224,50 @@ public class FacilityManagementController extends HttpServlet {
     @Override
     protected void doDelete(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        JsonResponse.prepare(response);
+        HelperUtils.setCorsHeaders(response, getAllowedMethods());
+
         String token = AuthUtils.requireRole(request, response, sessionDao, "admin");
         if (token == null) return;
 
-        String path = request.getPathInfo();
-        if (path == null) {
-            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Missing path info");
+        String servletPath = request.getServletPath();
+        String[] segs = pathSegments(request);
+        if (segs.length > 1) {
+            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found: " + apiPath(request));
             return;
         }
-
         Map<String, String> body = readFormBody(request);
+        injectPathEntityId(servletPath, segs, body);
 
         try {
-            switch (path) {
-                case "/buildings":
-                    deleteBuilding(request, response, body);
-                    break;
-                case "/floors":
-                    deleteFloor(request, response, body);
-                    break;
-                case "/areas":
-                    deleteArea(request, response, body);
-                    break;
-                case "/slots":
-                    deleteSlot(request, response, body);
-                    break;
-                case "/vehicle-types":
-                    deleteVehicleType(request, response, body);
-                    break;
-                default:
-                    JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found: " + path);
+            if ("/api/v1/buildings".equals(servletPath)) {
+                deleteBuilding(request, response, body);
+            } else if ("/api/v1/floors".equals(servletPath)) {
+                deleteFloor(request, response, body);
+            } else if ("/api/v1/areas".equals(servletPath)) {
+                deleteArea(request, response, body);
+            } else if ("/api/v1/slots".equals(servletPath)) {
+                deleteSlot(request, response, body);
+            } else if ("/api/v1/vehicle-types".equals(servletPath)) {
+                deleteVehicleType(request, response, body);
+            } else {
+                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found: " + apiPath(request));
             }
         } catch (Exception e) {
             e.printStackTrace();
             String errMsg = e.getMessage() != null && !e.getMessage().trim().isEmpty() ? e.getMessage() : e.getClass().getSimpleName();
             JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Server error: " + errMsg);
         }
+    }
+
+    private void injectPathEntityId(String servletPath, String[] segs, Map<String, String> body) {
+        if (segs == null || segs.length != 1) return;
+        String idVal = segs[0];
+        if ("/api/v1/buildings".equals(servletPath)) body.putIfAbsent("buildingId", idVal);
+        else if ("/api/v1/floors".equals(servletPath)) body.putIfAbsent("floorId", idVal);
+        else if ("/api/v1/areas".equals(servletPath)) body.putIfAbsent("areaId", idVal);
+        else if ("/api/v1/slots".equals(servletPath)) body.putIfAbsent("slotId", idVal);
+        else if ("/api/v1/vehicle-types".equals(servletPath)) body.putIfAbsent("vehicleTypeId", idVal);
     }
 
     // ---------- Helper: System Notification Broadcast ----------
@@ -271,8 +293,13 @@ public class FacilityManagementController extends HttpServlet {
     // ---------- Building Handlers ----------
 
     /** Lists all buildings with aggregated floor, zone, and slot metrics (sorted newest first). */
-    private void listBuildings(HttpServletResponse response) throws IOException {
-        List<Building> buildings = buildingDao.findBuildingEntities();
+    private void listBuildings(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String statusFilter = request.getParameter("status");
+        List<Building> buildings = new ArrayList<>(buildingDao.findBuildingEntities());
+        if (statusFilter != null && !statusFilter.trim().isEmpty()) {
+            String targetStatus = statusFilter.trim();
+            buildings.removeIf(b -> !(b.getStatus() == null ? "ACTIVE" : b.getStatus().trim()).equalsIgnoreCase(targetStatus));
+        }
         buildings.sort((a, b) -> Integer.compare(b.getBuildingId(), a.getBuildingId()));
 
         List<Floor> allFloors = floorDao.findFloorEntities();
@@ -515,8 +542,18 @@ public class FacilityManagementController extends HttpServlet {
     // ---------- Floor Handlers ----------
 
     /** Lists all floors with zone and slot counts (sorted newest first). */
-    private void listFloors(HttpServletResponse response) throws IOException {
-        List<Floor> floors = floorDao.findFloorEntities();
+    /** Lists all floors with zone and slot metrics. */
+    private void listFloors(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Integer buildingIdFilter = parsePositiveInt(request.getParameter("buildingId"));
+        String statusFilter = request.getParameter("status");
+        List<Floor> floors = new ArrayList<>(floorDao.findFloorEntities());
+        if (buildingIdFilter != null) {
+            floors.removeIf(f -> f.getBuildingId() == null || !buildingIdFilter.equals(f.getBuildingId().getBuildingId()));
+        }
+        if (statusFilter != null && !statusFilter.trim().isEmpty()) {
+            String targetStatus = statusFilter.trim();
+            floors.removeIf(f -> f.getStatus() == null || !f.getStatus().trim().equalsIgnoreCase(targetStatus));
+        }
         floors.sort((a, b) -> Integer.compare(b.getFloorId(), a.getFloorId()));
 
         List<Parkingarea> allAreas = areaDao.findParkingareaEntities();
@@ -778,8 +815,18 @@ public class FacilityManagementController extends HttpServlet {
     // ---------- Area (Zone) Handlers ----------
 
     /** Lists all parking areas (zones) with breakdown and total slot metrics (sorted newest first). */
-    private void listAreas(HttpServletResponse response) throws IOException {
-        List<Parkingarea> areas = areaDao.findParkingareaEntities();
+    /** Lists all parking areas (zones) with aggregated slot statistics. */
+    private void listAreas(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Integer floorIdFilter = parsePositiveInt(request.getParameter("floorId"));
+        String statusFilter = request.getParameter("status");
+        List<Parkingarea> areas = new ArrayList<>(areaDao.findParkingareaEntities());
+        if (floorIdFilter != null) {
+            areas.removeIf(a -> a.getFloorId() == null || !floorIdFilter.equals(a.getFloorId().getFloorId()));
+        }
+        if (statusFilter != null && !statusFilter.trim().isEmpty()) {
+            String targetStatus = statusFilter.trim();
+            areas.removeIf(a -> a.getStatus() == null || !a.getStatus().trim().equalsIgnoreCase(targetStatus));
+        }
         areas.sort((a, b) -> Integer.compare(b.getAreaId(), a.getAreaId()));
 
         List<Parkingslot> allSlots = slotDao.findParkingslotEntities();
@@ -1588,7 +1635,8 @@ public class FacilityManagementController extends HttpServlet {
      * GET /api/v1/admin/facility/slots/session?slotId=123
      */
     private void getSlotSession(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String slotIdStr = request.getParameter("slotId");
+        String[] segs = pathSegments(request);
+        String slotIdStr = (segs.length == 2 && "session".equals(segs[1])) ? segs[0] : request.getParameter("slotId");
         if (slotIdStr == null || slotIdStr.trim().isEmpty()) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "slotId parameter is required");
             return;
@@ -2260,43 +2308,32 @@ public class FacilityManagementController extends HttpServlet {
 
     // ---------- Utility Methods ----------
 
-    /** Extracts form parameters from either URL query string or URL-encoded request body. */
+    /** Extracts parameters from JSON/form request body first, falling back to query parameters. */
     private String param(HttpServletRequest request, Map<String, String> body, String name) {
-        String val = request.getParameter(name);
-        if (val != null && !val.trim().isEmpty()) {
-            return val.trim();
-        }
         if (body != null && body.containsKey(name)) {
             String bVal = body.get(name);
             return bVal == null ? null : bVal.trim();
         }
+        String val = request.getParameter(name);
+        if (val != null && !val.trim().isEmpty()) {
+            return val.trim();
+        }
         return null;
     }
 
-    /** Parses application/x-www-form-urlencoded body from HTTP request. */
+    /** Parses either JSON or application/x-www-form-urlencoded body into a flat string map. */
     private Map<String, String> readFormBody(HttpServletRequest request) throws IOException {
-        Map<String, String> values = new HashMap<String, String>();
-        String contentType = request.getContentType();
-        if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("application/x-www-form-urlencoded")) {
-            return values;
-        }
-        StringBuilder body = new StringBuilder();
-        char[] buffer = new char[1024];
-        int read;
-        while ((read = request.getReader().read(buffer)) != -1) {
-            body.append(buffer, 0, read);
-        }
-        for (String pair : body.toString().split("&")) {
-            if (pair.isEmpty()) continue;
-            String[] parts = pair.split("=", 2);
-            String key = decode(parts[0]);
-            String value = parts.length > 1 ? decode(parts[1]) : "";
-            values.put(key, value);
+        String raw = readBody(request);
+        Map<String, String> values = new HashMap<>(parseFormBody(raw));
+        JsonObject json = parseJsonObject(raw);
+        if (json != null) {
+            for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
+                JsonElement el = entry.getValue();
+                if (el != null && !el.isJsonNull()) {
+                    values.put(entry.getKey(), el.isJsonPrimitive() ? el.getAsString() : el.toString());
+                }
+            }
         }
         return values;
-    }
-
-    private String decode(String value) throws IOException {
-        return URLDecoder.decode(value, "UTF-8");
     }
 }

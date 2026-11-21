@@ -23,12 +23,12 @@ import utils.PasswordUtils;
  *
  * <p>Endpoints:
  * <ul>
- *   <li>POST /api/v1/auth/reset-password — updates password for staff using valid reset token</li>
+ *   <li>POST /api/v1/auth/staff/reset-password — updates password for staff using valid reset token</li>
  * </ul></p>
  *
  * @author SmartParking Team
  */
-@WebServlet(name = "ResetPasswordController", urlPatterns = {"/api/v1/auth/reset-password"})
+@WebServlet(name = "ResetPasswordController", urlPatterns = {"/api/v1/auth/staff/reset-password"})
 public class ResetPasswordController extends BaseHttpServlet {
 
     // DAO / Service fields
@@ -61,8 +61,7 @@ public class ResetPasswordController extends BaseHttpServlet {
             throws ServletException, IOException {
 
         JsonResponse.prepare(response);
-        response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        utils.HelperUtils.setCorsHeaders(response, getAllowedMethods());
 
         try {
             // Extract HTTP parameters

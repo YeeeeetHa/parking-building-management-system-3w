@@ -12,7 +12,7 @@ import utils.SessionManager;
 
 /** Returns valid floor, zone, vehicle-type and revenue-source filter options. */
 @WebServlet(name = "AnalyticsFilterController", urlPatterns = {
-    "/api/v1/admin/analytics/filters"
+    "/api/v1/reports/filters"
 })
 public class AnalyticsFilterController extends BaseHttpServlet {
 
@@ -26,7 +26,7 @@ public class AnalyticsFilterController extends BaseHttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         JsonResponse.prepare(response);
-        if (AuthUtils.requireRole(request, response, sessions, "manager") == null) {
+        if (AuthUtils.requireRole(request, response, sessions, "admin", "manager") == null) {
             return;
         }
         try {

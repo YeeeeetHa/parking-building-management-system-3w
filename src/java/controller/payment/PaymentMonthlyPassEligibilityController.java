@@ -15,7 +15,7 @@ import utils.JsonResponse;
  * Returns whether the authenticated customer's vehicle is covered by a monthly pass.
  */
 @WebServlet(name = "PaymentMonthlyPassEligibilityController",
-        urlPatterns = { "/api/v1/payment/monthly-pass-eligibility" })
+        urlPatterns = { "/api/v1/customer/monthly-passes/eligibility" })
 public class PaymentMonthlyPassEligibilityController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -71,5 +71,5 @@ public class PaymentMonthlyPassEligibilityController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 }

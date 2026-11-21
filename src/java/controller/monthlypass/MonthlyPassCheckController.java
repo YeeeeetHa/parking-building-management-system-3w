@@ -13,7 +13,7 @@ import utils.JsonResponse;
 /**
  * Checks whether a license plate has an active monthly pass.
  */
-@WebServlet(name = "MonthlyPassCheckController", urlPatterns = { "/api/v1/monthly-pass/check" })
+@WebServlet(name = "MonthlyPassCheckController", urlPatterns = { "/api/v1/public/monthly-passes/check" })
 public class MonthlyPassCheckController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -35,5 +35,5 @@ public class MonthlyPassCheckController extends BaseHttpServlet {
         }
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 }

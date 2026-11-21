@@ -14,9 +14,7 @@ import utils.JsonResponse;
 /**
  * Lists active monthly-pass pricing plans.
  */
-@WebServlet(name = "MonthlyPassPlansController", urlPatterns = {
-        "/api/v1/monthly-pass",
-        "/api/v1/monthly-pass/plans" })
+@WebServlet(name = "MonthlyPassPlansController", urlPatterns = { "/api/v1/public/monthly-pass-plans" })
 public class MonthlyPassPlansController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
@@ -29,5 +27,5 @@ public class MonthlyPassPlansController extends BaseHttpServlet {
         JsonResponse.ok(response, "plans", MonthlyPassSupport.plansList(plans));
     }
 
-    @Override protected String getAllowedMethods() { return "GET, POST, OPTIONS"; }
+    @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 }
