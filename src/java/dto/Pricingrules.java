@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Date;
@@ -22,6 +25,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Pricing_rules")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Pricingrules implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -113,77 +119,6 @@ public class Pricingrules implements Serializable {
     /* ── Constructors ───────────────────────────────── */
 
     /**
-     * Default constructor for creating an empty Pricingrules instance.
-     */
-    public Pricingrules() {
-    }
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    /**
-     * Retrieves the pricing rule identifier.
-     *
-     * @return The rule ID.
-     */
-    public Integer getRuleId() {
-        return ruleId;
-    }
-
-    /**
-     * Retrieves the cost of the first hour.
-     *
-     * @return The first hour price.
-     */
-    public BigDecimal getFirstHourPrice() {
-        return firstHourPrice;
-    }
-
-    /**
-     * Sets the cost of the first hour.
-     *
-     * @param firstHourPrice The new first hour price.
-     */
-    public void setFirstHourPrice(BigDecimal firstHourPrice) {
-        this.firstHourPrice = firstHourPrice;
-    }
-
-    /**
-     * Retrieves the cost of subsequent hours.
-     *
-     * @return The next hour price.
-     */
-    public BigDecimal getNextHourPrice() {
-        return nextHourPrice;
-    }
-
-    /**
-     * Sets the cost of subsequent hours.
-     *
-     * @param nextHourPrice The new next hour price.
-     */
-    public void setNextHourPrice(BigDecimal nextHourPrice) {
-        this.nextHourPrice = nextHourPrice;
-    }
-
-    /**
-     * Retrieves the maximum daily charge.
-     *
-     * @return The maximum daily price.
-     */
-    public BigDecimal getMaxDailyPrice() {
-        return maxDailyPrice;
-    }
-
-    /**
-     * Sets the maximum daily charge.
-     *
-     * @param maxDailyPrice The new maximum daily price.
-     */
-    public void setMaxDailyPrice(BigDecimal maxDailyPrice) {
-        this.maxDailyPrice = maxDailyPrice;
-    }
-
-    /**
      * Retrieves the activation status.
      *
      * @return True if active, false otherwise.
@@ -199,76 +134,6 @@ public class Pricingrules implements Serializable {
      */
     public void setIsActive(boolean isActive) {
         this.isActive = isActive;
-    }
-
-    /**
-     * Retrieves the date the rule becomes effective.
-     *
-     * @return The effective from date.
-     */
-    public Date getEffectiveFrom() {
-        return effectiveFrom;
-    }
-
-    /**
-     * Sets the date the rule becomes effective.
-     *
-     * @param effectiveFrom The new effective from date.
-     */
-    public void setEffectiveFrom(Date effectiveFrom) {
-        this.effectiveFrom = effectiveFrom;
-    }
-
-    /**
-     * Retrieves the date the rule expires.
-     *
-     * @return The effective to date.
-     */
-    public Date getEffectiveTo() {
-        return effectiveTo;
-    }
-
-    /**
-     * Sets the date the rule expires.
-     *
-     * @param effectiveTo The new effective to date.
-     */
-    public void setEffectiveTo(Date effectiveTo) {
-        this.effectiveTo = effectiveTo;
-    }
-
-    public int getRevisionNo() {
-        return revisionNo;
-    }
-
-    public void setRevisionNo(int revisionNo) {
-        this.revisionNo = revisionNo;
-    }
-
-    public Integer getReplacesRuleId() {
-        return replacesRuleId;
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    /**
-     * Retrieves the applicable vehicle type.
-     *
-     * @return The vehicle type entity.
-     */
-    public Vehicletype getVehicleTypeId() {
-        return vehicleTypeId;
-    }
-
-    /**
-     * Sets the applicable vehicle type.
-     *
-     * @param vehicleTypeId The new vehicle type entity.
-     */
-    public void setVehicleTypeId(Vehicletype vehicleTypeId) {
-        this.vehicleTypeId = vehicleTypeId;
     }
 
     /* ── Overrides ──────────────────────────────────── */

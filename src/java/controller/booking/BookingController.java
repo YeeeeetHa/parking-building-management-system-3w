@@ -1,5 +1,7 @@
 package controller.booking;
 
+import dao.PricingrulesJpaController;
+import dao.SystemConfigJpaController;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
@@ -60,8 +62,8 @@ public class BookingController extends BookingBaseServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final ParkingslotJpaController slotDao = JpaFactory.getParkingslotController();
-    private final BlacklistJpaController blacklistDao = JpaFactory.getBlacklistController();
+    private final ParkingslotJpaController slotDao = JpaFactory.get(ParkingslotJpaController.class);
+    private final BlacklistJpaController blacklistDao = JpaFactory.get(BlacklistJpaController.class);
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -378,9 +380,9 @@ public class BookingController extends BookingBaseServlet {
                 return;
             }
 
-            FeeBreakdown fee = JpaFactory.getPricingrulesController()
+            FeeBreakdown fee = JpaFactory.get(PricingrulesJpaController.class)
                     .calculateFee(vehicleType, arrivalTime, departureTime, null,
-                            JpaFactory.getSystemConfigController());
+                            JpaFactory.get(SystemConfigJpaController.class));
             long amount = fee.finalAmount.longValue();
 
             TicketView ticket = ticketDao.createTicketForBooking(bookingId, paymentMethod, amount, false);
@@ -828,7 +830,7 @@ public class BookingController extends BookingBaseServlet {
 
     private int readTurnaroundBufferMinutes() {
         try {
-            String value = JpaFactory.getSystemConfigController().getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
+            String value = JpaFactory.get(SystemConfigJpaController.class).getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
             if (value != null && !value.trim().isEmpty()) {
                 return Math.max(0, Integer.parseInt(value.trim()));
             }

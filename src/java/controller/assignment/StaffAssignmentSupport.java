@@ -1,5 +1,6 @@
 package controller.assignment;
 
+import dao.StaffJpaController;
 import dto.Building;
 import dto.Floor;
 import dto.Parkingarea;
@@ -38,7 +39,7 @@ final class StaffAssignmentSupport {
             return null;
         }
         try {
-            return JpaFactory.getStaffController().findStaff(Integer.parseInt(staffIdStr));
+            return JpaFactory.get(StaffJpaController.class).findStaff(Integer.parseInt(staffIdStr));
         } catch (Exception ignored) {
             return null;
         }

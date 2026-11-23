@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -18,6 +21,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "QR_card")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Qrcard implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -52,21 +58,6 @@ public class Qrcard implements Serializable {
     @Column(name = "updated_at")
     @Temporal(TemporalType.TIMESTAMP)
     private Date updatedAt;
-
-    public Qrcard() {
-    }
-
-    public Integer getCardId() { return cardId; }
-
-    public String getCardCode() { return cardCode; }
-
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
-
-    public Integer getActiveTicketId() { return activeTicketId; }
-    public void setActiveTicketId(Integer activeTicketId) { this.activeTicketId = activeTicketId; }
-
-    public void setUpdatedAt(Date updatedAt) { this.updatedAt = updatedAt; }
 
     @Override
     public int hashCode() {

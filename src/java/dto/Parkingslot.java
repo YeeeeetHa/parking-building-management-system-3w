@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
@@ -24,6 +27,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Parking_slot")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Parkingslot implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -113,187 +119,12 @@ public class Parkingslot implements Serializable {
     /* ── Constructors ───────────────────────────────── */
 
     /**
-     * Default constructor for creating an empty Parkingslot instance.
-     */
-    public Parkingslot() {
-    }
-
-    /**
      * Constructor for creating a Parkingslot instance with a specific ID.
      *
      * @param slotId Unique identifier of the slot.
      */
     public Parkingslot(Integer slotId) {
         this.slotId = slotId;
-    }
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    /**
-     * Retrieves the slot identifier.
-     *
-     * @return The slot ID.
-     */
-    public Integer getSlotId() {
-        return slotId;
-    }
-
-    /**
-     * Sets the slot identifier.
-     *
-     * @param slotId The new slot ID.
-     */
-    public void setSlotId(Integer slotId) {
-        this.slotId = slotId;
-    }
-
-    /**
-     * Retrieves the slot code.
-     *
-     * @return The slot code.
-     */
-    public String getSlotCode() {
-        return slotCode;
-    }
-
-    /**
-     * Sets the slot code.
-     *
-     * @param slotCode The new slot code.
-     */
-    public void setSlotCode(String slotCode) {
-        this.slotCode = slotCode;
-    }
-
-    /**
-     * Returns whether the slot is active (enabled) for assignment.
-     *
-     * @return true when the slot is enabled
-     */
-    public Boolean getIsActive() { return isActive; }
-
-    /**
-     * Sets whether the slot is active.
-     *
-     * @param isActive true to enable the slot, false to disable
-     */
-    public void setIsActive(Boolean isActive) { this.isActive = isActive; }
-
-    /**
-     * Retrieves the slot type.
-     *
-     * @return The slot type.
-     */
-    public String getSlotType() {
-        return slotType;
-    }
-
-    /**
-     * Sets the slot type.
-     *
-     * @param slotType The new slot type.
-     */
-    public void setSlotType(String slotType) {
-        this.slotType = slotType;
-    }
-
-    /**
-     * Retrieves the slot status.
-     *
-     * @return The slot status.
-     */
-    public String getStatus() {
-        return status;
-    }
-
-    /**
-     * Sets the slot status.
-     *
-     * @param status The new slot status.
-     */
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    /**
-     * Retrieves the list of associated bookings.
-     * Excluded from XML serialization to prevent cyclic references.
-     *
-     * @return The collection of bookings.
-     */
-    public List<Booking> getBookingList() {
-        return bookingList;
-    }
-
-    /**
-     * Sets the list of associated bookings.
-     *
-     * @param bookingList The new collection of bookings.
-     */
-    public void setBookingList(List<Booking> bookingList) {
-        this.bookingList = bookingList;
-    }
-
-    /**
-     * Retrieves the associated parking area.
-     *
-     * @return The parking area entity.
-     */
-    public Parkingarea getAreaId() {
-        return areaId;
-    }
-
-    /**
-     * Sets the associated parking area.
-     *
-     * @param areaId The new parking area entity.
-     */
-    public void setAreaId(Parkingarea areaId) {
-        this.areaId = areaId;
-    }
-
-    /**
-     * Retrieves the designated vehicle type for this slot.
-     *
-     * @return The Vehicletype entity, or null if unassigned.
-     */
-    public Vehicletype getVehicleTypeId() {
-        return vehicleTypeId;
-    }
-
-    /**
-     * Sets the designated vehicle type for this slot.
-     *
-     * @param vehicleTypeId The Vehicletype entity to assign.
-     */
-    public void setVehicleTypeId(Vehicletype vehicleTypeId) {
-        this.vehicleTypeId = vehicleTypeId;
-    }
-
-    /**
-     * Retrieves the assigned rate plan for this slot.
-     *
-     * @return The Pricingrules entity, or null if unassigned.
-     */
-    public Pricingrules getRatePlanId() {
-        return ratePlanId;
-    }
-
-    /**
-     * Sets the assigned rate plan for this slot.
-     *
-     * @param ratePlanId The Pricingrules entity to assign.
-     */
-    public void setRatePlanId(Pricingrules ratePlanId) {
-        this.ratePlanId = ratePlanId;
-    }
-
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
     }
 
     /* ── Overrides ──────────────────────────────────── */

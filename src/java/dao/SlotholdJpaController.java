@@ -1,85 +1,50 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dao;
 
-import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
-import javax.persistence.Query;
+import lombok.Getter;
+import utils.JpaFactory;
 
 /**
- *
- * @author Walter Otter
+ * JPA controller for temporary slot holds ({@code dbo.Slot_hold}).
  */
-public class SlotholdJpaController implements Serializable {
+public class SlotholdJpaController extends BaseJpaDao<Object, Integer> {
+
+    private static final String EXPIRE_SQL =
+            "UPDATE dbo.Slot_hold SET status = 'expired', release_reason = 'hold expired' "
+            + "WHERE LOWER(LTRIM(RTRIM(status))) = 'active' AND hold_until <= GETDATE()";
 
     public SlotholdJpaController(EntityManagerFactory emf) {
-        this.emf = emf;
-    }
-    private EntityManagerFactory emf = null;
-
-    public EntityManager getEntityManager() {
-        return emf.createEntityManager();
+        super(emf);
     }
 
-    /**
-     * Expires active slot holds.
-     *
-     * @return number of expired holds
-     */
     public int expireSlotHolds() {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-            int count = em.createNativeQuery(
-                    "UPDATE dbo.Slot_hold SET status = 'expired', release_reason = 'hold expired' "
-                    + "WHERE LOWER(LTRIM(RTRIM(status))) = 'active' AND hold_until <= GETDATE()")
-                    .executeUpdate();
-            em.getTransaction().commit();
-            return count;
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) em.getTransaction().rollback();
-            throw exception;
-        } finally {
-            em.close();
-        }
+        return nativeUpdate(EXPIRE_SQL);
     }
 
-    /**
-     * Acquires a temporary slot hold.
-     *
-     * @param slotId slot id
-     * @param arrivalTime arrival time
-     * @param departureTime departure time
-     * @param holdToken hold token
-     * @param holdMinutes TTL minutes
-     * @return hold result
-     */
     public SlotHoldResult acquireSlotHold(int slotId, Date arrivalTime, Date departureTime,
             String holdToken, int holdMinutes) {
-        EntityManager em = getEntityManager();
+        int bufferMinutes = 5;
         try {
-            int bufferMinutes = 5;
-            try {
-                String bufStr = utils.JpaFactory.getSystemConfigController().getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
-                if (bufStr != null && !bufStr.trim().isEmpty()) {
-                    bufferMinutes = Math.max(0, Integer.parseInt(bufStr.trim()));
-                }
-            } catch (Exception ignored) {}
+            String bufStr = JpaFactory.get(SystemConfigJpaController.class).getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
+            if (bufStr != null && !bufStr.trim().isEmpty()) {
+                bufferMinutes = Math.max(0, Integer.parseInt(bufStr.trim()));
+            }
+        } catch (Exception ignored) {
+        }
+        final int buf = bufferMinutes;
+        final int ttl = holdMinutes > 0 ? holdMinutes : 10;
 
-            em.getTransaction().begin();
-            expireSlotHoldsInTx(em);
-            em.createNativeQuery(
+        return inTx(em -> {
+            nativeUpdate(em, EXPIRE_SQL);
+            nativeUpdate(em,
                     "UPDATE dbo.Slot_hold SET status = 'released', release_reason = 'reselected slot', "
                     + "hold_until = CASE WHEN hold_until > GETDATE() THEN GETDATE() ELSE hold_until END "
-                    + "WHERE hold_token = ? AND LOWER(LTRIM(RTRIM(status))) = 'active'")
-                    .setParameter(1, holdToken)
-                    .executeUpdate();
-            List rows = em.createNativeQuery(
+                    + "WHERE hold_token = ? AND LOWER(LTRIM(RTRIM(status))) = 'active'",
+                    holdToken);
+            List<Object[]> rows = nativeRows(em,
                     "INSERT INTO dbo.Slot_hold (slot_id, hold_token, arrival_time, departure_time, hold_until, status) "
                     + "OUTPUT INSERTED.slot_hold_id, INSERTED.hold_until "
                     + "SELECT ?, ?, ?, ?, DATEADD(minute, ?, GETDATE()), 'active' "
@@ -99,119 +64,45 @@ public class SlotholdJpaController implements Serializable {
                     + "AND COALESCE(pa.is_active, 1) = 1 "
                     + "AND UPPER(LTRIM(RTRIM(COALESCE(pa.status, 'ACTIVE')))) = 'ACTIVE' "
                     + "AND UPPER(LTRIM(RTRIM(COALESCE(fl.status, 'ACTIVE')))) = 'ACTIVE' "
-                    + "AND UPPER(LTRIM(RTRIM(COALESCE(bd.status, 'ACTIVE')))) = 'ACTIVE')"
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(bd.status, 'ACTIVE')))) = 'ACTIVE') "
                     + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket t JOIN dbo.Booking b2 ON t.booking_id = b2.booking_id "
                     + "WHERE b2.slot_id = ? AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
-                    + "AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED'))")
-                    .setParameter(1, slotId)
-                    .setParameter(2, holdToken)
-                    .setParameter(3, arrivalTime)
-                    .setParameter(4, departureTime)
-                    .setParameter(5, holdMinutes > 0 ? holdMinutes : 10)
-                    .setParameter(6, slotId)
-                    .setParameter(7, bufferMinutes)
-                    .setParameter(8, departureTime)
-                    .setParameter(9, bufferMinutes)
-                    .setParameter(10, arrivalTime)
-                    .setParameter(11, slotId)
-                    .setParameter(12, bufferMinutes)
-                    .setParameter(13, departureTime)
-                    .setParameter(14, bufferMinutes)
-                    .setParameter(15, arrivalTime)
-                    .setParameter(16, slotId)
-                    .setParameter(17, slotId)
-                    .getResultList();
+                    + "AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED'))",
+                    slotId, holdToken, arrivalTime, departureTime, ttl,
+                    slotId, buf, departureTime, buf, arrivalTime,
+                    slotId, buf, departureTime, buf, arrivalTime,
+                    slotId, slotId);
             if (rows.isEmpty()) {
                 em.getTransaction().rollback();
                 return SlotHoldResult.failure("That slot is no longer available for this time window.");
             }
-            Object[] row = (Object[]) rows.get(0);
-            em.getTransaction().commit();
-            return SlotHoldResult.success(((Number) row[0]).intValue(), row[1] != null ? row[1].toString() : null);
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) em.getTransaction().rollback();
-            throw exception;
-        } finally {
-            em.close();
-        }
+            Object[] row = rows.get(0);
+            return SlotHoldResult.success(toInt(row[0]), toNullableStr(row[1]));
+        });
     }
 
-    /**
-     * Renews an active hold.
-     *
-     * @param holdId hold id
-     * @param holdToken hold token
-     * @param holdMinutes TTL minutes
-     * @return true when renewed
-     */
     public boolean renewSlotHold(int holdId, String holdToken, int holdMinutes) {
-        return updateHold("UPDATE dbo.Slot_hold SET hold_until = DATEADD(minute, ?, GETDATE()) "
+        return nativeUpdate(
+                "UPDATE dbo.Slot_hold SET hold_until = DATEADD(minute, ?, GETDATE()) "
                 + "WHERE slot_hold_id = ? AND hold_token = ? AND LOWER(LTRIM(RTRIM(status))) = 'active' "
-                + "AND hold_until > GETDATE()", holdMinutes, holdId, holdToken, null);
+                + "AND hold_until > GETDATE()",
+                holdMinutes > 0 ? holdMinutes : 10,
+                holdId,
+                holdToken != null ? holdToken.trim() : "") == 1;
     }
 
-    /**
-     * Releases an active hold.
-     *
-     * @param holdId hold id
-     * @param holdToken hold token
-     * @param reason release reason
-     * @return true when released
-     */
     public boolean releaseSlotHold(int holdId, String holdToken, String reason) {
-        return updateHold("UPDATE dbo.Slot_hold SET status = 'released', release_reason = ?, "
+        return nativeUpdate(
+                "UPDATE dbo.Slot_hold SET status = 'released', release_reason = ?, "
                 + "hold_until = CASE WHEN hold_until > GETDATE() THEN GETDATE() ELSE hold_until END "
                 + "WHERE slot_hold_id = ? AND hold_token = ? AND LOWER(LTRIM(RTRIM(status))) = 'active'",
-                null, holdId, holdToken, reason);
-    }
-
-    /**
-     * Executes a hold update.
-     *
-     * @param sql update SQL
-     * @param minutes optional minutes
-     * @param holdId hold id
-     * @param holdToken hold token
-     * @param reason optional reason
-     * @return true when one row updated
-     */
-    private boolean updateHold(String sql, Integer minutes, int holdId, String holdToken, String reason) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-            Query query = em.createNativeQuery(sql);
-            if (minutes != null) {
-                query.setParameter(1, minutes > 0 ? minutes : 10);
-                query.setParameter(2, holdId);
-                query.setParameter(3, holdToken != null ? holdToken.trim() : "");
-            } else {
-                query.setParameter(1, reason != null ? reason : "released by client");
-                query.setParameter(2, holdId);
-                query.setParameter(3, holdToken != null ? holdToken.trim() : "");
-            }
-            boolean ok = query.executeUpdate() == 1;
-            em.getTransaction().commit();
-            return ok;
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) em.getTransaction().rollback();
-            throw exception;
-        } finally {
-            em.close();
-        }
-    }
-
-    /**
-     * Expires holds in an active transaction.
-     *
-     * @param em entity manager
-     */
-    private void expireSlotHoldsInTx(EntityManager em) {
-        em.createNativeQuery("UPDATE dbo.Slot_hold SET status = 'expired', release_reason = 'hold expired' "
-                + "WHERE LOWER(LTRIM(RTRIM(status))) = 'active' AND hold_until <= GETDATE()")
-                .executeUpdate();
+                reason != null ? reason : "released by client",
+                holdId,
+                holdToken != null ? holdToken.trim() : "") == 1;
     }
 
     /** Slot hold operation result. */
+    @Getter
     public static final class SlotHoldResult {
         private final boolean success;
         private final int holdId;
@@ -225,11 +116,6 @@ public class SlotholdJpaController implements Serializable {
             this.message = message;
         }
 
-        public boolean isSuccess() { return success; }
-        public int getHoldId() { return holdId; }
-        public String getHoldUntil() { return holdUntil; }
-        public String getMessage() { return message; }
-
         public static SlotHoldResult success(int holdId, String holdUntil) {
             return new SlotHoldResult(true, holdId, holdUntil, "Slot hold created.");
         }
@@ -238,5 +124,4 @@ public class SlotholdJpaController implements Serializable {
             return new SlotHoldResult(false, 0, null, message);
         }
     }
-    
 }

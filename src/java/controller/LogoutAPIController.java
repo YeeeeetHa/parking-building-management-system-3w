@@ -35,8 +35,8 @@ import utils.SessionManager;
 public class LogoutAPIController extends BaseHttpServlet {
 
     // DAO / Service fields
-    private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
-    private final AuditlogJpaController auditlogDao = JpaFactory.getAuditlogController();
+    private final SessionManager sessionManager = new SessionManager(JpaFactory.get(StaffJpaController.class));
+    private final AuditlogJpaController auditlogDao = JpaFactory.get(AuditlogJpaController.class);
 
     // Constants
     private static final String AUTH_COOKIE = ParkingConstants.AUTH_COOKIE;
@@ -87,7 +87,7 @@ public class LogoutAPIController extends BaseHttpServlet {
             if (staffIdStr != null) {
                 try {
                     Integer numericStaffId = Integer.valueOf(staffIdStr);
-                    StaffJpaController staffDao = JpaFactory.getStaffController();
+                    StaffJpaController staffDao = JpaFactory.get(StaffJpaController.class);
                     Staff staff = staffDao.findStaff(numericStaffId);
                     String details = (staff != null) ? "role=" + staff.getRole() : null;
                     auditlogDao.record(numericStaffId, "LOGOUT", "Staff", staffIdStr, details);

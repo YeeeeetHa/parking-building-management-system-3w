@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -29,9 +30,9 @@ public class SystemConfigController extends BaseHttpServlet {
 
     /* ── Dependencies ───────────────────────── */
 
-    private final SystemConfigJpaController configDao = JpaFactory.getSystemConfigController();
-    private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
-    private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
+    private final SystemConfigJpaController configDao = JpaFactory.get(SystemConfigJpaController.class);
+    private final AuditlogJpaController auditDao = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager staffDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     /* ── CORS configuration ────────────────── */
 

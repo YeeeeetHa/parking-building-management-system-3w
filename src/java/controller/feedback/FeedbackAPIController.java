@@ -1,5 +1,7 @@
 package controller.feedback;
 
+import dao.StaffJpaController;
+import dao.SystemConfigJpaController;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -69,11 +71,11 @@ import utils.JsonResponse;
 )
 public class FeedbackAPIController extends BaseHttpServlet {
 
-    private final FeedbackJpaController feedbackDao = JpaFactory.getFeedbackController();
-    private final FeedbackAttachmentJpaController attachmentDao = JpaFactory.getFeedbackAttachmentController();
-    private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
+    private final FeedbackJpaController feedbackDao = JpaFactory.get(FeedbackJpaController.class);
+    private final FeedbackAttachmentJpaController attachmentDao = JpaFactory.get(FeedbackAttachmentJpaController.class);
+    private final SessionManager sessionDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
     private final CustomerSessionManager custSessionDao = CustomerSessionManager.getInstance();
-    private final CustomerJpaController customerDao = JpaFactory.getCustomerController();
+    private final CustomerJpaController customerDao = JpaFactory.get(CustomerJpaController.class);
 
     private static final long serialVersionUID = 2L;
 
@@ -489,14 +491,14 @@ public class FeedbackAPIController extends BaseHttpServlet {
     /* ── SystemConfig Helpers ───────────────── */
 
     private long getMaxAttachmentSize() {
-        String mb = JpaFactory.getSystemConfigController().getValue("FEEDBACK_ATTACHMENT_MAX_SIZE_MB");
+        String mb = JpaFactory.get(SystemConfigJpaController.class).getValue("FEEDBACK_ATTACHMENT_MAX_SIZE_MB");
         long value = 10;
         try { value = Long.parseLong(mb); } catch (Exception ignored) {}
         return Math.max(1, Math.min(value, 100)) * 1024 * 1024;
     }
 
     private int getMaxAttachmentCount() {
-        String count = JpaFactory.getSystemConfigController().getValue("FEEDBACK_ATTACHMENT_MAX_COUNT");
+        String count = JpaFactory.get(SystemConfigJpaController.class).getValue("FEEDBACK_ATTACHMENT_MAX_COUNT");
         int value = 5;
         try { value = Integer.parseInt(count); } catch (Exception ignored) {}
         return Math.max(1, Math.min(value, 20));
@@ -599,7 +601,7 @@ public class FeedbackAPIController extends BaseHttpServlet {
         try {
             String staffId = sessionDao.getStaffIdByToken(token);
             if (staffId == null || staffId.trim().isEmpty()) return null;
-            return JpaFactory.getStaffController().findStaff(Integer.parseInt(staffId.trim()));
+            return JpaFactory.get(StaffJpaController.class).findStaff(Integer.parseInt(staffId.trim()));
         } catch (Exception ignored) {
             return null;
         }

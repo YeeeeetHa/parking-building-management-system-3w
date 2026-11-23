@@ -1,5 +1,6 @@
 package controller.payment;
 
+import dao.SystemConfigJpaController;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -37,21 +38,21 @@ public final class PaymentSupport {
 
     public static final int SLOT_HOLD_MINUTES = 10;
 
-    public static BookingJpaController bookingDao() { return JpaFactory.getBookingController(); }
-    public static BlacklistJpaController blacklistDao() { return JpaFactory.getBlacklistController(); }
-    public static CustomerJpaController customerDao() { return JpaFactory.getCustomerController(); }
-    public static MonthlyPassJpaController monthlyPassDao() { return JpaFactory.getMonthlyPassController(); }
-    public static TicketJpaController ticketDao() { return JpaFactory.getTicketController(); }
-    public static PricingrulesJpaController pricingDao() { return JpaFactory.getPricingrulesController(); }
-    public static ParkingslotJpaController slotDao() { return JpaFactory.getParkingslotController(); }
-    public static SlotholdJpaController holdDao() { return JpaFactory.getSlotholdController(); }
-    public static VehicleJpaController vehicleDao() { return JpaFactory.getVehicleController(); }
+    public static BookingJpaController bookingDao() { return JpaFactory.get(BookingJpaController.class); }
+    public static BlacklistJpaController blacklistDao() { return JpaFactory.get(BlacklistJpaController.class); }
+    public static CustomerJpaController customerDao() { return JpaFactory.get(CustomerJpaController.class); }
+    public static MonthlyPassJpaController monthlyPassDao() { return JpaFactory.get(MonthlyPassJpaController.class); }
+    public static TicketJpaController ticketDao() { return JpaFactory.get(TicketJpaController.class); }
+    public static PricingrulesJpaController pricingDao() { return JpaFactory.get(PricingrulesJpaController.class); }
+    public static ParkingslotJpaController slotDao() { return JpaFactory.get(ParkingslotJpaController.class); }
+    public static SlotholdJpaController holdDao() { return JpaFactory.get(SlotholdJpaController.class); }
+    public static VehicleJpaController vehicleDao() { return JpaFactory.get(VehicleJpaController.class); }
     public static CustomerSessionManager customerSessions() { return CustomerSessionManager.getInstance(); }
 
     public static int getBookingLeadMinutes() {
         try {
             int lead = Integer.parseInt(
-                    JpaFactory.getSystemConfigController().getValue("BOOKING_LEAD_MINUTES"));
+                    JpaFactory.get(SystemConfigJpaController.class).getValue("BOOKING_LEAD_MINUTES"));
             return Math.max(1, lead);
         } catch (Exception e) {
             return 15;
@@ -60,7 +61,7 @@ public final class PaymentSupport {
 
     public static int readAutoPickSlotCount() {
         try {
-            String value = JpaFactory.getSystemConfigController().getValue("AUTO_PICK_SLOT_COUNT");
+            String value = JpaFactory.get(SystemConfigJpaController.class).getValue("AUTO_PICK_SLOT_COUNT");
             if (value != null && !value.trim().isEmpty()) {
                 return Math.max(1, Integer.parseInt(value.trim()));
             }
@@ -72,7 +73,7 @@ public final class PaymentSupport {
 
     public static boolean captchaEnabled() {
         try {
-            String val = JpaFactory.getSystemConfigController().getValue("CAPTCHA_ENABLED");
+            String val = JpaFactory.get(SystemConfigJpaController.class).getValue("CAPTCHA_ENABLED");
             if (val != null) {
                 return Boolean.parseBoolean(val.trim());
             }
@@ -135,7 +136,7 @@ public final class PaymentSupport {
 
     public static String getFrontendUrl() {
         try {
-            String url = JpaFactory.getSystemConfigController().getValue("FRONTEND_URL");
+            String url = JpaFactory.get(SystemConfigJpaController.class).getValue("FRONTEND_URL");
             if (url != null && !url.trim().isEmpty()) {
                 return url.trim();
             }
@@ -162,7 +163,7 @@ public final class PaymentSupport {
     public static PricingrulesJpaController.FeeBreakdown calculateQuote(
             int vehicleTypeId, Date arrival, Date departure) {
         return pricingDao().calculateFee(vehicleTypeId, arrival, departure, null,
-                JpaFactory.getSystemConfigController());
+                JpaFactory.get(SystemConfigJpaController.class));
     }
 
     public static long calculateAmount(int vehicleTypeId, Date arrival, Date departure) {

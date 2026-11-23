@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -25,8 +26,8 @@ import utils.SessionManager;
 public class AuditLogController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
-    private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
-    private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
+    private final AuditlogJpaController auditDao = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager sessionDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 

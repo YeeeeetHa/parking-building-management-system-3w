@@ -1,5 +1,6 @@
 package service;
 
+import dao.VehicleJpaController;
 import dto.Customer;
 import dto.Vehicle;
 import dto.VehicleOwnershipHistory;
@@ -321,7 +322,7 @@ public class VehicleService {
     }
 
     public Vehicle resolveVehicle(String licensePlate, Integer vehicleTypeId, Customer owner, String tempDocId) throws VehicleException {
-        EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+        EntityManager em = JpaFactory.get(VehicleJpaController.class).getEntityManager();
         EntityTransaction tx = em.getTransaction();
         try {
             tx.begin();
@@ -354,7 +355,7 @@ public class VehicleService {
             return true; // Standard plates don't require approval
         }
 
-        EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+        EntityManager em = JpaFactory.get(VehicleJpaController.class).getEntityManager();
         try {
             String normalizedTarget = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
             List<Refundexception> list = em.createQuery(

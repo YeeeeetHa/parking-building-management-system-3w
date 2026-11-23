@@ -21,8 +21,8 @@ public class PricingRuleDaoTest {
     public static void main(String[] args) throws Exception {
         System.out.println("=== PricingrulesJpaController Post-Migration Test ===\n");
 
-        PricingrulesJpaController dao = JpaFactory.getPricingrulesController();
-        SystemConfigJpaController configDao = JpaFactory.getSystemConfigController();
+        PricingrulesJpaController dao = JpaFactory.get(PricingrulesJpaController.class);
+        SystemConfigJpaController configDao = JpaFactory.get(SystemConfigJpaController.class);
 
         // ── Test 1: listForAdmin() ────────────────────────────────────────
         System.out.println("Test 1: listForAdmin()");

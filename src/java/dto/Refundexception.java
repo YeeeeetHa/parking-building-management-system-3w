@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Date;
@@ -23,6 +26,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Refund_exception")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Refundexception implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -97,213 +103,6 @@ public class Refundexception implements Serializable {
     @JoinColumn(name = "ticket_id", referencedColumnName = "ticket_id")
     @ManyToOne
     private Ticket ticketId;
-
-    public Refundexception() {
-    }
-
-    public Integer getRefundExceptionId() {
-        return refundExceptionId;
-    }
-
-    public String getCustomerName() {
-        return customerName;
-    }
-
-    public void setCustomerName(String customerName) {
-        this.customerName = customerName;
-    }
-
-    public String getCustomerEmail() {
-        return customerEmail;
-    }
-
-    public void setCustomerEmail(String customerEmail) {
-        this.customerEmail = customerEmail;
-    }
-
-    public String getLicensePlate() {
-        return licensePlate;
-    }
-
-    public void setLicensePlate(String licensePlate) {
-        this.licensePlate = licensePlate;
-    }
-
-    public String getPaymentMethod() {
-        return paymentMethod;
-    }
-
-    public void setPaymentMethod(String paymentMethod) {
-        this.paymentMethod = paymentMethod;
-    }
-
-    public BigDecimal getOriginalAmount() {
-        return originalAmount;
-    }
-
-    public void setOriginalAmount(BigDecimal originalAmount) {
-        this.originalAmount = originalAmount;
-    }
-
-    public BigDecimal getRefundAmount() {
-        return refundAmount;
-    }
-
-    public void setRefundAmount(BigDecimal refundAmount) {
-        this.refundAmount = refundAmount;
-    }
-
-    public String getRefundReason() {
-        return refundReason;
-    }
-
-    public void setRefundReason(String refundReason) {
-        this.refundReason = refundReason;
-    }
-
-    public String getExceptionType() {
-        return exceptionType;
-    }
-
-    public void setExceptionType(String exceptionType) {
-        this.exceptionType = exceptionType;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public int getRetryCount() {
-        return retryCount;
-    }
-
-    public void setRetryCount(int retryCount) {
-        this.retryCount = retryCount;
-    }
-
-    public String getStaffNote() {
-        return staffNote;
-    }
-
-    public void setStaffNote(String staffNote) {
-        this.staffNote = staffNote;
-    }
-
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public Date getUpdatedAt() {
-        return updatedAt;
-    }
-
-    public void setUpdatedAt(Date updatedAt) {
-        this.updatedAt = updatedAt;
-    }
-
-    public Date getResolvedAt() {
-        return resolvedAt;
-    }
-
-    public void setResolvedAt(Date resolvedAt) {
-        this.resolvedAt = resolvedAt;
-    }
-
-    public String getExceptionCategory() {
-        return exceptionCategory;
-    }
-
-    public void setExceptionCategory(String exceptionCategory) {
-        this.exceptionCategory = exceptionCategory;
-    }
-
-    public String getTitle() {
-        return title;
-    }
-
-    public void setTitle(String title) {
-        this.title = title;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    public String getReferenceType() {
-        return referenceType;
-    }
-
-    public void setReferenceType(String referenceType) {
-        this.referenceType = referenceType;
-    }
-
-    public String getReferenceId() {
-        return referenceId;
-    }
-
-    public void setReferenceId(String referenceId) {
-        this.referenceId = referenceId;
-    }
-
-    public String getPriority() {
-        return priority;
-    }
-
-    public void setPriority(String priority) {
-        this.priority = priority;
-    }
-
-    public Booking getBookingId() {
-        return bookingId;
-    }
-
-    public void setBookingId(Booking bookingId) {
-        this.bookingId = bookingId;
-    }
-
-    public Payment getPaymentId() {
-        return paymentId;
-    }
-
-    public void setPaymentId(Payment paymentId) {
-        this.paymentId = paymentId;
-    }
-
-    public Staff getCreatedBy() {
-        return createdBy;
-    }
-
-    public void setCreatedBy(Staff createdBy) {
-        this.createdBy = createdBy;
-    }
-
-    public Staff getHandledBy() {
-        return handledBy;
-    }
-
-    public void setHandledBy(Staff handledBy) {
-        this.handledBy = handledBy;
-    }
-
-    public Ticket getTicketId() {
-        return ticketId;
-    }
-
-    public void setTicketId(Ticket ticketId) {
-        this.ticketId = ticketId;
-    }
 
     @Override
     public int hashCode() {

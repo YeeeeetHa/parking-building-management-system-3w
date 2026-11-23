@@ -1,5 +1,6 @@
 package filter;
 
+import dao.StaffJpaController;
 import constants.ParkingConstants;
 import utils.AuthUtils;
 import utils.CustomerSessionManager;
@@ -22,7 +23,7 @@ import javax.servlet.http.*;
 @WebFilter(urlPatterns = {"/api/v1/*"})
 public class ApiAuthFilter implements Filter {
 
-    private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
+    private final SessionManager sessionManager = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain)

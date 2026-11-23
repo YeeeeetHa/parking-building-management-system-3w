@@ -20,7 +20,7 @@ public class SystemConfigDaoTest {
     public static void main(String[] args) throws Exception {
         System.out.println("=== SystemConfigJpaController Post-Migration Test ===\n");
 
-        SystemConfigJpaController dao = JpaFactory.getSystemConfigController();
+        SystemConfigJpaController dao = JpaFactory.get(SystemConfigJpaController.class);
 
         // ── Test 1: getAllValues() — baseline ─────────────────────────────
         System.out.println("Test 1: getAllValues() — baseline");

@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Date;
@@ -26,6 +29,9 @@ import javax.persistence.TemporalType;
     @NamedQuery(name = "OverstayDebt.findOutstandingByCustomer",
             query = "SELECT d FROM OverstayDebt d WHERE d.customerId = :customerId AND (d.status = 'PENDING' OR d.status = 'BLACKLISTED') ORDER BY d.dueAt, d.overstayDebtId")
 })
+@Getter
+@Setter
+@NoArgsConstructor
 public class OverstayDebt implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -85,37 +91,9 @@ public class OverstayDebt implements Serializable {
     @Temporal(TemporalType.TIMESTAMP)
     private Date paidAt;
 
-    public OverstayDebt() {
-    }
-
     public OverstayDebt(Integer overstayDebtId) {
         this.overstayDebtId = overstayDebtId;
     }
-
-    public Integer getOverstayDebtId() { return overstayDebtId; }
-    public Integer getBookingId() { return bookingId; }
-    public void setBookingId(Integer bookingId) { this.bookingId = bookingId; }
-    public Integer getTicketId() { return ticketId; }
-    public void setTicketId(Integer ticketId) { this.ticketId = ticketId; }
-    public Integer getCustomerId() { return customerId; }
-    public void setCustomerId(Integer customerId) { this.customerId = customerId; }
-    public String getCustomerName() { return customerName; }
-    public void setCustomerName(String customerName) { this.customerName = customerName; }
-    public String getCustomerEmail() { return customerEmail; }
-    public void setCustomerEmail(String customerEmail) { this.customerEmail = customerEmail; }
-    public String getLicensePlate() { return licensePlate; }
-    public void setLicensePlate(String licensePlate) { this.licensePlate = licensePlate; }
-    public BigDecimal getAmount() { return amount; }
-    public void setAmount(BigDecimal amount) { this.amount = amount; }
-    public Date getDueAt() { return dueAt; }
-    public void setDueAt(Date dueAt) { this.dueAt = dueAt; }
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
-    public String getVnpayTxnRef() { return vnpayTxnRef; }
-    public Integer getBlacklistId() { return blacklistId; }
-    public void setBlacklistId(Integer blacklistId) { this.blacklistId = blacklistId; }
-    public Date getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
 
     @Override
     public int hashCode() {

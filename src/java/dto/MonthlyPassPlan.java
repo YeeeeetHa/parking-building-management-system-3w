@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Date;
@@ -28,6 +31,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Monthly_pass_plan")
+@Getter
+@Setter
+@NoArgsConstructor
 public class MonthlyPassPlan implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -103,61 +109,6 @@ public class MonthlyPassPlan implements Serializable {
      */
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "plan")
     private List<MonthlyPass> monthlyPassList;
-
-    public MonthlyPassPlan() {
-    }
-
-    public Integer getPlanId() {
-        return planId;
-    }
-
-    public String getPlanName() {
-        return planName;
-    }
-
-    public void setPlanName(String planName) {
-        this.planName = planName;
-    }
-
-    public Vehicletype getVehicleType() {
-        return vehicleType;
-    }
-
-    public void setVehicleType(Vehicletype vehicleType) {
-        this.vehicleType = vehicleType;
-    }
-
-    public Parkingarea getArea() {
-        return area;
-    }
-
-    public BigDecimal getMonthlyPrice() {
-        return monthlyPrice;
-    }
-
-    public void setMonthlyPrice(BigDecimal monthlyPrice) {
-        this.monthlyPrice = monthlyPrice;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    public Boolean getIsActive() {
-        return isActive;
-    }
-
-    public void setIsActive(Boolean isActive) {
-        this.isActive = isActive;
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
 
     @Override
     public int hashCode() {

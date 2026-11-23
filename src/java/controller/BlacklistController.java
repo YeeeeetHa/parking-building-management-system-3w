@@ -1,5 +1,7 @@
 package controller;
 
+import dao.StaffJpaController;
+import dao.SystemConfigJpaController;
 import dao.BlacklistJpaController;
 import dao.BlacklistJpaController.BlacklistException;
 import dao.BlacklistJpaController.BlacklistRecord;
@@ -41,9 +43,9 @@ public class BlacklistController extends BaseHttpServlet {
     private final ConcurrentHashMap<Integer, String> noShowEmailMap = new ConcurrentHashMap<>();
     private final AtomicInteger noShowIdCounter = new AtomicInteger(-1000);
     private static final String DATE_PATTERN = "yyyy-MM-dd'T'HH:mm:ss";
-    private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
-    private final BlacklistJpaController blacklist = JpaFactory.getBlacklistController();
-    private final OverstayDebtJpaController debts = JpaFactory.getOverstayDebtController();
+    private final SessionManager sessions = new SessionManager(JpaFactory.get(StaffJpaController.class));
+    private final BlacklistJpaController blacklist = JpaFactory.get(BlacklistJpaController.class);
+    private final OverstayDebtJpaController debts = JpaFactory.get(OverstayDebtJpaController.class);
 
     @Override protected String getAllowedMethods() { return "GET, POST, PUT, DELETE, OPTIONS"; }
 
@@ -80,9 +82,9 @@ public class BlacklistController extends BaseHttpServlet {
             int noShowLimit = 3;
             int windowDays = 30;
             try {
-                String limitStr = JpaFactory.getSystemConfigController().getValue("NO_SHOW_LIMIT");
+                String limitStr = JpaFactory.get(SystemConfigJpaController.class).getValue("NO_SHOW_LIMIT");
                 if (limitStr != null) noShowLimit = Math.max(0, Integer.parseInt(limitStr.trim()));
-                String windowStr = JpaFactory.getSystemConfigController().getValue("NO_SHOW_WINDOW_DAYS");
+                String windowStr = JpaFactory.get(SystemConfigJpaController.class).getValue("NO_SHOW_WINDOW_DAYS");
                 if (windowStr != null) windowDays = Math.max(1, Integer.parseInt(windowStr.trim()));
             } catch (Exception ignored) {}
 

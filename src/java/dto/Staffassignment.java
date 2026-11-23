@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -20,6 +23,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Staff_assignment")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Staffassignment implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -84,109 +90,6 @@ public class Staffassignment implements Serializable {
     @Column(name = "updated_at")
     @Temporal(TemporalType.TIMESTAMP)
     private Date updatedAt;
-
-    public Staffassignment() {
-    }
-
-    public Integer getAssignmentId() {
-        return assignmentId;
-    }
-
-    public Staff getStaffId() {
-        return staffId;
-    }
-
-    public void setStaffId(Staff staffId) {
-        this.staffId = staffId;
-    }
-
-    public Staff getAssignedByStaffId() {
-        return assignedByStaffId;
-    }
-
-    public void setAssignedByStaffId(Staff assignedByStaffId) {
-        this.assignedByStaffId = assignedByStaffId;
-    }
-
-    public Building getBuildingId() {
-        return buildingId;
-    }
-
-    public void setBuildingId(Building buildingId) {
-        this.buildingId = buildingId;
-    }
-
-    public Floor getFloorId() {
-        return floorId;
-    }
-
-    public void setFloorId(Floor floorId) {
-        this.floorId = floorId;
-    }
-
-    public Parkingarea getAreaId() {
-        return areaId;
-    }
-
-    public void setAreaId(Parkingarea areaId) {
-        this.areaId = areaId;
-    }
-
-    public Shifttemplate getShiftTemplateId() {
-        return shiftTemplateId;
-    }
-
-    public void setShiftTemplateId(Shifttemplate shiftTemplateId) {
-        this.shiftTemplateId = shiftTemplateId;
-    }
-
-    public String getDutyType() {
-        return dutyType;
-    }
-
-    public void setDutyType(String dutyType) {
-        this.dutyType = dutyType;
-    }
-
-    public Date getStartAt() {
-        return startAt;
-    }
-
-    public void setStartAt(Date startAt) {
-        this.startAt = startAt;
-    }
-
-    public Date getEndAt() {
-        return endAt;
-    }
-
-    public void setEndAt(Date endAt) {
-        this.endAt = endAt;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public String getNote() {
-        return note;
-    }
-
-    public void setNote(String note) {
-        this.note = note;
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public void setUpdatedAt(Date updatedAt) {
-        this.updatedAt = updatedAt;
-    }
 
     @Override
     public int hashCode() {

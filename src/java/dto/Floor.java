@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -21,6 +24,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Floor")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Floor implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -62,25 +68,6 @@ public class Floor implements Serializable {
     @JoinColumn(name = "building_id", referencedColumnName = "building_id")
     @ManyToOne(optional = true)
     private Building buildingId;
-
-    public Floor() { }
-
-    public Date getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
-
-    public Building getBuildingId() { return buildingId; }
-    public void setBuildingId(Building buildingId) { this.buildingId = buildingId; }
-
-    public Integer getFloorId() { return floorId; }
-
-    public String getFloorCode() { return floorCode; }
-    public void setFloorCode(String floorCode) { this.floorCode = floorCode; }
-
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
-
-    public String getDescription() { return description; }
-    public void setDescription(String description) { this.description = description; }
 
     public String getStatus() { 
         return status != null ? status : (Boolean.FALSE.equals(isActive) ? "INACTIVE" : "ACTIVE"); 

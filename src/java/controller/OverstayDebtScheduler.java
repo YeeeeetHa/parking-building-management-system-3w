@@ -32,12 +32,12 @@ public class OverstayDebtScheduler implements ServletContextListener {
     private BlacklistJpaController blacklistDao;
 
     private synchronized OverstayDebtJpaController getDebtDao() {
-        if (debtDao == null) debtDao = JpaFactory.getOverstayDebtController();
+        if (debtDao == null) debtDao = JpaFactory.get(OverstayDebtJpaController.class);
         return debtDao;
     }
 
     private synchronized BlacklistJpaController getBlacklistDao() {
-        if (blacklistDao == null) blacklistDao = JpaFactory.getBlacklistController();
+        if (blacklistDao == null) blacklistDao = JpaFactory.get(BlacklistJpaController.class);
         return blacklistDao;
     }
 

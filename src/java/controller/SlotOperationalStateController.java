@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 // Java standard library
 import java.io.IOException;
 import java.util.List;
@@ -40,8 +41,8 @@ import utils.JsonResponse;
 public class SlotOperationalStateController extends BaseHttpServlet {
 
     // DAO fields
-    private final ParkingslotJpaController slotDao = JpaFactory.getParkingslotController();
-    private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
+    private final ParkingslotJpaController slotDao = JpaFactory.get(ParkingslotJpaController.class);
+    private final SessionManager staffDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     // ---------- CORS configuration ----------
 

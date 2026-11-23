@@ -1,5 +1,7 @@
 package dto;
 
+import lombok.Getter;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -22,6 +24,8 @@ import javax.persistence.TemporalType;
 @Entity
 @Table(name = "Vehicle_ownership_history")
 @NamedQuery(name = "VehicleOwnershipHistory.findByVehicleId", query = "SELECT v FROM VehicleOwnershipHistory v WHERE v.vehicle.vehicleId = :vehicleId")
+@Getter
+@Setter
 public class VehicleOwnershipHistory implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -54,50 +58,6 @@ public class VehicleOwnershipHistory implements Serializable {
 
     public VehicleOwnershipHistory() {
         this.changedAt = new Date();
-    }
-
-    public Integer getHistoryId() {
-        return historyId;
-    }
-
-    public Vehicle getVehicle() {
-        return vehicle;
-    }
-
-    public void setVehicle(Vehicle vehicle) {
-        this.vehicle = vehicle;
-    }
-
-    public Customer getOldCustomer() {
-        return oldCustomer;
-    }
-
-    public void setOldCustomer(Customer oldCustomer) {
-        this.oldCustomer = oldCustomer;
-    }
-
-    public Customer getNewCustomer() {
-        return newCustomer;
-    }
-
-    public void setNewCustomer(Customer newCustomer) {
-        this.newCustomer = newCustomer;
-    }
-
-    public Date getChangedAt() {
-        return changedAt;
-    }
-
-    public void setChangedAt(Date changedAt) {
-        this.changedAt = changedAt;
-    }
-
-    public String getNotes() {
-        return notes;
-    }
-
-    public void setNotes(String notes) {
-        this.notes = notes;
     }
 
     @Override

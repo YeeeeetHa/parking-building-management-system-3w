@@ -30,9 +30,9 @@ import utils.TokenProvider;
 @WebServlet(name = "GoogleLoginAPIController", urlPatterns = { "/api/v1/auth/staff/google" })
 public class GoogleLoginAPIController extends BaseHttpServlet {
 
-    private final StaffJpaController staffDao = JpaFactory.getStaffController();
-    private final AuditlogJpaController auditlogDao = JpaFactory.getAuditlogController();
-    private final SessionManager sessionStore = new SessionManager(JpaFactory.getStaffController());
+    private final StaffJpaController staffDao = JpaFactory.get(StaffJpaController.class);
+    private final AuditlogJpaController auditlogDao = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager sessionStore = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     private static final long serialVersionUID = 1L;
 

@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Date;
@@ -27,6 +30,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Monthly_pass")
+@Getter
+@Setter
+@NoArgsConstructor
 public class MonthlyPass implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -111,115 +117,6 @@ public class MonthlyPass implements Serializable {
 
     @OneToMany(mappedBy = "monthlyPass")
     private List<Ticket> ticketList;
-
-    public MonthlyPass() {
-    }
-
-    public Integer getPassId() {
-        return passId;
-    }
-
-    public String getPassCode() {
-        return passCode;
-    }
-
-    public void setPassCode(String passCode) {
-        this.passCode = passCode;
-    }
-
-    public Customer getCustomer() {
-        return customer;
-    }
-
-    public void setCustomer(Customer customer) {
-        this.customer = customer;
-    }
-
-    public MonthlyPassPlan getPlan() {
-        return plan;
-    }
-
-    public void setPlan(MonthlyPassPlan plan) {
-        this.plan = plan;
-    }
-
-    public String getLicensePlate() {
-        return licensePlate;
-    }
-
-    public void setLicensePlate(String licensePlate) {
-        this.licensePlate = licensePlate;
-    }
-
-    public Vehicletype getVehicleType() {
-        return vehicleType;
-    }
-
-    public void setVehicleType(Vehicletype vehicleType) {
-        this.vehicleType = vehicleType;
-    }
-
-    public Date getStartDate() {
-        return startDate;
-    }
-
-    public void setStartDate(Date startDate) {
-        this.startDate = startDate;
-    }
-
-    public Date getEndDate() {
-        return endDate;
-    }
-
-    public void setEndDate(Date endDate) {
-        this.endDate = endDate;
-    }
-
-    public BigDecimal getPricePaid() {
-        return pricePaid;
-    }
-
-    public void setPricePaid(BigDecimal pricePaid) {
-        this.pricePaid = pricePaid;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public void setDeactivationReason(String deactivationReason) {
-        this.deactivationReason = deactivationReason;
-    }
-
-    public Paymentmethod getPaymentMethod() {
-        return paymentMethod;
-    }
-
-    public void setPaymentMethod(Paymentmethod paymentMethod) {
-        this.paymentMethod = paymentMethod;
-    }
-
-    public void setVnpayTxnRef(String vnpayTxnRef) {
-        this.vnpayTxnRef = vnpayTxnRef;
-    }
-
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public BigDecimal getLastRenewalPrice() { return lastRenewalPrice; }
-    public BigDecimal getTotalPaid() { return totalPaid; }
-    public void setTotalPaid(BigDecimal value) { this.totalPaid = value; }
-    public int getRenewalCount() { return renewalCount; }
-    public void setRenewalCount(int value) { this.renewalCount = value; }
 
     @Override
     public int hashCode() {

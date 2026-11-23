@@ -37,7 +37,7 @@ public final class RateLimiter {
             return;
         }
         try {
-            SystemConfigJpaController configDao = JpaFactory.getSystemConfigController();
+            SystemConfigJpaController configDao = JpaFactory.get(SystemConfigJpaController.class);
             ipMaxRequests = readPositiveInt(configDao, "RATE_LIMIT_IP_MAX", ipMaxRequests);
             customerMaxRequests = readPositiveInt(configDao, "RATE_LIMIT_CUSTOMER_MAX", customerMaxRequests);
             ipWindowMillis = readWindowMillis(configDao, "RATE_LIMIT_IP_WINDOW_SECONDS", 60_000L);

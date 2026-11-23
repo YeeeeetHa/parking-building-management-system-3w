@@ -34,8 +34,8 @@ public class ProfileController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final StaffJpaController staffDao = JpaFactory.getStaffController();
-    private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
+    private final StaffJpaController staffDao = JpaFactory.get(StaffJpaController.class);
+    private final SessionManager sessionManager = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected String getAllowedMethods() {

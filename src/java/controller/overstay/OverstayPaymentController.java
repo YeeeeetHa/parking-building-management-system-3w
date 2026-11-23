@@ -1,5 +1,9 @@
 package controller.overstay;
 
+import dao.AuditlogJpaController;
+import dao.BlacklistJpaController;
+import dao.CustomerJpaController;
+import dao.StaffJpaController;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -53,10 +57,10 @@ public class OverstayPaymentController extends BaseHttpServlet {
     private static final long serialVersionUID = 1L;
     private static final String DATE_PATTERN = "yyyy-MM-dd'T'HH:mm:ss";
 
-    private final OverstayDebtJpaController debtDao = JpaFactory.getOverstayDebtController();
+    private final OverstayDebtJpaController debtDao = JpaFactory.get(OverstayDebtJpaController.class);
     private final OverstayDebtService debtService = new OverstayDebtService(
-            debtDao, JpaFactory.getBlacklistController());
-    private final SessionManager staffSessions = new SessionManager(JpaFactory.getStaffController());
+            debtDao, JpaFactory.get(BlacklistJpaController.class));
+    private final SessionManager staffSessions = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected String getAllowedMethods() {
@@ -339,7 +343,7 @@ public class OverstayPaymentController extends BaseHttpServlet {
                     "UNAUTHORIZED", "Unauthenticated customer session.");
             return null;
         }
-        Customer customer = JpaFactory.getCustomerController().findCustomer(customerId);
+        Customer customer = JpaFactory.get(CustomerJpaController.class).findCustomer(customerId);
         if (customer == null) {
             JsonResponse.errorKey(response, HttpServletResponse.SC_UNAUTHORIZED,
                     "UNAUTHORIZED", "Customer account no longer exists.");
@@ -377,7 +381,7 @@ public class OverstayPaymentController extends BaseHttpServlet {
 
     private void recordStaffAudit(OverstayDebt debt, Integer staffId, String action, String detail) {
         try {
-            JpaFactory.getAuditlogController().record(staffId, action,
+            JpaFactory.get(AuditlogJpaController.class).record(staffId, action,
                     "OverstayDebt", String.valueOf(debt.getOverstayDebtId()), detail);
         } catch (RuntimeException exception) {
             log("Unable to record overstay debt audit", exception);

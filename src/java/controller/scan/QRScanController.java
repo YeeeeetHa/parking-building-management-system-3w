@@ -1,5 +1,6 @@
 package controller.scan;
 
+import dao.StaffJpaController;
 import controller.BaseHttpServlet;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -23,9 +24,9 @@ import javax.servlet.http.HttpServletResponse;
 @WebServlet(name = "QRScanController", urlPatterns = { "/api/v1/gate/qr/scan" })
 public class QRScanController extends BaseHttpServlet {
 
-    private final AuditlogJpaController auditLogDAO = JpaFactory.getAuditlogController();
-    private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
-    private final TicketJpaController ticketDao = JpaFactory.getTicketController();
+    private final AuditlogJpaController auditLogDAO = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager staffDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
+    private final TicketJpaController ticketDao = JpaFactory.get(TicketJpaController.class);
     private final QrCardService qrCardService = new QrCardService();
 
     /* ── HTTP Method Handlers ───────────────── */

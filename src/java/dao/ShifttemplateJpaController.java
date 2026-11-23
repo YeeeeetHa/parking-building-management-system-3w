@@ -1,30 +1,20 @@
 package dao;
 
 import dto.Shifttemplate;
-import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.CacheRetrieveMode;
 import javax.persistence.CacheStoreMode;
-import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.TypedQuery;
 
 /**
  * Data access for {@code Shift_template}.
  */
-public class ShifttemplateJpaController implements Serializable {
-
-    private static final long serialVersionUID = 1L;
-
-    private final EntityManagerFactory emf;
+public class ShifttemplateJpaController extends BaseJpaDao<Shifttemplate, Integer> {
 
     public ShifttemplateJpaController(EntityManagerFactory emf) {
-        this.emf = emf;
-    }
-
-    public EntityManager getEntityManager() {
-        return emf.createEntityManager();
+        super(emf, Shifttemplate.class);
     }
 
     private void evictCache() {
@@ -38,124 +28,72 @@ public class ShifttemplateJpaController implements Serializable {
             return null;
         }
         evictCache();
-        EntityManager em = getEntityManager();
-        try {
+        return withEm(em -> {
             Shifttemplate template = em.find(Shifttemplate.class, id);
             if (template != null) {
                 em.refresh(template);
             }
             return template;
-        } finally {
-            em.close();
-        }
+        });
     }
 
     public List<Shifttemplate> list(boolean activeOnly) {
         evictCache();
-        EntityManager em = getEntityManager();
-        try {
-            String jpql = "SELECT t FROM Shifttemplate t";
-            if (activeOnly) {
-                jpql += " WHERE t.isActive = :active";
-            }
-            jpql += " ORDER BY t.sortOrder ASC, t.name ASC";
-            TypedQuery<Shifttemplate> query = em.createQuery(jpql, Shifttemplate.class);
-            query.setHint("javax.persistence.cache.retrieveMode", CacheRetrieveMode.BYPASS);
-            query.setHint("javax.persistence.cache.storeMode", CacheStoreMode.REFRESH);
+        return withEm(em -> {
+            String jpql = "SELECT t FROM Shifttemplate t"
+                    + (activeOnly ? " WHERE t.isActive = :active" : "")
+                    + " ORDER BY t.sortOrder ASC, t.name ASC";
+            TypedQuery<Shifttemplate> query = em.createQuery(jpql, Shifttemplate.class)
+                    .setHint("javax.persistence.cache.retrieveMode", CacheRetrieveMode.BYPASS)
+                    .setHint("javax.persistence.cache.storeMode", CacheStoreMode.REFRESH);
             if (activeOnly) {
                 query.setParameter("active", Boolean.TRUE);
             }
             return query.getResultList();
-        } finally {
-            em.close();
-        }
+        });
     }
 
     public int countActive() {
-        EntityManager em = getEntityManager();
-        try {
-            Long count = em.createQuery(
-                    "SELECT COUNT(t) FROM Shifttemplate t WHERE t.isActive = :active",
-                    Long.class)
-                    .setParameter("active", Boolean.TRUE)
-                    .getSingleResult();
-            return count == null ? 0 : count.intValue();
-        } finally {
-            em.close();
-        }
+        Long count = querySingle("SELECT COUNT(t) FROM Shifttemplate t WHERE t.isActive = ?1", Long.class, Boolean.TRUE);
+        return count == null ? 0 : count.intValue();
     }
 
     public Integer maxSortOrder() {
-        EntityManager em = getEntityManager();
-        try {
-            Integer max = em.createQuery(
-                    "SELECT MAX(t.sortOrder) FROM Shifttemplate t",
-                    Integer.class)
-                    .getSingleResult();
-            return max;
-        } finally {
-            em.close();
-        }
+        return querySingle("SELECT MAX(t.sortOrder) FROM Shifttemplate t", Integer.class);
     }
 
     public boolean nameTakenByActive(String name, Integer excludeId) {
         if (name == null || name.trim().isEmpty()) {
             return false;
         }
-        EntityManager em = getEntityManager();
-        try {
-            String jpql = "SELECT COUNT(t) FROM Shifttemplate t "
-                    + "WHERE t.isActive = :active AND LOWER(t.name) = :name";
-            if (excludeId != null) {
-                jpql += " AND t.shiftTemplateId <> :excludeId";
-            }
-            TypedQuery<Long> query = em.createQuery(jpql, Long.class);
-            query.setParameter("active", Boolean.TRUE);
-            query.setParameter("name", name.trim().toLowerCase());
-            if (excludeId != null) {
-                query.setParameter("excludeId", excludeId);
-            }
-            Long count = query.getSingleResult();
-            return count != null && count.longValue() > 0L;
-        } finally {
-            em.close();
-        }
+        String normalized = name.trim().toLowerCase();
+        Long count = excludeId != null
+                ? querySingle("SELECT COUNT(t) FROM Shifttemplate t WHERE t.isActive = ?1 AND LOWER(t.name) = ?2 AND t.shiftTemplateId <> ?3",
+                        Long.class, Boolean.TRUE, normalized, excludeId)
+                : querySingle("SELECT COUNT(t) FROM Shifttemplate t WHERE t.isActive = ?1 AND LOWER(t.name) = ?2",
+                        Long.class, Boolean.TRUE, normalized);
+        return count != null && count.longValue() > 0L;
     }
 
-    public Shifttemplate create(String name, Date startTime, Date endTime, boolean crossesMidnight,
-            int sortOrder) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-            Date now = new Date();
-            Shifttemplate template = new Shifttemplate();
-            template.setName(name);
-            template.setStartTime(startTime);
-            template.setEndTime(endTime);
-            template.setCrossesMidnight(Boolean.valueOf(crossesMidnight));
-            template.setSortOrder(Integer.valueOf(sortOrder));
-            template.setIsActive(Boolean.TRUE);
-            template.setCreatedAt(now);
-            template.setUpdatedAt(now);
-            em.persist(template);
-            em.getTransaction().commit();
-            evictCache();
-            return find(template.getShiftTemplateId());
-        } catch (RuntimeException ex) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw ex;
-        } finally {
-            em.close();
-        }
+    public Shifttemplate create(String name, Date startTime, Date endTime, boolean crossesMidnight, int sortOrder) {
+        Date now = new Date();
+        Shifttemplate template = new Shifttemplate();
+        template.setName(name);
+        template.setStartTime(startTime);
+        template.setEndTime(endTime);
+        template.setCrossesMidnight(Boolean.valueOf(crossesMidnight));
+        template.setSortOrder(Integer.valueOf(sortOrder));
+        template.setIsActive(Boolean.TRUE);
+        template.setCreatedAt(now);
+        template.setUpdatedAt(now);
+        persistEntity(template);
+        evictCache();
+        return find(template.getShiftTemplateId());
     }
 
     public Shifttemplate update(Integer id, String name, Date startTime, Date endTime,
             boolean crossesMidnight, int sortOrder, Boolean isActive) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
+        Shifttemplate updated = inTx(em -> {
             Shifttemplate template = em.find(Shifttemplate.class, id);
             if (template == null) {
                 em.getTransaction().rollback();
@@ -170,24 +108,17 @@ public class ShifttemplateJpaController implements Serializable {
                 template.setIsActive(isActive);
             }
             template.setUpdatedAt(new Date());
-            em.merge(template);
-            em.getTransaction().commit();
-            evictCache();
-            return find(id);
-        } catch (RuntimeException ex) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw ex;
-        } finally {
-            em.close();
+            return em.merge(template);
+        });
+        if (updated == null) {
+            return null;
         }
+        evictCache();
+        return find(id);
     }
 
     public Shifttemplate deactivate(Integer id) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
+        Shifttemplate updated = inTx(em -> {
             Shifttemplate template = em.find(Shifttemplate.class, id);
             if (template == null) {
                 em.getTransaction().rollback();
@@ -195,17 +126,12 @@ public class ShifttemplateJpaController implements Serializable {
             }
             template.setIsActive(Boolean.FALSE);
             template.setUpdatedAt(new Date());
-            em.merge(template);
-            em.getTransaction().commit();
-            evictCache();
-            return find(id);
-        } catch (RuntimeException ex) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw ex;
-        } finally {
-            em.close();
+            return em.merge(template);
+        });
+        if (updated == null) {
+            return null;
         }
+        evictCache();
+        return find(id);
     }
 }

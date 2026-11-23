@@ -1,5 +1,6 @@
 package service;
 
+import dao.SystemConfigJpaController;
 import dto.Booking;
 import utils.JpaFactory;
 import utils.QRUtils;
@@ -117,7 +118,7 @@ public class QrPreviewService {
                     && booking != null && booking.getTargetTime() != null) {
                 int earlyCheckInMinutes = 30;
                 try {
-                    String configured = JpaFactory.getSystemConfigController()
+                    String configured = JpaFactory.get(SystemConfigJpaController.class)
                             .getValue("EARLY_CHECK_IN_MINUTES");
                     if (configured != null && !configured.trim().isEmpty()) {
                         earlyCheckInMinutes = Math.max(0, Integer.parseInt(configured.trim()));

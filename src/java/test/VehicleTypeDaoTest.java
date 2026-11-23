@@ -16,7 +16,7 @@ public class VehicleTypeDaoTest {
     public static void main(String[] args) throws Exception {
         System.out.println("=== VehicletypeJpaController Post-Migration Test ===\n");
 
-        VehicletypeJpaController dao = JpaFactory.getVehicletypeController();
+        VehicletypeJpaController dao = JpaFactory.get(VehicletypeJpaController.class);
 
         // ── Test 1: findVehicletypeEntities() ─────────────────────────────
         System.out.println("Test 1: findVehicletypeEntities()");

@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Date;
@@ -18,6 +21,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Revenue_adjustment")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Revenueadjustment implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -105,95 +111,6 @@ public class Revenueadjustment implements Serializable {
     private Date updatedAt;
 
     /* ── Constructors ───────────────────────────────── */
-
-    /**
-     * Default constructor for creating an empty Revenueadjustment instance.
-     */
-    public Revenueadjustment() {
-    }
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    /**
-     * Sets the linked exception identifier.
-     *
-     * @param exceptionId The new exception ID.
-     */
-    public void setExceptionId(int exceptionId) {
-        this.exceptionId = exceptionId;
-    }
-
-    /**
-     * Sets the linked booking identifier.
-     *
-     * @param bookingId The new booking ID.
-     */
-    public void setBookingId(Integer bookingId) {
-        this.bookingId = bookingId;
-    }
-
-    /**
-     * Sets the linked payment identifier.
-     *
-     * @param paymentId The new payment ID.
-     */
-    public void setPaymentId(Integer paymentId) {
-        this.paymentId = paymentId;
-    }
-
-    /**
-     * Sets the type of adjustment.
-     *
-     * @param adjustmentType The new adjustment type.
-     */
-    public void setAdjustmentType(String adjustmentType) {
-        this.adjustmentType = adjustmentType;
-    }
-
-    /**
-     * Sets the monetary amount of the adjustment.
-     *
-     * @param amount The new amount.
-     */
-    public void setAmount(BigDecimal amount) {
-        this.amount = amount;
-    }
-
-    /**
-     * Sets the current processing status.
-     *
-     * @param status The new status string.
-     */
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    /**
-     * Sets the external reference string.
-     *
-     * @param reference The new reference string.
-     */
-    public void setReference(String reference) {
-        this.reference = reference;
-    }
-
-    /**
-     * Sets the creation timestamp.
-     *
-     * @param createdAt The new creation date.
-     */
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    /**
-     * Sets the last modification timestamp.
-     *
-     * @param updatedAt The new update date.
-     */
-    public void setUpdatedAt(Date updatedAt) {
-        this.updatedAt = updatedAt;
-    }
 
     /* ── Overrides ──────────────────────────────────── */
 

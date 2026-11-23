@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import java.io.IOException;
 
 import javax.servlet.ServletException;
@@ -28,8 +29,8 @@ public class TicketQRController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final TicketJpaController ticketDao = JpaFactory.getTicketController();
-    private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
+    private final TicketJpaController ticketDao = JpaFactory.get(TicketJpaController.class);
+    private final SessionManager sessionManager = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected String getAllowedMethods() {

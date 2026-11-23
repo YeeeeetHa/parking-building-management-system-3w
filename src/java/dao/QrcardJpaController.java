@@ -2,94 +2,38 @@ package dao;
 
 import dto.Qrcard;
 import java.util.Date;
-import java.util.List;
-import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.LockModeType;
-import javax.persistence.TypedQuery;
 
 /**
  * JPA controller for {@link Qrcard} — fixed walk-in QR card persistence.
- * Replaces the raw-JDBC logic previously in QrCardService.
  */
-public class QrcardJpaController {
+public class QrcardJpaController extends BaseJpaDao<Qrcard, Integer> {
 
-    private final EntityManagerFactory emf;
+    private static final String FIND_BY_CARD_AND_TOKEN =
+            "SELECT q FROM Qrcard q WHERE UPPER(TRIM(q.cardCode)) = ?1 AND q.qrToken = ?2";
 
     public QrcardJpaController(EntityManagerFactory emf) {
-        this.emf = emf;
+        super(emf, Qrcard.class);
     }
 
-    public EntityManager getEntityManager() {
-        return emf.createEntityManager();
-    }
-
-    /**
-     * Finds a QR card by its card code and token, applying a pessimistic write
-     * lock for concurrency-safe barrier operations.
-     *
-     * @param cardCode the QR card code (case-insensitive)
-     * @param token    the QR token
-     * @return the locked Qrcard entity
-     * @throws javax.persistence.NoResultException if not found
-     */
     public Qrcard findByCardCodeAndTokenLocked(String cardCode, String token) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-            TypedQuery<Qrcard> query = em.createQuery(
-                    "SELECT q FROM Qrcard q WHERE UPPER(TRIM(q.cardCode)) = :code AND q.qrToken = :token",
-                    Qrcard.class);
-            query.setParameter("code", cardCode.toUpperCase().trim());
-            query.setParameter("token", token);
-            query.setLockMode(LockModeType.PESSIMISTIC_WRITE);
-            Qrcard result = query.getSingleResult();
-            em.getTransaction().commit();
-            return result;
-        } catch (RuntimeException ex) {
-            if (em.getTransaction().isActive()) em.getTransaction().rollback();
-            throw ex;
-        } finally {
-            em.close();
-        }
+        return inTx(em -> em.createQuery(FIND_BY_CARD_AND_TOKEN, Qrcard.class)
+                .setParameter(1, cardCode.toUpperCase().trim())
+                .setParameter(2, token)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getSingleResult());
     }
 
-    /**
-     * Finds a QR card by card code and token (read-only, no lock).
-     *
-     * @param cardCode the QR card code (case-insensitive)
-     * @param token    the QR token
-     * @return the Qrcard entity, or null if not found
-     */
     public Qrcard findByCardCodeAndToken(String cardCode, String token) {
-        EntityManager em = getEntityManager();
-        try {
-            List<Qrcard> results = em.createQuery(
-                    "SELECT q FROM Qrcard q WHERE UPPER(TRIM(q.cardCode)) = :code AND q.qrToken = :token",
-                    Qrcard.class)
-                    .setParameter("code", cardCode.toUpperCase().trim())
-                    .setParameter("token", token)
-                    .getResultList();
-            return results.isEmpty() ? null : results.get(0);
-        } finally {
-            em.close();
-        }
+        return queryFirst(FIND_BY_CARD_AND_TOKEN, Qrcard.class, cardCode.toUpperCase().trim(), token);
     }
 
     /**
-     * Releases a QR card: sets status to AVAILABLE, clears active_ticket_id,
-     * and marks the corresponding session as RETURNED — all in one transaction.
-     *
-     * @param cardId   the card ID
-     * @param ticketId the active ticket ID to clear
-     * @param staffId  the staff member performing the release
+     * Releases a QR card and marks the corresponding session as RETURNED in one transaction.
      */
     public void releaseCard(int cardId, int ticketId, int staffId) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-
-            // Update QR_card to AVAILABLE
+        inTxVoid(em -> {
             Qrcard card = em.find(Qrcard.class, cardId);
             if (card != null && card.getActiveTicketId() != null
                     && card.getActiveTicketId().intValue() == ticketId) {
@@ -97,26 +41,10 @@ public class QrcardJpaController {
                 card.setActiveTicketId(null);
                 card.setUpdatedAt(new Date());
             }
-
-            // Update QR_card_session to RETURNED
-            em.createQuery(
-                    "UPDATE Qrcardsession s SET s.status = 'RETURNED', "
-                            + "s.returnedAt = :now, s.returnedByStaffId = :staffId "
-                            + "WHERE s.cardId = :cardId AND s.ticketId = :ticketId AND s.status = 'ACTIVE'")
-                    .setParameter("now", new Date())
-                    .setParameter("staffId", staffId)
-                    .setParameter("cardId", cardId)
-                    .setParameter("ticketId", ticketId)
-                    .executeUpdate();
-
-            em.getTransaction().commit();
-        } catch (RuntimeException ex) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw ex;
-        } finally {
-            em.close();
-        }
+            executeUpdate(em,
+                    "UPDATE Qrcardsession s SET s.status = 'RETURNED', s.returnedAt = ?1, s.returnedByStaffId = ?2 "
+                    + "WHERE s.cardId = ?3 AND s.ticketId = ?4 AND s.status = 'ACTIVE'",
+                    new Date(), staffId, cardId, ticketId);
+        });
     }
 }

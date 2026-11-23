@@ -1,5 +1,6 @@
 package controller.payment;
 
+import dao.SystemConfigJpaController;
 import controller.BaseHttpServlet;
 import java.io.IOException;
 import java.util.Date;
@@ -62,7 +63,7 @@ public class PaymentValidateSlotController extends BaseHttpServlet {
 
             int bufferMin = 5;
             try {
-                String bufStr = JpaFactory.getSystemConfigController()
+                String bufStr = JpaFactory.get(SystemConfigJpaController.class)
                         .getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
                 if (bufStr != null && !bufStr.trim().isEmpty()) {
                     bufferMin = Math.max(0, Integer.parseInt(bufStr.trim()));

@@ -1,85 +1,33 @@
 package dao;
 
 import dto.FeedbackAttachment;
-import java.io.Serializable;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
-import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
-import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Root;
 
 /**
  * JPA controller for FeedbackAttachment entities.
- * Handles CRUD operations for file attachments linked to customer feedback.
- *
- * @author SmartParking Team
  */
-public class FeedbackAttachmentJpaController implements Serializable {
+public class FeedbackAttachmentJpaController extends BaseJpaDao<FeedbackAttachment, Integer> {
 
     public FeedbackAttachmentJpaController(EntityManagerFactory emf) {
-        this.emf = emf;
-    }
-    private EntityManagerFactory emf = null;
-
-    /**
-     * Obtains a new EntityManager instance.
-     *
-     * @return a fresh EntityManager instance
-     */
-    public EntityManager getEntityManager() {
-        return emf.createEntityManager();
+        super(emf, FeedbackAttachment.class);
     }
 
-    /* ── Core CRUD ──────────────────────────────── */
-
-    /**
-     * Persists a new FeedbackAttachment entity.
-     *
-     * @param attachment the entity to persist
-     */
     public void create(FeedbackAttachment attachment) {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
+        inTxVoid(em -> {
             if (attachment.getUploadedAt() == null) {
                 attachment.setUploadedAt(new Date());
             }
             em.persist(attachment);
-            em.getTransaction().commit();
-        } catch (RuntimeException ex) {
-            if (em != null && em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
+        });
     }
 
-    /**
-     * Finds all attachments linked to a specific feedback entry.
-     *
-     * @param feedbackId the feedback identifier
-     * @return list of attachments, ordered by attachment ID ascending
-     */
     public List<FeedbackAttachment> findByFeedbackId(Integer feedbackId) {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery<FeedbackAttachment> cq = em.getCriteriaBuilder()
-                    .createQuery(FeedbackAttachment.class);
-            Root<FeedbackAttachment> root = cq.from(FeedbackAttachment.class);
-            cq.select(root)
-              .where(em.getCriteriaBuilder().equal(root.get("feedback").get("feedbackId"), feedbackId))
-              .orderBy(em.getCriteriaBuilder().asc(root.get("attachmentId")));
-            return em.createQuery(cq).getResultList();
-        } finally {
-            em.close();
-        }
+        return queryList(
+                "SELECT a FROM FeedbackAttachment a WHERE a.feedback.feedbackId = ?1 ORDER BY a.attachmentId ASC",
+                FeedbackAttachment.class, feedbackId);
     }
 
     /**
@@ -89,15 +37,11 @@ public class FeedbackAttachmentJpaController implements Serializable {
         if (feedbackIds == null || feedbackIds.isEmpty()) {
             return Collections.emptyList();
         }
-        EntityManager em = getEntityManager();
-        try {
-            return em.createQuery(
-                    "SELECT a FROM FeedbackAttachment a WHERE a.feedback.feedbackId IN :ids ORDER BY a.feedback.feedbackId ASC, a.attachmentId ASC",
-                    FeedbackAttachment.class)
-                    .setParameter("ids", feedbackIds)
-                    .getResultList();
-        } finally {
-            em.close();
-        }
+        return withEm(em -> em.createQuery(
+                "SELECT a FROM FeedbackAttachment a WHERE a.feedback.feedbackId IN :ids "
+                + "ORDER BY a.feedback.feedbackId ASC, a.attachmentId ASC",
+                FeedbackAttachment.class)
+                .setParameter("ids", feedbackIds)
+                .getResultList());
     }
 }

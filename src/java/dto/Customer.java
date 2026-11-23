@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
@@ -26,6 +29,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Customer")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Customer implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -142,106 +148,6 @@ public class Customer implements Serializable {
     private List<Feedback> feedbackList;
 
     /* ── Constructors ───────────────────────────────── */
-
-    /**
-     * Default constructor for creating an empty Customer instance.
-     */
-    public Customer() {
-    }
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    public Integer getCustomerId() {
-        return customerId;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
-    public String getPasswordHash() {
-        return passwordHash;
-    }
-
-    public void setPasswordHash(String passwordHash) {
-        this.passwordHash = passwordHash;
-    }
-
-    public String getIdentityCard() {
-        return identityCard;
-    }
-
-    public void setIdentityCard(String identityCard) {
-        this.identityCard = identityCard;
-    }
-
-    public String getAddress() {
-        return address;
-    }
-
-    public void setAddress(String address) {
-        this.address = address;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Integer getFailedAttempts() {
-        return failedAttempts;
-    }
-
-    public void setFailedAttempts(Integer failedAttempts) {
-        this.failedAttempts = failedAttempts;
-    }
-
-    public Date getLockedUntil() {
-        return lockedUntil;
-    }
-
-    public void setLockedUntil(Date lockedUntil) {
-        this.lockedUntil = lockedUntil;
-    }
-
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public List<Vehicle> getVehicleList() {
-        return vehicleList;
-    }
-
-    public void setVehicleList(List<Vehicle> vehicleList) {
-        this.vehicleList = vehicleList;
-    }
-
-    public List<MonthlyPass> getMonthlyPassList() {
-        return monthlyPassList;
-    }
-
-    public List<Booking> getBookingList() {
-        return bookingList;
-    }
 
     /* ── Overrides ──────────────────────────────────── */
 

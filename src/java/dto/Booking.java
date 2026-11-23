@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Date;
@@ -22,6 +25,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Booking")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Booking implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -202,199 +208,9 @@ public class Booking implements Serializable {
 
     /* ── Constructors ───────────────────────────────── */
 
-    public Booking() {
-    }
-
     public Booking(Integer bookingId) {
         this.bookingId = bookingId;
     }
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    /**
-     * Retrieves the booking identifier.
-     *
-     * @return The booking ID.
-     */
-    public Integer getBookingId() { return bookingId; }
-
-    /**
-     * Retrieves the customer name.
-     *
-     * @return The customer name.
-     */
-    public String getCustomerName() { return customerName; }
-
-    /**
-     * Sets the customer name.
-     *
-     * @param customerName The new customer name.
-     */
-    public void setCustomerName(String customerName) { this.customerName = customerName; }
-
-    /**
-     * Retrieves the customer email.
-     *
-     * @return The customer email.
-     */
-    public String getCustomerEmail() { return customerEmail; }
-
-    /**
-     * Sets the customer email.
-     *
-     * @param customerEmail The new customer email.
-     */
-    public void setCustomerEmail(String customerEmail) { this.customerEmail = customerEmail; }
-
-    /**
-     * Retrieves the vehicle license plate.
-     *
-     * @return The license plate string.
-     */
-    public String getLicensePlate() { return licensePlate; }
-
-    /**
-     * Sets the vehicle license plate.
-     *
-     * @param licensePlate The new license plate string.
-     */
-    public void setLicensePlate(String licensePlate) { this.licensePlate = licensePlate; }
-
-    /**
-     * Retrieves the targeted arrival time.
-     *
-     * @return The target time.
-     */
-    public Date getTargetTime() { return targetTime; }
-
-    /**
-     * Sets the targeted arrival time.
-     *
-     * @param targetTime The new target time.
-     */
-    public void setTargetTime(Date targetTime) { this.targetTime = targetTime; }
-
-    /**
-     * Retrieves the actual departure time.
-     *
-     * @return The departure time.
-     */
-    public Date getDepartureTime() { return departureTime; }
-
-    /**
-     * Sets the actual departure time.
-     *
-     * @param departureTime The new departure time.
-     */
-    public void setDepartureTime(Date departureTime) { this.departureTime = departureTime; }
-
-    /**
-     * Retrieves the number of overstayed minutes.
-     *
-     * @return The overstay duration in minutes.
-     */
-    public int getOverstayMinutes() { return overstayMinutes; }
-
-    /**
-     * Retrieves the penalty applied for overstaying.
-     *
-     * @return The overstay penalty amount.
-     */
-    public BigDecimal getOverstayPenalty() { return overstayPenalty; }
-
-    /**
-     * Sets the penalty applied for overstaying.
-     *
-     * @param overstayPenalty The new penalty amount.
-     */
-    public void setOverstayPenalty(BigDecimal overstayPenalty) { this.overstayPenalty = overstayPenalty; }
-
-    /**
-     * Retrieves the booking creation timestamp.
-     *
-     * @return The creation date.
-     */
-    public Date getCreatedAt() { return createdAt; }
-
-    /**
-     * Sets the booking creation timestamp.
-     *
-     * @param createdAt The new creation date.
-     */
-    public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
-
-    /**
-     * Retrieves the current booking status.
-     *
-     * @return The booking status string.
-     */
-    public String getStatus() { return status; }
-
-    /**
-     * Sets the current booking status.
-     *
-     * @param status The new booking status string.
-     */
-    public void setStatus(String status) { this.status = status; }
-
-    /**
-     * Retrieves the method of payment.
-     *
-     * @return The payment method.
-     */
-    public String getPaymentMethod() { return paymentMethod; }
-
-    /**
-     * Sets the method of payment.
-     *
-     * @param paymentMethod The new payment method.
-     */
-    public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
-
-    /**
-     * Retrieves the VNPAY transaction reference.
-     *
-     * @return The transaction reference.
-     */
-    public String getVnpayTxnRef() { return vnpayTxnRef; }
-
-    /**
-     * Sets the VNPAY transaction reference.
-     *
-     * @param vnpayTxnRef The new transaction reference.
-     */
-    public void setVnpayTxnRef(String vnpayTxnRef) { this.vnpayTxnRef = vnpayTxnRef; }
-
-    /**
-     * Retrieves the provided cancellation reason.
-     *
-     * @return The cancellation reason string.
-     */
-    public String getCancellationReason() { return cancellationReason; }
-
-    /**
-     * Sets the cancellation reason.
-     *
-     * @param cancellationReason The new cancellation reason string.
-     */
-    public void setCancellationReason(String cancellationReason) { this.cancellationReason = cancellationReason; }
-
-    /**
-     * Retrieves the justification for booking edits.
-     *
-     * @return The edit reason string.
-     */
-    public String getEditReason() { return editReason; }
-
-    /**
-     * Sets the justification for booking edits.
-     *
-     * @param editReason The new edit reason string.
-     */
-    public void setEditReason(String editReason) { this.editReason = editReason; }
-
-    public String getSourceType() { return sourceType; }
-    public void setSourceType(String sourceType) { this.sourceType = sourceType; }
 
     /** Convenience accessor — returns the integer PK of the creating staff, or null. */
     public Integer getCreatedByStaffId() {
@@ -410,70 +226,4 @@ public class Booking implements Serializable {
             this.createdByStaff = s;
         }
     }
-
-    public String getIdempotencyKey() { return idempotencyKey; }
-    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
-
-    /**
-     * Retrieves the associated parking slot.
-     *
-     * @return The parking slot entity.
-     */
-    public Parkingslot getSlotId() { return slotId; }
-
-    /**
-     * Sets the associated parking slot.
-     *
-     * @param slotId The new parking slot entity.
-     */
-    public void setSlotId(Parkingslot slotId) { this.slotId = slotId; }
-
-    /**
-     * Retrieves the associated vehicle type.
-     *
-     * @return The vehicle type entity.
-     */
-    public Vehicletype getVehicleTypeId() { return vehicleTypeId; }
-
-    /**
-     * Sets the associated vehicle type.
-     *
-     * @param vehicleTypeId The new vehicle type entity.
-     */
-    public void setVehicleTypeId(Vehicletype vehicleTypeId) { this.vehicleTypeId = vehicleTypeId; }
-
-    /**
-     * Sets the list of refund exceptions.
-     *
-     * @param refundexceptionList The new refund exceptions list.
-     */
-    public void setRefundexceptionList(List<Refundexception> refundexceptionList) { this.refundexceptionList = refundexceptionList; }
-
-    /**
-     * Retrieves the staff who created this booking when created by staff.
-     *
-     * @return the Staff entity who created the booking, or null for public bookings
-     */
-    public Staff getCreatedByStaff() { return createdByStaff; }
-
-    /**
-     * Retrieves the customer account associated with this booking.
-     *
-     * @return the Customer entity, or null if unassociated
-     */
-    public Customer getCustomer() { return customer; }
-
-    /**
-     * Sets the customer account associated with this booking.
-     *
-     * @param customer the Customer entity to link
-     */
-    public void setCustomer(Customer customer) { this.customer = customer; }
-
-    /**
-     * Sets the source booking ID for a reschedule.
-     *
-     * @param rescheduledFromId the original booking's ID
-     */
-    public void setRescheduledFromId(Integer rescheduledFromId) { this.rescheduledFromId = rescheduledFromId; }
 }

@@ -20,7 +20,7 @@ public class WalkInIntegrationTest {
     }
 
     private static void testWalkInCreationWithoutPhone() {
-        WalkInJpaController walkIns = JpaFactory.getWalkInController();
+        WalkInJpaController walkIns = JpaFactory.get(WalkInJpaController.class);
 
         String customerName = "Walk-in Test Customer";
         String email = "walkintest@example.com";

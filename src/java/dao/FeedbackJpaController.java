@@ -1,12 +1,7 @@
-/* ── Class Header ───────────────────────── */
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dao;
 
 import dto.Feedback;
-import java.io.Serializable;
+import dto.Staff;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -14,9 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
-import javax.persistence.Query;
 import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
 import javax.persistence.criteria.Expression;
@@ -24,50 +17,18 @@ import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
 
 /**
- * Controller class for managing Feedback entities via JPA.
- * Responsible for all database operations related to user feedback,
- * including creation, updates, and lifecycle management within the database.
- * Ensures data consistency and transaction management.
- *
- * @author Walter Otter
+ * JPA controller for managing {@link Feedback} entities.
  */
-public class FeedbackJpaController implements Serializable {
+public class FeedbackJpaController extends BaseJpaDao<Feedback, Integer> {
 
     public FeedbackJpaController(EntityManagerFactory emf) {
-        this.emf = emf;
-    }
-    private EntityManagerFactory emf = null;
-
-    /**
-     * Obtains a new EntityManager instance.
-     * Starts a new JPA session for executing queries or transactions.
-     *
-     * @return a fresh EntityManager instance
-     */
-    public EntityManager getEntityManager() {
-        return emf.createEntityManager();
+        super(emf, Feedback.class);
     }
 
-    /* ── Retrieval Operations ───────────────────────── */
-
-    /**
-     * Finds a single Feedback entity by its primary key.
-     *
-     * @param id the unique identifier
-     * @return the matching Feedback entity, or null if not found
-     */
     public Feedback findFeedback(Integer id) {
-        EntityManager em = getEntityManager();
-        try {
-            return em.find(Feedback.class, id);
-        } finally {
-            em.close();
-        }
+        return findById(id);
     }
 
-    /**
-     * Filter payload for the admin feedback directory. Null/empty fields are ignored.
-     */
     public static class FeedbackFilter {
         public String status;
         public String type;
@@ -76,12 +37,8 @@ public class FeedbackJpaController implements Serializable {
         public String sort;
     }
 
-    /**
-     * Counts feedback matching the directory filter (same predicates as {@link #findDirectoryPage}).
-     */
     public int countDirectory(FeedbackFilter filter) {
-        EntityManager em = getEntityManager();
-        try {
+        return withEm(em -> {
             CriteriaBuilder cb = em.getCriteriaBuilder();
             CriteriaQuery<Long> cq = cb.createQuery(Long.class);
             Root<Feedback> feedback = cq.from(Feedback.class);
@@ -92,17 +49,11 @@ public class FeedbackJpaController implements Serializable {
             }
             Long count = em.createQuery(cq).getSingleResult();
             return count == null ? 0 : count.intValue();
-        } finally {
-            em.close();
-        }
+        });
     }
 
-    /**
-     * Returns one page of feedback matching the directory filter.
-     */
     public List<Feedback> findDirectoryPage(FeedbackFilter filter, int firstResult, int maxResults) {
-        EntityManager em = getEntityManager();
-        try {
+        return withEm(em -> {
             CriteriaBuilder cb = em.getCriteriaBuilder();
             CriteriaQuery<Feedback> cq = cb.createQuery(Feedback.class);
             Root<Feedback> feedback = cq.from(Feedback.class);
@@ -112,15 +63,11 @@ public class FeedbackJpaController implements Serializable {
                 cq.where(predicates.toArray(new Predicate[0]));
             }
             applySort(cb, cq, feedback, filter == null ? null : filter.sort);
-            Query query = em.createQuery(cq);
-            query.setFirstResult(Math.max(0, firstResult));
-            query.setMaxResults(Math.max(1, maxResults));
-            @SuppressWarnings("unchecked")
-            List<Feedback> results = query.getResultList();
-            return results;
-        } finally {
-            em.close();
-        }
+            return em.createQuery(cq)
+                    .setFirstResult(Math.max(0, firstResult))
+                    .setMaxResults(Math.max(1, maxResults))
+                    .getResultList();
+        });
     }
 
     private List<Predicate> directoryPredicates(CriteriaBuilder cb, Root<Feedback> feedback, FeedbackFilter filter) {
@@ -128,19 +75,16 @@ public class FeedbackJpaController implements Serializable {
         if (filter == null) {
             return predicates;
         }
-
         List<String> statusAliases = statusAliases(filter.status);
         if (!statusAliases.isEmpty()) {
             Expression<String> statusExpr = cb.lower(cb.coalesce(feedback.<String>get("status"), cb.literal("")));
             predicates.add(statusExpr.in(statusAliases));
         }
-
         if (filter.type != null && !filter.type.trim().isEmpty()) {
             String pattern = "%" + escapeLike(filter.type.trim().toLowerCase(Locale.ROOT)) + "%";
             Expression<String> typeExpr = cb.lower(cb.coalesce(feedback.<String>get("feedbackType"), cb.literal("")));
             predicates.add(cb.like(typeExpr, pattern, '\\'));
         }
-
         if (filter.startDate != null) {
             predicates.add(cb.greaterThanOrEqualTo(feedback.<Date>get("createdAt"), filter.startDate));
         }
@@ -162,7 +106,9 @@ public class FeedbackJpaController implements Serializable {
     }
 
     private static List<String> statusAliases(String status) {
-        if (status == null) return new ArrayList<String>();
+        if (status == null) {
+            return new ArrayList<String>();
+        }
         String target = status.trim().toLowerCase(Locale.ROOT).replace('-', '_');
         if (target.isEmpty() || "all".equals(target)) {
             return new ArrayList<String>();
@@ -180,83 +126,26 @@ public class FeedbackJpaController implements Serializable {
         return new ArrayList<String>(aliases);
     }
 
-    private static String escapeLike(String raw) {
-        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-    }
-
-    /**
-     * Finds Feedback entities belonging to a specific customer.
-     *
-     * @param customerId the customer's unique identifier
-     * @return a list of Feedback records for that customer, newest first
-     */
     public List<Feedback> findFeedbackByCustomerId(Integer customerId) {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery<Feedback> cq = em.getCriteriaBuilder().createQuery(Feedback.class);
-            Root<Feedback> root = cq.from(Feedback.class);
-            cq.select(root)
-              .where(em.getCriteriaBuilder().equal(root.get("customer").get("customerId"), customerId))
-              .orderBy(em.getCriteriaBuilder().desc(root.get("createdAt")),
-                       em.getCriteriaBuilder().desc(root.get("feedbackId")));
-            return em.createQuery(cq).getResultList();
-        } finally {
-            em.close();
-        }
+        return queryList(
+                "SELECT f FROM Feedback f WHERE f.customer.customerId = ?1 ORDER BY f.createdAt DESC, f.feedbackId DESC",
+                Feedback.class, customerId);
     }
 
-    /* ── Business Logic Operations ───────────────────────── */
-
-    /**
-     * Creates a feedback item with the workflow's initial Open state.
-     * Initializes creation date and status before persisting the entity.
-     *
-     * @param feedback the feedback to persist
-     * @return the generated feedback identifier
-     */
     public Integer createFeedback(Feedback feedback) {
-        EntityManager em = getEntityManager();
-        try {
-            // Set initial workflow variables
-            feedback.setCreatedAt(new Date());
-            feedback.setStatus("Open");
-            
-            // Execute insertion
-            em.getTransaction().begin();
-            em.persist(feedback);
-            em.getTransaction().commit();
-            return feedback.getFeedbackId();
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) em.getTransaction().rollback();
-            throw exception;
-        } finally {
-            em.close();
-        }
+        feedback.setCreatedAt(new Date());
+        feedback.setStatus("Open");
+        persistEntity(feedback);
+        return feedback.getFeedbackId();
     }
 
-    /**
-     * Updates a feedback item's status, staff note, severity, and assigned staff member.
-     * Modifies existing records and commits changes to the persistence context.
-     *
-     * @param feedbackId the feedback identifier
-     * @param status the target workflow status
-     * @param staffNote the optional staff response
-     * @param severity optional severity level (Low, Medium, High, Critical)
-     * @param handledBy staff member handling the resolution
-     * @return the updated feedback, or null when not found
-     */
-    public Feedback updateFeedbackStatus(Integer feedbackId, String status, String staffNote, String severity, dto.Staff handledBy) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-            // Locate the entity
+    public Feedback updateFeedbackStatus(Integer feedbackId, String status, String staffNote, String severity, Staff handledBy) {
+        return inTx(em -> {
             Feedback feedback = em.find(Feedback.class, feedbackId);
             if (feedback == null) {
-                // Abort update if the entity is missing
                 em.getTransaction().rollback();
                 return null;
             }
-            // Apply updates
             feedback.setStatus(status);
             feedback.setStaffNote(staffNote);
             if (severity != null && !severity.trim().isEmpty()) {
@@ -270,14 +159,7 @@ public class FeedbackJpaController implements Serializable {
                     && feedback.getResolvedAt() == null) {
                 feedback.setResolvedAt(new Date());
             }
-            em.getTransaction().commit();
             return feedback;
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) em.getTransaction().rollback();
-            throw exception;
-        } finally {
-            em.close();
-        }
+        });
     }
-
 }

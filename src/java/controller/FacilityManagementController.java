@@ -1,5 +1,7 @@
 package controller;
 
+import dao.StaffJpaController;
+import dao.SystemNotificationJpaController;
 import dto.Building;
 import dto.Floor;
 import dto.Parkingarea;
@@ -90,14 +92,14 @@ import dao.VehicletypeJpaController;
 })
 public class FacilityManagementController extends BaseHttpServlet {
 
-    private final BuildingJpaController buildingDao = JpaFactory.getBuildingController();
-    private final FloorJpaController floorDao = JpaFactory.getFloorController();
-    private final ParkingareaJpaController areaDao = JpaFactory.getParkingareaController();
-    private final ParkingslotJpaController slotDao = JpaFactory.getParkingslotController();
-    private final VehicletypeJpaController vehicleTypeDao = JpaFactory.getVehicletypeController();
-    private final PricingrulesJpaController pricingRuleDao = JpaFactory.getPricingrulesController();
-    private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
-    private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
+    private final BuildingJpaController buildingDao = JpaFactory.get(BuildingJpaController.class);
+    private final FloorJpaController floorDao = JpaFactory.get(FloorJpaController.class);
+    private final ParkingareaJpaController areaDao = JpaFactory.get(ParkingareaJpaController.class);
+    private final ParkingslotJpaController slotDao = JpaFactory.get(ParkingslotJpaController.class);
+    private final VehicletypeJpaController vehicleTypeDao = JpaFactory.get(VehicletypeJpaController.class);
+    private final PricingrulesJpaController pricingRuleDao = JpaFactory.get(PricingrulesJpaController.class);
+    private final AuditlogJpaController auditDao = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager sessionDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected String getAllowedMethods() {
@@ -286,7 +288,7 @@ public class FacilityManagementController extends BaseHttpServlet {
             notif.setEntityId(entityId);
             notif.setCreatedAt(new Date());
             notif.setIsRead(false);
-            JpaFactory.getSystemNotificationController().create(notif);
+            JpaFactory.get(SystemNotificationJpaController.class).create(notif);
         } catch (Exception ignored) {}
     }
 

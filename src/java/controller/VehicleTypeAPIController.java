@@ -27,7 +27,7 @@ public class VehicleTypeAPIController extends HttpServlet {
     /* ── Dependencies ───────────────────────── */
 
     // Obtains the Data Access Object from the centralized factory.
-    private final VehicletypeJpaController vehicleTypeDao = JpaFactory.getVehicletypeController();
+    private final VehicletypeJpaController vehicleTypeDao = JpaFactory.get(VehicletypeJpaController.class);
 
     /* ── HTTP Method Handlers ───────────────── */
 

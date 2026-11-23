@@ -1,5 +1,6 @@
 package controller.issue;
 
+import dao.StaffJpaController;
 import dto.Booking;
 import dto.Customerissue;
 import dto.IssueAttachment;
@@ -76,7 +77,7 @@ public final class CustomerIssueSupport {
         String staffIdStr = sessionDao.getStaffIdByToken(token);
         if (staffIdStr == null || staffIdStr.isEmpty()) return null;
         try {
-            return JpaFactory.getStaffController().findStaff(Integer.parseInt(staffIdStr));
+            return JpaFactory.get(StaffJpaController.class).findStaff(Integer.parseInt(staffIdStr));
         } catch (Exception ignored) {
             return null;
         }

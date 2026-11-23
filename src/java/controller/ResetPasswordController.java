@@ -32,7 +32,7 @@ import utils.PasswordUtils;
 public class ResetPasswordController extends BaseHttpServlet {
 
     // DAO / Service fields
-    private final StaffJpaController staffDao = JpaFactory.getStaffController();
+    private final StaffJpaController staffDao = JpaFactory.get(StaffJpaController.class);
 
     // ── HTTP Handlers ──────────────────────────────────────────────
 

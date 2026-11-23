@@ -18,7 +18,7 @@ public class BlacklistCheckController extends HttpServlet {
     private static final long serialVersionUID = 1L;
     private static final String EMAIL_PATTERN = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
     private static final String SUPPORT_PHONE = "0813583888";
-    private final BlacklistJpaController blacklist = JpaFactory.getBlacklistController();
+    private final BlacklistJpaController blacklist = JpaFactory.get(BlacklistJpaController.class);
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)

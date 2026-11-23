@@ -1,5 +1,6 @@
 package controller.scan;
 
+import dao.StaffJpaController;
 import controller.BaseHttpServlet;
 import com.google.gson.JsonObject;
 import service.QrCardService;
@@ -22,7 +23,7 @@ import javax.servlet.http.HttpServletResponse;
 @WebServlet(name = "QRScanPreviewController", urlPatterns = { "/api/v1/gate/qr/preview" })
 public class QRScanPreviewController extends BaseHttpServlet {
 
-    private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
+    private final SessionManager staffDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
     private final QrCardService qrCardService = new QrCardService();
     private final QrPreviewService qrPreviewService = new QrPreviewService();
 

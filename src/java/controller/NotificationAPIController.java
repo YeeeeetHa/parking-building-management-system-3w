@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -47,8 +48,8 @@ public class NotificationAPIController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final SystemNotificationJpaController notificationDao = JpaFactory.getSystemNotificationController();
-    private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
+    private final SystemNotificationJpaController notificationDao = JpaFactory.get(SystemNotificationJpaController.class);
+    private final SessionManager sessionManager = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected String getAllowedMethods() {

@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -38,9 +39,9 @@ public class PricingRuleController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final PricingrulesJpaController pricingRuleDao = JpaFactory.getPricingrulesController();
-    private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
-    private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
+    private final PricingrulesJpaController pricingRuleDao = JpaFactory.get(PricingrulesJpaController.class);
+    private final SessionManager staffDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
+    private final AuditlogJpaController auditDao = JpaFactory.get(AuditlogJpaController.class);
 
     @Override
     protected String getAllowedMethods() {

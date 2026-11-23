@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -23,6 +26,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Payment_status_override")
+@Getter
+@Setter
+@NoArgsConstructor
 public class PaymentStatusOverride implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -56,9 +62,6 @@ public class PaymentStatusOverride implements Serializable {
     @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
     private Date createdAt;
-
-    public PaymentStatusOverride() {
-    }
 
     public PaymentStatusOverride(Payment paymentId, Staff staffId, String previousStatus,
             String newStatus, String overrideReason) {

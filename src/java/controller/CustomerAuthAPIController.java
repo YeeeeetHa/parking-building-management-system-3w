@@ -62,8 +62,8 @@ public class CustomerAuthAPIController extends BaseHttpServlet {
     private static final long serialVersionUID = 1L;
     private static final String CUST_AUTH_COOKIE = "SP_CUST_AUTH";
 
-    private final CustomerJpaController customerDao = JpaFactory.getCustomerController();
-    private final BlacklistJpaController blacklistDao = JpaFactory.getBlacklistController();
+    private final CustomerJpaController customerDao = JpaFactory.get(CustomerJpaController.class);
+    private final BlacklistJpaController blacklistDao = JpaFactory.get(BlacklistJpaController.class);
     private final CustomerSessionManager sessionStore = CustomerSessionManager.getInstance();
 
     @Override

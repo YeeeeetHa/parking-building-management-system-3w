@@ -61,12 +61,12 @@ public class StaffAssignmentController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final StaffassignmentJpaController assignmentDao = JpaFactory.getStaffAssignmentController();
-    private final ShifttemplateJpaController templateDao = JpaFactory.getShiftTemplateController();
-    private final StaffJpaController staffDao = JpaFactory.getStaffController();
-    private final BuildingJpaController buildingDao = JpaFactory.getBuildingController();
-    private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
-    private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
+    private final StaffassignmentJpaController assignmentDao = JpaFactory.get(StaffassignmentJpaController.class);
+    private final ShifttemplateJpaController templateDao = JpaFactory.get(ShifttemplateJpaController.class);
+    private final StaffJpaController staffDao = JpaFactory.get(StaffJpaController.class);
+    private final BuildingJpaController buildingDao = JpaFactory.get(BuildingJpaController.class);
+    private final AuditlogJpaController auditDao = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager sessionDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected String getAllowedMethods() {

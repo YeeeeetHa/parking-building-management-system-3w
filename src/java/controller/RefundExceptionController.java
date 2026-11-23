@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import com.google.gson.JsonObject;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -41,9 +42,9 @@ import utils.SessionManager;
 })
 public class RefundExceptionController extends BaseHttpServlet {
 
-    private final RefundexceptionJpaController refundDao = JpaFactory.getRefundexceptionController();
-    private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
-    private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
+    private final RefundexceptionJpaController refundDao = JpaFactory.get(RefundexceptionJpaController.class);
+    private final AuditlogJpaController auditDao = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager staffDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     /**
      * Requires the admin or manager role.

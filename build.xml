@@ -40,7 +40,7 @@
             <fileset dir="${build.web.dir}/WEB-INF/lib" includes="javax.servlet-api-*.jar"/>
         </delete>
         <copy todir="${build.web.dir}/WEB-INF/lib" flatten="true" preservelastmodified="true" failonerror="false">
-            <fileset dir="lib" includes="*.jar" excludes="javax.servlet-api-*.jar"/>
+            <fileset dir="lib" includes="*.jar" excludes="javax.servlet-api-*.jar,lombok-*.jar"/>
         </copy>
     </target>
 

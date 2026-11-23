@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -20,6 +23,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Slot_hold")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Slothold implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -54,9 +60,6 @@ public class Slothold implements Serializable {
     private Date createdAt;
     @Column(name = "release_reason")
     private String releaseReason;
-
-    public Slothold() {
-    }
 
     @Override
     public int hashCode() {

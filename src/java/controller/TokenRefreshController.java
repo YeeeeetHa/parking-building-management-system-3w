@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import java.io.IOException;
 
 import javax.servlet.ServletException;
@@ -33,7 +34,7 @@ import utils.TokenProvider;
 @WebServlet(name = "TokenRefreshController", urlPatterns = {"/api/v1/auth/staff/refresh"})
 public class TokenRefreshController extends BaseHttpServlet {
 
-    private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
+    private final SessionManager sessionManager = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     private static final String AUTH_COOKIE = ParkingConstants.AUTH_COOKIE;
     private static final int AUTH_COOKIE_MAX_AGE_SECONDS = ParkingConstants.AUTH_COOKIE_MAX_AGE_SECONDS;

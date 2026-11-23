@@ -93,7 +93,7 @@ public class BookingIntegrityTest {
 
     private static void testBookingIntegrityEnforcements() throws Exception {
         System.out.println("Running BookingJpaController integrity enforcement tests...");
-        BookingJpaController bookingDao = JpaFactory.getBookingController();
+        BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
 
         int testSlotId = 1;
         int testVehicleTypeId = 2; // Sedan/Car

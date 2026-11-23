@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -25,6 +28,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Audit_log")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Auditlog implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -88,77 +94,6 @@ public class Auditlog implements Serializable {
     private Staff staffId;
 
     /* ── Constructors ───────────────────────────────── */
-
-    /**
-     * Default constructor for creating an empty Auditlog instance.
-     */
-    public Auditlog() {
-    }
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    /**
-     * Retrieves the audit log identifier.
-     *
-     * @return The audit log ID.
-     */
-    public Integer getAuditId() {
-        return auditId;
-    }
-
-    /**
-     * Retrieves the action description.
-     *
-     * @return The action description.
-     */
-    public String getAction() {
-        return action;
-    }
-
-    /**
-     * Retrieves the target entity type.
-     *
-     * @return The target type.
-     */
-    public String getTargetType() {
-        return targetType;
-    }
-
-    /**
-     * Retrieves the target entity identifier.
-     *
-     * @return The target identifier.
-     */
-    public String getTargetId() {
-        return targetId;
-    }
-
-    /**
-     * Retrieves additional details regarding the action.
-     *
-     * @return The action details.
-     */
-    public String getDetail() {
-        return detail;
-    }
-
-    /**
-     * Retrieves the timestamp of the event.
-     *
-     * @return The event timestamp.
-     */
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
-    /**
-     * Retrieves the staff member associated with the event.
-     *
-     * @return The staff reference.
-     */
-    public Staff getStaffId() {
-        return staffId;
-    }
 
     /* ── Overrides ──────────────────────────────────── */
 

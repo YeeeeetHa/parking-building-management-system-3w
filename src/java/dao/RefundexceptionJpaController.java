@@ -1,11 +1,27 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dao;
 
-import java.io.Serializable;
-import javax.persistence.Query;
+import constants.SQLCommands;
+import dto.Booking;
+import dto.Customer;
+import dto.MonthlyPass;
+import dto.Payment;
+import dto.Parkingslot;
+import dto.Refundexception;
+import dto.Revenueadjustment;
+import dto.Staff;
+import dto.Ticket;
+import dto.Vehicle;
+import dto.VehicleOwnershipHistory;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import javax.persistence.EntityManager;
+import javax.persistence.EntityManagerFactory;
+import javax.persistence.TypedQuery;
 import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
 import javax.persistence.criteria.Expression;
@@ -13,39 +29,24 @@ import javax.persistence.criteria.Join;
 import javax.persistence.criteria.JoinType;
 import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
-import dto.Booking;
-import dto.Payment;
-import dto.Refundexception;
-import dto.Staff;
-import dto.Ticket;
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
-import javax.persistence.EntityManager;
-import javax.persistence.EntityManagerFactory;
-import javax.persistence.TypedQuery;
+import utils.GmailNotifier;
+import utils.InputValidator;
 import utils.ParkingExceptionPolicy;
 
 /**
- *
- * @author Walter Otter
+ * JPA controller for {@link Refundexception}.
  */
-public class RefundexceptionJpaController implements Serializable {
+public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, Integer> {
+
+    private static final String NORM_PLATE_UPDATE_PASS =
+            "UPDATE Monthly_pass SET status = 'ACTIVE' "
+            + "WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 "
+            + "AND status = 'PENDING_APPROVAL'";
 
     public RefundexceptionJpaController(EntityManagerFactory emf) {
-        this.emf = emf;
-    }
-    private EntityManagerFactory emf = null;
-
-    public EntityManager getEntityManager() {
-        return emf.createEntityManager();
+        super(emf, Refundexception.class);
     }
 
-    /**
-     * Filter payload for the admin refund-exception directory. Null/empty fields are ignored.
-     */
     public static class DirectoryFilter {
         public String queryText;
         public String status;
@@ -55,12 +56,8 @@ public class RefundexceptionJpaController implements Serializable {
         public String priority;
     }
 
-    /**
-     * Counts exceptions matching the directory filter (same predicates as {@link #findDirectoryPage}).
-     */
     public int countDirectory(DirectoryFilter filter) {
-        EntityManager em = getEntityManager();
-        try {
+        return withEm(em -> {
             CriteriaBuilder cb = em.getCriteriaBuilder();
             CriteriaQuery<Long> cq = cb.createQuery(Long.class);
             Root<Refundexception> root = cq.from(Refundexception.class);
@@ -71,18 +68,11 @@ public class RefundexceptionJpaController implements Serializable {
             }
             Long count = em.createQuery(cq).getSingleResult();
             return count == null ? 0 : count.intValue();
-        } finally {
-            em.close();
-        }
+        });
     }
 
-    /**
-     * Returns one page of exceptions matching the directory filter, newest first.
-     * When {@code maxResults} is {@code <= 0}, no row limit is applied (legacy full list).
-     */
     public List<Refundexception> findDirectoryPage(DirectoryFilter filter, int firstResult, int maxResults) {
-        EntityManager em = getEntityManager();
-        try {
+        return withEm(em -> {
             CriteriaBuilder cb = em.getCriteriaBuilder();
             CriteriaQuery<Refundexception> cq = cb.createQuery(Refundexception.class);
             Root<Refundexception> root = cq.from(Refundexception.class);
@@ -97,77 +87,48 @@ public class RefundexceptionJpaController implements Serializable {
                 cq.where(predicates.toArray(new Predicate[0]));
             }
             cq.orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("refundExceptionId")));
-            Query query = em.createQuery(cq);
-            query.setFirstResult(Math.max(0, firstResult));
+            TypedQuery<Refundexception> query = em.createQuery(cq).setFirstResult(Math.max(0, firstResult));
             if (maxResults > 0) {
                 query.setMaxResults(maxResults);
             }
-            @SuppressWarnings("unchecked")
-            List<Refundexception> results = query.getResultList();
-            return results;
-        } finally {
-            em.close();
-        }
+            return query.getResultList();
+        });
     }
 
     public static DirectoryFilter toFilter(String status, String type, String paymentMethod,
             String category, String priority, String query) {
         DirectoryFilter filter = new DirectoryFilter();
-        if (status != null && !status.trim().isEmpty()) {
-            filter.status = status.trim();
-        }
-        if (type != null && !type.trim().isEmpty()) {
-            filter.exceptionType = type.trim();
-        }
-        if (paymentMethod != null && !paymentMethod.trim().isEmpty()) {
-            filter.paymentMethod = paymentMethod.trim();
-        }
-        if (category != null && !category.trim().isEmpty()) {
-            filter.category = category.trim();
-        }
-        if (priority != null && !priority.trim().isEmpty()) {
-            filter.priority = priority.trim();
-        }
-        if (query != null && !query.trim().isEmpty()) {
-            filter.queryText = query.trim();
-        }
+        if (!blank(status)) filter.status = status.trim();
+        if (!blank(type)) filter.exceptionType = type.trim();
+        if (!blank(paymentMethod)) filter.paymentMethod = paymentMethod.trim();
+        if (!blank(category)) filter.category = category.trim();
+        if (!blank(priority)) filter.priority = priority.trim();
+        if (!blank(query)) filter.queryText = query.trim();
         return filter;
     }
 
-    private List<Predicate> directoryPredicates(CriteriaBuilder cb, Root<Refundexception> root,
-            DirectoryFilter filter) {
+    private List<Predicate> directoryPredicates(CriteriaBuilder cb, Root<Refundexception> root, DirectoryFilter filter) {
         List<Predicate> predicates = new ArrayList<Predicate>();
         if (filter == null) {
             return predicates;
         }
-
-        if (filter.queryText != null && !filter.queryText.trim().isEmpty()) {
+        if (!blank(filter.queryText)) {
             String raw = filter.queryText.trim();
             String pattern = "%" + escapeLike(raw.toLowerCase(Locale.ROOT)) + "%";
             Join<Refundexception, Booking> booking = root.join("bookingId", JoinType.LEFT);
-            Expression<String> title = cb.lower(cb.coalesce(root.<String>get("title"), cb.literal("")));
-            Expression<String> description = cb.lower(cb.coalesce(root.<String>get("description"), cb.literal("")));
-            Expression<String> referenceId = cb.lower(cb.coalesce(root.<String>get("referenceId"), cb.literal("")));
-            Expression<String> customerName = cb.lower(cb.coalesce(root.<String>get("customerName"), cb.literal("")));
-            Expression<String> customerEmail = cb.lower(cb.coalesce(root.<String>get("customerEmail"), cb.literal("")));
-            Expression<String> plate = cb.lower(cb.coalesce(root.<String>get("licensePlate"), cb.literal("")));
             List<Predicate> search = new ArrayList<Predicate>();
-            search.add(cb.like(title, pattern, '\\'));
-            search.add(cb.like(description, pattern, '\\'));
-            search.add(cb.like(referenceId, pattern, '\\'));
-            search.add(cb.like(customerName, pattern, '\\'));
-            search.add(cb.like(customerEmail, pattern, '\\'));
-            search.add(cb.like(plate, pattern, '\\'));
+            for (String field : new String[]{"title", "description", "referenceId", "customerName", "customerEmail", "licensePlate"}) {
+                Expression<String> expr = cb.lower(cb.coalesce(root.<String>get(field), cb.literal("")));
+                search.add(cb.like(expr, pattern, '\\'));
+            }
             if (isAllDigits(raw)) {
                 try {
                     search.add(cb.equal(booking.get("bookingId"), Integer.valueOf(raw)));
                 } catch (NumberFormatException ignored) {
-                    // ignore overflow
                 }
             }
             predicates.add(cb.or(search.toArray(new Predicate[0])));
         }
-
         addEqualsIgnoreCase(cb, predicates, root, "status", filter.status);
         addEqualsIgnoreCase(cb, predicates, root, "exceptionType", filter.exceptionType);
         addEqualsIgnoreCase(cb, predicates, root, "paymentMethod", filter.paymentMethod);
@@ -176,14 +137,12 @@ public class RefundexceptionJpaController implements Serializable {
         return predicates;
     }
 
-    private void addEqualsIgnoreCase(CriteriaBuilder cb, List<Predicate> predicates,
+    private static void addEqualsIgnoreCase(CriteriaBuilder cb, List<Predicate> predicates,
             Root<Refundexception> root, String field, String expected) {
-        if (expected == null || expected.trim().isEmpty()) {
-            return;
+        if (!blank(expected)) {
+            predicates.add(cb.equal(cb.lower(cb.coalesce(root.<String>get(field), cb.literal(""))),
+                    expected.trim().toLowerCase(Locale.ROOT)));
         }
-        predicates.add(cb.equal(
-                cb.lower(cb.coalesce(root.<String>get(field), cb.literal(""))),
-                expected.trim().toLowerCase(Locale.ROOT)));
     }
 
     private static boolean isAllDigits(String raw) {
@@ -193,35 +152,12 @@ public class RefundexceptionJpaController implements Serializable {
         return true;
     }
 
-    private static String escapeLike(String raw) {
-        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-    }
-
-    /**
-     * Finds one refund exception with display relations.
-     *
-     * @param id the refund exception identifier
-     * @return the refund exception, or null
-     */
     public Refundexception findById(Integer id) {
-        EntityManager em = getEntityManager();
-        try {
-            return em.find(Refundexception.class, id);
-        } finally {
-            em.close();
-        }
+        return super.findById(id);
     }
 
-    /**
-     * Creates a manual operational exception.
-     *
-     * @param item the partially populated exception
-     * @return new identifier, -1 when booking not found, -2 on duplicate open refund
-     */
     public int createOperationalException(Refundexception item) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
+        return inTx(em -> {
             if (item.getBookingId() != null) {
                 BookingSnapshot snapshot = loadBookingSnapshot(em, item.getBookingId().getBookingId());
                 if (snapshot == null) {
@@ -237,34 +173,14 @@ public class RefundexceptionJpaController implements Serializable {
                 return -2;
             }
             Integer id = insertNative(em, item);
-            em.getTransaction().commit();
             return id != null ? id.intValue() : 0;
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw exception;
-        } finally {
-            em.close();
-        }
+        });
     }
 
-    /**
-     * Applies a workflow action to one exception.
-     *
-     * @param id exception identifier
-     * @param action workflow action
-     * @param note staff note
-     * @param handledBy staff identifier
-     * @param fineAmount optional fine
-     * @param financialReference optional external reference
-     * @return action result
-     */
     public ActionResult applyAction(int id, String action, String note, Integer handledBy,
             BigDecimal fineAmount, String financialReference) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
+        List<Runnable> postCommitEmails = new ArrayList<Runnable>();
+        ActionResult result = inTx(em -> {
             Refundexception current = em.find(Refundexception.class, id);
             if (current == null) {
                 em.getTransaction().rollback();
@@ -276,21 +192,6 @@ public class RefundexceptionJpaController implements Serializable {
             String paymentStatus = null;
             int retryCount = current.getRetryCount();
 
-            boolean isOwnershipConflictApproval = false;
-            String newOwnerEmail = null;
-            String newOwnerName = null;
-            String oldOwnerEmail = null;
-            String oldOwnerName = null;
-            String vehiclePlate = null;
-
-            boolean isOwnershipConflictRejection = false;
-            String rejectNewOwnerEmail = null;
-            String rejectNewOwnerName = null;
-            String rejectOldOwnerEmail = null;
-            String rejectOldOwnerName = null;
-            String rejectPlate = null;
-            String rejectNote = null;
-
             if ("approve".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "manual_required", "escalated", "failed")) return conflict(em, currentStatus);
                 if (isOrphanRefund(refundWorkflow, current)) return orphanConflict(em, "Refund cannot be approved because no captured payment exists.");
@@ -300,29 +201,8 @@ public class RefundexceptionJpaController implements Serializable {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "manual_required", "escalated", "failed", "on_hold")) return conflict(em, currentStatus);
                 nextStatus = "rejected";
                 if (refundWorkflow) paymentStatus = "refund_rejected";
-
                 if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType())) {
-                    isOwnershipConflictRejection = true;
-                    rejectNewOwnerEmail = current.getCustomerEmail();
-                    rejectNewOwnerName = current.getCustomerName();
-                    rejectPlate = current.getLicensePlate();
-                    rejectNote = note;
-
-                    if (rejectPlate != null) {
-                        String normalizedPlate = utils.InputValidator.normalizePlate(rejectPlate);
-                        java.util.List<dto.Vehicle> vehs = em.createNativeQuery(
-                            "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
-                            .setParameter(1, normalizedPlate)
-                            .getResultList();
-                        if (!vehs.isEmpty()) {
-                            dto.Vehicle v = vehs.get(0);
-                            dto.Customer oldOwner = v.getCustomerId();
-                            if (oldOwner != null) {
-                                rejectOldOwnerEmail = oldOwner.getEmail();
-                                rejectOldOwnerName = oldOwner.getName();
-                            }
-                        }
-                    }
+                    scheduleDisputeRejectionEmails(em, current, note, postCommitEmails);
                 }
             } else if ("acknowledge".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "escalated")) return conflict(em, currentStatus);
@@ -384,136 +264,15 @@ public class RefundexceptionJpaController implements Serializable {
             current.setUpdatedAt(new Date());
             current.setResolvedAt("resolved".equals(nextStatus) ? new Date() : null);
 
-            // Handle Vehicle Ownership dispute resolution
-            if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType()) && ("resolved".equals(nextStatus) || "approved".equals(nextStatus))) {
-                dto.Customer newOwner = null;
-                if (current.getCustomerEmail() != null && !current.getCustomerEmail().trim().isEmpty()) {
-                    java.util.List<dto.Customer> custs = em.createQuery("SELECT c FROM Customer c WHERE LOWER(c.email) = LOWER(:email)", dto.Customer.class)
-                                              .setParameter("email", current.getCustomerEmail().trim())
-                                              .getResultList();
-                    if (!custs.isEmpty()) {
-                        newOwner = custs.get(0);
-                    }
-                }
-                if (newOwner != null && current.getLicensePlate() != null) {
-                    String normalizedPlate = utils.InputValidator.normalizePlate(current.getLicensePlate());
-                    java.util.List<dto.Vehicle> vehs = em.createNativeQuery("SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", dto.Vehicle.class)
-                                              .setParameter(1, normalizedPlate)
-                                              .getResultList();
-                    if (!vehs.isEmpty()) {
-                        dto.Vehicle v = vehs.get(0);
-                        dto.Customer oldOwner = v.getCustomerId();
-
-                        isOwnershipConflictApproval = true;
-                        newOwnerEmail = newOwner.getEmail();
-                        newOwnerName = newOwner.getName();
-                        if (oldOwner != null) {
-                            oldOwnerEmail = oldOwner.getEmail();
-                            oldOwnerName = oldOwner.getName();
-                        }
-                        vehiclePlate = v.getLicensePlate();
-
-                        // Dissociate old vehicle record to preserve its ticket/booking history under the original owner
-                        if (oldOwner != null) {
-                            v.setCustomerId(null);
-                            v.setLicensePlate(v.getLicensePlate() + "_OLD_" + v.getVehicleId());
-                            em.merge(v);
-
-                            // Log in old owner's vehicle history that ownership was transferred/removed
-                            dto.VehicleOwnershipHistory oldHist = new dto.VehicleOwnershipHistory();
-                            oldHist.setVehicle(v);
-                            oldHist.setOldCustomer(oldOwner);
-                            oldHist.setNewCustomer(null);
-                            oldHist.setChangedAt(new Date());
-                            oldHist.setNotes("Transferred ownership to new owner via dispute resolution approval of Refundexception ID " + id);
-                            em.persist(oldHist);
-                        }
-
-                        // Create a brand-new vehicle record for the new owner so history does not carry over
-                        dto.Vehicle newVehicle = new dto.Vehicle();
-                        newVehicle.setLicensePlate(vehiclePlate);
-                        newVehicle.setVehicleTypeId(v.getVehicleTypeId());
-                        newVehicle.setCustomerId(newOwner);
-                        newVehicle.setCreatedAt(new Date());
-                        newVehicle.setModel(v.getModel());
-                        newVehicle.setColor(v.getColor());
-                        em.persist(newVehicle);
-                        
-                        dto.VehicleOwnershipHistory hist = new dto.VehicleOwnershipHistory();
-                        hist.setVehicle(newVehicle);
-                        hist.setOldCustomer(null);
-                        hist.setNewCustomer(newOwner);
-                        hist.setChangedAt(new Date());
-                        hist.setNotes("Claim resolved by manager approval of Refundexception ID " + id);
-                        em.persist(hist);
-
-                        // Cancel old owner's active/pending monthly passes for this plate (instead of transferring)
-                        if (oldOwner != null) {
-                            java.util.List<dto.MonthlyPass> oldPasses = em.createQuery(
-                                "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL')", 
-                                dto.MonthlyPass.class)
-                                .setParameter("cId", oldOwner.getCustomerId())
-                                .getResultList();
-                            
-                            for (dto.MonthlyPass pass : oldPasses) {
-                                String normPassPlate = utils.InputValidator.normalizePlate(pass.getLicensePlate());
-                                if (normPassPlate.equals(normalizedPlate)) {
-                                    pass.setStatus("CANCELLED");
-                                    pass.setDeactivationReason("Vehicle ownership transferred to another user");
-                                    em.merge(pass);
-                                }
-                            }
-
-                            // Cancel old owner's active/pending bookings for this plate
-                            java.util.List<dto.Booking> oldBookings = em.createQuery(
-                                "SELECT b FROM Booking b WHERE b.customer.customerId = :cId AND b.status IN ('active', 'confirmed', 'pending-approval', 'needs-review')", 
-                                dto.Booking.class)
-                                .setParameter("cId", oldOwner.getCustomerId())
-                                .getResultList();
-                            
-                            for (dto.Booking booking : oldBookings) {
-                                String normBookingPlate = utils.InputValidator.normalizePlate(booking.getLicensePlate());
-                                if (normBookingPlate.equals(normalizedPlate)) {
-                                    booking.setStatus("cancelled");
-                                    booking.setCancellationReason("Vehicle ownership transferred to another user");
-                                    
-                                    // Release slot if reserved
-                                    if (booking.getSlotId() != null && "reserved".equalsIgnoreCase(booking.getSlotId().getStatus())) {
-                                        booking.getSlotId().setStatus("Empty");
-                                        em.merge(booking.getSlotId());
-                                    }
-                                    
-                                    // Cancel unused tickets for this booking
-                                    em.createQuery(constants.SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
-                                            .setParameter("bookingId", booking.getBookingId())
-                                            .executeUpdate();
-                                    
-                                    em.merge(booking);
-                                }
-                            }
-                        }
-
-
-                        // Activate new owner's pending monthly pass
-                        em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
-                          .setParameter(1, normalizedPlate)
-                          .executeUpdate();
-
-                        emf.getCache().evict(dto.MonthlyPass.class);
-                        emf.getCache().evict(dto.Vehicle.class);
-                    }
-                }
+            if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType())
+                    && ("resolved".equals(nextStatus) || "approved".equals(nextStatus))) {
+                resolveOwnershipConflict(em, id, current, postCommitEmails);
             }
-
-            // Handle Monthly Pass activation on plate approval
-            if ("PLATE_APPROVAL".equals(current.getExceptionType()) && ("resolved".equals(nextStatus) || "approved".equals(nextStatus))) {
-                if (current.getLicensePlate() != null) {
-                    String cleanPlate = utils.InputValidator.normalizePlate(current.getLicensePlate());
-                    em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
-                      .setParameter(1, cleanPlate)
-                      .executeUpdate();
-                    emf.getCache().evict(dto.MonthlyPass.class);
-                }
+            if ("PLATE_APPROVAL".equals(current.getExceptionType())
+                    && ("resolved".equals(nextStatus) || "approved".equals(nextStatus))
+                    && current.getLicensePlate() != null) {
+                nativeUpdate(em, NORM_PLATE_UPDATE_PASS, InputValidator.normalizePlate(current.getLicensePlate()));
+                emf.getCache().evict(MonthlyPass.class);
             }
 
             if (current.getPaymentId() != null && paymentStatus != null) {
@@ -526,139 +285,190 @@ public class RefundexceptionJpaController implements Serializable {
             }
 
             if ("refunded".equals(paymentStatus)) {
-                // Update Ticket status to REFUNDED if linked
-                if (current.getTicketId() != null) {
-                    Ticket ticket = em.find(Ticket.class, current.getTicketId().getTicketId());
-                    if (ticket != null) {
-                        ticket.setStatus("REFUNDED");
-                        em.merge(ticket);
-                    }
-                }
-
-                // Insert a Revenue_adjustment record to log this refund in report metrics
-                java.util.List<dto.Revenueadjustment> existingAdjustments = em.createQuery(
-                    "SELECT r FROM Revenueadjustment r WHERE r.exceptionId = :exceptionId", dto.Revenueadjustment.class)
-                    .setParameter("exceptionId", current.getRefundExceptionId())
-                    .getResultList();
-                if (existingAdjustments.isEmpty()) {
-                    dto.Revenueadjustment adj = new dto.Revenueadjustment();
-                    adj.setExceptionId(current.getRefundExceptionId());
-                    if (current.getBookingId() != null) {
-                        adj.setBookingId(current.getBookingId().getBookingId());
-                    }
-                    if (current.getPaymentId() != null) {
-                        adj.setPaymentId(current.getPaymentId().getPaymentId());
-                    }
-                    adj.setAdjustmentType("refund");
-                    BigDecimal amt = current.getRefundAmount();
-                    if (amt == null) {
-                        amt = current.getOriginalAmount() != null ? current.getOriginalAmount() : BigDecimal.ZERO;
-                    }
-                    adj.setAmount(amt.negate());
-                    adj.setStatus("posted");
-                    adj.setReference(financialReference != null && !financialReference.trim().isEmpty() ? financialReference.trim() : "REF-" + current.getRefundExceptionId());
-                    adj.setCreatedAt(new Date());
-                    adj.setUpdatedAt(new Date());
-                    em.persist(adj);
-                }
+                recordRefundLedgerEffects(em, current, financialReference);
             }
-
-            em.getTransaction().commit();
-
-            if (isOwnershipConflictApproval) {
-                final String finalNewOwnerEmail = newOwnerEmail;
-                final String finalNewOwnerName = newOwnerName;
-                final String finalOldOwnerEmail = oldOwnerEmail;
-                final String finalOldOwnerName = oldOwnerName;
-                final String finalVehiclePlate = vehiclePlate;
-                new Thread(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            if (finalNewOwnerEmail != null && !finalNewOwnerEmail.trim().isEmpty()) {
-                                utils.GmailNotifier.sendVehicleTransferNewOwner(finalNewOwnerEmail, finalNewOwnerName, finalVehiclePlate);
-                            }
-                            if (finalOldOwnerEmail != null && !finalOldOwnerEmail.trim().isEmpty()) {
-                                utils.GmailNotifier.sendVehicleTransferOldOwner(finalOldOwnerEmail, finalOldOwnerName, finalVehiclePlate);
-                            }
-                        } catch (Exception ex) {
-                            java.util.logging.Logger.getLogger(RefundexceptionJpaController.class.getName())
-                                .log(java.util.logging.Level.SEVERE, "Error sending vehicle transfer emails", ex);
-                        }
-                    }
-                }).start();
-            }
-
-            if (isOwnershipConflictRejection) {
-                final String finalRejectNewOwnerEmail = rejectNewOwnerEmail;
-                final String finalRejectNewOwnerName = rejectNewOwnerName;
-                final String finalRejectOldOwnerEmail = rejectOldOwnerEmail;
-                final String finalRejectOldOwnerName = rejectOldOwnerName;
-                final String finalRejectPlate = rejectPlate;
-                final String finalRejectNote = rejectNote;
-                new Thread(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            if (finalRejectNewOwnerEmail != null && !finalRejectNewOwnerEmail.trim().isEmpty()) {
-                                utils.GmailNotifier.sendDisputeSettleRejectedDisputer(finalRejectNewOwnerEmail, finalRejectNewOwnerName, finalRejectPlate, finalRejectNote);
-                            }
-                            if (finalRejectOldOwnerEmail != null && !finalRejectOldOwnerEmail.trim().isEmpty()) {
-                                utils.GmailNotifier.sendDisputeSettleRejectedOriginalOwner(finalRejectOldOwnerEmail, finalRejectOldOwnerName, finalRejectPlate);
-                            }
-                        } catch (Exception ex) {
-                            java.util.logging.Logger.getLogger(RefundexceptionJpaController.class.getName())
-                                .log(java.util.logging.Level.SEVERE, "Error sending vehicle dispute rejection emails", ex);
-                        }
-                    }
-                }).start();
-            }
-
             return ActionResult.success(nextStatus, paymentStatus, retryCount);
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
+        });
+
+        for (Runnable emailTask : postCommitEmails) {
+            new Thread(emailTask).start();
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void scheduleDisputeRejectionEmails(EntityManager em, Refundexception current, String note,
+            List<Runnable> postCommitEmails) {
+        final String newEmail = current.getCustomerEmail();
+        final String newName = current.getCustomerName();
+        final String plate = current.getLicensePlate();
+        String oldEmail = null;
+        String oldName = null;
+        if (plate != null) {
+            List<Vehicle> vehs = em.createNativeQuery(
+                    "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1",
+                    Vehicle.class).setParameter(1, InputValidator.normalizePlate(plate)).getResultList();
+            if (!vehs.isEmpty() && vehs.get(0).getCustomerId() != null) {
+                oldEmail = vehs.get(0).getCustomerId().getEmail();
+                oldName = vehs.get(0).getCustomerId().getName();
             }
-            throw exception;
-        } finally {
-            em.close();
+        }
+        final String finalOldEmail = oldEmail;
+        final String finalOldName = oldName;
+        postCommitEmails.add(() -> {
+            try {
+                if (!blank(newEmail)) GmailNotifier.sendDisputeSettleRejectedDisputer(newEmail, newName, plate, note);
+                if (!blank(finalOldEmail)) GmailNotifier.sendDisputeSettleRejectedOriginalOwner(finalOldEmail, finalOldName, plate);
+            } catch (Exception ex) {
+                Logger.getLogger(RefundexceptionJpaController.class.getName())
+                        .log(Level.SEVERE, "Error sending vehicle dispute rejection emails", ex);
+            }
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private void resolveOwnershipConflict(EntityManager em, int id, Refundexception current,
+            List<Runnable> postCommitEmails) {
+        Customer newOwner = !blank(current.getCustomerEmail())
+                ? queryFirst(em, "SELECT c FROM Customer c WHERE LOWER(c.email) = LOWER(?1)",
+                        Customer.class, current.getCustomerEmail().trim())
+                : null;
+        if (newOwner == null || current.getLicensePlate() == null) {
+            return;
+        }
+        String normalizedPlate = InputValidator.normalizePlate(current.getLicensePlate());
+        List<Vehicle> vehs = em.createNativeQuery(
+                "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1",
+                Vehicle.class).setParameter(1, normalizedPlate).getResultList();
+        if (vehs.isEmpty()) {
+            return;
+        }
+        Vehicle v = vehs.get(0);
+        Customer oldOwner = v.getCustomerId();
+        String vehiclePlate = v.getLicensePlate();
+
+        if (oldOwner != null) {
+            v.setCustomerId(null);
+            v.setLicensePlate(v.getLicensePlate() + "_OLD_" + v.getVehicleId());
+            em.merge(v);
+
+            VehicleOwnershipHistory oldHist = new VehicleOwnershipHistory();
+            oldHist.setVehicle(v);
+            oldHist.setOldCustomer(oldOwner);
+            oldHist.setNewCustomer(null);
+            oldHist.setChangedAt(new Date());
+            oldHist.setNotes("Transferred ownership to new owner via dispute resolution approval of Refundexception ID " + id);
+            em.persist(oldHist);
+
+            for (MonthlyPass pass : queryList(em,
+                    "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = ?1 "
+                    + "AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL')",
+                    MonthlyPass.class, oldOwner.getCustomerId())) {
+                if (InputValidator.normalizePlate(pass.getLicensePlate()).equals(normalizedPlate)) {
+                    pass.setStatus("CANCELLED");
+                    pass.setDeactivationReason("Vehicle ownership transferred to another user");
+                    em.merge(pass);
+                }
+            }
+            for (Booking booking : queryList(em,
+                    "SELECT b FROM Booking b WHERE b.customer.customerId = ?1 "
+                    + "AND b.status IN ('active', 'confirmed', 'pending-approval', 'needs-review')",
+                    Booking.class, oldOwner.getCustomerId())) {
+                if (InputValidator.normalizePlate(booking.getLicensePlate()).equals(normalizedPlate)) {
+                    booking.setStatus("cancelled");
+                    booking.setCancellationReason("Vehicle ownership transferred to another user");
+                    Parkingslot slot = booking.getSlotId();
+                    if (slot != null && "reserved".equalsIgnoreCase(slot.getStatus())) {
+                        slot.setStatus("Empty");
+                        em.merge(slot);
+                    }
+                    em.createQuery(SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
+                            .setParameter("bookingId", booking.getBookingId()).executeUpdate();
+                    em.merge(booking);
+                }
+            }
+        }
+
+        Vehicle newVehicle = new Vehicle();
+        newVehicle.setLicensePlate(vehiclePlate);
+        newVehicle.setVehicleTypeId(v.getVehicleTypeId());
+        newVehicle.setCustomerId(newOwner);
+        newVehicle.setCreatedAt(new Date());
+        newVehicle.setModel(v.getModel());
+        newVehicle.setColor(v.getColor());
+        em.persist(newVehicle);
+
+        VehicleOwnershipHistory hist = new VehicleOwnershipHistory();
+        hist.setVehicle(newVehicle);
+        hist.setOldCustomer(null);
+        hist.setNewCustomer(newOwner);
+        hist.setChangedAt(new Date());
+        hist.setNotes("Claim resolved by manager approval of Refundexception ID " + id);
+        em.persist(hist);
+
+        nativeUpdate(em, NORM_PLATE_UPDATE_PASS, normalizedPlate);
+        emf.getCache().evict(MonthlyPass.class);
+        emf.getCache().evict(Vehicle.class);
+
+        final String fNewEmail = newOwner.getEmail();
+        final String fNewName = newOwner.getName();
+        final String fOldEmail = oldOwner != null ? oldOwner.getEmail() : null;
+        final String fOldName = oldOwner != null ? oldOwner.getName() : null;
+        postCommitEmails.add(() -> {
+            try {
+                if (!blank(fNewEmail)) GmailNotifier.sendVehicleTransferNewOwner(fNewEmail, fNewName, vehiclePlate);
+                if (!blank(fOldEmail)) GmailNotifier.sendVehicleTransferOldOwner(fOldEmail, fOldName, vehiclePlate);
+            } catch (Exception ex) {
+                Logger.getLogger(RefundexceptionJpaController.class.getName())
+                        .log(Level.SEVERE, "Error sending vehicle transfer emails", ex);
+            }
+        });
+    }
+
+    private void recordRefundLedgerEffects(EntityManager em, Refundexception current, String financialReference) {
+        if (current.getTicketId() != null) {
+            Ticket ticket = em.find(Ticket.class, current.getTicketId().getTicketId());
+            if (ticket != null) {
+                ticket.setStatus("REFUNDED");
+                em.merge(ticket);
+            }
+        }
+        List<Revenueadjustment> existing = queryList(em,
+                "SELECT r FROM Revenueadjustment r WHERE r.exceptionId = ?1",
+                Revenueadjustment.class, current.getRefundExceptionId());
+        if (existing.isEmpty()) {
+            Revenueadjustment adj = new Revenueadjustment();
+            adj.setExceptionId(current.getRefundExceptionId());
+            if (current.getBookingId() != null) adj.setBookingId(current.getBookingId().getBookingId());
+            if (current.getPaymentId() != null) adj.setPaymentId(current.getPaymentId().getPaymentId());
+            adj.setAdjustmentType("refund");
+            BigDecimal amt = current.getRefundAmount();
+            if (amt == null) {
+                amt = current.getOriginalAmount() != null ? current.getOriginalAmount() : BigDecimal.ZERO;
+            }
+            adj.setAmount(amt.negate());
+            adj.setStatus("posted");
+            adj.setReference(!blank(financialReference) ? financialReference.trim() : "REF-" + current.getRefundExceptionId());
+            adj.setCreatedAt(new Date());
+            adj.setUpdatedAt(new Date());
+            em.persist(adj);
         }
     }
 
-    /**
-     * Loads booking/payment details for creating a refund exception.
-     *
-     * @param em active entity manager
-     * @param bookingId booking identifier
-     * @return snapshot or null
-     */
     private BookingSnapshot loadBookingSnapshot(EntityManager em, int bookingId) {
         Booking booking = em.find(Booking.class, bookingId);
-        if (booking == null) {
-            return null;
-        }
-        TypedQuery<Ticket> ticketQuery = em.createQuery(
-                "SELECT t FROM Ticket t WHERE t.bookingId = :bookingId ORDER BY t.ticketId DESC", Ticket.class);
-        ticketQuery.setParameter("bookingId", bookingId);
-        ticketQuery.setMaxResults(1);
-        List<Ticket> tickets = ticketQuery.getResultList();
-        Ticket ticket = tickets.isEmpty() ? null : tickets.get(0);
+        if (booking == null) return null;
+        Ticket ticket = queryFirst(em, "SELECT t FROM Ticket t WHERE t.bookingId = ?1 ORDER BY t.ticketId DESC",
+                Ticket.class, bookingId);
         Payment payment = ticket != null ? ticket.getPayment() : null;
         BookingSnapshot snapshot = new BookingSnapshot();
         snapshot.booking = booking;
         snapshot.ticket = ticket;
         snapshot.payment = payment;
-        snapshot.amount = payment != null && payment.getFinalAmount() != null
-                ? payment.getFinalAmount() : BigDecimal.ZERO;
+        snapshot.amount = payment != null && payment.getFinalAmount() != null ? payment.getFinalAmount() : BigDecimal.ZERO;
         return snapshot;
     }
 
-    /**
-     * Copies booking snapshot fields into an exception.
-     *
-     * @param item exception to hydrate
-     * @param snapshot booking snapshot
-     */
     private void hydrateFromSnapshot(Refundexception item, BookingSnapshot snapshot) {
         Booking booking = snapshot.booking;
         if (item.getTicketId() == null) item.setTicketId(snapshot.ticket);
@@ -675,150 +485,78 @@ public class RefundexceptionJpaController implements Serializable {
         if (blank(item.getReferenceId())) item.setReferenceId(String.valueOf(booking.getBookingId()));
     }
 
-    /**
-     * Checks for duplicate open refund exception.
-     *
-     * @param em active entity manager
-     * @param bookingId booking identifier
-     * @param paymentId payment identifier
-     * @return true when an open exception exists
-     */
     private boolean existsOpenException(EntityManager em, Integer bookingId, Integer paymentId) {
-        Long count = em.createQuery(
+        Long count = querySingle(em,
                 "SELECT COUNT(r) FROM Refundexception r WHERE "
-                + "(r.bookingId.bookingId = :bookingId OR (:paymentId IS NOT NULL AND r.paymentId.paymentId = :paymentId)) "
+                + "(r.bookingId.bookingId = ?1 OR (?2 IS NOT NULL AND r.paymentId.paymentId = ?3)) "
                 + "AND LOWER(r.status) IN ('pending_review','acknowledged','manual_required','processing','on_hold','escalated','failed','approved')",
-                Long.class)
-                .setParameter("bookingId", bookingId)
-                .setParameter("paymentId", paymentId)
-                .getSingleResult();
+                Long.class, bookingId, paymentId, paymentId);
         return count != null && count.longValue() > 0L;
     }
 
-    /**
-     * Inserts a refund exception through SQL Server OUTPUT identity.
-     *
-     * @param em active entity manager
-     * @param item refund exception
-     * @return generated identifier
-     */
     private Integer insertNative(EntityManager em, Refundexception item) {
-        Query query = em.createNativeQuery(
+        Object result = nativeScalar(em,
                 "INSERT INTO dbo.Refund_exception "
                 + "(booking_id, ticket_id, payment_id, customer_name, customer_email, license_plate, "
                 + "payment_method, original_amount, refund_amount, refund_reason, exception_type, status, retry_count, "
                 + "staff_note, created_by, handled_by, exception_category, title, description, reference_type, reference_id, priority) "
-                + "OUTPUT INSERTED.refund_exception_id VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        query.setParameter(1, item.getBookingId() != null ? item.getBookingId().getBookingId() : null);
-        query.setParameter(2, item.getTicketId() != null ? item.getTicketId().getTicketId() : null);
-        query.setParameter(3, item.getPaymentId() != null ? item.getPaymentId().getPaymentId() : null);
-        query.setParameter(4, item.getCustomerName());
-        query.setParameter(5, item.getCustomerEmail());
-        query.setParameter(6, item.getLicensePlate());
-        query.setParameter(7, item.getPaymentMethod());
-        query.setParameter(8, defaultAmount(item.getOriginalAmount()));
-        query.setParameter(9, defaultAmount(item.getRefundAmount()));
-        query.setParameter(10, item.getRefundReason());
-        query.setParameter(11, blank(item.getExceptionType()) ? "manual_staff_request" : item.getExceptionType());
-        query.setParameter(12, blank(item.getStatus()) ? "pending_review" : item.getStatus());
-        query.setParameter(13, Math.max(0, item.getRetryCount()));
-        query.setParameter(14, item.getStaffNote());
-        query.setParameter(15, item.getCreatedBy() != null ? item.getCreatedBy().getStaffId() : null);
-        query.setParameter(16, item.getHandledBy() != null ? item.getHandledBy().getStaffId() : null);
-        query.setParameter(17, blank(item.getExceptionCategory()) ? "general" : normalize(item.getExceptionCategory()));
-        query.setParameter(18, blank(item.getTitle()) ? "Operational exception" : item.getTitle().trim());
-        query.setParameter(19, blank(item.getDescription()) ? item.getRefundReason() : item.getDescription().trim());
-        query.setParameter(20, blank(item.getReferenceType()) ? null : normalize(item.getReferenceType()));
-        query.setParameter(21, blank(item.getReferenceId()) ? null : item.getReferenceId().trim());
-        query.setParameter(22, blank(item.getPriority()) ? "medium" : normalize(item.getPriority()));
-        Object result = query.getSingleResult();
-        return result instanceof Number ? ((Number) result).intValue() : Integer.valueOf(result.toString());
+                + "OUTPUT INSERTED.refund_exception_id VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                item.getBookingId() != null ? item.getBookingId().getBookingId() : null,
+                item.getTicketId() != null ? item.getTicketId().getTicketId() : null,
+                item.getPaymentId() != null ? item.getPaymentId().getPaymentId() : null,
+                item.getCustomerName(), item.getCustomerEmail(), item.getLicensePlate(), item.getPaymentMethod(),
+                defaultAmount(item.getOriginalAmount()), defaultAmount(item.getRefundAmount()),
+                item.getRefundReason(),
+                blank(item.getExceptionType()) ? "manual_staff_request" : item.getExceptionType(),
+                blank(item.getStatus()) ? "pending_review" : item.getStatus(),
+                Math.max(0, item.getRetryCount()),
+                item.getStaffNote(),
+                item.getCreatedBy() != null ? item.getCreatedBy().getStaffId() : null,
+                item.getHandledBy() != null ? item.getHandledBy().getStaffId() : null,
+                blank(item.getExceptionCategory()) ? "general" : normalize(item.getExceptionCategory()),
+                blank(item.getTitle()) ? "Operational exception" : item.getTitle().trim(),
+                blank(item.getDescription()) ? item.getRefundReason() : item.getDescription().trim(),
+                blank(item.getReferenceType()) ? null : normalize(item.getReferenceType()),
+                blank(item.getReferenceId()) ? null : item.getReferenceId().trim(),
+                blank(item.getPriority()) ? "medium" : normalize(item.getPriority()));
+        return toNullableInt(result);
     }
 
-    /**
-     * Determines whether a refund has no captured payment.
-     *
-     * @param refundWorkflow true for refund workflow
-     * @param item refund exception
-     * @return true when refund is orphaned
-     */
-    private boolean isOrphanRefund(boolean refundWorkflow, Refundexception item) {
+    private static boolean isOrphanRefund(boolean refundWorkflow, Refundexception item) {
         return refundWorkflow && ParkingExceptionPolicy.isOrphanRefund(
                 item.getPaymentId() != null ? item.getPaymentId().getPaymentId() : null,
                 item.getOriginalAmount());
     }
 
-    /**
-     * Rolls back and returns orphan conflict.
-     *
-     * @param em active entity manager
-     * @param message conflict message
-     * @return action result
-     */
-    private ActionResult orphanConflict(EntityManager em, String message) {
+    private static ActionResult orphanConflict(EntityManager em, String message) {
         em.getTransaction().rollback();
         return ActionResult.conflict(message);
     }
 
-    /**
-     * Rolls back and returns status conflict.
-     *
-     * @param em active entity manager
-     * @param status current status
-     * @return action result
-     */
-    private ActionResult conflict(EntityManager em, String status) {
+    private static ActionResult conflict(EntityManager em, String status) {
         em.getTransaction().rollback();
         return ActionResult.conflict("Action is not allowed while status is " + status + ".");
     }
 
-    /**
-     * Checks whether a value is one of the allowed options.
-     *
-     * @param value value to test
-     * @param allowed allowed options
-     * @return true when allowed
-     */
-    private boolean oneOf(String value, String... allowed) {
+    private static boolean oneOf(String value, String... allowed) {
         for (String item : allowed) {
-            if (item.equals(value)) {
-                return true;
-            }
+            if (item.equals(value)) return true;
         }
         return false;
     }
 
-    /**
-     * Normalizes a string.
-     *
-     * @param value raw value
-     * @return normalized lower-case value
-     */
-    private String normalize(String value) {
+    private static String normalize(String value) {
         return value == null ? "" : value.trim().toLowerCase();
     }
 
-    /**
-     * Checks blank text.
-     *
-     * @param value raw value
-     * @return true when blank
-     */
-    private boolean blank(String value) {
+    private static boolean blank(String value) {
         return value == null || value.trim().isEmpty();
     }
 
-    /**
-     * Defaults null amount to zero.
-     *
-     * @param amount raw amount
-     * @return non-null amount
-     */
-    private BigDecimal defaultAmount(BigDecimal amount) {
+    private static BigDecimal defaultAmount(BigDecimal amount) {
         return amount == null ? BigDecimal.ZERO : amount;
     }
 
-    /** Booking snapshot for exception creation. */
     private static final class BookingSnapshot {
         Booking booking;
         Ticket ticket;
@@ -826,7 +564,6 @@ public class RefundexceptionJpaController implements Serializable {
         BigDecimal amount;
     }
 
-    /** Result for exception workflow actions. */
     public static final class ActionResult {
         public final boolean success;
         public final int httpStatus;
@@ -861,5 +598,4 @@ public class RefundexceptionJpaController implements Serializable {
             return new ActionResult(false, 409, message, null, null, 0);
         }
     }
-
 }

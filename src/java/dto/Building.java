@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
@@ -21,6 +24,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Building")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Building implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -85,56 +91,8 @@ public class Building implements Serializable {
 
     /* ── Constructors ───────────────────────────────── */
 
-    /**
-     * Default constructor required by JPA specification.
-     */
-    public Building() {
-    }
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    public Integer getBuildingId() {
-        return buildingId;
-    }
-
-    public String getCode() {
-        return code;
-    }
-
-    public void setCode(String code) {
-        this.code = code;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public String getAddress() {
-        return address;
-    }
-
-    public void setAddress(String address) {
-        this.address = address;
-    }
-
     public String getStatus() {
         return status != null ? status : "ACTIVE";
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
     }
 
     /* ── Overrides ──────────────────────────────────── */

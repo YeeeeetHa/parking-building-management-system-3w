@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -25,6 +28,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Customer_issue")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Customerissue implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -161,55 +167,4 @@ public class Customerissue implements Serializable {
     private Date resolvedAt;
 
     /* ── Constructors ───────────────────────────────── */
-
-    public Customerissue() {}
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    public Integer getCustomerIssueId() { return customerIssueId; }
-    public void setCustomerIssueId(Integer customerIssueId) { this.customerIssueId = customerIssueId; }
-
-    public Customer getCustomer() { return customer; }
-    public void setCustomer(Customer customer) { this.customer = customer; }
-
-    public Booking getBooking() { return booking; }
-    public void setBooking(Booking booking) { this.booking = booking; }
-
-    public MonthlyPass getPass() { return pass; }
-    public void setPass(MonthlyPass pass) { this.pass = pass; }
-
-    public Ticket getTicket() { return ticket; }
-    public void setTicket(Ticket ticket) { this.ticket = ticket; }
-
-    public String getIssueType() { return issueType; }
-    public void setIssueType(String issueType) { this.issueType = issueType; }
-
-    public String getDescription() { return description; }
-    public void setDescription(String description) { this.description = description; }
-
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
-
-    public String getPriority() { return priority; }
-    public void setPriority(String priority) { this.priority = priority; }
-
-    public String getStaffResponse() { return staffResponse; }
-    public void setStaffResponse(String staffResponse) { this.staffResponse = staffResponse; }
-
-    public String getStaffNote() { return staffNote; }
-    public void setStaffNote(String staffNote) { this.staffNote = staffNote; }
-
-    public String getStaffAction() { return staffAction; }
-    public void setStaffAction(String staffAction) { this.staffAction = staffAction; }
-
-    public void setHandledBy(Staff handledBy) { this.handledBy = handledBy; }
-
-    public Date getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
-
-    public Date getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(Date updatedAt) { this.updatedAt = updatedAt; }
-
-    public Date getResolvedAt() { return resolvedAt; }
-    public void setResolvedAt(Date resolvedAt) { this.resolvedAt = resolvedAt; }
 }

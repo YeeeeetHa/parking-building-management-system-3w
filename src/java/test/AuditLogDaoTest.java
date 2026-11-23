@@ -21,7 +21,7 @@ public class AuditLogDaoTest {
     public static void main(String[] args) throws Exception {
         System.out.println("=== AuditlogJpaController Post-Migration Test ===\n");
 
-        AuditlogJpaController dao = JpaFactory.getAuditlogController();
+        AuditlogJpaController dao = JpaFactory.get(AuditlogJpaController.class);
 
         // ── Test 1: record() ─────────────────────────────────────────────
         System.out.println("Test 1: record()");

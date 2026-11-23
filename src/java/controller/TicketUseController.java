@@ -68,7 +68,7 @@ public class TicketUseController extends BaseHttpServlet {
 
     private static final class JpaFactoryHolder {
         private static TicketJpaController ticketDao() {
-            return utils.JpaFactory.getTicketController();
+            return utils.JpaFactory.get(TicketJpaController.class);
         }
     }
 }

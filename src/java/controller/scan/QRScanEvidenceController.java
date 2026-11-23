@@ -1,5 +1,6 @@
 package controller.scan;
 
+import dao.StaffJpaController;
 import controller.BaseHttpServlet;
 import com.google.gson.JsonObject;
 import dao.AuditlogJpaController;
@@ -27,8 +28,8 @@ public class QRScanEvidenceController extends BaseHttpServlet {
     private static final String EVIDENCE_DIR_KEY = "SCAN_EVIDENCE_DIR";
     private static final long MAX_IMAGE_BYTES = 4L * 1024L * 1024L;
 
-    private final AuditlogJpaController auditLogDAO = JpaFactory.getAuditlogController();
-    private final SessionManager staffDao = new SessionManager(JpaFactory.getStaffController());
+    private final AuditlogJpaController auditLogDAO = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager staffDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)

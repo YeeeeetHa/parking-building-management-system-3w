@@ -46,9 +46,9 @@ import utils.PasswordUtils;
 public class StaffManagementController extends BaseHttpServlet {
 
     // DAO fields
-    private final StaffJpaController staffDao = JpaFactory.getStaffController();
-    private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
-    private final SessionManager staffAuthDao = new SessionManager(JpaFactory.getStaffController());
+    private final StaffJpaController staffDao = JpaFactory.get(StaffJpaController.class);
+    private final AuditlogJpaController auditDao = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager staffAuthDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     // ---------- HTTP method handlers ----------
 

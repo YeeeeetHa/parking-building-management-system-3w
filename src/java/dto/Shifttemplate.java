@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Access;
@@ -22,6 +25,9 @@ import javax.persistence.TemporalType;
 @Cacheable(false)
 @Access(AccessType.FIELD)
 @Table(name = "Shift_template")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Shifttemplate implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -68,75 +74,12 @@ public class Shifttemplate implements Serializable {
     @Temporal(TemporalType.TIMESTAMP)
     private Date updatedAt;
 
-    public Shifttemplate() {
-    }
-
-    public Integer getShiftTemplateId() {
-        return shiftTemplateId;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public Date getStartTime() {
-        return startTime;
-    }
-
-    public void setStartTime(Date startTime) {
-        this.startTime = startTime;
-    }
-
-    public Date getEndTime() {
-        return endTime;
-    }
-
-    public void setEndTime(Date endTime) {
-        this.endTime = endTime;
-    }
-
-    public Boolean getCrossesMidnight() {
-        return crossesMidnight;
-    }
-
-    public void setCrossesMidnight(Boolean crossesMidnight) {
-        this.crossesMidnight = crossesMidnight;
-    }
-
     public boolean crossesMidnight() {
         return Boolean.TRUE.equals(crossesMidnight);
     }
 
-    public Integer getSortOrder() {
-        return sortOrder;
-    }
-
-    public void setSortOrder(Integer sortOrder) {
-        this.sortOrder = sortOrder;
-    }
-
-    public Boolean getIsActive() {
-        return isActive;
-    }
-
-    public void setIsActive(Boolean isActive) {
-        this.isActive = isActive;
-    }
-
     public boolean isActive() {
         return Boolean.TRUE.equals(isActive);
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public void setUpdatedAt(Date updatedAt) {
-        this.updatedAt = updatedAt;
     }
 
     @Override

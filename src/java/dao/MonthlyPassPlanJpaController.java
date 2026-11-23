@@ -1,116 +1,44 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dao;
 
 import dao.exceptions.NonexistentEntityException;
 import dto.MonthlyPassPlan;
-import java.io.Serializable;
 import java.util.List;
-import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
-import javax.persistence.Query;
-import javax.persistence.criteria.CriteriaQuery;
 
 /**
  * JPA controller for managing {@link MonthlyPassPlan} entity persistence.
- * Handles database CRUD operations and querying of monthly pass pricing tiers.
  */
-public class MonthlyPassPlanJpaController implements Serializable {
-
-    private EntityManagerFactory emf = null;
+public class MonthlyPassPlanJpaController extends BaseJpaDao<MonthlyPassPlan, Integer> {
 
     public MonthlyPassPlanJpaController(EntityManagerFactory emf) {
-        this.emf = emf;
+        super(emf, MonthlyPassPlan.class);
     }
 
-    public EntityManager getEntityManager() {
-        return emf.createEntityManager();
-    }
-
-    /**
-     * Persists a new monthly pass plan to the database.
-     *
-     * @param plan entity instance to create
-     */
     public void create(MonthlyPassPlan plan) {
-        EntityManager em = null;
-        try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            em.persist(plan);
-            em.getTransaction().commit();
-        } finally {
-            if (em != null) {
-                em.close();
-            }
-        }
+        persistEntity(plan);
     }
 
-    /**
-     * Updates an existing monthly pass plan.
-     *
-     * @param plan entity instance with modified data
-     * @throws NonexistentEntityException if the plan does not exist in the database
-     */
     public void edit(MonthlyPassPlan plan) throws NonexistentEntityException {
-        EntityManager em = null;
         try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            plan = em.merge(plan);
-            em.getTransaction().commit();
+            mergeEntity(plan);
         } catch (Exception ex) {
-            String msg = ex.getLocalizedMessage();
-            if (msg == null || msg.length() == 0) {
-                Integer id = plan.getPlanId();
-                if (findMonthlyPassPlan(id) == null) {
-                    throw new NonexistentEntityException("The monthly pass plan with id " + id + " no longer exists.");
-                }
+            Integer id = plan.getPlanId();
+            if (findMonthlyPassPlan(id) == null) {
+                throw new NonexistentEntityException("The monthly pass plan with id " + id + " no longer exists.");
             }
             throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
         }
     }
 
     public List<MonthlyPassPlan> findMonthlyPassPlanEntities() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(MonthlyPassPlan.class));
-            Query q = em.createQuery(cq);
-            return q.getResultList();
-        } finally {
-            em.close();
-        }
+        return findAllEntities();
     }
 
     public MonthlyPassPlan findMonthlyPassPlan(Integer id) {
-        if (id == null) return null;
-        EntityManager em = getEntityManager();
-        try {
-            return em.find(MonthlyPassPlan.class, id);
-        } finally {
-            em.close();
-        }
+        return findById(id);
     }
 
-    /**
-     * Retrieves all active monthly pass plans available for customer subscription.
-     *
-     * @return list of active plans
-     */
     public List<MonthlyPassPlan> findActivePlans() {
-        EntityManager em = getEntityManager();
-        try {
-            return em.createQuery("SELECT p FROM MonthlyPassPlan p WHERE p.isActive = true", MonthlyPassPlan.class)
-                    .getResultList();
-        } finally {
-            em.close();
-        }
+        return queryList("SELECT p FROM MonthlyPassPlan p WHERE p.isActive = true", MonthlyPassPlan.class);
     }
 }

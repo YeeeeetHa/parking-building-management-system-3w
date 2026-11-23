@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -19,6 +22,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Parking_log")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Parkinglog implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -82,8 +88,6 @@ public class Parkinglog implements Serializable {
     private Ticket ticketId;
 
     /* ── Constructors ───────────────────────────────── */
-
-    public Parkinglog() {}
 
     /* ── Getters and Setters ────────────────────────── */
 

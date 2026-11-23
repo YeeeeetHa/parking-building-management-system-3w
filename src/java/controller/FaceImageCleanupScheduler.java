@@ -43,14 +43,14 @@ public class FaceImageCleanupScheduler implements ServletContextListener {
 
     private synchronized TicketJpaController getTicketDao() {
         if (ticketDao == null) {
-            ticketDao = JpaFactory.getTicketController();
+            ticketDao = JpaFactory.get(TicketJpaController.class);
         }
         return ticketDao;
     }
 
     private synchronized SystemConfigJpaController getSystemConfigDao() {
         if (systemConfigDao == null) {
-            systemConfigDao = JpaFactory.getSystemConfigController();
+            systemConfigDao = JpaFactory.get(SystemConfigJpaController.class);
         }
         return systemConfigDao;
     }

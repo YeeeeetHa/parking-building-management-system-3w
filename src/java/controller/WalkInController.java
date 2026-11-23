@@ -1,5 +1,8 @@
 package controller;
 
+import dao.BookingJpaController;
+import dao.StaffJpaController;
+import dao.SystemConfigJpaController;
 import dao.WalkInJpaController;
 import dao.WalkInJpaController.QrCardOption;
 import dao.WalkInJpaController.SlotOption;
@@ -30,9 +33,9 @@ import utils.WalkInRequestValidator.ValidationResult;
 })
 public class WalkInController extends HttpServlet {
 
-    private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
-    private final WalkInJpaController walkIns = JpaFactory.getWalkInController();
-    private final ParkingslotJpaController slotDao = JpaFactory.getParkingslotController();
+    private final SessionManager sessions = new SessionManager(JpaFactory.get(StaffJpaController.class));
+    private final WalkInJpaController walkIns = JpaFactory.get(WalkInJpaController.class);
+    private final ParkingslotJpaController slotDao = JpaFactory.get(ParkingslotJpaController.class);
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -96,7 +99,7 @@ public class WalkInController extends HttpServlet {
         try {
             int limit = 5;
             try {
-                String configured = JpaFactory.getSystemConfigController().getValue("AUTO_PICK_SLOT_COUNT");
+                String configured = JpaFactory.get(SystemConfigJpaController.class).getValue("AUTO_PICK_SLOT_COUNT");
                 if (configured != null && !configured.trim().isEmpty()) {
                     limit = Math.max(1, Integer.parseInt(configured.trim()));
                 }
@@ -251,7 +254,7 @@ public class WalkInController extends HttpServlet {
             @Override
             public void run() {
                 try {
-                    dto.Booking booking = JpaFactory.getBookingController().findBookingDetails(bookingId);
+                    dto.Booking booking = JpaFactory.get(BookingJpaController.class).findBookingDetails(bookingId);
                     if (booking != null) {
                         javax.persistence.EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
                         String ticketCode = "";

@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import dao.VehicleJpaController;
 import dao.VehicleOwnershipHistoryJpaController;
 import dao.VehicletypeJpaController;
@@ -44,10 +45,10 @@ public class VehicleManagementController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final VehicleJpaController vehicleDao = JpaFactory.getVehicleController();
-    private final VehicleOwnershipHistoryJpaController historyDao = JpaFactory.getVehicleOwnershipHistoryController();
-    private final VehicletypeJpaController vehicleTypeDao = JpaFactory.getVehicletypeController();
-    private final SessionManager staffSessionStore = new SessionManager(JpaFactory.getStaffController());
+    private final VehicleJpaController vehicleDao = JpaFactory.get(VehicleJpaController.class);
+    private final VehicleOwnershipHistoryJpaController historyDao = JpaFactory.get(VehicleOwnershipHistoryJpaController.class);
+    private final VehicletypeJpaController vehicleTypeDao = JpaFactory.get(VehicletypeJpaController.class);
+    private final SessionManager staffSessionStore = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 

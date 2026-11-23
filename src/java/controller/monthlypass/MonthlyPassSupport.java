@@ -1,5 +1,9 @@
 package controller.monthlypass;
 
+import dao.BlacklistJpaController;
+import dao.StaffJpaController;
+import dao.SystemConfigJpaController;
+import dao.VehicleJpaController;
 import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -36,11 +40,11 @@ public final class MonthlyPassSupport {
     private MonthlyPassSupport() {
     }
 
-    public static MonthlyPassJpaController passDao() { return JpaFactory.getMonthlyPassController(); }
-    public static MonthlyPassPlanJpaController planDao() { return JpaFactory.getMonthlyPassPlanController(); }
-    public static CustomerJpaController customerDao() { return JpaFactory.getCustomerController(); }
-    public static AuditlogJpaController auditDao() { return JpaFactory.getAuditlogController(); }
-    public static SessionManager staffSessionStore() { return new SessionManager(JpaFactory.getStaffController()); }
+    public static MonthlyPassJpaController passDao() { return JpaFactory.get(MonthlyPassJpaController.class); }
+    public static MonthlyPassPlanJpaController planDao() { return JpaFactory.get(MonthlyPassPlanJpaController.class); }
+    public static CustomerJpaController customerDao() { return JpaFactory.get(CustomerJpaController.class); }
+    public static AuditlogJpaController auditDao() { return JpaFactory.get(AuditlogJpaController.class); }
+    public static SessionManager staffSessionStore() { return new SessionManager(JpaFactory.get(StaffJpaController.class)); }
     public static CustomerSessionManager custSessionStore() { return CustomerSessionManager.getInstance(); }
 
     public static String formatDate(Date d) {
@@ -60,7 +64,7 @@ public final class MonthlyPassSupport {
 
     public static String getFrontendUrl() {
         try {
-            String url = JpaFactory.getSystemConfigController().getValue("FRONTEND_URL");
+            String url = JpaFactory.get(SystemConfigJpaController.class).getValue("FRONTEND_URL");
             if (url != null && !url.trim().isEmpty()) {
                 return url.trim();
             }
@@ -206,7 +210,7 @@ public final class MonthlyPassSupport {
             try {
                 List<String> plates = new ArrayList<String>(1);
                 plates.add(m.getLicensePlate());
-                List<dto.Vehicle> found = JpaFactory.getVehicleController().findByLicensePlates(plates);
+                List<dto.Vehicle> found = JpaFactory.get(VehicleJpaController.class).findByLicensePlates(plates);
                 if (!found.isEmpty()) {
                     vehicle = found.get(0);
                 }
@@ -267,7 +271,7 @@ public final class MonthlyPassSupport {
             return byPlate;
         }
         try {
-            List<dto.Vehicle> vehicles = JpaFactory.getVehicleController().findByLicensePlates(plates);
+            List<dto.Vehicle> vehicles = JpaFactory.get(VehicleJpaController.class).findByLicensePlates(plates);
             for (dto.Vehicle vehicle : vehicles) {
                 if (vehicle == null || vehicle.getLicensePlate() == null) continue;
                 if (!byPlate.containsKey(vehicle.getLicensePlate())) {
@@ -357,7 +361,7 @@ public final class MonthlyPassSupport {
                     "Vehicle plate (" + cleanPlate + ") is already registered to another active pass.");
             return;
         }
-        if (JpaFactory.getBlacklistController().isLicensePlateBlacklisted(cleanPlate)) {
+        if (JpaFactory.get(BlacklistJpaController.class).isLicensePlateBlacklisted(cleanPlate)) {
             JsonResponse.error(response, javax.servlet.http.HttpServletResponse.SC_FORBIDDEN,
                     "The target license plate (" + cleanPlate + ") is blacklisted and cannot be registered to a pass.");
             return;

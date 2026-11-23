@@ -58,12 +58,12 @@ public class CustomerIssueController extends BaseHttpServlet {
     private static final long MAX_ATTACHMENT_SIZE_BYTES = 10L * 1024 * 1024;
     private static final int MAX_ATTACHMENT_COUNT = 5;
 
-    private final CustomerIssueJpaController issueDao = JpaFactory.getCustomerIssueController();
-    private final IssueAttachmentJpaController issueAttachmentDao = JpaFactory.getIssueAttachmentController();
-    private final CustomerJpaController customerDao = JpaFactory.getCustomerController();
-    private final BookingJpaController bookingDao = JpaFactory.getBookingController();
-    private final MonthlyPassJpaController monthlyPassDao = JpaFactory.getMonthlyPassController();
-    private final AuditlogJpaController auditLogDao = JpaFactory.getAuditlogController();
+    private final CustomerIssueJpaController issueDao = JpaFactory.get(CustomerIssueJpaController.class);
+    private final IssueAttachmentJpaController issueAttachmentDao = JpaFactory.get(IssueAttachmentJpaController.class);
+    private final CustomerJpaController customerDao = JpaFactory.get(CustomerJpaController.class);
+    private final BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
+    private final MonthlyPassJpaController monthlyPassDao = JpaFactory.get(MonthlyPassJpaController.class);
+    private final AuditlogJpaController auditLogDao = JpaFactory.get(AuditlogJpaController.class);
 
     @Override
     protected String getAllowedMethods() {

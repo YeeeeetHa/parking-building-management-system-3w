@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
@@ -26,6 +29,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Ticket")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Ticket implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -77,29 +83,6 @@ public class Ticket implements Serializable {
     private List<Refundexception> refundexceptionList;
     @OneToOne(cascade = CascadeType.ALL, mappedBy = "ticketId")
     private Payment payment;
-
-    public Ticket() {
-    }
-
-    public Integer getTicketId() {
-        return ticketId;
-    }
-
-    public Date getEntryTime() {
-        return entryTime;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Date getExpectedCheckOutAt() {
-        return expectedCheckOutAt;
-    }
-
-    public Payment getPayment() {
-        return payment;
-    }
 
     @Override
     public int hashCode() {

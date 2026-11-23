@@ -1,5 +1,6 @@
 package utils;
 
+import dao.SystemConfigJpaController;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
@@ -273,7 +274,7 @@ public final class GmailNotifier {
 
     private static String siteBaseUrl() {
         try {
-            String value = JpaFactory.getSystemConfigController().getValue("PUBLIC_SITE_BASE_URL");
+            String value = JpaFactory.get(SystemConfigJpaController.class).getValue("PUBLIC_SITE_BASE_URL");
             if (!HelperUtils.blank(value)) {
                 String trimmed = value.trim();
                 while (trimmed.endsWith("/")) trimmed = trimmed.substring(0, trimmed.length() - 1);

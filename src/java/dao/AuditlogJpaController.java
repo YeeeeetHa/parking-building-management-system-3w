@@ -1,31 +1,24 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dao;
 
+import constants.SQLCommands;
 import dto.Auditlog;
-import java.io.Serializable;
-import javax.persistence.Query;
+import dto.Staff;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import javax.persistence.EntityManagerFactory;
+import javax.persistence.TypedQuery;
 import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Predicate;
-import javax.persistence.criteria.Root;
 import javax.persistence.criteria.Join;
 import javax.persistence.criteria.JoinType;
-import dto.Staff;
-import java.util.Date;
-import java.util.ArrayList;
-import java.util.List;
-import javax.persistence.EntityManager;
-import javax.persistence.EntityManagerFactory;
-import constants.SQLCommands;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
 /**
- *
- * @author Walter Otter
+ * JPA controller for {@link Auditlog}.
  */
-public class AuditlogJpaController implements Serializable {
+public class AuditlogJpaController extends BaseJpaDao<Auditlog, Integer> {
 
     public static class AuditLogFilter {
         public String actorQuery;
@@ -39,25 +32,17 @@ public class AuditlogJpaController implements Serializable {
     }
 
     public AuditlogJpaController(EntityManagerFactory emf) {
-        this.emf = emf;
-    }
-    private EntityManagerFactory emf = null;
-
-    public EntityManager getEntityManager() {
-        return emf.createEntityManager();
+        super(emf, Auditlog.class);
     }
 
-    private List<Predicate> buildPredicates(
-            CriteriaBuilder cb,
-            Root<Auditlog> root,
-            AuditLogFilter filter) {
-        List<Predicate> predicates = new ArrayList<>();
-        if (filter == null) return predicates;
-
+    private List<Predicate> buildPredicates(CriteriaBuilder cb, Root<Auditlog> root, AuditLogFilter filter) {
+        List<Predicate> predicates = new ArrayList<Predicate>();
+        if (filter == null) {
+            return predicates;
+        }
         if (filter.action != null && !filter.action.trim().isEmpty() && !"ALL".equalsIgnoreCase(filter.action.trim())) {
             predicates.add(cb.equal(cb.upper(root.get("action")), filter.action.trim().toUpperCase()));
         }
-
         if (filter.actorQuery != null && !filter.actorQuery.trim().isEmpty()) {
             String aq = "%" + filter.actorQuery.trim().toLowerCase() + "%";
             Join<Auditlog, Staff> staffJoin = root.join("staffId", JoinType.LEFT);
@@ -69,33 +54,25 @@ public class AuditlogJpaController implements Serializable {
                 predicates.add(cb.or(nameLike, emailLike));
             }
         }
-
         if (filter.targetQuery != null && !filter.targetQuery.trim().isEmpty()) {
             String tq = "%" + filter.targetQuery.trim().toLowerCase() + "%";
-            Predicate typeLike = cb.like(cb.lower(root.get("targetType")), tq);
-            Predicate idLike = cb.like(cb.lower(root.get("targetId")), tq);
-            predicates.add(cb.or(typeLike, idLike));
+            predicates.add(cb.or(cb.like(cb.lower(root.get("targetType")), tq),
+                    cb.like(cb.lower(root.get("targetId")), tq)));
         }
-
         if (filter.detailQuery != null && !filter.detailQuery.trim().isEmpty()) {
-            String dq = "%" + filter.detailQuery.trim().toLowerCase() + "%";
-            predicates.add(cb.like(cb.lower(root.get("detail")), dq));
+            predicates.add(cb.like(cb.lower(root.get("detail")), "%" + filter.detailQuery.trim().toLowerCase() + "%"));
         }
-
         if (filter.startDate != null) {
             predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), filter.startDate));
         }
-
         if (filter.endDateExclusive != null) {
             predicates.add(cb.lessThan(root.get("createdAt"), filter.endDateExclusive));
         }
-
         return predicates;
     }
 
     public List<Auditlog> findDirectoryPage(AuditLogFilter filter, int firstResult, int maxResults) {
-        EntityManager em = getEntityManager();
-        try {
+        return withEm(em -> {
             CriteriaBuilder cb = em.getCriteriaBuilder();
             CriteriaQuery<Auditlog> cq = cb.createQuery(Auditlog.class);
             Root<Auditlog> root = cq.from(Auditlog.class);
@@ -120,27 +97,20 @@ public class AuditlogJpaController implements Serializable {
                 Join<Auditlog, Staff> staffJoin = root.join("staffId", JoinType.LEFT);
                 cq.orderBy(isAsc ? cb.asc(staffJoin.get("name")) : cb.desc(staffJoin.get("name")), cb.desc(root.get("createdAt")));
             } else {
-                // Default: createdAt desc, auditId desc
                 cq.orderBy(isAsc ? cb.asc(root.get("createdAt")) : cb.desc(root.get("createdAt")),
-                           isAsc ? cb.asc(root.get("auditId")) : cb.desc(root.get("auditId")));
+                        isAsc ? cb.asc(root.get("auditId")) : cb.desc(root.get("auditId")));
             }
 
-            Query query = em.createQuery(cq);
-            query.setFirstResult(Math.max(0, firstResult));
+            TypedQuery<Auditlog> query = em.createQuery(cq).setFirstResult(Math.max(0, firstResult));
             if (maxResults > 0) {
                 query.setMaxResults(maxResults);
             }
-            @SuppressWarnings("unchecked")
-            List<Auditlog> results = query.getResultList();
-            return results;
-        } finally {
-            em.close();
-        }
+            return query.getResultList();
+        });
     }
 
     public int countDirectory(AuditLogFilter filter) {
-        EntityManager em = getEntityManager();
-        try {
+        return withEm(em -> {
             CriteriaBuilder cb = em.getCriteriaBuilder();
             CriteriaQuery<Long> cq = cb.createQuery(Long.class);
             Root<Auditlog> root = cq.from(Auditlog.class);
@@ -151,76 +121,17 @@ public class AuditlogJpaController implements Serializable {
             }
             Long count = em.createQuery(cq).getSingleResult();
             return count == null ? 0 : count.intValue();
-        } finally {
-            em.close();
-        }
+        });
     }
 
-    /**
-     * Lists audit entries attached to one target.
-     *
-     * @param targetType the target type
-     * @param targetId the target identifier
-     * @return audit entries ordered by creation time
-     */
     public List<Auditlog> listForTarget(String targetType, String targetId) {
-        EntityManager em = getEntityManager();
-        try {
-            return em.createQuery(SQLCommands.AUDIT_FOR_TARGET, Auditlog.class)
-                    .setParameter("targetType", targetType)
-                    .setParameter("targetId", targetId)
-                    .getResultList();
-        } finally {
-            em.close();
-        }
+        return withEm(em -> em.createQuery(SQLCommands.AUDIT_FOR_TARGET, Auditlog.class)
+                .setParameter("targetType", targetType)
+                .setParameter("targetId", targetId)
+                .getResultList());
     }
 
-    /**
-     * Records a booking-related action without exposing persistence details to
-     * the controller layer. Uses {@link SQLCommands#INSERT_BOOKING_AUDIT}.
-     *
-     * @param staffId the staff member that performed the action, or {@code null}
-     * @param action the audit action code
-     * @param targetType the affected entity type
-     * @param targetId the affected entity identifier
-     * @param detail optional human-readable context
-     */
     public void record(Integer staffId, String action, String targetType, String targetId, String detail) {
-        recordWithQuery(SQLCommands.INSERT_BOOKING_AUDIT, staffId, action, targetType, targetId, detail);
+        inTxVoid(em -> nativeUpdate(em, SQLCommands.INSERT_BOOKING_AUDIT, staffId, action, targetType, targetId, detail));
     }
-
-    /**
-
-     * Inserts an audit record using a centralized native SQL constant.
-     *
-     * @param queryText the native insert query to execute
-     * @param staffId the staff member that performed the action, or {@code null}
-     * @param action the audit action code
-     * @param targetType the affected entity type
-     * @param targetId the affected entity identifier
-     * @param detail optional human-readable context
-     */
-    private void recordWithQuery(String queryText, Integer staffId, String action, String targetType,
-            String targetId, String detail) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
-            Query query = em.createNativeQuery(queryText);
-            query.setParameter(1, staffId);
-            query.setParameter(2, action);
-            query.setParameter(3, targetType);
-            query.setParameter(4, targetId);
-            query.setParameter(5, detail);
-            query.executeUpdate();
-            em.getTransaction().commit();
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw exception;
-        } finally {
-            em.close();
-        }
-    }
-    
 }

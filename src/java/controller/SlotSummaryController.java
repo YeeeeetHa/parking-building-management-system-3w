@@ -38,7 +38,7 @@ public class SlotSummaryController extends HttpServlet {
 
     /* ── Dependencies ───────────────────────── */
 
-    private final ParkingslotJpaController slotDao = JpaFactory.getParkingslotController();
+    private final ParkingslotJpaController slotDao = JpaFactory.get(ParkingslotJpaController.class);
 
     /* ── HTTP Method Handlers ───────────────── */
 

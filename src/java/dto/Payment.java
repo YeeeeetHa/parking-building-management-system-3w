@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Date;
@@ -26,6 +29,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Payment")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Payment implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -205,93 +211,6 @@ public class Payment implements Serializable {
     private Ticket ticketId;
 
     /* ── Constructors ───────────────────────────────── */
-
-    /**
-     * Default constructor for creating an empty Payment instance.
-     */
-    public Payment() {
-    }
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    /**
-     * Retrieves the payment identifier.
-     *
-     * @return The payment ID.
-     */
-    public Integer getPaymentId() {
-        return paymentId;
-    }
-
-    /**
-     * Retrieves the final calculated payment amount.
-     *
-     * @return The final amount.
-     */
-    public BigDecimal getFinalAmount() {
-        return finalAmount;
-    }
-
-    /**
-     * Sets the final calculated payment amount.
-     *
-     * @param finalAmount The new final amount.
-     */
-    public void setFinalAmount(BigDecimal finalAmount) {
-        this.finalAmount = finalAmount;
-    }
-
-    /**
-     * Retrieves the payment status.
-     *
-     * @return The payment status.
-     */
-    public String getStatus() {
-        return status;
-    }
-
-    /**
-     * Sets the payment status.
-     *
-     * @param status The new payment status.
-     */
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    /**
-     * Retrieves the payment note.
-     *
-     * @return The payment note.
-     */
-    public String getNote() {
-        return note;
-    }
-
-    /**
-     * Sets the payment note.
-     *
-     * @param note The new payment note.
-     */
-    public void setNote(String note) {
-        this.note = note;
-    }
-
-    public void setCollectedByStaffId(Staff collectedByStaffId) {
-        this.collectedByStaffId = collectedByStaffId;
-    }
-
-    public void setVerifiedByStaffId(Staff verifiedByStaffId) {
-        this.verifiedByStaffId = verifiedByStaffId;
-    }
-
-    public void setVerificationTime(Date verificationTime) {
-        this.verificationTime = verificationTime;
-    }
-
-    public void setCollectedAmount(BigDecimal collectedAmount) {
-        this.collectedAmount = collectedAmount;
-    }
 
     /* ── Overrides ──────────────────────────────────── */
 

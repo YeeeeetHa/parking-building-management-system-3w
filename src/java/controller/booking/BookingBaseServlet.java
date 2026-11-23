@@ -1,5 +1,7 @@
 package controller.booking;
 
+import dao.StaffJpaController;
+import dao.SystemConfigJpaController;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
@@ -51,17 +53,17 @@ public abstract class BookingBaseServlet extends HttpServlet {
     protected static final int TRACK_OTP_EXPIRY_SECONDS = 300;
     protected static final SecureRandom OTP_RANDOM = new SecureRandom();
 
-    protected final BookingJpaController bookingDao = JpaFactory.getBookingController();
-    protected final CustomerJpaController customerDao = JpaFactory.getCustomerController();
-    protected final MonthlyPassJpaController monthlyPassDao = JpaFactory.getMonthlyPassController();
-    protected final VehicleJpaController vehicleDao = JpaFactory.getVehicleController();
-    protected final TicketJpaController ticketDao = JpaFactory.getTicketController();
-    protected final AuditlogJpaController auditLogDao = JpaFactory.getAuditlogController();
+    protected final BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
+    protected final CustomerJpaController customerDao = JpaFactory.get(CustomerJpaController.class);
+    protected final MonthlyPassJpaController monthlyPassDao = JpaFactory.get(MonthlyPassJpaController.class);
+    protected final VehicleJpaController vehicleDao = JpaFactory.get(VehicleJpaController.class);
+    protected final TicketJpaController ticketDao = JpaFactory.get(TicketJpaController.class);
+    protected final AuditlogJpaController auditLogDao = JpaFactory.get(AuditlogJpaController.class);
     protected final CustomerSessionManager customerSessionDao = CustomerSessionManager.getInstance();
 
     /* SessionManager uses the JPA-backed StaffJpaController for role lookups
        while maintaining the same in-memory token registry. */
-    protected final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
+    protected final SessionManager sessionDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected void doOptions(HttpServletRequest request, HttpServletResponse response) {
@@ -447,7 +449,7 @@ public abstract class BookingBaseServlet extends HttpServlet {
      */
     public static int readRefundPolicyConfig(String key, int fallback, int min, int max) {
         try {
-            String raw = JpaFactory.getSystemConfigController().getValue(key);
+            String raw = JpaFactory.get(SystemConfigJpaController.class).getValue(key);
             if (raw == null) {
                 return fallback;
             }

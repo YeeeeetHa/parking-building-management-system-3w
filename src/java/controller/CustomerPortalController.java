@@ -89,12 +89,12 @@ public class CustomerPortalController extends BaseHttpServlet {
     private static final long serialVersionUID = 1L;
     private static final SecureRandom OTP_RANDOM = new SecureRandom();
 
-    private final CustomerJpaController customerDao = JpaFactory.getCustomerController();
-    private final BookingJpaController bookingDao = JpaFactory.getBookingController();
-    private final BlacklistJpaController blacklistDao = JpaFactory.getBlacklistController();
-    private final VehicleJpaController vehicleDao = JpaFactory.getVehicleController();
-    private final MonthlyPassJpaController monthlyPassDao = JpaFactory.getMonthlyPassController();
-    private final TicketJpaController ticketDao = JpaFactory.getTicketController();
+    private final CustomerJpaController customerDao = JpaFactory.get(CustomerJpaController.class);
+    private final BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
+    private final BlacklistJpaController blacklistDao = JpaFactory.get(BlacklistJpaController.class);
+    private final VehicleJpaController vehicleDao = JpaFactory.get(VehicleJpaController.class);
+    private final MonthlyPassJpaController monthlyPassDao = JpaFactory.get(MonthlyPassJpaController.class);
+    private final TicketJpaController ticketDao = JpaFactory.get(TicketJpaController.class);
 
     @Override
     protected String getAllowedMethods() {

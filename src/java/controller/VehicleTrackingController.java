@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import dao.TicketJpaController;
 import utils.JpaFactory;
 import utils.JsonResponse;
@@ -24,8 +25,8 @@ public class VehicleTrackingController extends BaseHttpServlet {
 
     /* ── Dependencies ───────────────────────── */
 
-    private final SessionManager staffService = new SessionManager(JpaFactory.getStaffController());
-    private final TicketJpaController ticketDao = JpaFactory.getTicketController();
+    private final SessionManager staffService = new SessionManager(JpaFactory.get(StaffJpaController.class));
+    private final TicketJpaController ticketDao = JpaFactory.get(TicketJpaController.class);
 
     /* ── HTTP Method Handlers ───────────────── */
 

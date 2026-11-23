@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -23,6 +26,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "FeedbackAttachment")
+@Getter
+@Setter
+@NoArgsConstructor
 public class FeedbackAttachment implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -61,28 +67,4 @@ public class FeedbackAttachment implements Serializable {
     private Date uploadedAt;
 
     /* ── Constructors ───────────────────────────────── */
-
-    public FeedbackAttachment() {}
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    public Integer getAttachmentId() { return attachmentId; }
-
-    public Feedback getFeedback() { return feedback; }
-    public void setFeedback(Feedback feedback) { this.feedback = feedback; }
-
-    public String getFileName() { return fileName; }
-    public void setFileName(String fileName) { this.fileName = fileName; }
-
-    public String getFilePath() { return filePath; }
-    public void setFilePath(String filePath) { this.filePath = filePath; }
-
-    public String getFileType() { return fileType; }
-    public void setFileType(String fileType) { this.fileType = fileType; }
-
-    public Long getFileSize() { return fileSize; }
-    public void setFileSize(Long fileSize) { this.fileSize = fileSize; }
-
-    public Date getUploadedAt() { return uploadedAt; }
-    public void setUploadedAt(Date uploadedAt) { this.uploadedAt = uploadedAt; }
 }

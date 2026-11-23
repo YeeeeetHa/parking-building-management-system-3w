@@ -20,7 +20,7 @@ import utils.JsonResponse;
 @WebServlet(name = "MaintenanceStatusController", urlPatterns = { "/api/v1/public/maintenance-status" })
 public class MaintenanceStatusController extends BaseHttpServlet {
 
-    private final SystemConfigJpaController configDao = JpaFactory.getSystemConfigController();
+    private final SystemConfigJpaController configDao = JpaFactory.get(SystemConfigJpaController.class);
 
     @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 

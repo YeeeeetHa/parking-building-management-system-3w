@@ -1,5 +1,6 @@
 package utils;
 
+import dao.SystemConfigJpaController;
 import constants.ParkingConstants;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -70,7 +71,7 @@ public class QRUtils {
 
     private static String readQrTokenSecret() {
         try {
-            String value = JpaFactory.getSystemConfigController().getValue(QR_TOKEN_SECRET_KEY);
+            String value = JpaFactory.get(SystemConfigJpaController.class).getValue(QR_TOKEN_SECRET_KEY);
             if (!HelperUtils.blank(value)) {
                 return value.trim();
             }

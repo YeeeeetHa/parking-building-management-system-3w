@@ -33,7 +33,7 @@ public class PricingRulePublicController extends HttpServlet {
 
     /* ── Dependencies ───────────────────────── */
 
-    private final PricingrulesJpaController pricingRuleDao = JpaFactory.getPricingrulesController();
+    private final PricingrulesJpaController pricingRuleDao = JpaFactory.get(PricingrulesJpaController.class);
 
     /* ── HTTP Method Handlers ───────────────── */
 

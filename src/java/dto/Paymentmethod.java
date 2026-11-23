@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.List;
 import javax.persistence.Basic;
@@ -17,6 +20,9 @@ import javax.persistence.Table;
  */
 @Entity
 @Table(name = "Payment_method")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Paymentmethod implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -58,29 +64,12 @@ public class Paymentmethod implements Serializable {
     /* ── Constructors ───────────────────────────────── */
 
     /**
-     * Default constructor for creating an empty Paymentmethod instance.
-     */
-    public Paymentmethod() {
-    }
-
-    /**
      * Constructor for creating a Paymentmethod instance with a specific ID.
      *
      * @param paymentMethodId Unique identifier of the payment method.
      */
     public Paymentmethod(Integer paymentMethodId) {
         this.paymentMethodId = paymentMethodId;
-    }
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    /**
-     * Retrieves the payment method name.
-     *
-     * @return The method name.
-     */
-    public String getMethodName() {
-        return methodName;
     }
 
     /* ── Overrides ──────────────────────────────────── */

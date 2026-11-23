@@ -1,5 +1,7 @@
 package test;
 
+import dao.VehicleJpaController;
+import dao.VehicleOwnershipHistoryJpaController;
 import dto.Customer;
 import dto.Vehicle;
 import dto.VehicleOwnershipHistory;
@@ -66,7 +68,7 @@ public class VehicleOwnershipTest {
 
     private static void testResolveVehicleFlows() throws Exception {
         System.out.println("Running testResolveVehicleFlows...");
-        EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+        EntityManager em = JpaFactory.get(VehicleJpaController.class).getEntityManager();
         EntityTransaction tx = em.getTransaction();
         try {
             tx.begin();
@@ -105,7 +107,7 @@ public class VehicleOwnershipTest {
             assert v1.getVehicleTypeId().getVehicleTypeId() == 2;
             
             // Check ownership history was written
-            List<VehicleOwnershipHistory> hist1 = JpaFactory.getVehicleOwnershipHistoryController().findHistoryByVehicle(v1.getVehicleId());
+            List<VehicleOwnershipHistory> hist1 = JpaFactory.get(VehicleOwnershipHistoryJpaController.class).findHistoryByVehicle(v1.getVehicleId());
             assert hist1.size() == 1;
             assert hist1.get(0).getNewCustomer().getCustomerId().equals(c1.getCustomerId());
             assert hist1.get(0).getOldCustomer() == null;
@@ -116,7 +118,7 @@ public class VehicleOwnershipTest {
             assert v2.getVehicleId().equals(v1.getVehicleId());
             
             // History count should still be 1
-            List<VehicleOwnershipHistory> hist2 = JpaFactory.getVehicleOwnershipHistoryController().findHistoryByVehicle(v1.getVehicleId());
+            List<VehicleOwnershipHistory> hist2 = JpaFactory.get(VehicleOwnershipHistoryJpaController.class).findHistoryByVehicle(v1.getVehicleId());
             assert hist2.size() == 1;
 
             // 3. Resolve vehicle with DIFFERENT vehicle type (should throw khac_xe)
@@ -138,7 +140,7 @@ public class VehicleOwnershipTest {
             }
 
             // Verify Refundexception entry exists
-            EntityManager em2 = JpaFactory.getVehicleController().getEntityManager();
+            EntityManager em2 = JpaFactory.get(VehicleJpaController.class).getEntityManager();
             List<Refundexception> exceptions = em2.createQuery(
                 "SELECT r FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.licensePlate = '59A-99999'", Refundexception.class)
                 .getResultList();

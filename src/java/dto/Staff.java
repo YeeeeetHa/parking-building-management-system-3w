@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
@@ -24,6 +27,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Staff")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Staff implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -78,91 +84,8 @@ public class Staff implements Serializable {
     @OneToMany(mappedBy = "staffId")
     private List<Auditlog> auditlogList;
 
-    public Staff() {
-    }
-
     public Staff(Integer staffId) {
         this.staffId = staffId;
-    }
-
-    public Integer getStaffId() {
-        return staffId;
-    }
-
-    public void setStaffId(Integer staffId) {
-        this.staffId = staffId;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public String getPhone() {
-        return phone;
-    }
-
-    public void setPhone(String phone) {
-        this.phone = phone;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
-    public String getRole() {
-        return role;
-    }
-
-    public void setRole(String role) {
-        this.role = role;
-    }
-
-    public Date getCreateAt() {
-        return createAt;
-    }
-
-    public void setCreateAt(Date createAt) {
-        this.createAt = createAt;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public String getPassword() {
-        return password;
-    }
-
-    public void setPassword(String password) {
-        this.password = password;
-    }
-
-    public Integer getFailedAttempts() {
-        return failedAttempts;
-    }
-
-    public void setFailedAttempts(Integer failedAttempts) {
-        this.failedAttempts = failedAttempts;
-    }
-
-    public Date getLockedUntil() {
-        return lockedUntil;
-    }
-
-    public void setLockedUntil(Date lockedUntil) {
-        this.lockedUntil = lockedUntil;
     }
 
     @Override

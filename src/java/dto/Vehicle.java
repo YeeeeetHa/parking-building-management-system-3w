@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
@@ -28,6 +31,9 @@ import javax.persistence.TemporalType;
 @Entity
 @Table(name = "Vehicle")
 @NamedQuery(name = "Vehicle.findByLicensePlate", query = "SELECT v FROM Vehicle v WHERE v.licensePlate = :licensePlate")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Vehicle implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -56,69 +62,6 @@ public class Vehicle implements Serializable {
     @JoinColumn(name = "vehicle_type_id", referencedColumnName = "vehicle_type_id")
     @ManyToOne(optional = false)
     private Vehicletype vehicleTypeId;
-
-    public Vehicle() {
-    }
-
-    public Integer getVehicleId() {
-        return vehicleId;
-    }
-
-    public String getLicensePlate() {
-        return licensePlate;
-    }
-
-    public void setLicensePlate(String licensePlate) {
-        this.licensePlate = licensePlate;
-    }
-
-    public String getModel() {
-        return model;
-    }
-
-    public void setModel(String model) {
-        this.model = model;
-    }
-
-    public String getColor() {
-        return color;
-    }
-
-    public void setColor(String color) {
-        this.color = color;
-    }
-
-    public String getRegistrationCard() {
-        return registrationCard;
-    }
-
-    public void setRegistrationCard(String registrationCard) {
-        this.registrationCard = registrationCard;
-    }
-
-    public Date getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Date createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public Customer getCustomerId() {
-        return customerId;
-    }
-
-    public void setCustomerId(Customer customerId) {
-        this.customerId = customerId;
-    }
-
-    public Vehicletype getVehicleTypeId() {
-        return vehicleTypeId;
-    }
-
-    public void setVehicleTypeId(Vehicletype vehicleTypeId) {
-        this.vehicleTypeId = vehicleTypeId;
-    }
 
     @Override
     public int hashCode() {

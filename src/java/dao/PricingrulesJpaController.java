@@ -1,142 +1,63 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dao;
 
+import constants.SQLCommands;
 import dao.exceptions.PreexistingEntityException;
 import dto.Pricingrules;
-import java.io.Serializable;
+import dto.Vehicletype;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import javax.persistence.Query;
-import javax.persistence.criteria.CriteriaQuery;
-import dto.Vehicletype;
 import java.util.Date;
 import java.util.List;
-import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
-import constants.SQLCommands;
 import utils.FeeCalculator;
 
 /**
- *
- * @author Walter Otter
+ * JPA controller for {@link Pricingrules}.
  */
-public class PricingrulesJpaController implements Serializable {
+public class PricingrulesJpaController extends BaseJpaDao<Pricingrules, Integer> {
 
     public PricingrulesJpaController(EntityManagerFactory emf) {
-        this.emf = emf;
-    }
-    private EntityManagerFactory emf = null;
-
-    public EntityManager getEntityManager() {
-        return emf.createEntityManager();
+        super(emf, Pricingrules.class);
     }
 
     public void create(Pricingrules pricingrules) throws PreexistingEntityException, Exception {
-        EntityManager em = null;
         try {
-            em = getEntityManager();
-            em.getTransaction().begin();
-            Vehicletype vehicleTypeId = pricingrules.getVehicleTypeId();
-            if (vehicleTypeId != null) {
-                vehicleTypeId = em.getReference(vehicleTypeId.getClass(), vehicleTypeId.getVehicleTypeId());
-                pricingrules.setVehicleTypeId(vehicleTypeId);
-            }
-            em.persist(pricingrules);
-            if (vehicleTypeId != null) {
-                if (vehicleTypeId.getPricingrulesList() == null) {
-                    vehicleTypeId.setPricingrulesList(new java.util.ArrayList<>());
+            inTxVoid(em -> {
+                if (pricingrules.getVehicleTypeId() != null && pricingrules.getVehicleTypeId().getVehicleTypeId() != null) {
+                    pricingrules.setVehicleTypeId(em.getReference(Vehicletype.class, pricingrules.getVehicleTypeId().getVehicleTypeId()));
                 }
-                vehicleTypeId.getPricingrulesList().add(pricingrules);
-                em.merge(vehicleTypeId);
-            }
-            em.getTransaction().commit();
+                em.persist(pricingrules);
+            });
         } catch (Exception ex) {
-            if (findPricingrules(pricingrules.getRuleId()) != null) {
+            if (pricingrules.getRuleId() != null && findPricingrules(pricingrules.getRuleId()) != null) {
                 throw new PreexistingEntityException("Pricingrules " + pricingrules + " already exists.", ex);
             }
             throw ex;
-        } finally {
-            if (em != null) {
-                em.close();
-            }
         }
     }
 
     public List<Pricingrules> findPricingrulesEntities() {
-        EntityManager em = getEntityManager();
-        try {
-            CriteriaQuery cq = em.getCriteriaBuilder().createQuery();
-            cq.select(cq.from(Pricingrules.class));
-            Query q = em.createQuery(cq);
-            return q.getResultList();
-        } finally {
-            em.close();
-        }
+        return findAllEntities();
     }
 
     public Pricingrules findPricingrules(Integer id) {
-        EntityManager em = getEntityManager();
-        try {
-            return em.find(Pricingrules.class, id);
-        } finally {
-            em.close();
-        }
+        return findById(id);
     }
 
-    /**
-     * Lists pricing rules with vehicle-type details initialized.
-     *
-     * @return pricing rules ordered by vehicle type
-     */
     public List<Pricingrules> listForAdmin() {
-        EntityManager em = getEntityManager();
-        try {
-            return em.createQuery(SQLCommands.PRICING_RULE_LIST, Pricingrules.class).getResultList();
-        } finally {
-            em.close();
-        }
+        return queryList(SQLCommands.PRICING_RULE_LIST, Pricingrules.class);
     }
 
-    /**
-     * Lists only active pricing rules with vehicle-type details initialized.
-     * Used by the public pricing endpoint for the homepage.
-     *
-     * @return active pricing rules ordered by vehicle type
-     */
     public List<Pricingrules> listActive() {
-        EntityManager em = getEntityManager();
-        try {
-            return em.createQuery(SQLCommands.PRICING_RULE_LIST_ACTIVE, Pricingrules.class).getResultList();
-        } finally {
-            em.close();
-        }
+        return queryList(SQLCommands.PRICING_RULE_LIST_ACTIVE, Pricingrules.class);
     }
 
-    /**
-     * Updates a pricing rule in a single transaction. A price change creates
-     * a new immutable revision (the old rule is deactivated) so historical
-     * payments keep their stored snapshot.
-     *
-     * @param ruleId the existing rule identifier
-     * @param vehicleTypeId the vehicle type identifier
-     * @param firstHourPrice first-hour price
-     * @param nextHourPrice next-hour price
-     * @param maxDailyPrice maximum daily price
-     * @param active whether the rule is active
-     * @param description vehicle type description
-     * @return the revision result, or null when the rule or type is missing
-     */
     public RevisionResult reviseRuleAndVehicleInfo(Integer ruleId, Integer vehicleTypeId,
             BigDecimal firstHourPrice, BigDecimal nextHourPrice, BigDecimal maxDailyPrice,
             boolean active, String description) {
-        EntityManager em = getEntityManager();
-        try {
-            em.getTransaction().begin();
+        RevisionResult result = inTx(em -> {
             Pricingrules rule = em.find(Pricingrules.class, ruleId);
             Vehicletype type = em.find(Vehicletype.class, vehicleTypeId);
             if (rule == null || type == null) {
@@ -157,45 +78,22 @@ public class PricingrulesJpaController implements Serializable {
                 rule.setFirstHourPrice(first);
                 rule.setNextHourPrice(next);
                 rule.setMaxDailyPrice(cap);
-                rule.setIsActive(active);
                 rule.setRevisionNo(Math.max(1, rule.getRevisionNo()) + 1);
                 rule.setCreatedAt(new Date());
-                em.merge(rule);
                 revised = true;
-            } else {
-                rule.setIsActive(active);
-                em.merge(rule);
             }
+            rule.setIsActive(active);
+            em.merge(rule);
             type.setDescription(description);
             em.merge(type);
-            em.getTransaction().commit();
-
-            // Evict Pricingrules L2 cache so new bookings immediately see updated prices without a restart
-            if (emf.getCache() != null) {
-                emf.getCache().evict(Pricingrules.class);
-            }
-
             return new RevisionResult(rule.getRuleId(), ruleId, rule.getRevisionNo(), revised);
-        } catch (RuntimeException exception) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw exception;
-        } finally {
-            em.close();
+        });
+        if (result != null && emf.getCache() != null) {
+            emf.getCache().evict(Pricingrules.class);
         }
+        return result;
     }
 
-    /**
-     * Calculates a fee quote for a vehicle type and time window.
-     *
-     * @param vehicleTypeId vehicle type identifier
-     * @param entryTime parking start time
-     * @param exitTime parking end time
-     * @param targetTime optional target time for overdue calculation
-     * @param configDao system configuration DAO for fee caps
-     * @return the calculated fee breakdown
-     */
     public FeeBreakdown calculateFee(int vehicleTypeId, Date entryTime, Date exitTime, Date targetTime,
             SystemConfigJpaController configDao) {
         LocalDateTime entry = toLocal(entryTime != null ? entryTime : new Date());
@@ -232,16 +130,10 @@ public class PricingrulesJpaController implements Serializable {
                 firstHour, nextHour, dailyCap, roundingMinutes);
         FeeBreakdown result = calculateFeeFromSnapshot(snapshot, entryTime, exitTime, overdueFee, minFee);
         result.ruleDayType = "All";
-        result.billedNights = (int) java.time.temporal.ChronoUnit.DAYS.between(
-                entry.toLocalDate(), exit.toLocalDate());
-
-        // Time-window and day-type tariffs were retired (2026-08-23): the single
-        // active rule per vehicle type applies uniformly, so peak/off-peak
-        // surcharge and discount stay zero.
+        result.billedNights = (int) java.time.temporal.ChronoUnit.DAYS.between(entry.toLocalDate(), exit.toLocalDate());
         return result;
     }
 
-    /** Calculates a later checkout exclusively from the booking-time snapshot. */
     public FeeBreakdown calculateFeeFromSnapshot(FeeCalculator.Snapshot snapshot, Date entryTime,
             Date exitTime, BigDecimal overdueFee, BigDecimal minimumFee) {
         long minutes = Math.max(1L, Duration.between(
@@ -269,17 +161,10 @@ public class PricingrulesJpaController implements Serializable {
         return result;
     }
 
-    /**
-     * Reprices a duration from an immutable tariff snapshot while retaining the
-     * original peak/off-peak labels as breakdown metadata. The selected tariff
-     * already encodes that difference, so the metadata is deliberately not
-     * charged or discounted a second time.
-     */
     public FeeBreakdown calculateFeeFromSnapshotWithRateMetadata(FeeCalculator.Snapshot snapshot,
             Date entryTime, Date exitTime, BigDecimal overdueFee,
             BigDecimal rateDiscount, BigDecimal ratePeakSurcharge) {
-        FeeBreakdown result = calculateFeeFromSnapshot(snapshot, entryTime, exitTime,
-                overdueFee, BigDecimal.ZERO);
+        FeeBreakdown result = calculateFeeFromSnapshot(snapshot, entryTime, exitTime, overdueFee, BigDecimal.ZERO);
         result.discount = nonNegative(rateDiscount);
         result.peakSurcharge = nonNegative(ratePeakSurcharge);
         result.extraHoursFee = result.baseAmount.add(result.discount)
@@ -287,47 +172,21 @@ public class PricingrulesJpaController implements Serializable {
         return result;
     }
 
-    /**
-     * Finds the active pricing rule for a vehicle type on the given entry date.
-     * One active rule per vehicle type applies uniformly at any time of day,
-     * any day of the week; the latest rule id wins.
-     *
-     * @param vehicleTypeId vehicle type identifier
-     * @param when target time
-     * @return matching rule, or null
-     */
     private Pricingrules findApplicableRule(int vehicleTypeId, LocalDateTime when) {
-        EntityManager em = getEntityManager();
-        try {
+        return withEm(em -> {
             List<Pricingrules> rows = em.createQuery(SQLCommands.PRICING_RULE_APPLICABLE, Pricingrules.class)
                     .setParameter("vehicleTypeId", vehicleTypeId)
                     .setParameter("effectiveDate", Date.from(when.toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant()))
                     .getResultList();
             return rows.isEmpty() ? null : rows.get(0);
-        } finally {
-            em.close();
-        }
+        });
     }
 
-    /**
-     * Converts a date to local date time.
-     *
-     * @param date the date to convert
-     * @return local date time
-     */
-    private LocalDateTime toLocal(Date date) {
+    private static LocalDateTime toLocal(Date date) {
         return LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault());
     }
 
-    /**
-     * Reads a non-negative money configuration.
-     *
-     * @param configDao configuration DAO
-     * @param key config key
-     * @param fallback fallback value
-     * @return parsed money value
-     */
-    private BigDecimal readMoneyConfig(SystemConfigJpaController configDao, String key, BigDecimal fallback) {
+    private static BigDecimal readMoneyConfig(SystemConfigJpaController configDao, String key, BigDecimal fallback) {
         try {
             String value = configDao.getValue(key);
             if (value == null || value.trim().isEmpty()) {
@@ -340,15 +199,7 @@ public class PricingrulesJpaController implements Serializable {
         }
     }
 
-    /**
-     * Reads an integer configuration.
-     *
-     * @param configDao configuration DAO
-     * @param key config key
-     * @param fallback fallback value
-     * @return parsed integer value
-     */
-    private int readIntConfig(SystemConfigJpaController configDao, String key, int fallback) {
+    private static int readIntConfig(SystemConfigJpaController configDao, String key, int fallback) {
         try {
             String value = configDao.getValue(key);
             return value == null || value.trim().isEmpty() ? fallback : Integer.parseInt(value.trim());
@@ -357,46 +208,27 @@ public class PricingrulesJpaController implements Serializable {
         }
     }
 
-    /**
-     * Ensures money is non-negative.
-     *
-     * @param value money value
-     * @return non-negative value
-     */
-    private BigDecimal nonNegative(BigDecimal value) {
+    private static BigDecimal nonNegative(BigDecimal value) {
         return value == null || value.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : value;
     }
 
-    private boolean sameMoney(BigDecimal left, BigDecimal right) {
+    private static boolean sameMoney(BigDecimal left, BigDecimal right) {
         return nonNegative(left).compareTo(nonNegative(right)) == 0;
     }
 
-    /**
-     * Returns the latest configured price for a vehicle type when no active date-bound rule matches.
-     *
-     * @param vehicleTypeId vehicle type identifier
-     * @return fallback amount from database or ZERO
-     */
     private BigDecimal fallbackPrice(int vehicleTypeId) {
-        EntityManager em = getEntityManager();
         try {
-            List<Pricingrules> rules = em.createQuery(
-                    "SELECT p FROM Pricingrules p WHERE p.vehicleTypeId.vehicleTypeId = :vtId ORDER BY p.ruleId DESC",
-                    Pricingrules.class)
-                    .setParameter("vtId", vehicleTypeId)
-                    .setMaxResults(1)
-                    .getResultList();
-            if (!rules.isEmpty() && rules.get(0).getFirstHourPrice() != null) {
-                return rules.get(0).getFirstHourPrice();
+            Pricingrules rule = queryFirst(
+                    "SELECT p FROM Pricingrules p WHERE p.vehicleTypeId.vehicleTypeId = ?1 ORDER BY p.ruleId DESC",
+                    Pricingrules.class, vehicleTypeId);
+            if (rule != null && rule.getFirstHourPrice() != null) {
+                return rule.getFirstHourPrice();
             }
         } catch (Exception ignored) {
-        } finally {
-            em.close();
         }
         return BigDecimal.ZERO;
     }
 
-    /** Fee quote returned to finance/payment controllers. */
     public static final class FeeBreakdown {
         public BigDecimal baseAmount = BigDecimal.ZERO;
         public BigDecimal baseFee = BigDecimal.ZERO;
@@ -431,5 +263,4 @@ public class PricingrulesJpaController implements Serializable {
             this.revised = revised;
         }
     }
-    
 }

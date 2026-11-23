@@ -36,14 +36,14 @@ public class BookingExpirationScheduler implements ServletContextListener {
 
     private synchronized BookingJpaController getBookingDao() {
         if (bookingDao == null) {
-            bookingDao = JpaFactory.getBookingController();
+            bookingDao = JpaFactory.get(BookingJpaController.class);
         }
         return bookingDao;
     }
 
     private synchronized SystemConfigJpaController getSystemConfigDao() {
         if (systemConfigDao == null) {
-            systemConfigDao = JpaFactory.getSystemConfigController();
+            systemConfigDao = JpaFactory.get(SystemConfigJpaController.class);
         }
         return systemConfigDao;
     }

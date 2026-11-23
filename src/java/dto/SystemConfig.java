@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -23,6 +26,9 @@ import javax.persistence.Cacheable;
 @Entity
 @Cacheable(false)
 @Table(name = "SystemConfig")
+@Getter
+@Setter
+@NoArgsConstructor
 public class SystemConfig implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -38,27 +44,8 @@ public class SystemConfig implements Serializable {
     @Temporal(TemporalType.TIMESTAMP)
     private Date updatedAt;
 
-    public SystemConfig() {
-    }
-
     public SystemConfig(String configKey) {
         this.configKey = configKey;
-    }
-
-    public String getConfigKey() {
-        return configKey;
-    }
-
-    public String getConfigValue() {
-        return configValue;
-    }
-
-    public void setConfigValue(String configValue) {
-        this.configValue = configValue;
-    }
-
-    public void setUpdatedAt(Date updatedAt) {
-        this.updatedAt = updatedAt;
     }
 
     @Override

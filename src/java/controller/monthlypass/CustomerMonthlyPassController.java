@@ -1,5 +1,6 @@
 package controller.monthlypass;
 
+import dao.BlacklistJpaController;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Date;
@@ -227,8 +228,8 @@ public class CustomerMonthlyPassController extends BaseHttpServlet {
             return;
         }
 
-        boolean isPlateBl = JpaFactory.getBlacklistController().isLicensePlateBlacklisted(cleanPlate);
-        boolean isEmailBl = cust.getEmail() != null && JpaFactory.getBlacklistController().isEmailBlacklisted(cust.getEmail());
+        boolean isPlateBl = JpaFactory.get(BlacklistJpaController.class).isLicensePlateBlacklisted(cleanPlate);
+        boolean isEmailBl = cust.getEmail() != null && JpaFactory.get(BlacklistJpaController.class).isEmailBlacklisted(cust.getEmail());
         if (isPlateBl || isEmailBl) {
             JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
                     "This vehicle or customer account is currently blacklisted and cannot purchase a monthly pass.");

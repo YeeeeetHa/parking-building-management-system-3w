@@ -39,9 +39,9 @@ import utils.TokenProvider;
 public class LoginAPIController extends BaseHttpServlet {
 
     // DAO / Service fields
-    private final StaffJpaController staffDao = JpaFactory.getStaffController();
-    private final AuditlogJpaController auditlogDao = JpaFactory.getAuditlogController();
-    private final SessionManager sessionManager = new SessionManager(JpaFactory.getStaffController());
+    private final StaffJpaController staffDao = JpaFactory.get(StaffJpaController.class);
+    private final AuditlogJpaController auditlogDao = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager sessionManager = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     // Constants
     private static final String AUTH_COOKIE = ParkingConstants.AUTH_COOKIE;

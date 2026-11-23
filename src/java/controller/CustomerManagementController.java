@@ -1,5 +1,7 @@
 package controller;
 
+import dao.StaffJpaController;
+import dao.VehicleJpaController;
 import com.google.gson.JsonObject;
 import dao.BlacklistJpaController;
 import dao.CustomerJpaController;
@@ -48,9 +50,9 @@ public class CustomerManagementController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final CustomerJpaController customerDao = JpaFactory.getCustomerController();
-    private final BlacklistJpaController blacklistDao = JpaFactory.getBlacklistController();
-    private final SessionManager staffSessionStore = new SessionManager(JpaFactory.getStaffController());
+    private final CustomerJpaController customerDao = JpaFactory.get(CustomerJpaController.class);
+    private final BlacklistJpaController blacklistDao = JpaFactory.get(BlacklistJpaController.class);
+    private final SessionManager staffSessionStore = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override protected String getAllowedMethods() { return "GET, POST, PUT, OPTIONS"; }
 
@@ -228,7 +230,7 @@ public class CustomerManagementController extends BaseHttpServlet {
             String model = "";
             String color = "";
             if (mp.getLicensePlate() != null) {
-                javax.persistence.EntityManager em = JpaFactory.getVehicleController().getEntityManager();
+                javax.persistence.EntityManager em = JpaFactory.get(VehicleJpaController.class).getEntityManager();
                 try {
                     List<dto.Vehicle> vList = em.createNamedQuery("Vehicle.findByLicensePlate", dto.Vehicle.class)
                             .setParameter("licensePlate", mp.getLicensePlate())

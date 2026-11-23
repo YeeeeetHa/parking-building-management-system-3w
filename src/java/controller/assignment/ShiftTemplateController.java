@@ -1,5 +1,6 @@
 package controller.assignment;
 
+import dao.StaffJpaController;
 import controller.BaseHttpServlet;
 import dao.AuditlogJpaController;
 import dao.ShifttemplateJpaController;
@@ -35,9 +36,9 @@ public class ShiftTemplateController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final ShifttemplateJpaController templateDao = JpaFactory.getShiftTemplateController();
-    private final AuditlogJpaController auditDao = JpaFactory.getAuditlogController();
-    private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
+    private final ShifttemplateJpaController templateDao = JpaFactory.get(ShifttemplateJpaController.class);
+    private final AuditlogJpaController auditDao = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager sessionDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected String getAllowedMethods() {

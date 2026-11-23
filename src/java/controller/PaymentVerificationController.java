@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Map;
@@ -35,7 +36,7 @@ public class PaymentVerificationController extends BaseHttpServlet {
 
     private final PaymentValidationService paymentService =
             new PaymentValidationService(JpaFactory.getEntityManagerFactory());
-    private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
+    private final SessionManager sessions = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected String getAllowedMethods() {

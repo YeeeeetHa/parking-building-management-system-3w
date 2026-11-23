@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
@@ -24,6 +27,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Parking_area")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Parkingarea implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -100,76 +106,6 @@ public class Parkingarea implements Serializable {
 
     /* ── Constructors ───────────────────────────────── */
 
-    public Parkingarea() {}
-
-    /* ── Getters and Setters ────────────────────────── */
-
-    public Date getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
-
-    /**
-     * Retrieves the area identifier.
-     *
-     * @return The area ID.
-     */
-    public Integer getAreaId() { return areaId; }
-
-    /**
-     * Retrieves the area code.
-     *
-     * @return The area code string.
-     */
-    public String getAreaCode() { return areaCode; }
-
-    /**
-     * Sets the area code.
-     *
-     * @param areaCode The new area code string.
-     */
-    public void setAreaCode(String areaCode) { this.areaCode = areaCode; }
-
-    /**
-     * Retrieves the area description.
-     *
-     * @return The description string.
-     */
-    public String getDescription() { return description; }
-
-    /**
-     * Sets the area description.
-     *
-     * @param description The new description string.
-     */
-    public void setDescription(String description) { this.description = description; }
-
-    /**
-     * Retrieves the assigned vehicle type identifier.
-     *
-     * @return The vehicle type ID.
-     */
-    public Integer getVehicleTypeId() { return vehicleTypeId; }
-
-    /**
-     * Sets the assigned vehicle type identifier.
-     *
-     * @param vehicleTypeId The new vehicle type ID.
-     */
-    public void setVehicleTypeId(Integer vehicleTypeId) { this.vehicleTypeId = vehicleTypeId; }
-
-    /**
-     * Retrieves the floor this area belongs to.
-     *
-     * @return the Floor entity or null
-     */
-    public Floor getFloorId() { return floorId; }
-
-    /**
-     * Sets the floor this area belongs to.
-     *
-     * @param floorId the Floor entity to set
-     */
-    public void setFloorId(Floor floorId) { this.floorId = floorId; }
-
     public String getStatus() {
         return status != null ? status : (Boolean.FALSE.equals(isActive) ? "INACTIVE" : "ACTIVE");
     }
@@ -208,20 +144,4 @@ public class Parkingarea implements Serializable {
         }
         return mapLayout == null ? "STANDARD_CAR" : mapLayout;
     }
-    public void setMapLayout(String mapLayout) { this.mapLayout = mapLayout; }
-
-    /**
-     * Retrieves the list of associated parking slots.
-     * Excluded from XML serialization to prevent cyclic references.
-     *
-     * @return The collection of parking slots.
-     */
-    public List<Parkingslot> getParkingslotList() { return parkingslotList; }
-
-    /**
-     * Sets the list of associated parking slots.
-     *
-     * @param parkingslotList The new collection of parking slots.
-     */
-    public void setParkingslotList(List<Parkingslot> parkingslotList) { this.parkingslotList = parkingslotList; }
 }

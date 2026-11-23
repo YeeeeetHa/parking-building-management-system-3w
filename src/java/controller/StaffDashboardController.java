@@ -1,5 +1,6 @@
 package controller;
 
+import dao.StaffJpaController;
 import dao.AnalyticsFilter;
 import dao.AnalyticsJpaController;
 import java.io.IOException;
@@ -22,7 +23,7 @@ public class StaffDashboardController extends BaseHttpServlet {
     private static final long serialVersionUID = 1L;
     private final AnalyticsJpaController analyticsDao =
             new AnalyticsJpaController(JpaFactory.getEntityManagerFactory());
-    private final SessionManager sessions = new SessionManager(JpaFactory.getStaffController());
+    private final SessionManager sessions = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override protected String getAllowedMethods() { return "GET, OPTIONS"; }
 

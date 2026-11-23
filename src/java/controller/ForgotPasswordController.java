@@ -28,7 +28,7 @@ import utils.OtpStore;
 @WebServlet(name = "ForgotPasswordController", urlPatterns = { "/api/v1/auth/staff/forgot-password" })
 public class ForgotPasswordController extends BaseHttpServlet {
 
-    private final StaffJpaController staffDao = JpaFactory.getStaffController();
+    private final StaffJpaController staffDao = JpaFactory.get(StaffJpaController.class);
 
     private static final long serialVersionUID = 1L;
     private static final SecureRandom OTP_RANDOM = new SecureRandom();

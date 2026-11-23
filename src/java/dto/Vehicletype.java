@@ -4,6 +4,9 @@
  */
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
@@ -25,6 +28,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Vehicle_type")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Vehicletype implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -50,67 +56,12 @@ public class Vehicletype implements Serializable {
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "vehicleTypeId")
     private List<Vehicle> vehicleList;
 
-    public Vehicletype() {
-    }
-
     public Vehicletype(Integer vehicleTypeId) {
         this.vehicleTypeId = vehicleTypeId;
     }
 
-    public Integer getVehicleTypeId() {
-        return vehicleTypeId;
-    }
-
-    public void setVehicleTypeId(Integer vehicleTypeId) {
-        this.vehicleTypeId = vehicleTypeId;
-    }
-
-    public String getTypeName() {
-        return typeName;
-    }
-
-    public void setTypeName(String typeName) {
-        this.typeName = typeName;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
     public Boolean getIsActive() {
         return isActive == null ? Boolean.TRUE : isActive;
-    }
-
-    public void setIsActive(Boolean isActive) {
-        this.isActive = isActive;
-    }
-
-    public List<Booking> getBookingList() {
-        return bookingList;
-    }
-
-    public void setBookingList(List<Booking> bookingList) {
-        this.bookingList = bookingList;
-    }
-
-    public List<Pricingrules> getPricingrulesList() {
-        return pricingrulesList;
-    }
-
-    public void setPricingrulesList(List<Pricingrules> pricingrulesList) {
-        this.pricingrulesList = pricingrulesList;
-    }
-
-    public List<Vehicle> getVehicleList() {
-        return vehicleList;
-    }
-
-    public void setVehicleList(List<Vehicle> vehicleList) {
-        this.vehicleList = vehicleList;
     }
 
     @Override

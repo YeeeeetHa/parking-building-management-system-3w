@@ -1,5 +1,6 @@
 package controller.issue;
 
+import dao.StaffJpaController;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,10 +42,10 @@ public class StaffIssueController extends BaseHttpServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final CustomerIssueJpaController issueDao = JpaFactory.getCustomerIssueController();
-    private final IssueAttachmentJpaController issueAttachmentDao = JpaFactory.getIssueAttachmentController();
-    private final AuditlogJpaController auditLogDao = JpaFactory.getAuditlogController();
-    private final SessionManager sessionDao = new SessionManager(JpaFactory.getStaffController());
+    private final CustomerIssueJpaController issueDao = JpaFactory.get(CustomerIssueJpaController.class);
+    private final IssueAttachmentJpaController issueAttachmentDao = JpaFactory.get(IssueAttachmentJpaController.class);
+    private final AuditlogJpaController auditLogDao = JpaFactory.get(AuditlogJpaController.class);
+    private final SessionManager sessionDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
     @Override
     protected String getAllowedMethods() {

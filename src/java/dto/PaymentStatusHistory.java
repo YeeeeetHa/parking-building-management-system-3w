@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -23,6 +26,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "Payment_status_history")
+@Getter
+@Setter
+@NoArgsConstructor
 public class PaymentStatusHistory implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -59,25 +65,6 @@ public class PaymentStatusHistory implements Serializable {
     @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
     private Date createdAt;
-
-    public PaymentStatusHistory() {
-    }
-
-    // ── Getters and Setters ──────────────────────────
-
-    public void setPaymentId(Payment paymentId) { this.paymentId = paymentId; }
-
-    public void setPreviousStatus(String previousStatus) { this.previousStatus = previousStatus; }
-
-    public void setNewStatus(String newStatus) { this.newStatus = newStatus; }
-
-    public void setStaffId(Staff staffId) { this.staffId = staffId; }
-
-    public void setAmount(java.math.BigDecimal amount) { this.amount = amount; }
-
-    public void setNote(String note) { this.note = note; }
-
-    public void setCreatedAt(Date createdAt) { this.createdAt = createdAt; }
 
     @Override
     public int hashCode() {

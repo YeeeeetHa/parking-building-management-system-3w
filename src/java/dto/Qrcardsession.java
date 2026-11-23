@@ -1,5 +1,8 @@
 package dto;
 
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
@@ -18,6 +21,9 @@ import javax.persistence.TemporalType;
  */
 @Entity
 @Table(name = "QR_card_session")
+@Getter
+@Setter
+@NoArgsConstructor
 public class Qrcardsession implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -55,9 +61,6 @@ public class Qrcardsession implements Serializable {
     @Basic(optional = false)
     @Column(name = "status")
     private String status;
-
-    public Qrcardsession() {
-    }
 
     @Override
     public int hashCode() {
