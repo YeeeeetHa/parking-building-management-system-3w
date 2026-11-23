@@ -1,15 +1,16 @@
 package utils;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Properties;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.activation.DataHandler;
 import javax.mail.Authenticator;
-import javax.mail.BodyPart;
 import javax.mail.Message;
-import javax.mail.MessagingException;
 import javax.mail.Multipart;
 import javax.mail.PasswordAuthentication;
 import javax.mail.Session;
@@ -21,336 +22,171 @@ import javax.mail.internet.MimeMultipart;
 import javax.mail.util.ByteArrayDataSource;
 
 /**
- * Utility service for constructing and delivering SMTP email notifications.
- * Supports plain-text, HTML, and HTML with inline PNG image attachments via STARTTLS or SSL.
+ * Compact SMTP email delivery service with automatic environment/properties configuration,
+ * cached JavaMail Session, and local mock fallback when credentials are absent.
  */
 public final class EmailService {
     private static final Logger LOGGER = Logger.getLogger(EmailService.class.getName());
-    private final SmtpSettings settings;
+    public static final EmailService DEFAULT = new EmailService();
 
-    @FunctionalInterface
-    private interface MessagePopulator {
-        void populate(MimeMessage message) throws Exception;
-    }
+    private final String host;
+    private final int port;
+    private final String username;
+    private final String password;
+    private final String fromEmail;
+    private final String fromName;
+    private final boolean mock;
+    private final Session session;
 
-    /* ── Constructors ────────────────────────────────────────────────────────── */
-
-    /**
-     * Constructs the email service with the specified SMTP configuration settings.
-     *
-     * @param settings SMTP configuration settings
-     */
-    public EmailService(SmtpSettings settings) {
-        if (settings == null) throw new IllegalArgumentException("SMTP settings are required.");
-        this.settings = settings;
-    }
-
-    /* ── Public Email Operations ────────────────────────────────────────────── */
-
-    /**
-     * Constructs and sends a styled HTML password reset OTP email to the recipient.
-     *
-     * @param toEmail     recipient email address
-     * @param displayName recipient display name shown in the greeting
-     * @param otpCode     generated 6-digit OTP code
-     * @return true if delivery or mock acceptance succeeds, false on hard failure
-     */
-    public boolean sendOtpEmail(String toEmail, String displayName, String otpCode) {
-        return sendOtp(toEmail, displayName, otpCode,
-                "SmartParking - Password reset code",
-                "Password reset verification",
-                "A password reset was requested for your SmartParking staff account. "
-                        + "Use the verification code below to continue. This code expires in <strong>5 minutes</strong>.",
-                "reset",
-                "OTP email could not be sent");
-    }
-
-    /**
-     * Constructs and sends a styled HTML password reset OTP email for <strong>customer</strong> accounts.
-     *
-     * @param toEmail     recipient email address
-     * @param displayName recipient display name shown in the greeting
-     * @param otpCode     generated 6-digit OTP code
-     * @return true if delivery or mock acceptance succeeds, false on hard failure
-     */
-    public boolean sendCustomerOtpEmail(String toEmail, String displayName, String otpCode) {
-        return sendOtp(toEmail, displayName, otpCode,
-                "SmartParking - Password reset code",
-                "Password reset verification",
-                "A password reset was requested for your SmartParking customer account. "
-                        + "Use the verification code below to continue. This code expires in <strong>5 minutes</strong>.",
-                "reset",
-                "Customer OTP email could not be sent");
-    }
-
-    public boolean sendCustomerRegisterOtp(String toEmail, String displayName, String otpCode) {
-        return sendOtp(toEmail, displayName, otpCode,
-                "SmartParking - Account verification code",
-                "Account verification",
-                "Use the verification code below to complete creating your SmartParking customer account. This code expires in <strong>5 minutes</strong>.",
-                "registration",
-                "Customer registration OTP email could not be sent");
-    }
-
-    public boolean sendCustomerEmailChangeOtp(String toEmail, String displayName, String otpCode) {
-        return sendOtp(toEmail, displayName, otpCode,
-                "SmartParking - Email change verification code",
-                "Email change verification",
-                "Use the verification code below to complete changing your SmartParking account email. This code expires in <strong>5 minutes</strong>.",
-                "change",
-                "Customer email change OTP email could not be sent");
-    }
-
-    private boolean sendOtp(String toEmail, String displayName, String otpCode,
-            String subject, String subtitle, String introHtml, String actionNoun, String errorPrefix) {
-        String name = HelperUtils.blank(displayName) ? "there" : sanitizeLine(displayName);
-        String htmlBody = buildOtpHtml(name, sanitizeLine(otpCode), subtitle, introHtml, actionNoun);
-        return sendMessage(toEmail, subject, htmlBody, true, otpCode, errorPrefix,
-                message -> message.setContent(htmlBody, "text/html; charset=utf-8"));
-    }
-
-    private static String buildOtpHtml(String displayName, String otpCode, String subtitle,
-            String introHtml, String actionNoun) {
-        return "<!doctype html><html><body style=\"margin:0;background:#f3f6f8;font-family:Arial,sans-serif;color:#172033\">"
-                + "<div style=\"max-width:560px;margin:32px auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #dbe5e8\">"
-                + "<div style=\"background:#0f8b82;color:#fff;padding:24px 28px\">"
-                + "<div style=\"font-size:22px;font-weight:700\">SmartParking</div>"
-                + "<div style=\"margin-top:4px;opacity:.88;font-size:14px\">" + subtitle + "</div>"
-                + "</div>"
-                + "<div style=\"padding:28px 28px 24px\">"
-                + "<p style=\"margin:0 0 14px\">Hello " + HelperUtils.escapeHtml(displayName) + ",</p>"
-                + "<p style=\"margin:0 0 20px;color:#334155\">" + introHtml + "</p>"
-                + "<div style=\"background:#eef9f8;border:1px solid #99d9d4;border-radius:10px;"
-                + "padding:22px 0;text-align:center;margin:0 0 22px\">"
-                + "<div style=\"font-size:13px;color:#667085;margin-bottom:8px;letter-spacing:.5px\">VERIFICATION CODE</div>"
-                + "<div style=\"font-size:40px;font-weight:700;letter-spacing:10px;color:#0a6e68\">"
-                + HelperUtils.escapeHtml(otpCode)
-                + "</div></div>"
-                + "<p style=\"font-size:13px;color:#667085;margin:0 0 8px\">&#9679; This code is valid for 5 minutes only.</p>"
-                + "<p style=\"font-size:13px;color:#667085;margin:0 0 8px\">&#9679; Do not share this code with anyone.</p>"
-                + "<p style=\"font-size:13px;color:#667085;margin:0\">&#9679; If you did not request this "
-                + actionNoun + ", you can safely ignore this email.</p>"
-                + "</div></div>"
-                + "</body></html>";
-    }
-
-    /**
-     * Constructs and sends a plain-text email message via SMTP.
-     *
-     * @param toEmail recipient email address
-     * @param subject email subject header
-     * @param body    plain-text email body
-     * @return true if sent successfully, false on invalid inputs or transmission failure
-     */
-    public boolean sendPlainText(String toEmail, String subject, String body) {
-        return sendMessage(toEmail, subject, body, false, null, "SMTP email could not be sent",
-                message -> message.setText(body, StandardCharsets.UTF_8.name()));
-    }
-
-    /**
-     * Constructs and sends an HTML formatted email message via SMTP.
-     *
-     * @param toEmail  recipient email address
-     * @param subject  email subject header
-     * @param htmlBody HTML formatted body text
-     * @return true if sent successfully, false otherwise
-     */
-    public boolean sendHtml(String toEmail, String subject, String htmlBody) {
-        return sendMessage(toEmail, subject, htmlBody, false, null, "SMTP HTML email could not be sent",
-                message -> message.setContent(htmlBody, "text/html; charset=utf-8"));
-    }
-
-    /**
-     * Constructs and sends an HTML email containing an inline PNG image referenced by Content-ID.
-     *
-     * @param toEmail   recipient email address
-     * @param subject   email subject header
-     * @param htmlBody  HTML body content referencing the cid
-     * @param pngBytes  raw byte content of the PNG image
-     * @param contentId Content-ID identifier for image referencing
-     * @param fileName  attachment display filename
-     * @return true if sent successfully, false on invalid arguments or transmission failure
-     */
-    public boolean sendHtmlWithInlinePng(String toEmail, String subject, String htmlBody,
-            byte[] pngBytes, String contentId, String fileName) {
-        if (pngBytes == null || pngBytes.length == 0 || HelperUtils.blank(contentId)) {
-            return false;
-        }
-        return sendMessage(toEmail, subject, htmlBody, false, null, "SMTP HTML email could not be sent", message -> {
-            Multipart related = new MimeMultipart("related");
-            BodyPart htmlPart = new MimeBodyPart();
-            htmlPart.setContent(htmlBody, "text/html; charset=UTF-8");
-            related.addBodyPart(htmlPart);
-
-            MimeBodyPart imagePart = new MimeBodyPart();
-            imagePart.setDataHandler(new DataHandler(new ByteArrayDataSource(pngBytes, "image/png")));
-            imagePart.setHeader("Content-ID", "<" + sanitizeContentId(contentId) + ">");
-            imagePart.setDisposition(MimeBodyPart.INLINE);
-            imagePart.setFileName(HelperUtils.blank(fileName) ? "ticket-qr.png" : sanitizeLine(fileName));
-            related.addBodyPart(imagePart);
-            message.setContent(related);
-        });
-    }
-
-    /**
-     * Constructs and sends a plain-text email with one or more file attachments.
-     *
-     * @param toEmail     recipient email address
-     * @param subject     email subject header
-     * @param body        plain-text email body
-     * @param attachments attachments to include (may be null or empty)
-     * @return true if sent successfully, false otherwise
-     */
-    public boolean sendPlainTextWithAttachments(String toEmail, String subject, String body,
-            java.util.List<Attachment> attachments) {
-        return sendMessage(toEmail, subject, body, false, null,
-                "SMTP email with attachments could not be sent", message -> {
-            Multipart multipart = new MimeMultipart();
-
-            MimeBodyPart textPart = new MimeBodyPart();
-            textPart.setText(body, StandardCharsets.UTF_8.name());
-            multipart.addBodyPart(textPart);
-
-            if (attachments != null) {
-                for (Attachment attachment : attachments) {
-                    if (attachment == null || attachment.data == null || attachment.data.length == 0) continue;
-                    String mime = HelperUtils.blank(attachment.mimeType)
-                            ? "application/octet-stream" : attachment.mimeType;
-                    MimeBodyPart attPart = new MimeBodyPart();
-                    attPart.setDataHandler(new DataHandler(new ByteArrayDataSource(attachment.data, mime)));
-                    attPart.setFileName(HelperUtils.blank(attachment.fileName)
-                            ? "attachment" : sanitizeLine(attachment.fileName));
-                    multipart.addBodyPart(attPart);
-                }
-            }
-
-            message.setContent(multipart);
-        });
-    }
-
-    /** A lightweight file attachment descriptor for multipart emails. */
     public static final class Attachment {
-        private final String fileName;
-        private final String mimeType;
-        private final byte[] data;
+        final String fileName;
+        final String mimeType;
+        final byte[] data;
+        final String contentId;
 
         public Attachment(String fileName, String mimeType, byte[] data) {
+            this(fileName, mimeType, data, null);
+        }
+
+        public Attachment(String fileName, String mimeType, byte[] data, String contentId) {
             this.fileName = fileName;
             this.mimeType = mimeType;
             this.data = data;
+            this.contentId = contentId;
         }
     }
 
-    /* ── Internal Helper Methods ─────────────────────────────────────────────── */
+    public EmailService() {
+        Properties fileProps = new Properties();
+        try (InputStream in = EmailService.class.getClassLoader().getResourceAsStream("smartparking.properties")) {
+            if (in != null) fileProps.load(in);
+        } catch (Exception ignored) { }
 
-    private boolean sendMessage(String toEmail, String subject, String contentCheck,
-            boolean otpMode, String otpCode, String errorPrefix, MessagePopulator populator) {
-        if (!validContent(toEmail, subject, contentCheck)) return false;
-        if (otpMode ? mockAcceptedOtp(toEmail, otpCode) : mockAccepted()) return true;
-        if (!configured()) return false;
+        this.host = setting(fileProps, "SMARTPARKING_SMTP_HOST", "smtp.gmail.com");
+        this.port = intSetting(fileProps, "SMARTPARKING_SMTP_PORT", 587);
+        this.username = setting(fileProps, "SMARTPARKING_SMTP_USERNAME", "");
+        this.password = setting(fileProps, "SMARTPARKING_SMTP_APP_PASSWORD",
+                setting(fileProps, "SMARTPARKING_SMTP_PASSWORD", ""));
+        this.fromEmail = setting(fileProps, "SMARTPARKING_SMTP_FROM_EMAIL", username);
+        this.fromName = setting(fileProps, "SMARTPARKING_SMTP_FROM_NAME", "SmartParking");
+        boolean ssl = boolSetting(fileProps, "SMARTPARKING_SMTP_SSL", port == 465);
+        boolean startTls = boolSetting(fileProps, "SMARTPARKING_SMTP_STARTTLS", !ssl);
+        boolean explicitMock = boolSetting(fileProps, "SMARTPARKING_SMTP_USE_MOCK", false);
+        boolean missingCreds = HelperUtils.blank(username) || HelperUtils.blank(password);
+        this.mock = explicitMock || missingCreds;
 
-        Session session = smtpSession(smtpProperties());
-        try {
-            MimeMessage message = new MimeMessage(session);
-            message.setFrom(new InternetAddress(settings.getFromEmail(),
-                    settings.getFromName(), StandardCharsets.UTF_8.name()));
-            message.setRecipient(Message.RecipientType.TO, new InternetAddress(toEmail, true));
-            message.setSubject(sanitizeLine(subject), StandardCharsets.UTF_8.name());
-            message.setSentDate(new Date());
-            populator.populate(message);
-            return deliver(session, message);
-        } catch (Exception exception) {
-            LOGGER.log(Level.SEVERE, errorPrefix + ": " + safeError(exception), exception);
-            return false;
+        if (missingCreds && !explicitMock) {
+            LOGGER.warning("[SmartParking SMTP] Gmail credentials not configured; mock console mode enabled.");
         }
-    }
 
-    private boolean validContent(String toEmail, String subject, String body) {
-        if (!validEmail(toEmail) || HelperUtils.blank(subject) || body == null) {
-            LOGGER.warning("SMTP email rejected because its recipient or content is invalid.");
-            return false;
-        }
-        return true;
-    }
+        Properties props = new Properties();
+        props.put("mail.smtp.auth", "true");
+        props.put("mail.smtp.host", host);
+        props.put("mail.smtp.port", String.valueOf(port));
+        props.put("mail.smtp.starttls.enable", String.valueOf(startTls));
+        props.put("mail.smtp.starttls.required", String.valueOf(startTls));
+        props.put("mail.smtp.ssl.enable", String.valueOf(ssl));
+        props.put("mail.smtp.ssl.checkserveridentity", "true");
+        props.put("mail.smtp.connectiontimeout", "10000");
+        props.put("mail.smtp.timeout", "10000");
+        props.put("mail.smtp.writetimeout", "10000");
 
-    private boolean mockAcceptedOtp(String toEmail, String otpCode) {
-        if (settings.isMock()) {
-            LOGGER.info("[SmartParking SMTP - MOCK] OTP email skipped for: " + toEmail
-                    + " | Verification code: " + otpCode);
-            System.out.println("[SmartParking SMTP - MOCK] OTP for " + toEmail + " is: " + otpCode);
-            return true;
-        }
-        return false;
-    }
-
-    private boolean mockAccepted() {
-        if (settings.isMock()) {
-            LOGGER.info("Mock SMTP email accepted.");
-            return true;
-        }
-        return false;
-    }
-
-    private boolean configured() {
-        if (!settings.isConfigured()) {
-            LOGGER.warning("SMTP email was not sent: SMTP credentials are not configured in the Tomcat JVM.");
-            return false;
-        }
-        return true;
-    }
-
-    private Properties smtpProperties() {
-        Properties properties = new Properties();
-        properties.put("mail.smtp.auth", "true");
-        properties.put("mail.smtp.host", settings.getHost());
-        properties.put("mail.smtp.port", String.valueOf(settings.getPort()));
-        properties.put("mail.smtp.starttls.enable", String.valueOf(settings.isStartTls()));
-        properties.put("mail.smtp.starttls.required", String.valueOf(settings.isStartTls()));
-        properties.put("mail.smtp.ssl.enable", String.valueOf(settings.isSsl()));
-        properties.put("mail.smtp.ssl.checkserveridentity", "true");
-        properties.put("mail.smtp.connectiontimeout", "10000");
-        properties.put("mail.smtp.timeout", "10000");
-        properties.put("mail.smtp.writetimeout", "10000");
-        return properties;
-    }
-
-    private Session smtpSession(Properties properties) {
-        return Session.getInstance(properties, new Authenticator() {
+        this.session = Session.getInstance(props, new Authenticator() {
             @Override
             protected PasswordAuthentication getPasswordAuthentication() {
-                return new PasswordAuthentication(settings.getUsername(), settings.getPassword());
+                return new PasswordAuthentication(username, password);
             }
         });
     }
 
-    private boolean deliver(Session session, MimeMessage message) throws MessagingException {
-        Transport transport = null;
-        try {
-            transport = session.getTransport("smtp");
-            transport.connect(settings.getHost(), settings.getPort(),
-                    settings.getUsername(), settings.getPassword());
-            transport.sendMessage(message, message.getAllRecipients());
-            return true;
-        } finally {
-            if (transport != null && transport.isConnected()) {
-                try {
-                    transport.close();
-                } catch (MessagingException ignored) {
-                    // Suppress close exception to preserve primary operation status.
-                }
-            }
-        }
+    public boolean sendPlainText(String to, String subject, String body) {
+        return send(to, subject, body, false, null, null);
     }
 
-    private static String sanitizeContentId(String value) {
-        return sanitizeLine(value).replaceAll("[^A-Za-z0-9._-]", "");
+    public boolean sendHtml(String to, String subject, String htmlBody) {
+        return send(to, subject, htmlBody, true, null, null);
+    }
+
+    public boolean sendOtpHtml(String to, String subject, String htmlBody, String otpCode) {
+        return send(to, subject, htmlBody, true, otpCode, null);
+    }
+
+    public boolean sendHtmlWithInlinePng(String to, String subject, String htmlBody,
+            byte[] pngBytes, String contentId, String fileName) {
+        if (pngBytes == null || pngBytes.length == 0 || HelperUtils.blank(contentId)) return false;
+        return send(to, subject, htmlBody, true, null,
+                Collections.singletonList(new Attachment(fileName, "image/png", pngBytes, contentId)));
+    }
+
+    public boolean sendPlainTextWithAttachments(String to, String subject, String body, List<Attachment> attachments) {
+        return send(to, subject, body, false, null, attachments);
+    }
+
+    public boolean send(String to, String subject, String body, boolean isHtml,
+            String otpCode, List<Attachment> attachments) {
+        if (!validEmail(to) || HelperUtils.blank(subject) || body == null) {
+            LOGGER.warning("SMTP email rejected because recipient or content is invalid.");
+            return false;
+        }
+        if (mock) {
+            if (otpCode != null) {
+                LOGGER.info("[SmartParking SMTP - MOCK] OTP for " + to + ": " + otpCode);
+                System.out.println("[SmartParking SMTP - MOCK] OTP for " + to + " is: " + otpCode);
+            } else {
+                LOGGER.info("Mock SMTP email accepted for " + to);
+            }
+            return true;
+        }
+        if (HelperUtils.blank(host) || port <= 0 || HelperUtils.blank(username)
+                || HelperUtils.blank(password) || HelperUtils.blank(fromEmail)) {
+            LOGGER.warning("SMTP email was not sent: SMTP credentials are not configured.");
+            return false;
+        }
+
+        try {
+            MimeMessage msg = new MimeMessage(session);
+            msg.setFrom(new InternetAddress(fromEmail, fromName, StandardCharsets.UTF_8.name()));
+            msg.setRecipient(Message.RecipientType.TO, new InternetAddress(to, true));
+            msg.setSubject(sanitizeLine(subject), StandardCharsets.UTF_8.name());
+            msg.setSentDate(new Date());
+
+            if (attachments == null || attachments.isEmpty()) {
+                if (isHtml) msg.setContent(body, "text/html; charset=utf-8");
+                else msg.setText(body, StandardCharsets.UTF_8.name());
+            } else {
+                boolean hasInline = attachments.stream().anyMatch(a -> a != null && !HelperUtils.blank(a.contentId));
+                Multipart mp = hasInline ? new MimeMultipart("related") : new MimeMultipart();
+                MimeBodyPart mainPart = new MimeBodyPart();
+                if (isHtml) mainPart.setContent(body, "text/html; charset=UTF-8");
+                else mainPart.setText(body, StandardCharsets.UTF_8.name());
+                mp.addBodyPart(mainPart);
+
+                for (Attachment att : attachments) {
+                    if (att == null || att.data == null || att.data.length == 0) continue;
+                    MimeBodyPart part = new MimeBodyPart();
+                    String mime = HelperUtils.blank(att.mimeType) ? "application/octet-stream" : att.mimeType;
+                    part.setDataHandler(new DataHandler(new ByteArrayDataSource(att.data, mime)));
+                    part.setFileName(HelperUtils.blank(att.fileName) ? "attachment" : sanitizeLine(att.fileName));
+                    if (!HelperUtils.blank(att.contentId)) {
+                        part.setHeader("Content-ID", "<" + sanitizeLine(att.contentId).replaceAll("[^A-Za-z0-9._-]", "") + ">");
+                        part.setDisposition(MimeBodyPart.INLINE);
+                    }
+                    mp.addBodyPart(part);
+                }
+                msg.setContent(mp);
+            }
+            Transport.send(msg);
+            return true;
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, "SMTP email delivery failed: " + e.getMessage(), e);
+            return false;
+        }
     }
 
     private static boolean validEmail(String value) {
         if (HelperUtils.blank(value) || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) return false;
         try {
-            InternetAddress address = new InternetAddress(value, true);
-            address.validate();
+            new InternetAddress(value, true).validate();
             return true;
         } catch (Exception ignored) {
             return false;
@@ -361,8 +197,26 @@ public final class EmailService {
         return value == null ? "" : value.replace('\r', ' ').replace('\n', ' ').trim();
     }
 
-    private static String safeError(Exception exception) {
-        String message = exception.getMessage();
-        return HelperUtils.blank(message) ? exception.getClass().getSimpleName() : sanitizeLine(message);
+    private static String setting(Properties props, String key, String fallback) {
+        String val = System.getProperty(key);
+        if (HelperUtils.blank(val)) val = System.getenv(key);
+        if (HelperUtils.blank(val) && props != null) val = props.getProperty(key);
+        return HelperUtils.blank(val) ? fallback : val.trim();
+    }
+
+    private static int intSetting(Properties props, String key, int fallback) {
+        try {
+            int v = Integer.parseInt(setting(props, key, String.valueOf(fallback)));
+            return v > 0 && v <= 65535 ? v : fallback;
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static boolean boolSetting(Properties props, String key, boolean fallback) {
+        String v = setting(props, key, String.valueOf(fallback));
+        if ("true".equalsIgnoreCase(v) || "1".equals(v) || "yes".equalsIgnoreCase(v)) return true;
+        if ("false".equalsIgnoreCase(v) || "0".equals(v) || "no".equalsIgnoreCase(v)) return false;
+        return fallback;
     }
 }
