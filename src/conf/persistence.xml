@@ -3,33 +3,31 @@
   <persistence-unit name="Parking_SlotPU" transaction-type="RESOURCE_LOCAL">
     <provider>org.eclipse.persistence.jpa.PersistenceProvider</provider>
     <class>dto.Auditlog</class>
+    <class>dto.BlacklistEntry</class>
     <class>dto.Booking</class>
     <class>dto.Building</class>
+    <class>dto.CaseAttachment</class>
     <class>dto.Customer</class>
-    <class>dto.Customerissue</class>
-    <class>dto.Feedback</class>
-    <class>dto.FeedbackAttachment</class>
-    <class>dto.IssueAttachment</class>
     <class>dto.Floor</class>
     <class>dto.MonthlyPass</class>
     <class>dto.MonthlyPassPlan</class>
+    <class>dto.MonthlyPassRenewal</class>
+    <class>dto.OperationalException</class>
     <class>dto.OverstayDebt</class>
     <class>dto.Parkingarea</class>
     <class>dto.Parkinglog</class>
     <class>dto.Parkingslot</class>
     <class>dto.Payment</class>
+    <class>dto.PaymentStatusLog</class>
     <class>dto.Paymentmethod</class>
-    <class>dto.PaymentStatusHistory</class>
-    <class>dto.PaymentStatusOverride</class>
     <class>dto.Pricingrules</class>
     <class>dto.Qrcard</class>
     <class>dto.Qrcardsession</class>
-    <class>dto.Refundexception</class>
-    <class>dto.Revenueadjustment</class>
+    <class>dto.Shifttemplate</class>
     <class>dto.Slothold</class>
     <class>dto.Staff</class>
     <class>dto.Staffassignment</class>
-    <class>dto.Shifttemplate</class>
+    <class>dto.SupportCase</class>
     <class>dto.SystemConfig</class>
     <class>dto.SystemNotification</class>
     <class>dto.Ticket</class>
@@ -38,9 +36,9 @@
     <class>dto.Vehicletype</class>
     <exclude-unlisted-classes>false</exclude-unlisted-classes>
     <properties>
-      <property name="javax.persistence.jdbc.url" value="jdbc:sqlserver://localhost:1433;databaseName=MainParkingDB;encrypt=false;trustServerCertificate=true;"/>
-      <property name="javax.persistence.jdbc.user" value="sa"/>
-      <property name="javax.persistence.jdbc.driver" value="com.microsoft.sqlserver.jdbc.SQLServerDriver"/>
+      <property name="javax.persistence.jdbc.url" value="jdbc:postgresql://localhost:5432/mainparkingdb"/>
+      <property name="javax.persistence.jdbc.user" value="postgres"/>
+      <property name="javax.persistence.jdbc.driver" value="org.postgresql.Driver"/>
       <property name="javax.persistence.jdbc.password" value="12345"/>
       <property name="javax.persistence.schema-generation.database.action" value="none"/>
     </properties>

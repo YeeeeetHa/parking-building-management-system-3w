@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dto;
 
 import lombok.Getter;
@@ -12,6 +8,7 @@ import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.Basic;
+import javax.persistence.CascadeType;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
@@ -23,13 +20,14 @@ import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
+import javax.persistence.Transient;
 
 /**
  * Represents a customer's monthly parking pass subscription.
- * Maps to the "Monthly_pass" database table.
+ * Maps to the {@code monthly_pass} table.
  */
 @Entity
-@Table(name = "Monthly_pass")
+@Table(name = "monthly_pass")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -51,31 +49,23 @@ public class MonthlyPass implements Serializable {
     @ManyToOne(optional = false)
     private Customer customer;
 
+    @JoinColumn(name = "vehicle_id", referencedColumnName = "vehicle_id")
+    @ManyToOne(optional = false)
+    private Vehicle vehicle;
+
     @JoinColumn(name = "plan_id", referencedColumnName = "plan_id")
     @ManyToOne(optional = false)
     private MonthlyPassPlan plan;
 
     @Basic(optional = false)
-    @Column(name = "license_plate")
-    private String licensePlate;
-
-    @JoinColumn(name = "vehicle_type_id", referencedColumnName = "vehicle_type_id")
-    @ManyToOne(optional = false)
-    private Vehicletype vehicleType;
-
-    @Basic(optional = false)
     @Column(name = "start_date")
-    @Temporal(TemporalType.TIMESTAMP)
+    @Temporal(TemporalType.DATE)
     private Date startDate;
 
     @Basic(optional = false)
     @Column(name = "end_date")
-    @Temporal(TemporalType.TIMESTAMP)
+    @Temporal(TemporalType.DATE)
     private Date endDate;
-
-    @Basic(optional = false)
-    @Column(name = "price_paid")
-    private BigDecimal pricePaid;
 
     @Basic(optional = false)
     @Column(name = "status")
@@ -88,41 +78,110 @@ public class MonthlyPass implements Serializable {
     @ManyToOne
     private Staff deactivatedByStaff;
 
-    @JoinColumn(name = "payment_method_id", referencedColumnName = "payment_method_id")
-    @ManyToOne
-    private Paymentmethod paymentMethod;
-
-    @Column(name = "vnpay_txn_ref")
-    private String vnpayTxnRef;
-
     @Basic(optional = false)
     @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date createdAt;
+    private Date createdAt = new Date();
 
-    @Column(name = "last_renewal_price")
-    private BigDecimal lastRenewalPrice;
-
-    @Basic(optional = false)
-    @Column(name = "total_paid")
-    private BigDecimal totalPaid;
-
-    @Basic(optional = false)
-    @Column(name = "renewal_count")
-    private int renewalCount;
-
-    @Column(name = "last_renewed_at")
-    @Temporal(TemporalType.TIMESTAMP)
-    private Date lastRenewedAt;
+    @OneToMany(mappedBy = "pass", cascade = CascadeType.ALL)
+    private List<MonthlyPassRenewal> renewals;
 
     @OneToMany(mappedBy = "monthlyPass")
     private List<Ticket> ticketList;
 
+    // Transient / derived attributes (stored in vehicle, monthly_pass_renewal, and payment)
+    @Transient
+    private String licensePlate;
+
+    @Transient
+    private Vehicletype vehicleType;
+
+    @Transient
+    private Paymentmethod paymentMethod;
+
+    @Transient
+    private String vnpayTxnRef;
+
+    @Transient
+    private BigDecimal pricePaid;
+
+    @Transient
+    private BigDecimal lastRenewalPrice;
+
+    @Transient
+    private BigDecimal totalPaid;
+
+    @Transient
+    private Integer renewalCount;
+
+    @Transient
+    private Date lastRenewedAt;
+
+    public MonthlyPass(Integer passId) {
+        this.passId = passId;
+    }
+
+    public String getLicensePlate() {
+        if (licensePlate != null) {
+            return licensePlate;
+        }
+        return vehicle != null ? vehicle.getLicensePlate() : null;
+    }
+
+    public Vehicletype getVehicleType() {
+        if (vehicleType != null) {
+            return vehicleType;
+        }
+        if (vehicle != null && vehicle.getVehicleTypeId() != null) {
+            return vehicle.getVehicleTypeId();
+        }
+        return plan != null ? plan.getVehicleType() : null;
+    }
+
+    public BigDecimal getPricePaid() {
+        if (pricePaid != null) {
+            return pricePaid;
+        }
+        return plan != null ? plan.getMonthlyPrice() : BigDecimal.ZERO;
+    }
+
+    public BigDecimal getTotalPaid() {
+        if (totalPaid != null) {
+            return totalPaid;
+        }
+        if (renewals != null && !renewals.isEmpty()) {
+            BigDecimal sum = BigDecimal.ZERO;
+            for (MonthlyPassRenewal r : renewals) {
+                if (r.getPriceSnapshot() != null) {
+                    sum = sum.add(r.getPriceSnapshot());
+                }
+            }
+            return sum;
+        }
+        return getPricePaid();
+    }
+
+    public int getRenewalCount() {
+        if (renewalCount != null) {
+            return renewalCount.intValue();
+        }
+        if (renewals != null && !renewals.isEmpty()) {
+            return Math.max(0, renewals.size() - 1);
+        }
+        return 0;
+    }
+
+    public void setRenewalCount(int renewalCount) {
+        this.renewalCount = Integer.valueOf(renewalCount);
+    }
+
+    public void setRenewalCount(Integer renewalCount) {
+        this.renewalCount = renewalCount;
+    }
+
     @Override
     public int hashCode() {
-        int hash = 0;
-        hash += (passId != null ? passId.hashCode() : 0);
-        return hash;
+        return passId != null ? passId.hashCode() : 0;
     }
 
     @Override
@@ -131,7 +190,8 @@ public class MonthlyPass implements Serializable {
             return false;
         }
         MonthlyPass other = (MonthlyPass) object;
-        return !((this.passId == null && other.passId != null) || (this.passId != null && !this.passId.equals(other.passId)));
+        return !((this.passId == null && other.passId != null)
+                || (this.passId != null && !this.passId.equals(other.passId)));
     }
 
     @Override

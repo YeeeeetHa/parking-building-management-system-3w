@@ -2,10 +2,10 @@ package service;
 
 import dao.VehicleJpaController;
 import dto.Customer;
+import dto.OperationalException;
 import dto.Vehicle;
 import dto.VehicleOwnershipHistory;
 import dto.Vehicletype;
-import dto.Refundexception;
 import utils.InputValidator;
 import utils.JpaFactory;
 
@@ -63,7 +63,7 @@ public class VehicleService {
 
         // 3. Query existing vehicle by normalized plate
         List<Vehicle> existingList = em.createNativeQuery(
-            "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", Vehicle.class)
+            "SELECT * FROM vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(BTRIM(license_plate), '-', ''), ' ', ''), '.', '')) = ?1", Vehicle.class)
             .setParameter(1, normalizedPlate)
             .getResultList();
 
@@ -72,7 +72,7 @@ public class VehicleService {
         if (vehicle == null) {
             // If it doesn't exist, create it!
             vehicle = new Vehicle();
-            vehicle.setLicensePlate(licensePlate); // Preserve exact input style
+            vehicle.setLicensePlate(licensePlate.trim().toUpperCase());
             vehicle.setVehicleTypeId(em.getReference(Vehicletype.class, vehicleTypeId));
             vehicle.setCustomerId(owner);
             vehicle.setCreatedAt(new Date());
@@ -87,9 +87,13 @@ public class VehicleService {
                 history.setChangedAt(new Date());
                 history.setNotes("First registered ownership during booking/pass purchase");
                 em.persist(history);
-                
-                // Link any unowned bookings for this license plate to this customer
-                em.createNativeQuery("UPDATE Booking SET customer_id = ?1 WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?2 AND customer_id IS NULL")
+
+                // Re-link any guest bookings for this license plate to this registered customer
+                em.createNativeQuery(
+                        "UPDATE booking b SET customer_id = ?1 FROM vehicle v "
+                        + "WHERE b.vehicle_id = v.vehicle_id "
+                        + "AND UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?2 "
+                        + "AND EXISTS (SELECT 1 FROM customer gc WHERE gc.customer_id = b.customer_id AND gc.account_type = 'GUEST')")
                   .setParameter(1, owner.getCustomerId())
                   .setParameter(2, normalizedPlate)
                   .executeUpdate();
@@ -102,7 +106,7 @@ public class VehicleService {
         // If it exists:
         // Check vehicle type mismatch
         if (!vehicle.getVehicleTypeId().getVehicleTypeId().equals(vehicleTypeId)) {
-            throw new VehicleException("khac_xe", "The vehicle is already registered with a different vehicle type: " 
+            throw new VehicleException("khac_xe", "The vehicle is already registered with a different vehicle type: "
                 + vehicle.getVehicleTypeId().getTypeName() + ".");
         }
 
@@ -122,8 +126,11 @@ public class VehicleService {
                 history.setNotes("Claimed ownership of unowned vehicle");
                 em.persist(history);
 
-                // Link any unowned bookings for this license plate to this customer
-                em.createNativeQuery("UPDATE Booking SET customer_id = ?1 WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?2 AND customer_id IS NULL")
+                em.createNativeQuery(
+                        "UPDATE booking b SET customer_id = ?1 FROM vehicle v "
+                        + "WHERE b.vehicle_id = v.vehicle_id "
+                        + "AND UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?2 "
+                        + "AND EXISTS (SELECT 1 FROM customer gc WHERE gc.customer_id = b.customer_id AND gc.account_type = 'GUEST')")
                   .setParameter(1, owner.getCustomerId())
                   .setParameter(2, normalizedPlate)
                   .executeUpdate();
@@ -144,12 +151,12 @@ public class VehicleService {
         if (owner != null) {
             boolean alreadyPending = false;
             try {
-                List<Refundexception> pending = em.createQuery(
-                    "SELECT r FROM Refundexception r WHERE r.status = 'pending_review' AND (r.exceptionType = 'OWNERSHIP_CONFLICT' OR r.exceptionType = 'PLATE_APPROVAL')", 
-                    Refundexception.class)
+                List<OperationalException> pending = em.createQuery(
+                    "SELECT r FROM OperationalException r WHERE UPPER(r.status) = 'PENDING_REVIEW' AND r.exceptionType IN ('OWNERSHIP_CONFLICT', 'PLATE_APPROVAL')",
+                    OperationalException.class)
                     .getResultList();
-                for (Refundexception r : pending) {
-                    if (InputValidator.normalizePlate(r.getLicensePlate()).equals(normalizedPlate)) {
+                for (OperationalException r : pending) {
+                    if (r.getLicensePlate() != null && InputValidator.normalizePlate(r.getLicensePlate()).equals(normalizedPlate)) {
                         alreadyPending = true;
                         break;
                     }
@@ -158,41 +165,36 @@ public class VehicleService {
                 ex.printStackTrace();
             }
             if (alreadyPending) {
-                throw new VehicleException("verification_already_pending", "A verification or dispute request for license plate " + licensePlate 
+                throw new VehicleException("verification_already_pending", "A verification or dispute request for license plate " + licensePlate
                     + " is already pending manager approval. Please wait for it to be processed.");
             }
 
             // Log the ownership dispute for manager review
             logOwnershipConflict(em, licensePlate, owner, tempDocId);
-
-            // Do NOT change vehicle.customerId or insert history yet.
-            // This preserves the current owner and active passes during the pending review period.
         }
 
-        // Walk-in flow or anonymous flow: reuse existing vehicle
         return vehicle;
     }
 
     private void logOwnershipConflict(EntityManager em, String licensePlate, Customer owner, String tempDocId) {
-        // Query current registered owner
         List<Vehicle> existingList = em.createNativeQuery(
-            "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1", Vehicle.class)
+            "SELECT * FROM vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(BTRIM(license_plate), '-', ''), ' ', ''), '.', '')) = ?1", Vehicle.class)
             .setParameter(1, InputValidator.normalizePlate(licensePlate))
             .getResultList();
         Customer currentOwner = existingList.isEmpty() ? null : existingList.get(0).getCustomerId();
-        String currentOwnerInfo = currentOwner != null 
-            ? "customer ID: " + currentOwner.getCustomerId() + " (" + currentOwner.getName() + ")" 
+        String currentOwnerInfo = currentOwner != null
+            ? "customer ID: " + currentOwner.getCustomerId() + " (" + currentOwner.getName() + ")"
             : "unknown owner";
 
-        List<Refundexception> existingDisputes = em.createQuery(
-            "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'", 
-            Refundexception.class)
-            .setParameter("email", owner.getEmail())
+        List<OperationalException> existingDisputes = em.createQuery(
+            "SELECT r FROM OperationalException r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' AND UPPER(r.status) = 'PENDING_REVIEW'",
+            OperationalException.class)
             .getResultList();
 
         String normalizedInput = InputValidator.normalizePlate(licensePlate);
-        for (Refundexception r : existingDisputes) {
-            if (r.getLicensePlate() != null) {
+        for (OperationalException r : existingDisputes) {
+            if (r.getLicensePlate() != null && owner.getEmail() != null
+                    && owner.getEmail().equalsIgnoreCase(r.getCustomerEmail())) {
                 String norm = InputValidator.normalizePlate(r.getLicensePlate());
                 if (norm.equals(normalizedInput)) {
                     return;
@@ -200,23 +202,24 @@ public class VehicleService {
             }
         }
 
-        Refundexception ex = new Refundexception();
+        OperationalException ex = new OperationalException();
         ex.setCustomerName(owner.getName());
         ex.setCustomerEmail(owner.getEmail());
         ex.setLicensePlate(licensePlate);
         ex.setOriginalAmount(BigDecimal.ZERO);
         ex.setRefundAmount(BigDecimal.ZERO);
         ex.setExceptionType("OWNERSHIP_CONFLICT");
-        ex.setExceptionCategory("vehicle");
-        ex.setStatus("pending_review");
-        ex.setPriority("medium");
+        ex.setExceptionCategory("PARKING_EDGE");
+        ex.setStatus("PENDING_REVIEW");
+        ex.setPriority("MEDIUM");
         ex.setCreatedAt(new Date());
         ex.setUpdatedAt(new Date());
-        ex.setBookingId(null);
+        ex.setBooking(null);
         ex.setTitle("Vehicle Plate Ownership Dispute: " + licensePlate);
-        
-        String desc = "Customer " + owner.getName() + " (ID: " + owner.getCustomerId() 
-            + ") claimed ownership of plate " + licensePlate + ", which is registered to " 
+
+        String desc = "Customer " + owner.getName() + " (ID: " + owner.getCustomerId()
+            + ", email: " + (owner.getEmail() != null ? owner.getEmail() : "")
+            + ") claimed ownership of plate " + licensePlate + ", which is registered to "
             + currentOwnerInfo + ".";
         if (tempDocId != null && !tempDocId.trim().isEmpty()) {
             desc += " Provided proof of ownership: " + tempDocId.trim();
@@ -250,16 +253,15 @@ public class VehicleService {
     private void createPlateApprovalRequest(EntityManager em, String licensePlate, Customer owner, String tempDocId) {
         if (!isTemporaryPlateFormat(licensePlate)) return;
 
-        // Check if there is already a pending or resolved approval request to avoid duplicates
         boolean alreadyPending = false;
         try {
-            List<Refundexception> pending = em.createQuery(
-                "SELECT r FROM Refundexception r WHERE r.status = 'pending_review' AND (r.exceptionType = 'OWNERSHIP_CONFLICT' OR r.exceptionType = 'PLATE_APPROVAL')", 
-                Refundexception.class)
+            List<OperationalException> pending = em.createQuery(
+                "SELECT r FROM OperationalException r WHERE UPPER(r.status) = 'PENDING_REVIEW' AND r.exceptionType IN ('OWNERSHIP_CONFLICT', 'PLATE_APPROVAL')",
+                OperationalException.class)
                 .getResultList();
             String normalizedInput = InputValidator.normalizePlate(licensePlate);
-            for (Refundexception r : pending) {
-                if (InputValidator.normalizePlate(r.getLicensePlate()).equals(normalizedInput)) {
+            for (OperationalException r : pending) {
+                if (r.getLicensePlate() != null && InputValidator.normalizePlate(r.getLicensePlate()).equals(normalizedInput)) {
                     alreadyPending = true;
                     break;
                 }
@@ -269,25 +271,26 @@ public class VehicleService {
         }
 
         if (alreadyPending) {
-            return; // Already exists
+            return;
         }
 
-        Refundexception ex = new Refundexception();
+        OperationalException ex = new OperationalException();
         ex.setCustomerName(owner.getName());
         ex.setCustomerEmail(owner.getEmail());
         ex.setLicensePlate(licensePlate);
         ex.setOriginalAmount(BigDecimal.ZERO);
         ex.setRefundAmount(BigDecimal.ZERO);
         ex.setExceptionType("PLATE_APPROVAL");
-        ex.setExceptionCategory("vehicle");
-        ex.setStatus("pending_review");
-        ex.setPriority("medium");
+        ex.setExceptionCategory("PARKING_EDGE");
+        ex.setStatus("PENDING_REVIEW");
+        ex.setPriority("MEDIUM");
         ex.setCreatedAt(new Date());
         ex.setUpdatedAt(new Date());
-        ex.setBookingId(null);
+        ex.setBooking(null);
         ex.setTitle("Special Temporary Plate Approval: " + licensePlate);
-        ex.setDescription("Customer " + owner.getName() + " (ID: " + owner.getCustomerId() 
-            + ") registered a special temporary plate " + licensePlate 
+        ex.setDescription("Customer " + owner.getName() + " (ID: " + owner.getCustomerId()
+            + ", email: " + (owner.getEmail() != null ? owner.getEmail() : "")
+            + ") registered a special temporary plate " + licensePlate
             + (tempDocId != null && !tempDocId.trim().isEmpty() ? " with Document/Contract ID: " + tempDocId.trim() : "")
             + ". Requires Manager review and approval.");
         em.persist(ex);
@@ -358,15 +361,15 @@ public class VehicleService {
         EntityManager em = JpaFactory.get(VehicleJpaController.class).getEntityManager();
         try {
             String normalizedTarget = licensePlate.trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
-            List<Refundexception> list = em.createQuery(
-                "SELECT r FROM Refundexception r WHERE r.exceptionType = 'PLATE_APPROVAL'", 
-                Refundexception.class)
+            List<OperationalException> list = em.createQuery(
+                "SELECT r FROM OperationalException r WHERE r.exceptionType = 'PLATE_APPROVAL'",
+                OperationalException.class)
                 .getResultList();
-            for (Refundexception r : list) {
+            for (OperationalException r : list) {
                 if (r.getLicensePlate() != null) {
                     String norm = r.getLicensePlate().trim().toUpperCase().replaceAll("[^A-Z0-9]", "");
                     if (norm.equals(normalizedTarget)) {
-                        return "approved".equals(r.getStatus()) || "resolved".equals(r.getStatus());
+                        return "APPROVED".equalsIgnoreCase(r.getStatus()) || "RESOLVED".equalsIgnoreCase(r.getStatus());
                     }
                 }
             }

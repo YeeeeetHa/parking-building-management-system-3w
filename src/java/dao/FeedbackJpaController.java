@@ -1,7 +1,7 @@
 package dao;
 
-import dto.Feedback;
 import dto.Staff;
+import dto.SupportCase;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
@@ -17,16 +17,17 @@ import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
 
 /**
- * JPA controller for managing {@link Feedback} entities.
+ * JPA controller for feedback entries stored in {@link SupportCase} ({@code case_category = 'FEEDBACK'}).
  */
-public class FeedbackJpaController extends BaseJpaDao<Feedback, Integer> {
+public class FeedbackJpaController extends BaseJpaDao<SupportCase, Integer> {
 
     public FeedbackJpaController(EntityManagerFactory emf) {
-        super(emf, Feedback.class);
+        super(emf, SupportCase.class);
     }
 
-    public Feedback findFeedback(Integer id) {
-        return findById(id);
+    public SupportCase findFeedback(Integer id) {
+        SupportCase sc = findById(id);
+        return sc != null && "FEEDBACK".equalsIgnoreCase(sc.getCaseCategory()) ? sc : null;
     }
 
     public static class FeedbackFilter {
@@ -41,28 +42,24 @@ public class FeedbackJpaController extends BaseJpaDao<Feedback, Integer> {
         return withEm(em -> {
             CriteriaBuilder cb = em.getCriteriaBuilder();
             CriteriaQuery<Long> cq = cb.createQuery(Long.class);
-            Root<Feedback> feedback = cq.from(Feedback.class);
-            cq.select(cb.count(feedback));
-            List<Predicate> predicates = directoryPredicates(cb, feedback, filter);
-            if (!predicates.isEmpty()) {
-                cq.where(predicates.toArray(new Predicate[0]));
-            }
+            Root<SupportCase> root = cq.from(SupportCase.class);
+            cq.select(cb.count(root));
+            List<Predicate> predicates = directoryPredicates(cb, root, filter);
+            cq.where(predicates.toArray(new Predicate[0]));
             Long count = em.createQuery(cq).getSingleResult();
             return count == null ? 0 : count.intValue();
         });
     }
 
-    public List<Feedback> findDirectoryPage(FeedbackFilter filter, int firstResult, int maxResults) {
+    public List<SupportCase> findDirectoryPage(FeedbackFilter filter, int firstResult, int maxResults) {
         return withEm(em -> {
             CriteriaBuilder cb = em.getCriteriaBuilder();
-            CriteriaQuery<Feedback> cq = cb.createQuery(Feedback.class);
-            Root<Feedback> feedback = cq.from(Feedback.class);
-            cq.select(feedback);
-            List<Predicate> predicates = directoryPredicates(cb, feedback, filter);
-            if (!predicates.isEmpty()) {
-                cq.where(predicates.toArray(new Predicate[0]));
-            }
-            applySort(cb, cq, feedback, filter == null ? null : filter.sort);
+            CriteriaQuery<SupportCase> cq = cb.createQuery(SupportCase.class);
+            Root<SupportCase> root = cq.from(SupportCase.class);
+            cq.select(root);
+            List<Predicate> predicates = directoryPredicates(cb, root, filter);
+            cq.where(predicates.toArray(new Predicate[0]));
+            applySort(cb, cq, root, filter == null ? null : filter.sort);
             return em.createQuery(cq)
                     .setFirstResult(Math.max(0, firstResult))
                     .setMaxResults(Math.max(1, maxResults))
@@ -70,38 +67,39 @@ public class FeedbackJpaController extends BaseJpaDao<Feedback, Integer> {
         });
     }
 
-    private List<Predicate> directoryPredicates(CriteriaBuilder cb, Root<Feedback> feedback, FeedbackFilter filter) {
+    private List<Predicate> directoryPredicates(CriteriaBuilder cb, Root<SupportCase> root, FeedbackFilter filter) {
         List<Predicate> predicates = new ArrayList<Predicate>();
+        predicates.add(cb.equal(cb.upper(root.<String>get("caseCategory")), "FEEDBACK"));
         if (filter == null) {
             return predicates;
         }
         List<String> statusAliases = statusAliases(filter.status);
         if (!statusAliases.isEmpty()) {
-            Expression<String> statusExpr = cb.lower(cb.coalesce(feedback.<String>get("status"), cb.literal("")));
+            Expression<String> statusExpr = cb.upper(cb.coalesce(root.<String>get("status"), cb.literal("")));
             predicates.add(statusExpr.in(statusAliases));
         }
         if (filter.type != null && !filter.type.trim().isEmpty()) {
             String pattern = "%" + escapeLike(filter.type.trim().toLowerCase(Locale.ROOT)) + "%";
-            Expression<String> typeExpr = cb.lower(cb.coalesce(feedback.<String>get("feedbackType"), cb.literal("")));
+            Expression<String> typeExpr = cb.lower(cb.coalesce(root.<String>get("caseType"), cb.literal("")));
             predicates.add(cb.like(typeExpr, pattern, '\\'));
         }
         if (filter.startDate != null) {
-            predicates.add(cb.greaterThanOrEqualTo(feedback.<Date>get("createdAt"), filter.startDate));
+            predicates.add(cb.greaterThanOrEqualTo(root.<Date>get("createdAt"), filter.startDate));
         }
         if (filter.endExclusive != null) {
-            predicates.add(cb.lessThan(feedback.<Date>get("createdAt"), filter.endExclusive));
+            predicates.add(cb.lessThan(root.<Date>get("createdAt"), filter.endExclusive));
         }
         return predicates;
     }
 
-    private void applySort(CriteriaBuilder cb, CriteriaQuery<Feedback> cq, Root<Feedback> feedback, String sort) {
+    private void applySort(CriteriaBuilder cb, CriteriaQuery<SupportCase> cq, Root<SupportCase> root, String sort) {
         String normalized = sort == null ? "id" : sort.trim().toLowerCase(Locale.ROOT);
         if ("newest".equals(normalized)) {
-            cq.orderBy(cb.desc(feedback.get("createdAt")), cb.desc(feedback.get("feedbackId")));
+            cq.orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("caseId")));
         } else if ("oldest".equals(normalized)) {
-            cq.orderBy(cb.asc(feedback.get("createdAt")), cb.asc(feedback.get("feedbackId")));
+            cq.orderBy(cb.asc(root.get("createdAt")), cb.asc(root.get("caseId")));
         } else {
-            cq.orderBy(cb.asc(feedback.get("feedbackId")));
+            cq.orderBy(cb.asc(root.get("caseId")));
         }
     }
 
@@ -109,57 +107,91 @@ public class FeedbackJpaController extends BaseJpaDao<Feedback, Integer> {
         if (status == null) {
             return new ArrayList<String>();
         }
-        String target = status.trim().toLowerCase(Locale.ROOT).replace('-', '_');
-        if (target.isEmpty() || "all".equals(target)) {
+        String target = status.trim().toUpperCase(Locale.ROOT).replace('-', '_');
+        if (target.isEmpty() || "ALL".equals(target)) {
             return new ArrayList<String>();
         }
         Set<String> aliases = new LinkedHashSet<String>();
         aliases.add(target);
-        aliases.add(target.replace('_', '-'));
-        if ("open".equals(target) || "pending".equals(target)) {
-            aliases.addAll(Arrays.asList("open", "new", "pending"));
-        } else if ("processing".equals(target) || "in_progress".equals(target)) {
-            aliases.addAll(Arrays.asList("processing", "in_progress", "in-progress"));
-        } else if ("confirmed".equals(target) || "resolved".equals(target)) {
-            aliases.addAll(Arrays.asList("confirmed", "resolved", "closed", "completed"));
+        if ("OPEN".equals(target) || "PENDING".equals(target) || "NEW".equals(target)) {
+            aliases.add("OPEN");
+        } else if ("PROCESSING".equals(target) || "IN_PROGRESS".equals(target)) {
+            aliases.add("IN_PROGRESS");
+        } else if ("CONFIRMED".equals(target) || "RESOLVED".equals(target) || "COMPLETED".equals(target)) {
+            aliases.addAll(Arrays.asList("RESOLVED", "CLOSED"));
         }
         return new ArrayList<String>(aliases);
     }
 
-    public List<Feedback> findFeedbackByCustomerId(Integer customerId) {
+    public List<SupportCase> findFeedbackByCustomerId(Integer customerId) {
         return queryList(
-                "SELECT f FROM Feedback f WHERE f.customer.customerId = ?1 ORDER BY f.createdAt DESC, f.feedbackId DESC",
-                Feedback.class, customerId);
+                "SELECT f FROM SupportCase f WHERE f.caseCategory = 'FEEDBACK' AND f.customer.customerId = ?1 "
+                + "ORDER BY f.createdAt DESC, f.caseId DESC",
+                SupportCase.class, customerId);
     }
 
-    public Integer createFeedback(Feedback feedback) {
-        feedback.setCreatedAt(new Date());
-        feedback.setStatus("Open");
+    public Integer createFeedback(SupportCase feedback) {
+        Date now = new Date();
+        feedback.setCaseCategory("FEEDBACK");
+        feedback.setBooking(null);
+        feedback.setPass(null);
+        feedback.setTicket(null);
+        feedback.setCreatedAt(now);
+        feedback.setUpdatedAt(now);
+        feedback.setStatus("OPEN");
+        if (feedback.getPriority() == null || feedback.getPriority().trim().isEmpty()) {
+            feedback.setPriority("MEDIUM");
+        } else {
+            feedback.setPriority(normalizePriority(feedback.getPriority()));
+        }
         persistEntity(feedback);
-        return feedback.getFeedbackId();
+        return feedback.getCaseId();
     }
 
-    public Feedback updateFeedbackStatus(Integer feedbackId, String status, String staffNote, String severity, Staff handledBy) {
+    public SupportCase updateFeedbackStatus(Integer feedbackId, String status, String staffNote, String severity, Staff handledBy) {
         return inTx(em -> {
-            Feedback feedback = em.find(Feedback.class, feedbackId);
-            if (feedback == null) {
+            SupportCase feedback = em.find(SupportCase.class, feedbackId);
+            if (feedback == null || !"FEEDBACK".equalsIgnoreCase(feedback.getCaseCategory())) {
                 em.getTransaction().rollback();
                 return null;
             }
-            feedback.setStatus(status);
+            String dbStatus = normalizeStatus(status);
+            feedback.setStatus(dbStatus);
             feedback.setStaffNote(staffNote);
             if (severity != null && !severity.trim().isEmpty()) {
-                feedback.setSeverity(severity.trim());
+                feedback.setPriority(normalizePriority(severity));
             }
-            if (handledBy != null) {
-                feedback.setHandledBy(handledBy);
+            if (handledBy != null && handledBy.getStaffId() != null) {
+                feedback.setHandledByStaff(em.getReference(Staff.class, handledBy.getStaffId()));
             }
             feedback.setUpdatedAt(new Date());
-            if (("Confirmed".equalsIgnoreCase(status) || "Rejected".equalsIgnoreCase(status))
+            if (("RESOLVED".equals(dbStatus) || "REJECTED".equals(dbStatus) || "CLOSED".equals(dbStatus))
                     && feedback.getResolvedAt() == null) {
                 feedback.setResolvedAt(new Date());
             }
             return feedback;
         });
+    }
+
+    public static String normalizeStatus(String status) {
+        if (status == null) return "OPEN";
+        String u = status.trim().toUpperCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+        if ("NEW".equals(u) || "PENDING".equals(u)) return "OPEN";
+        if ("PROCESSING".equals(u)) return "IN_PROGRESS";
+        if ("CONFIRMED".equals(u) || "COMPLETED".equals(u)) return "RESOLVED";
+        if ("OPEN".equals(u) || "IN_PROGRESS".equals(u) || "RESOLVED".equals(u)
+                || "REJECTED".equals(u) || "CLOSED".equals(u) || "ESCALATED".equals(u)) {
+            return u;
+        }
+        return "OPEN";
+    }
+
+    public static String normalizePriority(String priority) {
+        if (priority == null) return "MEDIUM";
+        String u = priority.trim().toUpperCase(Locale.ROOT);
+        if ("LOW".equals(u) || "MEDIUM".equals(u) || "HIGH".equals(u) || "CRITICAL".equals(u)) {
+            return u;
+        }
+        return "MEDIUM";
     }
 }

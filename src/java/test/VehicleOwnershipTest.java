@@ -3,9 +3,9 @@ package test;
 import dao.VehicleJpaController;
 import dao.VehicleOwnershipHistoryJpaController;
 import dto.Customer;
+import dto.OperationalException;
 import dto.Vehicle;
 import dto.VehicleOwnershipHistory;
-import dto.Refundexception;
 import service.VehicleService;
 import utils.InputValidator;
 import utils.JpaFactory;
@@ -139,14 +139,20 @@ public class VehicleOwnershipTest {
                 assert "trung_xe_khac_chu".equals(ex.getCode()) : ex.getCode();
             }
 
-            // Verify Refundexception entry exists
+            // Verify OperationalException entry exists
             EntityManager em2 = JpaFactory.get(VehicleJpaController.class).getEntityManager();
-            List<Refundexception> exceptions = em2.createQuery(
-                "SELECT r FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.licensePlate = '59A-99999'", Refundexception.class)
+            List<OperationalException> allConflicts = em2.createQuery(
+                "SELECT r FROM OperationalException r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT'", OperationalException.class)
                 .getResultList();
+            List<OperationalException> exceptions = new java.util.ArrayList<>();
+            for (OperationalException oe : allConflicts) {
+                if ("59A-99999".equalsIgnoreCase(oe.getLicensePlate())) {
+                    exceptions.add(oe);
+                }
+            }
             assert exceptions.size() == 1;
-            assert "pending_review".equals(exceptions.get(0).getStatus());
-            assert exceptions.get(0).getCustomerEmail().equals("test2@example.com");
+            assert "PENDING_REVIEW".equalsIgnoreCase(exceptions.get(0).getStatus());
+            assert "test2@example.com".equalsIgnoreCase(exceptions.get(0).getCustomerEmail());
             em2.close();
 
             // 5. Cleanup test data
@@ -171,8 +177,14 @@ public class VehicleOwnershipTest {
     }
 
     private static void deleteScopedTestData(EntityManager em) {
-        em.createQuery("DELETE FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' "
-                + "AND r.licensePlate = '59A-99999'").executeUpdate();
+        List<OperationalException> conflicts = em.createQuery(
+                "SELECT r FROM OperationalException r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT'",
+                OperationalException.class).getResultList();
+        for (OperationalException r : conflicts) {
+            if ("59A-99999".equalsIgnoreCase(r.getLicensePlate())) {
+                em.remove(r);
+            }
+        }
         em.createQuery("DELETE FROM VehicleOwnershipHistory h "
                 + "WHERE h.vehicle.licensePlate = '59A-99999'").executeUpdate();
         em.createQuery("DELETE FROM MonthlyPass mp WHERE mp.customer.name LIKE 'TEST%'").executeUpdate();

@@ -39,14 +39,14 @@ public class WalkInIntegrationTest {
         assert result.getTicketId() > 0 : "Ticket ID is invalid";
         assert "walkintest@example.com".equals(result.getCustomerEmail()) : "Email mismatch";
 
-        // Verify database state: phone must be NULL, password_hash must be valid
+        // Verify database state: guest customer record exists cleanly without requiring a password or phone
         EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
             Object[] customer = (Object[]) em.createNativeQuery(
-                    "SELECT phone, password_hash FROM dbo.Customer WHERE email = 'walkintest@example.com'")
+                    "SELECT account_type, name FROM customer WHERE email = 'walkintest@example.com'")
                     .getSingleResult();
-            assert customer[0] == null : "Customer phone in database should be NULL";
-            assert customer[1] != null && !customer[1].toString().trim().isEmpty() : "Customer password_hash in database should NOT be null or empty";
+            assert customer != null : "Customer row not found";
+            assert customer[1] != null && !customer[1].toString().trim().isEmpty() : "Customer name missing";
         } finally {
             em.close();
         }
@@ -57,15 +57,15 @@ public class WalkInIntegrationTest {
         EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
             em.getTransaction().begin();
-            // Delete parking logs, QR sessions, tickets, bookings, vehicles, customers created by test
-            em.createNativeQuery("DELETE FROM dbo.Parking_log WHERE ticket_id IN (SELECT ticket_id FROM dbo.Ticket WHERE note = 'SOURCE=WALK_IN')").executeUpdate();
-            em.createNativeQuery("DELETE FROM dbo.QR_card_session WHERE ticket_id IN (SELECT ticket_id FROM dbo.Ticket WHERE note = 'SOURCE=WALK_IN')").executeUpdate();
-            em.createNativeQuery("UPDATE dbo.QR_card SET status = 'AVAILABLE', active_ticket_id = NULL WHERE card_code = 'WALKIN-001'").executeUpdate();
-            em.createNativeQuery("DELETE FROM dbo.Ticket WHERE note = 'SOURCE=WALK_IN'").executeUpdate();
-            em.createNativeQuery("DELETE FROM dbo.Booking WHERE customer_name = 'Walk-in Test Customer'").executeUpdate();
-            em.createNativeQuery("DELETE FROM dbo.Vehicle WHERE license_plate = '59-A1 99999'").executeUpdate();
-            em.createNativeQuery("DELETE FROM dbo.Customer WHERE name = 'Walk-in Test Customer'").executeUpdate();
-            em.createNativeQuery("UPDATE dbo.Parking_slot SET status = 'Empty' WHERE slot_id = 9").executeUpdate();
+            em.createNativeQuery("DELETE FROM payment WHERE ticket_id IN (SELECT ticket_id FROM ticket WHERE note LIKE 'SOURCE=WALK_IN%')").executeUpdate();
+            em.createNativeQuery("DELETE FROM parking_log WHERE ticket_id IN (SELECT ticket_id FROM ticket WHERE note LIKE 'SOURCE=WALK_IN%')").executeUpdate();
+            em.createNativeQuery("DELETE FROM qr_card_session WHERE ticket_id IN (SELECT ticket_id FROM ticket WHERE note LIKE 'SOURCE=WALK_IN%')").executeUpdate();
+            em.createNativeQuery("UPDATE qr_card SET status = 'AVAILABLE' WHERE card_code = 'WALKIN-001'").executeUpdate();
+            em.createNativeQuery("DELETE FROM ticket WHERE note LIKE 'SOURCE=WALK_IN%'").executeUpdate();
+            em.createNativeQuery("DELETE FROM booking b USING customer c WHERE b.customer_id = c.customer_id AND c.name = 'Walk-in Test Customer'").executeUpdate();
+            em.createNativeQuery("DELETE FROM vehicle WHERE UPPER(BTRIM(license_plate)) = '59-A1 99999'").executeUpdate();
+            em.createNativeQuery("DELETE FROM customer WHERE name = 'Walk-in Test Customer'").executeUpdate();
+            em.createNativeQuery("UPDATE parking_slot SET status = 'EMPTY' WHERE slot_id = 9").executeUpdate();
             em.getTransaction().commit();
         } catch (Exception e) {
             if (em.getTransaction().isActive()) {

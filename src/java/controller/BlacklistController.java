@@ -92,13 +92,13 @@ public class BlacklistController extends BaseHttpServlet {
             EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
             List<Object[]> noShows = null;
             try {
-                String sql = "SELECT b.customer_email, COALESCE(c.name, 'Guest Customer') as customer_name, "
-                        + "COUNT(b.booking_id) as cnt, MAX(b.target_time) as last_time "
-                        + "FROM dbo.Booking b "
-                        + "LEFT JOIN dbo.Customer c ON LOWER(c.email) = LOWER(b.customer_email) "
-                        + "WHERE b.status = 'expired' AND b.cancellation_reason LIKE 'No-show:%' "
-                        + "AND b.target_time >= ? "
-                        + "GROUP BY b.customer_email, c.name "
+                String sql = "SELECT c.email, COALESCE(c.name, 'Guest Customer') AS customer_name, "
+                        + "COUNT(b.booking_id) AS cnt, MAX(b.target_time) AS last_time "
+                        + "FROM booking b "
+                        + "JOIN customer c ON c.customer_id = b.customer_id "
+                        + "WHERE UPPER(BTRIM(b.status)) = 'NO_SHOW' AND b.cancellation_reason LIKE 'No-show:%' "
+                        + "AND b.target_time >= ? AND c.email IS NOT NULL "
+                        + "GROUP BY c.email, c.name "
                         + "HAVING COUNT(b.booking_id) >= ?";
                 noShows = em.createNativeQuery(sql)
                         .setParameter(1, sinceDate)
@@ -327,9 +327,12 @@ public class BlacklistController extends BaseHttpServlet {
                 try {
                     em.getTransaction().begin();
                     em.createNativeQuery(
-                            "UPDATE dbo.Booking SET cancellation_reason = 'Cleared no-show' "
-                            + "WHERE LOWER(customer_email) = LOWER(?) AND LOWER(status) = 'expired' "
-                            + "AND cancellation_reason LIKE 'No-show:%'")
+                            "UPDATE booking b SET cancellation_reason = 'Cleared no-show' "
+                            + "FROM customer c "
+                            + "WHERE b.customer_id = c.customer_id "
+                            + "AND LOWER(BTRIM(c.email)) = LOWER(?) "
+                            + "AND UPPER(BTRIM(b.status)) = 'NO_SHOW' "
+                            + "AND b.cancellation_reason LIKE 'No-show:%'")
                             .setParameter(1, email)
                             .executeUpdate();
                     em.getTransaction().commit();

@@ -37,8 +37,8 @@ import dto.Building;
 import dto.Customer;
 import dto.Floor;
 import dto.MonthlyPass;
+import dto.OperationalException;
 import dto.Parkingslot;
-import dto.Refundexception;
 import dto.Vehicle;
 import dto.VehicleOwnershipHistory;
 import service.VehicleService;
@@ -634,7 +634,11 @@ public class CustomerPortalController extends BaseHttpServlet {
                 boolean approved = !isConflict && VehicleService.getInstance().isPlateApproved(licensePlate);
                 if (approved) {
                     String cleanPlate = licensePlate.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-                    em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
+                    em.createNativeQuery(
+                            "UPDATE monthly_pass mp SET status = 'ACTIVE' FROM vehicle v "
+                            + "WHERE mp.vehicle_id = v.vehicle_id "
+                            + "AND UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?1 "
+                            + "AND mp.status = 'PENDING_APPROVAL'")
                             .setParameter(1, cleanPlate)
                             .executeUpdate();
                 }
@@ -734,7 +738,11 @@ public class CustomerPortalController extends BaseHttpServlet {
 
                     if (VehicleService.getInstance().isPlateApproved(licensePlate)) {
                         String cleanPlate = licensePlate.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-                        em.createNativeQuery("UPDATE Monthly_pass SET status = 'ACTIVE' WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 AND status = 'PENDING_APPROVAL'")
+                        em.createNativeQuery(
+                                "UPDATE monthly_pass mp SET status = 'ACTIVE' FROM vehicle v "
+                                + "WHERE mp.vehicle_id = v.vehicle_id "
+                                + "AND UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?1 "
+                                + "AND mp.status = 'PENDING_APPROVAL'")
                                 .setParameter(1, cleanPlate)
                                 .executeUpdate();
                     }
@@ -801,8 +809,9 @@ public class CustomerPortalController extends BaseHttpServlet {
             EntityManager checkEm = vehicleDao.getEntityManager();
             try {
                 List<?> activeSessions = checkEm.createNativeQuery(
-                        "SELECT 1 FROM dbo.Ticket t WHERE UPPER(REPLACE(REPLACE(REPLACE(t.license_plate_snapshot, '-', ''), ' ', ''), '.', '')) = ?1 "
-                                + "AND LOWER(LTRIM(RTRIM(t.status))) IN ('active', 'checked_in')")
+                        "SELECT 1 FROM ticket t JOIN vehicle v ON v.vehicle_id = t.vehicle_id "
+                        + "WHERE UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?1 "
+                        + "AND UPPER(BTRIM(t.status)) IN ('ACTIVE', 'CHECKED_IN')")
                         .setParameter(1, checkPlate)
                         .setMaxResults(1)
                         .getResultList();
@@ -853,27 +862,32 @@ public class CustomerPortalController extends BaseHttpServlet {
         Integer customerId = customer.getCustomerId();
         EntityManager em = customerDao.getEntityManager();
         try {
-            List<Refundexception> list = em.createQuery(
-                    "SELECT r FROM Refundexception r WHERE r.customerEmail = :email AND (r.exceptionType = 'PLATE_APPROVAL' OR r.exceptionType = 'OWNERSHIP_CONFLICT') ORDER BY r.createdAt DESC",
-                    Refundexception.class)
-                    .setParameter("email", customer.getEmail())
+            List<OperationalException> allPlateOrDisputes = em.createQuery(
+                    "SELECT r FROM OperationalException r WHERE r.exceptionType IN ('PLATE_APPROVAL', 'OWNERSHIP_CONFLICT') ORDER BY r.createdAt DESC",
+                    OperationalException.class)
                     .getResultList();
+            List<OperationalException> list = new ArrayList<>();
+            for (OperationalException r : allPlateOrDisputes) {
+                if (customer.getEmail() != null && customer.getEmail().equalsIgnoreCase(r.getCustomerEmail())) {
+                    list.add(r);
+                }
+            }
 
             List<Vehicle> myVehicles = em.createQuery(
                     "SELECT v FROM Vehicle v WHERE v.customerId.customerId = :cId", Vehicle.class)
                     .setParameter("cId", customerId)
                     .getResultList();
-            List<Refundexception> originalOwnerDisputes = new ArrayList<>();
+            List<OperationalException> originalOwnerDisputes = new ArrayList<>();
             if (!myVehicles.isEmpty()) {
                 List<String> myNormalizedPlates = new ArrayList<>();
                 for (Vehicle v : myVehicles) {
                     myNormalizedPlates.add(InputValidator.normalizePlate(v.getLicensePlate()));
                 }
-                List<Refundexception> allPendingDisputes = em.createQuery(
-                        "SELECT r FROM Refundexception r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' AND r.status = 'pending_review'",
-                        Refundexception.class)
+                List<OperationalException> allPendingDisputes = em.createQuery(
+                        "SELECT r FROM OperationalException r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' AND UPPER(r.status) = 'PENDING_REVIEW'",
+                        OperationalException.class)
                         .getResultList();
-                for (Refundexception r : allPendingDisputes) {
+                for (OperationalException r : allPendingDisputes) {
                     if (r.getLicensePlate() != null
                             && myNormalizedPlates.contains(InputValidator.normalizePlate(r.getLicensePlate()))) {
                         originalOwnerDisputes.add(r);
@@ -882,7 +896,7 @@ public class CustomerPortalController extends BaseHttpServlet {
             }
 
             List<Map<String, Object>> notifications = new ArrayList<>();
-            for (Refundexception ex : list) {
+            for (OperationalException ex : list) {
                 String type = "warning";
                 boolean isDispute = "OWNERSHIP_CONFLICT".equals(ex.getExceptionType());
                 String title = isDispute ? "Vehicle Dispute Pending" : "Special Plate Pending";
@@ -907,7 +921,7 @@ public class CustomerPortalController extends BaseHttpServlet {
                     }
                 }
                 notifications.add(JsonResponse.obj(
-                        "id", "plate-approval-" + ex.getRefundExceptionId(),
+                        "id", "plate-approval-" + ex.getExceptionId(),
                         "type", type, "title", JsonResponse.str(title),
                         "message", JsonResponse.str(message),
                         "licensePlate", JsonResponse.str(ex.getLicensePlate()),
@@ -915,11 +929,11 @@ public class CustomerPortalController extends BaseHttpServlet {
                         "isOriginalOwnerNotice", false));
             }
 
-            for (Refundexception ex : originalOwnerDisputes) {
+            for (OperationalException ex : originalOwnerDisputes) {
                 String message = "Another customer has filed an ownership dispute for your vehicle with license plate "
                         + ex.getLicensePlate() + ". An administrator is reviewing this request.";
                 notifications.add(JsonResponse.obj(
-                        "id", "original-owner-dispute-" + ex.getRefundExceptionId(),
+                        "id", "original-owner-dispute-" + ex.getExceptionId(),
                         "type", "danger", "title", "License Plate Dispute Notice",
                         "message", message,
                         "licensePlate", JsonResponse.str(ex.getLicensePlate()),
@@ -942,7 +956,7 @@ public class CustomerPortalController extends BaseHttpServlet {
             String oldPlate, String reason) {
         String normalizedOldPlate = InputValidator.normalizePlate(oldPlate);
         List<MonthlyPass> customerPasses = em.createQuery(
-                "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL')",
+                "SELECT m FROM MonthlyPass m JOIN FETCH m.vehicle WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL')",
                 MonthlyPass.class)
                 .setParameter("cId", customerId)
                 .getResultList();
@@ -955,18 +969,14 @@ public class CustomerPortalController extends BaseHttpServlet {
         }
 
         List<Booking> customerBookings = em.createQuery(
-                "SELECT b FROM Booking b WHERE b.customer.customerId = :cId AND b.status IN ('active', 'confirmed', 'pending-approval', 'needs-review')",
+                "SELECT b FROM Booking b JOIN FETCH b.vehicle WHERE b.customer.customerId = :cId AND UPPER(b.status) IN ('ACTIVE', 'PENDING_PAYMENT', 'PENDING_APPROVAL', 'NEEDS_REVIEW')",
                 Booking.class)
                 .setParameter("cId", customerId)
                 .getResultList();
         for (Booking booking : customerBookings) {
             if (InputValidator.normalizePlate(booking.getLicensePlate()).equals(normalizedOldPlate)) {
-                booking.setStatus("cancelled");
+                booking.setStatus("CANCELLED");
                 booking.setCancellationReason(reason);
-                if (booking.getSlotId() != null && "reserved".equalsIgnoreCase(booking.getSlotId().getStatus())) {
-                    booking.getSlotId().setStatus("Empty");
-                    em.merge(booking.getSlotId());
-                }
                 em.createQuery(constants.SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
                         .setParameter("bookingId", booking.getBookingId())
                         .executeUpdate();
@@ -979,7 +989,7 @@ public class CustomerPortalController extends BaseHttpServlet {
         EntityManager em = vehicleDao.getEntityManager();
         try {
             List<Vehicle> existingList = em.createNativeQuery(
-                    "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1",
+                    "SELECT * FROM vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(BTRIM(license_plate), '-', ''), ' ', ''), '.', '')) = ?1",
                     Vehicle.class)
                     .setParameter(1, normalizedPlate)
                     .getResultList();

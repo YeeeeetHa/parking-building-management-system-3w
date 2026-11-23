@@ -18,11 +18,11 @@ import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
- * JPA entity representing the vehicle ownership change history.
- * Maps to the "Vehicle_ownership_history" table.
+ * JPA entity representing vehicle ownership change history.
+ * Maps to the {@code vehicle_ownership_history} table.
  */
 @Entity
-@Table(name = "Vehicle_ownership_history")
+@Table(name = "vehicle_ownership_history")
 @NamedQuery(name = "VehicleOwnershipHistory.findByVehicleId", query = "SELECT v FROM VehicleOwnershipHistory v WHERE v.vehicle.vehicleId = :vehicleId")
 @Getter
 @Setter
@@ -51,14 +51,10 @@ public class VehicleOwnershipHistory implements Serializable {
     @Basic(optional = false)
     @Column(name = "changed_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date changedAt;
+    private Date changedAt = new Date();
 
     @Column(name = "notes")
     private String notes;
-
-    public VehicleOwnershipHistory() {
-        this.changedAt = new Date();
-    }
 
     @Override
     public int hashCode() {
@@ -71,10 +67,8 @@ public class VehicleOwnershipHistory implements Serializable {
             return false;
         }
         VehicleOwnershipHistory other = (VehicleOwnershipHistory) object;
-        if ((this.historyId == null && other.historyId != null) || (this.historyId != null && !this.historyId.equals(other.historyId))) {
-            return false;
-        }
-        return true;
+        return !((this.historyId == null && other.historyId != null)
+                || (this.historyId != null && !this.historyId.equals(other.historyId)));
     }
 
     @Override

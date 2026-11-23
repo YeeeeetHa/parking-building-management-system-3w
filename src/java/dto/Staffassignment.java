@@ -18,11 +18,11 @@ import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
- * Shift assignment of a staff/attendant to a building for a time window.
- * Maps to {@code dbo.Staff_assignment}.
+ * Shift assignment of a staff/attendant to an exclusive spatial scope (building, floor, or area).
+ * Maps to {@code staff_assignment}.
  */
 @Entity
-@Table(name = "Staff_assignment")
+@Table(name = "staff_assignment")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -45,7 +45,7 @@ public class Staffassignment implements Serializable {
     private Staff assignedByStaffId;
 
     @JoinColumn(name = "building_id", referencedColumnName = "building_id")
-    @ManyToOne(optional = false)
+    @ManyToOne(optional = true)
     private Building buildingId;
 
     @JoinColumn(name = "floor_id", referencedColumnName = "floor_id")
@@ -84,18 +84,29 @@ public class Staffassignment implements Serializable {
     @Basic(optional = false)
     @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date createdAt;
+    private Date createdAt = new Date();
 
     @Basic(optional = false)
     @Column(name = "updated_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date updatedAt;
+    private Date updatedAt = new Date();
+
+    public Building resolveEffectiveBuilding() {
+        if (buildingId != null) {
+            return buildingId;
+        }
+        if (floorId != null && floorId.getBuildingId() != null) {
+            return floorId.getBuildingId();
+        }
+        if (areaId != null && areaId.getFloorId() != null) {
+            return areaId.getFloorId().getBuildingId();
+        }
+        return null;
+    }
 
     @Override
     public int hashCode() {
-        int hash = 0;
-        hash += (assignmentId != null ? assignmentId.hashCode() : 0);
-        return hash;
+        return assignmentId != null ? assignmentId.hashCode() : 0;
     }
 
     @Override
@@ -104,11 +115,8 @@ public class Staffassignment implements Serializable {
             return false;
         }
         Staffassignment other = (Staffassignment) object;
-        if ((this.assignmentId == null && other.assignmentId != null)
-                || (this.assignmentId != null && !this.assignmentId.equals(other.assignmentId))) {
-            return false;
-        }
-        return true;
+        return !((this.assignmentId == null && other.assignmentId != null)
+                || (this.assignmentId != null && !this.assignmentId.equals(other.assignmentId)));
     }
 
     @Override

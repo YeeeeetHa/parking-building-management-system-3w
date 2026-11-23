@@ -106,7 +106,7 @@ public abstract class BookingBaseServlet extends HttpServlet {
         EntityManager em = ticketDao.getEntityManager();
         try {
             List<Ticket> results = em.createQuery(
-                    "SELECT t FROM Ticket t WHERE t.bookingId = :bookingId ORDER BY t.ticketId DESC",
+                    "SELECT t FROM Ticket t WHERE t.booking.bookingId = :bookingId ORDER BY t.ticketId DESC",
                     Ticket.class)
                     .setParameter("bookingId", bookingId)
                     .setMaxResults(1)

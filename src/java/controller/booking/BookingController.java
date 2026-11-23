@@ -218,16 +218,21 @@ public class BookingController extends BookingBaseServlet {
 
         EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
-            String sql = "SELECT ps.slot_id, ps.slot_code, ps.slot_type, pa.area_code "
-                    + "FROM dbo.Parking_slot ps "
-                    + "JOIN dbo.Parking_area pa ON pa.area_id = ps.area_id "
-                    + "JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = ? "
-                    + "WHERE LOWER(LTRIM(RTRIM(ps.status))) NOT IN ('maintenance', 'out of service') "
-                    + "AND LOWER(LTRIM(RTRIM(ps.slot_type))) = LOWER(LTRIM(RTRIM(vt.type_name))) "
-                    + "AND NOT EXISTS (SELECT 1 FROM dbo.Booking b WHERE b.slot_id = ps.slot_id "
-                    + "AND LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review') "
+            String sql = "SELECT ps.slot_id, ps.slot_code, vt.type_name, pa.area_code "
+                    + "FROM parking_slot ps "
+                    + "JOIN parking_area pa ON pa.area_id = ps.area_id "
+                    + "LEFT JOIN floor fl ON fl.floor_id = pa.floor_id "
+                    + "LEFT JOIN building bd ON bd.building_id = fl.building_id "
+                    + "JOIN vehicle_type vt ON vt.vehicle_type_id = ? "
+                    + "WHERE UPPER(BTRIM(ps.status)) NOT IN ('MAINTENANCE', 'DISABLED') "
+                    + "AND UPPER(BTRIM(COALESCE(pa.status, 'ACTIVE'))) = 'ACTIVE' "
+                    + "AND UPPER(BTRIM(COALESCE(fl.status, 'ACTIVE'))) = 'ACTIVE' "
+                    + "AND UPPER(BTRIM(COALESCE(bd.status, 'ACTIVE'))) = 'ACTIVE' "
+                    + "AND COALESCE(ps.vehicle_type_id, pa.vehicle_type_id) = vt.vehicle_type_id "
+                    + "AND NOT EXISTS (SELECT 1 FROM booking b WHERE b.slot_id = ps.slot_id "
+                    + "AND UPPER(BTRIM(b.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT') "
                     + "AND b.target_time < ? "
-                    + "AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > ?) "
+                    + "AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') > ?) "
                     + "ORDER BY pa.area_code, ps.slot_code";
             List<?> rows = em.createNativeQuery(sql)
                     .setParameter(1, vehicleType)
@@ -393,8 +398,8 @@ public class BookingController extends BookingBaseServlet {
             }
 
             em.getTransaction().begin();
-            em.createNativeQuery("INSERT INTO dbo.Audit_log (staff_id, action, target_type, target_id, detail, created_at) "
-                    + "VALUES (?, 'STAFF_BOOKING_CREATED', 'Booking', ?, ?, SYSDATETIME())")
+            em.createNativeQuery("INSERT INTO audit_log (staff_id, action, target_type, target_id, detail, created_at) "
+                    + "VALUES (?, 'STAFF_BOOKING_CREATED', 'Booking', ?, ?, LOCALTIMESTAMP(0))")
                     .setParameter(1, staffId)
                     .setParameter(2, String.valueOf(bookingId))
                     .setParameter(3, "created_by_staff_id=" + staffId + "; slot_id=" + slotId + "; license_plate=" + licensePlate)

@@ -18,22 +18,17 @@ import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
- * Represents an uploaded file attachment associated with a customer feedback entry.
- * Stores metadata about the file (name, path, type, size) while the actual file
- * resides on the server filesystem under {@code web/uploads/feedback/{feedbackId}/}.
- *
- * <p>Maps to the "FeedbackAttachment" database table.</p>
+ * File attachment linked to a {@link SupportCase}.
+ * Maps to the {@code case_attachment} table.
  */
 @Entity
-@Table(name = "FeedbackAttachment")
+@Table(name = "case_attachment")
 @Getter
 @Setter
 @NoArgsConstructor
-public class FeedbackAttachment implements Serializable {
+public class CaseAttachment implements Serializable {
 
     private static final long serialVersionUID = 1L;
-
-    /* ── Fields ─────────────────────────────────────── */
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -41,9 +36,9 @@ public class FeedbackAttachment implements Serializable {
     @Column(name = "attachment_id")
     private Integer attachmentId;
 
-    @JoinColumn(name = "feedback_id", referencedColumnName = "feedback_id")
+    @JoinColumn(name = "case_id", referencedColumnName = "case_id")
     @ManyToOne(optional = false)
-    private Feedback feedback;
+    private SupportCase supportCase;
 
     @Basic(optional = false)
     @Column(name = "file_name")
@@ -58,13 +53,31 @@ public class FeedbackAttachment implements Serializable {
     private String fileType;
 
     @Basic(optional = false)
-    @Column(name = "file_size")
-    private Long fileSize;
+    @Column(name = "file_size_bytes")
+    private Integer fileSizeBytes;
 
     @Basic(optional = false)
     @Column(name = "uploaded_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date uploadedAt;
+    private Date uploadedAt = new Date();
 
-    /* ── Constructors ───────────────────────────────── */
+    @Override
+    public int hashCode() {
+        return attachmentId != null ? attachmentId.hashCode() : 0;
+    }
+
+    @Override
+    public boolean equals(Object object) {
+        if (!(object instanceof CaseAttachment)) {
+            return false;
+        }
+        CaseAttachment other = (CaseAttachment) object;
+        return !((this.attachmentId == null && other.attachmentId != null)
+                || (this.attachmentId != null && !this.attachmentId.equals(other.attachmentId)));
+    }
+
+    @Override
+    public String toString() {
+        return "dto.CaseAttachment[ attachmentId=" + attachmentId + " ]";
+    }
 }

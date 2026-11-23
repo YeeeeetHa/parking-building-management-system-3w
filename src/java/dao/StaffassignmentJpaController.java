@@ -14,7 +14,8 @@ import javax.persistence.EntityManagerFactory;
 import javax.persistence.TypedQuery;
 
 /**
- * Data access for staff shift assignments ({@code Staff_assignment}).
+ * Data access for staff shift assignments ({@code staff_assignment}).
+ * Enforces exclusive-arc spatial target (building XOR floor XOR area).
  */
 public class StaffassignmentJpaController extends BaseJpaDao<Staffassignment, Integer> {
 
@@ -25,8 +26,15 @@ public class StaffassignmentJpaController extends BaseJpaDao<Staffassignment, In
 
     private static final String BASE_FETCH =
             "SELECT a FROM Staffassignment a "
-            + "JOIN FETCH a.staffId JOIN FETCH a.assignedByStaffId JOIN FETCH a.buildingId "
-            + "LEFT JOIN FETCH a.floorId LEFT JOIN FETCH a.areaId LEFT JOIN FETCH a.shiftTemplateId ";
+            + "JOIN FETCH a.staffId "
+            + "JOIN FETCH a.assignedByStaffId "
+            + "LEFT JOIN FETCH a.buildingId "
+            + "LEFT JOIN FETCH a.floorId f "
+            + "LEFT JOIN FETCH f.buildingId "
+            + "LEFT JOIN FETCH a.areaId ar "
+            + "LEFT JOIN FETCH ar.floorId af "
+            + "LEFT JOIN FETCH af.buildingId "
+            + "LEFT JOIN FETCH a.shiftTemplateId ";
 
     public StaffassignmentJpaController(EntityManagerFactory emf) {
         super(emf, Staffassignment.class);
@@ -44,17 +52,20 @@ public class StaffassignmentJpaController extends BaseJpaDao<Staffassignment, In
             Staffassignment assignment = new Staffassignment();
             assignment.setStaffId(em.getReference(Staff.class, staff.getStaffId()));
             assignment.setAssignedByStaffId(em.getReference(Staff.class, assignedBy.getStaffId()));
-            assignment.setBuildingId(em.getReference(Building.class, building.getBuildingId()));
-            if (floor != null) {
-                assignment.setFloorId(em.getReference(Floor.class, floor.getFloorId()));
-            }
-            if (area != null) {
+
+            // Exclusive-arc spatial scope: deepest target only (area > floor > building)
+            if (area != null && area.getAreaId() != null) {
                 assignment.setAreaId(em.getReference(Parkingarea.class, area.getAreaId()));
+            } else if (floor != null && floor.getFloorId() != null) {
+                assignment.setFloorId(em.getReference(Floor.class, floor.getFloorId()));
+            } else if (building != null && building.getBuildingId() != null) {
+                assignment.setBuildingId(em.getReference(Building.class, building.getBuildingId()));
             }
+
             if (template != null && template.getShiftTemplateId() != null) {
                 assignment.setShiftTemplateId(em.getReference(Shifttemplate.class, template.getShiftTemplateId()));
             }
-            assignment.setDutyType(dutyType);
+            assignment.setDutyType(dutyType != null ? dutyType.trim().toUpperCase() : "BOTH");
             assignment.setStartAt(startAt);
             assignment.setEndAt(endAt);
             assignment.setStatus(STATUS_SCHEDULED);
@@ -81,10 +92,20 @@ public class StaffassignmentJpaController extends BaseJpaDao<Staffassignment, In
                 throw new IllegalStateException("ONLY_SCHEDULED_EDITABLE");
             }
             assignment.setStaffId(em.getReference(Staff.class, staff.getStaffId()));
-            assignment.setBuildingId(em.getReference(Building.class, building.getBuildingId()));
-            assignment.setFloorId(floor == null ? null : em.getReference(Floor.class, floor.getFloorId()));
-            assignment.setAreaId(area == null ? null : em.getReference(Parkingarea.class, area.getAreaId()));
-            assignment.setDutyType(dutyType);
+            if (area != null && area.getAreaId() != null) {
+                assignment.setBuildingId(null);
+                assignment.setFloorId(null);
+                assignment.setAreaId(em.getReference(Parkingarea.class, area.getAreaId()));
+            } else if (floor != null && floor.getFloorId() != null) {
+                assignment.setBuildingId(null);
+                assignment.setFloorId(em.getReference(Floor.class, floor.getFloorId()));
+                assignment.setAreaId(null);
+            } else if (building != null && building.getBuildingId() != null) {
+                assignment.setBuildingId(em.getReference(Building.class, building.getBuildingId()));
+                assignment.setFloorId(null);
+                assignment.setAreaId(null);
+            }
+            assignment.setDutyType(dutyType != null ? dutyType.trim().toUpperCase() : "BOTH");
             assignment.setStartAt(startAt);
             assignment.setEndAt(endAt);
             assignment.setNote(note);
@@ -132,7 +153,11 @@ public class StaffassignmentJpaController extends BaseJpaDao<Staffassignment, In
             StringBuilder jpql = new StringBuilder(BASE_FETCH.replace("SELECT a ", "SELECT DISTINCT a ") + "WHERE 1=1");
             if (from != null) jpql.append(" AND a.endAt >= :from");
             if (to != null) jpql.append(" AND a.startAt <= :to");
-            if (buildingId != null) jpql.append(" AND a.buildingId.buildingId = :buildingId");
+            if (buildingId != null) {
+                jpql.append(" AND (a.buildingId.buildingId = :buildingId"
+                        + " OR a.floorId.buildingId.buildingId = :buildingId"
+                        + " OR a.areaId.floorId.buildingId.buildingId = :buildingId)");
+            }
             if (status != null && !status.trim().isEmpty()) jpql.append(" AND UPPER(a.status) = :status");
             if (staffId != null) jpql.append(" AND a.staffId.staffId = :staffId");
             jpql.append(" ORDER BY a.startAt ASC, a.assignmentId ASC");
@@ -186,8 +211,10 @@ public class StaffassignmentJpaController extends BaseJpaDao<Staffassignment, In
             return 0L;
         }
         return withEm(em -> {
-            String jpql = "SELECT COUNT(a) FROM Staffassignment a WHERE a.buildingId.buildingId = :buildingId "
-                    + "AND a.floorId.floorId = :floorId AND UPPER(a.status) IN ('SCHEDULED', 'ACTIVE')"
+            String jpql = "SELECT COUNT(a) FROM Staffassignment a LEFT JOIN a.floorId f LEFT JOIN a.areaId ar LEFT JOIN ar.floorId af "
+                    + "WHERE (f.floorId = :floorId OR af.floorId = :floorId) "
+                    + "AND (f.buildingId.buildingId = :buildingId OR af.buildingId.buildingId = :buildingId) "
+                    + "AND UPPER(a.status) IN ('SCHEDULED', 'ACTIVE')"
                     + (excludeAssignmentId != null ? " AND a.assignmentId <> :excludeId" : "")
                     + postWindowPredicate(shiftTemplateId);
             TypedQuery<Long> query = em.createQuery(jpql, Long.class)
@@ -216,7 +243,8 @@ public class StaffassignmentJpaController extends BaseJpaDao<Staffassignment, In
         }
         return withEm(em -> {
             String jpql = BASE_FETCH + "WHERE a.staffId.staffId = :staffId "
-                    + "AND a.buildingId.buildingId = :buildingId AND a.floorId.floorId = :floorId "
+                    + "AND (a.floorId.floorId = :floorId OR a.areaId.floorId.floorId = :floorId) "
+                    + "AND (a.floorId.buildingId.buildingId = :buildingId OR a.areaId.floorId.buildingId.buildingId = :buildingId) "
                     + "AND UPPER(a.status) IN ('SCHEDULED', 'ACTIVE')"
                     + postWindowPredicate(shiftTemplateId) + " ORDER BY a.startAt ASC";
             TypedQuery<Staffassignment> query = em.createQuery(jpql, Staffassignment.class)
@@ -268,14 +296,14 @@ public class StaffassignmentJpaController extends BaseJpaDao<Staffassignment, In
     public List<Floor> listActiveFloorsByBuilding(Integer buildingId) {
         return buildingId == null ? Collections.emptyList() : queryList(
                 "SELECT f FROM Floor f LEFT JOIN FETCH f.buildingId WHERE f.buildingId.buildingId = ?1 "
-                + "AND (f.isActive = true OR UPPER(f.status) = 'ACTIVE') ORDER BY f.floorCode",
+                + "AND UPPER(f.status) = 'ACTIVE' ORDER BY f.floorCode",
                 Floor.class, buildingId);
     }
 
     public List<Parkingarea> listActiveAreasByFloor(Integer floorId) {
         return floorId == null ? Collections.emptyList() : queryList(
                 "SELECT a FROM Parkingarea a LEFT JOIN FETCH a.floorId WHERE a.floorId.floorId = ?1 "
-                + "AND (a.isActive = true OR UPPER(a.status) = 'ACTIVE') ORDER BY a.areaCode",
+                + "AND UPPER(a.status) = 'ACTIVE' ORDER BY a.areaCode",
                 Parkingarea.class, floorId);
     }
 

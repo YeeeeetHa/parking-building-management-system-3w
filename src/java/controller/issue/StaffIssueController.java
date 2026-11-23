@@ -17,8 +17,9 @@ import controller.BaseHttpServlet;
 import dao.AuditlogJpaController;
 import dao.CustomerIssueJpaController;
 import dao.IssueAttachmentJpaController;
-import dto.Customerissue;
+import dto.Booking;
 import dto.Staff;
+import dto.SupportCase;
 import dto.Ticket;
 import utils.AuthUtils;
 import utils.GmailNotifier;
@@ -71,21 +72,22 @@ public class StaffIssueController extends BaseHttpServlet {
             String q = CustomerIssueSupport.lower(CustomerIssueSupport.trim(request.getParameter("q")));
 
             String contextPath = request.getContextPath();
-            List<Customerissue> issues = issueDao.findAllIssues();
+            List<SupportCase> issues = issueDao.findAllIssues();
             List<Object> items = new ArrayList<>();
-            for (Customerissue issue : issues) {
+            for (SupportCase issue : issues) {
                 if (!statusFilter.isEmpty() && !"all".equals(statusFilter)
                         && !statusFilter.equals(CustomerIssueSupport.lower(issue.getStatus()))) continue;
                 if (!typeFilter.isEmpty() && !"all".equals(typeFilter)
-                        && !typeFilter.equals(CustomerIssueSupport.lower(issue.getIssueType()))) continue;
+                        && !typeFilter.equals(CustomerIssueSupport.lower(issue.getCaseType()))) continue;
                 if (!priorityFilter.isEmpty() && !"all".equals(priorityFilter)
                         && !priorityFilter.equals(CustomerIssueSupport.lower(issue.getPriority()))) continue;
                 if (!q.isEmpty() && !CustomerIssueSupport.matchesQuery(issue, q)) continue;
-                Ticket latestTicket = issue.getBooking() != null
-                        ? issueDao.findLatestTicketByBookingId(issue.getBooking().getBookingId()) : null;
+                Booking booking = CustomerIssueSupport.resolveBooking(issue);
+                Ticket latestTicket = issue.getTicket() != null ? issue.getTicket()
+                        : (booking != null ? issueDao.findLatestTicketByBookingId(booking.getBookingId()) : null);
                 items.add(CustomerIssueSupport.issueMap(
                         issue, CustomerIssueSupport.sessionMap(issue, latestTicket),
-                        issueAttachmentDao.findByIssueId(issue.getCustomerIssueId()), contextPath));
+                        issueAttachmentDao.findByIssueId(issue.getCaseId()), contextPath));
             }
             JsonResponse.ok(response, "items", items);
         } catch (RuntimeException exception) {
@@ -134,7 +136,8 @@ public class StaffIssueController extends BaseHttpServlet {
             }
 
             Staff handledBy = CustomerIssueSupport.resolveStaff(sessionDao, token);
-            Customerissue updated = issueDao.updateIssue(issueId, status,
+            String normalizedStatus = status.toUpperCase();
+            SupportCase updated = issueDao.updateIssue(issueId, normalizedStatus,
                     CustomerIssueSupport.emptyToNull(staffResponse),
                     CustomerIssueSupport.emptyToNull(staffNote), handledBy);
             if (updated == null) {
@@ -142,8 +145,8 @@ public class StaffIssueController extends BaseHttpServlet {
                 return;
             }
 
-            recordIssueAudit(handledBy, "CUSTOMER_ISSUE_UPDATED", issueId, "status=" + status);
-            sendIssueEmailAsync(updated, status, "issue-response-email-" + issueId);
+            recordIssueAudit(handledBy, "CUSTOMER_ISSUE_UPDATED", issueId, "status=" + normalizedStatus);
+            sendIssueEmailAsync(updated, normalizedStatus, "issue-response-email-" + issueId);
             JsonResponse.ok(response);
         } catch (RuntimeException exception) {
             log("Unable to update issue.", exception);
@@ -174,9 +177,9 @@ public class StaffIssueController extends BaseHttpServlet {
 
             String endpointAction = segs[1];
             if ("resolve".equals(endpointAction)) {
-                handleTerminalStatus(request, response, token, issueId, "resolved", "CUSTOMER_ISSUE_RESOLVED");
+                handleTerminalStatus(request, response, token, issueId, "RESOLVED", "CUSTOMER_ISSUE_RESOLVED");
             } else if ("close".equals(endpointAction)) {
-                handleTerminalStatus(request, response, token, issueId, "closed", "CUSTOMER_ISSUE_CLOSED");
+                handleTerminalStatus(request, response, token, issueId, "CLOSED", "CUSTOMER_ISSUE_CLOSED");
             } else if ("actions".equals(endpointAction)) {
                 handleOperationalAction(request, response, token, issueId);
             } else {
@@ -198,7 +201,7 @@ public class StaffIssueController extends BaseHttpServlet {
         String staffNote = CustomerIssueSupport.trim(extractParam(request, json, form, "staffNote"));
 
         Staff handledBy = CustomerIssueSupport.resolveStaff(sessionDao, token);
-        Customerissue updated = issueDao.updateIssue(issueId, targetStatus,
+        SupportCase updated = issueDao.updateIssue(issueId, targetStatus,
                 CustomerIssueSupport.emptyToNull(staffResponse),
                 CustomerIssueSupport.emptyToNull(staffNote), handledBy);
         if (updated == null) {
@@ -231,14 +234,14 @@ public class StaffIssueController extends BaseHttpServlet {
         String staffResponse = CustomerIssueSupport.trim(extractParam(request, json, form, "staffResponse"));
         String staffNote = CustomerIssueSupport.trim(extractParam(request, json, form, "staffNote"));
 
-        Customerissue issue = issueDao.findIssue(issueId);
+        SupportCase issue = issueDao.findIssue(issueId);
         if (issue == null) {
             JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
             return;
         }
 
-        String issueType = CustomerIssueSupport.lower(issue.getIssueType());
-        boolean linkedBooking = issue.getBooking() != null;
+        String issueType = CustomerIssueSupport.lower(issue.getCaseType());
+        boolean linkedBooking = CustomerIssueSupport.resolveBooking(issue) != null;
         if ("relocate".equals(action)
                 && !"occupied_slot".equals(issueType) && !"slot_maintenance".equals(issueType)) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
@@ -257,9 +260,9 @@ public class StaffIssueController extends BaseHttpServlet {
             return;
         }
 
-        String status = "reject".equals(action) ? "rejected" : "resolved";
+        String status = "reject".equals(action) ? "REJECTED" : "RESOLVED";
         Staff handledBy = CustomerIssueSupport.resolveStaff(sessionDao, token);
-        Customerissue updated = issueDao.applyAction(issueId, status, action,
+        SupportCase updated = issueDao.applyAction(issueId, status, action.toUpperCase(),
                 CustomerIssueSupport.emptyToNull(staffResponse),
                 CustomerIssueSupport.emptyToNull(staffNote), handledBy);
         if (updated == null) {
@@ -281,7 +284,7 @@ public class StaffIssueController extends BaseHttpServlet {
         }
     }
 
-    private void sendIssueEmailAsync(Customerissue updated, String status, String threadName) {
+    private void sendIssueEmailAsync(SupportCase updated, String status, String threadName) {
         new Thread(new Runnable() {
             @Override
             public void run() {

@@ -19,11 +19,10 @@ import javax.persistence.TemporalType;
 
 /**
  * Represents a parking building structure within the management system.
- * A Building is the top-level container in the facility hierarchy (Building -> Floor -> Zone -> Slot).
- * Maps to the "Building" database table.
+ * Maps to the {@code building} table.
  */
 @Entity
-@Table(name = "Building")
+@Table(name = "building")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -31,77 +30,46 @@ public class Building implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    /* ── Fields ─────────────────────────────────────── */
-
-    /**
-     * Unique auto-increment identifier for the building.
-     * Maps to the "building_id" column.
-     */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Basic(optional = false)
     @Column(name = "building_id")
     private Integer buildingId;
 
-    /**
-     * Short unique code identifying the building (e.g., "B01", "B02").
-     * Maps to the "code" column.
-     */
     @Basic(optional = false)
     @Column(name = "code")
     private String code;
 
-    /**
-     * Display name of the building (e.g., "Main Parking Structure").
-     * Maps to the "name" column.
-     */
     @Basic(optional = false)
     @Column(name = "name")
     private String name;
 
-    /**
-     * Physical address or notes about the building location.
-     * Maps to the "address" column.
-     */
     @Column(name = "address")
     private String address;
 
-    /**
-     * Operational status of the building ("ACTIVE" or "INACTIVE").
-     * Deactivation is preferred over deletion when floors/slots exist.
-     */
     @Basic(optional = false)
     @Column(name = "status")
     private String status = "ACTIVE";
 
-    /**
-     * Timestamp when the building record was created in the system.
-     * Maps to the "created_at" column.
-     */
-    @Column(name = "created_at", insertable = false, updatable = false)
+    @Basic(optional = false)
+    @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date createdAt;
+    private Date createdAt = new Date();
 
-    /**
-     * List of floors belonging to this building.
-     * Mapped by the "buildingId" field in the Floor entity.
-     */
     @OneToMany(mappedBy = "buildingId")
     private List<Floor> floorList;
 
-    /* ── Constructors ───────────────────────────────── */
+    public Building(Integer buildingId) {
+        this.buildingId = buildingId;
+    }
 
     public String getStatus() {
         return status != null ? status : "ACTIVE";
     }
 
-    /* ── Overrides ──────────────────────────────────── */
-
     @Override
     public int hashCode() {
-        int hash = 0;
-        hash += (buildingId != null ? buildingId.hashCode() : 0);
-        return hash;
+        return buildingId != null ? buildingId.hashCode() : 0;
     }
 
     @Override
@@ -110,10 +78,8 @@ public class Building implements Serializable {
             return false;
         }
         Building other = (Building) object;
-        if ((this.buildingId == null && other.buildingId != null) || (this.buildingId != null && !this.buildingId.equals(other.buildingId))) {
-            return false;
-        }
-        return true;
+        return !((this.buildingId == null && other.buildingId != null)
+                || (this.buildingId != null && !this.buildingId.equals(other.buildingId)));
     }
 
     @Override

@@ -22,54 +22,68 @@ import javax.persistence.EntityManagerFactory;
 public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private static final String SETTLED_PAYMENT_PREDICATE =
-            "LOWER(LTRIM(RTRIM(p.status))) IN ('paid','verified','completed','success')";
+            "UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED') AND p.transaction_type = 'CHARGE'";
+    private static final String SETTLED_LEDGER_STATUS =
+            "UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED','REFUNDED')";
     private static final String SOURCE_EXPRESSION =
             "CASE WHEN t.monthly_pass_id IS NOT NULL THEN 'MONTHLY_PASS' "
-            + "WHEN UPPER(LTRIM(RTRIM(COALESCE(b.source_type,'')))) = 'WALK_IN' THEN 'WALK_IN' "
+            + "WHEN UPPER(BTRIM(COALESCE(b.source_type,''))) = 'WALK_IN' THEN 'WALK_IN' "
             + "ELSE 'STANDARD_BOOKING' END";
     private static final String PAYMENT_SOURCE_EXPRESSION =
-            "COALESCE(NULLIF(UPPER(LTRIM(RTRIM(p.revenue_source))),'')," + SOURCE_EXPRESSION + ")";
+            "COALESCE(NULLIF(UPPER(BTRIM(p.revenue_source)),'')," + SOURCE_EXPRESSION + ")";
     private static final String CORE_PAYMENT_AMOUNT =
-            "CASE WHEN COALESCE(p.final_amount,0) > COALESCE(p.overdue_fee,0) "
-            + "THEN COALESCE(p.final_amount,0) - COALESCE(p.overdue_fee,0) ELSE 0 END";
+            "CASE WHEN COALESCE(p.net_amount,0) > COALESCE(p.overdue_fee,0) "
+            + "THEN COALESCE(p.net_amount,0) - COALESCE(p.overdue_fee,0) ELSE 0 END";
     private static final String OVERDUE_PAYMENT_AMOUNT = "COALESCE(p.overdue_fee,0)";
-    private static final String MONTHLY_PASS_PURCHASE_DATE = "mp.start_date";
+    private static final String MONTHLY_PASS_PURCHASE_DATE = "CAST(mp.start_date AS timestamp)";
     private static final String MONTHLY_PASS_RENEWAL_DATE =
-            "DATEADD(day,1,CONVERT(date,mpr.previous_end_date))";
+            "CAST((mpr.previous_end_date + INTERVAL '1 day') AS timestamp)";
+
     private static final String BOOKING_FACILITY_JOINS =
-            " LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id"
-            + " LEFT JOIN dbo.Parking_area a ON a.area_id = s.area_id"
-            + " LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id"
-            + " LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = b.vehicle_type_id";
+            " LEFT JOIN vehicle bv ON bv.vehicle_id = b.vehicle_id"
+            + " LEFT JOIN parking_slot s ON s.slot_id = b.slot_id"
+            + " LEFT JOIN parking_area a ON a.area_id = s.area_id"
+            + " LEFT JOIN floor f ON f.floor_id = a.floor_id"
+            + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = COALESCE(bv.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id)";
+
     private static final String TICKET_RELATIONS =
-            " LEFT JOIN dbo.Booking b ON t.booking_id = b.booking_id"
-            + " OR (t.booking_id IS NULL AND t.note = 'BOOKING_ID=' + CAST(b.booking_id AS varchar(20)))"
-            + " LEFT JOIN dbo.Vehicle v ON t.vehicle_id = v.vehicle_id"
-            + " LEFT JOIN dbo.Monthly_pass mp ON t.monthly_pass_id = mp.pass_id"
-            + " LEFT JOIN dbo.Monthly_pass_plan mpp ON mp.plan_id = mpp.plan_id"
-            + " LEFT JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id"
-            + " LEFT JOIN dbo.Parking_area a ON a.area_id = COALESCE(s.area_id, mpp.area_id)"
-            + " LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id"
-            + " LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = "
-            + "COALESCE(b.vehicle_type_id, v.vehicle_type_id, mp.vehicle_type_id)";
+            " LEFT JOIN booking b ON t.booking_id = b.booking_id"
+            + " LEFT JOIN customer c ON c.customer_id = b.customer_id"
+            + " LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id)"
+            + " LEFT JOIN monthly_pass mp ON t.monthly_pass_id = mp.pass_id"
+            + " LEFT JOIN monthly_pass_plan mpp ON mp.plan_id = mpp.plan_id"
+            + " LEFT JOIN parking_slot s ON b.slot_id = s.slot_id"
+            + " LEFT JOIN parking_area a ON a.area_id = COALESCE(s.area_id, mpp.area_id)"
+            + " LEFT JOIN floor f ON f.floor_id = a.floor_id"
+            + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = "
+            + "COALESCE(v.vehicle_type_id, s.vehicle_type_id, mpp.vehicle_type_id)";
+
+    private static final String PAYMENT_RELATIONS =
+            " LEFT JOIN payment parent_p ON parent_p.payment_id = p.parent_payment_id"
+            + " LEFT JOIN overstay_debt od ON od.overstay_debt_id = COALESCE(p.overstay_debt_id, parent_p.overstay_debt_id)"
+            + " LEFT JOIN monthly_pass_renewal mpr ON mpr.renewal_id = COALESCE(p.pass_renewal_id, parent_p.pass_renewal_id)"
+            + " LEFT JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id"
+            + " LEFT JOIN monthly_pass_plan mpp ON mp.plan_id = mpp.plan_id"
+            + " LEFT JOIN ticket t ON t.ticket_id = COALESCE(p.ticket_id, parent_p.ticket_id, od.ticket_id)"
+            + " LEFT JOIN booking b ON b.booking_id = COALESCE(p.booking_id, parent_p.booking_id, t.booking_id, od.booking_id)"
+            + " LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id, mp.vehicle_id)"
+            + " LEFT JOIN customer c ON c.customer_id = COALESCE(b.customer_id, mp.customer_id, v.customer_id)"
+            + " LEFT JOIN parking_slot s ON b.slot_id = s.slot_id"
+            + " LEFT JOIN parking_area a ON a.area_id = COALESCE(s.area_id, mpp.area_id)"
+            + " LEFT JOIN floor f ON f.floor_id = a.floor_id"
+            + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = "
+            + "COALESCE(v.vehicle_type_id, s.vehicle_type_id, mpp.vehicle_type_id)";
+
     private static final String ADJUSTMENT_FROM =
-            " FROM dbo.Revenue_adjustment ra"
-            + " LEFT JOIN dbo.Refund_exception re ON re.refund_exception_id = ra.exception_id"
-            + " LEFT JOIN dbo.Payment p ON p.payment_id = ra.payment_id"
-            + " LEFT JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id"
-            + " LEFT JOIN dbo.Booking b ON b.booking_id = COALESCE(t.booking_id, ra.booking_id)"
-            + " LEFT JOIN dbo.Vehicle v ON t.vehicle_id = v.vehicle_id"
-            + " LEFT JOIN dbo.Monthly_pass mp ON t.monthly_pass_id = mp.pass_id"
-            + " LEFT JOIN dbo.Monthly_pass_plan mpp ON mp.plan_id = mpp.plan_id"
-            + " LEFT JOIN dbo.Parking_slot s ON b.slot_id = s.slot_id"
-            + " LEFT JOIN dbo.Parking_area a ON a.area_id = COALESCE(s.area_id, mpp.area_id)"
-            + " LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id"
-            + " LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = "
-            + "COALESCE(b.vehicle_type_id, v.vehicle_type_id, mp.vehicle_type_id)";
+            " FROM payment p"
+            + " LEFT JOIN operational_exception oe ON oe.exception_id = p.exception_id"
+            + PAYMENT_RELATIONS;
+
     private static final String PASS_PLAN_JOINS =
-            " JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id=mp.plan_id"
-            + " LEFT JOIN dbo.Parking_area a ON a.area_id=mpp.area_id"
-            + " LEFT JOIN dbo.Floor f ON f.floor_id=a.floor_id";
+            " JOIN vehicle pv ON pv.vehicle_id = mp.vehicle_id"
+            + " JOIN monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id"
+            + " LEFT JOIN parking_area a ON a.area_id = mpp.area_id"
+            + " LEFT JOIN floor f ON f.floor_id = a.floor_id";
 
     public AnalyticsJpaController(EntityManagerFactory emf) {
         super(emf);
@@ -79,21 +93,21 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         return withEm(em -> {
             FilterOptions result = new FilterOptions();
             addOptions(result.buildings, nativeRows(em,
-                    "SELECT building_id, CONCAT(code, ' / ', name) FROM dbo.Building "
-                    + "WHERE UPPER(LTRIM(RTRIM(status))) = 'ACTIVE' ORDER BY code"));
+                    "SELECT building_id, CONCAT(code, ' / ', name) FROM building "
+                    + "WHERE UPPER(BTRIM(status)) = 'ACTIVE' ORDER BY code"));
             for (Object[] row : nativeRows(em,
-                    "SELECT floor_id, COALESCE(NULLIF(name, ''), floor_code), building_id FROM dbo.Floor "
-                    + "WHERE is_active = 1 ORDER BY floor_code")) {
+                    "SELECT floor_id, COALESCE(NULLIF(name, ''), floor_code), building_id FROM floor "
+                    + "WHERE UPPER(BTRIM(status)) = 'ACTIVE' ORDER BY floor_code")) {
                 result.floors.add(new FloorOption(toInt(row[0]), toStr(row[1]), toNullableInt(row[2])));
             }
             for (Object[] row : nativeRows(em,
                     "SELECT a.area_id, CONCAT(COALESCE(f.floor_code, 'Unassigned'), ' / ', a.area_code), a.floor_id "
-                    + "FROM dbo.Parking_area a LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
-                    + "WHERE a.is_active = 1 ORDER BY f.floor_code, a.area_code")) {
+                    + "FROM parking_area a LEFT JOIN floor f ON f.floor_id = a.floor_id "
+                    + "WHERE UPPER(BTRIM(a.status)) = 'ACTIVE' ORDER BY f.floor_code, a.area_code")) {
                 result.areas.add(new AreaOption(toInt(row[0]), toStr(row[1]), toNullableInt(row[2])));
             }
             addOptions(result.vehicleTypes, nativeRows(em,
-                    "SELECT vehicle_type_id, type_name FROM dbo.Vehicle_type WHERE is_active = 1 ORDER BY type_name"));
+                    "SELECT vehicle_type_id, type_name FROM vehicle_type WHERE is_active = TRUE ORDER BY type_name"));
             Collections.addAll(result.revenueSources, "WALK_IN", "STANDARD_BOOKING", "MONTHLY_PASS", "OVERDUE_FEE", "REFUND");
             return result;
         });
@@ -141,13 +155,13 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private void loadSystemTotals(EntityManager em, SystemTotals totals) {
         Object[] row = nativeSingleRow(em,
                 "SELECT "
-                + "(SELECT COUNT(*) FROM dbo.Building WHERE UPPER(LTRIM(RTRIM(status))) <> 'REMOVED'), "
-                + "(SELECT COUNT(*) FROM dbo.Floor WHERE UPPER(LTRIM(RTRIM(status))) <> 'REMOVED'), "
-                + "(SELECT COUNT(*) FROM dbo.Parking_area WHERE UPPER(LTRIM(RTRIM(status))) <> 'REMOVED'), "
-                + "(SELECT COUNT(*) FROM dbo.Monthly_pass_plan WHERE is_active = 1), "
-                + "(SELECT COUNT(*) FROM dbo.Vehicle_type WHERE is_active = 1), "
-                + "(SELECT COUNT(*) FROM dbo.Customer), "
-                + "(SELECT COUNT(*) FROM dbo.Staff)");
+                + "(SELECT COUNT(*) FROM building WHERE UPPER(BTRIM(status)) IN ('ACTIVE','MAINTENANCE')), "
+                + "(SELECT COUNT(*) FROM floor WHERE UPPER(BTRIM(status)) IN ('ACTIVE','MAINTENANCE')), "
+                + "(SELECT COUNT(*) FROM parking_area WHERE UPPER(BTRIM(status)) IN ('ACTIVE','MAINTENANCE')), "
+                + "(SELECT COUNT(*) FROM monthly_pass_plan WHERE is_active = TRUE), "
+                + "(SELECT COUNT(*) FROM vehicle_type WHERE is_active = TRUE), "
+                + "(SELECT COUNT(*) FROM customer), "
+                + "(SELECT COUNT(*) FROM staff)");
         totals.buildings = toInt(row[0]);
         totals.floors = toInt(row[1]);
         totals.zones = toInt(row[2]);
@@ -161,48 +175,55 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<Object> visitParams = dateParams(filter);
         String visitFilters = ticketFilters(filter, visitParams);
         signals.visitedVehicles = toInt(nativeScalar(em,
-                "SELECT COUNT(DISTINCT COALESCE(CAST(t.vehicle_id AS varchar(30)), "
-                + "NULLIF(COALESCE(t.license_plate_snapshot,b.license_plate),''))) "
-                + "FROM dbo.Ticket t" + TICKET_RELATIONS
+                "SELECT COUNT(DISTINCT COALESCE(CAST(t.vehicle_id AS varchar(30)), NULLIF(v.license_plate, ''))) "
+                + "FROM ticket t" + TICKET_RELATIONS
                 + " WHERE t.entry_time >= ? AND t.entry_time < ?" + visitFilters, visitParams));
 
         List<Object> refundParams = dateParams(filter);
         String refundFilters = adjustmentFilters(filter, refundParams);
         signals.refundedCustomers = toInt(nativeScalar(em,
-                "SELECT COUNT(DISTINCT COALESCE(CAST(b.customer_id AS varchar(30)), "
-                + "NULLIF(LOWER(LTRIM(RTRIM(b.customer_email))),''), "
-                + "NULLIF(LOWER(LTRIM(RTRIM(re.customer_email))),'')))" + ADJUSTMENT_FROM
-                + " WHERE ra.created_at >= ? AND ra.created_at < ? "
-                + "AND LOWER(ra.adjustment_type) = 'refund' AND LOWER(ra.status) = 'posted'"
+                "SELECT COUNT(DISTINCT COALESCE(CAST(c.customer_id AS varchar(30)), "
+                + "NULLIF(LOWER(BTRIM(c.email)), '')))" + ADJUSTMENT_FROM
+                + " WHERE p.payment_time >= ? AND p.payment_time < ? "
+                + "AND UPPER(BTRIM(p.transaction_type)) = 'REFUND' AND " + SETTLED_LEDGER_STATUS
                 + refundFilters, refundParams));
 
         signals.blacklistedAccounts = countFiltered(em, filter,
-                "SELECT COUNT(DISTINCT bl.blacklist_id) FROM dbo.Blacklist bl "
-                + "LEFT JOIN dbo.Overstay_debt od ON od.overstay_debt_id = bl.source_debt_id "
-                + "LEFT JOIN dbo.Booking b ON b.booking_id = od.booking_id" + BOOKING_FACILITY_JOINS
+                "SELECT COUNT(DISTINCT bl.blacklist_id) FROM blacklist_entry bl "
+                + "LEFT JOIN overstay_debt od ON od.overstay_debt_id = bl.source_debt_id "
+                + "LEFT JOIN booking b ON b.booking_id = COALESCE(bl.booking_id, od.booking_id)" + BOOKING_FACILITY_JOINS
                 + " WHERE bl.created_at >= ? AND bl.created_at < ?");
         signals.customerDebts = countFiltered(em, filter,
-                "SELECT COUNT(DISTINCT od.overstay_debt_id) FROM dbo.Overstay_debt od "
-                + "JOIN dbo.Booking b ON b.booking_id = od.booking_id" + BOOKING_FACILITY_JOINS
+                "SELECT COUNT(DISTINCT od.overstay_debt_id) FROM overstay_debt od "
+                + "LEFT JOIN ticket tk ON tk.ticket_id = od.ticket_id "
+                + "LEFT JOIN booking b ON b.booking_id = COALESCE(od.booking_id, tk.booking_id)" + BOOKING_FACILITY_JOINS
                 + " WHERE od.created_at >= ? AND od.created_at < ? "
-                + "AND UPPER(LTRIM(RTRIM(od.status))) IN ('PENDING','BLACKLISTED')");
+                + "AND UPPER(BTRIM(od.status)) IN ('PENDING','BLACKLISTED')");
         signals.issues = countFiltered(em, filter,
-                "SELECT COUNT(DISTINCT ci.customer_issue_id) FROM dbo.Customer_issue ci "
-                + "LEFT JOIN dbo.Ticket t ON t.ticket_id = ci.ticket_id "
-                + "LEFT JOIN dbo.Booking b ON b.booking_id = COALESCE(ci.booking_id,t.booking_id) "
-                + "LEFT JOIN dbo.Monthly_pass mp ON mp.pass_id = ci.pass_id "
-                + "LEFT JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id "
-                + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
-                + "LEFT JOIN dbo.Parking_area a ON a.area_id = COALESCE(s.area_id,mpp.area_id) "
-                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
-                + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = COALESCE(b.vehicle_type_id,mp.vehicle_type_id) "
-                + "WHERE ci.created_at >= ? AND ci.created_at < ?");
+                "SELECT COUNT(DISTINCT sc.case_id) FROM support_case sc "
+                + "LEFT JOIN ticket t ON t.ticket_id = sc.ticket_id "
+                + "LEFT JOIN booking b ON b.booking_id = COALESCE(sc.booking_id, t.booking_id) "
+                + "LEFT JOIN monthly_pass mp ON mp.pass_id = sc.pass_id "
+                + "LEFT JOIN monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id "
+                + "LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id, mp.vehicle_id) "
+                + "LEFT JOIN parking_slot s ON s.slot_id = b.slot_id "
+                + "LEFT JOIN parking_area a ON a.area_id = COALESCE(s.area_id, mpp.area_id) "
+                + "LEFT JOIN floor f ON f.floor_id = a.floor_id "
+                + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = COALESCE(v.vehicle_type_id, mpp.vehicle_type_id) "
+                + "WHERE UPPER(BTRIM(sc.case_category)) = 'ISSUE' AND sc.created_at >= ? AND sc.created_at < ?");
         signals.feedbacks = countFiltered(em, filter,
-                "SELECT COUNT(DISTINCT fb.feedback_id) FROM dbo.Feedback fb LEFT JOIN dbo.Booking b ON "
-                + "(fb.customer_id IS NOT NULL AND b.customer_id = fb.customer_id) OR "
-                + "(NULLIF(LTRIM(RTRIM(fb.email)),'') IS NOT NULL AND LOWER(LTRIM(RTRIM(b.customer_email))) = LOWER(LTRIM(RTRIM(fb.email)))) OR "
-                + "(NULLIF(LTRIM(RTRIM(fb.license_plate)),'') IS NOT NULL AND UPPER(LTRIM(RTRIM(b.license_plate))) = UPPER(LTRIM(RTRIM(fb.license_plate))))"
-                + BOOKING_FACILITY_JOINS + " WHERE fb.created_at >= ? AND fb.created_at < ?");
+                "SELECT COUNT(DISTINCT sc.case_id) FROM support_case sc "
+                + "LEFT JOIN customer cust ON cust.customer_id = sc.customer_id "
+                + "LEFT JOIN booking b ON "
+                + "(sc.customer_id IS NOT NULL AND b.customer_id = sc.customer_id) OR "
+                + "(NULLIF(BTRIM(sc.guest_email), '') IS NOT NULL AND EXISTS ("
+                + "  SELECT 1 FROM customer fc WHERE fc.customer_id = b.customer_id "
+                + "  AND LOWER(BTRIM(fc.email)) = LOWER(BTRIM(sc.guest_email)))) OR "
+                + "(NULLIF(BTRIM(sc.guest_plate), '') IS NOT NULL AND EXISTS ("
+                + "  SELECT 1 FROM vehicle fv WHERE fv.vehicle_id = b.vehicle_id "
+                + "  AND UPPER(BTRIM(fv.license_plate)) = UPPER(BTRIM(sc.guest_plate))))"
+                + BOOKING_FACILITY_JOINS
+                + " WHERE UPPER(BTRIM(sc.case_category)) = 'FEEDBACK' AND sc.created_at >= ? AND sc.created_at < ?");
     }
 
     private int countFiltered(EntityManager em, AnalyticsFilter filter, String baseSql) {
@@ -214,34 +235,31 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private void loadSlotSnapshot(EntityManager em, AnalyticsFilter filter, DashboardData data) {
         String slotTicketJoin =
-                "FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON a.area_id = s.area_id "
-                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
-                + "LEFT JOIN dbo.Booking filtered_booking ON filtered_booking.slot_id = s.slot_id "
-                + "LEFT JOIN dbo.Ticket filtered_ticket ON ("
-                + "filtered_ticket.booking_id = filtered_booking.booking_id OR "
-                + "(filtered_ticket.booking_id IS NULL AND filtered_ticket.note = "
-                + "'BOOKING_ID=' + CAST(filtered_booking.booking_id AS varchar(20)))) "
+                "FROM parking_slot s JOIN parking_area a ON a.area_id = s.area_id "
+                + "LEFT JOIN floor f ON f.floor_id = a.floor_id "
+                + "LEFT JOIN booking filtered_booking ON filtered_booking.slot_id = s.slot_id "
+                + "LEFT JOIN ticket filtered_ticket ON filtered_ticket.booking_id = filtered_booking.booking_id "
                 + "AND filtered_ticket.entry_time >= ? AND filtered_ticket.entry_time < ? "
                 + "AND filtered_ticket.check_out_time IS NULL ";
         String occupiedExpr =
-                "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
-                + "AND (UPPER(LTRIM(RTRIM(s.status))) = 'OCCUPIED' OR filtered_ticket.ticket_id IS NOT NULL) THEN s.slot_id END)";
+                "COUNT(DISTINCT CASE WHEN UPPER(BTRIM(s.status)) <> 'DISABLED' "
+                + "AND (UPPER(BTRIM(s.status)) = 'OCCUPIED' OR filtered_ticket.ticket_id IS NOT NULL) THEN s.slot_id END)";
 
         List<Object> params = dateParams(filter);
         String where = slotFilters(filter, params);
         Object[] summary = nativeSingleRow(em,
                 "SELECT COUNT(DISTINCT s.slot_id), " + occupiedExpr + ", "
-                + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 "
-                + "AND (UPPER(LTRIM(RTRIM(s.status))) = 'RESERVED' OR (active_booking.booking_id IS NOT NULL AND filtered_ticket.ticket_id IS NULL)) THEN s.slot_id END), "
-                + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 1 AND UPPER(LTRIM(RTRIM(s.status))) = 'MAINTENANCE' THEN s.slot_id END), "
-                + "COUNT(DISTINCT CASE WHEN COALESCE(s.is_active,1) = 0 OR UPPER(LTRIM(RTRIM(s.status))) IN ('DISABLED','BLOCKED') THEN s.slot_id END) "
+                + "COUNT(DISTINCT CASE WHEN UPPER(BTRIM(s.status)) = 'EMPTY' "
+                + "  AND active_booking.booking_id IS NOT NULL AND filtered_ticket.ticket_id IS NULL THEN s.slot_id END), "
+                + "COUNT(DISTINCT CASE WHEN UPPER(BTRIM(s.status)) = 'MAINTENANCE' THEN s.slot_id END), "
+                + "COUNT(DISTINCT CASE WHEN UPPER(BTRIM(s.status)) = 'DISABLED' THEN s.slot_id END) "
                 + slotTicketJoin
-                + "LEFT JOIN dbo.Booking active_booking ON active_booking.slot_id = s.slot_id "
-                + "AND UPPER(LTRIM(RTRIM(active_booking.status))) IN ('ACTIVE', 'CONFIRMED', 'PENDING-APPROVAL', 'NEEDS-REVIEW') "
-                + "AND active_booking.target_time >= DATEADD(minute, -120, GETDATE()) "
-                + "AND active_booking.target_time <= DATEADD(hour, 24, GETDATE()) "
-                + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket tk WHERE tk.booking_id = active_booking.booking_id AND tk.check_out_time IS NOT NULL) "
-                + "WHERE UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED'" + where, params);
+                + "LEFT JOIN booking active_booking ON active_booking.slot_id = s.slot_id "
+                + "AND UPPER(BTRIM(active_booking.status)) IN ('ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW', 'CHECKED_IN') "
+                + "AND active_booking.target_time >= LOCALTIMESTAMP(0) - INTERVAL '120 minutes' "
+                + "AND active_booking.target_time <= LOCALTIMESTAMP(0) + INTERVAL '24 hours' "
+                + "AND NOT EXISTS (SELECT 1 FROM ticket tk WHERE tk.booking_id = active_booking.booking_id AND tk.check_out_time IS NOT NULL) "
+                + "WHERE 1 = 1" + where, params);
         data.slots.total = toInt(summary[0]);
         data.slots.occupied = toInt(summary[1]);
         data.slots.reserved = toInt(summary[2]);
@@ -255,9 +273,9 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         where = slotFilters(filter, params);
         for (Object[] row : nativeRows(em,
                 "SELECT a.area_id, a.area_code, COALESCE(f.floor_code, 'Unassigned'), "
-                + "COUNT(DISTINCT CASE WHEN s.is_active = 1 AND UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED' THEN s.slot_id END), "
+                + "COUNT(DISTINCT CASE WHEN UPPER(BTRIM(s.status)) <> 'DISABLED' THEN s.slot_id END), "
                 + occupiedExpr + " " + slotTicketJoin
-                + "WHERE UPPER(LTRIM(RTRIM(COALESCE(s.status,'')))) <> 'REMOVED'" + where
+                + "WHERE 1 = 1" + where
                 + " GROUP BY a.area_id, a.area_code, f.floor_code ORDER BY f.floor_code, a.area_code", params)) {
             data.zones.add(new ZoneRow(toInt(row[0]), toStr(row[1]), toStr(row[2]), toInt(row[3]), toInt(row[4])));
         }
@@ -267,18 +285,22 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<Object> params = new ArrayList<Object>();
         StringBuilder where = new StringBuilder();
         appendFacilityFilters(where, params, filter, "f.building_id", "f.floor_id", "a.area_id",
-                "COALESCE(b.vehicle_type_id, s.vehicle_type_id)");
+                "COALESCE(v.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id)");
         Object[] row = nativeSingleRow(em,
                 "SELECT "
-                + "COUNT(DISTINCT CASE WHEN b.target_time <= DATEADD(minute, 30, GETDATE()) AND b.target_time >= DATEADD(minute, -15, GETDATE()) THEN b.booking_id END), "
-                + "COUNT(DISTINCT CASE WHEN b.target_time > DATEADD(minute, 30, GETDATE()) AND b.target_time <= DATEADD(hour, 24, GETDATE()) THEN b.booking_id END), "
-                + "COUNT(DISTINCT CASE WHEN b.target_time > DATEADD(hour, 24, GETDATE()) THEN b.booking_id END), "
-                + "COUNT(DISTINCT CASE WHEN b.target_time < DATEADD(minute, -15, GETDATE()) AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) >= DATEADD(minute, -120, GETDATE()) THEN b.booking_id END), "
+                + "COUNT(DISTINCT CASE WHEN b.target_time <= LOCALTIMESTAMP(0) + INTERVAL '30 minutes' "
+                + "  AND b.target_time >= LOCALTIMESTAMP(0) - INTERVAL '15 minutes' THEN b.booking_id END), "
+                + "COUNT(DISTINCT CASE WHEN b.target_time > LOCALTIMESTAMP(0) + INTERVAL '30 minutes' "
+                + "  AND b.target_time <= LOCALTIMESTAMP(0) + INTERVAL '24 hours' THEN b.booking_id END), "
+                + "COUNT(DISTINCT CASE WHEN b.target_time > LOCALTIMESTAMP(0) + INTERVAL '24 hours' THEN b.booking_id END), "
+                + "COUNT(DISTINCT CASE WHEN b.target_time < LOCALTIMESTAMP(0) - INTERVAL '15 minutes' "
+                + "  AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') >= LOCALTIMESTAMP(0) - INTERVAL '120 minutes' THEN b.booking_id END), "
                 + "COUNT(DISTINCT b.booking_id) "
-                + "FROM dbo.Booking b LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
-                + "LEFT JOIN dbo.Parking_area a ON a.area_id = s.area_id LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id "
-                + "WHERE UPPER(LTRIM(RTRIM(b.status))) IN ('ACTIVE', 'CONFIRMED', 'PENDING-APPROVAL', 'NEEDS-REVIEW') "
-                + "AND NOT EXISTS (SELECT 1 FROM dbo.Ticket t WHERE t.booking_id = b.booking_id AND t.check_out_time IS NOT NULL)"
+                + "FROM booking b LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
+                + "LEFT JOIN parking_slot s ON s.slot_id = b.slot_id "
+                + "LEFT JOIN parking_area a ON a.area_id = s.area_id LEFT JOIN floor f ON f.floor_id = a.floor_id "
+                + "WHERE UPPER(BTRIM(b.status)) IN ('ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW') "
+                + "AND NOT EXISTS (SELECT 1 FROM ticket t WHERE t.booking_id = b.booking_id AND t.check_out_time IS NOT NULL)"
                 + where, params);
         data.reservations.awaitingArrival = toInt(row[0]);
         data.reservations.todayScheduled = toInt(row[1]);
@@ -290,9 +312,9 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private void loadPeopleMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
         List<Object> params = dateParams(filter);
         StringBuilder customerSql = new StringBuilder(
-                "SELECT COUNT(*) FROM dbo.Customer c WHERE c.created_at >= ? AND c.created_at < ?");
+                "SELECT COUNT(*) FROM customer c WHERE c.created_at >= ? AND c.created_at < ?");
         if (hasFacilityFilter(filter)) {
-            customerSql.append(" AND EXISTS (SELECT 1 FROM dbo.Booking b").append(BOOKING_FACILITY_JOINS)
+            customerSql.append(" AND EXISTS (SELECT 1 FROM booking b").append(BOOKING_FACILITY_JOINS)
                     .append(" WHERE b.customer_id = c.customer_id");
             appendFacilityFilters(customerSql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
             customerSql.append(")");
@@ -300,7 +322,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         data.customers = toInt(nativeScalar(em, customerSql.toString(), params));
 
         params = dateParams(filter);
-        String sql = "SELECT COUNT(*) FROM dbo.Vehicle WHERE created_at >= ? AND created_at < ?";
+        String sql = "SELECT COUNT(*) FROM vehicle WHERE created_at >= ? AND created_at < ?";
         if (filter.getVehicleTypeId() != null) {
             sql += " AND vehicle_type_id = ?";
             params.add(filter.getVehicleTypeId());
@@ -309,8 +331,8 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
         params = dateParams(filter);
         StringBuilder vehicleTypeSql = new StringBuilder(
-                "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*) FROM dbo.Vehicle v "
-                + "LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = v.vehicle_type_id "
+                "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*) FROM vehicle v "
+                + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = v.vehicle_type_id "
                 + "WHERE v.created_at >= ? AND v.created_at < ?");
         if (filter.getVehicleTypeId() != null) {
             vehicleTypeSql.append(" AND v.vehicle_type_id = ?");
@@ -347,17 +369,17 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
                 "SELECT COUNT(*), "
                 + "COALESCE(SUM(CASE WHEN " + activeCond + " THEN 1 ELSE 0 END), 0), "
                 + "COALESCE(SUM(CASE WHEN t.check_out_time IS NOT NULL THEN 1 ELSE 0 END), 0), "
-                + "COALESCE(AVG(CASE WHEN " + avgCond + " THEN CAST(DATEDIFF(minute, t.entry_time, t.check_out_time) AS decimal(18,2)) END), 0) "
-                + "FROM dbo.Ticket t" + TICKET_RELATIONS
+                + "COALESCE(AVG(CASE WHEN " + avgCond + " THEN CAST(EXTRACT(EPOCH FROM (t.check_out_time - t.entry_time)) / 60.0 AS numeric(18,2)) END), 0) "
+                + "FROM ticket t" + TICKET_RELATIONS
                 + " WHERE t.entry_time >= ? AND t.entry_time < ?" + filters, params);
     }
 
     private void loadActiveVehicles(EntityManager em, AnalyticsFilter filter, List<ActiveVehicleRow> target) {
         List<Object> params = dateParams(filter);
         StringBuilder sql = new StringBuilder(
-                "SELECT t.ticket_id, COALESCE(NULLIF(t.license_plate_snapshot,''),NULLIF(b.license_plate,''),'-'), "
-                + "COALESCE(NULLIF(s.slot_code,''),'-'), CONVERT(varchar(19),t.entry_time,120) "
-                + "FROM dbo.Ticket t" + TICKET_RELATIONS
+                "SELECT t.ticket_id, COALESCE(NULLIF(v.license_plate,''),'-'), "
+                + "COALESCE(NULLIF(s.slot_code,''),'-'), TO_CHAR(t.entry_time, 'YYYY-MM-DD HH24:MI:SS') "
+                + "FROM ticket t" + TICKET_RELATIONS
                 + " WHERE t.entry_time >= ? AND t.entry_time < ? AND t.check_out_time IS NULL");
         appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
         sql.append(" ORDER BY t.entry_time DESC");
@@ -387,11 +409,14 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         String filters = adjustmentFilters(filter, params);
         Object[] adjustments = nativeSingleRow(em,
                 "SELECT "
-                + "COALESCE(SUM(CASE WHEN LOWER(ra.adjustment_type) = 'refund' THEN ABS(ra.amount) ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN LOWER(ra.adjustment_type) <> 'refund' THEN ra.amount ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN LOWER(ra.adjustment_type) = 'refund' THEN 1 ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN LOWER(ra.adjustment_type) <> 'refund' THEN 1 ELSE 0 END), 0)"
-                + ADJUSTMENT_FROM + " WHERE ra.created_at >= ? AND ra.created_at < ? AND LOWER(ra.status) = 'posted'" + filters,
+                + "COALESCE(SUM(CASE WHEN UPPER(BTRIM(p.transaction_type)) = 'REFUND' THEN ABS(p.net_amount) ELSE 0 END), 0), "
+                + "COALESCE(SUM(CASE WHEN UPPER(BTRIM(p.transaction_type)) = 'FINE_ADJUSTMENT' THEN p.net_amount ELSE 0 END), 0), "
+                + "COALESCE(SUM(CASE WHEN UPPER(BTRIM(p.transaction_type)) = 'REFUND' THEN 1 ELSE 0 END), 0), "
+                + "COALESCE(SUM(CASE WHEN UPPER(BTRIM(p.transaction_type)) = 'FINE_ADJUSTMENT' THEN 1 ELSE 0 END), 0)"
+                + ADJUSTMENT_FROM
+                + " WHERE p.payment_time >= ? AND p.payment_time < ? "
+                + "AND UPPER(BTRIM(p.transaction_type)) IN ('REFUND', 'FINE_ADJUSTMENT') "
+                + "AND " + SETTLED_LEDGER_STATUS + filters,
                 params);
         revenue.refundAmount = toBigDecimal(adjustments[0]);
         revenue.adjustmentAmount = toBigDecimal(adjustments[1]);
@@ -403,25 +428,35 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<Object> params = dateParams(filter);
         String filters = revenuePaymentFilters(filter, params);
         return nativeSingleRow(em,
-                "SELECT COUNT(*), COALESCE(SUM(" + paymentAmountExpression(filter) + "), 0) FROM dbo.Payment p "
-                + "JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id" + TICKET_RELATIONS
+                "SELECT COUNT(*), COALESCE(SUM(" + paymentAmountExpression(filter) + "), 0) "
+                + "FROM payment p" + PAYMENT_RELATIONS
                 + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE + filters, params);
     }
 
     private Object[] monthlyPassRevenue(EntityManager em, AnalyticsFilter filter) {
         List<Object> pParams = dateParams(filter);
         StringBuilder pSql = new StringBuilder(
-                "SELECT COUNT(*), COALESCE(SUM(mp.price_paid), 0) FROM dbo.Monthly_pass mp" + PASS_PLAN_JOINS
-                + " WHERE " + MONTHLY_PASS_PURCHASE_DATE + ">=? AND " + MONTHLY_PASS_PURCHASE_DATE + "<? AND COALESCE(mp.total_paid,0)>0");
-        appendFacilityFilters(pSql, pParams, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+                "SELECT COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM monthly_pass_renewal mpr "
+                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
+                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
+                + " WHERE mpr.previous_end_date IS NULL "
+                + "AND " + MONTHLY_PASS_PURCHASE_DATE + " >= ? AND " + MONTHLY_PASS_PURCHASE_DATE + " < ? "
+                + "AND UPPER(BTRIM(mp.status)) <> 'PENDING_PAYMENT' "
+                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
+        appendFacilityFilters(pSql, pParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
         Object[] purchases = nativeSingleRow(em, pSql.toString(), pParams);
 
         List<Object> rParams = dateParams(filter);
         StringBuilder rSql = new StringBuilder(
-                "SELECT COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) FROM dbo.Monthly_pass_renewal mpr "
-                + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id" + PASS_PLAN_JOINS
-                + " WHERE " + MONTHLY_PASS_RENEWAL_DATE + ">=? AND " + MONTHLY_PASS_RENEWAL_DATE + "<? AND UPPER(mpr.status)='VERIFIED'");
-        appendFacilityFilters(rSql, rParams, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+                "SELECT COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM monthly_pass_renewal mpr "
+                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
+                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
+                + " WHERE mpr.previous_end_date IS NOT NULL "
+                + "AND " + MONTHLY_PASS_RENEWAL_DATE + " >= ? AND " + MONTHLY_PASS_RENEWAL_DATE + " < ? "
+                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
+        appendFacilityFilters(rSql, rParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
         Object[] renewals = nativeSingleRow(em, rSql.toString(), rParams);
 
         return new Object[]{
@@ -438,10 +473,10 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         }
         List<Object> params = dateParams(filter);
         StringBuilder sql = new StringBuilder(
-                "SELECT COUNT(*), COALESCE(SUM(CASE WHEN UPPER(mp.status) = 'ACTIVE' THEN 1 ELSE 0 END), 0) "
-                + "FROM dbo.Monthly_pass mp" + PASS_PLAN_JOINS
+                "SELECT COUNT(*), COALESCE(SUM(CASE WHEN UPPER(BTRIM(mp.status)) = 'ACTIVE' THEN 1 ELSE 0 END), 0) "
+                + "FROM monthly_pass mp" + PASS_PLAN_JOINS
                 + " WHERE mp.created_at >= ? AND mp.created_at < ?");
-        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
         Object[] row = nativeSingleRow(em, sql.toString(), params);
         data.monthlyPasses.purchased = toInt(row[0]);
         data.monthlyPasses.active = toInt(row[1]);
@@ -451,7 +486,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<Object> params = dateParams(filter);
         String filters = ticketFilters(filter, params);
         for (Object[] row : nativeRows(em,
-                "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*) FROM dbo.Ticket t" + TICKET_RELATIONS
+                "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*) FROM ticket t" + TICKET_RELATIONS
                 + " WHERE t.entry_time >= ? AND t.entry_time < ?" + filters
                 + " GROUP BY COALESCE(vt.type_name, 'Unknown') ORDER BY COUNT(*) DESC", params)) {
             target.add(new NamedMetricRow(toStr(row[0]), toInt(row[1]), BigDecimal.ZERO));
@@ -554,58 +589,76 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<Object> paymentParams = dateParams(filter);
         String paymentFilters = revenuePaymentFilters(filter, paymentParams);
         addTransactionHistoryRows(target, nativeRows(em,
-                "SELECT 'PAYMENT-' + CAST(p.payment_id AS varchar(20)), 'PAYMENT', "
-                + "CONVERT(varchar(19), p.payment_time, 120), UPPER(LTRIM(RTRIM(p.status))), "
-                + "COALESCE(p.final_amount,0), COALESCE(NULLIF(b.customer_name,''),'Customer'), "
-                + "COALESCE(NULLIF(b.license_plate,''),NULLIF(t.license_plate_snapshot,''),'-'), "
-                + "CONCAT('Payment #',p.payment_id,', ',p.revenue_source,', ticket ',COALESCE(t.ticket_code,CAST(t.ticket_id AS varchar(20)))) "
-                + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id=p.ticket_id" + TICKET_RELATIONS
-                + " WHERE p.payment_time>=? AND p.payment_time<? AND " + SETTLED_PAYMENT_PREDICATE + paymentFilters,
+                "SELECT 'PAYMENT-' || CAST(p.payment_id AS varchar(20)), 'PAYMENT', "
+                + "TO_CHAR(p.payment_time, 'YYYY-MM-DD HH24:MI:SS'), UPPER(BTRIM(p.status)), "
+                + "COALESCE(p.net_amount, 0), COALESCE(NULLIF(c.name,''), 'Customer'), "
+                + "COALESCE(NULLIF(v.license_plate,''), '-'), "
+                + "CONCAT('Payment #', p.payment_id, ', ', p.revenue_source, "
+                + "  CASE WHEN t.ticket_id IS NOT NULL THEN CONCAT(', ticket ', COALESCE(t.ticket_code, CAST(t.ticket_id AS varchar(20)))) "
+                + "       WHEN b.booking_id IS NOT NULL THEN CONCAT(', booking #', b.booking_id) "
+                + "       ELSE '' END) "
+                + "FROM payment p" + PAYMENT_RELATIONS
+                + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE + paymentFilters,
                 paymentParams));
 
         String source = filter.getRevenueSource();
         if (source == null || "MONTHLY_PASS".equals(source)) {
             List<Object> purchaseParams = dateParams(filter);
             StringBuilder purchaseSql = new StringBuilder(
-                    "SELECT 'PASS-' + CAST(mp.pass_id AS varchar(20)), 'SUBSCRIPTION', "
-                    + "CONVERT(varchar(19)," + MONTHLY_PASS_PURCHASE_DATE + ",120), UPPER(mp.status), "
-                    + "COALESCE(mp.price_paid,0), COALESCE(NULLIF(c.name,''),'Customer'), "
-                    + "mp.license_plate, CONCAT(mp.pass_code,', ',mpp.plan_name,', valid ',"
-                    + "CONVERT(varchar(10),mp.start_date,120),' to ',CONVERT(varchar(10),mp.end_date,120)) "
-                    + "FROM dbo.Monthly_pass mp JOIN dbo.Customer c ON c.customer_id=mp.customer_id" + PASS_PLAN_JOINS
-                    + " WHERE " + MONTHLY_PASS_PURCHASE_DATE + ">=? AND " + MONTHLY_PASS_PURCHASE_DATE + "<? AND COALESCE(mp.total_paid,0)>0");
-            appendFacilityFilters(purchaseSql, purchaseParams, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+                    "SELECT 'PASS-' || CAST(mp.pass_id AS varchar(20)), 'SUBSCRIPTION', "
+                    + "TO_CHAR(" + MONTHLY_PASS_PURCHASE_DATE + ", 'YYYY-MM-DD HH24:MI:SS'), UPPER(BTRIM(mp.status)), "
+                    + "COALESCE(mpr.price_snapshot, mpp.monthly_price, 0), COALESCE(NULLIF(c.name,''), 'Customer'), "
+                    + "pv.license_plate, CONCAT(mp.pass_code, ', ', mpp.plan_name, ', valid ', "
+                    + "TO_CHAR(mp.start_date, 'YYYY-MM-DD'), ' to ', TO_CHAR(mp.end_date, 'YYYY-MM-DD')) "
+                    + "FROM monthly_pass_renewal mpr "
+                    + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
+                    + "JOIN customer c ON c.customer_id = mp.customer_id "
+                    + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
+                    + " WHERE mpr.previous_end_date IS NULL "
+                    + "AND " + MONTHLY_PASS_PURCHASE_DATE + " >= ? AND " + MONTHLY_PASS_PURCHASE_DATE + " < ? "
+                    + "AND UPPER(BTRIM(mp.status)) <> 'PENDING_PAYMENT' "
+                    + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
+            appendFacilityFilters(purchaseSql, purchaseParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
             addTransactionHistoryRows(target, nativeRows(em, purchaseSql.toString(), purchaseParams));
 
             List<Object> renewalParams = dateParams(filter);
             StringBuilder renewalSql = new StringBuilder(
-                    "SELECT 'RENEWAL-' + CAST(mpr.renewal_id AS varchar(20)), 'RENEWAL', "
-                    + "CONVERT(varchar(19)," + MONTHLY_PASS_RENEWAL_DATE + ",120), UPPER(mpr.status), "
-                    + "COALESCE(mpr.price_snapshot,0), COALESCE(NULLIF(c.name,''),'Customer'), "
-                    + "mp.license_plate, CONCAT(mp.pass_code,', renewal valid ',"
-                    + "CONVERT(varchar(10)," + MONTHLY_PASS_RENEWAL_DATE + ",120),' to ',CONVERT(varchar(10),mpr.new_end_date,120)) "
-                    + "FROM dbo.Monthly_pass_renewal mpr JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id "
-                    + "JOIN dbo.Customer c ON c.customer_id=mp.customer_id" + PASS_PLAN_JOINS
-                    + " WHERE " + MONTHLY_PASS_RENEWAL_DATE + ">=? AND " + MONTHLY_PASS_RENEWAL_DATE + "<? AND UPPER(mpr.status)='VERIFIED'");
-            appendFacilityFilters(renewalSql, renewalParams, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+                    "SELECT 'RENEWAL-' || CAST(mpr.renewal_id AS varchar(20)), 'RENEWAL', "
+                    + "TO_CHAR(" + MONTHLY_PASS_RENEWAL_DATE + ", 'YYYY-MM-DD HH24:MI:SS'), "
+                    + "UPPER(BTRIM(COALESCE(p.status, 'VERIFIED'))), "
+                    + "COALESCE(mpr.price_snapshot, 0), COALESCE(NULLIF(c.name,''), 'Customer'), "
+                    + "pv.license_plate, CONCAT(mp.pass_code, ', renewal valid ', "
+                    + "TO_CHAR(" + MONTHLY_PASS_RENEWAL_DATE + ", 'YYYY-MM-DD'), ' to ', TO_CHAR(mpr.new_end_date, 'YYYY-MM-DD')) "
+                    + "FROM monthly_pass_renewal mpr "
+                    + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
+                    + "JOIN customer c ON c.customer_id = mp.customer_id "
+                    + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
+                    + " WHERE mpr.previous_end_date IS NOT NULL "
+                    + "AND " + MONTHLY_PASS_RENEWAL_DATE + " >= ? AND " + MONTHLY_PASS_RENEWAL_DATE + " < ? "
+                    + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
+            appendFacilityFilters(renewalSql, renewalParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
             addTransactionHistoryRows(target, nativeRows(em, renewalSql.toString(), renewalParams));
         }
 
         if (source == null || "REFUND".equals(source) || "ADJUSTMENT".equals(source)) {
             List<Object> adjParams = dateParams(filter);
             StringBuilder adjSql = new StringBuilder(
-                    "SELECT 'ADJ-' + CAST(ra.adjustment_id AS varchar(20)), "
-                    + "CASE WHEN LOWER(ra.adjustment_type) = 'refund' THEN 'REFUND' ELSE 'ADJUSTMENT' END, "
-                    + "CONVERT(varchar(19), ra.created_at, 120), UPPER(LTRIM(RTRIM(ra.status))), ra.amount, "
-                    + "COALESCE(NULLIF(re.customer_name,''), NULLIF(b.customer_name,''), 'Customer'), "
-                    + "COALESCE(NULLIF(re.license_plate,''), NULLIF(b.license_plate,''), '-'), "
-                    + "CONCAT(UPPER(ra.adjustment_type), ' #', ra.adjustment_id, ', ref: ', COALESCE(ra.reference, 'N/A'), ', reason: ', COALESCE(re.refund_reason, 'Manual adjustment'))"
-                    + ADJUSTMENT_FROM + " WHERE ra.created_at >= ? AND ra.created_at < ? AND LOWER(ra.status) = 'posted'");
+                    "SELECT 'ADJ-' || CAST(p.payment_id AS varchar(20)), "
+                    + "CASE WHEN UPPER(BTRIM(p.transaction_type)) = 'REFUND' THEN 'REFUND' ELSE 'ADJUSTMENT' END, "
+                    + "TO_CHAR(p.payment_time, 'YYYY-MM-DD HH24:MI:SS'), UPPER(BTRIM(p.status)), COALESCE(p.net_amount, 0), "
+                    + "COALESCE(NULLIF(c.name,''), 'Customer'), "
+                    + "COALESCE(NULLIF(v.license_plate,''), '-'), "
+                    + "CONCAT(UPPER(BTRIM(p.transaction_type)), ' #', p.payment_id, ', note: ', COALESCE(p.note, 'N/A'), "
+                    + "  ', reason: ', COALESCE(oe.refund_reason, 'Manual adjustment'))"
+                    + ADJUSTMENT_FROM
+                    + " WHERE p.payment_time >= ? AND p.payment_time < ? "
+                    + "AND UPPER(BTRIM(p.transaction_type)) IN ('REFUND', 'FINE_ADJUSTMENT') "
+                    + "AND " + SETTLED_LEDGER_STATUS);
             appendFacilityFilters(adjSql, adjParams, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
             if ("REFUND".equals(source)) {
-                adjSql.append(" AND LOWER(ra.adjustment_type) = 'refund'");
+                adjSql.append(" AND UPPER(BTRIM(p.transaction_type)) = 'REFUND'");
             } else if ("ADJUSTMENT".equals(source)) {
-                adjSql.append(" AND LOWER(ra.adjustment_type) <> 'refund'");
+                adjSql.append(" AND UPPER(BTRIM(p.transaction_type)) = 'FINE_ADJUSTMENT'");
             }
             addTransactionHistoryRows(target, nativeRows(em, adjSql.toString(), adjParams));
         }
@@ -645,12 +698,11 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private String timeExpression(String column, String grouping) {
         if ("WEEK".equals(grouping)) {
-            return "CONVERT(char(10), DATEADD(day, -(DATEDIFF(day, 0, CONVERT(date, " + column
-                    + ")) % 7), CONVERT(date, " + column + ")), 23)";
+            return "TO_CHAR(DATE_TRUNC('week', " + column + "), 'YYYY-MM-DD')";
         }
-        if ("MONTH".equals(grouping)) return "CONVERT(char(7), " + column + ", 126)";
-        if ("YEAR".equals(grouping)) return "CONVERT(char(4), " + column + ", 126)";
-        return "CONVERT(char(10), " + column + ", 23)";
+        if ("MONTH".equals(grouping)) return "TO_CHAR(" + column + ", 'YYYY-MM')";
+        if ("YEAR".equals(grouping)) return "TO_CHAR(" + column + ", 'YYYY')";
+        return "TO_CHAR(" + column + ", 'YYYY-MM-DD')";
     }
 
     private void loadRecentActivities(EntityManager em, AnalyticsFilter filter, List<ActivityRow> target) {
@@ -660,94 +712,98 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         visitParams.addAll(dateParams(filter));
         StringBuilder checkOutFilters = new StringBuilder();
         appendFacilityFilters(checkOutFilters, visitParams, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+
         addActivityRows(target, nativeRows(em,
-                "SELECT TOP 100 event_id, source_type, action_name, target_type, target_id, title, detail, actor, created_at FROM ("
-                + "SELECT 'AUDIT-' + CAST(al.audit_id AS varchar(20)) AS event_id, "
+                "SELECT event_id, source_type, action_name, target_type, target_id, title, detail, actor, created_at FROM ("
+                + "SELECT 'AUDIT-' || CAST(al.audit_id AS varchar(20)) AS event_id, "
                 + "CASE WHEN al.staff_id IS NULL THEN 'SYSTEM' ELSE 'STAFF' END AS source_type, al.action AS action_name, "
                 + "COALESCE(al.target_type,'') AS target_type, COALESCE(al.target_id,'') AS target_id, "
                 + "REPLACE(al.action, '_', ' ') AS title, COALESCE(al.detail,'') AS detail, "
-                + "COALESCE(NULLIF(st.name,''),'System') AS actor, CONVERT(varchar(19), al.created_at, 120) AS created_at "
-                + "FROM dbo.Audit_log al LEFT JOIN dbo.Staff st ON st.staff_id = al.staff_id "
+                + "COALESCE(NULLIF(st.name,''),'System') AS actor, TO_CHAR(al.created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at "
+                + "FROM audit_log al LEFT JOIN staff st ON st.staff_id = al.staff_id "
                 + "WHERE al.created_at >= ? AND al.created_at < ? UNION ALL "
-                + "SELECT 'NOTICE-' + CAST(sn.notification_id AS varchar(20)), 'SYSTEM', sn.event_type, "
+                + "SELECT 'NOTICE-' || CAST(sn.notification_id AS varchar(20)), 'SYSTEM', sn.event_type, "
                 + "COALESCE(sn.entity_type,''), COALESCE(CAST(sn.entity_id AS varchar(80)),''), sn.title, COALESCE(sn.body,''), "
-                + "'System', CONVERT(varchar(19), sn.created_at, 120) FROM dbo.System_notification sn "
-                + "WHERE UPPER(sn.target_role) IN ('ALL','STAFF_ALL','STAFF','MANAGER','ADMIN','CUSTOMER') "
-                + "AND sn.created_at >= ? AND sn.created_at < ?) activity ORDER BY created_at DESC",
+                + "'System', TO_CHAR(sn.created_at, 'YYYY-MM-DD HH24:MI:SS') FROM system_notification sn "
+                + "WHERE UPPER(sn.target_role) IN ('ALL','STAFF','MANAGER','ADMIN','USER') "
+                + "AND sn.created_at >= ? AND sn.created_at < ?) activity ORDER BY created_at DESC LIMIT 100",
                 repeatedDateParams(filter, 2)));
 
         List<Object> bookingParams = dateParams(filter);
         StringBuilder bookingSql = new StringBuilder(
-                "SELECT TOP 100 'BOOKING-' + CAST(b.booking_id AS varchar(20)), 'USER', "
+                "SELECT 'BOOKING-' || CAST(b.booking_id AS varchar(20)), 'USER', "
                 + "CASE WHEN b.created_by_staff_id IS NULL THEN 'CUSTOMER_BOOKING_CREATED' ELSE 'STAFF_BOOKING_CREATED' END, "
-                + "'Booking', CAST(b.booking_id AS varchar(20)), 'Booking #' + CAST(b.booking_id AS varchar(20)) + ' created', "
-                + "CONCAT('Plate ', b.license_plate, ', slot ', COALESCE(s.slot_code,'-'), ', status ', b.status, ', source ', b.source_type), "
-                + "COALESCE(NULLIF(st.name,''), NULLIF(c.name,''), NULLIF(b.customer_name,''), 'Customer'), "
-                + "CONVERT(varchar(19), b.created_at, 120) FROM dbo.Booking b "
-                + "LEFT JOIN dbo.Customer c ON c.customer_id = b.customer_id "
-                + "LEFT JOIN dbo.Staff st ON st.staff_id = b.created_by_staff_id "
-                + "LEFT JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id LEFT JOIN dbo.Parking_area a ON a.area_id = s.area_id "
-                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id WHERE b.created_at >= ? AND b.created_at < ? ");
-        appendFacilityFilters(bookingSql, bookingParams, filter, "f.building_id", "f.floor_id", "a.area_id", "b.vehicle_type_id");
-        bookingSql.append(" ORDER BY b.created_at DESC");
+                + "'Booking', CAST(b.booking_id AS varchar(20)), 'Booking #' || CAST(b.booking_id AS varchar(20)) || ' created', "
+                + "CONCAT('Plate ', COALESCE(v.license_plate,'-'), ', slot ', COALESCE(s.slot_code,'-'), ', status ', b.status, ', source ', b.source_type), "
+                + "COALESCE(NULLIF(st.name,''), NULLIF(c.name,''), 'Customer'), "
+                + "TO_CHAR(b.created_at, 'YYYY-MM-DD HH24:MI:SS') FROM booking b "
+                + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
+                + "LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
+                + "LEFT JOIN staff st ON st.staff_id = b.created_by_staff_id "
+                + "LEFT JOIN parking_slot s ON s.slot_id = b.slot_id LEFT JOIN parking_area a ON a.area_id = s.area_id "
+                + "LEFT JOIN floor f ON f.floor_id = a.floor_id WHERE b.created_at >= ? AND b.created_at < ? ");
+        appendFacilityFilters(bookingSql, bookingParams, filter, "f.building_id", "f.floor_id", "a.area_id", "v.vehicle_type_id");
+        bookingSql.append(" ORDER BY b.created_at DESC LIMIT 100");
         addActivityRows(target, nativeRows(em, bookingSql.toString(), bookingParams));
 
         addActivityRows(target, nativeRows(em,
-                "SELECT TOP 100 'CUSTOMER-' + CAST(c.customer_id AS varchar(20)), 'USER', "
+                "SELECT 'CUSTOMER-' || CAST(c.customer_id AS varchar(20)), 'USER', "
                 + "'CUSTOMER_ACCOUNT_CREATED', 'Customer', CAST(c.customer_id AS varchar(20)), "
-                + "'Customer account created', CONCAT(c.name, ' (', c.email, ')'), c.name, "
-                + "CONVERT(varchar(19), c.created_at, 120) FROM dbo.Customer c "
-                + "WHERE c.created_at >= ? AND c.created_at < ? ORDER BY c.created_at DESC", dateParams(filter)));
+                + "'Customer account created', CONCAT(c.name, ' (', COALESCE(c.email, 'guest'), ')'), c.name, "
+                + "TO_CHAR(c.created_at, 'YYYY-MM-DD HH24:MI:SS') FROM customer c "
+                + "WHERE c.created_at >= ? AND c.created_at < ? ORDER BY c.created_at DESC LIMIT 100",
+                dateParams(filter)));
 
         addActivityRows(target, nativeRows(em,
-                "SELECT TOP 100 event_id, source_type, action_name, target_type, target_id, title, detail, actor, created_at FROM ("
-                + "SELECT 'CHECKIN-' + CAST(t.ticket_id AS varchar(20)) event_id, 'OPERATIONS' source_type, "
-                + "'VEHICLE_CHECK_IN' action_name, 'Ticket' target_type, CAST(t.ticket_id AS varchar(20)) target_id, "
-                + "'Vehicle checked in' title, CONCAT('Plate ', COALESCE(t.license_plate_snapshot,b.license_plate,'-'), ', ticket ', COALESCE(t.ticket_code,CAST(t.ticket_id AS varchar(20)))) detail, "
-                + "COALESCE(NULLIF(st.name,''),NULLIF(b.customer_name,''),'Customer/System') actor, CONVERT(varchar(19),t.entry_time,120) created_at "
-                + "FROM dbo.Ticket t" + TICKET_RELATIONS + " LEFT JOIN dbo.Staff st ON st.staff_id=t.check_in_by "
+                "SELECT event_id, source_type, action_name, target_type, target_id, title, detail, actor, created_at FROM ("
+                + "SELECT 'CHECKIN-' || CAST(t.ticket_id AS varchar(20)) AS event_id, 'OPERATIONS' AS source_type, "
+                + "'VEHICLE_CHECK_IN' AS action_name, 'Ticket' AS target_type, CAST(t.ticket_id AS varchar(20)) AS target_id, "
+                + "'Vehicle checked in' AS title, CONCAT('Plate ', COALESCE(v.license_plate,'-'), ', ticket ', COALESCE(t.ticket_code, CAST(t.ticket_id AS varchar(20)))) AS detail, "
+                + "COALESCE(NULLIF(st.name,''), NULLIF(c.name,''), 'Customer/System') AS actor, TO_CHAR(t.entry_time, 'YYYY-MM-DD HH24:MI:SS') AS created_at "
+                + "FROM ticket t" + TICKET_RELATIONS + " LEFT JOIN staff st ON st.staff_id = t.check_in_by_staff_id "
                 + "WHERE t.entry_time >= ? AND t.entry_time < ? " + checkInFilters + " UNION ALL "
-                + "SELECT 'CHECKOUT-' + CAST(t.ticket_id AS varchar(20)), 'OPERATIONS', 'VEHICLE_CHECK_OUT', 'Ticket', "
-                + "CAST(t.ticket_id AS varchar(20)), 'Vehicle checked out', CONCAT('Plate ', COALESCE(t.license_plate_snapshot,b.license_plate,'-'), ', ticket ', COALESCE(t.ticket_code,CAST(t.ticket_id AS varchar(20)))), "
-                + "COALESCE(NULLIF(st.name,''),NULLIF(b.customer_name,''),'Customer/System'), CONVERT(varchar(19),t.check_out_time,120) "
-                + "FROM dbo.Ticket t" + TICKET_RELATIONS + " LEFT JOIN dbo.Staff st ON st.staff_id=t.check_out_by "
+                + "SELECT 'CHECKOUT-' || CAST(t.ticket_id AS varchar(20)), 'OPERATIONS', 'VEHICLE_CHECK_OUT', 'Ticket', "
+                + "CAST(t.ticket_id AS varchar(20)), 'Vehicle checked out', CONCAT('Plate ', COALESCE(v.license_plate,'-'), ', ticket ', COALESCE(t.ticket_code, CAST(t.ticket_id AS varchar(20)))), "
+                + "COALESCE(NULLIF(st.name,''), NULLIF(c.name,''), 'Customer/System'), TO_CHAR(t.check_out_time, 'YYYY-MM-DD HH24:MI:SS') "
+                + "FROM ticket t" + TICKET_RELATIONS + " LEFT JOIN staff st ON st.staff_id = t.check_out_by_staff_id "
                 + "WHERE t.check_out_time >= ? AND t.check_out_time < ? " + checkOutFilters
-                + ") visits ORDER BY created_at DESC", visitParams));
+                + ") visits ORDER BY created_at DESC LIMIT 100", visitParams));
 
         List<Object> activityPaymentParams = dateParams(filter);
         StringBuilder activityPaymentSql = new StringBuilder(
-                "SELECT TOP 100 'PAYMENT-' + CAST(p.payment_id AS varchar(20)), 'OPERATIONS', "
-                + "'PAYMENT_' + UPPER(LTRIM(RTRIM(p.status))), 'Payment', CAST(p.payment_id AS varchar(20)), "
-                + "'Payment ' + LOWER(LTRIM(RTRIM(p.status))), CONCAT('Amount ', p.final_amount, ', source ', p.revenue_source), "
-                + "COALESCE(NULLIF(st.name,''),NULLIF(b.customer_name,''),'Customer/System'), CONVERT(varchar(19),p.payment_time,120) "
-                + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id=p.ticket_id" + TICKET_RELATIONS
-                + " LEFT JOIN dbo.Staff st ON st.staff_id=COALESCE(p.verified_by_staff_id,p.collected_by_staff_id) "
+                "SELECT 'PAYMENT-' || CAST(p.payment_id AS varchar(20)), 'OPERATIONS', "
+                + "'PAYMENT_' || UPPER(BTRIM(p.status)), 'Payment', CAST(p.payment_id AS varchar(20)), "
+                + "'Payment ' || LOWER(BTRIM(p.status)), CONCAT('Amount ', p.net_amount, ', source ', p.revenue_source), "
+                + "COALESCE(NULLIF(st.name,''), NULLIF(c.name,''), 'Customer/System'), TO_CHAR(p.payment_time, 'YYYY-MM-DD HH24:MI:SS') "
+                + "FROM payment p" + PAYMENT_RELATIONS
+                + " LEFT JOIN staff st ON st.staff_id = COALESCE(p.verified_by_staff_id, p.collected_by_staff_id) "
                 + "WHERE p.payment_time >= ? AND p.payment_time < ? ");
         appendFacilityFilters(activityPaymentSql, activityPaymentParams, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
-        activityPaymentSql.append(" ORDER BY p.payment_time DESC");
+        activityPaymentSql.append(" ORDER BY p.payment_time DESC LIMIT 100");
         addActivityRows(target, nativeRows(em, activityPaymentSql.toString(), activityPaymentParams));
 
         List<Object> passActivityParams = new ArrayList<Object>(dateParams(filter));
         StringBuilder passPurchaseFilters = new StringBuilder();
-        appendFacilityFilters(passPurchaseFilters, passActivityParams, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        appendFacilityFilters(passPurchaseFilters, passActivityParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
         passActivityParams.addAll(dateParams(filter));
         StringBuilder passRenewalFilters = new StringBuilder();
-        appendFacilityFilters(passRenewalFilters, passActivityParams, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+        appendFacilityFilters(passRenewalFilters, passActivityParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
         addActivityRows(target, nativeRows(em,
-                "SELECT TOP 100 event_id, source_type, action_name, target_type, target_id, title, detail, actor, created_at FROM ("
-                + "SELECT 'PASS-' + CAST(mp.pass_id AS varchar(20)) event_id, 'USER' source_type, "
-                + "'CUSTOMER_MONTHLY_PASS_PURCHASED' action_name, 'Monthly_pass' target_type, CAST(mp.pass_id AS varchar(20)) target_id, "
-                + "'Monthly pass purchased' title, CONCAT(mp.pass_code, ', plate ', mp.license_plate, ', status ', mp.status) detail, "
-                + "COALESCE(NULLIF(c.name,''),'Customer') actor, CONVERT(varchar(19),mp.created_at,120) created_at "
-                + "FROM dbo.Monthly_pass mp JOIN dbo.Customer c ON c.customer_id=mp.customer_id" + PASS_PLAN_JOINS
+                "SELECT event_id, source_type, action_name, target_type, target_id, title, detail, actor, created_at FROM ("
+                + "SELECT 'PASS-' || CAST(mp.pass_id AS varchar(20)) AS event_id, 'USER' AS source_type, "
+                + "'CUSTOMER_MONTHLY_PASS_PURCHASED' AS action_name, 'Monthly_pass' AS target_type, CAST(mp.pass_id AS varchar(20)) AS target_id, "
+                + "'Monthly pass purchased' AS title, CONCAT(mp.pass_code, ', plate ', pv.license_plate, ', status ', mp.status) AS detail, "
+                + "COALESCE(NULLIF(c.name,''), 'Customer') AS actor, TO_CHAR(mp.created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at "
+                + "FROM monthly_pass mp JOIN customer c ON c.customer_id = mp.customer_id" + PASS_PLAN_JOINS
                 + " WHERE mp.created_at >= ? AND mp.created_at < ? " + passPurchaseFilters + " UNION ALL "
-                + "SELECT 'RENEWAL-' + CAST(mpr.renewal_id AS varchar(20)), 'USER', 'CUSTOMER_MONTHLY_PASS_RENEWED', "
+                + "SELECT 'RENEWAL-' || CAST(mpr.renewal_id AS varchar(20)), 'USER', 'CUSTOMER_MONTHLY_PASS_RENEWED', "
                 + "'Monthly_pass', CAST(mp.pass_id AS varchar(20)), 'Monthly pass renewed', "
-                + "CONCAT(mp.pass_code, ', status ', mpr.status), COALESCE(NULLIF(c.name,''),'Customer'), "
-                + "CONVERT(varchar(19),mpr.created_at,120) FROM dbo.Monthly_pass_renewal mpr "
-                + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id JOIN dbo.Customer c ON c.customer_id=mp.customer_id"
-                + PASS_PLAN_JOINS + " WHERE mpr.created_at >= ? AND mpr.created_at < ? " + passRenewalFilters
-                + ") passes ORDER BY created_at DESC", passActivityParams));
+                + "CONCAT(mp.pass_code, ', status ', COALESCE(p.status, 'VERIFIED')), COALESCE(NULLIF(c.name,''), 'Customer'), "
+                + "TO_CHAR(mpr.created_at, 'YYYY-MM-DD HH24:MI:SS') FROM monthly_pass_renewal mpr "
+                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id JOIN customer c ON c.customer_id = mp.customer_id "
+                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
+                + " WHERE mpr.previous_end_date IS NOT NULL AND mpr.created_at >= ? AND mpr.created_at < ? " + passRenewalFilters
+                + ") passes ORDER BY created_at DESC LIMIT 100", passActivityParams));
 
         Collections.sort(target, new Comparator<ActivityRow>() {
             @Override
@@ -785,7 +841,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<TimeMetricRow> result = new ArrayList<TimeMetricRow>();
         for (Object[] row : nativeRows(em,
                 "SELECT " + labelExpr + ", COUNT(*), COALESCE(SUM(" + paymentAmountExpression(filter) + "), 0) "
-                + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id" + TICKET_RELATIONS
+                + "FROM payment p" + PAYMENT_RELATIONS
                 + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE
                 + filters + " GROUP BY " + groupExpr + " ORDER BY " + groupExpr, params)) {
             result.add(new TimeMetricRow(toStr(row[0]), toInt(row[1]), toBigDecimal(row[2])));
@@ -798,9 +854,15 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<Object> pParams = dateParams(filter);
         String pExpr = timeExpression(MONTHLY_PASS_PURCHASE_DATE, grouping);
         StringBuilder pSql = new StringBuilder(
-                "SELECT " + pExpr + ", COUNT(*), COALESCE(SUM(mp.price_paid), 0) FROM dbo.Monthly_pass mp" + PASS_PLAN_JOINS
-                + " WHERE " + MONTHLY_PASS_PURCHASE_DATE + ">=? AND " + MONTHLY_PASS_PURCHASE_DATE + "<? AND COALESCE(mp.total_paid,0)>0");
-        appendFacilityFilters(pSql, pParams, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+                "SELECT " + pExpr + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM monthly_pass_renewal mpr "
+                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
+                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
+                + " WHERE mpr.previous_end_date IS NULL "
+                + "AND " + MONTHLY_PASS_PURCHASE_DATE + " >= ? AND " + MONTHLY_PASS_PURCHASE_DATE + " < ? "
+                + "AND UPPER(BTRIM(mp.status)) <> 'PENDING_PAYMENT' "
+                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
+        appendFacilityFilters(pSql, pParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
         pSql.append(" GROUP BY ").append(pExpr);
         for (Object[] row : nativeRows(em, pSql.toString(), pParams)) {
             result.add(new TimeMetricRow(toStr(row[0]), toInt(row[1]), toBigDecimal(row[2])));
@@ -809,10 +871,14 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<Object> rParams = dateParams(filter);
         String rExpr = timeExpression(MONTHLY_PASS_RENEWAL_DATE, grouping);
         StringBuilder rSql = new StringBuilder(
-                "SELECT " + rExpr + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) FROM dbo.Monthly_pass_renewal mpr "
-                + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id" + PASS_PLAN_JOINS
-                + " WHERE " + MONTHLY_PASS_RENEWAL_DATE + ">=? AND " + MONTHLY_PASS_RENEWAL_DATE + "<? AND UPPER(mpr.status)='VERIFIED'");
-        appendFacilityFilters(rSql, rParams, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+                "SELECT " + rExpr + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM monthly_pass_renewal mpr "
+                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
+                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
+                + " WHERE mpr.previous_end_date IS NOT NULL "
+                + "AND " + MONTHLY_PASS_RENEWAL_DATE + " >= ? AND " + MONTHLY_PASS_RENEWAL_DATE + " < ? "
+                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
+        appendFacilityFilters(rSql, rParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
         rSql.append(" GROUP BY ").append(rExpr);
         for (Object[] row : nativeRows(em, rSql.toString(), rParams)) {
             result.add(new TimeMetricRow(toStr(row[0]), toInt(row[1]), toBigDecimal(row[2])));
@@ -858,23 +924,34 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         String label = byVehicleType
                 ? "COALESCE(vt.type_name, 'Unknown')"
                 : "COALESCE(NULLIF(f.name, ''), f.floor_code, 'All floors / no fixed area')";
-        String vehicleJoin = byVehicleType ? " LEFT JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id=mp.vehicle_type_id " : " ";
+        String vehicleJoin = byVehicleType ? " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = pv.vehicle_type_id " : " ";
 
         List<Object> pParams = dateParams(filter);
         StringBuilder pSql = new StringBuilder(
-                "SELECT " + label + ", COUNT(*), COALESCE(SUM(mp.price_paid), 0) FROM dbo.Monthly_pass mp"
+                "SELECT " + label + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM monthly_pass_renewal mpr "
+                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
+                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id"
                 + PASS_PLAN_JOINS + vehicleJoin
-                + "WHERE " + MONTHLY_PASS_PURCHASE_DATE + ">=? AND " + MONTHLY_PASS_PURCHASE_DATE + "<? AND COALESCE(mp.total_paid,0)>0");
-        appendFacilityFilters(pSql, pParams, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+                + "WHERE mpr.previous_end_date IS NULL "
+                + "AND " + MONTHLY_PASS_PURCHASE_DATE + " >= ? AND " + MONTHLY_PASS_PURCHASE_DATE + " < ? "
+                + "AND UPPER(BTRIM(mp.status)) <> 'PENDING_PAYMENT' "
+                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
+        appendFacilityFilters(pSql, pParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
         pSql.append(" GROUP BY ").append(label);
         addNamedRows(result, nativeRows(em, pSql.toString(), pParams));
 
         List<Object> rParams = dateParams(filter);
         StringBuilder rSql = new StringBuilder(
-                "SELECT " + label + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) FROM dbo.Monthly_pass_renewal mpr "
-                + "JOIN dbo.Monthly_pass mp ON mp.pass_id=mpr.pass_id" + PASS_PLAN_JOINS + vehicleJoin
-                + "WHERE " + MONTHLY_PASS_RENEWAL_DATE + ">=? AND " + MONTHLY_PASS_RENEWAL_DATE + "<? AND UPPER(mpr.status)='VERIFIED'");
-        appendFacilityFilters(rSql, rParams, filter, "f.building_id", "f.floor_id", "a.area_id", "mp.vehicle_type_id");
+                "SELECT " + label + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
+                + "FROM monthly_pass_renewal mpr "
+                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
+                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id"
+                + PASS_PLAN_JOINS + vehicleJoin
+                + "WHERE mpr.previous_end_date IS NOT NULL "
+                + "AND " + MONTHLY_PASS_RENEWAL_DATE + " >= ? AND " + MONTHLY_PASS_RENEWAL_DATE + " < ? "
+                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
+        appendFacilityFilters(rSql, rParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
         rSql.append(" GROUP BY ").append(label);
         addNamedRows(result, nativeRows(em, rSql.toString(), rParams));
         return result;
@@ -911,7 +988,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<NamedMetricRow> result = new ArrayList<NamedMetricRow>();
         addNamedRows(result, nativeRows(em,
                 "SELECT " + expr + ", COUNT(*), COALESCE(SUM(" + paymentAmountExpression(filter) + "), 0) "
-                + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id" + TICKET_RELATIONS
+                + "FROM payment p" + PAYMENT_RELATIONS
                 + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE
                 + filters + " GROUP BY " + expr + " ORDER BY " + expr, params));
         return result;
@@ -924,14 +1001,15 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             List<Object> params = dateParams(filter);
             StringBuilder filters = new StringBuilder();
             appendFacilityFilters(filters, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+            filters.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('MONTHLY_PASS', 'REFUND', 'ADJUSTMENT')");
             if (source != null) {
                 filters.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" = ?");
                 params.add(source);
             }
             addNamedRows(result, nativeRows(em,
-                    "SELECT " + PAYMENT_SOURCE_EXPRESSION + ", COUNT(*), COALESCE(SUM(" + CORE_PAYMENT_AMOUNT + "),0) "
-                    + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id=p.ticket_id" + TICKET_RELATIONS
-                    + " WHERE p.payment_time>=? AND p.payment_time<? AND " + SETTLED_PAYMENT_PREDICATE + filters
+                    "SELECT " + PAYMENT_SOURCE_EXPRESSION + ", COUNT(*), COALESCE(SUM(" + CORE_PAYMENT_AMOUNT + "), 0) "
+                    + "FROM payment p" + PAYMENT_RELATIONS
+                    + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE + filters
                     + " GROUP BY " + PAYMENT_SOURCE_EXPRESSION + " ORDER BY " + PAYMENT_SOURCE_EXPRESSION, params));
         }
         if (source == null || "OVERDUE_FEE".equals(source)) {
@@ -939,10 +1017,10 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             StringBuilder filters = new StringBuilder();
             appendFacilityFilters(filters, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
             Object[] overdue = nativeSingleRow(em,
-                    "SELECT COUNT(*), COALESCE(SUM(" + OVERDUE_PAYMENT_AMOUNT + "),0) "
-                    + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id=p.ticket_id" + TICKET_RELATIONS
-                    + " WHERE p.payment_time>=? AND p.payment_time<? AND " + SETTLED_PAYMENT_PREDICATE
-                    + " AND " + OVERDUE_PAYMENT_AMOUNT + ">0" + filters, params);
+                    "SELECT COUNT(*), COALESCE(SUM(" + OVERDUE_PAYMENT_AMOUNT + "), 0) "
+                    + "FROM payment p" + PAYMENT_RELATIONS
+                    + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE
+                    + " AND " + OVERDUE_PAYMENT_AMOUNT + " > 0" + filters, params);
             if (toInt(overdue[0]) > 0) {
                 result.add(new NamedMetricRow("OVERDUE_FEE", toInt(overdue[0]), toBigDecimal(overdue[1])));
             }
@@ -954,10 +1032,10 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<Object> params = dateParams(filter);
         String filters = revenuePaymentFilters(filter, params);
         for (Object[] row : nativeRows(em,
-                "SELECT COALESCE(NULLIF(UPPER(LTRIM(RTRIM(p.status))), ''), 'UNKNOWN'), COUNT(*), 0 "
-                + "FROM dbo.Payment p JOIN dbo.Ticket t ON t.ticket_id = p.ticket_id" + TICKET_RELATIONS
+                "SELECT COALESCE(NULLIF(UPPER(BTRIM(p.status)), ''), 'UNKNOWN'), COUNT(*), 0 "
+                + "FROM payment p" + PAYMENT_RELATIONS
                 + " WHERE p.payment_time >= ? AND p.payment_time < ?" + filters
-                + " GROUP BY COALESCE(NULLIF(UPPER(LTRIM(RTRIM(p.status))), ''), 'UNKNOWN') ORDER BY COUNT(*) DESC", params)) {
+                + " GROUP BY COALESCE(NULLIF(UPPER(BTRIM(p.status)), ''), 'UNKNOWN') ORDER BY COUNT(*) DESC", params)) {
             target.add(new NamedMetricRow(toStr(row[0]), toInt(row[1]), BigDecimal.ZERO));
         }
     }
@@ -965,8 +1043,8 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private BigDecimal calculateUtilization(EntityManager em, AnalyticsFilter filter) {
         List<Object> slotParams = new ArrayList<Object>();
         int slotCount = toInt(nativeScalar(em,
-                "SELECT COUNT(*) FROM dbo.Parking_slot s JOIN dbo.Parking_area a ON a.area_id = s.area_id "
-                + "LEFT JOIN dbo.Floor f ON f.floor_id = a.floor_id WHERE s.is_active = 1"
+                "SELECT COUNT(*) FROM parking_slot s JOIN parking_area a ON a.area_id = s.area_id "
+                + "LEFT JOIN floor f ON f.floor_id = a.floor_id WHERE UPPER(BTRIM(s.status)) <> 'DISABLED'"
                 + slotFilters(filter, slotParams), slotParams));
         if (slotCount == 0) {
             return BigDecimal.ZERO;
@@ -976,12 +1054,12 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         String filters = ticketFilters(filter, new ArrayList<Object>());
         BigDecimal occupiedMinutes = toBigDecimal(nativeScalar(em,
                 "SELECT COALESCE(SUM(CASE WHEN t.entry_time IS NULL THEN 0 ELSE "
-                + "CASE WHEN DATEDIFF(minute, CASE WHEN t.entry_time < ? THEN ? ELSE t.entry_time END, "
-                + "CASE WHEN COALESCE(t.check_out_time, ?) > ? THEN ? ELSE COALESCE(t.check_out_time, ?) END) < 0 "
-                + "THEN 0 ELSE DATEDIFF(minute, CASE WHEN t.entry_time < ? THEN ? ELSE t.entry_time END, "
-                + "CASE WHEN COALESCE(t.check_out_time, ?) > ? THEN ? ELSE COALESCE(t.check_out_time, ?) END) END END), 0) "
-                + "FROM dbo.Ticket t" + TICKET_RELATIONS
-                + " WHERE t.entry_time < ? AND COALESCE(t.check_out_time, ?) >= ?" + filters,
+                + "GREATEST(0, EXTRACT(EPOCH FROM ("
+                + "  LEAST(COALESCE(t.check_out_time, CAST(? AS timestamp)), CAST(? AS timestamp))"
+                + "  - GREATEST(t.entry_time, CAST(? AS timestamp))"
+                + ")) / 60.0) END), 0) "
+                + "FROM ticket t" + TICKET_RELATIONS
+                + " WHERE t.entry_time < ? AND COALESCE(t.check_out_time, CAST(? AS timestamp)) >= ?" + filters,
                 utilizationParams(start, end, filter)));
         long rangeMinutes = Math.max(1L, Duration.between(
                 filter.getStartDate().atStartOfDay(), filter.getEndDate().plusDays(1).atStartOfDay()).toMinutes());
@@ -991,7 +1069,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private List<Object> utilizationParams(Date start, Date end, AnalyticsFilter filter) {
         List<Object> params = new ArrayList<Object>();
-        Collections.addAll(params, start, start, end, end, end, end, start, start, end, end, end, end, end, end, start);
+        Collections.addAll(params, end, end, start, end, end, start);
         ticketFilters(filter, params);
         return params;
     }
@@ -1011,12 +1089,12 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
         String source = filter.getRevenueSource();
         if (source == null) {
-            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" <> 'MONTHLY_PASS'");
+            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('MONTHLY_PASS', 'REFUND', 'ADJUSTMENT')");
         } else if ("WALK_IN".equals(source) || "STANDARD_BOOKING".equals(source)) {
             sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" = ?");
             params.add(source);
         } else if ("OVERDUE_FEE".equals(source)) {
-            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" <> 'MONTHLY_PASS'")
+            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('MONTHLY_PASS', 'REFUND', 'ADJUSTMENT')")
                     .append(" AND ").append(OVERDUE_PAYMENT_AMOUNT).append(" > 0");
         } else {
             sql.append(" AND 1=0");
@@ -1028,22 +1106,23 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         String source = filter.getRevenueSource();
         if ("OVERDUE_FEE".equals(source)) return OVERDUE_PAYMENT_AMOUNT;
         if ("WALK_IN".equals(source) || "STANDARD_BOOKING".equals(source)) return CORE_PAYMENT_AMOUNT;
-        return "COALESCE(p.final_amount,0)";
+        return "COALESCE(p.net_amount, 0)";
     }
 
     private String adjustmentFilters(AnalyticsFilter filter, List<Object> params) {
         StringBuilder sql = new StringBuilder();
         appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
         String source = filter.getRevenueSource();
-        if ("REFUND".equals(source)) sql.append(" AND LOWER(ra.adjustment_type)='refund'");
-        else if ("ADJUSTMENT".equals(source)) sql.append(" AND LOWER(ra.adjustment_type)<>'refund'");
+        if ("REFUND".equals(source)) sql.append(" AND UPPER(BTRIM(p.transaction_type)) = 'REFUND'");
+        else if ("ADJUSTMENT".equals(source)) sql.append(" AND UPPER(BTRIM(p.transaction_type)) = 'FINE_ADJUSTMENT'");
         else if (source != null) sql.append(" AND 1=0");
         return sql.toString();
     }
 
     private String slotFilters(AnalyticsFilter filter, List<Object> params) {
         StringBuilder sql = new StringBuilder();
-        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "s.vehicle_type_id");
+        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id",
+                "COALESCE(s.vehicle_type_id, a.vehicle_type_id)");
         return sql.toString();
     }
 

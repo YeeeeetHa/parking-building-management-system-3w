@@ -56,7 +56,7 @@ public class PaymentVnPayController extends HttpServlet {
                 if (booking != null) {
                     PaymentSupport.bookingDao().cancelBooking(booking.getBookingId(),
                             "VNPay payment not completed.");
-                    PaymentSupport.ticketDao().markPaymentStatusByBooking(booking.getBookingId(), "failed",
+                    PaymentSupport.ticketDao().markPaymentStatusByBooking(booking.getBookingId(), "FAILED",
                             "VNPay return failed: responseCode=" + (responseCode != null ? responseCode : "null"));
                 }
             }

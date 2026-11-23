@@ -87,7 +87,7 @@ public class AuditLogDaoTest {
         javax.persistence.EntityManager em = utils.JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
             em.getTransaction().begin();
-            em.createNativeQuery("DELETE FROM dbo.Audit_log WHERE target_type = ? AND target_id = ?")
+            em.createNativeQuery("DELETE FROM audit_log WHERE target_type = ? AND target_id = ?")
                     .setParameter(1, TEST_TARGET_TYPE)
                     .setParameter(2, TEST_TARGET_ID)
                     .executeUpdate();

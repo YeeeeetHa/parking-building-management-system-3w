@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dto;
 
 import lombok.Getter;
@@ -10,6 +6,7 @@ import lombok.Setter;
 import java.io.Serializable;
 import java.util.Date;
 import javax.persistence.Basic;
+import javax.persistence.Cacheable;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.Id;
@@ -17,32 +14,33 @@ import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
-import javax.persistence.Cacheable;
-
 /**
- *
- * @author Walter Otter
+ * Key-value system configuration setting.
+ * Maps to the {@code system_config} table.
  */
 @Entity
 @Cacheable(false)
-@Table(name = "SystemConfig")
+@Table(name = "system_config")
 @Getter
 @Setter
 @NoArgsConstructor
 public class SystemConfig implements Serializable {
 
     private static final long serialVersionUID = 1L;
+
     @Id
     @Basic(optional = false)
     @Column(name = "config_key")
     private String configKey;
+
     @Basic(optional = false)
     @Column(name = "config_value")
     private String configValue;
+
     @Basic(optional = false)
     @Column(name = "updated_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date updatedAt;
+    private Date updatedAt = new Date();
 
     public SystemConfig(String configKey) {
         this.configKey = configKey;
@@ -50,27 +48,21 @@ public class SystemConfig implements Serializable {
 
     @Override
     public int hashCode() {
-        int hash = 0;
-        hash += (configKey != null ? configKey.hashCode() : 0);
-        return hash;
+        return configKey != null ? configKey.hashCode() : 0;
     }
 
     @Override
     public boolean equals(Object object) {
-        // TODO: Warning - this method won't work in the case the id fields are not set
         if (!(object instanceof SystemConfig)) {
             return false;
         }
         SystemConfig other = (SystemConfig) object;
-        if ((this.configKey == null && other.configKey != null) || (this.configKey != null && !this.configKey.equals(other.configKey))) {
-            return false;
-        }
-        return true;
+        return !((this.configKey == null && other.configKey != null)
+                || (this.configKey != null && !this.configKey.equals(other.configKey)));
     }
 
     @Override
     public String toString() {
         return "dto.SystemConfig[ configKey=" + configKey + " ]";
     }
-    
 }

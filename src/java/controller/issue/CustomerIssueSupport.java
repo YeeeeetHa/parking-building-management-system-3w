@@ -2,11 +2,11 @@ package controller.issue;
 
 import dao.StaffJpaController;
 import dto.Booking;
-import dto.Customerissue;
-import dto.IssueAttachment;
+import dto.CaseAttachment;
 import dto.MonthlyPass;
 import dto.Parkingslot;
 import dto.Staff;
+import dto.SupportCase;
 import dto.Ticket;
 import utils.CustomerSessionManager;
 import utils.JpaFactory;
@@ -95,14 +95,15 @@ public final class CustomerIssueSupport {
 
     /* ── JSON serialization ─────────────────────────── */
 
-    public static Map<String, Object> issueMap(Customerissue issue, Map<String, Object> sessionMap,
-            List<IssueAttachment> attachments, String contextPath) {
+    public static Map<String, Object> issueMap(SupportCase issue, Map<String, Object> sessionMap,
+            List<CaseAttachment> attachments, String contextPath) {
+        Booking resolvedBooking = resolveBooking(issue);
         Map<String, Object> map = JsonResponse.obj(
-                "customerIssueId", issue.getCustomerIssueId(), "issueType", JsonResponse.str(issue.getIssueType()),
-                "description", JsonResponse.str(issue.getDescription()), "status", JsonResponse.str(issue.getStatus()),
+                "customerIssueId", issue.getCaseId(), "issueType", JsonResponse.str(issue.getCaseType()),
+                "description", JsonResponse.str(issue.getContent()), "status", JsonResponse.str(issue.getStatus()),
                 "priority", JsonResponse.str(issue.getPriority()), "staffResponse", JsonResponse.str(issue.getStaffResponse()),
                 "staffNote", JsonResponse.str(issue.getStaffNote()), "staffAction", JsonResponse.str(issue.getStaffAction()),
-                "bookingId", issue.getBooking() != null ? issue.getBooking().getBookingId() : null,
+                "bookingId", resolvedBooking != null ? resolvedBooking.getBookingId() : null,
                 "passId", issue.getPass() != null ? issue.getPass().getPassId() : null,
                 "ticketId", issue.getTicket() != null ? issue.getTicket().getTicketId() : null,
                 "licensePlate", JsonResponse.str(issuePlate(issue)),
@@ -116,7 +117,7 @@ public final class CustomerIssueSupport {
         map.put("attachments", JsonResponse.mapList(attachments, att -> JsonResponse.obj(
                 "attachmentId", att.getAttachmentId(), "fileName", JsonResponse.str(att.getFileName()),
                 "filePath", JsonResponse.str(contextPath) + JsonResponse.str(att.getFilePath()),
-                "fileType", JsonResponse.str(att.getFileType()), "fileSize", att.getFileSize())));
+                "fileType", JsonResponse.str(att.getFileType()), "fileSize", att.getFileSizeBytes())));
         return map;
     }
 
@@ -124,14 +125,13 @@ public final class CustomerIssueSupport {
      * Builds the embedded session block for the staff queue. The latest
      * ticket is resolved by the caller so this helper stays stateless.
      */
-    public static Map<String, Object> sessionMap(Customerissue issue, Ticket latestTicket) {
-        Integer bookingId = issue.getBooking() != null ? issue.getBooking().getBookingId() : null;
-        if (bookingId != null) {
-            Booking booking = issue.getBooking();
+    public static Map<String, Object> sessionMap(SupportCase issue, Ticket latestTicket) {
+        Booking booking = resolveBooking(issue);
+        if (booking != null) {
             Ticket ticket = issue.getTicket() != null ? issue.getTicket() : latestTicket;
             Parkingslot slot = booking.getSlotId();
             return JsonResponse.obj(
-                    "bookingId", bookingId,
+                    "bookingId", booking.getBookingId(),
                     "customerId", booking.getCustomer() == null ? null : booking.getCustomer().getCustomerId(),
                     "accountCustomer", Boolean.valueOf(booking.getCustomer() != null),
                     "ticketId", ticket != null ? ticket.getTicketId() : null,
@@ -155,9 +155,20 @@ public final class CustomerIssueSupport {
         return JsonResponse.obj();
     }
 
-    public static String issuePlate(Customerissue issue) {
-        if (issue.getBooking() != null && issue.getBooking().getLicensePlate() != null) {
-            return issue.getBooking().getLicensePlate();
+    public static Booking resolveBooking(SupportCase issue) {
+        if (issue == null) return null;
+        if (issue.getBooking() != null) return issue.getBooking();
+        return issue.getTicket() != null ? issue.getTicket().getBooking() : null;
+    }
+
+    public static String issuePlate(SupportCase issue) {
+        Booking booking = resolveBooking(issue);
+        if (booking != null && booking.getLicensePlate() != null) {
+            return booking.getLicensePlate();
+        }
+        if (issue.getTicket() != null && issue.getTicket().getVehicleId() != null
+                && issue.getTicket().getVehicleId().getLicensePlate() != null) {
+            return issue.getTicket().getVehicleId().getLicensePlate();
         }
         if (issue.getPass() != null && issue.getPass().getLicensePlate() != null) {
             return issue.getPass().getLicensePlate();
@@ -173,18 +184,18 @@ public final class CustomerIssueSupport {
         String combined = typeLower + " " + contentLower;
         if (matchesAny(combined, "fire", "explosion", "accident", "injured", "bleeding",
                 "emergency", "collision", "death", "trapped")) {
-            return "critical";
+            return "CRITICAL";
         }
         switch (typeLower) {
-            case "vehicle_damage": return "critical";
+            case "vehicle_damage": return "CRITICAL";
             case "forgot_slot":
             case "lost_ticket":
             case "occupied_slot":
-            case "cannot_checkout": return "high";
+            case "cannot_checkout": return "HIGH";
             case "wrong_fee":
             case "facility_problem":
-            case "slot_maintenance": return "medium";
-            default:                 return "low";
+            case "slot_maintenance": return "MEDIUM";
+            default:                 return "LOW";
         }
     }
 
@@ -205,13 +216,14 @@ public final class CustomerIssueSupport {
     }
 
     public static boolean isAllowedStatus(String status) {
-        return "open".equals(status) || "in_progress".equals(status)
-                || "resolved".equals(status) || "rejected".equals(status)
-                || "closed".equals(status) || "escalated".equals(status);
+        String s = lower(status);
+        return "open".equals(s) || "in_progress".equals(s)
+                || "resolved".equals(s) || "rejected".equals(s)
+                || "closed".equals(s) || "escalated".equals(s);
     }
 
-    public static boolean matchesQuery(Customerissue issue, String q) {
-        if (issue.getDescription() != null && lower(issue.getDescription()).contains(q)) return true;
+    public static boolean matchesQuery(SupportCase issue, String q) {
+        if (issue.getContent() != null && lower(issue.getContent()).contains(q)) return true;
         if (issue.getCustomer() != null && issue.getCustomer().getName() != null
                 && lower(issue.getCustomer().getName()).contains(q)) return true;
         String plate = issuePlate(issue);

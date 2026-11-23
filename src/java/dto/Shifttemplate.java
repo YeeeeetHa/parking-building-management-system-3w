@@ -19,12 +19,12 @@ import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
- * Reusable shift hours catalog. Maps to {@code dbo.Shift_template}.
+ * Reusable shift hours catalog. Maps to {@code shift_template}.
  */
 @Entity
 @Cacheable(false)
 @Access(AccessType.FIELD)
-@Table(name = "Shift_template")
+@Table(name = "shift_template")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -52,13 +52,12 @@ public class Shifttemplate implements Serializable {
     @Temporal(TemporalType.TIME)
     private Date endTime;
 
-    @Basic(optional = false)
-    @Column(name = "crosses_midnight")
-    private Boolean crossesMidnight = Boolean.FALSE;
+    @Column(name = "crosses_midnight", insertable = false, updatable = false)
+    private Boolean crossesMidnight;
 
     @Basic(optional = false)
     @Column(name = "sort_order")
-    private Integer sortOrder = Integer.valueOf(0);
+    private Integer sortOrder = 0;
 
     @Basic(optional = false)
     @Column(name = "is_active")
@@ -67,15 +66,18 @@ public class Shifttemplate implements Serializable {
     @Basic(optional = false)
     @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date createdAt;
+    private Date createdAt = new Date();
 
     @Basic(optional = false)
     @Column(name = "updated_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date updatedAt;
+    private Date updatedAt = new Date();
 
     public boolean crossesMidnight() {
-        return Boolean.TRUE.equals(crossesMidnight);
+        if (crossesMidnight != null) {
+            return crossesMidnight.booleanValue();
+        }
+        return startTime != null && endTime != null && !endTime.after(startTime);
     }
 
     public boolean isActive() {

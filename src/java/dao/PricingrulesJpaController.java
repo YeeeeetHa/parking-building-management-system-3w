@@ -14,7 +14,7 @@ import javax.persistence.EntityManagerFactory;
 import utils.FeeCalculator;
 
 /**
- * JPA controller for {@link Pricingrules}.
+ * JPA controller for {@link Pricingrules} ({@code pricing_rule}).
  */
 public class PricingrulesJpaController extends BaseJpaDao<Pricingrules, Integer> {
 
@@ -27,6 +27,18 @@ public class PricingrulesJpaController extends BaseJpaDao<Pricingrules, Integer>
             inTxVoid(em -> {
                 if (pricingrules.getVehicleTypeId() != null && pricingrules.getVehicleTypeId().getVehicleTypeId() != null) {
                     pricingrules.setVehicleTypeId(em.getReference(Vehicletype.class, pricingrules.getVehicleTypeId().getVehicleTypeId()));
+                }
+                if (pricingrules.getRoundingMinutes() == null || pricingrules.getRoundingMinutes().intValue() <= 0) {
+                    pricingrules.setRoundingMinutes(60);
+                }
+                if (pricingrules.getEffectiveFrom() == null) {
+                    pricingrules.setEffectiveFrom(new Date());
+                }
+                if (pricingrules.getEffectiveTo() == null || pricingrules.getEffectiveTo().before(pricingrules.getEffectiveFrom())) {
+                    pricingrules.setEffectiveTo(java.sql.Date.valueOf("2099-12-31"));
+                }
+                if (pricingrules.getCreatedAt() == null) {
+                    pricingrules.setCreatedAt(new Date());
                 }
                 em.persist(pricingrules);
             });
@@ -74,12 +86,16 @@ public class PricingrulesJpaController extends BaseJpaDao<Pricingrules, Integer>
 
             boolean revised = false;
             if (economicChange) {
-                rule.setEffectiveFrom(new Date());
+                Date today = new Date();
+                rule.setEffectiveFrom(today);
+                if (rule.getEffectiveTo() == null || rule.getEffectiveTo().before(today)) {
+                    rule.setEffectiveTo(java.sql.Date.valueOf("2099-12-31"));
+                }
                 rule.setFirstHourPrice(first);
                 rule.setNextHourPrice(next);
                 rule.setMaxDailyPrice(cap);
                 rule.setRevisionNo(Math.max(1, rule.getRevisionNo()) + 1);
-                rule.setCreatedAt(new Date());
+                rule.setCreatedAt(today);
                 revised = true;
             }
             rule.setIsActive(active);
@@ -113,7 +129,9 @@ public class PricingrulesJpaController extends BaseJpaDao<Pricingrules, Integer>
         BigDecimal minFee = readMoneyConfig(configDao, "MIN_PARKING_FEE", BigDecimal.ZERO);
         BigDecimal overduePerHour = readMoneyConfig(configDao, "OVERDUE_FEE_PER_HOUR", BigDecimal.ZERO);
         int graceMinutes = readIntConfig(configDao, "GRACE_PERIOD_MINUTES", 15);
-        int roundingMinutes = Math.max(1, readIntConfig(configDao, "BILLING_ROUNDING_MINUTES", 60));
+        int roundingMinutes = rule != null && rule.getRoundingMinutes() != null && rule.getRoundingMinutes().intValue() > 0
+                ? rule.getRoundingMinutes().intValue()
+                : Math.max(1, readIntConfig(configDao, "BILLING_ROUNDING_MINUTES", 60));
 
         BigDecimal overdueFee = BigDecimal.ZERO;
         if (targetTime != null && overduePerHour.compareTo(BigDecimal.ZERO) > 0) {

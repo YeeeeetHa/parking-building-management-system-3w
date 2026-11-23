@@ -1,21 +1,21 @@
 package dao;
 
-import dto.FeedbackAttachment;
+import dto.CaseAttachment;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.EntityManagerFactory;
 
 /**
- * JPA controller for FeedbackAttachment entities.
+ * JPA controller for {@link CaseAttachment} linked to feedback cases.
  */
-public class FeedbackAttachmentJpaController extends BaseJpaDao<FeedbackAttachment, Integer> {
+public class FeedbackAttachmentJpaController extends BaseJpaDao<CaseAttachment, Integer> {
 
     public FeedbackAttachmentJpaController(EntityManagerFactory emf) {
-        super(emf, FeedbackAttachment.class);
+        super(emf, CaseAttachment.class);
     }
 
-    public void create(FeedbackAttachment attachment) {
+    public void create(CaseAttachment attachment) {
         inTxVoid(em -> {
             if (attachment.getUploadedAt() == null) {
                 attachment.setUploadedAt(new Date());
@@ -24,23 +24,23 @@ public class FeedbackAttachmentJpaController extends BaseJpaDao<FeedbackAttachme
         });
     }
 
-    public List<FeedbackAttachment> findByFeedbackId(Integer feedbackId) {
+    public List<CaseAttachment> findByFeedbackId(Integer feedbackId) {
         return queryList(
-                "SELECT a FROM FeedbackAttachment a WHERE a.feedback.feedbackId = ?1 ORDER BY a.attachmentId ASC",
-                FeedbackAttachment.class, feedbackId);
+                "SELECT a FROM CaseAttachment a WHERE a.supportCase.caseId = ?1 ORDER BY a.attachmentId ASC",
+                CaseAttachment.class, feedbackId);
     }
 
     /**
-     * Finds attachments for many feedback ids in one query, ordered by feedback then attachment id.
+     * Finds attachments for many feedback ids in one query, ordered by case then attachment id.
      */
-    public List<FeedbackAttachment> findByFeedbackIds(List<Integer> feedbackIds) {
+    public List<CaseAttachment> findByFeedbackIds(List<Integer> feedbackIds) {
         if (feedbackIds == null || feedbackIds.isEmpty()) {
             return Collections.emptyList();
         }
         return withEm(em -> em.createQuery(
-                "SELECT a FROM FeedbackAttachment a WHERE a.feedback.feedbackId IN :ids "
-                + "ORDER BY a.feedback.feedbackId ASC, a.attachmentId ASC",
-                FeedbackAttachment.class)
+                "SELECT a FROM CaseAttachment a WHERE a.supportCase.caseId IN :ids "
+                + "ORDER BY a.supportCase.caseId ASC, a.attachmentId ASC",
+                CaseAttachment.class)
                 .setParameter("ids", feedbackIds)
                 .getResultList());
     }

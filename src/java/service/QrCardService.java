@@ -2,6 +2,7 @@ package service;
 
 import dao.QrcardJpaController;
 import dto.Qrcard;
+import dto.Qrcardsession;
 import utils.JpaFactory;
 import utils.QRUtils;
 
@@ -9,16 +10,11 @@ import javax.persistence.EntityManager;
 
 /**
  * QrCardService — persistence operations for fixed walk-in QR cards.
- *
- * <p>Uses {@link QrcardJpaController} (JPA/EclipseLink) for all database access.
- * Migrated from raw JDBC (DbUtils).</p>
  */
 public class QrCardService {
 
     private final QrcardJpaController dao = new QrcardJpaController(
             JpaFactory.getEntityManagerFactory());
-
-    /* ── Result types ─────────────────────────────────────────────────────── */
 
     public static class WalkInCardScan {
         public final int cardId;
@@ -57,8 +53,6 @@ public class QrCardService {
         }
     }
 
-    /* ── Database operations ───────────────────────────────────────────────── */
-
     public WalkInCardScan resolveForScan(QRUtils.ParsedWalkInCard parsedCard) throws Exception {
         Qrcard card;
         try {
@@ -69,11 +63,10 @@ public class QrCardService {
                     "This fixed QR card is not registered.");
         }
 
-        validateCardForScan(card);
-
-        String ticketToken = fetchTicketToken(card.getActiveTicketId());
+        int activeTicketId = resolveActiveTicketId(card);
+        String ticketToken = fetchTicketToken(activeTicketId);
         return new WalkInCardScan(card.getCardId(), card.getCardCode(),
-                card.getActiveTicketId(), ticketToken);
+                activeTicketId, ticketToken);
     }
 
     public CardTicket resolveForPreview(QRUtils.ParsedWalkInCard parsedCard) throws Exception {
@@ -84,37 +77,36 @@ public class QrCardService {
                     "This fixed QR card is not registered.");
         }
 
-        validateCardForScan(card);
-
-        String ticketToken = fetchTicketToken(card.getActiveTicketId());
-        return new CardTicket(card.getCardCode(), card.getActiveTicketId(), ticketToken);
+        int activeTicketId = resolveActiveTicketId(card);
+        String ticketToken = fetchTicketToken(activeTicketId);
+        return new CardTicket(card.getCardCode(), activeTicketId, ticketToken);
     }
 
     public void releaseCard(WalkInCardScan cardScan, int staffId) {
         dao.releaseCard(cardScan.cardId, cardScan.ticketId, staffId);
     }
 
-    /* ── Helpers ───────────────────────────────────────────────────────────── */
-
-    private void validateCardForScan(Qrcard card) throws QrCardException {
+    private int resolveActiveTicketId(Qrcard card) throws QrCardException {
         String status = card.getStatus();
-        Integer ticketId = card.getActiveTicketId();
-
         if ("LOST".equalsIgnoreCase(status) || "DISABLED".equalsIgnoreCase(status)) {
             throw new QrCardException(409, "QR_CARD_UNAVAILABLE",
                     "This fixed QR card is unavailable and cannot be used for checkout.");
         }
+        Qrcardsession activeSession = dao.findActiveSessionByCardId(card.getCardId());
+        Integer ticketId = (activeSession != null && activeSession.getTicket() != null)
+                ? activeSession.getTicket().getTicketId() : null;
         if (!"IN_USE".equalsIgnoreCase(status) || ticketId == null || ticketId <= 0) {
             throw new QrCardException(409, "QR_CARD_NOT_IN_USE",
                     "This fixed QR card is not assigned to an active vehicle.");
         }
+        return ticketId;
     }
 
     private String fetchTicketToken(int ticketId) throws QrCardException {
         EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
             String ticketCode = (String) em.createNativeQuery(
-                    "SELECT ticket_code FROM dbo.Ticket WHERE ticket_id = ?")
+                    "SELECT ticket_code FROM ticket WHERE ticket_id = ?")
                     .setParameter(1, ticketId)
                     .getSingleResult();
             String token = QRUtils.deriveToken(ticketCode);

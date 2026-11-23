@@ -3,8 +3,7 @@ package utils;
 import dao.AuditlogJpaController;
 import dao.StaffJpaController;
 import dto.Payment;
-import dto.PaymentStatusHistory;
-import dto.PaymentStatusOverride;
+import dto.PaymentStatusLog;
 import dto.Staff;
 import java.math.BigDecimal;
 import java.util.Date;
@@ -142,8 +141,8 @@ public class PaymentValidationService {
             payment.setVerificationTime(new Date());
             em.merge(payment);
 
-            persistHistory(em, payment, previousStatus, target.getDbValue(), staff,
-                    payment.getFinalAmount(), "Payment verified by staff");
+            persistHistory(em, payment, "TRANSITION", previousStatus, target.getDbValue(), staff,
+                    payment.getNetAmount(), "Payment verified by staff");
             return ValidationResult.success(payment);
         });
 
@@ -199,12 +198,8 @@ public class PaymentValidationService {
                     + "Status overridden by " + staff.getName() + ": " + reason);
             em.merge(payment);
 
-            persistHistory(em, payment, previousStatus, target.getDbValue(), staff,
-                    payment.getFinalAmount(), "OVERRIDE: " + reason);
-
-            PaymentStatusOverride override = new PaymentStatusOverride(
-                    payment, staff, previousStatus, target.getDbValue(), trimmedReason);
-            em.persist(override);
+            persistHistory(em, payment, "OVERRIDE", previousStatus, target.getDbValue(), staff,
+                    payment.getNetAmount(), trimmedReason);
             return ValidationResult.success(payment);
         });
 
@@ -260,17 +255,21 @@ public class PaymentValidationService {
         }
     }
 
+    private void persistHistory(EntityManager em, Payment payment, String changeType, String previousStatus,
+            String newStatus, Staff staff, BigDecimal amount, String note) {
+        String prevNorm = (previousStatus == null || previousStatus.trim().isEmpty())
+                ? "PENDING" : previousStatus.trim().toUpperCase();
+        String newNorm = (newStatus == null || newStatus.trim().isEmpty())
+                ? "PENDING" : newStatus.trim().toUpperCase();
+        PaymentStatusLog log = new PaymentStatusLog(
+                payment, staff, changeType, prevNorm, newNorm,
+                amount != null ? amount : BigDecimal.ZERO, note);
+        em.persist(log);
+    }
+
     private void persistHistory(EntityManager em, Payment payment, String previousStatus,
             String newStatus, Staff staff, BigDecimal amount, String note) {
-        PaymentStatusHistory history = new PaymentStatusHistory();
-        history.setPaymentId(payment);
-        history.setPreviousStatus(previousStatus);
-        history.setNewStatus(newStatus);
-        history.setStaffId(staff);
-        history.setAmount(amount != null ? amount : BigDecimal.ZERO);
-        history.setNote(note);
-        history.setCreatedAt(new Date());
-        em.persist(history);
+        persistHistory(em, payment, "TRANSITION", previousStatus, newStatus, staff, amount, note);
     }
 
     private void rollback(EntityManager em) {

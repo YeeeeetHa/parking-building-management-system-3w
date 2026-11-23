@@ -9,7 +9,7 @@ import javax.persistence.EntityManagerFactory;
 import javax.persistence.TypedQuery;
 
 /**
- * Data access for {@code Shift_template}.
+ * Data access for {@code shift_template}.
  */
 public class ShifttemplateJpaController extends BaseJpaDao<Shifttemplate, Integer> {
 
@@ -81,8 +81,8 @@ public class ShifttemplateJpaController extends BaseJpaDao<Shifttemplate, Intege
         template.setName(name);
         template.setStartTime(startTime);
         template.setEndTime(endTime);
-        template.setCrossesMidnight(Boolean.valueOf(crossesMidnight));
-        template.setSortOrder(Integer.valueOf(sortOrder));
+        // crosses_midnight is GENERATED ALWAYS AS (end_time <= start_time) STORED in PostgreSQL
+        template.setSortOrder(Integer.valueOf(Math.max(0, sortOrder)));
         template.setIsActive(Boolean.TRUE);
         template.setCreatedAt(now);
         template.setUpdatedAt(now);
@@ -102,8 +102,7 @@ public class ShifttemplateJpaController extends BaseJpaDao<Shifttemplate, Intege
             template.setName(name);
             template.setStartTime(startTime);
             template.setEndTime(endTime);
-            template.setCrossesMidnight(Boolean.valueOf(crossesMidnight));
-            template.setSortOrder(Integer.valueOf(sortOrder));
+            template.setSortOrder(Integer.valueOf(Math.max(0, sortOrder)));
             if (isActive != null) {
                 template.setIsActive(isActive);
             }

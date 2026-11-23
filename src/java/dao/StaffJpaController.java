@@ -5,6 +5,7 @@ import dto.Staff;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import utils.JpaFactory;
@@ -62,8 +63,8 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
 
     public List<Staff> listAssignableStaff() {
         return queryList(
-                "SELECT s FROM Staff s WHERE LOWER(s.status) = 'active' "
-                + "AND LOWER(s.role) IN ('staff', 'attendant') ORDER BY s.name",
+                "SELECT s FROM Staff s WHERE UPPER(s.status) = 'ACTIVE' "
+                + "AND UPPER(s.role) IN ('STAFF', 'ATTENDANT') ORDER BY s.name",
                 Staff.class);
     }
 
@@ -96,13 +97,14 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
 
     public void addStaff(String name, String phone, String email, String role, String hashedPassword) {
         Staff staff = new Staff();
-        staff.setName(name);
-        staff.setPhone(phone);
-        staff.setEmail(email);
-        staff.setRole(role);
-        staff.setPassword(hashedPassword);
-        staff.setStatus("active");
-        staff.setCreateAt(new Date());
+        staff.setName(name != null ? name.trim() : "");
+        staff.setPhone(phone != null && !phone.trim().isEmpty() ? phone.trim() : null);
+        staff.setEmail(normalizeEmail(email));
+        staff.setRole(role != null ? role.trim().toUpperCase(Locale.ROOT) : "STAFF");
+        staff.setPasswordHash(hashedPassword);
+        staff.setStatus("ACTIVE");
+        staff.setFailedAttempts(0);
+        staff.setCreatedAt(new Date());
         persistEntity(staff);
     }
 
@@ -113,9 +115,11 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
                 em.getTransaction().rollback();
                 return 0;
             }
-            staff.setName(name);
-            staff.setPhone(phone);
-            staff.setEmail(email);
+            staff.setName(name != null ? name.trim() : staff.getName());
+            staff.setPhone(phone != null && !phone.trim().isEmpty() ? phone.trim() : null);
+            if (email != null) {
+                staff.setEmail(normalizeEmail(email));
+            }
             return 1;
         });
     }
@@ -127,7 +131,7 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
                 em.getTransaction().rollback();
                 return 0;
             }
-            staff.setStatus(status);
+            staff.setStatus(status != null ? status.trim().toUpperCase(Locale.ROOT) : "ACTIVE");
             return 1;
         });
     }
@@ -139,7 +143,7 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
                 em.getTransaction().rollback();
                 return 0;
             }
-            staff.setRole(role);
+            staff.setRole(role != null ? role.trim().toUpperCase(Locale.ROOT) : "STAFF");
             return 1;
         });
     }
@@ -173,12 +177,12 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
         }
         return withEm(em -> {
             for (Staff staff : findLoginCandidates(em, inputName.trim())) {
-                String stored = staff.getPassword();
+                String stored = staff.getPasswordHash();
                 if (stored != null && PasswordUtils.verify(inputPlainPassword, stored.trim())) {
                     if (staff.getLockedUntil() != null && staff.getLockedUntil().after(new Date())) {
                         return null;
                     }
-                    if ("active".equalsIgnoreCase(staff.getStatus())) {
+                    if ("ACTIVE".equalsIgnoreCase(staff.getStatus())) {
                         return staff;
                     }
                 }
@@ -193,10 +197,10 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
         }
         return withEm(em -> {
             for (Staff staff : findLoginCandidates(em, inputName.trim())) {
-                String stored = staff.getPassword();
+                String stored = staff.getPasswordHash();
                 if (stored != null && PasswordUtils.verify(inputPlainPassword, stored.trim())) {
                     if (staff.getLockedUntil() != null && staff.getLockedUntil().after(new Date())) {
-                        return "locked";
+                        return "LOCKED";
                     }
                     return staff.getStatus() == null ? "" : staff.getStatus().trim();
                 }
@@ -265,7 +269,7 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
         if (email == null || hashedPassword == null) {
             return false;
         }
-        String searchEmail = email.trim();
+        String searchEmail = normalizeEmail(email);
         if (isProtectedSuperAdmin(searchEmail)) {
             return false;
         }
@@ -277,7 +281,7 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
                 em.getTransaction().rollback();
                 return Boolean.FALSE;
             }
-            activeStaff.get(0).setPassword(hashedPassword);
+            activeStaff.get(0).setPasswordHash(hashedPassword);
             return Boolean.TRUE;
         });
     }
@@ -285,7 +289,7 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
     public boolean isEmailUsedByAnotherStaff(String email, Integer excludeId) {
         if (email == null || excludeId == null) return false;
         Long count = querySingle(
-                "SELECT COUNT(s) FROM Staff s WHERE s.email = ?1 AND s.staffId <> ?2",
+                "SELECT COUNT(s) FROM Staff s WHERE LOWER(s.email) = LOWER(?1) AND s.staffId <> ?2",
                 Long.class, email.trim(), excludeId);
         return count != null && count > 0;
     }
@@ -300,7 +304,7 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
                     return Boolean.FALSE;
                 }
                 if (phone != null) staff.setPhone(phone.trim());
-                if (email != null) staff.setEmail(email.trim());
+                if (email != null) staff.setEmail(normalizeEmail(email));
                 return Boolean.TRUE;
             });
         } catch (Exception e) {
@@ -311,8 +315,8 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
     public boolean verifyPasswordByStaffId(Integer staffId, String plainPassword) {
         if (staffId == null || plainPassword == null) return false;
         Staff staff = findById(staffId);
-        return staff != null && staff.getPassword() != null
-                && PasswordUtils.verify(plainPassword, staff.getPassword().trim());
+        return staff != null && staff.getPasswordHash() != null
+                && PasswordUtils.verify(plainPassword, staff.getPasswordHash().trim());
     }
 
     public boolean updatePasswordByStaffId(Integer staffId, String newHashedPassword) {
@@ -324,11 +328,15 @@ public class StaffJpaController extends BaseJpaDao<Staff, Integer> {
                     em.getTransaction().rollback();
                     return Boolean.FALSE;
                 }
-                staff.setPassword(newHashedPassword);
+                staff.setPasswordHash(newHashedPassword);
                 return Boolean.TRUE;
             });
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private static String normalizeEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 }

@@ -4,10 +4,9 @@ import constants.SQLCommands;
 import dto.Booking;
 import dto.Customer;
 import dto.MonthlyPass;
+import dto.OperationalException;
 import dto.Payment;
-import dto.Parkingslot;
-import dto.Refundexception;
-import dto.Revenueadjustment;
+import dto.Paymentmethod;
 import dto.Staff;
 import dto.Ticket;
 import dto.Vehicle;
@@ -34,17 +33,19 @@ import utils.InputValidator;
 import utils.ParkingExceptionPolicy;
 
 /**
- * JPA controller for {@link Refundexception}.
+ * JPA controller for {@link OperationalException}.
  */
-public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, Integer> {
+public class RefundexceptionJpaController extends BaseJpaDao<OperationalException, Integer> {
 
     private static final String NORM_PLATE_UPDATE_PASS =
-            "UPDATE Monthly_pass SET status = 'ACTIVE' "
-            + "WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1 "
-            + "AND status = 'PENDING_APPROVAL'";
+            "UPDATE monthly_pass mp SET status = 'ACTIVE' "
+            + "FROM vehicle v "
+            + "WHERE mp.vehicle_id = v.vehicle_id "
+            + "AND UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?1 "
+            + "AND mp.status = 'PENDING_APPROVAL'";
 
     public RefundexceptionJpaController(EntityManagerFactory emf) {
-        super(emf, Refundexception.class);
+        super(emf, OperationalException.class);
     }
 
     public static class DirectoryFilter {
@@ -60,7 +61,7 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         return withEm(em -> {
             CriteriaBuilder cb = em.getCriteriaBuilder();
             CriteriaQuery<Long> cq = cb.createQuery(Long.class);
-            Root<Refundexception> root = cq.from(Refundexception.class);
+            Root<OperationalException> root = cq.from(OperationalException.class);
             cq.select(cb.count(root));
             List<Predicate> predicates = directoryPredicates(cb, root, filter);
             if (!predicates.isEmpty()) {
@@ -71,23 +72,28 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         });
     }
 
-    public List<Refundexception> findDirectoryPage(DirectoryFilter filter, int firstResult, int maxResults) {
+    public List<OperationalException> findDirectoryPage(DirectoryFilter filter, int firstResult, int maxResults) {
         return withEm(em -> {
             CriteriaBuilder cb = em.getCriteriaBuilder();
-            CriteriaQuery<Refundexception> cq = cb.createQuery(Refundexception.class);
-            Root<Refundexception> root = cq.from(Refundexception.class);
-            root.fetch("bookingId", JoinType.LEFT);
-            root.fetch("ticketId", JoinType.LEFT);
-            root.fetch("paymentId", JoinType.LEFT);
-            root.fetch("createdBy", JoinType.LEFT);
-            root.fetch("handledBy", JoinType.LEFT);
+            CriteriaQuery<OperationalException> cq = cb.createQuery(OperationalException.class);
+            Root<OperationalException> root = cq.from(OperationalException.class);
+            Join<Object, Object> bookingFetch = (Join<Object, Object>) (Join<?, ?>) root.fetch("booking", JoinType.LEFT);
+            bookingFetch.fetch("customer", JoinType.LEFT);
+            bookingFetch.fetch("vehicle", JoinType.LEFT);
+            Join<Object, Object> ticketFetch = (Join<Object, Object>) (Join<?, ?>) root.fetch("ticket", JoinType.LEFT);
+            Join<Object, Object> tVehFetch = (Join<Object, Object>) (Join<?, ?>) ticketFetch.fetch("vehicleId", JoinType.LEFT);
+            tVehFetch.fetch("customerId", JoinType.LEFT);
+            Join<Object, Object> payFetch = (Join<Object, Object>) (Join<?, ?>) root.fetch("payment", JoinType.LEFT);
+            payFetch.fetch("paymentMethodId", JoinType.LEFT);
+            root.fetch("createdByStaff", JoinType.LEFT);
+            root.fetch("handledByStaff", JoinType.LEFT);
             cq.select(root).distinct(true);
             List<Predicate> predicates = directoryPredicates(cb, root, filter);
             if (!predicates.isEmpty()) {
                 cq.where(predicates.toArray(new Predicate[0]));
             }
-            cq.orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("refundExceptionId")));
-            TypedQuery<Refundexception> query = em.createQuery(cq).setFirstResult(Math.max(0, firstResult));
+            cq.orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("exceptionId")));
+            TypedQuery<OperationalException> query = em.createQuery(cq).setFirstResult(Math.max(0, firstResult));
             if (maxResults > 0) {
                 query.setMaxResults(maxResults);
             }
@@ -107,7 +113,7 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         return filter;
     }
 
-    private List<Predicate> directoryPredicates(CriteriaBuilder cb, Root<Refundexception> root, DirectoryFilter filter) {
+    private List<Predicate> directoryPredicates(CriteriaBuilder cb, Root<OperationalException> root, DirectoryFilter filter) {
         List<Predicate> predicates = new ArrayList<Predicate>();
         if (filter == null) {
             return predicates;
@@ -115,15 +121,20 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         if (!blank(filter.queryText)) {
             String raw = filter.queryText.trim();
             String pattern = "%" + escapeLike(raw.toLowerCase(Locale.ROOT)) + "%";
-            Join<Refundexception, Booking> booking = root.join("bookingId", JoinType.LEFT);
+            Join<OperationalException, Booking> booking = root.join("booking", JoinType.LEFT);
+            Join<Booking, Customer> customer = booking.join("customer", JoinType.LEFT);
+            Join<Booking, Vehicle> vehicle = booking.join("vehicle", JoinType.LEFT);
             List<Predicate> search = new ArrayList<Predicate>();
-            for (String field : new String[]{"title", "description", "referenceId", "customerName", "customerEmail", "licensePlate"}) {
-                Expression<String> expr = cb.lower(cb.coalesce(root.<String>get(field), cb.literal("")));
-                search.add(cb.like(expr, pattern, '\\'));
-            }
+            search.add(cb.like(cb.lower(cb.coalesce(root.<String>get("title"), cb.literal(""))), pattern, '\\'));
+            search.add(cb.like(cb.lower(cb.coalesce(root.<String>get("description"), cb.literal(""))), pattern, '\\'));
+            search.add(cb.like(cb.lower(cb.coalesce(root.<String>get("exceptionType"), cb.literal(""))), pattern, '\\'));
+            search.add(cb.like(cb.lower(cb.coalesce(customer.<String>get("name"), cb.literal(""))), pattern, '\\'));
+            search.add(cb.like(cb.lower(cb.coalesce(customer.<String>get("email"), cb.literal(""))), pattern, '\\'));
+            search.add(cb.like(cb.lower(cb.coalesce(vehicle.<String>get("licensePlate"), cb.literal(""))), pattern, '\\'));
             if (isAllDigits(raw)) {
                 try {
                     search.add(cb.equal(booking.get("bookingId"), Integer.valueOf(raw)));
+                    search.add(cb.equal(root.get("exceptionId"), Integer.valueOf(raw)));
                 } catch (NumberFormatException ignored) {
                 }
             }
@@ -131,14 +142,20 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         }
         addEqualsIgnoreCase(cb, predicates, root, "status", filter.status);
         addEqualsIgnoreCase(cb, predicates, root, "exceptionType", filter.exceptionType);
-        addEqualsIgnoreCase(cb, predicates, root, "paymentMethod", filter.paymentMethod);
-        addEqualsIgnoreCase(cb, predicates, root, "exceptionCategory", filter.category);
+        if (!blank(filter.paymentMethod)) {
+            Join<OperationalException, Payment> pay = root.join("payment", JoinType.LEFT);
+            Join<Payment, Paymentmethod> method = pay.join("paymentMethodId", JoinType.LEFT);
+            predicates.add(cb.equal(
+                    cb.lower(cb.coalesce(method.<String>get("methodName"), cb.literal(""))),
+                    filter.paymentMethod.trim().toLowerCase(Locale.ROOT)));
+        }
+        addEqualsIgnoreCase(cb, predicates, root, "exceptionCategory", mapCategory(filter.category));
         addEqualsIgnoreCase(cb, predicates, root, "priority", filter.priority);
         return predicates;
     }
 
     private static void addEqualsIgnoreCase(CriteriaBuilder cb, List<Predicate> predicates,
-            Root<Refundexception> root, String field, String expected) {
+            Root<OperationalException> root, String field, String expected) {
         if (!blank(expected)) {
             predicates.add(cb.equal(cb.lower(cb.coalesce(root.<String>get(field), cb.literal(""))),
                     expected.trim().toLowerCase(Locale.ROOT)));
@@ -152,23 +169,35 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         return true;
     }
 
-    public Refundexception findById(Integer id) {
-        return super.findById(id);
+    public OperationalException findById(Integer id) {
+        return withEm(em -> {
+            List<OperationalException> list = em.createQuery(
+                    "SELECT r FROM OperationalException r "
+                    + "LEFT JOIN FETCH r.booking b LEFT JOIN FETCH b.customer LEFT JOIN FETCH b.vehicle "
+                    + "LEFT JOIN FETCH r.ticket t LEFT JOIN FETCH t.vehicleId tv LEFT JOIN FETCH tv.customerId "
+                    + "LEFT JOIN FETCH r.payment p LEFT JOIN FETCH p.paymentMethodId "
+                    + "LEFT JOIN FETCH r.createdByStaff LEFT JOIN FETCH r.handledByStaff "
+                    + "WHERE r.exceptionId = ?1",
+                    OperationalException.class)
+                    .setParameter(1, id)
+                    .getResultList();
+            return list.isEmpty() ? null : list.get(0);
+        });
     }
 
-    public int createOperationalException(Refundexception item) {
+    public int createOperationalException(OperationalException item) {
         return inTx(em -> {
-            if (item.getBookingId() != null) {
-                BookingSnapshot snapshot = loadBookingSnapshot(em, item.getBookingId().getBookingId());
+            if (item.getBooking() != null && item.getBooking().getBookingId() != null) {
+                BookingSnapshot snapshot = loadBookingSnapshot(em, item.getBooking().getBookingId());
                 if (snapshot == null) {
                     em.getTransaction().rollback();
                     return -1;
                 }
                 hydrateFromSnapshot(item, snapshot);
             }
-            if ("refund".equals(normalize(item.getExceptionCategory())) && item.getBookingId() != null
-                    && existsOpenException(em, item.getBookingId().getBookingId(),
-                            item.getPaymentId() != null ? item.getPaymentId().getPaymentId() : null)) {
+            if ("REFUND".equals(mapCategory(item.getExceptionCategory())) && item.getBooking() != null
+                    && existsOpenException(em, item.getBooking().getBookingId(),
+                            item.getPayment() != null ? item.getPayment().getPaymentId() : null)) {
                 em.getTransaction().rollback();
                 return -2;
             }
@@ -181,43 +210,42 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
             BigDecimal fineAmount, String financialReference) {
         List<Runnable> postCommitEmails = new ArrayList<Runnable>();
         ActionResult result = inTx(em -> {
-            Refundexception current = em.find(Refundexception.class, id);
+            OperationalException current = em.find(OperationalException.class, id);
             if (current == null) {
                 em.getTransaction().rollback();
                 return ActionResult.notFound();
             }
-            String currentStatus = normalize(current.getStatus());
-            boolean refundWorkflow = "refund".equals(normalize(current.getExceptionCategory()));
+            String currentStatus = normalizeLower(current.getStatus());
+            boolean refundWorkflow = "refund".equals(normalizeLower(current.getExceptionCategory()));
             String nextStatus;
             String paymentStatus = null;
-            int retryCount = current.getRetryCount();
+            int retryCount = current.getRetryCount() != null ? current.getRetryCount() : 0;
 
             if ("approve".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "manual_required", "escalated", "failed")) return conflict(em, currentStatus);
                 if (isOrphanRefund(refundWorkflow, current)) return orphanConflict(em, "Refund cannot be approved because no captured payment exists.");
-                nextStatus = "approved";
-                if (refundWorkflow) paymentStatus = "refund_pending";
+                nextStatus = "APPROVED";
+                if (refundWorkflow) paymentStatus = "PENDING";
             } else if ("reject".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "manual_required", "escalated", "failed", "on_hold")) return conflict(em, currentStatus);
-                nextStatus = "rejected";
-                if (refundWorkflow) paymentStatus = "refund_rejected";
+                nextStatus = "REJECTED";
                 if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType())) {
                     scheduleDisputeRejectionEmails(em, current, note, postCommitEmails);
                 }
             } else if ("acknowledge".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "escalated")) return conflict(em, currentStatus);
-                nextStatus = "acknowledged";
+                nextStatus = "ACKNOWLEDGED";
             } else if ("start".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "approved", "manual_required", "on_hold", "escalated", "failed")) return conflict(em, currentStatus);
                 if (isOrphanRefund(refundWorkflow, current)) return orphanConflict(em, "Refund work cannot start because no captured payment exists.");
-                nextStatus = "processing";
-                if (refundWorkflow) paymentStatus = "refund_pending";
+                nextStatus = "PROCESSING";
+                if (refundWorkflow) paymentStatus = "PENDING";
             } else if ("hold".equals(action)) {
                 if (!oneOf(currentStatus, "acknowledged", "processing", "approved", "escalated")) return conflict(em, currentStatus);
-                nextStatus = "on_hold";
+                nextStatus = "ON_HOLD";
             } else if ("escalate".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "manual_required", "processing", "on_hold", "failed")) return conflict(em, currentStatus);
-                nextStatus = "escalated";
+                nextStatus = "ESCALATED";
             } else if ("retry".equals(action)) {
                 if (!"failed".equals(currentStatus)) return conflict(em, currentStatus);
                 if (retryCount >= 3) {
@@ -225,31 +253,28 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
                     return ActionResult.conflict("Retry limit of 3 has been reached.");
                 }
                 retryCount++;
-                nextStatus = "processing";
-                if (refundWorkflow) paymentStatus = "refund_pending";
+                nextStatus = "PROCESSING";
             } else if ("resolve".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "approved", "processing", "on_hold", "escalated", "failed", "manual_required")) return conflict(em, currentStatus);
                 if (isOrphanRefund(refundWorkflow, current)) return orphanConflict(em, "Refund cannot be resolved because no captured payment exists.");
-                nextStatus = "resolved";
-                if (refundWorkflow) paymentStatus = "refunded";
+                nextStatus = "RESOLVED";
+                if (refundWorkflow) paymentStatus = "REFUNDED";
             } else if ("fine".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "approved", "processing", "on_hold", "escalated", "failed", "manual_required")) return conflict(em, currentStatus);
                 if (fineAmount == null || fineAmount.compareTo(BigDecimal.ZERO) <= 0) {
                     em.getTransaction().rollback();
                     return ActionResult.invalid("A positive fine amount is required.");
                 }
-                nextStatus = "resolved";
+                nextStatus = "RESOLVED";
             } else if ("fail".equals(action)) {
                 if (!oneOf(currentStatus, "processing", "approved", "escalated", "on_hold")) return conflict(em, currentStatus);
-                nextStatus = "failed";
-                if (refundWorkflow) paymentStatus = "refund_failed";
+                nextStatus = "FAILED";
             } else if ("cancel".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "approved", "processing", "on_hold", "escalated", "failed", "manual_required")) return conflict(em, currentStatus);
-                nextStatus = "cancelled";
-                if (refundWorkflow) paymentStatus = "refund_rejected";
+                nextStatus = "CANCELLED";
             } else if ("reopen".equals(action)) {
                 if (!oneOf(currentStatus, "resolved", "rejected", "cancelled")) return conflict(em, currentStatus);
-                nextStatus = "pending_review";
+                nextStatus = "PENDING_REVIEW";
             } else {
                 em.getTransaction().rollback();
                 return ActionResult.invalid("Unsupported exception action.");
@@ -260,32 +285,25 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
             if (!blank(note)) {
                 current.setStaffNote(note.trim());
             }
-            current.setHandledBy(handledBy != null ? em.find(Staff.class, handledBy) : null);
+            current.setHandledByStaff(handledBy != null ? em.find(Staff.class, handledBy) : null);
             current.setUpdatedAt(new Date());
-            current.setResolvedAt("resolved".equals(nextStatus) ? new Date() : null);
+            current.setResolvedAt("RESOLVED".equals(nextStatus) ? new Date() : null);
 
             if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType())
-                    && ("resolved".equals(nextStatus) || "approved".equals(nextStatus))) {
+                    && ("RESOLVED".equals(nextStatus) || "APPROVED".equals(nextStatus))) {
                 resolveOwnershipConflict(em, id, current, postCommitEmails);
             }
             if ("PLATE_APPROVAL".equals(current.getExceptionType())
-                    && ("resolved".equals(nextStatus) || "approved".equals(nextStatus))
+                    && ("RESOLVED".equals(nextStatus) || "APPROVED".equals(nextStatus))
                     && current.getLicensePlate() != null) {
                 nativeUpdate(em, NORM_PLATE_UPDATE_PASS, InputValidator.normalizePlate(current.getLicensePlate()));
                 emf.getCache().evict(MonthlyPass.class);
             }
 
-            if (current.getPaymentId() != null && paymentStatus != null) {
-                Payment payment = em.find(Payment.class, current.getPaymentId().getPaymentId());
-                if (payment == null) {
-                    em.getTransaction().rollback();
-                    return ActionResult.conflict("Linked payment could not be updated.");
-                }
-                payment.setStatus(paymentStatus);
-            }
-
-            if ("refunded".equals(paymentStatus)) {
+            if ("REFUNDED".equals(paymentStatus)) {
                 recordRefundLedgerEffects(em, current, financialReference);
+            } else if ("fine".equals(action) && fineAmount != null && fineAmount.compareTo(BigDecimal.ZERO) > 0) {
+                recordFineAdjustmentEffects(em, current, fineAmount, financialReference);
             }
             return ActionResult.success(nextStatus, paymentStatus, retryCount);
         });
@@ -297,7 +315,7 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
     }
 
     @SuppressWarnings("unchecked")
-    private void scheduleDisputeRejectionEmails(EntityManager em, Refundexception current, String note,
+    private void scheduleDisputeRejectionEmails(EntityManager em, OperationalException current, String note,
             List<Runnable> postCommitEmails) {
         final String newEmail = current.getCustomerEmail();
         final String newName = current.getCustomerName();
@@ -306,7 +324,7 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         String oldName = null;
         if (plate != null) {
             List<Vehicle> vehs = em.createNativeQuery(
-                    "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1",
+                    "SELECT * FROM vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(BTRIM(license_plate), '-', ''), ' ', ''), '.', '')) = ?1",
                     Vehicle.class).setParameter(1, InputValidator.normalizePlate(plate)).getResultList();
             if (!vehs.isEmpty() && vehs.get(0).getCustomerId() != null) {
                 oldEmail = vehs.get(0).getCustomerId().getEmail();
@@ -327,7 +345,7 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
     }
 
     @SuppressWarnings("unchecked")
-    private void resolveOwnershipConflict(EntityManager em, int id, Refundexception current,
+    private void resolveOwnershipConflict(EntityManager em, int id, OperationalException current,
             List<Runnable> postCommitEmails) {
         Customer newOwner = !blank(current.getCustomerEmail())
                 ? queryFirst(em, "SELECT c FROM Customer c WHERE LOWER(c.email) = LOWER(?1)",
@@ -338,7 +356,7 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         }
         String normalizedPlate = InputValidator.normalizePlate(current.getLicensePlate());
         List<Vehicle> vehs = em.createNativeQuery(
-                "SELECT * FROM Vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(license_plate, '-', ''), ' ', ''), '.', '')) = ?1",
+                "SELECT * FROM vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(BTRIM(license_plate), '-', ''), ' ', ''), '.', '')) = ?1",
                 Vehicle.class).setParameter(1, normalizedPlate).getResultList();
         if (vehs.isEmpty()) {
             return;
@@ -357,11 +375,11 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
             oldHist.setOldCustomer(oldOwner);
             oldHist.setNewCustomer(null);
             oldHist.setChangedAt(new Date());
-            oldHist.setNotes("Transferred ownership to new owner via dispute resolution approval of Refundexception ID " + id);
+            oldHist.setNotes("Transferred ownership to new owner via dispute resolution approval of OperationalException ID " + id);
             em.persist(oldHist);
 
             for (MonthlyPass pass : queryList(em,
-                    "SELECT m FROM MonthlyPass m WHERE m.customer.customerId = ?1 "
+                    "SELECT m FROM MonthlyPass m JOIN FETCH m.vehicle WHERE m.customer.customerId = ?1 "
                     + "AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL')",
                     MonthlyPass.class, oldOwner.getCustomerId())) {
                 if (InputValidator.normalizePlate(pass.getLicensePlate()).equals(normalizedPlate)) {
@@ -371,17 +389,12 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
                 }
             }
             for (Booking booking : queryList(em,
-                    "SELECT b FROM Booking b WHERE b.customer.customerId = ?1 "
-                    + "AND b.status IN ('active', 'confirmed', 'pending-approval', 'needs-review')",
+                    "SELECT b FROM Booking b JOIN FETCH b.vehicle WHERE b.customer.customerId = ?1 "
+                    + "AND UPPER(b.status) IN ('ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW', 'PENDING_PAYMENT')",
                     Booking.class, oldOwner.getCustomerId())) {
                 if (InputValidator.normalizePlate(booking.getLicensePlate()).equals(normalizedPlate)) {
-                    booking.setStatus("cancelled");
+                    booking.setStatus("CANCELLED");
                     booking.setCancellationReason("Vehicle ownership transferred to another user");
-                    Parkingslot slot = booking.getSlotId();
-                    if (slot != null && "reserved".equalsIgnoreCase(slot.getStatus())) {
-                        slot.setStatus("Empty");
-                        em.merge(slot);
-                    }
                     em.createQuery(SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
                             .setParameter("bookingId", booking.getBookingId()).executeUpdate();
                     em.merge(booking);
@@ -403,7 +416,7 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         hist.setOldCustomer(null);
         hist.setNewCustomer(newOwner);
         hist.setChangedAt(new Date());
-        hist.setNotes("Claim resolved by manager approval of Refundexception ID " + id);
+        hist.setNotes("Claim resolved by manager approval of OperationalException ID " + id);
         em.persist(hist);
 
         nativeUpdate(em, NORM_PLATE_UPDATE_PASS, normalizedPlate);
@@ -425,106 +438,189 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         });
     }
 
-    private void recordRefundLedgerEffects(EntityManager em, Refundexception current, String financialReference) {
-        if (current.getTicketId() != null) {
-            Ticket ticket = em.find(Ticket.class, current.getTicketId().getTicketId());
-            if (ticket != null) {
-                ticket.setStatus("REFUNDED");
+    private void recordRefundLedgerEffects(EntityManager em, OperationalException current, String financialReference) {
+        if (current.getTicket() != null) {
+            Ticket ticket = em.find(Ticket.class, current.getTicket().getTicketId());
+            if (ticket != null && "ACTIVE".equalsIgnoreCase(ticket.getStatus())) {
+                ticket.setStatus("CANCELLED");
                 em.merge(ticket);
             }
         }
-        List<Revenueadjustment> existing = queryList(em,
-                "SELECT r FROM Revenueadjustment r WHERE r.exceptionId = ?1",
-                Revenueadjustment.class, current.getRefundExceptionId());
+        Payment original = current.getPayment() != null
+                ? em.find(Payment.class, current.getPayment().getPaymentId()) : null;
+        if (original != null) {
+            original.setStatus("REFUNDED");
+            em.merge(original);
+        }
+        List<Payment> existing = queryList(em,
+                "SELECT p FROM Payment p WHERE p.exception.exceptionId = ?1 AND p.transactionType = 'REFUND'",
+                Payment.class, current.getExceptionId());
         if (existing.isEmpty()) {
-            Revenueadjustment adj = new Revenueadjustment();
-            adj.setExceptionId(current.getRefundExceptionId());
-            if (current.getBookingId() != null) adj.setBookingId(current.getBookingId().getBookingId());
-            if (current.getPaymentId() != null) adj.setPaymentId(current.getPaymentId().getPaymentId());
-            adj.setAdjustmentType("refund");
             BigDecimal amt = current.getRefundAmount();
-            if (amt == null) {
+            if (amt == null || amt.compareTo(BigDecimal.ZERO) <= 0) {
                 amt = current.getOriginalAmount() != null ? current.getOriginalAmount() : BigDecimal.ZERO;
             }
-            adj.setAmount(amt.negate());
-            adj.setStatus("posted");
-            adj.setReference(!blank(financialReference) ? financialReference.trim() : "REF-" + current.getRefundExceptionId());
-            adj.setCreatedAt(new Date());
-            adj.setUpdatedAt(new Date());
-            em.persist(adj);
+            Paymentmethod method = original != null && original.getPaymentMethodId() != null
+                    ? original.getPaymentMethodId() : resolveDefaultMethod(em, "VNPay");
+            Payment refundPay = new Payment();
+            if (original != null) {
+                refundPay.setParentPayment(original);
+            } else if (current.getBooking() != null) {
+                refundPay.setBooking(current.getBooking());
+            } else if (current.getTicket() != null) {
+                refundPay.setTicket(current.getTicket());
+            } else {
+                return;
+            }
+            refundPay.setException(current);
+            refundPay.setPaymentMethodId(method);
+            refundPay.setRevenueSource("REFUND");
+            refundPay.setTransactionType("REFUND");
+            refundPay.setBaseFee(amt);
+            refundPay.setStatus("REFUNDED");
+            refundPay.setPaymentTime(new Date());
+            refundPay.setNote(!blank(financialReference) ? financialReference.trim() : "REF-" + current.getExceptionId());
+            em.persist(refundPay);
         }
+    }
+
+    private void recordFineAdjustmentEffects(EntityManager em, OperationalException current,
+            BigDecimal fineAmount, String financialReference) {
+        Payment original = current.getPayment() != null
+                ? em.find(Payment.class, current.getPayment().getPaymentId()) : null;
+        if (original == null && current.getBooking() == null && current.getTicket() == null) {
+            return;
+        }
+        Payment adj = new Payment();
+        if (original != null) {
+            adj.setParentPayment(original);
+            adj.setPaymentMethodId(original.getPaymentMethodId());
+        } else {
+            if (current.getBooking() != null) {
+                adj.setBooking(current.getBooking());
+            } else {
+                adj.setTicket(current.getTicket());
+            }
+            adj.setPaymentMethodId(resolveDefaultMethod(em, "Cash"));
+        }
+        adj.setException(current);
+        adj.setRevenueSource("ADJUSTMENT");
+        adj.setTransactionType("FINE_ADJUSTMENT");
+        adj.setBaseFee(fineAmount);
+        adj.setStatus("VERIFIED");
+        adj.setPaymentTime(new Date());
+        adj.setNote(!blank(financialReference) ? financialReference.trim() : "FINE-" + current.getExceptionId());
+        em.persist(adj);
+    }
+
+    private Paymentmethod resolveDefaultMethod(EntityManager em, String name) {
+        Integer id = toNullableInt(nativeScalar(em, SQLCommands.PAYMENT_METHOD_ID_BY_NAME_NATIVE, name));
+        if (id == null) {
+            id = toInt(nativeScalar(em, SQLCommands.PAYMENT_INSERT_METHOD_NATIVE, name));
+        }
+        return em.getReference(Paymentmethod.class, id);
     }
 
     private BookingSnapshot loadBookingSnapshot(EntityManager em, int bookingId) {
         Booking booking = em.find(Booking.class, bookingId);
         if (booking == null) return null;
-        Ticket ticket = queryFirst(em, "SELECT t FROM Ticket t WHERE t.bookingId = ?1 ORDER BY t.ticketId DESC",
+        Ticket ticket = queryFirst(em, "SELECT t FROM Ticket t WHERE t.booking.bookingId = ?1 ORDER BY t.ticketId DESC",
                 Ticket.class, bookingId);
         Payment payment = ticket != null ? ticket.getPayment() : null;
+        if (payment == null) {
+            payment = queryFirst(em,
+                    "SELECT p FROM Payment p WHERE p.booking.bookingId = ?1 AND p.transactionType = 'CHARGE' ORDER BY p.paymentId DESC",
+                    Payment.class, bookingId);
+        }
         BookingSnapshot snapshot = new BookingSnapshot();
         snapshot.booking = booking;
         snapshot.ticket = ticket;
         snapshot.payment = payment;
-        snapshot.amount = payment != null && payment.getFinalAmount() != null ? payment.getFinalAmount() : BigDecimal.ZERO;
+        snapshot.amount = payment != null && payment.getNetAmount() != null ? payment.getNetAmount() : BigDecimal.ZERO;
         return snapshot;
     }
 
-    private void hydrateFromSnapshot(Refundexception item, BookingSnapshot snapshot) {
+    private void hydrateFromSnapshot(OperationalException item, BookingSnapshot snapshot) {
         Booking booking = snapshot.booking;
-        if (item.getTicketId() == null) item.setTicketId(snapshot.ticket);
-        if (item.getPaymentId() == null) item.setPaymentId(snapshot.payment);
+        if (item.getTicket() == null) item.setTicket(snapshot.ticket);
+        if (item.getPayment() == null) item.setPayment(snapshot.payment);
         if (blank(item.getCustomerName())) item.setCustomerName(booking.getCustomerName());
         if (blank(item.getCustomerEmail())) item.setCustomerEmail(booking.getCustomerEmail());
         if (blank(item.getLicensePlate())) item.setLicensePlate(booking.getLicensePlate());
         if (blank(item.getPaymentMethod())) item.setPaymentMethod(booking.getPaymentMethod());
         if (item.getOriginalAmount() == null) item.setOriginalAmount(snapshot.amount);
-        if (item.getRefundAmount() == null && "refund".equals(normalize(item.getExceptionCategory()))) {
+        if (item.getRefundAmount() == null && "REFUND".equals(mapCategory(item.getExceptionCategory()))) {
             item.setRefundAmount(snapshot.amount);
         }
-        if (blank(item.getReferenceType())) item.setReferenceType("booking");
-        if (blank(item.getReferenceId())) item.setReferenceId(String.valueOf(booking.getBookingId()));
     }
 
     private boolean existsOpenException(EntityManager em, Integer bookingId, Integer paymentId) {
         Long count = querySingle(em,
-                "SELECT COUNT(r) FROM Refundexception r WHERE "
-                + "(r.bookingId.bookingId = ?1 OR (?2 IS NOT NULL AND r.paymentId.paymentId = ?3)) "
-                + "AND LOWER(r.status) IN ('pending_review','acknowledged','manual_required','processing','on_hold','escalated','failed','approved')",
+                "SELECT COUNT(r) FROM OperationalException r WHERE "
+                + "(r.booking.bookingId = ?1 OR (?2 IS NOT NULL AND r.payment.paymentId = ?3)) "
+                + "AND UPPER(r.status) IN ('PENDING_REVIEW','ACKNOWLEDGED','MANUAL_REQUIRED','PROCESSING','ON_HOLD','ESCALATED','FAILED','APPROVED')",
                 Long.class, bookingId, paymentId, paymentId);
         return count != null && count.longValue() > 0L;
     }
 
-    private Integer insertNative(EntityManager em, Refundexception item) {
+    private Integer insertNative(EntityManager em, OperationalException item) {
         Object result = nativeScalar(em,
-                "INSERT INTO dbo.Refund_exception "
-                + "(booking_id, ticket_id, payment_id, customer_name, customer_email, license_plate, "
-                + "payment_method, original_amount, refund_amount, refund_reason, exception_type, status, retry_count, "
-                + "staff_note, created_by, handled_by, exception_category, title, description, reference_type, reference_id, priority) "
-                + "OUTPUT INSERTED.refund_exception_id VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                item.getBookingId() != null ? item.getBookingId().getBookingId() : null,
-                item.getTicketId() != null ? item.getTicketId().getTicketId() : null,
-                item.getPaymentId() != null ? item.getPaymentId().getPaymentId() : null,
-                item.getCustomerName(), item.getCustomerEmail(), item.getLicensePlate(), item.getPaymentMethod(),
-                defaultAmount(item.getOriginalAmount()), defaultAmount(item.getRefundAmount()),
-                item.getRefundReason(),
-                blank(item.getExceptionType()) ? "manual_staff_request" : item.getExceptionType(),
-                blank(item.getStatus()) ? "pending_review" : item.getStatus(),
-                Math.max(0, item.getRetryCount()),
-                item.getStaffNote(),
-                item.getCreatedBy() != null ? item.getCreatedBy().getStaffId() : null,
-                item.getHandledBy() != null ? item.getHandledBy().getStaffId() : null,
-                blank(item.getExceptionCategory()) ? "general" : normalize(item.getExceptionCategory()),
+                "INSERT INTO operational_exception "
+                + "(booking_id, ticket_id, payment_id, exception_category, exception_type, title, description, "
+                + "original_amount, refund_amount, refund_reason, priority, status, retry_count, staff_note, "
+                + "created_by_staff_id, handled_by_staff_id, created_at, updated_at) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) "
+                + "RETURNING exception_id",
+                item.getBooking() != null ? item.getBooking().getBookingId() : null,
+                item.getTicket() != null ? item.getTicket().getTicketId() : null,
+                item.getPayment() != null ? item.getPayment().getPaymentId() : null,
+                mapCategory(item.getExceptionCategory()),
+                blank(item.getExceptionType()) ? "MANUAL_STAFF_REQUEST" : item.getExceptionType().trim(),
                 blank(item.getTitle()) ? "Operational exception" : item.getTitle().trim(),
                 blank(item.getDescription()) ? item.getRefundReason() : item.getDescription().trim(),
-                blank(item.getReferenceType()) ? null : normalize(item.getReferenceType()),
-                blank(item.getReferenceId()) ? null : item.getReferenceId().trim(),
-                blank(item.getPriority()) ? "medium" : normalize(item.getPriority()));
+                defaultAmount(item.getOriginalAmount()),
+                defaultAmount(item.getRefundAmount()),
+                item.getRefundReason(),
+                mapPriority(item.getPriority()),
+                mapStatus(item.getStatus()),
+                Math.max(0, item.getRetryCount() != null ? item.getRetryCount() : 0),
+                item.getStaffNote(),
+                item.getCreatedByStaff() != null ? item.getCreatedByStaff().getStaffId() : null,
+                item.getHandledByStaff() != null ? item.getHandledByStaff().getStaffId() : null);
         return toNullableInt(result);
     }
 
-    private static boolean isOrphanRefund(boolean refundWorkflow, Refundexception item) {
+    private static String mapCategory(String raw) {
+        if (blank(raw)) return "OTHER";
+        String norm = raw.trim().toUpperCase(Locale.ROOT);
+        if ("REFUND".equals(norm) || "PARKING_EDGE".equals(norm) || "DAMAGE".equals(norm) || "OTHER".equals(norm)) {
+            return norm;
+        }
+        return "OTHER";
+    }
+
+    private static String mapPriority(String raw) {
+        if (blank(raw)) return "MEDIUM";
+        String norm = raw.trim().toUpperCase(Locale.ROOT);
+        if ("LOW".equals(norm) || "MEDIUM".equals(norm) || "HIGH".equals(norm) || "CRITICAL".equals(norm)) {
+            return norm;
+        }
+        return "MEDIUM";
+    }
+
+    private static String mapStatus(String raw) {
+        if (blank(raw)) return "PENDING_REVIEW";
+        String norm = raw.trim().toUpperCase(Locale.ROOT);
+        if (oneOf(norm, "PENDING_REVIEW", "ACKNOWLEDGED", "APPROVED", "PROCESSING", "ON_HOLD",
+                "ESCALATED", "FAILED", "MANUAL_REQUIRED", "RESOLVED", "REJECTED", "CANCELLED")) {
+            return norm;
+        }
+        return "PENDING_REVIEW";
+    }
+
+    private static boolean isOrphanRefund(boolean refundWorkflow, OperationalException item) {
         return refundWorkflow && ParkingExceptionPolicy.isOrphanRefund(
-                item.getPaymentId() != null ? item.getPaymentId().getPaymentId() : null,
+                item.getPayment() != null ? item.getPayment().getPaymentId() : null,
                 item.getOriginalAmount());
     }
 
@@ -545,8 +641,8 @@ public class RefundexceptionJpaController extends BaseJpaDao<Refundexception, In
         return false;
     }
 
-    private static String normalize(String value) {
-        return value == null ? "" : value.trim().toLowerCase();
+    private static String normalizeLower(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 
     private static boolean blank(String value) {

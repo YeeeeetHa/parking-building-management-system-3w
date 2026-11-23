@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dto;
 
 import lombok.Getter;
@@ -25,11 +21,11 @@ import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
- *
- * @author Walter Otter
+ * Canonical vehicle registry entity.
+ * Maps to the {@code vehicle} table.
  */
 @Entity
-@Table(name = "Vehicle")
+@Table(name = "vehicle")
 @NamedQuery(name = "Vehicle.findByLicensePlate", query = "SELECT v FROM Vehicle v WHERE v.licensePlate = :licensePlate")
 @Getter
 @Setter
@@ -37,55 +33,69 @@ import javax.persistence.TemporalType;
 public class Vehicle implements Serializable {
 
     private static final long serialVersionUID = 1L;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Basic(optional = false)
     @Column(name = "vehicle_id")
     private Integer vehicleId;
+
     @Basic(optional = false)
     @Column(name = "license_plate")
     private String licensePlate;
+
     @Column(name = "model")
     private String model;
+
     @Column(name = "color")
     private String color;
+
     @Column(name = "registration_card")
     private String registrationCard;
+
     @Basic(optional = false)
     @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date createdAt;
+    private Date createdAt = new Date();
+
     @OneToMany(mappedBy = "vehicleId")
     private List<Ticket> ticketList;
+
+    @OneToMany(mappedBy = "vehicle")
+    private List<Booking> bookingList;
+
+    @OneToMany(mappedBy = "vehicle")
+    private List<MonthlyPass> monthlyPassList;
+
     @JoinColumn(name = "customer_id", referencedColumnName = "customer_id")
     @ManyToOne(optional = true)
     private Customer customerId;
+
     @JoinColumn(name = "vehicle_type_id", referencedColumnName = "vehicle_type_id")
     @ManyToOne(optional = false)
     private Vehicletype vehicleTypeId;
 
+    public Vehicle(Integer vehicleId) {
+        this.vehicleId = vehicleId;
+    }
+
     @Override
     public int hashCode() {
-        int hash = 0;
-        hash += (vehicleId != null ? vehicleId.hashCode() : 0);
-        return hash;
+        return vehicleId != null ? vehicleId.hashCode() : 0;
     }
 
     @Override
     public boolean equals(Object object) {
-        // TODO: Warning - this method won't work in the case the id fields are not set
         if (!(object instanceof Vehicle)) {
             return false;
         }
         Vehicle other = (Vehicle) object;
-        if ((this.vehicleId == null && other.vehicleId != null) || (this.vehicleId != null && !this.vehicleId.equals(other.vehicleId))) {
-            return false;
-        }
-        return true;
+        return !((this.vehicleId == null && other.vehicleId != null)
+                || (this.vehicleId != null && !this.vehicleId.equals(other.vehicleId)));
     }
 
     @Override
     public String toString() {
         return "dto.Vehicle[ vehicleId=" + vehicleId + " ]";
     }
-    
 }

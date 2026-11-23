@@ -213,8 +213,9 @@ public class BookingIntegrityTest {
         EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
             em.getTransaction().begin();
-            em.createQuery("DELETE FROM Booking b WHERE b.customerName = :customerName")
-                    .setParameter("customerName", "Test Customer")
+            em.createNativeQuery(
+                    "DELETE FROM booking b USING customer c WHERE b.customer_id = c.customer_id AND c.name = ?1")
+                    .setParameter(1, "Test Customer")
                     .executeUpdate();
             em.getTransaction().commit();
         } catch (RuntimeException exception) {

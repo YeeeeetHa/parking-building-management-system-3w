@@ -1,16 +1,15 @@
 package dao;
 
-import java.math.BigDecimal;
+import constants.SQLCommands;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.UUID;
+import java.util.Locale;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import utils.JpaFactory;
-import utils.PasswordUtils;
 import utils.QRUtils;
 import utils.WalkInRequestValidator;
 
@@ -21,9 +20,9 @@ import utils.WalkInRequestValidator;
 public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
 
     private static final String LIVE_BOOKING_STATUS =
-            "LOWER(LTRIM(RTRIM(b.status))) IN ('active','occupied','pending-approval','needs-review')";
+            "UPPER(BTRIM(b.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT')";
     private static final String NORM_PLATE_EXPR =
-            "UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(%s)),'-',''),' ',''),'.',''))";
+            "UPPER(REPLACE(REPLACE(REPLACE(BTRIM(%s),'-',''),' ',''),'.',''))";
 
     public WalkInJpaController(EntityManagerFactory emf) {
         super(emf);
@@ -31,36 +30,35 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
 
     public List<SlotOption> findAvailableSlots(int vehicleTypeId) {
         List<Object[]> rows = nativeRows(
-                "SELECT ps.slot_id, ps.slot_code, ps.slot_type, "
+                "SELECT ps.slot_id, ps.slot_code, COALESCE(eff_vt.type_name, vt.type_name), "
                 + "CASE "
-                + "WHEN LOWER(LTRIM(RTRIM(ps.status))) IN ('maintenance', 'out of service') THEN ps.status "
-                + "WHEN EXISTS (SELECT 1 FROM dbo.Booking bk WHERE bk.slot_id = ps.slot_id "
-                + "AND LOWER(LTRIM(RTRIM(bk.status))) IN ('active','occupied','pending-approval','needs-review') "
-                + "AND bk.target_time < DATEADD(hour, 2, GETDATE()) "
-                + "AND COALESCE(bk.departure_time, DATEADD(hour, 2, bk.target_time)) > GETDATE()) THEN 'Reserved' "
-                + "WHEN EXISTS (SELECT 1 FROM dbo.Ticket t JOIN dbo.Booking bk2 ON t.booking_id = bk2.booking_id "
-                + "WHERE bk2.slot_id = ps.slot_id AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
-                + "AND UPPER(LTRIM(RTRIM(COALESCE(t.status, '')))) NOT IN ('CANCELLED','EXPIRED')) THEN 'Reserved' "
-                + "WHEN EXISTS (SELECT 1 FROM dbo.Slot_hold sh WHERE sh.slot_id = ps.slot_id "
-                + "AND LOWER(LTRIM(RTRIM(sh.status))) = 'active' AND sh.hold_until > GETDATE()) THEN 'Reserved' "
+                + "WHEN UPPER(BTRIM(ps.status)) IN ('MAINTENANCE', 'DISABLED') THEN ps.status "
+                + "WHEN EXISTS (SELECT 1 FROM booking bk WHERE bk.slot_id = ps.slot_id "
+                + "  AND UPPER(BTRIM(bk.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT') "
+                + "  AND bk.target_time < LOCALTIMESTAMP(0) + INTERVAL '2 hours' "
+                + "  AND COALESCE(bk.departure_time, bk.target_time + INTERVAL '2 hours') > LOCALTIMESTAMP(0)) THEN 'Reserved' "
+                + "WHEN EXISTS (SELECT 1 FROM ticket t JOIN booking bk2 ON t.booking_id = bk2.booking_id "
+                + "  WHERE bk2.slot_id = ps.slot_id AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
+                + "  AND UPPER(BTRIM(COALESCE(t.status, ''))) NOT IN ('CANCELLED','CHECKED_OUT','LOST_CARD')) THEN 'Reserved' "
+                + "WHEN EXISTS (SELECT 1 FROM slot_hold sh WHERE sh.slot_id = ps.slot_id "
+                + "  AND UPPER(BTRIM(sh.status)) = 'ACTIVE' AND sh.hold_until > LOCALTIMESTAMP(0)) THEN 'Reserved' "
                 + "ELSE ps.status END AS map_status, "
                 + "pa.area_id, pa.area_code, COALESCE(pa.map_layout, 'STANDARD_CAR'), "
                 + "fl.floor_id, COALESCE(fl.name, fl.floor_code, ''), fl.floor_code, "
                 + "b.building_id, COALESCE(b.code, ''), COALESCE(b.name, '') "
-                + "FROM dbo.Parking_slot ps "
-                + "JOIN dbo.Parking_area pa ON pa.area_id = ps.area_id "
-                + "LEFT JOIN dbo.Floor fl ON pa.floor_id = fl.floor_id "
-                + "LEFT JOIN dbo.Building b ON fl.building_id = b.building_id "
-                + "JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = ? "
-                + "WHERE LOWER(LTRIM(RTRIM(ps.slot_type))) = LOWER(LTRIM(RTRIM(vt.type_name))) "
-                + "AND COALESCE(ps.is_active, 1) = 1 "
-                + "AND LOWER(LTRIM(RTRIM(COALESCE(ps.status, '')))) <> 'removed' "
-                + "AND COALESCE(pa.is_active, 1) = 1 "
-                + "AND UPPER(LTRIM(RTRIM(COALESCE(pa.status, 'ACTIVE')))) = 'ACTIVE' "
-                + "AND UPPER(LTRIM(RTRIM(COALESCE(fl.status, 'ACTIVE')))) = 'ACTIVE' "
-                + "AND UPPER(LTRIM(RTRIM(COALESCE(b.status, 'ACTIVE')))) = 'ACTIVE' "
+                + "FROM parking_slot ps "
+                + "JOIN parking_area pa ON pa.area_id = ps.area_id "
+                + "LEFT JOIN floor fl ON pa.floor_id = fl.floor_id "
+                + "LEFT JOIN building b ON fl.building_id = b.building_id "
+                + "JOIN vehicle_type vt ON vt.vehicle_type_id = ? "
+                + "LEFT JOIN vehicle_type eff_vt ON eff_vt.vehicle_type_id = COALESCE(ps.vehicle_type_id, pa.vehicle_type_id) "
+                + "WHERE COALESCE(ps.vehicle_type_id, pa.vehicle_type_id) = ? "
+                + "AND UPPER(BTRIM(COALESCE(ps.status, ''))) <> 'DISABLED' "
+                + "AND UPPER(BTRIM(COALESCE(pa.status, 'ACTIVE'))) = 'ACTIVE' "
+                + "AND UPPER(BTRIM(COALESCE(fl.status, 'ACTIVE'))) = 'ACTIVE' "
+                + "AND UPPER(BTRIM(COALESCE(b.status, 'ACTIVE'))) = 'ACTIVE' "
                 + "ORDER BY b.code, pa.area_code, ps.slot_code",
-                vehicleTypeId);
+                vehicleTypeId, vehicleTypeId);
         List<SlotOption> options = new ArrayList<SlotOption>(rows.size());
         for (Object[] row : rows) {
             options.add(new SlotOption(idOrNeg(row[0]), toStr(row[1]), toStr(row[2]), toStr(row[5]),
@@ -72,9 +70,11 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
 
     public List<QrCardOption> findAvailableQrCards() {
         List<Object[]> rows = nativeRows(
-                "SELECT card_code, qr_token FROM dbo.QR_card "
-                + "WHERE UPPER(LTRIM(RTRIM(status))) = 'AVAILABLE' AND active_ticket_id IS NULL "
-                + "ORDER BY card_code");
+                "SELECT qc.card_code, qc.qr_token FROM qr_card qc "
+                + "WHERE UPPER(BTRIM(qc.status)) = 'AVAILABLE' "
+                + "AND NOT EXISTS (SELECT 1 FROM qr_card_session qcs "
+                + "  WHERE qcs.card_id = qc.card_id AND UPPER(BTRIM(qcs.status)) = 'ACTIVE') "
+                + "ORDER BY qc.card_code");
         List<QrCardOption> options = new ArrayList<QrCardOption>(rows.size());
         for (Object[] row : rows) {
             String cardCode = toStr(row[0]);
@@ -102,8 +102,12 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
 
         return inTx(em -> {
             Object[] existing = nativeSingleRow(em,
-                    "SELECT booking_id, customer_name, customer_email, license_plate, vehicle_type_id, slot_id, created_by_staff_id "
-                    + "FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE idempotency_key = ?",
+                    "SELECT b.booking_id, COALESCE(c.name, ''), COALESCE(c.email, ''), v.license_plate, "
+                    + "v.vehicle_type_id, b.slot_id, b.created_by_staff_id "
+                    + "FROM booking b "
+                    + "JOIN customer c ON c.customer_id = b.customer_id "
+                    + "JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
+                    + "WHERE b.idempotency_key = ? FOR UPDATE OF b",
                     normalizedKey);
             if (existing != null) {
                 if (idOrNeg(existing[6]) != staffId
@@ -126,17 +130,38 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
                 return replay;
             }
 
+            String plateKey = WalkInRequestValidator.plateKey(normalizedPlate);
             Object[] blacklistMatches = nativeSingleRow(em,
                     "SELECT "
-                    + "CASE WHEN EXISTS (SELECT 1 FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) WHERE email_normalized = ?) THEN 1 ELSE 0 END, "
-                    + "CASE WHEN EXISTS (SELECT 1 FROM dbo.Blacklist WITH (UPDLOCK, HOLDLOCK) WHERE license_plate_normalized = ?) THEN 1 ELSE 0 END, "
-                    + "CASE WHEN EXISTS (SELECT 1 FROM dbo.Customer c WHERE LOWER(LTRIM(RTRIM(c.email))) = ? AND ("
-                    + "EXISTS (SELECT 1 FROM dbo.Blacklist b WITH (UPDLOCK, HOLDLOCK) WHERE b.email_normalized = LOWER(NULLIF(LTRIM(RTRIM(c.email)), ''))) "
-                    + "OR EXISTS (SELECT 1 FROM dbo.Vehicle v JOIN dbo.Blacklist b WITH (UPDLOCK, HOLDLOCK) ON b.license_plate_normalized = "
-                    + String.format(NORM_PLATE_EXPR, "v.license_plate") + " WHERE v.customer_id = c.customer_id) "
-                    + "OR EXISTS (SELECT 1 FROM dbo.Monthly_pass mp JOIN dbo.Blacklist b WITH (UPDLOCK, HOLDLOCK) ON b.license_plate_normalized = "
-                    + String.format(NORM_PLATE_EXPR, "mp.license_plate") + " WHERE mp.customer_id = c.customer_id))) THEN 1 ELSE 0 END",
-                    normalizedEmail, WalkInRequestValidator.plateKey(normalizedPlate), normalizedEmail);
+                    + "CASE WHEN NULLIF(CAST(? AS varchar), '') IS NOT NULL AND EXISTS ("
+                    + "  SELECT 1 FROM blacklist_entry be WHERE UPPER(BTRIM(be.status)) = 'ACTIVE' AND ("
+                    + "    LOWER(BTRIM(COALESCE(be.subject_email, ''))) = LOWER(BTRIM(CAST(? AS varchar))) "
+                    + "    OR EXISTS (SELECT 1 FROM customer c WHERE c.customer_id = be.customer_id "
+                    + "      AND LOWER(BTRIM(COALESCE(c.email, ''))) = LOWER(BTRIM(CAST(? AS varchar))))"
+                    + "  )) THEN 1 ELSE 0 END, "
+                    + "CASE WHEN EXISTS ("
+                    + "  SELECT 1 FROM blacklist_entry be WHERE UPPER(BTRIM(be.status)) = 'ACTIVE' AND ("
+                    + "    (be.subject_plate IS NOT NULL AND " + String.format(NORM_PLATE_EXPR, "be.subject_plate") + " = CAST(? AS varchar)) "
+                    + "    OR EXISTS (SELECT 1 FROM vehicle v WHERE v.vehicle_id = be.vehicle_id AND "
+                    + "      " + String.format(NORM_PLATE_EXPR, "v.license_plate") + " = CAST(? AS varchar))"
+                    + "  )) THEN 1 ELSE 0 END, "
+                    + "CASE WHEN NULLIF(CAST(? AS varchar), '') IS NOT NULL AND EXISTS ("
+                    + "  SELECT 1 FROM customer c WHERE LOWER(BTRIM(COALESCE(c.email, ''))) = LOWER(BTRIM(CAST(? AS varchar))) AND ("
+                    + "    EXISTS (SELECT 1 FROM blacklist_entry be WHERE UPPER(BTRIM(be.status)) = 'ACTIVE' "
+                    + "      AND (be.customer_id = c.customer_id OR LOWER(BTRIM(COALESCE(be.subject_email, ''))) = LOWER(NULLIF(BTRIM(c.email), '')))) "
+                    + "    OR EXISTS (SELECT 1 FROM vehicle v JOIN blacklist_entry be ON UPPER(BTRIM(be.status)) = 'ACTIVE' "
+                    + "      AND (be.vehicle_id = v.vehicle_id OR (be.subject_plate IS NOT NULL AND "
+                    + "        " + String.format(NORM_PLATE_EXPR, "be.subject_plate") + " = " + String.format(NORM_PLATE_EXPR, "v.license_plate") + ")) "
+                    + "      WHERE v.customer_id = c.customer_id) "
+                    + "    OR EXISTS (SELECT 1 FROM monthly_pass mp JOIN vehicle mv ON mv.vehicle_id = mp.vehicle_id "
+                    + "      JOIN blacklist_entry be ON UPPER(BTRIM(be.status)) = 'ACTIVE' "
+                    + "      AND (be.vehicle_id = mv.vehicle_id OR (be.subject_plate IS NOT NULL AND "
+                    + "        " + String.format(NORM_PLATE_EXPR, "be.subject_plate") + " = " + String.format(NORM_PLATE_EXPR, "mv.license_plate") + ")) "
+                    + "      WHERE mp.customer_id = c.customer_id)"
+                    + ")) THEN 1 ELSE 0 END",
+                    normalizedEmail, normalizedEmail, normalizedEmail,
+                    plateKey, plateKey,
+                    normalizedEmail, normalizedEmail);
             boolean emailBl = blacklistMatches != null && idOrNeg(blacklistMatches[0]) > 0;
             boolean plateBl = blacklistMatches != null && idOrNeg(blacklistMatches[1]) > 0;
             boolean accountBl = blacklistMatches != null && idOrNeg(blacklistMatches[2]) > 0;
@@ -149,22 +174,29 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
                                 : emailBl ? "Mail is blacklisted" : "License plate is blacklisted");
             }
 
-            if (nativeScalar(em, "SELECT type_name FROM dbo.Vehicle_type WHERE vehicle_type_id = ?", vehicleTypeId) == null) {
+            if (nativeScalar(em, "SELECT type_name FROM vehicle_type WHERE vehicle_type_id = ?", vehicleTypeId) == null) {
                 em.getTransaction().rollback();
                 throw new WalkInException(400, "INVALID_VEHICLE_TYPE", "The selected vehicle type does not exist.");
             }
 
             Object[] slotRow = nativeSingleRow(em,
-                    "SELECT ps.slot_id, ps.slot_code, ps.slot_type, vt.type_name "
-                    + "FROM dbo.Parking_slot ps WITH (UPDLOCK, HOLDLOCK, ROWLOCK) "
-                    + "JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = ? "
-                    + "WHERE ps.slot_id = ? AND LOWER(LTRIM(RTRIM(ps.status))) = 'empty' "
-                    + "AND LOWER(LTRIM(RTRIM(ps.slot_type))) = LOWER(LTRIM(RTRIM(vt.type_name))) "
-                    + "AND NOT EXISTS (SELECT 1 FROM dbo.Booking b WITH (UPDLOCK, HOLDLOCK) "
-                    + "WHERE b.slot_id = ps.slot_id AND " + LIVE_BOOKING_STATUS
-                    + " AND b.target_time < DATEADD(hour, 2, GETDATE()) "
-                    + "AND COALESCE(b.departure_time, DATEADD(hour, 2, b.target_time)) > GETDATE())",
-                    vehicleTypeId, slotId);
+                    "SELECT ps.slot_id, ps.slot_code, vt.type_name "
+                    + "FROM parking_slot ps "
+                    + "JOIN parking_area pa ON pa.area_id = ps.area_id "
+                    + "LEFT JOIN floor fl ON pa.floor_id = fl.floor_id "
+                    + "LEFT JOIN building bd ON fl.building_id = bd.building_id "
+                    + "JOIN vehicle_type vt ON vt.vehicle_type_id = ? "
+                    + "WHERE ps.slot_id = ? AND UPPER(BTRIM(ps.status)) = 'EMPTY' "
+                    + "AND COALESCE(ps.vehicle_type_id, pa.vehicle_type_id) = ? "
+                    + "AND UPPER(BTRIM(COALESCE(pa.status, 'ACTIVE'))) = 'ACTIVE' "
+                    + "AND UPPER(BTRIM(COALESCE(fl.status, 'ACTIVE'))) = 'ACTIVE' "
+                    + "AND UPPER(BTRIM(COALESCE(bd.status, 'ACTIVE'))) = 'ACTIVE' "
+                    + "AND NOT EXISTS (SELECT 1 FROM booking b "
+                    + "  WHERE b.slot_id = ps.slot_id AND " + LIVE_BOOKING_STATUS
+                    + "  AND b.target_time < LOCALTIMESTAMP(0) + INTERVAL '2 hours' "
+                    + "  AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') > LOCALTIMESTAMP(0)) "
+                    + "FOR UPDATE OF ps",
+                    vehicleTypeId, slotId, vehicleTypeId);
             if (slotRow == null) {
                 em.getTransaction().rollback();
                 throw new WalkInException(409, "SLOT_UNAVAILABLE",
@@ -172,8 +204,8 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
             }
 
             long plateConflicts = toLong(nativeScalar(em,
-                    "SELECT COUNT(1) FROM dbo.Booking b WITH (UPDLOCK, HOLDLOCK) WHERE "
-                    + String.format(NORM_PLATE_EXPR, "b.license_plate") + " = " + String.format(NORM_PLATE_EXPR, "?")
+                    "SELECT COUNT(*) FROM booking b JOIN vehicle v ON v.vehicle_id = b.vehicle_id WHERE "
+                    + String.format(NORM_PLATE_EXPR, "v.license_plate") + " = " + String.format(NORM_PLATE_EXPR, "CAST(? AS varchar)")
                     + " AND " + LIVE_BOOKING_STATUS,
                     normalizedPlate));
             if (plateConflicts > 0L) {
@@ -188,36 +220,36 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
             int vehicleId = findOrUpdateVehicle(em, customerId, vehicleTypeId, normalizedPlate);
 
             Integer activePassId = toNullableInt(nativeScalar(em,
-                    "SELECT TOP 1 mp.pass_id FROM dbo.Monthly_pass mp "
-                    + "JOIN dbo.Monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id "
-                    + "JOIN dbo.Parking_slot ps ON ps.slot_id = ? "
-                    + "WHERE " + String.format(NORM_PLATE_EXPR, "mp.license_plate") + " = " + String.format(NORM_PLATE_EXPR, "?")
-                    + " AND mp.status = 'ACTIVE' AND mp.end_date >= GETDATE() "
-                    + "AND (mpp.area_id IS NULL OR mpp.area_id = ps.area_id) ORDER BY mp.end_date DESC",
+                    "SELECT mp.pass_id FROM monthly_pass mp "
+                    + "JOIN monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id "
+                    + "JOIN vehicle mv ON mv.vehicle_id = mp.vehicle_id "
+                    + "JOIN parking_slot ps ON ps.slot_id = ? "
+                    + "WHERE " + String.format(NORM_PLATE_EXPR, "mv.license_plate") + " = " + String.format(NORM_PLATE_EXPR, "CAST(? AS varchar)")
+                    + " AND mp.status = 'ACTIVE' AND mp.end_date >= CURRENT_DATE "
+                    + "AND (mpp.area_id IS NULL OR mpp.area_id = ps.area_id) "
+                    + "ORDER BY mp.end_date DESC LIMIT 1",
                     slotId, normalizedPlate));
 
             int bookingId = idOrNeg(nativeScalar(em,
-                    "INSERT INTO dbo.Booking (customer_name, customer_email, license_plate, "
-                    + "vehicle_type_id, slot_id, target_time, departure_time, created_at, status, payment_method, "
-                    + "source_type, created_by_staff_id, idempotency_key, customer_id) "
-                    + "OUTPUT INSERTED.booking_id VALUES (?, ?, ?, ?, ?, GETDATE(), NULL, "
-                    + "GETDATE(), 'occupied', ?, 'WALK_IN', ?, ?, ?)",
-                    normalizedName, normalizedEmail, normalizedPlate, vehicleTypeId, slotId,
-                    activePassId != null ? "MonthlyPass" : "Cash",
-                    staffId, normalizedKey, customerId > 0 ? Integer.valueOf(customerId) : null));
+                    "INSERT INTO booking (customer_id, vehicle_id, slot_id, source_type, created_by_staff_id, "
+                    + "idempotency_key, target_time, departure_time, status, created_at) "
+                    + "VALUES (?, ?, ?, 'WALK_IN', ?, ?, LOCALTIMESTAMP(0), NULL, 'CHECKED_IN', LOCALTIMESTAMP(0)) "
+                    + "RETURNING booking_id",
+                    customerId, vehicleId, slotId, staffId, normalizedKey));
 
             String ticketCode = QRUtils.generateTicketCode();
             String claimToken = QRUtils.generateToken();
             String qrToken = QRUtils.deriveToken(ticketCode);
             int ticketId = idOrNeg(nativeScalar(em,
-                    "INSERT INTO dbo.Ticket (booking_id, vehicle_id, check_in_by, entry_time, license_plate_snapshot, "
-                    + "qr_code, status, note, ticket_type, monthly_pass_id, ticket_code, guest_claim_token) OUTPUT INSERTED.ticket_id "
-                    + "VALUES (?, ?, ?, GETDATE(), ?, ?, 'CHECKED_IN', ?, ?, ?, ?, ?)",
-                    bookingId, vehicleId, staffId, normalizedPlate, qrToken,
+                    "INSERT INTO ticket (booking_id, vehicle_id, check_in_by_staff_id, entry_time, "
+                    + "qr_code, status, note, ticket_type, monthly_pass_id, ticket_code, guest_claim_token) "
+                    + "VALUES (?, ?, ?, LOCALTIMESTAMP(0), ?, 'CHECKED_IN', ?, ?, ?, ?, ?) "
+                    + "RETURNING ticket_id",
+                    bookingId, vehicleId, staffId, qrToken,
                     activePassId != null ? "SOURCE=WALK_IN_MONTHLY_PASS" : "SOURCE=WALK_IN",
                     activePassId != null ? "MONTHLY_PASS" : "WALK_IN",
                     activePassId, ticketCode, claimToken));
-            nativeUpdate(em, "UPDATE dbo.Ticket SET qr_code = ? WHERE ticket_id = ?",
+            nativeUpdate(em, "UPDATE ticket SET qr_code = ? WHERE ticket_id = ?",
                     QRUtils.buildQrText(ticketId, qrToken), ticketId);
 
             insertPriceSnapshot(em, vehicleTypeId, ticketId, activePassId);
@@ -225,15 +257,15 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
                 assignQrCard(em, card, ticketId, staffId);
             }
 
-            if (nativeUpdate(em, "UPDATE dbo.Parking_slot SET status = 'Occupied' WHERE slot_id = ? "
-                    + "AND LOWER(LTRIM(RTRIM(status))) = 'empty'", slotId) != 1) {
+            if (nativeUpdate(em, "UPDATE parking_slot SET status = 'OCCUPIED' WHERE slot_id = ? "
+                    + "AND UPPER(BTRIM(status)) = 'EMPTY'", slotId) != 1) {
                 em.getTransaction().rollback();
                 throw new WalkInException(409, "SLOT_UNAVAILABLE", "The selected slot was taken by another request.");
             }
 
             nativeUpdate(em,
-                    "INSERT INTO dbo.Parking_log (ticket_id, staff_id, action, action_time, note) "
-                    + "VALUES (?, ?, 'CHECK_IN', GETDATE(), 'Walk-in check-in')",
+                    "INSERT INTO parking_log (ticket_id, staff_id, action, action_time, note) "
+                    + "VALUES (?, ?, 'CHECK_IN', LOCALTIMESTAMP(0), 'Walk-in check-in')",
                     ticketId, staffId);
             recordAudit(em, staffId, "WALK_IN_CREATED", "Booking", bookingId,
                     "source=WALK_IN; ticket_id=" + ticketId + "; slot_id=" + slotId);
@@ -244,7 +276,7 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
                         "card_code=" + card.getCardCode() + "; ticket_id=" + ticketId);
             }
             recordAudit(em, staffId, "WALK_IN_CHECK_IN", "ParkingSlot", slotId,
-                    "booking_id=" + bookingId + "; ticket_id=" + ticketId + "; status=Occupied");
+                    "booking_id=" + bookingId + "; ticket_id=" + ticketId + "; status=OCCUPIED");
 
             WalkInResult result = loadResult(em, bookingId, false);
             if (result == null) {
@@ -258,8 +290,12 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
 
     private void insertPriceSnapshot(EntityManager em, int vehicleTypeId, int ticketId, Integer activePassId) {
         try {
-            int methodId = activePassId != null ? 3 : 1;
-            String pStatus = activePassId != null ? "Verified" : "Pending";
+            String methodName = activePassId != null ? "Monthly Pass" : "Cash";
+            Integer methodId = toNullableInt(nativeScalar(em, SQLCommands.PAYMENT_METHOD_ID_BY_NAME_NATIVE, methodName));
+            if (methodId == null) {
+                methodId = toInt(nativeScalar(em, SQLCommands.PAYMENT_INSERT_METHOD_NATIVE, methodName));
+            }
+            String pStatus = activePassId != null ? "VERIFIED" : "PENDING";
             String sourceName = activePassId != null ? "MONTHLY_PASS" : "WALK_IN";
             PricingrulesJpaController pricingDao = JpaFactory.get(PricingrulesJpaController.class);
             if (pricingDao == null) {
@@ -270,16 +306,18 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
                     null, JpaFactory.get(SystemConfigJpaController.class));
             if (fee != null) {
                 nativeUpdate(em,
-                        "INSERT INTO dbo.Payment (ticket_id,payment_method_id,amount,discount,final_amount,status,note,"
-                        + "revenue_source,pricing_rule_id,rate_revision,snapshot_first_hour_price,snapshot_next_hour_price,"
-                        + "snapshot_max_daily_price,snapshot_rounding_minutes,price_snapshot_at,base_fee,extra_hours_fee,"
-                        + "peak_surcharge,overdue_fee,billed_hours) VALUES (?,?,?,?,?,?,N'Walk-in price snapshot created',"
-                        + "?,?,?,?,?,?,?,GETDATE(),?,?,?,?,?)",
-                        ticketId, methodId, fee.finalAmount.add(fee.discount), fee.discount,
-                        activePassId != null ? BigDecimal.ZERO : fee.finalAmount, pStatus, sourceName,
-                        fee.pricingRuleId, fee.rateRevision, fee.snapshotFirstHourPrice, fee.snapshotNextHourPrice,
-                        fee.snapshotMaxDailyPrice, fee.snapshotRoundingMinutes, fee.baseFee, fee.extraHoursFee,
-                        fee.peakSurcharge, fee.overdueFee, fee.billedHours);
+                        "INSERT INTO payment (ticket_id, payment_method_id, revenue_source, transaction_type, "
+                        + "pricing_rule_id, base_fee, extra_hours_fee, peak_surcharge, overdue_fee, discount, "
+                        + "billed_hours, status, payment_time, note) "
+                        + "VALUES (?, ?, ?, 'CHARGE', ?, ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP(0), "
+                        + "'Walk-in price snapshot created')",
+                        ticketId, methodId, sourceName, fee.pricingRuleId,
+                        activePassId != null ? java.math.BigDecimal.ZERO : fee.baseFee,
+                        activePassId != null ? java.math.BigDecimal.ZERO : fee.extraHoursFee,
+                        activePassId != null ? java.math.BigDecimal.ZERO : fee.peakSurcharge,
+                        activePassId != null ? java.math.BigDecimal.ZERO : fee.overdueFee,
+                        activePassId != null ? java.math.BigDecimal.ZERO : fee.discount,
+                        fee.billedHours, pStatus);
             }
         } catch (Exception ignored) {
         }
@@ -287,96 +325,112 @@ public class WalkInJpaController extends BaseJpaDao<Object, Integer> {
 
     private QrCardAssignment lockAvailableQrCard(EntityManager em, QRUtils.ParsedWalkInCard parsedCard) {
         Object[] row = nativeSingleRow(em,
-                "SELECT card_id, card_code, status, active_ticket_id FROM dbo.QR_card WITH (UPDLOCK, HOLDLOCK, ROWLOCK) "
-                + "WHERE UPPER(LTRIM(RTRIM(card_code))) = ? AND qr_token = ?",
+                "SELECT card_id, card_code, status FROM qr_card "
+                + "WHERE UPPER(BTRIM(card_code)) = ? AND qr_token = ? FOR UPDATE",
                 parsedCard.getCardCode(), parsedCard.getToken());
         if (row == null) {
             throw new WalkInException(400, "QR_CARD_INVALID",
                     "This fixed QR card is not recognized. Use a registered walk-in card.");
         }
+        int cardId = idOrNeg(row[0]);
         String status = toStr(row[2]).trim();
         if ("LOST".equalsIgnoreCase(status) || "DISABLED".equalsIgnoreCase(status)) {
             throw new WalkInException(409, "QR_CARD_UNAVAILABLE",
                     "This fixed QR card is unavailable. Use another registered card.");
         }
-        if (!"AVAILABLE".equalsIgnoreCase(status) || row[3] != null) {
+        long activeSessions = toLong(nativeScalar(em,
+                "SELECT COUNT(*) FROM qr_card_session WHERE card_id = ? AND UPPER(BTRIM(status)) = 'ACTIVE'",
+                cardId));
+        if (!"AVAILABLE".equalsIgnoreCase(status) || activeSessions > 0L) {
             throw new WalkInException(409, "QR_CARD_IN_USE",
                     "This fixed QR card is already assigned to another active vehicle.");
         }
-        return new QrCardAssignment(idOrNeg(row[0]), toStr(row[1]));
+        return new QrCardAssignment(cardId, toStr(row[1]));
     }
 
     private void assignQrCard(EntityManager em, QrCardAssignment card, int ticketId, int staffId) {
         if (nativeUpdate(em,
-                "UPDATE dbo.QR_card SET status = 'IN_USE', active_ticket_id = ?, updated_at = SYSDATETIME() "
-                + "WHERE card_id = ? AND status = 'AVAILABLE' AND active_ticket_id IS NULL",
-                ticketId, card.getCardId()) != 1) {
+                "UPDATE qr_card SET status = 'IN_USE', updated_at = LOCALTIMESTAMP(0) "
+                + "WHERE card_id = ? AND status = 'AVAILABLE'",
+                card.getCardId()) != 1) {
             throw new WalkInException(409, "QR_CARD_IN_USE",
                     "This fixed QR card was just assigned to another vehicle. Scan a different card.");
         }
         nativeUpdate(em,
-                "INSERT INTO dbo.QR_card_session (card_id, ticket_id, assigned_by_staff_id, assigned_at, status) "
-                + "VALUES (?, ?, ?, SYSDATETIME(), 'ACTIVE')",
+                "INSERT INTO qr_card_session (card_id, ticket_id, assigned_by_staff_id, assigned_at, status) "
+                + "VALUES (?, ?, ?, LOCALTIMESTAMP(0), 'ACTIVE')",
                 card.getCardId(), ticketId, staffId);
     }
 
     private int findOrCreateCustomer(EntityManager em, String name, String email, boolean updateName) {
-        if (email == null || email.trim().isEmpty()) {
-            return -1;
+        String cleanEmail = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+        if (cleanEmail != null && cleanEmail.isEmpty()) {
+            cleanEmail = null;
         }
-        Integer existingId = toNullableInt(nativeScalar(em,
-                "SELECT TOP 1 customer_id FROM dbo.Customer WITH (UPDLOCK, HOLDLOCK) "
-                + "WHERE LOWER(email) = LOWER(?) ORDER BY customer_id", email));
-        if (existingId != null) {
-            if (updateName) {
-                nativeUpdate(em, "UPDATE dbo.Customer SET name = ? WHERE customer_id = ?", name, existingId);
+        if (cleanEmail != null) {
+            Integer existingId = toNullableInt(nativeScalar(em,
+                    "SELECT customer_id FROM customer WHERE LOWER(BTRIM(email)) = ? "
+                    + "ORDER BY customer_id LIMIT 1 FOR UPDATE", cleanEmail));
+            if (existingId != null) {
+                if (updateName && name != null && !name.trim().isEmpty()) {
+                    nativeUpdate(em, "UPDATE customer SET name = ? WHERE customer_id = ?", name.trim(), existingId);
+                }
+                return existingId.intValue();
             }
-            return existingId.intValue();
         }
-        String placeholderHash = PasswordUtils.hash(UUID.randomUUID().toString());
+        String cleanName = (name == null || name.trim().isEmpty()) ? "Walk-in Guest" : name.trim();
         return idOrNeg(nativeScalar(em,
-                "INSERT INTO dbo.Customer (name, email, password_hash, address, created_at) "
-                + "OUTPUT INSERTED.customer_id VALUES (?, ?, ?, NULL, GETDATE())",
-                name, email, placeholderHash));
+                "INSERT INTO customer (account_type, name, email, password_hash, address, status, created_at) "
+                + "VALUES ('GUEST', ?, ?, NULL, NULL, 'ACTIVE', LOCALTIMESTAMP(0)) RETURNING customer_id",
+                cleanName, cleanEmail));
     }
 
     private int findOrUpdateVehicle(EntityManager em, int customerId, int vehicleTypeId, String plate) {
-        Integer vehicleId = toNullableInt(nativeScalar(em,
-                "SELECT vehicle_id FROM dbo.Vehicle WITH (UPDLOCK, HOLDLOCK) WHERE "
-                + String.format(NORM_PLATE_EXPR, "license_plate") + " = " + String.format(NORM_PLATE_EXPR, "?"),
-                plate));
-        if (vehicleId != null) {
-            if (customerId > 0) {
-                nativeUpdate(em, "UPDATE dbo.Vehicle SET customer_id = ?, vehicle_type_id = ?, license_plate = ? WHERE vehicle_id = ?",
-                        customerId, vehicleTypeId, plate, vehicleId);
+        String normPlate = plate == null ? "" : plate.trim().toUpperCase(Locale.ROOT);
+        Object[] existing = nativeSingleRow(em,
+                "SELECT vehicle_id, customer_id FROM vehicle WHERE "
+                + String.format(NORM_PLATE_EXPR, "license_plate") + " = " + String.format(NORM_PLATE_EXPR, "CAST(? AS varchar)")
+                + " LIMIT 1 FOR UPDATE",
+                normPlate);
+        if (existing != null) {
+            int vehicleId = idOrNeg(existing[0]);
+            if (existing[1] == null && customerId > 0) {
+                nativeUpdate(em,
+                        "UPDATE vehicle SET customer_id = ?, vehicle_type_id = ?, license_plate = ? WHERE vehicle_id = ?",
+                        customerId, vehicleTypeId, normPlate, vehicleId);
             } else {
-                nativeUpdate(em, "UPDATE dbo.Vehicle SET vehicle_type_id = ?, license_plate = ? WHERE vehicle_id = ?",
-                        vehicleTypeId, plate, vehicleId);
+                nativeUpdate(em,
+                        "UPDATE vehicle SET vehicle_type_id = ?, license_plate = ? WHERE vehicle_id = ?",
+                        vehicleTypeId, normPlate, vehicleId);
             }
-            return vehicleId.intValue();
+            return vehicleId;
         }
         return idOrNeg(nativeScalar(em,
-                "INSERT INTO dbo.Vehicle (customer_id, vehicle_type_id, license_plate, created_at) "
-                + "OUTPUT INSERTED.vehicle_id VALUES (?, ?, ?, GETDATE())",
-                customerId > 0 ? Integer.valueOf(customerId) : null, vehicleTypeId, plate));
+                "INSERT INTO vehicle (customer_id, vehicle_type_id, license_plate, created_at) "
+                + "VALUES (?, ?, ?, LOCALTIMESTAMP(0)) RETURNING vehicle_id",
+                customerId > 0 ? Integer.valueOf(customerId) : null, vehicleTypeId, normPlate));
     }
 
     private void recordAudit(EntityManager em, int staffId, String action, String targetType,
             int targetId, String detail) {
         nativeUpdate(em,
-                "INSERT INTO dbo.Audit_log (staff_id, action, target_type, target_id, detail, created_at) "
-                + "VALUES (?, ?, ?, ?, ?, SYSDATETIME())",
+                "INSERT INTO audit_log (staff_id, action, target_type, target_id, detail, created_at) "
+                + "VALUES (?, ?, ?, ?, ?, LOCALTIMESTAMP(0))",
                 staffId, action, targetType, String.valueOf(targetId), detail);
     }
 
     private WalkInResult loadResult(EntityManager em, int bookingId, boolean replayed) {
         Object[] row = nativeSingleRow(em,
-                "SELECT b.booking_id, t.ticket_id, t.qr_code, s.slot_code, b.license_plate, vt.type_name, "
-                + "b.customer_name, b.customer_email, t.entry_time, qc.card_code, qc.qr_token "
-                + "FROM dbo.Booking b JOIN dbo.Ticket t ON t.booking_id = b.booking_id "
-                + "JOIN dbo.Parking_slot s ON s.slot_id = b.slot_id "
-                + "JOIN dbo.Vehicle_type vt ON vt.vehicle_type_id = b.vehicle_type_id "
-                + "LEFT JOIN dbo.QR_card qc ON qc.active_ticket_id = t.ticket_id "
+                "SELECT b.booking_id, t.ticket_id, t.qr_code, s.slot_code, v.license_plate, vt.type_name, "
+                + "COALESCE(c.name, 'Walk-in Guest'), COALESCE(c.email, ''), t.entry_time, qc.card_code, qc.qr_token "
+                + "FROM booking b "
+                + "JOIN ticket t ON t.booking_id = b.booking_id "
+                + "JOIN customer c ON c.customer_id = b.customer_id "
+                + "JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id) "
+                + "JOIN parking_slot s ON s.slot_id = b.slot_id "
+                + "JOIN vehicle_type vt ON vt.vehicle_type_id = v.vehicle_type_id "
+                + "LEFT JOIN qr_card_session qcs ON qcs.ticket_id = t.ticket_id AND UPPER(BTRIM(qcs.status)) = 'ACTIVE' "
+                + "LEFT JOIN qr_card qc ON qc.card_id = qcs.card_id "
                 + "WHERE b.booking_id = ? AND b.source_type = 'WALK_IN'", bookingId);
         if (row == null) {
             return null;

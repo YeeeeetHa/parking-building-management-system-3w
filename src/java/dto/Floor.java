@@ -16,14 +16,14 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
+import javax.persistence.Transient;
 
 /**
- * Represents the floor entity within a parking building.
- * Belongs to a Building and contains multiple Parkingarea (zones).
- * Maps to the "Floor" database table.
+ * Represents a floor within a parking building.
+ * Maps to the {@code floor} table.
  */
 @Entity
-@Table(name = "Floor")
+@Table(name = "floor")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -47,39 +47,58 @@ public class Floor implements Serializable {
     @Column(name = "description")
     private String description;
 
+    @Basic(optional = false)
     @Column(name = "status")
     private String status = "ACTIVE";
 
-    @Column(name = "is_active")
-    private Boolean isActive = true;
-
-    /**
-     * Timestamp when the floor record was created.
-     * Maps to the "created_at" column.
-     */
-    @Column(name = "created_at", insertable = false, updatable = false)
+    @Basic(optional = false)
+    @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date createdAt;
+    private Date createdAt = new Date();
 
-    /**
-     * Parent building that this floor belongs to.
-     * Maps to the "building_id" foreign key column.
-     */
     @JoinColumn(name = "building_id", referencedColumnName = "building_id")
-    @ManyToOne(optional = true)
+    @ManyToOne(optional = false)
     private Building buildingId;
 
-    public String getStatus() { 
-        return status != null ? status : (Boolean.FALSE.equals(isActive) ? "INACTIVE" : "ACTIVE"); 
+    public Floor(Integer floorId) {
+        this.floorId = floorId;
     }
 
-    public void setStatus(String status) { 
-        this.status = status;
-        this.isActive = "ACTIVE".equalsIgnoreCase(status);
+    public String getStatus() {
+        return status != null ? status : "ACTIVE";
     }
 
-    public Boolean getIsActive() { 
-        return "ACTIVE".equalsIgnoreCase(getStatus()); 
+    public void setStatus(String status) {
+        this.status = status != null ? status.trim().toUpperCase() : "ACTIVE";
     }
 
+    @Transient
+    public Boolean getIsActive() {
+        return "ACTIVE".equalsIgnoreCase(getStatus());
+    }
+
+    @Transient
+    public void setIsActive(Boolean isActive) {
+        this.status = Boolean.TRUE.equals(isActive) ? "ACTIVE" : "INACTIVE";
+    }
+
+    @Override
+    public int hashCode() {
+        return floorId != null ? floorId.hashCode() : 0;
+    }
+
+    @Override
+    public boolean equals(Object object) {
+        if (!(object instanceof Floor)) {
+            return false;
+        }
+        Floor other = (Floor) object;
+        return !((this.floorId == null && other.floorId != null)
+                || (this.floorId != null && !this.floorId.equals(other.floorId)));
+    }
+
+    @Override
+    public String toString() {
+        return "dto.Floor[ floorId=" + floorId + " ]";
+    }
 }

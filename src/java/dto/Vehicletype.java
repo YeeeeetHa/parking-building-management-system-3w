@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dto;
 
 import lombok.Getter;
@@ -23,36 +19,43 @@ import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
- *
- * @author Walter Otter
+ * Represents a vehicle category (Motorbike, Sedan, SUV, etc.).
+ * Maps to the {@code vehicle_type} table.
  */
 @Entity
-@Table(name = "Vehicle_type")
+@Table(name = "vehicle_type")
 @Getter
 @Setter
 @NoArgsConstructor
 public class Vehicletype implements Serializable {
 
     private static final long serialVersionUID = 1L;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Basic(optional = false)
     @Column(name = "vehicle_type_id")
     private Integer vehicleTypeId;
+
     @Basic(optional = false)
     @Column(name = "type_name")
     private String typeName;
+
     @Column(name = "description")
     private String description;
+
+    @Basic(optional = false)
     @Column(name = "is_active")
-    private Boolean isActive = true;
-    @Column(name = "created_at", insertable = false, updatable = false)
+    private Boolean isActive = Boolean.TRUE;
+
+    @Basic(optional = false)
+    @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date createdAt;
-    @OneToMany(cascade = CascadeType.ALL, mappedBy = "vehicleTypeId")
-    private List<Booking> bookingList;
+    private Date createdAt = new Date();
+
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "vehicleTypeId")
     private List<Pricingrules> pricingrulesList;
+
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "vehicleTypeId")
     private List<Vehicle> vehicleList;
 
@@ -66,27 +69,21 @@ public class Vehicletype implements Serializable {
 
     @Override
     public int hashCode() {
-        int hash = 0;
-        hash += (vehicleTypeId != null ? vehicleTypeId.hashCode() : 0);
-        return hash;
+        return vehicleTypeId != null ? vehicleTypeId.hashCode() : 0;
     }
 
     @Override
     public boolean equals(Object object) {
-        // TODO: Warning - this method won't work in the case the id fields are not set
         if (!(object instanceof Vehicletype)) {
             return false;
         }
         Vehicletype other = (Vehicletype) object;
-        if ((this.vehicleTypeId == null && other.vehicleTypeId != null) || (this.vehicleTypeId != null && !this.vehicleTypeId.equals(other.vehicleTypeId))) {
-            return false;
-        }
-        return true;
+        return !((this.vehicleTypeId == null && other.vehicleTypeId != null)
+                || (this.vehicleTypeId != null && !this.vehicleTypeId.equals(other.vehicleTypeId)));
     }
 
     @Override
     public String toString() {
         return "dto.Vehicletype[ vehicleTypeId=" + vehicleTypeId + " ]";
     }
-    
 }

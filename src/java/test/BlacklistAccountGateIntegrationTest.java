@@ -28,17 +28,19 @@ public class BlacklistAccountGateIntegrationTest {
             EntityManager em = emf.createEntityManager();
             try {
                 List rows = em.createNativeQuery(
-                        "SELECT TOP 1 c.customer_id, c.email FROM dbo.Customer c WHERE "
-                        + "EXISTS (SELECT 1 FROM dbo.Blacklist b WHERE b.email_normalized = "
-                        + "LOWER(NULLIF(LTRIM(RTRIM(c.email)), ''))) "
-                        + "OR EXISTS (SELECT 1 FROM dbo.Vehicle v JOIN dbo.Blacklist b "
-                        + "ON b.license_plate_normalized = UPPER(REPLACE(REPLACE(REPLACE("
-                        + "LTRIM(RTRIM(v.license_plate)), '-', ''), ' ', ''), '.', '')) "
-                        + "WHERE v.customer_id = c.customer_id) "
-                        + "OR EXISTS (SELECT 1 FROM dbo.Monthly_pass mp JOIN dbo.Blacklist b "
-                        + "ON b.license_plate_normalized = UPPER(REPLACE(REPLACE(REPLACE("
-                        + "LTRIM(RTRIM(mp.license_plate)), '-', ''), ' ', ''), '.', '')) "
-                        + "WHERE mp.customer_id = c.customer_id)")
+                        "SELECT c.customer_id, c.email FROM customer c WHERE "
+                        + "EXISTS (SELECT 1 FROM blacklist_entry b WHERE UPPER(BTRIM(b.status)) = 'ACTIVE' AND ("
+                        + "  b.customer_id = c.customer_id OR LOWER(NULLIF(BTRIM(b.subject_email), '')) = LOWER(NULLIF(BTRIM(c.email), '')))) "
+                        + "OR EXISTS (SELECT 1 FROM vehicle v JOIN blacklist_entry b ON UPPER(BTRIM(b.status)) = 'ACTIVE' "
+                        + "  AND (b.vehicle_id = v.vehicle_id OR UPPER(REPLACE(REPLACE(REPLACE(BTRIM(COALESCE(b.subject_plate,'')), '-', ''), ' ', ''), '.', '')) = "
+                        + "       UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', ''))) "
+                        + "  WHERE v.customer_id = c.customer_id) "
+                        + "OR EXISTS (SELECT 1 FROM monthly_pass mp JOIN vehicle mv ON mv.vehicle_id = mp.vehicle_id "
+                        + "  JOIN blacklist_entry b ON UPPER(BTRIM(b.status)) = 'ACTIVE' "
+                        + "  AND (b.vehicle_id = mv.vehicle_id OR UPPER(REPLACE(REPLACE(REPLACE(BTRIM(COALESCE(b.subject_plate,'')), '-', ''), ' ', ''), '.', '')) = "
+                        + "       UPPER(REPLACE(REPLACE(REPLACE(BTRIM(mv.license_plate), '-', ''), ' ', ''), '.', ''))) "
+                        + "  WHERE mp.customer_id = c.customer_id) "
+                        + "LIMIT 1")
                         .getResultList();
                 if (!rows.isEmpty()) {
                     Object[] account = (Object[]) rows.get(0);

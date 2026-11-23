@@ -11,16 +11,18 @@ import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
+import javax.persistence.JoinColumn;
+import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
  * JPA entity for QR card session tracking (assignment/return lifecycle).
- * Maps to the {@code dbo.QR_card_session} table.
+ * Maps to the {@code qr_card_session} table.
  */
 @Entity
-@Table(name = "QR_card_session")
+@Table(name = "qr_card_session")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -34,25 +36,26 @@ public class Qrcardsession implements Serializable {
     @Column(name = "session_id")
     private Integer sessionId;
 
-    @Basic(optional = false)
-    @Column(name = "card_id")
-    private int cardId;
+    @JoinColumn(name = "card_id", referencedColumnName = "card_id")
+    @ManyToOne(optional = false)
+    private Qrcard card;
 
-    @Basic(optional = false)
-    @Column(name = "ticket_id")
-    private int ticketId;
+    @JoinColumn(name = "ticket_id", referencedColumnName = "ticket_id")
+    @ManyToOne(optional = false)
+    private Ticket ticket;
 
-    @Basic(optional = false)
-    @Column(name = "assigned_by_staff_id")
-    private int assignedByStaffId;
+    @JoinColumn(name = "assigned_by_staff_id", referencedColumnName = "staff_id")
+    @ManyToOne(optional = false)
+    private Staff assignedByStaff;
 
     @Basic(optional = false)
     @Column(name = "assigned_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date assignedAt;
+    private Date assignedAt = new Date();
 
-    @Column(name = "returned_by_staff_id")
-    private Integer returnedByStaffId;
+    @JoinColumn(name = "returned_by_staff_id", referencedColumnName = "staff_id")
+    @ManyToOne(optional = true)
+    private Staff returnedByStaff;
 
     @Column(name = "returned_at")
     @Temporal(TemporalType.TIMESTAMP)
@@ -60,21 +63,21 @@ public class Qrcardsession implements Serializable {
 
     @Basic(optional = false)
     @Column(name = "status")
-    private String status;
+    private String status = "ACTIVE";
 
     @Override
     public int hashCode() {
-        int hash = 0;
-        hash += (sessionId != null ? sessionId.hashCode() : 0);
-        return hash;
+        return sessionId != null ? sessionId.hashCode() : 0;
     }
 
     @Override
     public boolean equals(Object object) {
-        if (!(object instanceof Qrcardsession)) return false;
+        if (!(object instanceof Qrcardsession)) {
+            return false;
+        }
         Qrcardsession other = (Qrcardsession) object;
-        return (this.sessionId != null || other.sessionId == null)
-                && (this.sessionId == null || this.sessionId.equals(other.sessionId));
+        return !((this.sessionId == null && other.sessionId != null)
+                || (this.sessionId != null && !this.sessionId.equals(other.sessionId)));
     }
 
     @Override

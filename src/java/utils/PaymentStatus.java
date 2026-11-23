@@ -18,13 +18,13 @@ package utils;
 public enum PaymentStatus {
 
     /** Payment record created but cash not yet collected. */
-    Pending("Pending"),
+    Pending("PENDING"),
 
     /** Cash has been collected by a staff member but not yet verified. */
-    Collected("Collected"),
+    Collected("COLLECTED"),
 
     /** Payment has been verified/confirmed as settled. Only in this state can checkout proceed. */
-    Verified("Verified");
+    Verified("VERIFIED");
 
     private final String dbValue;
 

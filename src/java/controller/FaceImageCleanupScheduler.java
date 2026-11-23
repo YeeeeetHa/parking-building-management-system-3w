@@ -149,14 +149,14 @@ public class FaceImageCleanupScheduler implements ServletContextListener {
         try {
             em.getTransaction().begin();
             List<?> rows = em.createNativeQuery(
-                    "SELECT ticket_id, face_image_path FROM dbo.Ticket WHERE face_image_path IS NOT NULL")
+                    "SELECT ticket_id, face_image_path FROM ticket WHERE face_image_path IS NOT NULL")
                     .getResultList();
             int updated = 0;
             for (Object rowObject : rows) {
                 Object[] row = (Object[]) rowObject;
                 String path = row[1] == null ? "" : row[1].toString();
                 if (path.isEmpty() || !new File(path).exists()) {
-                    em.createNativeQuery("UPDATE dbo.Ticket SET face_image_path = NULL WHERE ticket_id = ?")
+                    em.createNativeQuery("UPDATE ticket SET face_image_path = NULL WHERE ticket_id = ?")
                             .setParameter(1, row[0])
                             .executeUpdate();
                     updated++;

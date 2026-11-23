@@ -49,7 +49,7 @@ public class QrPreviewService {
         EntityManager em = emf.createEntityManager();
         try {
             List<?> rows = em.createNativeQuery(
-                "SELECT status, entry_time, check_out_time, booking_id, note, ticket_code, qr_code FROM dbo.Ticket WHERE ticket_id = ?")
+                "SELECT status, entry_time, check_out_time, booking_id, note, ticket_code, qr_code FROM ticket WHERE ticket_id = ?")
                 .setParameter(1, ticketId)
                 .getResultList();
             if (rows.isEmpty()) {

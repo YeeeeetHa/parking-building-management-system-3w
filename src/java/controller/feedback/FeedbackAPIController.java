@@ -34,9 +34,9 @@ import dao.FeedbackAttachmentJpaController;
 import dao.FeedbackJpaController;
 import utils.CustomerSessionManager;
 import utils.SessionManager;
+import dto.CaseAttachment;
 import dto.Customer;
-import dto.Feedback;
-import dto.FeedbackAttachment;
+import dto.SupportCase;
 
 import utils.AuthUtils;
 import utils.GmailNotifier;
@@ -81,10 +81,10 @@ public class FeedbackAPIController extends BaseHttpServlet {
 
     private static final String UPLOAD_DIR_RELATIVE = "/uploads/feedback";
 
-    private static final String STATUS_OPEN       = "Open";
-    private static final String STATUS_PROCESSING = "Processing";
-    private static final String STATUS_CONFIRMED  = "Confirmed";
-    private static final String STATUS_REJECTED   = "Rejected";
+    private static final String STATUS_OPEN       = "OPEN";
+    private static final String STATUS_PROCESSING = "IN_PROGRESS";
+    private static final String STATUS_CONFIRMED  = "RESOLVED";
+    private static final String STATUS_REJECTED   = "REJECTED";
 
     /* ── HTTP Method Handlers ───────────────── */
 
@@ -151,19 +151,19 @@ public class FeedbackAPIController extends BaseHttpServlet {
             }
 
             // ── 3. Build feedback entity ──
-            Feedback feedback = new Feedback();
+            SupportCase feedback = new SupportCase();
             Date now = new Date();
+            feedback.setCaseCategory("FEEDBACK");
             feedback.setCreatedAt(now);
             feedback.setUpdatedAt(now);
             feedback.setStatus(STATUS_OPEN);
-            feedback.setFeedbackType(feedbackType);
+            feedback.setPriority("MEDIUM");
+            feedback.setCaseType(feedbackType);
             feedback.setContent(content);
 
             // ── 3a. Authenticated path ──
             if (isAuthenticated) {
                 feedback.setCustomer(customer);
-                feedback.setCustomerName(customer.getName());
-                feedback.setEmail(customer.getEmail());
 
                 if (feedbackType == null || content == null) {
                     JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
@@ -173,8 +173,8 @@ public class FeedbackAPIController extends BaseHttpServlet {
             }
             // ── 3b. Guest path ──
             else {
-                feedback.setCustomerName(customerName);
-                feedback.setEmail(email);
+                feedback.setGuestName(customerName);
+                feedback.setGuestEmail(email);
 
                 // Validate required guest fields
                 if (customerName == null
@@ -221,9 +221,10 @@ public class FeedbackAPIController extends BaseHttpServlet {
             }
 
             // ── 6. Send confirmation email (best-effort, async so the submit isn't blocked) ──
-            if (feedback.getEmail() != null && !feedback.getEmail().trim().isEmpty()) {
-                final Feedback submittedFeedback = feedback;
-                final List<FeedbackAttachment> savedAttachments = attachmentDao.findByFeedbackId(id);
+            String notifyEmail = feedback.getCustomerDisplayEmail();
+            if (notifyEmail != null && !notifyEmail.trim().isEmpty()) {
+                final SupportCase submittedFeedback = feedback;
+                final List<CaseAttachment> savedAttachments = attachmentDao.findByFeedbackId(id);
                 final String webRoot = resolveWebRoot(request);
                 new Thread(new Runnable() {
                     @Override
@@ -264,7 +265,7 @@ public class FeedbackAPIController extends BaseHttpServlet {
                 return;
             }
 
-            Feedback feedback = feedbackDao.findFeedback(feedbackId);
+            SupportCase feedback = feedbackDao.findFeedback(feedbackId);
             if (feedback == null) {
                 JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Feedback not found.");
                 return;
@@ -280,7 +281,7 @@ public class FeedbackAPIController extends BaseHttpServlet {
                     return;
                 }
                 feedbackDao.updateFeedbackStatus(feedbackId, STATUS_PROCESSING,
-                        feedback.getStaffNote(), feedback.getSeverity(), staff);
+                        feedback.getStaffNote(), feedback.getPriority(), staff);
                 feedback = feedbackDao.findFeedback(feedbackId);
                 sendProcessingEmail(feedbackId, feedback);
                 JsonResponse.ok(response, "feedbackId", feedbackId, "status", STATUS_PROCESSING);
@@ -299,8 +300,10 @@ public class FeedbackAPIController extends BaseHttpServlet {
                             "Only Processing feedback can be resolved.");
                     return;
                 }
-                if (decision == null || (!STATUS_CONFIRMED.equalsIgnoreCase(decision.trim())
-                        && !STATUS_REJECTED.equalsIgnoreCase(decision.trim()))) {
+                String decTrim = decision == null ? "" : decision.trim();
+                boolean acceptConfirmed = "Confirmed".equalsIgnoreCase(decTrim) || STATUS_CONFIRMED.equalsIgnoreCase(decTrim);
+                boolean acceptRejected = STATUS_REJECTED.equalsIgnoreCase(decTrim);
+                if (!acceptConfirmed && !acceptRejected) {
                     JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "decision must be Confirmed or Rejected.");
                     return;
@@ -311,10 +314,9 @@ public class FeedbackAPIController extends BaseHttpServlet {
                     return;
                 }
 
-                String targetStatus = STATUS_CONFIRMED.equalsIgnoreCase(decision.trim())
-                        ? STATUS_CONFIRMED : STATUS_REJECTED;
+                String targetStatus = acceptConfirmed ? STATUS_CONFIRMED : STATUS_REJECTED;
                 feedbackDao.updateFeedbackStatus(feedbackId, targetStatus,
-                        reply.trim(), feedback.getSeverity(), staff);
+                        reply.trim(), feedback.getPriority(), staff);
                 feedback = feedbackDao.findFeedback(feedbackId);
                 sendResolutionEmail(feedbackId, feedback, targetStatus, reply.trim());
                 JsonResponse.ok(response, "feedbackId", feedbackId, "status", targetStatus);
@@ -346,7 +348,7 @@ public class FeedbackAPIController extends BaseHttpServlet {
                     JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Customer sign-in is required.");
                     return;
                 }
-                List<Feedback> items = feedbackDao.findFeedbackByCustomerId(customerId);
+                List<SupportCase> items = feedbackDao.findFeedbackByCustomerId(customerId);
                 JsonResponse.send(response, JsonResponse.mapList(items, fb -> feedbackMap(fb, contextPath)));
                 return;
             }
@@ -388,20 +390,20 @@ public class FeedbackAPIController extends BaseHttpServlet {
             }
 
             int firstResult = (page - 1) * pageSize;
-            List<Feedback> items = total == 0
-                    ? new ArrayList<Feedback>()
+            List<SupportCase> items = total == 0
+                    ? new ArrayList<SupportCase>()
                     : feedbackDao.findDirectoryPage(filter, firstResult, pageSize);
 
             List<Integer> ids = new ArrayList<Integer>(items.size());
-            for (Feedback feedback : items) {
-                if (feedback.getFeedbackId() != null) {
-                    ids.add(feedback.getFeedbackId());
+            for (SupportCase feedback : items) {
+                if (feedback.getCaseId() != null) {
+                    ids.add(feedback.getCaseId());
                 }
             }
-            Map<Integer, List<FeedbackAttachment>> attachmentsByFeedback = groupAttachments(ids);
+            Map<Integer, List<CaseAttachment>> attachmentsByFeedback = groupAttachments(ids);
 
             List<Object> feedbacks = JsonResponse.mapList(items, fb ->
-                    feedbackMap(fb, contextPath, attachmentsByFeedback.get(fb.getFeedbackId())));
+                    feedbackMap(fb, contextPath, attachmentsByFeedback.get(fb.getCaseId())));
             JsonResponse.ok(response, "feedbacks", feedbacks,
                     "page", page, "pageSize", pageSize, "total", total, "totalPages", totalPages);
         } catch (RuntimeException exception) {
@@ -460,14 +462,14 @@ public class FeedbackAPIController extends BaseHttpServlet {
             Files.copy(part.getInputStream(), destPath, StandardCopyOption.REPLACE_EXISTING);
 
             // Persist metadata
-            FeedbackAttachment att = new FeedbackAttachment();
-            Feedback fbRef = new Feedback();
-            fbRef.setFeedbackId(feedbackId);
-            att.setFeedback(fbRef);
+            CaseAttachment att = new CaseAttachment();
+            SupportCase fbRef = new SupportCase();
+            fbRef.setCaseId(feedbackId);
+            att.setSupportCase(fbRef);
             att.setFileName(submittedFileName);
             att.setFilePath(UPLOAD_DIR_RELATIVE + "/" + feedbackId + "/" + uniqueName);
             att.setFileType(mimeType);
-            att.setFileSize(part.getSize());
+            att.setFileSizeBytes((int) Math.min(Integer.MAX_VALUE, part.getSize()));
             att.setUploadedAt(new Date());
 
             attachmentDao.create(att);
@@ -506,25 +508,25 @@ public class FeedbackAPIController extends BaseHttpServlet {
 
     /* ── Serialization ──────────────────────── */
 
-    private Map<String, Object> feedbackMap(Feedback feedback, String contextPath) {
-        List<FeedbackAttachment> atts;
+    private Map<String, Object> feedbackMap(SupportCase feedback, String contextPath) {
+        List<CaseAttachment> atts;
         try {
-            atts = attachmentDao.findByFeedbackId(feedback.getFeedbackId());
+            atts = attachmentDao.findByFeedbackId(feedback.getCaseId());
         } catch (Exception ignored) {
             atts = Collections.emptyList();
         }
         return feedbackMap(feedback, contextPath, atts);
     }
 
-    private Map<String, Object> feedbackMap(Feedback feedback, String contextPath,
-            List<FeedbackAttachment> attachments) {
+    private Map<String, Object> feedbackMap(SupportCase feedback, String contextPath,
+            List<CaseAttachment> attachments) {
         Date createdDate = feedback.getCreatedAt() != null ? feedback.getCreatedAt() : feedback.getUpdatedAt();
         String createdAtStr = JsonResponse.fmtDate(createdDate, "yyyy-MM-dd HH:mm:ss");
         return JsonResponse.obj(
-                "feedbackId", feedback.getFeedbackId(), "customerName", JsonResponse.str(feedback.getCustomerName()),
-                "email", JsonResponse.str(feedback.getEmail()), "feedbackType", JsonResponse.str(feedback.getFeedbackType()),
+                "feedbackId", feedback.getCaseId(), "customerName", JsonResponse.str(feedback.getCustomerDisplayName()),
+                "email", JsonResponse.str(feedback.getCustomerDisplayEmail()), "feedbackType", JsonResponse.str(feedback.getCaseType()),
                 "content", JsonResponse.str(feedback.getContent()), "status", JsonResponse.str(feedback.getStatus()),
-                "handledBy", feedback.getHandledBy() == null ? "" : JsonResponse.str(feedback.getHandledBy().getName()),
+                "handledBy", feedback.getHandledByStaff() == null ? "" : JsonResponse.str(feedback.getHandledByStaff().getName()),
                 "createdAt", createdAtStr, "submittedAt", createdAtStr,
                 "resolvedAt", JsonResponse.fmtDate(feedback.getResolvedAt(), "yyyy-MM-dd HH:mm:ss"),
                 "updatedAt", JsonResponse.fmtDate(feedback.getUpdatedAt(), "yyyy-MM-dd HH:mm:ss"),
@@ -532,21 +534,21 @@ public class FeedbackAPIController extends BaseHttpServlet {
                 "attachments", JsonResponse.mapList(attachments, att -> JsonResponse.obj(
                         "attachmentId", att.getAttachmentId(), "fileName", JsonResponse.str(att.getFileName()),
                         "filePath", JsonResponse.str(contextPath) + JsonResponse.str(att.getFilePath()),
-                        "fileType", JsonResponse.str(att.getFileType()), "fileSize", att.getFileSize())));
+                        "fileType", JsonResponse.str(att.getFileType()), "fileSize", att.getFileSizeBytes())));
     }
 
-    private Map<Integer, List<FeedbackAttachment>> groupAttachments(List<Integer> ids) {
-        Map<Integer, List<FeedbackAttachment>> grouped = new HashMap<Integer, List<FeedbackAttachment>>();
+    private Map<Integer, List<CaseAttachment>> groupAttachments(List<Integer> ids) {
+        Map<Integer, List<CaseAttachment>> grouped = new HashMap<Integer, List<CaseAttachment>>();
         if (ids == null || ids.isEmpty()) {
             return grouped;
         }
-        List<FeedbackAttachment> atts = attachmentDao.findByFeedbackIds(ids);
-        for (FeedbackAttachment att : atts) {
-            if (att.getFeedback() == null || att.getFeedback().getFeedbackId() == null) continue;
-            Integer feedbackId = att.getFeedback().getFeedbackId();
-            List<FeedbackAttachment> list = grouped.get(feedbackId);
+        List<CaseAttachment> atts = attachmentDao.findByFeedbackIds(ids);
+        for (CaseAttachment att : atts) {
+            if (att.getSupportCase() == null || att.getSupportCase().getCaseId() == null) continue;
+            Integer feedbackId = att.getSupportCase().getCaseId();
+            List<CaseAttachment> list = grouped.get(feedbackId);
             if (list == null) {
-                list = new ArrayList<FeedbackAttachment>();
+                list = new ArrayList<CaseAttachment>();
                 grouped.put(feedbackId, list);
             }
             list.add(att);
@@ -629,9 +631,10 @@ public class FeedbackAPIController extends BaseHttpServlet {
     }
 
     /** Sends the processing email to the customer in the background. */
-    private void sendProcessingEmail(Integer feedbackId, Feedback feedback) {
-        if (feedback == null || feedback.getEmail() == null || feedback.getEmail().trim().isEmpty()) return;
-        final Feedback toNotify = feedback;
+    private void sendProcessingEmail(Integer feedbackId, SupportCase feedback) {
+        String email = feedback == null ? null : feedback.getCustomerDisplayEmail();
+        if (email == null || email.trim().isEmpty()) return;
+        final SupportCase toNotify = feedback;
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
@@ -646,9 +649,10 @@ public class FeedbackAPIController extends BaseHttpServlet {
     }
 
     /** Sends the resolution email to the customer in the background. */
-    private void sendResolutionEmail(Integer feedbackId, Feedback feedback, String decision, String reply) {
-        if (feedback == null || feedback.getEmail() == null || feedback.getEmail().trim().isEmpty()) return;
-        final Feedback toNotify = feedback;
+    private void sendResolutionEmail(Integer feedbackId, SupportCase feedback, String decision, String reply) {
+        String email = feedback == null ? null : feedback.getCustomerDisplayEmail();
+        if (email == null || email.trim().isEmpty()) return;
+        final SupportCase toNotify = feedback;
         final String finalDecision = decision;
         final String finalReply = reply;
         new Thread(new Runnable() {

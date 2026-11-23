@@ -25,10 +25,10 @@ import dao.CustomerJpaController;
 import dao.IssueAttachmentJpaController;
 import dao.MonthlyPassJpaController;
 import dto.Booking;
+import dto.CaseAttachment;
 import dto.Customer;
-import dto.Customerissue;
-import dto.IssueAttachment;
 import dto.MonthlyPass;
+import dto.SupportCase;
 import dto.Ticket;
 import utils.GmailNotifier;
 import utils.JpaFactory;
@@ -83,10 +83,10 @@ public class CustomerIssueController extends BaseHttpServlet {
             String contextPath = request.getContextPath();
             String[] segs = pathSegments(request);
             if (segs.length == 0) {
-                List<Customerissue> issues = issueDao.findIssuesByCustomerId(customerId);
+                List<SupportCase> issues = issueDao.findIssuesByCustomerId(customerId);
                 JsonResponse.ok(response, "issues", JsonResponse.mapList(issues, issue ->
                         CustomerIssueSupport.issueMap(issue, null,
-                                issueAttachmentDao.findByIssueId(issue.getCustomerIssueId()), contextPath)));
+                                issueAttachmentDao.findByIssueId(issue.getCaseId()), contextPath)));
                 return;
             }
             if (segs.length == 1) {
@@ -95,14 +95,14 @@ public class CustomerIssueController extends BaseHttpServlet {
                     JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid issue ID.");
                     return;
                 }
-                Customerissue issue = issueDao.findIssue(issueId);
+                SupportCase issue = issueDao.findIssue(issueId);
                 if (issue == null || issue.getCustomer() == null
                         || !customerId.equals(issue.getCustomer().getCustomerId())) {
                     JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Issue not found.");
                     return;
                 }
                 JsonResponse.ok(response, "issue", CustomerIssueSupport.issueMap(
-                        issue, null, issueAttachmentDao.findByIssueId(issue.getCustomerIssueId()),
+                        issue, null, issueAttachmentDao.findByIssueId(issue.getCaseId()),
                         contextPath));
                 return;
             }
@@ -183,11 +183,13 @@ public class CustomerIssueController extends BaseHttpServlet {
             }
         }
 
-        Customerissue issue = new Customerissue();
+        SupportCase issue = new SupportCase();
+        issue.setCaseCategory("ISSUE");
         issue.setCustomer(customer);
-        issue.setIssueType(issueType);
-        issue.setDescription(description);
+        issue.setCaseType(issueType);
+        issue.setContent(description);
         issue.setPriority(CustomerIssueSupport.computePriority(issueType, description));
+        issue.setStatus("OPEN");
 
         if (bookingId != null) {
             Booking booking = bookingDao.findBookingDetails(bookingId);
@@ -277,14 +279,14 @@ public class CustomerIssueController extends BaseHttpServlet {
             File destFile = new File(issueDir, uniqueName);
             Files.copy(part.getInputStream(), destFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
 
-            IssueAttachment attachment = new IssueAttachment();
-            Customerissue issueRef = new Customerissue();
-            issueRef.setCustomerIssueId(issueId);
-            attachment.setIssue(issueRef);
+            CaseAttachment attachment = new CaseAttachment();
+            SupportCase issueRef = new SupportCase();
+            issueRef.setCaseId(issueId);
+            attachment.setSupportCase(issueRef);
             attachment.setFileName(submittedFileName);
             attachment.setFilePath(UPLOAD_DIR_RELATIVE + "/" + issueId + "/" + uniqueName);
             attachment.setFileType(mimeType);
-            attachment.setFileSize(part.getSize());
+            attachment.setFileSizeBytes((int) Math.min(Integer.MAX_VALUE, part.getSize()));
             attachment.setUploadedAt(new Date());
 
             issueAttachmentDao.create(attachment);

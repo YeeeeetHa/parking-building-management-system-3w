@@ -19,14 +19,14 @@ import javax.persistence.OneToMany;
 import javax.persistence.Table;
 import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
+import javax.persistence.Transient;
 
 /**
- * Represents a specific area or zone within the parking facility.
- * Groups parking slots and defines their assigned vehicle types.
- * Maps to the "Parking_area" database table.
+ * Represents a parking zone/area within a floor.
+ * Maps to the {@code parking_area} table.
  */
 @Entity
-@Table(name = "Parking_area")
+@Table(name = "parking_area")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -34,102 +34,77 @@ public class Parkingarea implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    /* ── Fields ─────────────────────────────────────── */
-
-    /**
-     * Unique identifier for the parking area.
-     * Maps to the "area_id" column.
-     */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Basic(optional = false)
     @Column(name = "area_id")
     private Integer areaId;
 
-    /**
-     * Short alphanumeric code identifying the area.
-     * Maps to the "area_code" column.
-     */
     @Basic(optional = false)
     @Column(name = "area_code")
     private String areaCode;
 
-    /**
-     * Textual description of the area's location or features.
-     * Maps to the "description" column.
-     */
     @Column(name = "description")
     private String description;
 
-    /**
-     * Identifier of the vehicle type designated for this area.
-     * Maps to the "vehicle_type_id" column.
-     */
-    @Column(name = "vehicle_type_id")
-    private Integer vehicleTypeId;
-
-    /**
-     * The floor that this area belongs to.
-     * Maps to the "floor_id" foreign key column.
-     */
-    @JoinColumn(name = "floor_id", referencedColumnName = "floor_id")
+    @JoinColumn(name = "vehicle_type_id", referencedColumnName = "vehicle_type_id")
     @ManyToOne(optional = true)
+    private Vehicletype vehicleType;
+
+    @JoinColumn(name = "floor_id", referencedColumnName = "floor_id")
+    @ManyToOne(optional = false)
     private Floor floorId;
 
+    @Basic(optional = false)
     @Column(name = "status")
     private String status = "ACTIVE";
 
-    /**
-     * Flag indicating whether this area is active (available for booking).
-     * Prefer disable/archive over destructive deletion.
-     */
-    @Column(name = "is_active")
-    private Boolean isActive = true;
-
+    @Basic(optional = false)
     @Column(name = "map_layout")
     private String mapLayout = "STANDARD_CAR";
 
-    /**
-     * Timestamp when the zone was created.
-     * Maps to the "created_at" column.
-     */
-    @Column(name = "created_at", insertable = false, updatable = false)
+    @Basic(optional = false)
+    @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date createdAt;
+    private Date createdAt = new Date();
 
-    /**
-     * List of parking slots contained within this area.
-     * Mapped by the "areaId" field in the Parkingslot entity.
-     */
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "areaId")
     private List<Parkingslot> parkingslotList;
 
-    /* ── Constructors ───────────────────────────────── */
+    public Parkingarea(Integer areaId) {
+        this.areaId = areaId;
+    }
 
     public String getStatus() {
-        return status != null ? status : (Boolean.FALSE.equals(isActive) ? "INACTIVE" : "ACTIVE");
+        return status != null ? status : "ACTIVE";
     }
 
     public void setStatus(String status) {
-        this.status = status;
-        this.isActive = "ACTIVE".equalsIgnoreCase(status);
+        this.status = status != null ? status.trim().toUpperCase() : "ACTIVE";
     }
 
-    /**
-     * Returns whether the area is active and can be used for bookings.
-     *
-     * @return true when active; false when disabled
-     */
-    public Boolean getIsActive() { return "ACTIVE".equalsIgnoreCase(getStatus()); }
+    @Transient
+    public Integer getVehicleTypeId() {
+        return vehicleType != null ? vehicleType.getVehicleTypeId() : null;
+    }
 
-    /**
-     * Sets the active state of the area. Prefer disabling to deletion.
-     *
-     * @param isActive true to mark active, false to disable
-     */
-    public void setIsActive(Boolean isActive) { 
-        this.isActive = isActive;
-        this.status = (Boolean.TRUE.equals(isActive) ? "ACTIVE" : "INACTIVE");
+    @Transient
+    public void setVehicleTypeId(Integer id) {
+        if (id == null) {
+            this.vehicleType = null;
+        } else if (this.vehicleType == null || !id.equals(this.vehicleType.getVehicleTypeId())) {
+            this.vehicleType = new Vehicletype(id);
+        }
+    }
+
+    @Transient
+    public Boolean getIsActive() {
+        return "ACTIVE".equalsIgnoreCase(getStatus());
+    }
+
+    @Transient
+    public void setIsActive(Boolean isActive) {
+        this.status = Boolean.TRUE.equals(isActive) ? "ACTIVE" : "INACTIVE";
     }
 
     public String getMapLayout() {
@@ -143,5 +118,25 @@ public class Parkingarea implements Serializable {
             if (d.contains("ev") || d.contains("charging") || d.contains("vip")) return "VIP_CHARGING";
         }
         return mapLayout == null ? "STANDARD_CAR" : mapLayout;
+    }
+
+    @Override
+    public int hashCode() {
+        return areaId != null ? areaId.hashCode() : 0;
+    }
+
+    @Override
+    public boolean equals(Object object) {
+        if (!(object instanceof Parkingarea)) {
+            return false;
+        }
+        Parkingarea other = (Parkingarea) object;
+        return !((this.areaId == null && other.areaId != null)
+                || (this.areaId != null && !this.areaId.equals(other.areaId)));
+    }
+
+    @Override
+    public String toString() {
+        return "dto.Parkingarea[ areaId=" + areaId + " ]";
     }
 }

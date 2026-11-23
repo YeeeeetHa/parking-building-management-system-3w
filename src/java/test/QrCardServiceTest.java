@@ -136,7 +136,7 @@ public class QrCardServiceTest {
         javax.persistence.EntityManager em = utils.JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
             Object[] row = (Object[]) em.createNativeQuery(
-                    "SELECT TOP 1 card_code, qr_token FROM dbo.QR_card")
+                    "SELECT card_code, qr_token FROM qr_card LIMIT 1")
                     .getSingleResult();
             return new ExistingCard(row[0].toString(), row[1].toString());
         } catch (Exception e) {

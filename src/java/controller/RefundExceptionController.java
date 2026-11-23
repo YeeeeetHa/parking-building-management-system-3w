@@ -19,8 +19,8 @@ import dao.RefundexceptionJpaController;
 import dao.RefundexceptionJpaController.ActionResult;
 import dto.Auditlog;
 import dto.Booking;
+import dto.OperationalException;
 import dto.Payment;
-import dto.Refundexception;
 import dto.Staff;
 import dto.Ticket;
 
@@ -85,7 +85,7 @@ public class RefundExceptionController extends BaseHttpServlet {
                 JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid exception id.");
                 return;
             }
-            Refundexception item = refundDao.findById(id);
+            OperationalException item = refundDao.findById(id);
             if (item == null) {
                 JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Exception not found.");
                 return;
@@ -162,18 +162,20 @@ public class RefundExceptionController extends BaseHttpServlet {
 
         try {
             Integer staffId = parseInteger(staffDao.getStaffIdByToken(token));
-            Refundexception item = new Refundexception();
-            if (bookingId != null) item.setBookingId(new Booking(bookingId));
-            item.setExceptionCategory(category);
-            item.setExceptionType(defaultValue(value(request, jsonBody, body, "exception_type"), "manual_staff_request"));
+            OperationalException item = new OperationalException();
+            if (bookingId != null) item.setBooking(new Booking(bookingId));
+            String mappedCategory = "refund".equals(category) ? "REFUND"
+                    : (oneOf(category, "booking", "check_in", "check_out", "parking", "parking_edge")
+                            ? "PARKING_EDGE"
+                            : ("damage".equals(category) ? "DAMAGE" : "OTHER"));
+            item.setExceptionCategory(mappedCategory);
+            item.setExceptionType(defaultValue(value(request, jsonBody, body, "exception_type"), "MANUAL_STAFF_REQUEST"));
             item.setTitle(title);
             item.setDescription(description);
             item.setRefundReason(description);
-            item.setReferenceType(value(request, jsonBody, body, "reference_type"));
-            item.setReferenceId(value(request, jsonBody, body, "reference_id"));
-            item.setPriority(priority);
-            item.setStatus(defaultValue(value(request, jsonBody, body, "status"), "pending_review"));
-            if (staffId != null) item.setCreatedBy(new Staff(staffId));
+            item.setPriority(priority.toUpperCase());
+            item.setStatus(defaultValue(value(request, jsonBody, body, "status"), "PENDING_REVIEW").toUpperCase());
+            if (staffId != null) item.setCreatedByStaff(new Staff(staffId));
             int id = refundDao.createOperationalException(item);
             if (id == -1) {
                 JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Booking not found.");
@@ -289,7 +291,7 @@ public class RefundExceptionController extends BaseHttpServlet {
 
         boolean paginate = request.getParameter("page") != null || request.getParameter("pageSize") != null;
         if (!paginate) {
-            List<Refundexception> items = refundDao.findDirectoryPage(filter, 0, -1);
+            List<OperationalException> items = refundDao.findDirectoryPage(filter, 0, -1);
             JsonResponse.ok(response, "items", JsonResponse.mapList(items, this::itemPayload));
             return;
         }
@@ -304,8 +306,8 @@ public class RefundExceptionController extends BaseHttpServlet {
             page = 1;
         }
         int firstResult = (page - 1) * pageSize;
-        List<Refundexception> items = total == 0
-                ? new ArrayList<Refundexception>()
+        List<OperationalException> items = total == 0
+                ? new ArrayList<OperationalException>()
                 : refundDao.findDirectoryPage(filter, firstResult, pageSize);
         JsonResponse.ok(response, "items", JsonResponse.mapList(items, this::itemPayload),
                 "page", page, "pageSize", pageSize, "total", total, "totalPages", totalPages);
@@ -325,15 +327,15 @@ public class RefundExceptionController extends BaseHttpServlet {
     /**
      * Creates one item projection map.
      *
-     * @param item refund exception
+     * @param item operational exception
      * @return map payload
      */
-    private Map<String, Object> itemPayload(Refundexception item) {
+    private Map<String, Object> itemPayload(OperationalException item) {
         return JsonResponse.obj(
-                "refund_exception_id", item.getRefundExceptionId(),
-                "booking_id", id(item.getBookingId()),
-                "ticket_id", id(item.getTicketId()),
-                "payment_id", id(item.getPaymentId()),
+                "refund_exception_id", item.getExceptionId(),
+                "booking_id", id(item.getBooking()),
+                "ticket_id", id(item.getTicket()),
+                "payment_id", id(item.getPayment()),
                 "customer_name", item.getCustomerName(),
                 "customer_email", item.getCustomerEmail(),
                 "license_plate", item.getLicensePlate(),
@@ -347,14 +349,14 @@ public class RefundExceptionController extends BaseHttpServlet {
                 "exception_category", item.getExceptionCategory(),
                 "title", item.getTitle(),
                 "description", item.getDescription(),
-                "reference_type", item.getReferenceType(),
-                "reference_id", item.getReferenceId(),
+                "reference_type", item.getBooking() != null ? "booking" : null,
+                "reference_id", item.getBooking() != null ? String.valueOf(item.getBooking().getBookingId()) : null,
                 "priority", item.getPriority(),
                 "status", item.getStatus(),
                 "retry_count", item.getRetryCount(),
                 "staff_note", item.getStaffNote(),
-                "created_by", id(item.getCreatedBy()),
-                "handled_by", id(item.getHandledBy()),
+                "created_by", id(item.getCreatedByStaff()),
+                "handled_by", id(item.getHandledByStaff()),
                 "created_at", dateText(item.getCreatedAt()),
                 "updated_at", dateText(item.getUpdatedAt()),
                 "resolved_at", dateText(item.getResolvedAt()));
@@ -363,10 +365,10 @@ public class RefundExceptionController extends BaseHttpServlet {
     /**
      * Computes the whole-number refund percentage (0-100) for one log entry.
      *
-     * @param item refund exception
+     * @param item operational exception
      * @return rounded percentage of the original amount refunded
      */
-    private int refundPercent(Refundexception item) {
+    private int refundPercent(OperationalException item) {
         BigDecimal original = item.getOriginalAmount();
         BigDecimal refund = item.getRefundAmount();
         if (original == null || original.signum() <= 0 || refund == null) {
@@ -383,10 +385,10 @@ public class RefundExceptionController extends BaseHttpServlet {
      * arrival is "refunded"; one who did not cancel before arrival or check-in
      * was auto-canceled by the system.
      *
-     * @param item refund exception
+     * @param item operational exception
      * @return display status string
      */
-    private String refundStatus(Refundexception item) {
+    private String refundStatus(OperationalException item) {
         String category = item.getExceptionCategory() == null ? "" : item.getExceptionCategory().trim();
         if ("refund".equalsIgnoreCase(category)) {
             String type = item.getExceptionType() == null ? "" : item.getExceptionType().trim();

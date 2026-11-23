@@ -1,7 +1,10 @@
 package dao;
 
 import dto.Qrcard;
+import dto.Qrcardsession;
+import dto.Staff;
 import java.util.Date;
+import java.util.List;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.LockModeType;
 
@@ -29,22 +32,51 @@ public class QrcardJpaController extends BaseJpaDao<Qrcard, Integer> {
         return queryFirst(FIND_BY_CARD_AND_TOKEN, Qrcard.class, cardCode.toUpperCase().trim(), token);
     }
 
+    public Qrcardsession findActiveSessionByCardId(Integer cardId) {
+        if (cardId == null) {
+            return null;
+        }
+        return queryFirst(
+                "SELECT s FROM Qrcardsession s JOIN FETCH s.ticket WHERE s.card.cardId = ?1 AND s.status = 'ACTIVE'",
+                Qrcardsession.class, cardId);
+    }
+
+    public Qrcardsession findActiveSessionByTicketId(Integer ticketId) {
+        if (ticketId == null) {
+            return null;
+        }
+        return queryFirst(
+                "SELECT s FROM Qrcardsession s JOIN FETCH s.card WHERE s.ticket.ticketId = ?1 AND s.status = 'ACTIVE'",
+                Qrcardsession.class, ticketId);
+    }
+
     /**
      * Releases a QR card and marks the corresponding session as RETURNED in one transaction.
      */
     public void releaseCard(int cardId, int ticketId, int staffId) {
         inTxVoid(em -> {
-            Qrcard card = em.find(Qrcard.class, cardId);
-            if (card != null && card.getActiveTicketId() != null
-                    && card.getActiveTicketId().intValue() == ticketId) {
-                card.setStatus("AVAILABLE");
-                card.setActiveTicketId(null);
-                card.setUpdatedAt(new Date());
+            Date now = new Date();
+            List<Qrcardsession> activeSessions = em.createQuery(
+                    "SELECT s FROM Qrcardsession s WHERE s.card.cardId = ?1 AND s.ticket.ticketId = ?2 AND s.status = 'ACTIVE'",
+                    Qrcardsession.class)
+                    .setParameter(1, cardId)
+                    .setParameter(2, ticketId)
+                    .getResultList();
+            if (!activeSessions.isEmpty()) {
+                Staff staffRef = em.getReference(Staff.class, staffId);
+                for (Qrcardsession session : activeSessions) {
+                    session.setStatus("RETURNED");
+                    session.setReturnedAt(now);
+                    session.setReturnedByStaff(staffRef);
+                    em.merge(session);
+                }
+                Qrcard card = em.find(Qrcard.class, cardId);
+                if (card != null) {
+                    card.setStatus("AVAILABLE");
+                    card.setUpdatedAt(now);
+                    em.merge(card);
+                }
             }
-            executeUpdate(em,
-                    "UPDATE Qrcardsession s SET s.status = 'RETURNED', s.returnedAt = ?1, s.returnedByStaffId = ?2 "
-                    + "WHERE s.cardId = ?3 AND s.ticketId = ?4 AND s.status = 'ACTIVE'",
-                    new Date(), staffId, cardId, ticketId);
         });
     }
 }

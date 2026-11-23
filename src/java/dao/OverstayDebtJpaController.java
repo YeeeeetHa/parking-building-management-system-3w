@@ -1,11 +1,15 @@
 package dao;
 
 import dto.OverstayDebt;
+import dto.Payment;
+import dto.Paymentmethod;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.EntityManagerFactory;
 
-/** Persistence operations and guarded state transitions for overstay debt. */
+/**
+ * Persistence operations and guarded state transitions for overstay debt ({@code overstay_debt}).
+ */
 public class OverstayDebtJpaController extends BaseJpaDao<OverstayDebt, Integer> {
 
     public OverstayDebtJpaController(EntityManagerFactory emf) {
@@ -30,13 +34,9 @@ public class OverstayDebtJpaController extends BaseJpaDao<OverstayDebt, Integer>
         if (normalized == null) {
             return null;
         }
-        return withEm(em -> {
-            List<OverstayDebt> rows = em.createNamedQuery("OverstayDebt.findByTxnRef", OverstayDebt.class)
-                    .setParameter("txnRef", normalized)
-                    .setMaxResults(1)
-                    .getResultList();
-            return rows.isEmpty() ? null : rows.get(0);
-        });
+        return queryFirst(
+                "SELECT p.overstayDebt FROM Payment p WHERE p.overstayDebt IS NOT NULL AND p.vnpayTxnRef = ?1",
+                OverstayDebt.class, normalized);
     }
 
     public List<OverstayDebt> findOutstandingByCustomer(int customerId) {
@@ -48,7 +48,10 @@ public class OverstayDebtJpaController extends BaseJpaDao<OverstayDebt, Integer>
 
     public List<OverstayDebt> findOutstanding() {
         return queryList(
-                "SELECT d FROM OverstayDebt d WHERE d.status = 'PENDING' OR d.status = 'BLACKLISTED' "
+                "SELECT d FROM OverstayDebt d "
+                + "LEFT JOIN FETCH d.booking b LEFT JOIN FETCH b.customer LEFT JOIN FETCH b.vehicle "
+                + "LEFT JOIN FETCH d.ticket t LEFT JOIN FETCH t.vehicleId tv LEFT JOIN FETCH tv.customerId "
+                + "WHERE d.status = 'PENDING' OR d.status = 'BLACKLISTED' "
                 + "ORDER BY d.dueAt, d.overstayDebtId",
                 OverstayDebt.class);
     }
@@ -63,12 +66,43 @@ public class OverstayDebtJpaController extends BaseJpaDao<OverstayDebt, Integer>
             throw new IllegalArgumentException("txnRef is too long.");
         }
         try {
-            int updated = executeUpdate(
-                    "UPDATE OverstayDebt d SET d.vnpayTxnRef = ?1 "
-                    + "WHERE d.overstayDebtId = ?2 AND (d.status = 'PENDING' OR d.status = 'BLACKLISTED')",
-                    normalized, Integer.valueOf(debtId));
-            evict(debtId);
-            return updated == 1;
+            return inTx(em -> {
+                OverstayDebt debt = em.find(OverstayDebt.class, Integer.valueOf(debtId));
+                if (debt == null || (!"PENDING".equalsIgnoreCase(debt.getStatus())
+                        && !"BLACKLISTED".equalsIgnoreCase(debt.getStatus()))) {
+                    em.getTransaction().rollback();
+                    return Boolean.FALSE;
+                }
+                Payment existing = queryFirst(em,
+                        "SELECT p FROM Payment p WHERE p.overstayDebt.overstayDebtId = ?1 AND p.transactionType = 'CHARGE' ORDER BY p.paymentId DESC",
+                        Payment.class, Integer.valueOf(debtId));
+                Integer vnpayMethodId = toNullableInt(nativeScalar(em,
+                        "SELECT payment_method_id FROM payment_method WHERE UPPER(method_name) = 'VNPAY' LIMIT 1"));
+                if (vnpayMethodId == null) {
+                    vnpayMethodId = toNullableInt(nativeScalar(em,
+                            "INSERT INTO payment_method (method_name, is_active) VALUES ('VNPay', TRUE) RETURNING payment_method_id"));
+                }
+                if (existing != null) {
+                    existing.setVnpayTxnRef(normalized);
+                    existing.setPaymentMethodId(em.getReference(Paymentmethod.class, vnpayMethodId));
+                    em.merge(existing);
+                } else {
+                    Payment p = new Payment();
+                    p.setOverstayDebt(debt);
+                    p.setPaymentMethodId(em.getReference(Paymentmethod.class, vnpayMethodId));
+                    p.setRevenueSource("OVERDUE_FEE");
+                    p.setTransactionType("CHARGE");
+                    p.setVnpayTxnRef(normalized);
+                    p.setBaseFee(debt.getAmount());
+                    p.setStatus("PENDING");
+                    p.setPaymentTime(new Date());
+                    p.setNote("Overstay debt VNPay settlement");
+                    em.persist(p);
+                }
+                em.flush();
+                evict(debtId);
+                return Boolean.TRUE;
+            });
         } catch (RuntimeException exception) {
             if (isUniqueViolation(exception)) {
                 throw new OverstayDebtException("That VNPay transaction reference is already in use.", exception);
@@ -79,21 +113,30 @@ public class OverstayDebtJpaController extends BaseJpaDao<OverstayDebt, Integer>
 
     public boolean markPaid(int debtId) {
         requirePositiveId(debtId, "debtId");
-        int updated = executeUpdate(
-                "UPDATE OverstayDebt d SET d.status = 'PAID', d.paidAt = ?1 "
-                + "WHERE d.overstayDebtId = ?2 AND (d.status = 'PENDING' OR d.status = 'BLACKLISTED')",
-                new Date(), Integer.valueOf(debtId));
+        int updated = inTx(em -> {
+            Date now = new Date();
+            int count = executeUpdate(em,
+                    "UPDATE OverstayDebt d SET d.status = 'PAID', d.paidAt = ?1 "
+                    + "WHERE d.overstayDebtId = ?2 AND (d.status = 'PENDING' OR d.status = 'BLACKLISTED')",
+                    now, Integer.valueOf(debtId));
+            if (count == 1) {
+                executeUpdate(em,
+                        "UPDATE Payment p SET p.status = 'VERIFIED', p.paymentTime = ?1 "
+                        + "WHERE p.overstayDebt.overstayDebtId = ?2 AND p.status = 'PENDING'",
+                        now, Integer.valueOf(debtId));
+            }
+            return count;
+        });
         evict(debtId);
         return updated == 1;
     }
 
     public boolean markBlacklisted(int debtId, int blacklistId) {
         requirePositiveId(debtId, "debtId");
-        requirePositiveId(blacklistId, "blacklistId");
         int updated = executeUpdate(
-                "UPDATE OverstayDebt d SET d.status = 'BLACKLISTED', d.blacklistId = ?1 "
-                + "WHERE d.overstayDebtId = ?2 AND d.status = 'PENDING'",
-                Integer.valueOf(blacklistId), Integer.valueOf(debtId));
+                "UPDATE OverstayDebt d SET d.status = 'BLACKLISTED' "
+                + "WHERE d.overstayDebtId = ?1 AND d.status = 'PENDING'",
+                Integer.valueOf(debtId));
         evict(debtId);
         return updated == 1;
     }
@@ -109,7 +152,9 @@ public class OverstayDebtJpaController extends BaseJpaDao<OverstayDebt, Integer>
     }
 
     private void evict(int debtId) {
-        emf.getCache().evict(OverstayDebt.class, Integer.valueOf(debtId));
+        if (emf != null && emf.getCache() != null) {
+            emf.getCache().evict(OverstayDebt.class, Integer.valueOf(debtId));
+        }
     }
 
     private static void requirePositiveId(int value, String field) {
@@ -126,8 +171,8 @@ public class OverstayDebtJpaController extends BaseJpaDao<OverstayDebt, Integer>
         Throwable current = exception;
         while (current != null) {
             String message = current.getMessage();
-            if (message != null && (message.contains("UQ_OverstayDebt_vnpay_txn_ref")
-                    || message.contains("2601") || message.contains("2627"))) {
+            if (message != null && (message.contains("uq_pay_vnpay_ref")
+                    || message.contains("23505") || message.contains("duplicate key"))) {
                 return true;
             }
             current = current.getCause();

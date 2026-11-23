@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dto;
 
 import lombok.Getter;
@@ -23,64 +19,81 @@ import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
- * Staff entity mapping for the database table storing system users, managers, and attendants.
+ * Staff entity mapping for system administrators, managers, and attendants.
+ * Maps to the {@code staff} table.
  */
 @Entity
-@Table(name = "Staff")
+@Table(name = "staff")
 @Getter
 @Setter
 @NoArgsConstructor
 public class Staff implements Serializable {
 
     private static final long serialVersionUID = 1L;
-    
-    /* ── Primary Key ───────────────────────────────────────── */
-    // Configures auto-increment identity strategy matching MS SQL Server staff_id identity column
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Basic(optional = false)
     @Column(name = "staff_id")
     private Integer staffId;
+
     @Basic(optional = false)
     @Column(name = "name")
     private String name;
+
     @Column(name = "phone")
     private String phone;
+
     @Basic(optional = false)
     @Column(name = "email")
     private String email;
+
     @Basic(optional = false)
     @Column(name = "role")
     private String role;
+
     @Basic(optional = false)
-    @Column(name = "create_at")
-    @Temporal(TemporalType.TIMESTAMP)
-    private Date createAt;
-    @Basic(optional = false)
-    @Column(name = "status")
-    private String status;
-    @Basic(optional = false)
-    @Column(name = "password")
-    private String password;
+    @Column(name = "password_hash")
+    private String passwordHash;
+
     @Column(name = "profile_picture")
     private String profilePicture;
+
     @Column(name = "description")
     private String description;
+
+    @Basic(optional = false)
+    @Column(name = "status")
+    private String status = "ACTIVE";
+
     @Basic(optional = false)
     @Column(name = "failed_attempts")
     private Integer failedAttempts = 0;
+
     @Column(name = "locked_until")
     @Temporal(TemporalType.TIMESTAMP)
     private Date lockedUntil;
-    @OneToMany(mappedBy = "checkInBy")
-    private List<Ticket> ticketList;
-    @OneToMany(mappedBy = "checkOutBy")
-    private List<Ticket> ticketList1;
+
+    @Basic(optional = false)
+    @Column(name = "created_at")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date createdAt = new Date();
+
+    @OneToMany(mappedBy = "checkInByStaff")
+    private List<Ticket> checkedInTickets;
+
+    @OneToMany(mappedBy = "checkOutByStaff")
+    private List<Ticket> checkedOutTickets;
+
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "staffId")
     private List<Parkinglog> parkinglogList;
-    @OneToMany(mappedBy = "createdBy")
-    private List<Refundexception> refundexceptionList;
-    @OneToMany(mappedBy = "handledBy")
-    private List<Refundexception> refundexceptionList1;
+
+    @OneToMany(mappedBy = "createdByStaff")
+    private List<OperationalException> createdExceptionList;
+
+    @OneToMany(mappedBy = "handledByStaff")
+    private List<OperationalException> handledExceptionList;
+
     @OneToMany(mappedBy = "staffId")
     private List<Auditlog> auditlogList;
 
@@ -90,27 +103,21 @@ public class Staff implements Serializable {
 
     @Override
     public int hashCode() {
-        int hash = 0;
-        hash += (staffId != null ? staffId.hashCode() : 0);
-        return hash;
+        return staffId != null ? staffId.hashCode() : 0;
     }
 
     @Override
     public boolean equals(Object object) {
-        // TODO: Warning - this method won't work in the case the id fields are not set
         if (!(object instanceof Staff)) {
             return false;
         }
         Staff other = (Staff) object;
-        if ((this.staffId == null && other.staffId != null) || (this.staffId != null && !this.staffId.equals(other.staffId))) {
-            return false;
-        }
-        return true;
+        return !((this.staffId == null && other.staffId != null)
+                || (this.staffId != null && !this.staffId.equals(other.staffId)));
     }
 
     @Override
     public String toString() {
         return "dto.Staff[ staffId=" + staffId + " ]";
     }
-    
 }

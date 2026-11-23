@@ -261,7 +261,7 @@ public class WalkInController extends HttpServlet {
                         String claimToken = "";
                         try {
                             Object[] row = (Object[]) em.createNativeQuery(
-                                    "SELECT ticket_code, guest_claim_token FROM dbo.Ticket WHERE ticket_id = ?")
+                                    "SELECT ticket_code, guest_claim_token FROM ticket WHERE ticket_id = ?")
                                     .setParameter(1, ticketId)
                                     .getSingleResult();
                             ticketCode = row[0] != null ? row[0].toString() : "";

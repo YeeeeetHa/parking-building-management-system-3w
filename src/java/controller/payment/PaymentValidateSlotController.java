@@ -72,18 +72,18 @@ public class PaymentValidateSlotController extends BaseHttpServlet {
                 // fallback
             }
 
+            Date paddedStart = new Date(arrival.getTime() - bufferMin * 60_000L);
+            Date paddedEnd = new Date(departure.getTime() + bufferMin * 60_000L);
             EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
             try {
                 Number conflicts = (Number) em.createNativeQuery(
-                        "SELECT COUNT(1) FROM dbo.Booking WITH (UPDLOCK, HOLDLOCK) WHERE slot_id = ? "
-                        + "AND LOWER(LTRIM(RTRIM(status))) IN ('active','occupied','pending-approval','needs-review') "
-                        + "AND target_time < DATEADD(minute, ?, ?) "
-                        + "AND DATEADD(minute, -?, ?) < COALESCE(departure_time, DATEADD(hour, 2, target_time))")
+                        "SELECT COUNT(*) FROM booking WHERE slot_id = ? "
+                        + "AND UPPER(BTRIM(status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT') "
+                        + "AND target_time < ? "
+                        + "AND ? < COALESCE(departure_time, target_time + INTERVAL '2 hours')")
                         .setParameter(1, slotId)
-                        .setParameter(2, bufferMin)
-                        .setParameter(3, departure)
-                        .setParameter(4, bufferMin)
-                        .setParameter(5, arrival)
+                        .setParameter(2, paddedEnd)
+                        .setParameter(3, paddedStart)
                         .getSingleResult();
                 if (conflicts != null && conflicts.longValue() > 0L) {
                     String displayCode = (slotCode != null && !slotCode.isEmpty())
@@ -100,20 +100,18 @@ public class PaymentValidateSlotController extends BaseHttpServlet {
                 // Active slot holds block the window exactly like /payment/hold.
                 // The caller's own hold (holdId/holdToken) is excluded.
                 boolean ownHoldKnown = holdId != null && holdToken != null && !holdToken.isEmpty();
-                String holdConflictSql = "SELECT COUNT(1) FROM dbo.Slot_hold WHERE slot_id = ? "
-                        + "AND LOWER(LTRIM(RTRIM(status))) = 'active' AND hold_until > GETDATE() "
-                        + "AND arrival_time < DATEADD(minute, ?, ?) "
-                        + "AND DATEADD(minute, -?, ?) < departure_time "
+                String holdConflictSql = "SELECT COUNT(*) FROM slot_hold WHERE slot_id = ? "
+                        + "AND UPPER(BTRIM(status)) = 'ACTIVE' AND hold_until > LOCALTIMESTAMP(0) "
+                        + "AND arrival_time < ? "
+                        + "AND ? < departure_time "
                         + (ownHoldKnown ? "AND NOT (slot_hold_id = ? AND hold_token = ?) " : "");
                 Query holdQuery = em.createNativeQuery(holdConflictSql)
                         .setParameter(1, slotId)
-                        .setParameter(2, bufferMin)
-                        .setParameter(3, departure)
-                        .setParameter(4, bufferMin)
-                        .setParameter(5, arrival);
+                        .setParameter(2, paddedEnd)
+                        .setParameter(3, paddedStart);
                 if (ownHoldKnown) {
-                    holdQuery.setParameter(6, holdId);
-                    holdQuery.setParameter(7, holdToken);
+                    holdQuery.setParameter(4, holdId);
+                    holdQuery.setParameter(5, holdToken);
                 }
                 Number holdConflicts = (Number) holdQuery.getSingleResult();
                 if (holdConflicts != null && holdConflicts.longValue() > 0L) {

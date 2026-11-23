@@ -18,12 +18,11 @@ import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
- * Represents a system-wide or targeted notification for administrative staff and customers.
- * Used for facility updates, issue alerts, overstay warnings, and operational events.
- * Maps to the "System_notification" database table.
+ * System-wide or user-targeted notification.
+ * Maps to the {@code system_notification} table.
  */
 @Entity
-@Table(name = "System_notification")
+@Table(name = "system_notification")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -56,6 +55,10 @@ public class SystemNotification implements Serializable {
     @ManyToOne(optional = true)
     private Customer customer;
 
+    @JoinColumn(name = "staff_id", referencedColumnName = "staff_id")
+    @ManyToOne(optional = true)
+    private Staff staff;
+
     @Column(name = "entity_type")
     private String entityType;
 
@@ -63,19 +66,17 @@ public class SystemNotification implements Serializable {
     private Integer entityId;
 
     @Basic(optional = false)
+    @Column(name = "is_read")
+    private Boolean isRead = Boolean.FALSE;
+
+    @Basic(optional = false)
     @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
     private Date createdAt = new Date();
 
-    @Basic(optional = false)
-    @Column(name = "is_read")
-    private Boolean isRead = false;
-
     @Override
     public int hashCode() {
-        int hash = 0;
-        hash += (notificationId != null ? notificationId.hashCode() : 0);
-        return hash;
+        return notificationId != null ? notificationId.hashCode() : 0;
     }
 
     @Override
@@ -84,10 +85,8 @@ public class SystemNotification implements Serializable {
             return false;
         }
         SystemNotification other = (SystemNotification) object;
-        if ((this.notificationId == null && other.notificationId != null) || (this.notificationId != null && !this.notificationId.equals(other.notificationId))) {
-            return false;
-        }
-        return true;
+        return !((this.notificationId == null && other.notificationId != null)
+                || (this.notificationId != null && !this.notificationId.equals(other.notificationId)));
     }
 
     @Override

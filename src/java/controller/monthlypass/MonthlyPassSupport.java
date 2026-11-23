@@ -373,8 +373,10 @@ public final class MonthlyPassSupport {
             javax.persistence.EntityManager em = passDao().getEntityManager();
             try {
                 Number insideCount = (Number) em.createNativeQuery(
-                        "SELECT COUNT(1) FROM dbo.Ticket t JOIN dbo.Booking b ON t.booking_id = b.booking_id "
-                                + "WHERE t.status = 'CHECKED_IN' AND UPPER(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(b.license_plate)),'-',''),' ',''),'.','')) = ?")
+                        "SELECT COUNT(*) FROM ticket t LEFT JOIN booking b ON t.booking_id = b.booking_id "
+                                + "JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id) "
+                                + "WHERE UPPER(BTRIM(t.status)) = 'CHECKED_IN' "
+                                + "AND UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate),'-',''),' ',''),'.','')) = ?")
                         .setParameter(1, normCurrent)
                         .getSingleResult();
                 if (insideCount != null && insideCount.longValue() > 0L) {
@@ -387,8 +389,10 @@ public final class MonthlyPassSupport {
             }
         }
 
-        pass.setLicensePlate(cleanPlate);
-        passDao().edit(pass);
+        MonthlyPass updated = passDao().updateLicensePlate(pass.getPassId(), cleanPlate);
+        if (updated != null) {
+            pass = updated;
+        }
         JsonResponse.ok(response, "message", "License plate updated successfully.", "pass", passMap(pass));
     }
 }

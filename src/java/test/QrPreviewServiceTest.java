@@ -109,11 +109,11 @@ public class QrPreviewServiceTest {
         javax.persistence.EntityManager em = utils.JpaFactory.getEntityManagerFactory().createEntityManager();
         try {
             Object[] row = (Object[]) em.createNativeQuery(
-                    "SELECT TOP 1 t.ticket_id, t.ticket_code "
-                            + "FROM dbo.Ticket t "
-                            + "JOIN dbo.Booking b ON t.booking_id = b.booking_id "
+                    "SELECT t.ticket_id, t.ticket_code "
+                            + "FROM ticket t "
+                            + "JOIN booking b ON t.booking_id = b.booking_id "
                             + "WHERE t.ticket_code IS NOT NULL AND t.ticket_code <> '' "
-                            + "ORDER BY t.ticket_id DESC")
+                            + "ORDER BY t.ticket_id DESC LIMIT 1")
                     .getSingleResult();
             String ticketCode = row[1] != null ? row[1].toString() : "";
             return new ExistingTicket(((Number) row[0]).intValue(),

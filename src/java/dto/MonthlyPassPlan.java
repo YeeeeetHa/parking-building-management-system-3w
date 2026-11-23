@@ -1,7 +1,3 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package dto;
 
 import lombok.Getter;
@@ -27,10 +23,10 @@ import javax.persistence.TemporalType;
 
 /**
  * Represents a monthly pass pricing plan within the parking system.
- * Maps to the "Monthly_pass_plan" database table.
+ * Maps to the {@code monthly_pass_plan} table.
  */
 @Entity
-@Table(name = "Monthly_pass_plan")
+@Table(name = "monthly_pass_plan")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -38,83 +34,50 @@ public class MonthlyPassPlan implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    /**
-     * Unique identifier for the monthly pass plan.
-     * Maps to the "plan_id" column.
-     */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Basic(optional = false)
     @Column(name = "plan_id")
     private Integer planId;
 
-    /**
-     * Display name of the plan (e.g., "Monthly Motorbike Pass").
-     * Maps to the "plan_name" column.
-     */
     @Basic(optional = false)
     @Column(name = "plan_name")
     private String planName;
 
-    /**
-     * Applicable vehicle type for this subscription plan.
-     * Maps via foreign key to the "vehicle_type_id" column.
-     */
     @JoinColumn(name = "vehicle_type_id", referencedColumnName = "vehicle_type_id")
     @ManyToOne(optional = false)
     private Vehicletype vehicleType;
 
-    /**
-     * Optional designated parking area for this plan.
-     * Maps via foreign key to the "area_id" column.
-     */
     @JoinColumn(name = "area_id", referencedColumnName = "area_id")
     @ManyToOne
     private Parkingarea area;
 
-    /**
-     * Monthly subscription price in VND.
-     * Maps to the "monthly_price" column.
-     */
     @Basic(optional = false)
     @Column(name = "monthly_price")
     private BigDecimal monthlyPrice;
 
-    /**
-     * Description of benefits and rules of the plan.
-     * Maps to the "description" column.
-     */
     @Column(name = "description")
     private String description;
 
-    /**
-     * Whether the plan is currently active and available for subscription.
-     * Maps to the "is_active" column.
-     */
     @Basic(optional = false)
     @Column(name = "is_active")
-    private Boolean isActive = true;
+    private Boolean isActive = Boolean.TRUE;
 
-    /**
-     * Timestamp recording when the plan was created.
-     * Maps to the "created_at" column.
-     */
     @Basic(optional = false)
     @Column(name = "created_at")
     @Temporal(TemporalType.TIMESTAMP)
-    private Date createdAt;
+    private Date createdAt = new Date();
 
-    /**
-     * Collection of active and historical monthly passes under this plan.
-     */
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "plan")
     private List<MonthlyPass> monthlyPassList;
 
+    public MonthlyPassPlan(Integer planId) {
+        this.planId = planId;
+    }
+
     @Override
     public int hashCode() {
-        int hash = 0;
-        hash += (planId != null ? planId.hashCode() : 0);
-        return hash;
+        return planId != null ? planId.hashCode() : 0;
     }
 
     @Override
@@ -123,7 +86,8 @@ public class MonthlyPassPlan implements Serializable {
             return false;
         }
         MonthlyPassPlan other = (MonthlyPassPlan) object;
-        return !((this.planId == null && other.planId != null) || (this.planId != null && !this.planId.equals(other.planId)));
+        return !((this.planId == null && other.planId != null)
+                || (this.planId != null && !this.planId.equals(other.planId)));
     }
 
     @Override

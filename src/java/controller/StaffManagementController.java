@@ -83,7 +83,7 @@ public class StaffManagementController extends BaseHttpServlet {
             javax.persistence.EntityManager em = staffDao.getEntityManager();
             try {
                 javax.persistence.Query query = em.createNativeQuery(
-                        "SELECT COUNT(1) FROM dbo.Audit_log WHERE action = 'LOGIN' AND created_at >= CAST(GETDATE() AS DATE)");
+                        "SELECT COUNT(*) FROM audit_log WHERE action = 'LOGIN' AND created_at >= CURRENT_DATE");
                 Object result = query.getSingleResult();
                 if (result instanceof Number) {
                     loginsToday = ((Number) result).intValue();
@@ -125,7 +125,7 @@ public class StaffManagementController extends BaseHttpServlet {
                     "phone", JsonResponse.str(s.getPhone()), "email", JsonResponse.str(s.getEmail()),
                     "role", JsonResponse.str(s.getRole()), "status", JsonResponse.str(s.getStatus()),
                     "is_online", onlineStaffIds.contains(s.getStaffId()),
-                    "create_at", JsonResponse.fmtDate(s.getCreateAt(), "yyyy-MM-dd HH:mm:ss")));
+                    "create_at", JsonResponse.fmtDate(s.getCreatedAt(), "yyyy-MM-dd HH:mm:ss")));
 
             JsonResponse.ok(response, "metrics", metrics, "staff", staffItems);
         } catch (Exception e) {
