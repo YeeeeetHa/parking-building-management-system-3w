@@ -362,7 +362,7 @@ public class BookingController extends BookingBaseServlet {
             booking.setTargetTime(arrivalTime);
             booking.setDepartureTime(departureTime);
             booking.setPaymentMethod(paymentMethod);
-            booking.setSourceType("WALK_IN");
+            booking.setSourceType("STAFF");
             booking.setCreatedByStaffId(staffId);
             booking.setIdempotencyKey(idempotencyKey.isEmpty() ? null : idempotencyKey);
             booking.setOverstayPenalty(BigDecimal.ZERO);

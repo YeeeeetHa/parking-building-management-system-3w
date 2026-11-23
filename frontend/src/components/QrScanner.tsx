@@ -10,7 +10,6 @@ type ScanResult = {
   message?: string
   action?: string
   ticketId?: string
-  qrCardCode?: string
   slot?: string
   slotStatus?: string
   relocationRequired?: boolean
@@ -26,15 +25,10 @@ type ScanResult = {
   overdueFee?: number
   overstayMinutes?: number
   accountCustomer?: boolean
-  debtCreated?: boolean
-  debtId?: number | null
-  dueAt?: string
-  debtAmount?: number | null
   refundAmount?: number
   creditAmount?: number
   refundPercent?: number
   paymentMethod?: string
-  monthlyPass?: boolean
   slotMismatch?: boolean
   actualSlot?: string
 }
@@ -620,11 +614,9 @@ export default function QrScanner() {
       if (isPaymentRequired || isFaceVerifyRequired) {
         setAwaitingDecision(true)
         setPendingDecisionQr(qrText)
-        const options = errorData?.monthlyPass
-          ? 'Monthly pass booking. Verify the customer face, then Continue the checkout — or press Refuse Mismatch if the face does not match.'
-          : isVnpayMethod(errorData?.paymentMethod)
-            ? 'VNPay booking. Verify the customer face, then Continue the checkout — or press Refuse Mismatch if the face does not match.'
-            : 'Choose Cash Paid or Unpaid. Unpaid checkout creates a debt and financial blacklist immediately.'
+        const options = isVnpayMethod(errorData?.paymentMethod)
+          ? 'VNPay booking. Verify the customer face, then Continue the checkout — or press Refuse Mismatch if the face does not match.'
+          : 'Collect the remaining cash balance, then press Cash Paid — or press Refuse Exit if the face does not match.'
         showError(
           isFaceVerifyRequired ? 'Face verification required' : 'Payment required',
           options,
@@ -690,8 +682,6 @@ export default function QrScanner() {
     setProcessingScan(true)
     await submitScan(faceOverride.qrText, undefined, true)
   }
-
-  const handleUnpaid = async () => handleDecision('unpaid')
 
   const handleRelocateReasonChange = (value: string) => {
     setRelocateReason(value)
@@ -798,10 +788,10 @@ export default function QrScanner() {
           ? `Relocation window (${RELOCATE_WINDOW_MINUTES} min after check-in) has passed.`
           : ''
 
-  // VNPay online / monthly-pass bookings get their own decision buttons at
+  // VNPay online bookings get their own decision buttons at
   // checkout: Continue (staff verified the face) and Refuse Mismatch (face mismatch).
   const faceVerifyBooking = awaitingDecision
-    && (isVnpayMethod(scanData?.paymentMethod) || scanData?.monthlyPass === true)
+    && isVnpayMethod(scanData?.paymentMethod)
 
   return (
     <>
@@ -864,7 +854,6 @@ export default function QrScanner() {
                   </div>
                   <div className="text-end small">
                     <div>Ticket: <strong>{scanData?.ticketId || '-'}</strong></div>
-                    <div>QR card: <strong>{scanData?.qrCardCode || '-'}</strong></div>
                     <div>Slot: <strong>{scanData?.slot || '-'}</strong></div>
                     <div>Action: <strong>{scanData?.action || '-'}</strong></div>
                   </div>
@@ -899,9 +888,6 @@ export default function QrScanner() {
                       <>
                         <button className="btn btn-success fw-bold flex-grow-1" onClick={() => handleDecision('paid')}>
                           Cash Paid
-                        </button>
-                        <button className="btn btn-outline-warning fw-bold flex-grow-1" onClick={() => void handleUnpaid()}>
-                          Unpaid
                         </button>
                         <button className="btn btn-danger fw-bold flex-grow-1" onClick={() => handleDecision('refuse')}>
                           Refuse Exit (Mismatch)
@@ -939,8 +925,6 @@ export default function QrScanner() {
                   ['Check-out time', scanData?.exitTime ? formatDate(scanData.exitTime) : null],
                   ['Fee', formatMoney(scanData?.parkingFee)],
                   ['Overstay fee', formatMoney(scanData?.overdueFee)],
-                  ['Payment deadline', scanData?.dueAt ? formatDate(scanData.dueAt) : null],
-                  ['Debt ID', scanData?.debtId ? `#${scanData.debtId}` : null],
                 ]
                   .filter(([_, value]) => value !== null && value !== undefined && value !== '' && value !== '-')
                   .map(([label, value]) => (

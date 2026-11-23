@@ -17,7 +17,6 @@ type CustomerSummary = {
   accountLockoutTime: string
   createdAt: string
   totalBookings: number
-  totalPasses: number
 }
 
 type CustomerBooking = {
@@ -31,23 +30,10 @@ type CustomerBooking = {
   paymentMethod: string
 }
 
-type CustomerPass = {
-  passId: number
-  planName: string
-  licensePlate: string
-  slotCode: string
-  startDate: string
-  endDate: string
-  status: string
-  model?: string
-  color?: string
-}
-
 type CustomerDetail = CustomerSummary & {
   identityCard: string
   address: string
   bookings: CustomerBooking[]
-  monthlyPasses: CustomerPass[]
   vehicles?: { vehicleId: number; licensePlate: string; model?: string }[]
 }
 
@@ -97,7 +83,6 @@ export default function CustomerManagementPage() {
   const [startDateFilter, setStartDateFilter] = useState('')
   const [endDateFilter, setEndDateFilter] = useState('')
   const [minBookingsFilter, setMinBookingsFilter] = useState('')
-  const [minPassesFilter, setMinPassesFilter] = useState('')
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -214,7 +199,6 @@ export default function CustomerManagementPage() {
       if (startDateFilter) params.set('startDate', startDateFilter)
       if (endDateFilter) params.set('endDate', endDateFilter)
       if (minBookingsFilter !== '') params.set('minBookings', minBookingsFilter)
-      if (minPassesFilter !== '') params.set('minPasses', minPassesFilter)
 
       const res = await requestJson<CustomerListResponse>(`${CUSTOMERS_API}?${params.toString()}`, { signal })
       if (signal?.aborted) return
@@ -237,7 +221,7 @@ export default function CustomerManagementPage() {
     } finally {
       if (!signal?.aborted && !silent) setLoading(false)
     }
-  }, [page, pageSize, debouncedSearch, statusFilter, startDateFilter, endDateFilter, minBookingsFilter, minPassesFilter, showAlert])
+  }, [page, pageSize, debouncedSearch, statusFilter, startDateFilter, endDateFilter, minBookingsFilter, showAlert])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), SEARCH_DEBOUNCE_MS)
@@ -246,7 +230,7 @@ export default function CustomerManagementPage() {
 
   useEffect(() => {
     setPage(1)
-  }, [debouncedSearch, statusFilter, startDateFilter, endDateFilter, minBookingsFilter, minPassesFilter, pageSize])
+  }, [debouncedSearch, statusFilter, startDateFilter, endDateFilter, minBookingsFilter, pageSize])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -447,7 +431,7 @@ export default function CustomerManagementPage() {
     }
   }
 
-  const hasActiveAdvancedFilters = Boolean(startDateFilter || endDateFilter || minBookingsFilter || minPassesFilter)
+  const hasActiveAdvancedFilters = Boolean(startDateFilter || endDateFilter || minBookingsFilter)
   const isAdvancedOpen = showAdvanced || hasActiveAdvancedFilters
 
   const getStatusBadge = (status: string, lockoutTime?: string | null, failedAttempts?: number) => {
@@ -610,7 +594,7 @@ export default function CustomerManagementPage() {
                     />
                   </div>
                 </div>
-                <div className="col-12 col-md-3">
+                <div className="col-12 col-md-4">
                   <label className="form-label small fw-semibold text-secondary mb-1">Min Bookings</label>
                   <input
                     type="number"
@@ -618,16 +602,6 @@ export default function CustomerManagementPage() {
                     placeholder="Min bookings count"
                     value={minBookingsFilter}
                     onChange={e => setMinBookingsFilter(e.target.value)}
-                  />
-                </div>
-                <div className="col-12 col-md-3">
-                  <label className="form-label small fw-semibold text-secondary mb-1">Min Monthly Passes</label>
-                  <input
-                    type="number"
-                    className="form-control form-control-sm"
-                    placeholder="Min passes count"
-                    value={minPassesFilter}
-                    onChange={e => setMinPassesFilter(e.target.value)}
                   />
                 </div>
                 <div className="col-12 text-end">
@@ -638,7 +612,6 @@ export default function CustomerManagementPage() {
                       setStartDateFilter('')
                       setEndDateFilter('')
                       setMinBookingsFilter('')
-                      setMinPassesFilter('')
                       resetCustSort('createdAt', 'desc')
                     }}
                   >
@@ -708,16 +681,9 @@ export default function CustomerManagementPage() {
                           </div>
                         </td>
                         <td className="py-3 text-center">
-                          <div className="d-inline-flex align-items-center gap-3 bg-light px-3 py-2 rounded-3 border">
-                            <div title="Total Bookings">
-                              <i className="bi bi-calendar-check-fill text-primary me-1"></i>
-                              <span className="fw-bold">{c.totalBookings || 0}</span>
-                            </div>
-                            <div className="border-end" style={{ height: '16px' }}></div>
-                            <div title="Monthly Passes">
-                              <i className="bi bi-card-checklist text-success me-1"></i>
-                              <span className="fw-bold">{c.totalPasses || 0}</span>
-                            </div>
+                          <div className="d-inline-flex align-items-center gap-2 bg-light px-3 py-2 rounded-3 border" title="Total Bookings">
+                            <i className="bi bi-calendar-check-fill text-primary"></i>
+                            <span className="fw-bold">{c.totalBookings || 0}</span>
                           </div>
                         </td>
                         <td className="py-3 text-center">
@@ -1083,52 +1049,6 @@ export default function CustomerManagementPage() {
                             <td className="ps-3 fw-bold text-secondary">#{v.vehicleId}</td>
                             <td className="font-monospace fw-bold text-primary">{v.licensePlate}</td>
                             <td className="text-dark">{v.model || 'No model description recorded'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {/* Active & Past Monthly Passes */}
-                <h6 className="fw-bold text-dark mb-3"><i className="bi bi-card-checklist text-success me-2"></i>Monthly Subscription Plans ({selectedCustomer.monthlyPasses?.length || 0})</h6>
-                {(!selectedCustomer.monthlyPasses || selectedCustomer.monthlyPasses.length === 0) ? (
-                  <div className="p-3 border rounded-3 bg-light text-center text-muted small mb-4">
-                    No active or historical monthly passes registered under this customer identity.
-                  </div>
-                ) : (
-                  <div className="table-responsive border rounded-3 mb-4 shadow-sm">
-                    <table className="table table-sm table-striped align-middle mb-0 small">
-                      <thead className="bg-light text-secondary">
-                        <tr>
-                          <th className="py-2 ps-3">Plan Name</th>
-                          <th className="py-2">License Plate</th>
-                          <th className="py-2">Assigned Slot</th>
-                          <th className="py-2">Start Date</th>
-                          <th className="py-2">Expiry Date</th>
-                          <th className="py-2 text-center pe-3">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {selectedCustomer.monthlyPasses.map((mp) => (
-                          <tr key={mp.passId}>
-                            <td className="ps-3 fw-semibold text-dark">{mp.planName || `Plan #${mp.passId}`}</td>
-                             <td className="font-monospace fw-bold text-primary">
-                              {mp.licensePlate}
-                              {(mp.model || mp.color) && (
-                                <span className="d-block text-muted fw-normal" style={{ fontSize: '10px' }}>
-                                  {mp.model || ''}{mp.model && mp.color ? ' • ' : ''}{mp.color || ''}
-                                </span>
-                              )}
-                            </td>
-                            <td><span className="badge bg-secondary bg-opacity-10 text-secondary border">{mp.slotCode}</span></td>
-                            <td>{formatDate(mp.startDate)}</td>
-                            <td>{formatDate(mp.endDate)}</td>
-                            <td className="text-center pe-3">
-                              <span className={`badge ${mp.status.toLowerCase() === 'active' ? 'bg-success text-white' : 'bg-secondary text-white'}`}>
-                                {titleCase(mp.status)}
-                              </span>
-                            </td>
                           </tr>
                         ))}
                       </tbody>

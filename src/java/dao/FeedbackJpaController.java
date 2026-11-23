@@ -134,7 +134,6 @@ public class FeedbackJpaController extends BaseJpaDao<SupportCase, Integer> {
         Date now = new Date();
         feedback.setCaseCategory("FEEDBACK");
         feedback.setBooking(null);
-        feedback.setPass(null);
         feedback.setTicket(null);
         feedback.setCreatedAt(now);
         feedback.setUpdatedAt(now);

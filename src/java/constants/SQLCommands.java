@@ -22,7 +22,7 @@ public final class SQLCommands {
         + "  SELECT DISTINCT b.slot_id AS slot_id, t.ticket_id AS ticket_id "
         + "  FROM ticket t JOIN booking b ON t.booking_id = b.booking_id "
         + "  WHERE t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
-        + "    AND UPPER(BTRIM(COALESCE(t.status, ''))) NOT IN ('CANCELLED', 'LOST_CARD')"
+        + "    AND UPPER(BTRIM(COALESCE(t.status, ''))) <> 'CANCELLED'"
         + ") occ ON occ.slot_id = s.slot_id "
         + "LEFT JOIN ("
         + "  SELECT DISTINCT b.slot_id AS slot_id, b.booking_id AS booking_id "
@@ -44,7 +44,7 @@ public final class SQLCommands {
         + "  SELECT DISTINCT b.slot_id AS slot_id, t.ticket_id AS ticket_id "
         + "  FROM ticket t JOIN booking b ON t.booking_id = b.booking_id "
         + "  WHERE t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
-        + "    AND UPPER(BTRIM(COALESCE(t.status, ''))) NOT IN ('CANCELLED', 'LOST_CARD')"
+        + "    AND UPPER(BTRIM(COALESCE(t.status, ''))) <> 'CANCELLED'"
         + ") occ ON occ.slot_id = s.slot_id "
         + "WHERE UPPER(BTRIM(COALESCE(s.status, ''))) <> 'DISABLED' "
         + "GROUP BY a.area_code "
@@ -81,7 +81,7 @@ public final class SQLCommands {
         + "AND (b.departureTime IS NULL OR b.departureTime > :targetTime)) "
         + "OR EXISTS (SELECT t FROM Ticket t WHERE t.booking.bookingId = b.bookingId "
         + "AND t.entryTime IS NOT NULL AND t.checkOutTime IS NULL "
-        + "AND UPPER(t.status) NOT IN ('CANCELLED', 'LOST_CARD')) )";
+        + "AND UPPER(t.status) <> 'CANCELLED') )";
 
     public static final String VEHICLE_TYPE_BY_NAME =
         "SELECT v FROM Vehicletype v WHERE LOWER(v.typeName) = LOWER(:typeName)";
@@ -276,13 +276,6 @@ public final class SQLCommands {
     public static final String PAYMENT_INSERT_TICKET_NATIVE =
         "INSERT INTO ticket (booking_id, vehicle_id, qr_code, entry_time, check_out_time, status, ticket_type, note) "
         + "VALUES (?, ?, ?, NULL, NULL, 'ACTIVE', 'BOOKING', ?) RETURNING ticket_id";
-
-    public static final String PAYMENT_INSERT_MONTHLY_PASS_TICKET_NATIVE =
-        "INSERT INTO ticket (booking_id, vehicle_id, qr_code, entry_time, check_out_time, status, note, ticket_type, monthly_pass_id) "
-        + "VALUES (?, ?, ?, NULL, NULL, 'ACTIVE', ?, 'MONTHLY_PASS', ?) RETURNING ticket_id";
-
-    public static final String PAYMENT_ATTACH_MONTHLY_PASS_TICKET_NATIVE =
-        "UPDATE ticket SET monthly_pass_id = ?, ticket_type = 'MONTHLY_PASS' WHERE ticket_id = ?";
 
     public static final String PAYMENT_TICKET_BY_TXN_REF_NATIVE =
         "SELECT t.ticket_id, b.booking_id, t.qr_code, t.status, s.slot_code "

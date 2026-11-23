@@ -572,24 +572,7 @@ public class CustomerAuthAPIController extends BaseHttpServlet {
 
     /** Appends the friendly registration warning without blocking account creation. */
     private void putFinancialRestriction(Map<String, Object> body, String email, String licensePlate) {
-        BlacklistRecord match;
-        try {
-            match = blacklistDao.findFinancialMatch(email, licensePlate);
-        } catch (RuntimeException exception) {
-            // The account has already been persisted at this point; a warning
-            // lookup failure must not turn a successful registration into 500.
-            log("Unable to check financial restriction after registration", exception);
-            body.put("outstandingFeeBlocked", Boolean.FALSE);
-            return;
-        }
-        if (match == null) {
-            body.put("outstandingFeeBlocked", Boolean.FALSE);
-            return;
-        }
-        body.put("outstandingFeeBlocked", Boolean.TRUE);
-        body.put("warningCode", "OUTSTANDING_PARKING_FEE");
-        body.put("warning", "You have an outstanding unpaid parking fee - please settle it to continue booking.");
-        body.put("debtId", match.getSourceDebtId());
+        body.put("outstandingFeeBlocked", Boolean.FALSE);
     }
 
     private String getClientIp(HttpServletRequest request) {

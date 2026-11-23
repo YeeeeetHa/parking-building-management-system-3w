@@ -1,4 +1,3 @@
-import type { MonthlyPassEligibility } from "../../types/booking";
 import { formatVnd } from "../../utils/bookingUtils";
 import CaptchaWidget from "./CaptchaWidget";
 import styles from "./bookingComponents.module.css";
@@ -14,7 +13,6 @@ interface PaymentStepProps {
   billedNights: number;
   loadingQuote: boolean;
   quoteAmount: number | null;
-  monthlyPassEligibility: MonthlyPassEligibility | null;
   paymentMethod: "Cash" | "VNPay";
   setPaymentMethod: (v: "Cash" | "VNPay") => void;
   captchaEnabled: boolean;
@@ -24,7 +22,6 @@ interface PaymentStepProps {
   loadCaptcha: () => Promise<void>;
   alertMsg: string;
   submitting: boolean;
-  checkingMonthlyPass: boolean;
   onBack: () => void;
   onSubmit: () => void;
 }
@@ -40,7 +37,6 @@ export default function PaymentStep({
   billedNights,
   loadingQuote,
   quoteAmount,
-  monthlyPassEligibility,
   paymentMethod,
   setPaymentMethod,
   captchaEnabled,
@@ -50,22 +46,17 @@ export default function PaymentStep({
   loadCaptcha,
   alertMsg,
   submitting,
-  checkingMonthlyPass,
   onBack,
   onSubmit,
 }: PaymentStepProps) {
-  const isMonthlyPass = monthlyPassEligibility?.eligible;
-
   return (
     <div className={styles.confirmWrap}>
       <div className={`${styles.formCard} ${styles.paymentCard}`}>
         <h2 className="fw-bold mb-1" style={{ fontSize: "1.2rem" }}>
-          {isMonthlyPass ? "Confirm Booking" : "Payment"}
+          Payment
         </h2>
         <p className="text-muted mb-3" style={{ fontSize: "0.8rem" }}>
-          {isMonthlyPass
-            ? "Review your booking. Your active monthly pass covers the full amount."
-            : "Review your booking and choose how to pay."}
+          Review your booking and choose how to pay.
         </p>
 
         {/* Booking summary */}
@@ -112,13 +103,11 @@ export default function PaymentStep({
           <div className={styles.summaryTotal}>
             <span className="fw-semibold">Amount Due</span>
             <strong className="text-success" style={{ fontSize: "1rem" }}>
-              {isMonthlyPass
-                ? formatVnd(0)
-                : loadingQuote
-                  ? "Calculating..."
-                  : quoteAmount !== null
-                    ? formatVnd(quoteAmount)
-                    : "Unavailable"}
+              {loadingQuote
+                ? "Calculating..."
+                : quoteAmount !== null
+                  ? formatVnd(quoteAmount)
+                  : "Unavailable"}
             </strong>
           </div>
           {quoteAmount !== null && quoteAmount === 10000 && (
@@ -128,59 +117,42 @@ export default function PaymentStep({
           )}
         </div>
 
-        {isMonthlyPass ? (
-          <div className="alert alert-success mb-4" role="status">
-            <div className="fw-semibold">
-              <i className="bi bi-patch-check-fill me-2" />
-              Monthly pass {monthlyPassEligibility?.passCode} applied
+        {/* Payment method */}
+        <div className={styles.sectionLabel}>Pay With</div>
+        <div className={styles.paymentMethods}>
+          <label className={`${styles.payTab} ${paymentMethod === "VNPay" ? styles.payTabActive : ""}`}>
+            <input
+              type="radio"
+              name="payMethod"
+              value="VNPay"
+              checked={paymentMethod === "VNPay"}
+              onChange={() => setPaymentMethod("VNPay")}
+              className={styles.payRadio}
+            />
+            <div className={styles.payContent}>
+              <span className={styles.payTitle}>
+                <i className="bi bi-credit-card" style={{ color: "#d97706" }} />
+                VNPay
+              </span>
             </div>
-            <div className="small mt-1">
-              License plate {licensePlate} is covered, so no payment is required
-              {monthlyPassEligibility?.endDate
-                ? ` (pass valid until ${new Date(monthlyPassEligibility.endDate).toLocaleDateString("vi-VN")}).`
-                : "."}
+          </label>
+          <label className={`${styles.payTab} ${paymentMethod === "Cash" ? styles.payTabActive : ""}`}>
+            <input
+              type="radio"
+              name="payMethod"
+              value="Cash"
+              checked={paymentMethod === "Cash"}
+              onChange={() => setPaymentMethod("Cash")}
+              className={styles.payRadio}
+            />
+            <div className={styles.payContent}>
+              <span className={styles.payTitle}>
+                <i className="bi bi-shop" style={{ color: "var(--sp-primary)" }} />
+                Pay at Counter
+              </span>
             </div>
-          </div>
-        ) : (
-          <>
-            {/* Payment method */}
-            <div className={styles.sectionLabel}>Pay With</div>
-            <div className={styles.paymentMethods}>
-              <label className={`${styles.payTab} ${paymentMethod === "VNPay" ? styles.payTabActive : ""}`}>
-                <input
-                  type="radio"
-                  name="payMethod"
-                  value="VNPay"
-                  checked={paymentMethod === "VNPay"}
-                  onChange={() => setPaymentMethod("VNPay")}
-                  className={styles.payRadio}
-                />
-                <div className={styles.payContent}>
-                  <span className={styles.payTitle}>
-                    <i className="bi bi-credit-card" style={{ color: "#d97706" }} />
-                    VNPay
-                  </span>
-                </div>
-              </label>
-              <label className={`${styles.payTab} ${paymentMethod === "Cash" ? styles.payTabActive : ""}`}>
-                <input
-                  type="radio"
-                  name="payMethod"
-                  value="Cash"
-                  checked={paymentMethod === "Cash"}
-                  onChange={() => setPaymentMethod("Cash")}
-                  className={styles.payRadio}
-                />
-                <div className={styles.payContent}>
-                  <span className={styles.payTitle}>
-                    <i className="bi bi-shop" style={{ color: "var(--sp-primary)" }} />
-                    Pay at Counter
-                  </span>
-                </div>
-              </label>
-            </div>
-          </>
-        )}
+          </label>
+        </div>
 
         {/* CAPTCHA */}
         {captchaEnabled && (
@@ -201,17 +173,15 @@ export default function PaymentStep({
           </button>
           <button
             className={styles.btnSubmit}
-            disabled={submitting || loadingQuote || checkingMonthlyPass}
+            disabled={submitting || loadingQuote}
             onClick={onSubmit}
           >
             {submitting && <span className={styles.spinnerSm} />}
             <span style={{ display: submitting ? "none" : "inline" }}>
               <i className={`bi ${paymentMethod === "Cash" ? "bi-shop" : "bi-credit-card"} me-1`} />
-              {isMonthlyPass
-                ? "Confirm Booking"
-                : paymentMethod === "Cash"
-                  ? "Reserve & Pay at Counter"
-                  : "Continue to VNPay"}
+              {paymentMethod === "Cash"
+                ? "Reserve & Pay at Counter"
+                : "Continue to VNPay"}
             </span>
           </button>
         </div>

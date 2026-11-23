@@ -17,7 +17,6 @@ import type {
   HoldResult,
   QuoteResult,
   CreateResult,
-  MonthlyPassEligibility,
   VehicleConflictResult,
   TicketResult,
   FieldErrorKey,
@@ -108,8 +107,6 @@ export interface UseBookingFlowReturn {
   billedHours: number;
   billedNights: number;
   loadingQuote: boolean;
-  monthlyPassEligibility: MonthlyPassEligibility | null;
-  checkingMonthlyPass: boolean;
 
   // CAPTCHA
   captchaEnabled: boolean;
@@ -158,7 +155,6 @@ export interface UseBookingFlowReturn {
 }
 
 interface UseBookingFlowOptions {
-  monthlyPassEnabled: boolean;
   isStaffAuthenticated: boolean;
   isCustomerAuthenticated: boolean;
   customerToken: string | null;
@@ -168,7 +164,6 @@ interface UseBookingFlowOptions {
 
 export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowReturn {
   const {
-    monthlyPassEnabled,
     isStaffAuthenticated,
     isCustomerAuthenticated,
     customerToken,
@@ -341,8 +336,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   const [billedHours, setBilledHours] = useState(0);
   const [billedNights, setBilledNights] = useState(0);
   const [loadingQuote, setLoadingQuote] = useState(false);
-  const [monthlyPassEligibility, setMonthlyPassEligibility] = useState<MonthlyPassEligibility | null>(null);
-  const [checkingMonthlyPass, setCheckingMonthlyPass] = useState(false);
 
   // ── UI state ────────────────────────────────────────────
   const [submitting, setSubmitting] = useState(false);
@@ -1056,47 +1049,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     }
   }, [vehicleType, arrivalTime, departureTime]);
 
-  // ── Monthly Pass Eligibility ────────────────────────────
-  const checkMonthlyPassEligibility = useCallback(async (): Promise<boolean> => {
-    if (!monthlyPassEnabled) {
-      setMonthlyPassEligibility(null);
-      return true;
-    }
-    setCheckingMonthlyPass(true);
-    try {
-      const query = new URLSearchParams({
-        licensePlate: formatLicensePlateInput(licensePlate, vehicleType),
-        vehicleType,
-        arrivalTime,
-        departureTime,
-      });
-      const res = await fetch(apiUrl(`${ENDPOINTS.customer.monthlyPassEligibility}?${query}`), {
-        headers: customerToken ? { Authorization: `Bearer ${customerToken}` } : undefined,
-      });
-      const data: MonthlyPassEligibility = await res.json();
-      if (res.status === 401) {
-        navigate("/customer/login", {
-          replace: true,
-          state: { from: window.location.pathname + window.location.search },
-        });
-        return false;
-      }
-      if (!res.ok || !data.success) throw new Error(data.message || "Unable to verify your monthly pass.");
-      setMonthlyPassEligibility(data);
-      return true;
-    } catch (err) {
-      setMonthlyPassEligibility(null);
-      setAlertMsg(err instanceof Error ? err.message : "Unable to verify your monthly pass.");
-      return false;
-    } finally {
-      setCheckingMonthlyPass(false);
-    }
-  }, [monthlyPassEnabled, licensePlate, vehicleType, arrivalTime, departureTime, customerToken, navigate]);
-
-  useEffect(() => {
-    setMonthlyPassEligibility(null);
-  }, [licensePlate, vehicleType, arrivalTime, departureTime]);
-
   // ── CAPTCHA ─────────────────────────────────────────────
   const loadCaptcha = useCallback(async () => {
     try {
@@ -1168,7 +1120,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         }
         if (await checkCustomerBlacklist()) return;
         if (await checkVehicleScheduleConflict()) return;
-        if (!(await checkMonthlyPassEligibility())) return;
         void loadPriceQuote();
         void loadCaptcha();
       }
@@ -1184,7 +1135,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     },
     [
       selectedSlotId, validateBookingWindow, validateSlotForContinue, validateCustomerDetails,
-      checkVehicleScheduleConflict, checkCustomerBlacklist, checkMonthlyPassEligibility,
+      checkVehicleScheduleConflict, checkCustomerBlacklist,
       loadPriceQuote, loadCaptcha, currentStep,
     ],
   );
@@ -1288,9 +1239,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       targetTime: arrivalTime,
       departureTime,
       paymentMethod: paymentMethod === "VNPay" ? "VNPay_Sandbox" : paymentMethod,
-      monthlyPassRequested: String(
-        monthlyPassEnabled && monthlyPassEligibility?.eligible === true,
-      ),
       captchaToken,
       captchaAnswer,
     });
@@ -1326,15 +1274,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       }
 
       if (res.status === 409) {
-        if (data.errorCode === "MONTHLY_PASS_NOT_ELIGIBLE") {
-          setMonthlyPassEligibility(null);
-          setAlertMsg(
-            data.message || "This monthly pass no longer covers the selected booking period. Please review the vehicle and time.",
-          );
-          setSubmitting(false);
-          void loadCaptcha();
-          return;
-        }
         if (data.errorCode === "VEHICLE_TIME_CONFLICT") {
           setFieldError("licensePlate", "This vehicle already has a booking that overlaps the selected parking time.");
           setAlertMsg("");
@@ -1421,7 +1360,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   }, [
     submitting, arrivalTime, departureTime, holdId, selectedSlotId,
     customerName, customerEmail, licensePlate, vehicleType,
-    paymentMethod, monthlyPassEnabled, monthlyPassEligibility, customerToken,
+    paymentMethod, customerToken,
     validateCustomerDetails, validateBookingWindow, checkVehicleScheduleConflict,
     checkCustomerBlacklist, setFieldError, refreshSlotsAfterConflict, releaseHold,
     captchaToken, captchaAnswer, loadCaptcha, isCustomerAuthenticated, navigate,
@@ -1474,21 +1413,12 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     }
   }, [allSlots, loadingSlots]);
 
-  // ── Redirect staff / unauthenticated customers ──────────
+  // ── Redirect staff ──────────────────────────────────────
   useEffect(() => {
     if (isStaffAuthenticated) {
       navigate("/staff/book", { replace: true });
     }
   }, [isStaffAuthenticated, navigate]);
-
-  useEffect(() => {
-    if (monthlyPassEnabled && !isCustomerAuthenticated) {
-      navigate("/customer/login", {
-        replace: true,
-        state: { from: window.location.pathname + window.location.search },
-      });
-    }
-  }, [monthlyPassEnabled, isCustomerAuthenticated, navigate]);
 
   const navigateToCustomerLogin = useCallback(() => {
     navigate("/customer/login", {
@@ -1516,7 +1446,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     checkCustomerBlacklist, checkVehicleScheduleConflict,
     vehicleType, setVehicleType, vehicleTypeLocked, setFieldError,
     paymentMethod, setPaymentMethod, quoteAmount, billedHours, billedNights,
-    loadingQuote, monthlyPassEligibility, checkingMonthlyPass,
+    loadingQuote,
     captchaEnabled, captchaQuestion, captchaAnswer, setCaptchaAnswer, loadCaptcha,
     submitting, submitBooking,
     alertMsg, fieldErrors,

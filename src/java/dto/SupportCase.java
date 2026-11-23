@@ -60,10 +60,6 @@ public class SupportCase implements Serializable {
     @ManyToOne(optional = true)
     private Booking booking;
 
-    @JoinColumn(name = "pass_id", referencedColumnName = "pass_id")
-    @ManyToOne(optional = true)
-    private MonthlyPass pass;
-
     @JoinColumn(name = "ticket_id", referencedColumnName = "ticket_id")
     @ManyToOne(optional = true)
     private Ticket ticket;

@@ -19,11 +19,11 @@ import {
 type TimeRow = { period: string; count: number; revenue: number }
 type TrendMode = 'day' | 'week' | 'month'
 type ComparisonMode = 'day' | 'month' | 'year'
-type RevenueGroup = 'all' | 'parking' | 'subscription'
+type RevenueGroup = 'all' | 'parking'
 
 type TransactionHistoryItem = {
   id: string
-  type: 'PAYMENT' | 'SUBSCRIPTION' | 'RENEWAL' | 'REFUND' | 'ADJUSTMENT'
+  type: 'PAYMENT' | 'REFUND' | 'ADJUSTMENT'
   createdAt: string
   amount: number
   customer: string
@@ -37,10 +37,6 @@ type ReportData = {
   revenue: {
     bookingTransactions: number
     bookingAmount: number
-    monthlyPassTransactions: number
-    monthlyPassPurchases: number
-    monthlyPassRenewals: number
-    monthlyPassAmount: number
     settledTransactions: number
     settledAmount: number
     refundCount: number
@@ -51,9 +47,6 @@ type ReportData = {
   nonMonthlyPassByDay: TimeRow[]
   nonMonthlyPassByWeek: TimeRow[]
   nonMonthlyPassByMonth: TimeRow[]
-  monthlyPassByDay: TimeRow[]
-  monthlyPassByWeek: TimeRow[]
-  monthlyPassByMonth: TimeRow[]
   selectedComparison: TimeRow[]
   transactionHistory: TransactionHistoryItem[]
 }
@@ -66,7 +59,6 @@ export default function AdminReportPage() {
   const [options, setOptions] = useState<AnalyticsFilterOptions | null>(null)
   const [report, setReport] = useState<ReportData | null>(null)
   const [bookingTrendMode, setBookingTrendMode] = useState<TrendMode>('day')
-  const [passTrendMode, setPassTrendMode] = useState<TrendMode>('day')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -101,12 +93,8 @@ export default function AdminReportPage() {
   }, []) // oxlint-disable-line react-hooks/exhaustive-deps
 
   const bookingTrend = useMemo(
-    () => toChartData(selectTrendRows(report, 'booking', bookingTrendMode)),
+    () => toChartData(selectTrendRows(report, bookingTrendMode)),
     [bookingTrendMode, report],
-  )
-  const passTrend = useMemo(
-    () => toChartData(selectTrendRows(report, 'pass', passTrendMode)),
-    [passTrendMode, report],
   )
 
   function resetFilters() {
@@ -117,14 +105,13 @@ export default function AdminReportPage() {
   }
 
   const bookingShare = shareOf(report?.revenue.bookingAmount, report?.revenue.settledAmount)
-  const passShare = shareOf(report?.revenue.monthlyPassAmount, report?.revenue.settledAmount)
 
   return (
     <>
       <header className="sp-page-header">
         <div>
           <h1>Analytics & Reports</h1>
-          <p>Track total revenue and compare the performance of each revenue source.</p>
+          <p>Track total revenue and analyze parking payment performance.</p>
         </div>
       </header>
 
@@ -172,11 +159,6 @@ export default function AdminReportPage() {
                         <strong>{bookingShare.toFixed(1)}%</strong>
                         <small>{formatVnd(report.revenue.bookingAmount)}</small>
                       </div>
-                      <div>
-                        <span>Subscription Gross</span>
-                        <strong>{passShare.toFixed(1)}%</strong>
-                        <small>{formatVnd(report.revenue.monthlyPassAmount)}</small>
-                      </div>
                     </div>
                   </div>
                 );
@@ -191,25 +173,11 @@ export default function AdminReportPage() {
                 mode={bookingTrendMode}
                 onModeChange={setBookingTrendMode}
                 series={{ label: 'Parking', color: '#0f8f83', data: bookingTrend }}
-                subtitle="Walk-in, booking and parking-related payments."
+                subtitle="Booking and parking-related payments."
                 title="Parking revenue"
                 transactionLabel="payments"
                 transactionHistory={report.transactionHistory.filter((item) => item.type === 'PAYMENT')}
                 transactions={report.revenue.bookingTransactions}
-              />
-
-              <RevenueSourceCard
-                accent="pass"
-                amount={report.revenue.monthlyPassAmount}
-                icon="bi-calendar2-check-fill"
-                mode={passTrendMode}
-                onModeChange={setPassTrendMode}
-                series={{ label: 'Subscription', color: '#7c3aed', data: passTrend }}
-                subtitle="New monthly-pass subscriptions and renewals."
-                title="Subscription revenue"
-                transactionLabel={`${report.revenue.monthlyPassPurchases} new · ${report.revenue.monthlyPassRenewals} renewals`}
-                transactionHistory={report.transactionHistory.filter((item) => item.type === 'SUBSCRIPTION' || item.type === 'RENEWAL')}
-                transactions={report.revenue.monthlyPassTransactions}
               />
             </section>
 
@@ -279,7 +247,7 @@ function RevenueSourceCard({
             {transactionHistory.length ? transactionHistory.map((item) => (
               <article key={item.id} className="sp-compact-history-item">
                 <span className="sp-compact-history-icon">
-                  <i className={`bi ${item.type === 'PAYMENT' ? 'bi-credit-card-fill' : item.type === 'RENEWAL' ? 'bi-arrow-repeat' : 'bi-calendar2-check-fill'}`} />
+                  <i className="bi bi-credit-card-fill" />
                 </span>
                 <div>
                   <div><strong>{item.customer}</strong><b>{formatVnd(item.amount)}</b></div>
@@ -344,12 +312,6 @@ function RevenueComparisonCard({ onError }: { onError: (message: string) => void
     setSecond(next.second)
   }
 
-  function changeSource(nextSource: RevenueGroup) {
-    setSource(nextSource)
-    setRows([])
-    void compare({ mode, first, second }, nextSource)
-  }
-
   const max = Math.max(...rows.map((row) => row.revenue), 1)
   const previous = rows[0]?.revenue || 0
   const current = rows[1]?.revenue || 0
@@ -359,20 +321,11 @@ function RevenueComparisonCard({ onError }: { onError: (message: string) => void
     <AnalyticsCard
       className={`sp-comparison-card sp-source-comparison-card sp-source-comparison-${source}`}
       title="Revenue comparison"
-      subtitle="Compare all revenue or focus on a single revenue source."
-      action={(
-        <div className="sp-comparison-source-tabs" role="group" aria-label="Revenue source">
-          {(['all', 'parking', 'subscription'] as RevenueGroup[]).map((item) => (
-            <button key={item} type="button" className={source === item ? 'active' : ''} onClick={() => changeSource(item)}>
-              {item === 'subscription' ? 'Subscriptions' : item[0].toUpperCase() + item.slice(1)}
-            </button>
-          ))}
-        </div>
-      )}
+      subtitle="Compare revenue across two periods."
     >
       <div className="sp-source-comparison-label">
-        <span><i className={`bi ${source === 'all' ? 'bi-wallet2' : source === 'parking' ? 'bi-ticket-perforated-fill' : 'bi-calendar2-check-fill'}`} /></span>
-        <div><small>Comparing</small><strong>{source === 'all' ? 'All revenue' : source === 'parking' ? 'Parking' : 'Subscriptions'}</strong></div>
+        <span><i className="bi bi-wallet2" /></span>
+        <div><small>Comparing</small><strong>Parking revenue</strong></div>
         <div className="sp-comparison-tabs" role="group" aria-label="Comparison period">
           {(['day', 'month', 'year'] as ComparisonMode[]).map((item) => (
             <button key={item} type="button" className={mode === item ? 'active' : ''} onClick={() => changeMode(item)}>
@@ -446,16 +399,11 @@ function TrendTabs({ mode, onChange, label }: { mode: TrendMode; onChange: (mode
   )
 }
 
-function selectTrendRows(report: ReportData | null, source: 'booking' | 'pass', mode: TrendMode) {
+function selectTrendRows(report: ReportData | null, mode: TrendMode) {
   if (!report) return []
-  if (source === 'booking') {
-    if (mode === 'day') return report.nonMonthlyPassByDay
-    if (mode === 'week') return report.nonMonthlyPassByWeek
-    return report.nonMonthlyPassByMonth
-  }
-  if (mode === 'day') return report.monthlyPassByDay
-  if (mode === 'week') return report.monthlyPassByWeek
-  return report.monthlyPassByMonth
+  if (mode === 'day') return report.nonMonthlyPassByDay
+  if (mode === 'week') return report.nonMonthlyPassByWeek
+  return report.nonMonthlyPassByMonth
 }
 
 function toChartData(rows: TimeRow[]): ChartDatum[] {
@@ -483,34 +431,20 @@ function formatShortDate(value: string) {
 }
 
 async function loadSourceComparison(
-  source: RevenueGroup,
+  _source: RevenueGroup,
   mode: ComparisonMode,
   first: string,
   second: string,
 ) {
-  const revenueSources = source === 'all'
-    ? ['']
-    : source === 'subscription' ? ['MONTHLY_PASS'] : ['', 'MONTHLY_PASS']
-  const reports = await Promise.all(revenueSources.map(async (revenueSource) => {
-    const base = { ...defaultAnalyticsFilters(), allTimes: true, revenueSource }
-    const query = new URLSearchParams(analyticsQuery(base))
-    query.set('compareMode', mode)
-    query.set('compareFirst', first)
-    query.set('compareSecond', second)
-    return requestJson<ReportData>(`${ENDPOINTS.reports.root}?${query}`)
-  }))
-
+  const base = { ...defaultAnalyticsFilters(), allTimes: true, revenueSource: '' }
+  const query = new URLSearchParams(analyticsQuery(base))
+  query.set('compareMode', mode)
+  query.set('compareFirst', first)
+  query.set('compareSecond', second)
+  const report = await requestJson<ReportData>(`${ENDPOINTS.reports.root}?${query}`)
   return [first, second].map((period) => {
-    const combined = reports[0].selectedComparison.find((candidate) => candidate.period === period)
-    if (source === 'all' || source === 'subscription') {
-      return { period, count: combined?.count || 0, revenue: combined?.revenue || 0 }
-    }
-    const subscription = reports[1].selectedComparison.find((candidate) => candidate.period === period)
-    return {
-      period,
-      count: Math.max(0, (combined?.count || 0) - (subscription?.count || 0)),
-      revenue: Math.max(0, (combined?.revenue || 0) - (subscription?.revenue || 0)),
-    }
+    const combined = report.selectedComparison.find((candidate) => candidate.period === period)
+    return { period, count: combined?.count || 0, revenue: combined?.revenue || 0 }
   })
 }
 

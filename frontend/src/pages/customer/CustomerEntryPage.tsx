@@ -16,16 +16,8 @@ const actions = [
     icon: 'bi-person-badge-fill',
     iconClass: styles.iconPurple,
     title: 'Customer Dashboard',
-    description: 'Sign in to manage your account, active monthly subscriptions, and past booking logs.',
+    description: 'Sign in to manage your account, registered vehicles, and past booking logs.',
     action: 'Access portal',
-  },
-  {
-    to: '/customer/my-passes',
-    icon: 'bi-upc-scan',
-    iconClass: styles.iconGreen,
-    title: 'Monthly Passes',
-    description: 'Purchase a 30-day unlimited parking pass through VNPay for fast entry.',
-    action: 'Explore passes',
   },
   {
     to: '/customer/book',
@@ -87,7 +79,7 @@ export default function CustomerEntryPage() {
           <span className={styles.eyebrow}>Customer Portal</span>
           <h1>Park smarter, not harder</h1>
           <p>
-            Book spaces instantly without an account, or sign in to unlock monthly subscriptions and smart tracking!
+            Book spaces instantly without an account, or sign in to manage your vehicles and smart tracking!
           </p>
           {isAuthenticated && customer && (
             <div className="alert alert-success d-inline-flex align-items-center gap-2 mt-3 px-4 py-2 rounded-pill shadow-sm" style={{ background: 'var(--sp-primary-soft)', border: '1px solid var(--sp-primary-soft)', color: 'var(--sp-primary)' }}>

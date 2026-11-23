@@ -19,18 +19,6 @@ type BookingRecord = {
   paymentMethod: string
 }
 
-type PassRecord = {
-  passId: number
-  passCode: string
-  licensePlate: string
-  vehicleType: string
-  status: string
-  startDate: string
-  endDate: string
-  planName?: string
-  amountPaid: number
-}
-
 type IssueRecord = {
   customerIssueId: number
   issueType: string
@@ -39,11 +27,10 @@ type IssueRecord = {
   priority: string
   staffResponse: string
   bookingId: number | null
-  passId: number | null
   createdAt: string
 }
 
-type ReportTarget = { kind: 'booking' | 'pass'; id: number; label: string }
+type ReportTarget = { kind: 'booking'; id: number; label: string }
 
 /* ── Constants ─────────────────────────────────────────────────────────── */
 
@@ -58,7 +45,6 @@ const ISSUE_TYPES = [
 ] as const
 
 const ACTIVE_BOOKING = ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied']
-const ACTIVE_PASS = ['pending_payment', 'active']
 
 function typeLabel(value: string): string {
   return ISSUE_TYPES.find((t) => t.value === value)?.label ?? value.replace(/_/g, ' ')
@@ -76,7 +62,6 @@ export default function ReportIssuePage() {
   const { isAuthenticated, token } = useCustomerAuth()
 
   const [bookings, setBookings] = useState<BookingRecord[]>([])
-  const [passes, setPasses] = useState<PassRecord[]>([])
   const [issues, setIssues] = useState<IssueRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -105,9 +90,8 @@ export default function ReportIssuePage() {
       setLoading(true)
       setError('')
       try {
-        const [bookRes, passRes, issueRes] = await Promise.all([
+        const [bookRes, issueRes] = await Promise.all([
           fetch(apiUrl(ENDPOINTS.customer.bookings), { headers: authHeaders }),
-          fetch(apiUrl(ENDPOINTS.customer.monthlyPasses), { headers: authHeaders }),
           fetch(apiUrl(ENDPOINTS.customer.issues), { headers: authHeaders }),
         ])
 
@@ -115,16 +99,12 @@ export default function ReportIssuePage() {
           const data = await bookRes.json()
           if (data.success && Array.isArray(data.bookings)) setBookings(data.bookings)
         }
-        if (passRes.ok) {
-          const data = await passRes.json()
-          if (data.success && Array.isArray(data.passes)) setPasses(data.passes)
-        }
         if (issueRes.ok) {
           const data = await issueRes.json()
           if (data.success && Array.isArray(data.issues)) setIssues(data.issues)
         }
       } catch {
-        if (!cancelled) setError('Could not load your bookings, passes, or issues.')
+        if (!cancelled) setError('Could not load your bookings or issues.')
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -136,10 +116,8 @@ export default function ReportIssuePage() {
 
   const activeBookings = bookings.filter((b) => ACTIVE_BOOKING.includes(String(b.status).toLowerCase()))
   const finishedBookings = bookings.filter((b) => !ACTIVE_BOOKING.includes(String(b.status).toLowerCase()))
-  const activePasses = passes.filter((p) => ACTIVE_PASS.includes(String(p.status).toLowerCase()))
-  const finishedPasses = passes.filter((p) => !ACTIVE_PASS.includes(String(p.status).toLowerCase()))
 
-  function openReport(kind: 'booking' | 'pass', id: number, label: string) {
+  function openReport(kind: 'booking', id: number, label: string) {
     setTarget({ kind, id, label })
     setIssueType('')
     setDescription('')
@@ -156,9 +134,11 @@ export default function ReportIssuePage() {
     setSubmitting(true)
     setAlert(null)
     try {
-      const body: Record<string, unknown> = { issueType, description: description.trim() }
-      if (target.kind === 'booking') body.bookingId = target.id
-      else body.passId = target.id
+      const body: Record<string, unknown> = {
+        issueType,
+        description: description.trim(),
+        bookingId: target.id,
+      }
 
       const res = await fetch(apiUrl(ENDPOINTS.customer.issues), {
         method: 'POST',
@@ -211,22 +191,6 @@ export default function ReportIssuePage() {
     </tr>
   ))
 
-  const renderPasses = (list: PassRecord[]) => list.map((p) => (
-    <tr key={`p-${p.passId}`}>
-      <td className="ps-3 fw-semibold">{p.passCode || `#${p.passId}`}</td>
-      <td>{p.planName || 'Monthly Pass'}</td>
-      <td>{p.licensePlate || '-'}</td>
-      <td>{fmt(p.startDate)}</td>
-      <td>{fmt(p.endDate)}</td>
-      <td><span className="badge bg-light text-dark border">{String(p.status).toLowerCase()}</span></td>
-      <td>
-        <button className="btn btn-sm btn-outline-danger" onClick={() => openReport('pass', p.passId, `Pass ${p.passCode || p.passId}`)}>
-          <i className="bi bi-exclamation-triangle me-1" />Report Issue
-        </button>
-      </td>
-    </tr>
-  ))
-
   return (
     <div className="sp-route-content container py-4">
       <NavBar />
@@ -234,7 +198,7 @@ export default function ReportIssuePage() {
       <div className="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Report an Issue</h1>
-          <p className="text-muted mb-0">Report an operational problem against one of your bookings or monthly passes.</p>
+          <p className="text-muted mb-0">Report an operational problem against one of your bookings.</p>
         </div>
       </div>
 
@@ -266,23 +230,6 @@ export default function ReportIssuePage() {
                 </table>
               </div>
             </div>
-            <div className="card border-0 shadow-sm">
-              <div className="card-header bg-white fw-semibold">Monthly Passes</div>
-              <div className="table-responsive">
-                <table className="table align-middle mb-0">
-                  <thead className="table-light">
-                    <tr>
-                      <th>Pass</th><th>Plan</th><th>Plate</th><th>Start</th><th>End</th><th>Status</th><th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activePasses.length ? renderPasses(activePasses) : (
-                      <tr><td colSpan={7} className="text-muted text-center py-3">No active monthly passes.</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
           </section>
 
           <section className="my-4">
@@ -299,23 +246,6 @@ export default function ReportIssuePage() {
                   <tbody>
                     {finishedBookings.length ? renderBookings(finishedBookings) : (
                       <tr><td colSpan={7} className="text-muted text-center py-3">No finished bookings.</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-            <div className="card border-0 shadow-sm">
-              <div className="card-header bg-white fw-semibold">Monthly Passes</div>
-              <div className="table-responsive">
-                <table className="table align-middle mb-0">
-                  <thead className="table-light">
-                    <tr>
-                      <th>Pass</th><th>Plan</th><th>Plate</th><th>Start</th><th>End</th><th>Status</th><th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {finishedPasses.length ? renderPasses(finishedPasses) : (
-                      <tr><td colSpan={7} className="text-muted text-center py-3">No finished monthly passes.</td></tr>
                     )}
                   </tbody>
                 </table>

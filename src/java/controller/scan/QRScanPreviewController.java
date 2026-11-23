@@ -3,9 +3,6 @@ package controller.scan;
 import dao.StaffJpaController;
 import controller.BaseHttpServlet;
 import com.google.gson.JsonObject;
-import service.QrCardService;
-import service.QrCardService.CardTicket;
-import service.QrCardService.QrCardException;
 import service.QrPreviewService;
 import service.QrPreviewService.PreviewResult;
 import utils.AuthUtils;
@@ -24,7 +21,6 @@ import javax.servlet.http.HttpServletResponse;
 public class QRScanPreviewController extends BaseHttpServlet {
 
     private final SessionManager staffDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
-    private final QrCardService qrCardService = new QrCardService();
     private final QrPreviewService qrPreviewService = new QrPreviewService();
 
     @Override
@@ -43,33 +39,15 @@ public class QRScanPreviewController extends BaseHttpServlet {
 
         String qrText = JsonResponse.jsonString(body, "qrText");
         QRUtils.ParsedQRCode parsed = QRUtils.parse(qrText);
-        String qrCardCode = "";
 
         if (parsed == null) {
-            QRUtils.ParsedWalkInCard parsedCard = QRUtils.parseWalkInCard(qrText);
-            if (parsedCard == null) {
-                JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "INVALID_QR", "Invalid QR code — could not be read.", "ticketId", 0);
-                return;
-            }
-            try {
-                CardTicket cardTicket = qrCardService.resolveForPreview(parsedCard);
-                parsed = new QRUtils.ParsedQRCode(cardTicket.ticketId, cardTicket.ticketToken);
-                qrCardCode = cardTicket.cardCode;
-            } catch (QrCardException ex) {
-                JsonResponse.errorKey(response, ex.httpStatus, ex.code, ex.getMessage(), "ticketId", 0);
-                return;
-            } catch (Exception ex) {
-                log("Unable to preview fixed QR card", ex);
-                JsonResponse.errorKey(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "SYSTEM_UNAVAILABLE",
-                        "Parking service is temporarily offline. Do not open the barrier; retry or use the manual outage procedure.",
-                        "ticketId", 0);
-                return;
-            }
+            JsonResponse.errorKey(response, HttpServletResponse.SC_BAD_REQUEST,
+                    "INVALID_QR", "Invalid QR code — could not be read.", "ticketId", 0);
+            return;
         }
 
         try {
-            PreviewResult preview = qrPreviewService.loadPreview(parsed.getTicketId(), parsed.getToken(), qrCardCode);
+            PreviewResult preview = qrPreviewService.loadPreview(parsed.getTicketId(), parsed.getToken());
             if (preview == null) {
                 JsonResponse.errorKey(response, HttpServletResponse.SC_NOT_FOUND, "TICKET_NOT_FOUND",
                         "Ticket not found in the system.", "ticketId", parsed.getTicketId());

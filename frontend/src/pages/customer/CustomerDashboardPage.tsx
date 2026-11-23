@@ -11,7 +11,6 @@ import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
-import { formatPlanName } from '../../utils/monthlyPassI18n'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import styles from './CustomerDashboard.module.css'
 
@@ -28,19 +27,6 @@ interface BookingRecord {
   createdAt?: string;
   bookingType?: string;
   sourceType?: string;
-}
-
-interface MonthlyPassRecord {
-  passId: number;
-  passCode: string;
-  licensePlate: string;
-  vehicleType: string;
-  status: string;
-  amountPaid: number;
-  paymentMethod: string;
-  startDate: string;
-  endDate: string;
-  planName?: string;
 }
 
 interface FeedbackRecord {
@@ -69,17 +55,6 @@ interface VehicleRecord {
   approved?: boolean;
 }
 
-interface OverstayDebtRecord {
-  debtId: number;
-  bookingId: number;
-  ticketId?: number | null;
-  amount: number;
-  dueAt: string;
-  status: 'PENDING' | 'BLACKLISTED';
-  createdAt: string;
-  payable: boolean;
-}
-
 type AccountBlacklistStatus = {
   emailBlacklisted: boolean;
   emailReason?: string;
@@ -89,13 +64,11 @@ type AccountBlacklistStatus = {
 
 function collectAccountPlates(
   bookings: BookingRecord[],
-  passes: MonthlyPassRecord[],
   vehicles: VehicleRecord[],
 ) {
   return Array.from(new Set(
     [
       ...bookings.map((booking) => booking.licensePlate),
-      ...passes.map((pass) => pass.licensePlate),
       ...vehicles.map((vehicle) => vehicle.licensePlate),
     ]
       .map((plate) => plate?.trim().toUpperCase())
@@ -163,8 +136,8 @@ export default function CustomerDashboardPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const tabParam = searchParams.get('tab') as 'bookings' | 'history' | 'passes' | 'vehicles' | 'feedback' | 'settings' | null
-  const VALID_CUSTOMER_DASHBOARD_TABS = ['bookings', 'history', 'passes', 'vehicles', 'feedback', 'settings'] as const
+  const tabParam = searchParams.get('tab') as 'bookings' | 'history' | 'vehicles' | 'feedback' | 'settings' | null
+  const VALID_CUSTOMER_DASHBOARD_TABS = ['bookings', 'history', 'vehicles', 'feedback', 'settings'] as const
   type CustomerDashboardTab = typeof VALID_CUSTOMER_DASHBOARD_TABS[number]
   const { isAuthenticated, customer, token } = useCustomerAuth()
 
@@ -203,9 +176,6 @@ export default function CustomerDashboardPage() {
   }, [tabParam])
 
   const [bookings, setBookings] = useState<BookingRecord[]>([])
-  const [overstayDebts, setOverstayDebts] = useState<OverstayDebtRecord[]>([])
-  const [payingDebtId, setPayingDebtId] = useState<number | null>(null)
-  const [passes, setPasses] = useState<MonthlyPassRecord[]>([])
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
   const [bookingTypeFilter, setBookingTypeFilter] = useState<string>('all')
@@ -232,8 +202,6 @@ export default function CustomerDashboardPage() {
      if (activeTab === 'history' && isActive) return false
 
      if (bookingTypeFilter === 'all') return true
-     if (bookingTypeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
-     if (bookingTypeFilter === 'monthly_pass') return b.bookingType === 'MONTHLY_PASS'
      if (bookingTypeFilter === 'online') {
        return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
      }
@@ -293,45 +261,6 @@ export default function CustomerDashboardPage() {
       return () => window.clearTimeout(timer)
     }
   }, [toast])
-
-  useEffect(() => {
-    const paymentResult = searchParams.get('overstayPayment')
-    if (!paymentResult) return
-    setToast(paymentResult === 'success'
-      ? { type: 'success', message: 'Outstanding parking fee paid successfully. Any financial restriction has been lifted.' }
-      : { type: 'danger', message: 'VNPay payment was not completed. The outstanding fee remains payable.' })
-    navigate('/customer/dashboard', { replace: true })
-  }, [navigate, searchParams])
-
-  const payOverstayDebt = async (debtId: number) => {
-    setPayingDebtId(debtId)
-    try {
-      const response = await fetch(apiUrl(ENDPOINTS.customer.payOverstayDebt(debtId)), {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token || ''}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ debtId }),
-      })
-      const data = await response.json()
-      if (response.status === 401) {
-        clearCustomerAuth()
-        navigate('/customer/login', { replace: true })
-        return
-      }
-      if (!response.ok || !data.success || !data.paymentUrl) {
-        throw new Error(data.message || 'Unable to start VNPay payment.')
-      }
-      window.location.assign(data.paymentUrl)
-    } catch (error) {
-      setToast({
-        type: 'danger',
-        message: error instanceof Error ? error.message : 'Unable to start VNPay payment.',
-      })
-      setPayingDebtId(null)
-    }
-  }
 
   // Per-field validation errors for the profile form
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({})
@@ -545,22 +474,13 @@ export default function CustomerDashboardPage() {
     let msg = "Are you sure you want to remove this vehicle? This will unlink it from your account."
     if (v) {
       const origPlateNorm = normalizePlate(v.licensePlate)
-      const hasPass = passes.some(p =>
-        normalizePlate(p.licensePlate) === origPlateNorm &&
-        ['ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL'].includes(p.status.toUpperCase())
-      )
       const hasBooking = bookings.some(b =>
         normalizePlate(b.licensePlate) === origPlateNorm &&
         ['ACTIVE', 'CONFIRMED', 'PENDING-APPROVAL', 'NEEDS-REVIEW'].includes(b.status.toUpperCase())
       )
-      if (hasPass || hasBooking) {
+      if (hasBooking) {
         msg += `\n\n⚠️ WARNING:`
-        if (hasPass) {
-          msg += `\n- Any active, pending, or suspended monthly subscriptions associated with this vehicle (${v.licensePlate}) will be CANCELLED automatically to prevent abuse.`
-        }
-        if (hasBooking) {
-          msg += `\n- Any active, confirmed, or pending bookings associated with this vehicle (${v.licensePlate}) will be CANCELLED automatically.`
-        }
+        msg += `\n- Any active, confirmed, or pending bookings associated with this vehicle (${v.licensePlate}) will be CANCELLED automatically.`
       }
     }
     if (!window.confirm(msg)) {
@@ -629,23 +549,6 @@ export default function CustomerDashboardPage() {
 
   const handleEditVehicleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-
-    if (editingVehicle) {
-      const origPlateNorm = normalizePlate(editingVehicle.licensePlate)
-      const newPlateNorm = normalizePlate(editVehicleForm.licensePlate)
-      if (origPlateNorm !== newPlateNorm) {
-        const hasAssociatedPass = passes.some(p =>
-          normalizePlate(p.licensePlate) === origPlateNorm &&
-          ['ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL'].includes(p.status.toUpperCase())
-        )
-        if (hasAssociatedPass) {
-          const confirmMsg = `⚠️ WARNING: Changing the license plate of this vehicle will immediately CANCEL all associated active or pending monthly passes for vehicle ${editingVehicle.licensePlate}.\n\nAre you sure you want to proceed?`
-          if (!window.confirm(confirmMsg)) {
-            return
-          }
-        }
-      }
-    }
 
     setSubmittingVehicle(true)
     setModalError('')
@@ -947,31 +850,6 @@ export default function CustomerDashboardPage() {
           }
         }
 
-        const resDebts = await fetch(apiUrl(ENDPOINTS.customer.overstayDebts), { headers })
-        if (resDebts.status === 401) {
-          clearCustomerAuth()
-          return
-        }
-        if (resDebts.ok) {
-          const debtData = await resDebts.json()
-          if (debtData.success && Array.isArray(debtData.debts)) {
-            if (isMounted) setOverstayDebts(debtData.debts)
-          }
-        }
-
-        // Fetch user monthly pass list
-        const resPass = await fetch(apiUrl(ENDPOINTS.customer.monthlyPasses), { headers })
-        if (resPass.status === 401) {
-          clearCustomerAuth()
-          return
-        }
-        if (resPass.ok) {
-          const pData = await resPass.json()
-          if (pData.success && pData.passes) {
-            if (isMounted) setPasses(pData.passes)
-          }
-        }
-
         // Fetch customer feedback history
         const resFeedback = await fetch(apiUrl(ENDPOINTS.customer.feedback), { headers })
         if (resFeedback.status === 401) {
@@ -1037,7 +915,7 @@ export default function CustomerDashboardPage() {
 
   useEffect(() => {
     if (!customer) return
-    const plates = collectAccountPlates(bookings, passes, vehicles)
+    const plates = collectAccountPlates(bookings, vehicles)
     let active = true
 
     async function loadBlacklistStatus() {
@@ -1052,7 +930,7 @@ export default function CustomerDashboardPage() {
 
     void loadBlacklistStatus()
     return () => { active = false }
-  }, [customer, bookings, passes, vehicles])
+  }, [customer, bookings, vehicles])
 
   const handleBookParking = useCallback(async () => {
     if (!customer || checkingBookingRestriction) return
@@ -1060,7 +938,7 @@ export default function CustomerDashboardPage() {
     try {
       const status = await fetchAccountBlacklistStatus(
         customer.email,
-        collectAccountPlates(bookings, passes, vehicles),
+        collectAccountPlates(bookings, vehicles),
       )
       setBlacklistStatus(status)
       const details = primaryBlacklistDetails(customer.email, status)
@@ -1068,27 +946,16 @@ export default function CustomerDashboardPage() {
         setBookingRestriction(details)
         return
       }
-      navigate('/customer/member-book')
+      navigate('/customer/book')
     } catch {
       // The booking API performs the authoritative blacklist check again.
-      navigate('/customer/member-book')
+      navigate('/customer/book')
     } finally {
       setCheckingBookingRestriction(false)
     }
-  }, [bookings, checkingBookingRestriction, customer, navigate, passes, vehicles])
+  }, [bookings, checkingBookingRestriction, customer, navigate, vehicles])
 
   if (!customer) return null
-
-  // Determine active pass with the latest expiration date
-  const activePasses = passes.filter(p => p.status.toUpperCase() === 'ACTIVE')
-  const primaryPass = activePasses.length > 0 ? activePasses[0] : null
-
-  // Compute remaining countdown days for active monthly pass
-  let daysRemaining = 0
-  if (primaryPass && primaryPass.endDate) {
-    const diff = new Date(primaryPass.endDate).getTime() - Date.now()
-    daysRemaining = Math.max(0, Math.ceil(diff / (1000 * 3600 * 24)))
-  }
 
   const notifications: CustomerNotification[] = []
   if (blacklistStatus.emailBlacklisted) {
@@ -1196,28 +1063,6 @@ export default function CustomerDashboardPage() {
 
       <main className="container">
         <section className={styles.gridSection}>
-          {primaryPass ? (
-            <div className={styles.countdownBox}>
-              <div className={styles.countdownText}>
-                <h4><i className="bi bi-shield-check me-2"></i> Active Monthly Pass: {formatPlanName(primaryPass.planName, primaryPass.vehicleType)}</h4>
-                <p>Vehicle: <strong>{primaryPass.licensePlate}</strong> — Expires on {primaryPass.endDate.split(' ')[0]}</p>
-              </div>
-              <div className={styles.timerTag}>
-                {daysRemaining} {daysRemaining === 1 ? 'Day' : 'Days'} Left
-              </div>
-            </div>
-          ) : (
-            <div className={styles.countdownBox}>
-              <div className={styles.countdownText}>
-                <h4 className="fw-bold text-dark"><i className="bi bi-info-circle me-2 text-warning"></i> No Active Monthly Pass</h4>
-                <p className="text-secondary mb-0">Upgrade to a monthly subscription to park faster and save on daily parking fees.</p>
-              </div>
-              <Link to="/customer/my-passes#plans" className="btn btn-teal fw-bold px-4 py-2 rounded-3 text-white" style={{ background: 'var(--sp-primary)' }}>
-                View Plans
-              </Link>
-            </div>
-          )}
-
           <div className={styles.statsRow}>
             <div className={styles.statCard}>
               <div className={styles.statInfo}>
@@ -1231,8 +1076,8 @@ export default function CustomerDashboardPage() {
 
             <div className={styles.statCard}>
               <div className={styles.statInfo}>
-                <h3>Active Passes</h3>
-                <p>{activePasses.length}</p>
+                <h3>Active Bookings</h3>
+                <p>{activeBookingsCount}</p>
               </div>
               <div className={`${styles.statIcon} ${styles.iconGreen}`}>
                 <i className="bi bi-upc-scan"></i>
@@ -1241,82 +1086,15 @@ export default function CustomerDashboardPage() {
 
             <div className={styles.statCard}>
               <div className={styles.statInfo}>
-                <h3>Outstanding Fees</h3>
-                <p>{overstayDebts.length}</p>
+                <h3>Registered Vehicles</h3>
+                <p>{vehicles.length}</p>
               </div>
               <div className={`${styles.statIcon} ${styles.iconOrange}`}>
-                <i className="bi bi-receipt-cutoff"></i>
+                <i className="bi bi-car-front"></i>
               </div>
             </div>
           </div>
         </section>
-
-        {overstayDebts.length > 0 && (
-          <section className="mb-4" aria-labelledby="outstanding-fees-heading">
-            <div className="card border-warning shadow-sm overflow-hidden">
-              <div className="card-header bg-warning bg-opacity-10 border-warning d-flex align-items-center gap-2 py-3">
-                <i className="bi bi-exclamation-triangle-fill text-warning fs-5" />
-                <div>
-                  <h2 id="outstanding-fees-heading" className="h5 fw-bold mb-0">Outstanding parking fees</h2>
-                  <div className="small text-muted">Pay before the deadline to avoid or lift a financial booking restriction.</div>
-                </div>
-              </div>
-              <div className="table-responsive">
-                <table className="table align-middle mb-0">
-                  <thead className="table-light">
-                    <tr>
-                      <th>Debt</th>
-                      <th>Booking</th>
-                      <th>Amount</th>
-                      <th>Deadline</th>
-                      <th>Status</th>
-                      <th className="text-end">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {overstayDebts.map((debt) => {
-                      const overdue = new Date(debt.dueAt).getTime() < now
-                      return (
-                        <tr key={debt.debtId}>
-                          <td className="fw-bold">#{debt.debtId}</td>
-                          <td>#{debt.bookingId}</td>
-                           <td className="fw-bold text-danger">
-                             {Number(debt.amount).toLocaleString('vi-VN')} VND
-                             {Number(debt.amount) === 10000 && (
-                               <span className="d-block text-warning small fw-normal" style={{ fontSize: '0.7rem', marginTop: '2px' }}>
-                                 <i className="bi bi-info-circle me-1"></i> Minimum fee is 10,000 VND
-                               </span>
-                             )}
-                           </td>
-                          <td>
-                            {new Date(debt.dueAt).toLocaleString('vi-VN')}
-                          </td>
-                          <td>
-                            <span className={`badge ${debt.status === 'BLACKLISTED' ? 'bg-danger' : overdue ? 'bg-warning text-dark' : 'bg-info text-dark'}`}>
-                              {debt.status === 'BLACKLISTED' ? 'Restricted' : overdue ? 'Overdue' : 'Pending'}
-                            </span>
-                          </td>
-                          <td className="text-end">
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm fw-semibold"
-                              disabled={!debt.payable || payingDebtId !== null}
-                              onClick={() => void payOverstayDebt(debt.debtId)}
-                            >
-                              {payingDebtId === debt.debtId
-                                ? <><span className="spinner-border spinner-border-sm me-1" />Redirecting…</>
-                                : <><i className="bi bi-credit-card me-1" />Pay now (VNPay)</>}
-                            </button>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-        )}
 
         <section aria-labelledby="quick-actions-heading">
           <h2 id="quick-actions-heading" className={styles.sectionTitle}>
@@ -1325,7 +1103,7 @@ export default function CustomerDashboardPage() {
           </h2>
           <div className={styles.quickActionsGrid}>
             <Link
-              to="/customer/member-book"
+              to="/customer/book"
               className={styles.actionBtn}
               aria-busy={checkingBookingRestriction}
               onClick={(event) => {
@@ -1338,15 +1116,7 @@ export default function CustomerDashboardPage() {
                 <h4>Book Parking Slot</h4>
                 <p>{checkingBookingRestriction
                   ? 'Checking account eligibility…'
-                  : 'Reserve a space with auto-filled details and automatic monthly-pass coverage.'}</p>
-              </div>
-            </Link>
-
-            <Link to="/customer/my-passes#plans" className={styles.actionBtn}>
-              <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-ticket-perforated-fill"></i></div>
-              <div className={styles.actionText}>
-                <h4>Monthly Passes</h4>
-                <p>Purchase passes securely through VNPay.</p>
+                  : 'Reserve a space with auto-filled details.'}</p>
               </div>
             </Link>
 
@@ -1402,18 +1172,6 @@ export default function CustomerDashboardPage() {
               >
                 <i className="bi bi-clock-history me-2"></i>
                 Parking History ({historyBookingsCount})
-              </button>
-              <button
-                id="dashboard-tab-passes"
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'passes'}
-                aria-controls="dashboard-tab-panel"
-                className={`${styles.tabBtn} ${activeTab === 'passes' ? styles.tabActive : ''}`}
-                onClick={() => setActiveTab('passes')}
-              >
-                <i className="bi bi-card-heading me-2"></i>
-                Monthly Subscriptions ({passes.length})
               </button>
               <button
                 id="dashboard-tab-vehicles"
@@ -1486,8 +1244,6 @@ export default function CustomerDashboardPage() {
                             >
                               <option value="all">All Bookings</option>
                               <option value="online">Online Reservation</option>
-                              <option value="walk_in">Walk-In</option>
-                              <option value="monthly_pass">Monthly Pass</option>
                             </select>
                           </div>
                         </div>
@@ -1513,7 +1269,7 @@ export default function CustomerDashboardPage() {
                                   <td className="font-monospace text-warning">{b.licensePlate}</td>
                                   <td>
                                     <span className="badge bg-light text-dark border fw-medium" style={{ fontSize: '0.75rem' }}>
-                                      {b.bookingType === 'WALK_IN' ? 'Walk-in' : b.bookingType === 'MONTHLY_PASS' ? 'Monthly Pass' : 'Online'}
+                                      Online
                                     </span>
                                   </td>
                                   <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
@@ -1532,59 +1288,10 @@ export default function CustomerDashboardPage() {
                           <div className={styles.emptyState}>
                             <i className="bi bi-folder2-open"></i>
                             <p>{activeTab === 'bookings' ? 'No active parking bookings linked to your account yet.' : 'No completed or historical parking logs found.'}</p>
-                            {activeTab === 'bookings' && <Link to="/customer/member-book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>}
+                            {activeTab === 'bookings' && <Link to="/customer/book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>}
                           </div>
                         )}
                       </>
-                    )}
-
-                    {activeTab === 'passes' && (
-                      passes.length > 0 ? (
-                        <table className={styles.dataTable}>
-                          <thead>
-                            <tr>
-                              <th>Pass Code</th>
-                              <th>Plan Name</th>
-                              <th>License Plate</th>
-                              <th>Validity Period</th>
-                              <th>Paid Amount</th>
-                              <th>Payment</th>
-                              <th>Status</th>
-                              <th className="text-end">Actions</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {passes.map((p) => (
-                              <tr key={p.passId}>
-                                <td className="fw-bold text-dark font-monospace">{p.passCode}</td>
-                                <td>{formatPlanName(p.planName, p.vehicleType)}</td>
-                                <td className="font-monospace text-warning">{p.licensePlate}</td>
-                                <td>{p.startDate.split(' ')[0]} ➔ {p.endDate.split(' ')[0]}</td>
-                                <td className="fw-bold text-success">{p.amountPaid.toLocaleString()} VND</td>
-                                <td>{formatPaymentMethodLabel(p.paymentMethod, 'Online')}</td>
-                                <td><span className={getStatusBadge(p.status)}>{p.status}</span></td>
-                                <td className="text-end">
-                                  {/* Link through to the full self-service portal for this pass */}
-                                  <Link
-                                    to="/customer/my-passes"
-                                    className="btn btn-outline-primary btn-sm rounded-pill px-3"
-                                    title="Pause, renew, change plate, or cancel this subscription"
-                                  >
-                                    <i aria-hidden="true" className="bi bi-sliders me-1" />
-                                    Manage
-                                  </Link>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      ) : (
-                        <div className={styles.emptyState}>
-                          <i className="bi bi-card-heading"></i>
-                          <p>No monthly parking subscriptions active on your account.</p>
-                          <Link to="/customer/my-passes" className="btn btn-outline-primary mt-2">Explore Monthly Plans</Link>
-                        </div>
-                      )
                     )}
 
                     {activeTab === 'vehicles' && (
@@ -2184,19 +1891,6 @@ export default function CustomerDashboardPage() {
                       {modalError}
                     </div>
                   )}
-                  {editingVehicle &&
-                    normalizePlate(editVehicleForm.licensePlate) !== normalizePlate(editingVehicle.licensePlate) &&
-                    passes.some(p =>
-                      normalizePlate(p.licensePlate) === normalizePlate(editingVehicle.licensePlate) &&
-                      ['ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL'].includes(p.status.toUpperCase())
-                    ) && (
-                      <div className="alert alert-warning p-2.5 mb-3 small d-flex align-items-start gap-2">
-                        <i className="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0" />
-                        <div>
-                          <strong>Monthly Pass Warning!</strong> Changing the license plate from <strong>{editingVehicle.licensePlate}</strong> to <strong>{editVehicleForm.licensePlate}</strong> will immediately <strong>CANCEL</strong> all active, pending, or suspended monthly subscriptions associated with this vehicle.
-                        </div>
-                      </div>
-                    )}
                   <div className="mb-3">
                     <label className="form-label fw-semibold text-muted">Vehicle Type</label>
                     <input

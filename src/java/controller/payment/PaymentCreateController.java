@@ -13,7 +13,6 @@ import javax.servlet.http.HttpServletResponse;
 import dao.TicketJpaController.TicketView;
 import dto.Booking;
 import dto.Customer;
-import dto.MonthlyPass;
 import dto.Parkingslot;
 import dto.Vehicletype;
 import utils.InputValidator;
@@ -21,7 +20,7 @@ import utils.JsonResponse;
 import utils.VNPayService;
 
 /**
- * Creates a booking and either starts VNPay or creates a cash/monthly-pass ticket.
+ * Creates a booking and either starts VNPay or creates a cash ticket.
  */
 @WebServlet(name = "PaymentCreateController", urlPatterns = { "/api/v1/public/bookings" })
 public class PaymentCreateController extends BaseHttpServlet {
@@ -48,8 +47,6 @@ public class PaymentCreateController extends BaseHttpServlet {
         Integer holdId = PaymentSupport.parseInteger(request.getParameter("holdId"));
         String holdToken = PaymentSupport.trim(request.getParameter("holdToken"));
         String paymentMethod = PaymentSupport.defaultValue(request.getParameter("paymentMethod"), "Cash");
-        boolean monthlyPassRequested = Boolean.parseBoolean(
-                PaymentSupport.defaultValue(request.getParameter("monthlyPassRequested"), "false"));
 
         if (PaymentSupport.captchaEnabled()) {
             String captchaToken = PaymentSupport.trim(request.getParameter("captchaToken"));
@@ -116,43 +113,6 @@ public class PaymentCreateController extends BaseHttpServlet {
 
         Integer authenticatedCustomerId = PaymentSupport.resolveCustomerId(request);
 
-        MonthlyPass coveringPass = null;
-        if (monthlyPassRequested) {
-            if (authenticatedCustomerId == null) {
-                JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED,
-                        "Please log in again to use your monthly pass.");
-                return;
-            }
-            coveringPass = PaymentSupport.findEligibleMonthlyPass(authenticatedCustomerId, licensePlate,
-                    vehicleType, targetTime, departureTime);
-            if (coveringPass == null) {
-                JsonResponse.errorCode(response, HttpServletResponse.SC_CONFLICT,
-                        "MONTHLY_PASS_NOT_ELIGIBLE",
-                        "The selected vehicle is no longer covered by an active monthly pass for this booking period.");
-                return;
-            }
-            Customer passCustomer = coveringPass.getCustomer();
-            if (passCustomer == null || !customerEmail.equalsIgnoreCase(PaymentSupport.trim(passCustomer.getEmail()))) {
-                JsonResponse.errorCode(response, HttpServletResponse.SC_FORBIDDEN,
-                        "MONTHLY_PASS_ACCOUNT_MISMATCH",
-                        "Use the email registered to this monthly pass.");
-                return;
-            }
-
-            if (coveringPass.getPlan() != null && coveringPass.getPlan().getArea() != null) {
-                dto.Parkingslot slotObj = PaymentSupport.slotDao().findParkingslot(slotId);
-                if (slotObj != null && slotObj.getAreaId() != null
-                        && !coveringPass.getPlan().getArea().getAreaId().equals(slotObj.getAreaId().getAreaId())) {
-                    JsonResponse.errorCode(response, HttpServletResponse.SC_CONFLICT,
-                            "MONTHLY_PASS_ZONE_MISMATCH",
-                            "Your monthly pass is restricted to designated zone "
-                                    + JsonResponse.str(coveringPass.getPlan().getArea().getAreaCode())
-                                    + " and cannot be used for this slot.");
-                    return;
-                }
-            }
-        }
-
         boolean emailBlacklisted = PaymentSupport.blacklistDao().isEmailBlacklisted(customerEmail);
         boolean licensePlateBlacklisted = PaymentSupport.blacklistDao().isLicensePlateBlacklisted(licensePlate);
         boolean accountBlacklisted = PaymentSupport.blacklistDao().isCustomerAccountBlacklisted(
@@ -185,8 +145,7 @@ public class PaymentCreateController extends BaseHttpServlet {
             Booking booking = new Booking();
             booking.setCustomerName(customerName);
             booking.setCustomerEmail(customerEmail);
-            Customer account = coveringPass != null ? coveringPass.getCustomer()
-                    : PaymentSupport.customerDao().findByEmail(customerEmail);
+            Customer account = PaymentSupport.customerDao().findByEmail(customerEmail);
             if (authenticatedCustomerId != null) {
                 Customer authAccount = PaymentSupport.customerDao().findCustomer(authenticatedCustomerId);
                 if (authAccount != null) {
@@ -202,9 +161,8 @@ public class PaymentCreateController extends BaseHttpServlet {
             booking.setSlotId(new Parkingslot(slotId));
             booking.setTargetTime(targetTime);
             booking.setDepartureTime(departureTime);
-            booking.setPaymentMethod(coveringPass != null ? "Monthly Pass"
-                    : PaymentSupport.isVNPay(paymentMethod) ? "VNPay" : paymentMethod);
-            booking.setVnpayTxnRef(coveringPass == null && PaymentSupport.isVNPay(paymentMethod)
+            booking.setPaymentMethod(PaymentSupport.isVNPay(paymentMethod) ? "VNPay" : paymentMethod);
+            booking.setVnpayTxnRef(PaymentSupport.isVNPay(paymentMethod)
                     ? "TEMP-" + System.currentTimeMillis() : null);
             booking.setStatus("active");
             booking.setOverstayPenalty(BigDecimal.ZERO);
@@ -239,27 +197,9 @@ public class PaymentCreateController extends BaseHttpServlet {
                 return;
             }
 
-            long amount = coveringPass != null ? 0L
-                    : PaymentSupport.calculateAmount(vehicleType, targetTime, departureTime);
-            if (coveringPass == null && PaymentSupport.isVNPay(paymentMethod) && amount < 10000L && amount > 0L) {
+            long amount = PaymentSupport.calculateAmount(vehicleType, targetTime, departureTime);
+            if (PaymentSupport.isVNPay(paymentMethod) && amount < 10000L && amount > 0L) {
                 amount = 10000L;
-            }
-            if (coveringPass != null) {
-                TicketView ticket = PaymentSupport.ticketDao().createTicketForMonthlyPass(
-                        bookingId, coveringPass.getPassId());
-                if (ticket == null) {
-                    JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
-                            "Unable to create monthly-pass ticket.");
-                    return;
-                }
-                PaymentSupport.sendConfirmationEmailAsync(bookingId, ticket, 0L);
-                JsonResponse.ok(response, "bookingId", Integer.valueOf(bookingId),
-                        "ticketId", Integer.valueOf(ticket.getTicketId()),
-                        "qrText", JsonResponse.str(ticket.getQrText()),
-                        "amount", Integer.valueOf(0), "monthlyPass", Boolean.TRUE,
-                        "passCode", JsonResponse.str(coveringPass.getPassCode()),
-                        "message", "Booking confirmed with monthly pass");
-                return;
             }
             if (PaymentSupport.isVNPay(paymentMethod)) {
                 String txnRef = VNPayService.generateTxnRef(bookingId);

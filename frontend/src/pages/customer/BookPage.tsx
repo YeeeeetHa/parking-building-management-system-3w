@@ -14,18 +14,7 @@ import ResultOverlay from "../../components/booking/ResultOverlay";
 import { stepVariants } from "../../motion/presets";
 import styles from "./BookPage.module.css";
 
-interface CustomerBookPageProps {
-  monthlyPassEnabled?: boolean;
-}
-
-/**
- * Customer booking wizard — 3-step flow.
- *
- * Acts as a thin orchestrator: all state and API logic lives in
- * {@link useBookingFlow}.  Each step is rendered by a dedicated
- * sub-component under {@code components/booking/}.
- */
-export default function CustomerBookPage({ monthlyPassEnabled = false }: CustomerBookPageProps) {
+export default function CustomerBookPage() {
   const navigate = useNavigate();
   const { isAuthenticated: isStaffAuthenticated } = useAuth();
   const {
@@ -35,7 +24,6 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
   } = useCustomerAuth();
 
   const flow = useBookingFlow({
-    monthlyPassEnabled,
     isStaffAuthenticated,
     isCustomerAuthenticated,
     customerToken,
@@ -181,7 +169,6 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
             billedNights={flow.billedNights}
             loadingQuote={flow.loadingQuote}
             quoteAmount={flow.quoteAmount}
-            monthlyPassEligibility={flow.monthlyPassEligibility}
             paymentMethod={flow.paymentMethod}
             setPaymentMethod={flow.setPaymentMethod}
             captchaEnabled={flow.captchaEnabled}
@@ -191,7 +178,6 @@ export default function CustomerBookPage({ monthlyPassEnabled = false }: Custome
             loadCaptcha={flow.loadCaptcha}
             alertMsg={flow.alertMsg}
             submitting={flow.submitting}
-            checkingMonthlyPass={flow.checkingMonthlyPass}
             onBack={flow.goBackOneStep}
             onSubmit={flow.submitBooking}
           />

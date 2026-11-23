@@ -333,7 +333,7 @@ export default function NavBar({ rightContent, layout = "standard", notification
                             onClick={() => setOpen(false)}
                           >
                             <i className="bi bi-card-list me-2 text-success" />
-                            My Bookings &amp; Passes
+                            My Bookings
                           </Link>
                           <button
                             type="button"

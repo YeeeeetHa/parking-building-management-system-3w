@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import QRCode from 'qrcode'
 import { useAuth } from '../../hooks/useAuth'
 import PageHeader from '../../components/PageHeader'
 import { formatDate, requestJson } from '../admin/adminApi'
@@ -18,49 +17,20 @@ type BlacklistEntry = {
   createdAt?: string | null
   updatedByName?: string | null
   updatedAt?: string | null
-  entryType?: 'MANUAL' | 'FINANCIAL' | null
-  sourceDebtId?: number | null
-}
-
-type DebtPaymentRequest = {
-  bankName: string
-  accountName: string
-  accountNumber: string
-  reference: string
-  reason: string
-  qrPayload: string
-}
-
-type OutstandingDebt = {
-  debtId: number
-  bookingId: number
-  ticketId?: number | null
-  customerId?: number | null
-  customerName: string
-  email?: string | null
-  licensePlate?: string | null
-  amount: number
-  dueAt: string
-  status: 'PENDING' | 'BLACKLISTED'
-  blacklistId?: number | null
-  createdAt?: string | null
-  paymentRequest?: DebtPaymentRequest | null
+  entryType?: 'MANUAL' | 'REPORTED' | null
 }
 
 type RestrictionRow = {
   key: string
-  kind: 'VIOLATION' | 'DEBT'
+  kind: 'VIOLATION'
   customerName: string
   email?: string | null
   licensePlate?: string | null
-  status: 'BLOCKED' | 'PENDING' | 'BLACKLISTED'
+  status: 'BLOCKED'
   reason?: string | null
-  amount?: number
-  dueAt?: string | null
   updatedAt?: string | null
   staffName?: string | null
-  blacklistEntry?: BlacklistEntry
-  debt?: OutstandingDebt
+  blacklistEntry: BlacklistEntry
 }
 
 type FaceEvidence = {
@@ -90,33 +60,12 @@ type BlacklistReport = {
   blacklistId?: number | null
 }
 
-type BlacklistResponse = { success: boolean; entries: BlacklistEntry[]; debts: OutstandingDebt[] }
+type BlacklistResponse = { success: boolean; entries: BlacklistEntry[] }
 type ReportsResponse = { success: boolean; reports: BlacklistReport[] }
 type AlertState = { message: string; type: 'danger' | 'success' }
 type ReviewTarget = { report: BlacklistReport; decision: 'APPROVE' | 'REJECT' }
-type RestrictionTypeFilter = 'all' | 'violation' | 'debt'
 
 const BLACKLIST_API = ENDPOINTS.blacklist.root
-const MOCK_PAYMENT_BANK = 'NCB'
-const MOCK_PAYMENT_ACCOUNT_NAME = 'SMARTPARKING'
-const MOCK_PAYMENT_ACCOUNT_NUMBER = '0123456789'
-
-function resolveDebtPaymentRequest(debt: OutstandingDebt): DebtPaymentRequest | null {
-  if (debt.paymentRequest) return debt.paymentRequest
-  if (!debt.email?.trim() || !['PENDING', 'BLACKLISTED'].includes(debt.status)) return null
-  const reference = `SP-DEBT-${debt.debtId}`
-  const reason = `Unpaid parking overstay charge for Booking #${debt.bookingId}`
-    + (debt.ticketId ? ` and Ticket #${debt.ticketId}` : '') + '.'
-  return {
-    bankName: MOCK_PAYMENT_BANK,
-    accountName: MOCK_PAYMENT_ACCOUNT_NAME,
-    accountNumber: MOCK_PAYMENT_ACCOUNT_NUMBER,
-    reference,
-    reason,
-    qrPayload: `BANK=${MOCK_PAYMENT_BANK}|ACC=${MOCK_PAYMENT_ACCOUNT_NUMBER}`
-      + `|NAME=${MOCK_PAYMENT_ACCOUNT_NAME}|AMT=${debt.amount}|REF=${reference}`,
-  }
-}
 
 function formatBlacklistLicensePlate(rawValue: string) {
   const upper = rawValue.toUpperCase().trim()
@@ -151,7 +100,6 @@ export default function BlacklistPage() {
   const normalizedRole = (role || '').toLowerCase()
   const canReview = normalizedRole === 'admin' || normalizedRole === 'manager'
   const [entries, setEntries] = useState<BlacklistEntry[]>([])
-  const [debts, setDebts] = useState<OutstandingDebt[]>([])
   const [reports, setReports] = useState<BlacklistReport[]>([])
   const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
   const [pageActionHost, setPageActionHost] = useState<HTMLElement | null>(null)
@@ -166,8 +114,6 @@ export default function BlacklistPage() {
   // Customer restrictions filters
   const [resIdentitySearch, setResIdentitySearch] = useState('')
   const [resPlateSearch, setResPlateSearch] = useState('')
-  const [restrictionTypeFilter, setRestrictionTypeFilter] = useState<RestrictionTypeFilter>('all')
-  const [resStatusFilter, setResStatusFilter] = useState<string>('all')
   const [resStartDate, setResStartDate] = useState('')
   const [resEndDate, setResEndDate] = useState('')
 
@@ -182,10 +128,6 @@ export default function BlacklistPage() {
   const [faceLoading, setFaceLoading] = useState(false)
   const [faceError, setFaceError] = useState('')
   const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null)
-  const [paymentRequestRow, setPaymentRequestRow] = useState<RestrictionRow | null>(null)
-  const [paymentQrDataUrl, setPaymentQrDataUrl] = useState('')
-  const [sendingPaymentRequest, setSendingPaymentRequest] = useState(false)
-  const [paymentRequestNotice, setPaymentRequestNotice] = useState<AlertState | null>(null)
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
 
   const showAlert = useCallback((message: string, type: AlertState['type']) => setAlert({ message, type }), [])
@@ -197,7 +139,6 @@ export default function BlacklistPage() {
       const reportsRequest = requestJson<ReportsResponse>(ENDPOINTS.blacklist.reports).catch(() => ({ success: true, reports: [] }))
       const [blacklistResponse, reportsResponse] = await Promise.all([blacklistRequest, reportsRequest])
       setEntries(Array.isArray(blacklistResponse.entries) ? blacklistResponse.entries : [])
-      setDebts(Array.isArray(blacklistResponse.debts) ? blacklistResponse.debts : [])
       setReports(Array.isArray(reportsResponse.reports) ? reportsResponse.reports : [])
     } catch (error) {
       showAlert(error instanceof Error ? error.message : 'Unable to load blacklist data.', 'danger')
@@ -218,23 +159,8 @@ export default function BlacklistPage() {
     return () => window.clearTimeout(timer)
   }, [alert.message])
 
-  useEffect(() => {
-    const payload = paymentRequestRow?.debt?.paymentRequest?.qrPayload
-    if (!payload) {
-      setPaymentQrDataUrl('')
-      return
-    }
-    let active = true
-    QRCode.toDataURL(payload, { width: 220, margin: 1, errorCorrectionLevel: 'M' })
-      .then((value) => { if (active) setPaymentQrDataUrl(value) })
-      .catch(() => { if (active) setPaymentQrDataUrl('') })
-    return () => { active = false }
-  }, [paymentRequestRow])
-
   const restrictionRows = useMemo<RestrictionRow[]>(() => {
-    const debtIds = new Set(debts.map((debt) => debt.debtId))
-    const manualRows: RestrictionRow[] = entries
-      .filter((entry) => entry.entryType !== 'FINANCIAL')
+    return entries
       .map((entry) => ({
         key: `blacklist-${entry.blacklistId}`,
         kind: 'VIOLATION',
@@ -247,51 +173,14 @@ export default function BlacklistPage() {
         staffName: entry.updatedByName || entry.createdByName,
         blacklistEntry: entry,
       }))
-    const debtRows: RestrictionRow[] = debts.map((debt) => {
-      const paymentRequest = resolveDebtPaymentRequest(debt)
-      const displayDebt = debt.paymentRequest === paymentRequest
-        ? debt : { ...debt, paymentRequest }
-      return {
-        key: `debt-${debt.debtId}`,
-        kind: 'DEBT',
-        customerName: debt.customerName,
-        email: debt.email,
-        licensePlate: debt.licensePlate,
-        status: debt.status,
-        reason: paymentRequest?.reason,
-        amount: debt.amount,
-        dueAt: debt.dueAt,
-        updatedAt: debt.createdAt,
-        debt: displayDebt,
-      }
-    })
-    const orphanedFinancialRows: RestrictionRow[] = entries
-      .filter((entry) => entry.entryType === 'FINANCIAL'
-        && (!entry.sourceDebtId || !debtIds.has(entry.sourceDebtId)))
-      .map((entry) => ({
-        key: `financial-${entry.blacklistId}`,
-        kind: 'DEBT',
-        customerName: entry.customerName,
-        email: entry.email,
-        licensePlate: entry.licensePlate,
-        status: 'BLACKLISTED',
-        reason: entry.reason,
-        updatedAt: entry.updatedAt || entry.createdAt,
-        blacklistEntry: entry,
-      }))
-    return [...manualRows, ...debtRows, ...orphanedFinancialRows]
       .sort((left, right) => new Date(right.updatedAt || 0).getTime() - new Date(left.updatedAt || 0).getTime())
-  }, [debts, entries])
+  }, [entries])
 
   const filteredRows = useMemo(() => {
     const identityQ = resIdentitySearch.trim().toLowerCase()
     const plateQ = resPlateSearch.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
 
     return restrictionRows.filter((row) => {
-      if (restrictionTypeFilter === 'violation' && row.kind !== 'VIOLATION') return false
-      if (restrictionTypeFilter === 'debt' && row.kind !== 'DEBT') return false
-      if (resStatusFilter !== 'all' && row.status !== resStatusFilter) return false
-
       if (identityQ) {
         const identity = `${row.customerName || ''} ${row.email || ''}`.toLowerCase()
         if (!identity.includes(identityQ)) return false
@@ -303,7 +192,7 @@ export default function BlacklistPage() {
       }
 
       if (resStartDate || resEndDate) {
-        const rawDate = row.updatedAt || row.dueAt || row.debt?.createdAt || row.blacklistEntry?.createdAt || ''
+        const rawDate = row.updatedAt || row.blacklistEntry?.createdAt || ''
         const rDate = rawDate ? String(rawDate).substring(0, 10) : ''
         if (!rDate) return false
         if (resStartDate && rDate < resStartDate) return false
@@ -312,15 +201,15 @@ export default function BlacklistPage() {
 
       return true
     })
-  }, [resIdentitySearch, resPlateSearch, restrictionRows, restrictionTypeFilter, resStatusFilter, resStartDate, resEndDate])
+  }, [resIdentitySearch, resPlateSearch, restrictionRows, resStartDate, resEndDate])
 
   const { sortedItems: sortedRestrictions, sortKey: restSortKey, sortDir: restSortDir, handleSort: handleRestSort, resetSort: resetRestSort } = useTableSort(
     filteredRows,
     'createdAt',
     'desc',
     {
-      createdAt: (r) => r.blacklistEntry?.createdAt || r.debt?.createdAt || r.dueAt || '',
-      status: (r) => r.debt?.status || 'ACTIVE',
+      createdAt: (r) => r.blacklistEntry?.createdAt || '',
+      status: () => 'BLOCKED',
       kind: (r) => r.kind,
       reason: (r) => r.reason || '',
       createdByName: (r) => r.staffName || '',
@@ -330,8 +219,6 @@ export default function BlacklistPage() {
   const hasActiveResFilters = Boolean(
     resIdentitySearch ||
     resPlateSearch ||
-    restrictionTypeFilter !== 'all' ||
-    resStatusFilter !== 'all' ||
     resStartDate ||
     resEndDate ||
     restSortKey !== 'createdAt' ||
@@ -341,8 +228,6 @@ export default function BlacklistPage() {
   const clearResFilters = () => {
     setResIdentitySearch('')
     setResPlateSearch('')
-    setRestrictionTypeFilter('all')
-    setResStatusFilter('all')
     setResStartDate('')
     setResEndDate('')
     resetRestSort('createdAt', 'desc')
@@ -497,16 +382,11 @@ export default function BlacklistPage() {
   }
 
   async function removeRestriction(row: RestrictionRow) {
-    const isDebt = row.kind === 'DEBT'
-
     setSubmitting(true)
     try {
-      const debtId = row.debt?.debtId || row.blacklistEntry?.sourceDebtId
-      const url = isDebt
-        ? ENDPOINTS.overstayDebts.waive(debtId!)
-        : ENDPOINTS.blacklist.byId(row.blacklistEntry!.blacklistId)
+      const url = ENDPOINTS.blacklist.byId(row.blacklistEntry.blacklistId)
       const response = await requestJson<{ success: boolean; message?: string }>(url, {
-        method: isDebt ? 'POST' : 'DELETE',
+        method: 'DELETE',
       })
       if (!response.success) throw new Error(response.message || 'Unable to delete restriction.')
       showAlert(response.message || 'Restriction removed successfully.', 'success')
@@ -521,60 +401,16 @@ export default function BlacklistPage() {
     }
   }
 
-  async function sendGuestDebtPaymentRequest() {
-    const debt = paymentRequestRow?.debt
-    if (!debt?.paymentRequest) return
-    setPaymentRequestNotice(null)
-    setSendingPaymentRequest(true)
-    try {
-      const response = await requestJson<{ success: boolean; message?: string }>(
-        ENDPOINTS.overstayDebts.paymentRequest(debt.debtId),
-        {
-          method: 'POST',
-        },
-      )
-      setPaymentRequestNotice({
-        message: response.message || `Payment request sent to ${debt.email}.`,
-        type: 'success',
-      })
-    } catch (error) {
-      setPaymentRequestNotice({
-        message: error instanceof Error ? error.message : 'Unable to send the payment request.',
-        type: 'danger',
-      })
-    } finally {
-      setSendingPaymentRequest(false)
-    }
-  }
-
-  function openPaymentRequest(row: RestrictionRow) {
-    setPaymentRequestNotice(null)
-    setPaymentRequestRow(row)
-  }
-
-  function closePaymentRequest() {
-    if (sendingPaymentRequest) return
-    setPaymentRequestRow(null)
-    setPaymentRequestNotice(null)
-  }
-
   async function openDetails(row: RestrictionRow) {
     setDetailsRow(row)
     setFaceEvidence(null)
     setFaceError('')
 
-    const bookingId = row.debt?.bookingId || row.blacklistEntry?.sourceDebtId
-    const ticketId = row.debt?.ticketId
     const email = row.email
     const licensePlate = row.licensePlate
 
     setFaceLoading(true)
     const parameters = new URLSearchParams()
-    if (ticketId) {
-      parameters.set('ticketId', String(ticketId))
-    } else if (bookingId) {
-      parameters.set('bookingId', String(bookingId))
-    }
     if (email) parameters.set('email', email)
     if (licensePlate) parameters.set('licensePlate', licensePlate)
 
@@ -612,7 +448,7 @@ export default function BlacklistPage() {
     <>
       <PageHeader
         title="Customer Blacklist"
-        description="Review violations, outstanding debts, and every active customer restriction in one place."
+        description="Review violations and manage every active customer blacklist restriction in one place."
       />
       {pageActionHost ? createPortal(pageActions, pageActionHost) : null}
 
@@ -622,9 +458,7 @@ export default function BlacklistPage() {
         <Summary label="Blocked Customers" value={entries.length} icon="bi-shield-fill-x" />
         <Summary label="Blocked Emails" value={entries.filter((entry) => entry.email).length} icon="bi-envelope-x-fill" />
         <Summary label="Blocked Plates" value={entries.filter((entry) => entry.licensePlate).length} icon="bi-car-front-fill" />
-        {canReview
-          ? <Summary label="Pending Reports" value={pendingCount} icon="bi-hourglass-split" />
-          : <Summary label="Outstanding Debts" value={debts.length} icon="bi-cash-coin" />}
+        <Summary label="Pending Reports" value={pendingCount} icon="bi-hourglass-split" />
       </section>
 
       <section className="sp-card p-4 mb-4">
@@ -830,8 +664,8 @@ export default function BlacklistPage() {
       <section className="sp-card p-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
           <div>
-            <h2 className="h5 m-0 fw-bold text-dark">Customer restrictions &amp; debts</h2>
-            <small className="text-muted">Violation blocks and outstanding debts are combined without duplicating financial blacklist rows.</small>
+            <h2 className="h5 m-0 fw-bold text-dark">Customer restrictions</h2>
+            <small className="text-muted">Active customer violation blocks.</small>
           </div>
           <span className="badge bg-light text-secondary border">
             {filteredRows.length} / {restrictionRows.length} restrictions
@@ -864,33 +698,6 @@ export default function BlacklistPage() {
                 onChange={(e) => setResPlateSearch(e.target.value)}
                 placeholder="60-AA 12345"
               />
-            </div>
-            <div className={styles.filterField}>
-              <label htmlFor="restriction-type-filter">Type</label>
-              <select
-                id="restriction-type-filter"
-                className="form-select form-select-sm"
-                value={restrictionTypeFilter}
-                onChange={(e) => setRestrictionTypeFilter(e.target.value as RestrictionTypeFilter)}
-              >
-                <option value="all">All types</option>
-                <option value="violation">Violations</option>
-                <option value="debt">Customer debts</option>
-              </select>
-            </div>
-            <div className={styles.filterField}>
-              <label htmlFor="restriction-status-filter">Status</label>
-              <select
-                id="restriction-status-filter"
-                className="form-select form-select-sm"
-                value={resStatusFilter}
-                onChange={(e) => setResStatusFilter(e.target.value)}
-              >
-                <option value="all">All statuses</option>
-                <option value="BLOCKED">Blocked</option>
-                <option value="PENDING">Pending</option>
-                <option value="BLACKLISTED">Overdue · Blocked</option>
-              </select>
             </div>
           </div>
 
@@ -946,19 +753,17 @@ export default function BlacklistPage() {
               </tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={8} className="text-center text-muted py-4">Loading restrictions and debts...</td></tr>}
-              {!loading && sortedRestrictions.length === 0 && <tr><td colSpan={8} className="text-center text-muted py-4">No restrictions or outstanding debts found matching criteria.</td></tr>}
+              {loading && <tr><td colSpan={8} className="text-center text-muted py-4">Loading restrictions...</td></tr>}
+              {!loading && sortedRestrictions.length === 0 && <tr><td colSpan={8} className="text-center text-muted py-4">No restrictions found matching criteria.</td></tr>}
               {!loading && sortedRestrictions.map((row) => (
                 <tr key={row.key}>
                   <td>
                     <strong className="text-dark">{row.customerName}</strong>
                     <div className="text-muted" style={{ fontSize: '0.7rem' }}>
-                      {row.kind === 'DEBT'
-                        ? `Debt #${row.debt?.debtId || row.blacklistEntry?.sourceDebtId || '-'}`
-                        : `Blacklist #${row.blacklistEntry?.blacklistId || '-'}`}
+                      Blacklist #{row.blacklistEntry.blacklistId}
                     </div>
                   </td>
-                  <td><RestrictionTypeBadge kind={row.kind} /></td>
+                  <td><RestrictionTypeBadge /></td>
                   <td>
                     {row.licensePlate ? (
                       <span className="badge bg-light text-dark border font-monospace px-1.5 py-0.5" style={{ fontSize: '0.72rem' }}>
@@ -978,20 +783,15 @@ export default function BlacklistPage() {
                     )}
                   </td>
                   <td>
-                    {row.kind === 'DEBT'
-                      ? (row.debt ? <>
-                        <strong className="text-danger small">{Number(row.amount).toLocaleString('vi-VN')} VND</strong>
-                        <div className="text-muted" style={{ fontSize: '0.7rem' }}>Booking #{row.debt.bookingId}{row.debt.ticketId ? ` · Ticket #${row.debt.ticketId}` : ''}</div>
-                      </> : <span className="text-muted small">{row.reason || 'Debt details unavailable'}</span>)
-                      : <span className="text-secondary small">{row.reason || '-'}</span>}
+                    <span className="text-secondary small">{row.reason || '-'}</span>
                   </td>
                   <td>
-                    <RestrictionStatusBadge status={row.status} />
+                    <RestrictionStatusBadge />
                     <div className="text-muted" style={{ fontSize: '0.7rem', marginTop: '2px' }}>
-                      {row.kind === 'DEBT' ? `Due ${formatDate(row.dueAt)}` : formatDate(row.updatedAt)}
+                      {formatDate(row.updatedAt)}
                     </div>
                   </td>
-                  <td><span className="small text-secondary">{row.kind === 'DEBT' ? 'System' : (row.staffName || '-')}</span></td>
+                  <td><span className="small text-secondary">{row.staffName || '-'}</span></td>
                   <td className="text-end text-nowrap" style={{ width: '82px' }}>
                     <div className={styles.rowActions}>
                       <button
@@ -1001,22 +801,11 @@ export default function BlacklistPage() {
                       >
                         <i className="bi bi-eye-fill me-0.5" />Details
                       </button>
-                      {row.kind === 'DEBT' && row.debt?.paymentRequest && (
-                        <button
-                          type="button"
-                          className={`${styles.rowActionButton} ${styles.rowActionPayment}`}
-                          onClick={() => openPaymentRequest(row)}
-                          disabled={sendingPaymentRequest}
-                          title={`Send payment instructions to ${row.email}`}
-                        >
-                          <i className="bi bi-send-fill me-0.5" />Send pay
-                        </button>
-                      )}
-                      {canReview && row.kind === 'VIOLATION' && row.blacklistEntry && (
+                      {canReview && (
                         <button
                           type="button"
                           className={`${styles.rowActionButton} ${styles.rowActionEdit}`}
-                          onClick={() => setEditing(row.blacklistEntry!)}
+                          onClick={() => setEditing(row.blacklistEntry)}
                           disabled={submitting}
                         >
                           <i className="bi bi-pencil-square me-0.5" />Edit
@@ -1054,16 +843,6 @@ export default function BlacklistPage() {
         />
       )}
       {detailsRow && <RestrictionDetailsModal row={detailsRow} evidence={faceEvidence} loading={faceLoading} error={faceError} close={closeDetails} />}
-      {paymentRequestRow?.debt?.paymentRequest && (
-        <GuestDebtPaymentModal
-          row={paymentRequestRow}
-          qrDataUrl={paymentQrDataUrl}
-          busy={sendingPaymentRequest}
-          notice={paymentRequestNotice}
-          close={closePaymentRequest}
-          send={() => void sendGuestDebtPaymentRequest()}
-        />
-      )}
 
       {previewFile && (
         <AttachmentLightbox
@@ -1089,15 +868,11 @@ function StatusBadge({ status }: { status: ReportStatus }) {
   return <span className={`badge ${badge}`}>{status}</span>
 }
 
-function RestrictionTypeBadge({ kind }: { kind: RestrictionRow['kind'] }) {
-  return kind === 'DEBT'
-    ? <span className="badge text-bg-warning"><i className="bi bi-cash-coin me-1" />Debt</span>
-    : <span className="badge text-bg-danger"><i className="bi bi-shield-fill-x me-1" />Violation</span>
+function RestrictionTypeBadge() {
+  return <span className="badge text-bg-danger"><i className="bi bi-shield-fill-x me-1" />Violation</span>
 }
 
-function RestrictionStatusBadge({ status }: { status: RestrictionRow['status'] }) {
-  if (status === 'PENDING') return <span className="badge text-bg-warning">Pending</span>
-  if (status === 'BLACKLISTED') return <span className="badge text-bg-danger">Overdue · Blocked</span>
+function RestrictionStatusBadge() {
   return <span className="badge text-bg-danger">Blocked</span>
 }
 
@@ -1112,21 +887,17 @@ function DeleteRestrictionModal({
   close: () => void
   confirm: () => void
 }) {
-  const isDebt = row.kind === 'DEBT'
-  const debtId = row.debt?.debtId || row.blacklistEntry?.sourceDebtId
   return (
     <Modal onClose={close} className={styles.deleteModal}>
       <div className={styles.deleteModalBody}>
         <div className={styles.deleteModalIcon} aria-hidden="true">
-          <i className={`bi ${isDebt ? 'bi-receipt-cutoff' : 'bi-person-x-fill'}`} />
+          <i className="bi bi-person-x-fill" />
         </div>
         <div className={styles.deleteModalCopy}>
-          <span className={styles.deleteModalEyebrow}>{isDebt ? 'Debt record' : 'Blacklist restriction'}</span>
-          <h2>{isDebt ? 'Cancel this debt?' : 'Remove from blacklist?'}</h2>
+          <span className={styles.deleteModalEyebrow}>Blacklist restriction</span>
+          <h2>Remove from blacklist?</h2>
           <p>
-            {isDebt
-              ? <>Debt <strong>#{debtId}</strong> and its linked financial restriction for <strong>{row.customerName}</strong> will be removed.</>
-              : <><strong>{row.customerName}</strong> will no longer be blocked from using SmartParking services.</>}
+            <strong>{row.customerName}</strong> will no longer be blocked from using SmartParking services.
           </p>
           <div className={styles.deleteIdentity}>
             <i className="bi bi-person-badge" aria-hidden="true" />
@@ -1142,83 +913,11 @@ function DeleteRestrictionModal({
         <button type="button" className={styles.deleteConfirmButton} onClick={confirm} disabled={busy}>
           {busy
             ? <><span className="spinner-border spinner-border-sm" aria-hidden="true" /> Removing...</>
-            : <><i className="bi bi-trash3-fill" aria-hidden="true" /> {isDebt ? 'Cancel debt' : 'Remove restriction'}</>}
+            : <><i className="bi bi-trash3-fill" aria-hidden="true" /> Remove restriction</>}
         </button>
       </div>
     </Modal>
   )
-}
-
-function GuestDebtPaymentModal({
-  row,
-  qrDataUrl,
-  busy,
-  notice,
-  close,
-  send,
-}: {
-  row: RestrictionRow
-  qrDataUrl: string
-  busy: boolean
-  notice: AlertState | null
-  close: () => void
-  send: () => void
-}) {
-  const debt = row.debt!
-  const instructions = debt.paymentRequest!
-  return <Modal onClose={close} size="lg" className={styles.paymentRequestModal}>
-    <ModalHeader close={close} title={`Send payment request · Debt #${debt.debtId}`} />
-    <div className="sp-modal-body">
-      <div className="alert alert-warning small">
-        Preview the payment request before sending it to <strong>{debt.email}</strong>.
-      </div>
-      {notice && (
-        <div className={`alert alert-${notice.type} small d-flex align-items-start gap-2`} role="alert">
-          <i className={`bi ${notice.type === 'success' ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill'} mt-1`} />
-          <span>{notice.message}</span>
-        </div>
-      )}
-      <div className={styles.paymentRequestLayout}>
-        <section className={styles.detailSection} aria-label="Payment request details">
-          <h3>Debt and recipient</h3>
-          <div className={styles.detailGrid}>
-            <DetailItem label="Customer" value={debt.customerName} />
-            <DetailItem label="Email" value={debt.email || '-'} />
-            <DetailItem label="Amount" value={`${Number(debt.amount).toLocaleString('vi-VN')} VND`} />
-            <DetailItem label="Payment deadline" value={formatDate(debt.dueAt)} />
-            <DetailItem label="Reason" value={instructions.reason} wide />
-          </div>
-        </section>
-        <section className={styles.detailSection} aria-label="Bank transfer instructions">
-          <h3>Bank transfer details</h3>
-          <div className={styles.bankInstructionGrid}>
-            <div className={styles.detailGrid}>
-              <DetailItem label="Bank" value={instructions.bankName} />
-              <DetailItem label="Account name" value={instructions.accountName} />
-              <DetailItem label="Account number" value={instructions.accountNumber} />
-              <DetailItem label="Transfer reference" value={instructions.reference} />
-            </div>
-            <div className={styles.paymentQr}>
-              {qrDataUrl
-                ? <img src={qrDataUrl} alt={`Payment QR for debt ${debt.debtId}`} />
-                : <span className="spinner-border spinner-border-sm" aria-label="Generating payment QR" />}
-              <small>Payment QR</small>
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
-    <div className="sp-modal-footer">
-      <button type="button" className="btn btn-light border" onClick={close} disabled={busy}>Cancel</button>
-      <button type="button" className="btn sp-btn-teal" onClick={send} disabled={busy || notice?.type === 'success'}>
-        {notice?.type === 'success'
-          ? <><i className="bi bi-check-circle-fill me-2" />Sent</>
-          : busy
-          ? <><span className="spinner-border spinner-border-sm me-2" />Sending...</>
-          : <><i className="bi bi-send-fill me-2" />Send to customer</>}
-      </button>
-    </div>
-  </Modal>
 }
 
 function RestrictionDetailsModal({
@@ -1235,13 +934,12 @@ function RestrictionDetailsModal({
   close: () => void
 }) {
   const entry = row.blacklistEntry
-  const debt = row.debt
   return <Modal onClose={close} size="lg" className={styles.detailsModal}>
-    <ModalHeader close={close} title={`${row.kind === 'DEBT' ? 'Debt' : 'Blacklist'} details · ${row.customerName}`} />
+    <ModalHeader close={close} title={`Blacklist details · ${row.customerName}`} />
     <div className="sp-modal-body">
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <RestrictionTypeBadge kind={row.kind} />
-        <RestrictionStatusBadge status={row.status} />
+        <RestrictionTypeBadge />
+        <RestrictionStatusBadge />
         <code className={styles.identifierValue}>{formatIdentifiers(row.licensePlate, row.email)}</code>
       </div>
 
@@ -1250,25 +948,13 @@ function RestrictionDetailsModal({
         <div className={styles.detailGrid}>
           <DetailItem label="Customer" value={row.customerName} />
           <DetailItem label="Plate / Email" value={formatIdentifiers(row.licensePlate, row.email)} />
-          {row.kind === 'VIOLATION' ? <>
-            <DetailItem label="Blacklist ID" value={entry?.blacklistId ? `#${entry.blacklistId}` : '-'} />
-            <DetailItem label="Entry type" value={entry?.entryType || 'MANUAL'} />
-            <DetailItem label="Reason" value={row.reason || 'No reason provided'} wide />
-            <DetailItem label="Created by" value={entry?.createdByName || '-'} />
-            <DetailItem label="Created at" value={formatDate(entry?.createdAt)} />
-            <DetailItem label="Updated by" value={entry?.updatedByName || entry?.createdByName || '-'} />
-            <DetailItem label="Last updated" value={formatDate(entry?.updatedAt || entry?.createdAt)} />
-          </> : <>
-            <DetailItem label="Debt ID" value={debt?.debtId ? `#${debt.debtId}` : (entry?.sourceDebtId ? `#${entry.sourceDebtId}` : '-')} />
-            <DetailItem label="Amount" value={debt ? `${Number(debt.amount).toLocaleString('vi-VN')} VND` : '-'} />
-            <DetailItem label="Booking ID" value={debt?.bookingId ? `#${debt.bookingId}` : '-'} />
-            <DetailItem label="Ticket ID" value={debt?.ticketId ? `#${debt.ticketId}` : '-'} />
-            <DetailItem label="Financial blacklist ID" value={debt?.blacklistId ? `#${debt.blacklistId}` : (entry?.blacklistId ? `#${entry.blacklistId}` : 'Not blocked yet')} />
-            <DetailItem label="Payment deadline" value={formatDate(debt?.dueAt)} />
-            <DetailItem label="Debt created" value={formatDate(debt?.createdAt || row.updatedAt)} />
-            <DetailItem label="Restriction owner" value="System" />
-            {row.reason && <DetailItem label="Reason" value={row.reason} wide />}
-          </>}
+          <DetailItem label="Blacklist ID" value={entry?.blacklistId ? `#${entry.blacklistId}` : '-'} />
+          <DetailItem label="Entry type" value={entry?.entryType || 'MANUAL'} />
+          <DetailItem label="Reason" value={row.reason || 'No reason provided'} wide />
+          <DetailItem label="Created by" value={entry?.createdByName || '-'} />
+          <DetailItem label="Created at" value={formatDate(entry?.createdAt)} />
+          <DetailItem label="Updated by" value={entry?.updatedByName || entry?.createdByName || '-'} />
+          <DetailItem label="Last updated" value={formatDate(entry?.updatedAt || entry?.createdAt)} />
         </div>
       </section>
 

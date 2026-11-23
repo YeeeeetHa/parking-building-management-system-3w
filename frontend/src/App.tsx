@@ -27,7 +27,6 @@ import AdminSystemConfigPage from './pages/admin/SystemConfigPage'
 import AdminProfilePage from './pages/admin/ProfilePage'
 import AdminAccountPasswordResetPage from './pages/admin/AccountPasswordResetPage'
 import AdminFacilityManagementPage from './pages/admin/AdminFacilityManagementPage'
-import AdminMonthlyPassesPage from './pages/admin/AdminMonthlyPassesPage'
 import AdminCustomerManagementPage from './pages/admin/CustomerManagementPage'
 import AdminAuditLogPage from './pages/admin/AuditLogPage'
 import AdminVehiclesPage from './pages/admin/AdminVehiclesPage'
@@ -43,7 +42,6 @@ import CustomerEntryPage from './pages/customer/CustomerEntryPage'
 import CustomerLoginPage from './pages/customer/CustomerLoginPage'
 import CustomerRegisterPage from './pages/customer/CustomerRegisterPage'
 import CustomerDashboardPage from './pages/customer/CustomerDashboardPage'
-import MyPassesPage from './pages/customer/MyPassesPage'
 import MyBookingsPassesPage from './pages/customer/MyBookingsPassesPage'
 import CustomerReportIssuePage from './pages/customer/ReportIssuePage'
 
@@ -51,7 +49,6 @@ import CustomerReportIssuePage from './pages/customer/ReportIssuePage'
 import StaffDashboardPage from './pages/staff/DashboardPage'
 import StaffSchedulePage from './pages/staff/StaffSchedulePage'
 import StaffQrScannerPage from './pages/staff/QrScannerPage'
-import StaffWalkInPage from './pages/staff/WalkInPage'
 import StaffBookingPage from './pages/staff/StaffBookingPage'
 import StaffBlacklistPage from './pages/staff/BlacklistPage'
 import CustomerIssuesPage from './pages/staff/CustomerIssuesPage'
@@ -80,7 +77,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/forgot-password': 'Forgot Password',
   '/reset-password': 'Reset Password',
   '/customer/book': 'Book a Parking Slot',
-  '/customer/member-book': 'Book with Monthly Pass',
   '/customer/booking-qr': 'Booking QR Code',
   '/customer/track': 'Track Booking',
   '/customer/feedback': 'Customer Feedback',
@@ -89,8 +85,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/customer/login': 'Customer Login',
   '/customer/register': 'Customer Sign Up',
   '/customer/dashboard': 'Customer Dashboard',
-  '/customer/my-passes': 'My Monthly Passes',
-  '/customer/my-bookings-passes': 'My Bookings & Passes',
+  '/customer/my-bookings-passes': 'My Bookings',
   '/customer/issues': 'Report an Issue',
   '/staff/issues': 'Customer Issues',
   '/customer-entry': 'Customer Portal',
@@ -98,7 +93,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/customer/index': 'Customer Portal',
   '/admin/dashboard': 'System Overview',
   '/admin/bookings': 'Booking Management',
-  '/admin/monthly-passes': 'Monthly Pass Management',
   '/admin/customers': 'Customer Accounts Management',
   '/admin/staff-management': 'Staff Management',
   '/admin/shift-assignment': 'Shift Assignment',
@@ -113,7 +107,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/staff/dashboard': 'Staff Dashboard',
   '/staff/schedule': 'My Schedule',
   '/staff/qr-scanner': 'Staff QR Scanner',
-  '/staff/walk-in': 'Walk-in Check-in',
   '/staff/book': 'Create Advance Booking',
 }
 
@@ -194,7 +187,7 @@ function AppRoutes() {
 
         {/* ── Customer Portal Routes (Public Access) ───────────────────────── */}
         <Route path="/customer/book" element={<CustomerBookPage />} />
-        <Route path="/customer/member-book" element={<CustomerBookPage monthlyPassEnabled />} />
+        <Route path="/customer/member-book" element={<Navigate to="/customer/book" replace />} />
         <Route path="/customer/booking-qr" element={<CustomerBookingQrPage />} />
         <Route path="/customer/use" element={<UseBookingPage />} />
         <Route path="/customer/track" element={<CustomerTrackPage />} />
@@ -204,7 +197,6 @@ function AppRoutes() {
         <Route path="/customer/login" element={<CustomerLoginPage />} />
         <Route path="/customer/register" element={<CustomerRegisterPage />} />
         <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
-        <Route path="/customer/my-passes" element={<MyPassesPage />} />
         <Route path="/customer/my-bookings-passes" element={<MyBookingsPassesPage />} />
         <Route path="/customer/issues" element={<CustomerReportIssuePage />} />
         <Route path="/customer-entry" element={<CustomerEntryPage />} />
@@ -240,14 +232,6 @@ function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
                 <AdminBookingPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/monthly-passes"
-            element={
-              <ProtectedRoute allowedRoles={['manager']}>
-                <AdminMonthlyPassesPage />
               </ProtectedRoute>
             }
           />
@@ -376,14 +360,6 @@ function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['staff', 'attendant']}>
                 <StaffQrScannerPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/staff/walk-in"
-            element={
-              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
-                <StaffWalkInPage />
               </ProtectedRoute>
             }
           />

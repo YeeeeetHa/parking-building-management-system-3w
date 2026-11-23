@@ -15,7 +15,6 @@ import javax.servlet.http.HttpServletRequest;
 import dao.BookingJpaController;
 import dao.BlacklistJpaController;
 import dao.CustomerJpaController;
-import dao.MonthlyPassJpaController;
 import dao.ParkingslotJpaController;
 import dao.PricingrulesJpaController;
 import dao.SlotholdJpaController;
@@ -23,7 +22,6 @@ import dao.TicketJpaController;
 import dao.TicketJpaController.TicketView;
 import dao.VehicleJpaController;
 import dto.Booking;
-import dto.MonthlyPass;
 import utils.CustomerSessionManager;
 import utils.JpaFactory;
 
@@ -41,7 +39,6 @@ public final class PaymentSupport {
     public static BookingJpaController bookingDao() { return JpaFactory.get(BookingJpaController.class); }
     public static BlacklistJpaController blacklistDao() { return JpaFactory.get(BlacklistJpaController.class); }
     public static CustomerJpaController customerDao() { return JpaFactory.get(CustomerJpaController.class); }
-    public static MonthlyPassJpaController monthlyPassDao() { return JpaFactory.get(MonthlyPassJpaController.class); }
     public static TicketJpaController ticketDao() { return JpaFactory.get(TicketJpaController.class); }
     public static PricingrulesJpaController pricingDao() { return JpaFactory.get(PricingrulesJpaController.class); }
     public static ParkingslotJpaController slotDao() { return JpaFactory.get(ParkingslotJpaController.class); }
@@ -177,23 +174,6 @@ public final class PaymentSupport {
             return 10000L;
         }
         return raw;
-    }
-
-    public static MonthlyPass findEligibleMonthlyPass(Integer customerId, String licensePlate,
-            Integer vehicleTypeId, Date arrival, Date departure) {
-        if (customerId == null || vehicleTypeId == null || arrival == null || departure == null) {
-            return null;
-        }
-        MonthlyPass pass = monthlyPassDao().findActiveByLicensePlate(licensePlate);
-        if (pass == null || pass.getCustomer() == null || pass.getVehicleType() == null
-                || pass.getStartDate() == null || pass.getEndDate() == null) {
-            return null;
-        }
-        if (!customerId.equals(pass.getCustomer().getCustomerId())
-                || !vehicleTypeId.equals(pass.getVehicleType().getVehicleTypeId())) {
-            return null;
-        }
-        return pass.getStartDate().after(arrival) || pass.getEndDate().before(departure) ? null : pass;
     }
 
     public static void sendConfirmationEmailAsync(final int bookingId, final TicketView ticket, final long amount) {

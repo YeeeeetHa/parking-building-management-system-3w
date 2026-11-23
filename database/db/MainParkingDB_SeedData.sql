@@ -1,9 +1,9 @@
 -- =====================================================================
--- MainParkingDB Seed Data (32-Table Normalized Schema - PostgreSQL)
+-- MainParkingDB Seed Data (26-Table Normalized Schema - PostgreSQL)
 -- =====================================================================
 
 -- =====================================================================
--- 0. CLEAN DAG RESET (Truncate all 32 tables & restart identity sequences)
+-- 0. CLEAN DAG RESET (Truncate all 26 tables & restart identity sequences)
 -- =====================================================================
 TRUNCATE TABLE
     system_notification,
@@ -15,16 +15,10 @@ TRUNCATE TABLE
     payment_status_log,
     payment,
     operational_exception,
-    overstay_debt,
     pricing_rule,
     payment_method,
     parking_log,
-    qr_card_session,
-    qr_card,
     ticket,
-    monthly_pass_renewal,
-    monthly_pass,
-    monthly_pass_plan,
     booking,
     slot_hold,
     staff_assignment,
@@ -62,16 +56,7 @@ INSERT INTO staff (staff_id, name, phone, email, role, created_at, status, passw
     (15, 'Nguyen Thi Mai', '0911222336', 'nguyenthimai@email.com', 'STAFF', TIMESTAMP(0) '2026-07-24 08:00:00', 'ACTIVE', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g='),
     (16, 'Do Van Phat', '0911222337', 'dovanphat@email.com', 'STAFF', TIMESTAMP(0) '2026-07-25 08:00:00', 'ACTIVE', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=');
 -- =====================================================================
--- 2. Fixed QR Cards for Walk-In Customers (5 cards)
--- =====================================================================
-INSERT INTO qr_card (card_code, qr_token, status) VALUES
-    ('WALKIN-001', 'walkin-card-001-fixed-token-2026', 'AVAILABLE'),
-    ('WALKIN-002', 'walkin-card-002-fixed-token-2026', 'AVAILABLE'),
-    ('WALKIN-003', 'walkin-card-003-fixed-token-2026', 'AVAILABLE'),
-    ('WALKIN-004', 'walkin-card-004-fixed-token-2026', 'AVAILABLE'),
-    ('WALKIN-005', 'walkin-card-005-fixed-token-2026', 'AVAILABLE');
--- =====================================================================
--- 3. System Configuration (35 keys)
+-- 2. System Configuration (34 keys)
 -- =====================================================================
 INSERT INTO system_config (config_key, config_value) VALUES
     ('CAPACITY_THRESHOLD', '80'),
@@ -82,7 +67,6 @@ INSERT INTO system_config (config_key, config_value) VALUES
     ('REFUND_FULL_PERCENT', '100'),
     ('REFUND_PARTIAL_PERCENT', '75'),
     ('MAX_OVERDUE_DAYS', '7'),
-    ('OVERSTAY_PAYMENT_DEADLINE_DAYS', '7'),
     ('MAX_OVERNIGHT_CHARGE', '100000'),
     ('MAINTENANCE_MODE', 'FALSE'),
     ('MAX_ACTIVE_BOOKINGS_PER_USER', '5'),
@@ -881,23 +865,7 @@ WHERE booking_id BETWEEN 81 AND 132
 
 DROP TABLE IF EXISTS pg_temp.seed_bookings;
 
--- 11. Monthly Pass Plans, Monthly Passes & Term-1 Renewal Snapshots
--- =====================================================================
-INSERT INTO monthly_pass_plan (plan_id, plan_name, vehicle_type_id, area_id, monthly_price, description, is_active) VALUES
-    (1, 'Monthly Motorbike Pass',   1, NULL,  150000, 'Monthly pass for motorbikes, valid across all building floors', TRUE),
-    (2, 'Monthly Sedan Pass',       2, 3,    1200000, 'Monthly pass for 4-5 seat sedans', TRUE),
-    (3, 'Monthly SUV / Truck Pass', 3, 5,    1800000, 'Monthly pass for SUVs and large vehicles', TRUE);
-INSERT INTO monthly_pass (pass_id, pass_code, customer_id, vehicle_id, plan_id, start_date, end_date, status) VALUES
-    (1, 'MP-202608-0001',  2, 1, 2, ((LOCALTIMESTAMP(0) - INTERVAL '10 days'))::DATE, ((LOCALTIMESTAMP(0) + INTERVAL '20 days'))::DATE, 'ACTIVE'),
-    (2, 'MP-202607-0002', 13, 6, 3, ((LOCALTIMESTAMP(0) - INTERVAL '35 days'))::DATE, ((LOCALTIMESTAMP(0) - INTERVAL '5 days'))::DATE, 'EXPIRED'),
-    (3, 'MP-202608-0003',  9, 2, 1, ((LOCALTIMESTAMP(0) - INTERVAL '2 days'))::DATE, ((LOCALTIMESTAMP(0) + INTERVAL '28 days'))::DATE, 'ACTIVE');
-INSERT INTO monthly_pass_renewal (renewal_id, pass_id, previous_end_date, new_end_date, price_snapshot) VALUES
-    (1, 1, NULL, ((LOCALTIMESTAMP(0) + INTERVAL '20 days'))::DATE, 1200000),
-    (2, 2, NULL, ((LOCALTIMESTAMP(0) - INTERVAL '5 days'))::DATE, 1800000),
-    (3, 3, NULL, ((LOCALTIMESTAMP(0) + INTERVAL '28 days'))::DATE,  150000);
--- =====================================================================
-
--- 12. Tickets (64 seeded sessions) & Slot Occupancy Sync
+-- 11. Tickets (64 seeded sessions) & Slot Occupancy Sync
 -- =====================================================================
 INSERT INTO ticket (ticket_id, booking_id, vehicle_id, ticket_type, ticket_code, qr_code, entry_time, check_out_time, check_in_by_staff_id, check_out_by_staff_id, status)
 SELECT
@@ -986,26 +954,22 @@ WHERE EXISTS (
 );
 -- =====================================================================
 
--- 13. Unified Financial Ledger (Payments, Pass Charges, Exceptions & Refunds)
+-- 12. Unified Financial Ledger (Payments, Exceptions & Refunds)
 -- =====================================================================
-INSERT INTO payment (payment_id, ticket_id, pass_renewal_id, payment_method_id, revenue_source, transaction_type, base_fee, discount, payment_time, status) VALUES
+INSERT INTO payment (payment_id, ticket_id, payment_method_id, revenue_source, transaction_type, base_fee, discount, payment_time, status) VALUES
     -- Ticket charges (1..12)
-    ( 1,  1, NULL, 1, 'STANDARD_BOOKING', 'CHARGE',   50000,    0, (LOCALTIMESTAMP(0) - INTERVAL '1 hour'), 'VERIFIED'),
-    ( 2,  2, NULL, 2, 'STANDARD_BOOKING', 'CHARGE',   80000,    0, (LOCALTIMESTAMP(0) - INTERVAL '2 hours'), 'VERIFIED'),
-    ( 3,  3, NULL, 1, 'STANDARD_BOOKING', 'CHARGE',  100000,    0, (LOCALTIMESTAMP(0) - INTERVAL '5 hours'), 'VERIFIED'),
-    ( 4,  4, NULL, 1, 'STANDARD_BOOKING', 'CHARGE',   20000,    0, (LOCALTIMESTAMP(0) - INTERVAL '2 days'), 'VERIFIED'),
-    ( 5,  5, NULL, 2, 'STANDARD_BOOKING', 'CHARGE',   28000, 3000, (LOCALTIMESTAMP(0) - INTERVAL '3 days'), 'VERIFIED'),
-    ( 6,  6, NULL, 2, 'STANDARD_BOOKING', 'CHARGE',   58000,    0, (LOCALTIMESTAMP(0) - INTERVAL '4 days'), 'VERIFIED'),
-    ( 7,  7, NULL, 1, 'STANDARD_BOOKING', 'CHARGE',   50000, 5000, (LOCALTIMESTAMP(0) - INTERVAL '5 days'), 'VERIFIED'),
-    ( 8,  8, NULL, 2, 'STANDARD_BOOKING', 'CHARGE',   40000,    0, (LOCALTIMESTAMP(0) - INTERVAL '6 days'), 'VERIFIED'),
-    ( 9,  9, NULL, 1, 'STANDARD_BOOKING', 'CHARGE',   18000,    0, (LOCALTIMESTAMP(0) - INTERVAL '7 days'), 'VERIFIED'),
-    (10, 10, NULL, 2, 'STANDARD_BOOKING', 'CHARGE',   20000, 2000, (LOCALTIMESTAMP(0) - INTERVAL '8 days'), 'VERIFIED'),
-    (11, 11, NULL, 2, 'STANDARD_BOOKING', 'CHARGE',   16000,    0, (LOCALTIMESTAMP(0) - INTERVAL '1 hour'), 'PENDING'),
-    (12, 12, NULL, 1, 'STANDARD_BOOKING', 'CHARGE',   12000,    0, LOCALTIMESTAMP(0),                    'PENDING'),
-    -- Monthly pass Term-1 charges (13..15)
-    (13, NULL, 1, 2, 'MONTHLY_PASS', 'CHARGE', 1200000, 0, (LOCALTIMESTAMP(0) - INTERVAL '10 days'), 'VERIFIED'),
-    (14, NULL, 2, 2, 'MONTHLY_PASS', 'CHARGE', 1800000, 0, (LOCALTIMESTAMP(0) - INTERVAL '35 days'), 'VERIFIED'),
-    (15, NULL, 3, 1, 'MONTHLY_PASS', 'CHARGE',  150000, 0, (LOCALTIMESTAMP(0) - INTERVAL '2 days'), 'VERIFIED');
+    ( 1,  1, 1, 'STANDARD_BOOKING', 'CHARGE',   50000,    0, (LOCALTIMESTAMP(0) - INTERVAL '1 hour'), 'VERIFIED'),
+    ( 2,  2, 2, 'STANDARD_BOOKING', 'CHARGE',   80000,    0, (LOCALTIMESTAMP(0) - INTERVAL '2 hours'), 'VERIFIED'),
+    ( 3,  3, 1, 'STANDARD_BOOKING', 'CHARGE',  100000,    0, (LOCALTIMESTAMP(0) - INTERVAL '5 hours'), 'VERIFIED'),
+    ( 4,  4, 1, 'STANDARD_BOOKING', 'CHARGE',   20000,    0, (LOCALTIMESTAMP(0) - INTERVAL '2 days'), 'VERIFIED'),
+    ( 5,  5, 2, 'STANDARD_BOOKING', 'CHARGE',   28000, 3000, (LOCALTIMESTAMP(0) - INTERVAL '3 days'), 'VERIFIED'),
+    ( 6,  6, 2, 'STANDARD_BOOKING', 'CHARGE',   58000,    0, (LOCALTIMESTAMP(0) - INTERVAL '4 days'), 'VERIFIED'),
+    ( 7,  7, 1, 'STANDARD_BOOKING', 'CHARGE',   50000, 5000, (LOCALTIMESTAMP(0) - INTERVAL '5 days'), 'VERIFIED'),
+    ( 8,  8, 2, 'STANDARD_BOOKING', 'CHARGE',   40000,    0, (LOCALTIMESTAMP(0) - INTERVAL '6 days'), 'VERIFIED'),
+    ( 9,  9, 1, 'STANDARD_BOOKING', 'CHARGE',   18000,    0, (LOCALTIMESTAMP(0) - INTERVAL '7 days'), 'VERIFIED'),
+    (10, 10, 2, 'STANDARD_BOOKING', 'CHARGE',   20000, 2000, (LOCALTIMESTAMP(0) - INTERVAL '8 days'), 'VERIFIED'),
+    (11, 11, 2, 'STANDARD_BOOKING', 'CHARGE',   16000,    0, (LOCALTIMESTAMP(0) - INTERVAL '1 hour'), 'PENDING'),
+    (12, 12, 1, 'STANDARD_BOOKING', 'CHARGE',   12000,    0, LOCALTIMESTAMP(0),                    'PENDING');
 INSERT INTO operational_exception
     (exception_id, booking_id, ticket_id, payment_id, exception_category, exception_type, title,
      original_amount, refund_amount, refund_reason, priority, status, retry_count, created_by_staff_id, created_at, updated_at, resolved_at)

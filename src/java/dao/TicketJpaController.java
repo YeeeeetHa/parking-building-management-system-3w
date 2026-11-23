@@ -2,12 +2,10 @@ package dao;
 
 import constants.SQLCommands;
 import dto.Booking;
-import dto.OverstayDebt;
 import dto.Ticket;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Timestamp;
-import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
@@ -15,7 +13,6 @@ import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import lombok.Getter;
 import lombok.Setter;
-import service.OverstayDebtPolicy;
 import utils.FeeCalculator;
 import utils.JpaFactory;
 import utils.ParkingExceptionPolicy;
@@ -142,7 +139,7 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
                     + "  AND p.transaction_type = 'CHARGE' "
                     + "  AND UPPER(BTRIM(p.status)) IN ('PAID', 'COLLECTED', 'VERIFIED') "
                     + "  ORDER BY p.payment_time DESC, p.payment_id DESC LIMIT 1), 0) AS settled_amount, "
-                    + "t.monthly_pass_id, b.customer_id, COALESCE(c.email, '') AS customer_email "
+                    + "b.customer_id, COALESCE(c.email, '') AS customer_email "
                     + "FROM ticket t "
                     + "JOIN booking b ON t.booking_id = b.booking_id "
                     + "JOIN customer c ON c.customer_id = b.customer_id "
@@ -185,8 +182,8 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
             Timestamp targetTimestamp = (Timestamp) row[11];
             Timestamp departureTimestamp = (Timestamp) row[12];
             Timestamp databaseNow = (Timestamp) row[19];
-            Integer customerId = toNullableInt(row[23]);
-            String customerEmail = toStr(row[24]);
+            Integer customerId = toNullableInt(row[22]);
+            String customerEmail = toStr(row[23]);
 
             boolean firstScan = "ACTIVE".equalsIgnoreCase(ticketStatus);
             int graceMinutes = 30;
@@ -210,7 +207,6 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
                 em.getTransaction().rollback();
                 return ScanResult.error(403, "TOKEN_MISMATCH", "Invalid QR token", ticketId);
             }
-            boolean isMonthlyPass = row[22] != null;
             String normalizedDecision = scanDecision != null ? scanDecision.trim().toLowerCase() : "";
             boolean decisionPaid = "paid".equals(normalizedDecision);
             boolean decisionUnpaid = "unpaid".equals(normalizedDecision);
@@ -222,7 +218,7 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
             if (isExpired(bookingStatus)) {
                 em.getTransaction().rollback();
                 return ScanResult.error(409, "BOOKING_EXPIRED",
-                        "Booking has expired; create a walk-in ticket and assign another available slot", ticketId);
+                        "Booking has expired; please create a new booking for an available slot", ticketId);
             }
             if (isCancelled(bookingStatus) || isCancelled(ticketStatus)) {
                 em.getTransaction().rollback();
@@ -246,7 +242,7 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
             return handleCheckout(em, ticketId, bookingId, slotId, slotCode, ticketStatus, bookingStatus,
                     paymentMethod, expectedPlate, bookedVehicleType, customerName, customerId, customerEmail,
                     entryTimestamp, targetTimestamp, departureTimestamp, hasEntry, isPaid, settledAmount,
-                    vehicleTypeId, isMonthlyPass, decisionPaid, decisionUnpaid, trustedStaffCheckout, staffId);
+                    vehicleTypeId, decisionPaid, decisionUnpaid, trustedStaffCheckout, staffId);
         });
         if (result != null && result.isSuccess()) {
             evictTicketAndBookingCaches(ticketId, result.bookingId);
@@ -353,7 +349,7 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
             String expectedPlate, String bookedVehicleType, String customerName, Integer customerId,
             String customerEmail, Timestamp entryTimestamp, Timestamp targetTimestamp,
             Timestamp departureTimestamp, boolean hasEntry, boolean isPaid, BigDecimal settledAmount,
-            int vehicleTypeId, boolean isMonthlyPass, boolean decisionPaid, boolean decisionUnpaid,
+            int vehicleTypeId, boolean decisionPaid, boolean decisionUnpaid,
             boolean trustedStaffCheckout, int staffId) {
         if (!hasEntry && !"CHECKED_IN".equalsIgnoreCase(ticketStatus)) {
             em.getTransaction().rollback();
@@ -367,60 +363,35 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
         Timestamp checkoutAt = new Timestamp(System.currentTimeMillis());
         boolean nextBookingExists = hasNextBooking(em, bookingId, slotId, targetTimestamp);
         PricingrulesJpaController.FeeBreakdown checkoutFee;
-        OverstayDebt unpaidDebt = null;
         String checkoutPaymentMethod = paymentMethod;
 
-        if (isMonthlyPass) {
-            checkoutFee = new PricingrulesJpaController.FeeBreakdown();
-            checkoutFee.finalAmount = BigDecimal.ZERO;
-            checkoutFee.overdueFee = BigDecimal.ZERO;
-            if (!trustedStaffCheckout && !decisionPaid && !decisionUnpaid) {
-                em.getTransaction().rollback();
-                return buildFaceVerifyRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                        entryTimestamp, checkoutAt, checkoutFee, customerName, expectedPlate, bookedVehicleType,
-                        ticketStatus, customerId, paymentMethod, true);
-            }
-        } else {
-            checkoutFee = calculateCheckoutFee(em, ticketId, vehicleTypeId, entryTimestamp, checkoutAt,
-                    nextBookingExists ? departureTimestamp : null);
-            if (isPaid && settledAmount.compareTo(checkoutFee.finalAmount) < 0) {
-                isPaid = false;
-            }
-            BigDecimal remainingDue = checkoutFee.finalAmount.subtract(settledAmount).max(BigDecimal.ZERO);
-            if (remainingDue.signum() == 0) {
-                isPaid = true;
-            }
+        checkoutFee = calculateCheckoutFee(em, ticketId, vehicleTypeId, entryTimestamp, checkoutAt,
+                nextBookingExists ? departureTimestamp : null);
+        if (isPaid && settledAmount.compareTo(checkoutFee.finalAmount) < 0) {
+            isPaid = false;
+        }
+        BigDecimal remainingDue = checkoutFee.finalAmount.subtract(settledAmount).max(BigDecimal.ZERO);
+        if (remainingDue.signum() == 0) {
+            isPaid = true;
+        }
 
-            if (!isPaid && !decisionPaid && !decisionUnpaid) {
-                em.getTransaction().rollback();
-                return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                        entryTimestamp, checkoutAt, checkoutFee, remainingDue, settledAmount, customerName,
-                        expectedPlate, bookedVehicleType, ticketStatus, customerId, paymentMethod);
-            }
-            if (!isPaid && decisionPaid) {
-                checkoutPaymentMethod = ParkingExceptionPolicy.isVnpayMethod(paymentMethod) ? "VNPay" : "Cash";
-                markManualPaymentReceived(em, ticketId, remainingDue, staffId, checkoutPaymentMethod);
-                isPaid = true;
-            }
-            if (!isPaid && decisionUnpaid) {
-                if (!OverstayDebtPolicy.canCreateCashDebt(remainingDue)) {
-                    em.getTransaction().rollback();
-                    return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                            entryTimestamp, checkoutAt, checkoutFee, remainingDue, settledAmount, customerName,
-                            expectedPlate, bookedVehicleType, ticketStatus, customerId, paymentMethod);
-                }
-                checkoutPaymentMethod = "Cash";
-                int debtMinutes = computeDebtMinutes(entryTimestamp, departureTimestamp, checkoutAt);
-                unpaidDebt = createCashDebtAndBlacklist(em, bookingId, customerId,
-                        customerName, customerEmail, expectedPlate, debtMinutes, remainingDue, checkoutAt, staffId);
-            }
-            if (isPaid && !trustedStaffCheckout && ParkingExceptionPolicy.isVnpayMethod(paymentMethod)
-                    && !decisionPaid && !decisionUnpaid) {
-                em.getTransaction().rollback();
-                return buildFaceVerifyRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                        entryTimestamp, checkoutAt, checkoutFee, customerName, expectedPlate, bookedVehicleType,
-                        ticketStatus, customerId, paymentMethod, false);
-            }
+        if (!isPaid && !decisionPaid) {
+            em.getTransaction().rollback();
+            return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
+                    entryTimestamp, checkoutAt, checkoutFee, remainingDue, settledAmount, customerName,
+                    expectedPlate, bookedVehicleType, ticketStatus, customerId, paymentMethod);
+        }
+        if (!isPaid && decisionPaid) {
+            checkoutPaymentMethod = ParkingExceptionPolicy.isVnpayMethod(paymentMethod) ? "VNPay" : "Cash";
+            markManualPaymentReceived(em, ticketId, remainingDue, staffId, checkoutPaymentMethod);
+            isPaid = true;
+        }
+        if (isPaid && !trustedStaffCheckout && ParkingExceptionPolicy.isVnpayMethod(paymentMethod)
+                && !decisionPaid && !decisionUnpaid) {
+            em.getTransaction().rollback();
+            return buildFaceVerifyRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
+                    entryTimestamp, checkoutAt, checkoutFee, customerName, expectedPlate, bookedVehicleType,
+                    ticketStatus, customerId, paymentMethod, false);
         }
 
         if (nativeUpdate(em,
@@ -430,12 +401,10 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
             em.getTransaction().rollback();
             return ScanResult.error(409, "ALREADY_CHECKED_OUT", "Ticket has been checked out", ticketId);
         }
-        if (!isMonthlyPass) {
-            checkoutFee = applyCheckoutPayment(em, ticketId, vehicleTypeId, entryTimestamp, checkoutAt,
-                    departureTimestamp, checkoutPaymentMethod, isPaid);
-        }
+        checkoutFee = applyCheckoutPayment(em, ticketId, vehicleTypeId, entryTimestamp, checkoutAt,
+                departureTimestamp, checkoutPaymentMethod, isPaid);
 
-        int overstayMinutes = !isMonthlyPass && departureTimestamp != null && checkoutAt.after(departureTimestamp)
+        int overstayMinutes = departureTimestamp != null && checkoutAt.after(departureTimestamp)
                 ? (int) Math.max(0L, (checkoutAt.getTime() - departureTimestamp.getTime()) / 60000L) : 0;
         nativeUpdate(em, "UPDATE parking_slot SET status = 'EMPTY' WHERE slot_id = ?", slotId);
         nativeUpdate(em, "UPDATE booking SET status = 'COMPLETED' WHERE booking_id = ?", bookingId);
@@ -457,13 +426,6 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
         BigDecimal creditAmount = settledAmount.subtract(checkoutFee != null ? checkoutFee.finalAmount : BigDecimal.ZERO).max(BigDecimal.ZERO);
         result.creditAmount = creditAmount;
         result.refundAmount = creditAmount;
-        if (unpaidDebt != null) {
-            result.debtCreated = true;
-            result.debtId = unpaidDebt.getOverstayDebtId();
-            result.dueAt = formatDateTime(unpaidDebt.getDueAt());
-            result.debtAmount = unpaidDebt.getAmount();
-            result.message = "Checkout completed; unpaid balance was added to financial blacklist";
-        }
         return result;
     }
 
@@ -500,100 +462,6 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
         result.exitTime = toStr(row[3]);
         result.status = toStr(row[4]);
         return result;
-    }
-
-    private static int computeDebtMinutes(Timestamp entryAt, Timestamp departureAt, Timestamp checkoutAt) {
-        Timestamp ref = departureAt != null ? departureAt : entryAt;
-        if (ref == null || checkoutAt == null) {
-            return 1;
-        }
-        return Math.max(1, (int) ((checkoutAt.getTime() - ref.getTime()) / 60000L));
-    }
-
-    private OverstayDebt createCashDebtAndBlacklist(EntityManager em, int bookingId,
-            Integer customerId, String customerName, String customerEmail, String licensePlate,
-            int overstayMinutes, BigDecimal amount, Timestamp checkoutAt, int staffId) {
-        OverstayDebt existing = queryFirst(em, "SELECT d FROM OverstayDebt d WHERE d.booking.bookingId = ?1",
-                OverstayDebt.class, Integer.valueOf(bookingId));
-        if (existing != null) {
-            if ("PENDING".equalsIgnoreCase(existing.getStatus())
-                    || "BLACKLISTED".equalsIgnoreCase(existing.getStatus())) {
-                ensureFinancialBlacklist(em, existing, bookingId, customerId, customerName, customerEmail, licensePlate, staffId);
-                return existing;
-            }
-            throw new IllegalStateException("This booking already has a settled overstay debt.");
-        }
-        OverstayDebt debt = new OverstayDebt();
-        debt.setBooking(em.getReference(Booking.class, bookingId));
-        debt.setTicket(null);
-        debt.setOverstayMinutes(Math.max(1, overstayMinutes));
-        BigDecimal finalAmount = amount;
-        if (finalAmount != null && finalAmount.compareTo(BigDecimal.ZERO) > 0
-                && finalAmount.compareTo(new BigDecimal("10000")) < 0) {
-            finalAmount = new BigDecimal("10000");
-        }
-        debt.setAmount(finalAmount);
-        debt.setDueAt(new Date(checkoutAt.getTime()));
-        debt.setStatus("BLACKLISTED");
-        debt.setCreatedAt(new Date(checkoutAt.getTime()));
-        em.persist(debt);
-        em.flush();
-        ensureFinancialBlacklist(em, debt, bookingId, customerId, customerName, customerEmail, licensePlate, staffId);
-        return debt;
-    }
-
-    private void ensureFinancialBlacklist(EntityManager em, OverstayDebt debt, int bookingId,
-            Integer customerId, String customerName, String customerEmail, String licensePlate, int staffId) {
-        Integer existingId = toNullableInt(nativeScalar(em,
-                "SELECT blacklist_id FROM blacklist_entry "
-                + "WHERE entry_type = 'FINANCIAL' AND source_debt_id = ? LIMIT 1 FOR UPDATE",
-                debt.getOverstayDebtId()));
-        if (existingId != null) {
-            debt.setBlacklistId(existingId);
-            debt.setStatus("BLACKLISTED");
-            em.flush();
-            return;
-        }
-
-        Object[] bookingRefs = nativeSingleRow(em,
-                "SELECT customer_id, vehicle_id FROM booking WHERE booking_id = ?", bookingId);
-        Integer linkedCustomerId = bookingRefs != null ? toNullableInt(bookingRefs[0]) : customerId;
-        Integer linkedVehicleId = bookingRefs != null ? toNullableInt(bookingRefs[1]) : null;
-        String cleanEmail = BlacklistJpaController.normalizeEmail(customerEmail);
-        String cleanPlate = BlacklistJpaController.normalizePlate(licensePlate);
-        if (cleanEmail != null && cleanEmail.isEmpty()) {
-            cleanEmail = null;
-        }
-        if (cleanPlate != null && cleanPlate.isEmpty()) {
-            cleanPlate = null;
-        }
-        String subjectName = (linkedCustomerId == null)
-                ? (customerName == null || customerName.trim().isEmpty() ? "Customer" : customerName.trim())
-                : null;
-        String subjectEmail = (linkedCustomerId == null) ? cleanEmail : null;
-        String subjectPlate = (linkedVehicleId == null) ? cleanPlate : null;
-
-        int blacklistId = toInt(nativeScalar(em,
-                "INSERT INTO blacklist_entry (entry_type, status, customer_id, vehicle_id, source_debt_id, "
-                + "booking_id, subject_name, subject_email, subject_plate, reason, created_at, updated_at) "
-                + "VALUES ('FINANCIAL', 'ACTIVE', ?, ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) "
-                + "RETURNING blacklist_id",
-                linkedCustomerId, linkedVehicleId, debt.getOverstayDebtId(), bookingId,
-                subjectName, subjectEmail, subjectPlate,
-                OverstayDebtPolicy.blacklistReason(debt.getAmount(), Integer.valueOf(bookingId))));
-        nativeUpdate(em,
-                "INSERT INTO audit_log (staff_id, action, target_type, target_id, detail, created_at) "
-                + "VALUES (?, 'BLACKLIST_FINANCIAL_CREATED', 'Blacklist', ?, ?, LOCALTIMESTAMP(0))",
-                staffId, String.valueOf(blacklistId),
-                "source_debt_id=" + debt.getOverstayDebtId() + "; booking_id=" + bookingId);
-
-        debt.setBlacklistId(Integer.valueOf(blacklistId));
-        debt.setStatus("BLACKLISTED");
-        em.flush();
-    }
-
-    private static String formatDateTime(Date value) {
-        return value == null ? "" : new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX").format(value);
     }
 
     private ScanResult buildPaymentRequiredResult(int ticketId, int bookingId, String slotCode,
@@ -839,24 +707,11 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
     }
 
     public TicketView createTicketForBooking(int bookingId, String paymentMethod, long amount, boolean paid) {
-        return createBookingTicket(bookingId, paymentMethod, amount, paid, null);
-    }
-
-    public TicketView createTicketForMonthlyPass(int bookingId, int monthlyPassId) {
-        return createBookingTicket(bookingId, "Monthly Pass", 0L, true, monthlyPassId);
-    }
-
-    private TicketView createBookingTicket(int bookingId, String paymentMethod, long amount,
-            boolean paid, Integer monthlyPassId) {
         synchronized (TICKET_LOCK) {
             return inTx(em -> {
                 TicketView existing = findByBookingIdInTx(em, bookingId);
                 if (existing != null) {
-                    if (monthlyPassId != null) {
-                        nativeUpdate(em, SQLCommands.PAYMENT_ATTACH_MONTHLY_PASS_TICKET_NATIVE, monthlyPassId, existing.ticketId);
-                    } else {
-                        ensurePayment(em, existing.ticketId, paymentMethod, amount, paid);
-                    }
+                    ensurePayment(em, existing.ticketId, paymentMethod, amount, paid);
                     if (toStr(existing.getTicketCode()).isEmpty() || toStr(existing.getClaimToken()).isEmpty()) {
                         String code = QRUtils.generateTicketCode();
                         String claim = QRUtils.generateToken();
@@ -878,19 +733,14 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
                 String claimToken = QRUtils.generateToken();
                 String token = QRUtils.deriveToken(ticketCode);
                 int vehicleId = toInt(bookingRow[3]);
-                int ticketId = toInt(monthlyPassId == null
-                        ? nativeScalar(em, SQLCommands.PAYMENT_INSERT_TICKET_NATIVE,
-                                bookingId, vehicleId, token, "BOOKING_ID=" + bookingId)
-                        : nativeScalar(em, SQLCommands.PAYMENT_INSERT_MONTHLY_PASS_TICKET_NATIVE,
-                                bookingId, vehicleId, token, "BOOKING_ID=" + bookingId, monthlyPassId));
+                int ticketId = toInt(nativeScalar(em, SQLCommands.PAYMENT_INSERT_TICKET_NATIVE,
+                        bookingId, vehicleId, token, "BOOKING_ID=" + bookingId));
 
                 String qrText = QRUtils.buildQrText(ticketId, token);
                 nativeUpdate(em, "UPDATE ticket SET qr_code = ?, ticket_code = ?, guest_claim_token = ? WHERE ticket_id = ?",
                         qrText, ticketCode, claimToken, ticketId);
 
-                if (monthlyPassId == null) {
-                    ensurePayment(em, ticketId, paymentMethod, amount, paid);
-                }
+                ensurePayment(em, ticketId, paymentMethod, amount, paid);
 
                 TicketView view = new TicketView(ticketId, bookingId, qrText, "ACTIVE", toStr(bookingRow[1]));
                 view.setTicketCode(ticketCode);
@@ -996,9 +846,7 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
     }
 
     private int ensurePaymentMethod(EntityManager em, String paymentMethod) {
-        String normalized = "VNPay".equalsIgnoreCase(paymentMethod) ? "VNPay"
-                : ("MonthlyPass".equalsIgnoreCase(paymentMethod) || "Monthly Pass".equalsIgnoreCase(paymentMethod)
-                ? "Monthly Pass" : "Cash");
+        String normalized = "VNPay".equalsIgnoreCase(paymentMethod) ? "VNPay" : "Cash";
         Integer existing = toNullableInt(nativeScalar(em, SQLCommands.PAYMENT_METHOD_ID_BY_NAME_NATIVE, normalized));
         return existing != null ? existing.intValue()
                 : toInt(nativeScalar(em, SQLCommands.PAYMENT_INSERT_METHOD_NATIVE, normalized));

@@ -23,11 +23,9 @@ import dao.BookingJpaController;
 import dao.CustomerIssueJpaController;
 import dao.CustomerJpaController;
 import dao.IssueAttachmentJpaController;
-import dao.MonthlyPassJpaController;
 import dto.Booking;
 import dto.CaseAttachment;
 import dto.Customer;
-import dto.MonthlyPass;
 import dto.SupportCase;
 import dto.Ticket;
 import utils.GmailNotifier;
@@ -62,7 +60,6 @@ public class CustomerIssueController extends BaseHttpServlet {
     private final IssueAttachmentJpaController issueAttachmentDao = JpaFactory.get(IssueAttachmentJpaController.class);
     private final CustomerJpaController customerDao = JpaFactory.get(CustomerJpaController.class);
     private final BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
-    private final MonthlyPassJpaController monthlyPassDao = JpaFactory.get(MonthlyPassJpaController.class);
     private final AuditlogJpaController auditLogDao = JpaFactory.get(AuditlogJpaController.class);
 
     @Override
@@ -148,8 +145,6 @@ public class CustomerIssueController extends BaseHttpServlet {
 
         Integer bookingId = CustomerIssueSupport.positiveInteger(
                 CustomerIssueSupport.value(request, body, "bookingId"));
-        Integer passId = CustomerIssueSupport.positiveInteger(
-                CustomerIssueSupport.value(request, body, "passId"));
         String issueType = CustomerIssueSupport.trim(
                 CustomerIssueSupport.value(request, body, "issueType"));
         String description = CustomerIssueSupport.trim(
@@ -164,9 +159,9 @@ public class CustomerIssueController extends BaseHttpServlet {
                     "A description between 1 and 1000 characters is required.");
             return;
         }
-        if (bookingId == null && passId == null) {
+        if (bookingId == null) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "An issue must be linked to a booking or a monthly pass.");
+                    "An issue must be linked to a booking.");
             return;
         }
 
@@ -191,38 +186,21 @@ public class CustomerIssueController extends BaseHttpServlet {
         issue.setPriority(CustomerIssueSupport.computePriority(issueType, description));
         issue.setStatus("OPEN");
 
-        if (bookingId != null) {
-            Booking booking = bookingDao.findBookingDetails(bookingId);
-            if (booking == null) {
-                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Booking not found.");
-                return;
-            }
-            boolean owns = booking.getCustomer() != null
-                    && customerId.equals(booking.getCustomer().getCustomerId());
-            if (!owns) {
-                JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
-                        "This booking does not belong to the signed-in account.");
-                return;
-            }
-            issue.setBooking(booking);
-            Ticket ticket = issueDao.findLatestTicketByBookingId(bookingId);
-            if (ticket != null) issue.setTicket(ticket);
+        Booking booking = bookingDao.findBookingDetails(bookingId);
+        if (booking == null) {
+            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Booking not found.");
+            return;
         }
-        if (passId != null) {
-            MonthlyPass pass = monthlyPassDao.findMonthlyPass(passId);
-            if (pass == null) {
-                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Monthly pass not found.");
-                return;
-            }
-            boolean owns = pass.getCustomer() != null
-                    && customerId.equals(pass.getCustomer().getCustomerId());
-            if (!owns) {
-                JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
-                        "This monthly pass does not belong to the signed-in account.");
-                return;
-            }
-            issue.setPass(pass);
+        boolean owns = booking.getCustomer() != null
+                && customerId.equals(booking.getCustomer().getCustomerId());
+        if (!owns) {
+            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
+                    "This booking does not belong to the signed-in account.");
+            return;
         }
+        issue.setBooking(booking);
+        Ticket ticket = issueDao.findLatestTicketByBookingId(bookingId);
+        if (ticket != null) issue.setTicket(ticket);
 
         Integer issueId = issueDao.createIssue(issue);
         if (!attachmentParts.isEmpty()) {

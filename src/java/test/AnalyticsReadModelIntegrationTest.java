@@ -100,7 +100,7 @@ public class AnalyticsReadModelIntegrationTest {
                     "floor breakdown matches total revenue");
             require(sumSettledSources(report.bySource).compareTo(report.revenue.settledAmount) == 0,
                     "source breakdown splits overdue without changing settled total");
-            require(options.revenueSources.size() == 5, "revenue source options");
+            require(options.revenueSources.size() == 3, "revenue source options");
             require(!options.revenueSources.contains("ADJUSTMENT"),
                     "adjustment is hidden from revenue source options");
             require(!options.buildings.isEmpty(), "building options");

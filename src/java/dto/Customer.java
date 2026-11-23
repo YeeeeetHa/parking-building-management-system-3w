@@ -77,9 +77,6 @@ public class Customer implements Serializable {
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "customerId")
     private List<Vehicle> vehicleList;
 
-    @OneToMany(cascade = CascadeType.ALL, mappedBy = "customer")
-    private List<MonthlyPass> monthlyPassList;
-
     @OneToMany(mappedBy = "customer")
     private List<Booking> bookingList;
 

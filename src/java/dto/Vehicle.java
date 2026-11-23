@@ -64,9 +64,6 @@ public class Vehicle implements Serializable {
     @OneToMany(mappedBy = "vehicle")
     private List<Booking> bookingList;
 
-    @OneToMany(mappedBy = "vehicle")
-    private List<MonthlyPass> monthlyPassList;
-
     @JoinColumn(name = "customer_id", referencedColumnName = "customer_id")
     @ManyToOne(optional = true)
     private Customer customerId;

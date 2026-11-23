@@ -5,7 +5,6 @@ import dao.exceptions.NonexistentEntityException;
 import dao.exceptions.PreexistingEntityException;
 import dto.Booking;
 import dto.Customer;
-import dto.MonthlyPass;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -65,20 +64,13 @@ public class CustomerJpaController extends BaseJpaDao<Customer, Integer> {
         public Date startDate;
         public Date endExclusive;
         public Integer minBookings;
-        public Integer minPasses;
     }
 
     public static class ActivityCounts {
         private final Map<Integer, Integer> bookingCounts = new HashMap<Integer, Integer>();
-        private final Map<Integer, Integer> passCounts = new HashMap<Integer, Integer>();
 
         public int bookingsFor(Integer customerId) {
             Integer value = bookingCounts.get(customerId);
-            return value == null ? 0 : value.intValue();
-        }
-
-        public int passesFor(Integer customerId) {
-            Integer value = passCounts.get(customerId);
             return value == null ? 0 : value.intValue();
         }
     }
@@ -127,11 +119,6 @@ public class CustomerJpaController extends BaseJpaDao<Customer, Integer> {
                     Object[].class).setParameter("ids", ids).getResultList()) {
                 if (row[0] != null) counts.bookingCounts.put((Integer) row[0], toInt(row[1]));
             }
-            for (Object[] row : em.createQuery(
-                    "SELECT p.customer.customerId, COUNT(p) FROM MonthlyPass p WHERE p.customer.customerId IN :ids GROUP BY p.customer.customerId",
-                    Object[].class).setParameter("ids", ids).getResultList()) {
-                if (row[0] != null) counts.passCounts.put((Integer) row[0], toInt(row[1]));
-            }
             return counts;
         });
     }
@@ -163,13 +150,6 @@ public class CustomerJpaController extends BaseJpaDao<Customer, Integer> {
             bookingCount.select(cb.count(booking));
             bookingCount.where(cb.equal(booking.get("customer"), customer));
             predicates.add(cb.ge(bookingCount, filter.minBookings.longValue()));
-        }
-        if (filter.minPasses != null) {
-            Subquery<Long> passCount = query.subquery(Long.class);
-            Root<MonthlyPass> pass = passCount.from(MonthlyPass.class);
-            passCount.select(cb.count(pass));
-            passCount.where(cb.equal(pass.get("customer"), customer));
-            predicates.add(cb.ge(passCount, filter.minPasses.longValue()));
         }
         return predicates;
     }

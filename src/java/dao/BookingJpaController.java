@@ -68,7 +68,7 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
         return inTx(em -> {
             String sourceType = normalizeSourceType(booking.getSourceType());
             booking.setSourceType(sourceType);
-            boolean isStaffCreated = "STAFF".equals(sourceType) || "WALK_IN".equals(sourceType);
+            boolean isStaffCreated = "STAFF".equals(sourceType);
             Integer accountCustomerId = booking.getCustomer() == null ? null : booking.getCustomer().getCustomerId();
             String email = booking.getCustomerEmail();
             String cleanEmail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
@@ -91,11 +91,7 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                     + "  EXISTS (SELECT 1 FROM vehicle v WHERE v.customer_id = c.customer_id "
                     + "    AND (be.vehicle_id = v.vehicle_id OR "
                     + "    (be.subject_plate IS NOT NULL AND " + String.format(NORM_PLATE, "be.subject_plate")
-                    + "      = " + String.format(NORM_PLATE, "v.license_plate") + "))) OR "
-                    + "  EXISTS (SELECT 1 FROM monthly_pass mp JOIN vehicle mv ON mv.vehicle_id = mp.vehicle_id "
-                    + "    WHERE mp.customer_id = c.customer_id AND (be.vehicle_id = mv.vehicle_id OR "
-                    + "    (be.subject_plate IS NOT NULL AND " + String.format(NORM_PLATE, "be.subject_plate")
-                    + "      = " + String.format(NORM_PLATE, "mv.license_plate") + ")))"
+                    + "      = " + String.format(NORM_PLATE, "v.license_plate") + ")))"
                     + ")))",
                     cleanEmail, cleanEmail, plate, plate, accountCustomerId, accountCustomerId,
                     accountCustomerId, accountCustomerId, cleanEmail, cleanEmail));
@@ -182,7 +178,7 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                     + " AND ? < COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours')) "
                     + "OR EXISTS (SELECT 1 FROM ticket t WHERE t.booking_id = b.booking_id "
                     + "AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
-                    + "AND UPPER(BTRIM(COALESCE(t.status, ''))) NOT IN ('CANCELLED','CHECKED_OUT','LOST_CARD')))",
+                    + "AND UPPER(BTRIM(COALESCE(t.status, ''))) NOT IN ('CANCELLED','CHECKED_OUT')))",
                     booking.getSlotId().getSlotId(), paddedEnd, paddedStart)) > 0L) {
                 em.getTransaction().rollback();
                 return -1;
@@ -212,7 +208,7 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
             return "CUSTOMER";
         }
         String normalized = sourceType.trim().toUpperCase(Locale.ROOT);
-        return ("STAFF".equals(normalized) || "WALK_IN".equals(normalized)) ? normalized : "CUSTOMER";
+        return "STAFF".equals(normalized) ? normalized : "CUSTOMER";
     }
 
     public boolean hasVehicleConflict(String licensePlate, Date targetTime, Date departureTime) {
@@ -735,9 +731,7 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
 
     private void upsertBookingPayment(EntityManager em, int bookingId, String methodName,
             String vnpayTxnRef, String sourceType) {
-        String normalizedMethod = "VNPay".equalsIgnoreCase(methodName) ? "VNPay"
-                : ("MonthlyPass".equalsIgnoreCase(methodName) || "Monthly Pass".equalsIgnoreCase(methodName)
-                ? "Monthly Pass" : "Cash");
+        String normalizedMethod = "VNPay".equalsIgnoreCase(methodName) ? "VNPay" : "Cash";
         Integer methodId = toNullableInt(nativeScalar(em, SQLCommands.PAYMENT_METHOD_ID_BY_NAME_NATIVE, normalizedMethod));
         if (methodId == null) {
             methodId = toInt(nativeScalar(em, SQLCommands.PAYMENT_INSERT_METHOD_NATIVE, normalizedMethod));

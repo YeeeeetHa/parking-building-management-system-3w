@@ -254,8 +254,8 @@ export default function StaffDashboardPage() {
               </div>
             </div>
             <div className="d-flex flex-wrap gap-2">
-              <Link to="/staff/walk-in" className="btn btn-sm btn-success">
-                Walk-in
+              <Link to="/staff/book" className="btn btn-sm btn-success">
+                Create Booking
               </Link>
               {(role === 'staff' || role === 'attendant') && (
                 <>

@@ -49,14 +49,6 @@ public class Payment implements Serializable {
     @ManyToOne(optional = true)
     private Ticket ticket;
 
-    @JoinColumn(name = "pass_renewal_id", referencedColumnName = "renewal_id")
-    @ManyToOne(optional = true)
-    private MonthlyPassRenewal passRenewal;
-
-    @JoinColumn(name = "overstay_debt_id", referencedColumnName = "overstay_debt_id")
-    @ManyToOne(optional = true)
-    private OverstayDebt overstayDebt;
-
     @JoinColumn(name = "parent_payment_id", referencedColumnName = "payment_id")
     @ManyToOne(optional = true)
     private Payment parentPayment;

@@ -69,14 +69,7 @@ function BookingRowComponent({
             </div>
           )}
           <div className="mt-1">
-            {booking.isMonthlyPass ||
-            booking.paymentMethod === 'MONTHLY_PASS' ||
-            booking.bookingType === 'MONTHLY_PASS' ? (
-              <span className="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
-                <i className="bi bi-upc-scan me-1" />
-                Monthly Pass Check-In
-              </span>
-            ) : (booking.customerId && booking.customerId > 0) ||
+            {(booking.customerId && booking.customerId > 0) ||
               booking.bookingType === 'ACCOUNT_LINKED' ? (
               <span className="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1">
                 <i className="bi bi-person-check-fill me-1" />
@@ -85,7 +78,7 @@ function BookingRowComponent({
             ) : (
               <span className="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 px-2 py-1">
                 <i className="bi bi-person me-1" />
-                Guest / Walk-In
+                Guest
               </span>
             )}
           </div>

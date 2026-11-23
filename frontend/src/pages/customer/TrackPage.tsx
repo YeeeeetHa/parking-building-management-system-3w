@@ -581,7 +581,7 @@ function BookingCard({
         )}
 
         <InfoRow label="Booked On" value={new Date(b.createdAt).toLocaleDateString('vi-VN')} />
-        <InfoRow label="Booking Type" value={b.bookingType === 'WALK_IN' ? 'Walk-in' : b.bookingType === 'MONTHLY_PASS' ? 'Monthly Pass' : 'Online'} />
+        <InfoRow label="Booking Type" value="Online" />
 
         <div className={styles.infoRow}>
           <span className={styles.infoLabel}>Payment</span>

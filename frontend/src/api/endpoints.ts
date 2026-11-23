@@ -35,8 +35,6 @@ export const ENDPOINTS = {
     pricingRules: '/api/v1/public/pricing-rules',
     vehicleTypes: '/api/v1/public/vehicle-types',
     slotsSummary: '/api/v1/public/slots/summary',
-    monthlyPassPlans: '/api/v1/public/monthly-pass-plans',
-    monthlyPassCheck: '/api/v1/public/monthly-passes/check',
     feedback: '/api/v1/public/feedback',
     ticketUse: '/api/v1/public/tickets/use',
     ticketQr: (id: string | number) => `/api/v1/public/tickets/${enc(id)}/qr`,
@@ -72,13 +70,6 @@ export const ENDPOINTS = {
     markAllNotificationsRead: '/api/v1/customer/notifications/read-all',
     issues: '/api/v1/customer/issues',
     issueById: (id: string | number) => `/api/v1/customer/issues/${enc(id)}`,
-    monthlyPasses: '/api/v1/customer/monthly-passes',
-    monthlyPassEligibility: '/api/v1/customer/monthly-passes/eligibility',
-    monthlyPassAction: (id: string | number, action: 'renew' | 'pay' | 'suspend' | 'resume' | 'deactivate') =>
-      `/api/v1/customer/monthly-passes/${enc(id)}/${action}`,
-    monthlyPassLicensePlate: (id: string | number) => `/api/v1/customer/monthly-passes/${enc(id)}/license-plate`,
-    overstayDebts: '/api/v1/customer/overstay-debts',
-    payOverstayDebt: (id: string | number) => `/api/v1/customer/overstay-debts/${enc(id)}/pay`,
   },
   me: {
     profile: '/api/v1/me/profile',
@@ -119,12 +110,6 @@ export const ENDPOINTS = {
     relocate: (id: string | number) => `/api/v1/bookings/${enc(id)}/relocate`,
     relocationSuggestions: (id: string | number) => `/api/v1/bookings/${enc(id)}/relocation-suggestions`,
   },
-  walkIns: {
-    root: '/api/v1/walk-ins',
-    availableSlots: '/api/v1/walk-ins/available-slots',
-    autoPick: '/api/v1/walk-ins/available-slots/auto-pick',
-    qrCards: '/api/v1/walk-ins/qr-cards',
-  },
   gate: {
     face: '/api/v1/gate/face',
     qrScan: '/api/v1/gate/qr/scan',
@@ -137,22 +122,6 @@ export const ENDPOINTS = {
   vehicles: {
     root: '/api/v1/vehicles',
     active: '/api/v1/vehicles/active',
-  },
-  monthlyPasses: {
-    root: '/api/v1/monthly-passes',
-    action: (id: string | number, action: 'renew' | 'suspend' | 'resume' | 'deactivate') =>
-      `/api/v1/monthly-passes/${enc(id)}/${action}`,
-    licensePlate: (id: string | number) => `/api/v1/monthly-passes/${enc(id)}/license-plate`,
-  },
-  monthlyPassPlans: {
-    root: '/api/v1/monthly-pass-plans',
-    byId: (id: string | number) => `/api/v1/monthly-pass-plans/${enc(id)}`,
-  },
-  overstayDebts: {
-    root: '/api/v1/overstay-debts',
-    markPaid: (id: string | number) => `/api/v1/overstay-debts/${enc(id)}/mark-paid`,
-    waive: (id: string | number) => `/api/v1/overstay-debts/${enc(id)}/waive`,
-    paymentRequest: (id: string | number) => `/api/v1/overstay-debts/${enc(id)}/payment-request`,
   },
   blacklist: {
     root: '/api/v1/blacklist',

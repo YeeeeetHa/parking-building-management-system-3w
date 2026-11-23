@@ -24,12 +24,9 @@ public class CustomerIssueJpaController extends BaseJpaDao<SupportCase, Integer>
         issue.setUpdatedAt(now);
         issue.setStatus(FeedbackJpaController.normalizeStatus(issue.getStatus()));
         issue.setPriority(FeedbackJpaController.normalizePriority(issue.getPriority()));
-        // Enforce CK_sc_issue_anchor: keep only one anchor (ticket > booking > pass)
+        // Enforce CK_sc_issue_anchor: keep only one anchor (ticket > booking)
         if (issue.getTicket() != null) {
             issue.setBooking(null);
-            issue.setPass(null);
-        } else if (issue.getBooking() != null) {
-            issue.setPass(null);
         }
         persistEntity(issue);
         return issue.getCaseId();

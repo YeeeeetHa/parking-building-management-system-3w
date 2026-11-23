@@ -11,7 +11,6 @@ type SessionInfo = {
   customerId?: number | null
   accountCustomer?: boolean
   ticketId?: number | null
-  passId?: number | null
   licensePlate?: string
   slotCode?: string
   areaCode?: string
@@ -20,8 +19,6 @@ type SessionInfo = {
   entryTime?: string
   expectedCheckOutAt?: string
   departureTime?: string
-  startDate?: string
-  endDate?: string
 }
 
 type IssueAttachment = {
@@ -42,7 +39,6 @@ type CustomerIssue = {
   staffNote: string
   staffAction: string
   bookingId: number | null
-  passId: number | null
   ticketId: number | null
   licensePlate: string
   customerName: string
@@ -199,7 +195,7 @@ export default function CustomerIssuesPage() {
     'desc',
     {
       priority: (i) => PRIORITY_RANK[(i.priority || '').toLowerCase()] || 0,
-      session: (i) => i.session?.slotCode || (i.session?.passId ? `Pass #${i.session.passId}` : ''),
+      session: (i) => i.session?.slotCode || '',
     }
   )
 
@@ -293,15 +289,10 @@ export default function CustomerIssuesPage() {
     try {
       const params = new URLSearchParams()
       params.append('paymentDecision', paymentDecision)
-      const res = await requestJson<{ overstayMinutes?: number; penaltyAmount?: number; debtCreated?: boolean; debtId?: number; amount?: number }>(
+      const res = await requestJson<{ overstayMinutes?: number; penaltyAmount?: number; amount?: number }>(
         `${ENDPOINTS.bookings.checkOut(selected.session.bookingId)}?${params.toString()}`, { method: 'POST' })
       setCheckoutConfirm(false)
-      if (res.debtCreated) {
-        setCheckoutResult({
-          tone: 'warning',
-          message: `Vehicle checked out with ${Number(res.amount || res.penaltyAmount || 0).toLocaleString('vi-VN')} VND unpaid. Debt #${res.debtId ?? '-'} and a financial blacklist restriction were created immediately.`,
-        })
-      } else if (Number(res.penaltyAmount || 0) > 0) {
+      if (Number(res.penaltyAmount || 0) > 0) {
         setCheckoutResult({
           tone: 'warning',
           message: `Overstay detected. Penalty: ${Number(res.penaltyAmount).toLocaleString('vi-VN')} VND (${res.overstayMinutes ?? 0} minutes late).`,
@@ -420,7 +411,7 @@ export default function CustomerIssuesPage() {
       <header className="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 sp-account-safe-header">
         <div>
           <h1 className="h3 fw-bold text-dark m-0">Customer Issues</h1>
-          <p className="small text-muted m-0">Operational incidents tied to a booking or pass — reply, check-out, relocate, resolve, or escalate.</p>
+          <p className="small text-muted m-0">Operational incidents tied to a booking — reply, check-out, relocate, resolve, or escalate.</p>
         </div>
       </header>
 
@@ -527,7 +518,7 @@ export default function CustomerIssuesPage() {
                   <td>{label(i.issueType)}</td>
                   <td>{priorityBadge(i.priority)}</td>
                   <td>{statusBadge(i.status)}</td>
-                  <td>{i.session?.slotCode ? `${i.session.slotCode}${i.session.areaCode ? ' (' + i.session.areaCode + ')' : ''}` : (i.session?.passId ? `Pass #${i.session.passId}` : '-')}</td>
+                  <td>{i.session?.slotCode ? `${i.session.slotCode}${i.session.areaCode ? ' (' + i.session.areaCode + ')' : ''}` : '-'}</td>
                   <td>{formatDate(i.createdAt)}</td>
                   <td><button className="btn btn-sm btn-outline-primary" onClick={() => openDetail(i)}>Open</button></td>
                 </tr>
@@ -583,43 +574,34 @@ export default function CustomerIssuesPage() {
               </div>
             )}
 
-            {selected.session && (selected.session.bookingId || selected.session.passId) && (
+            {selected.session && selected.session.bookingId && (
               <div className="p-3 mb-3 rounded border" style={{ background: '#f8fafc' }}>
                 <h6 className="fw-bold mb-2">Linked session</h6>
-                {selected.session.bookingId ? (
-                  <>
-                    <div className="row small">
-                      <div className="col-6">Booking: <strong>#{selected.session.bookingId}</strong></div>
-                      <div className="col-6">Slot: <strong>{selected.session.slotCode || '-'}</strong> ({selected.session.areaCode || '-'})</div>
-                      <div className="col-6">Status: <strong>{selected.session.status || '-'}</strong></div>
-                      <div className="col-6">Entry: <strong>{formatDate(selected.session.entryTime)}</strong></div>
-                      <div className="col-6">Expected out: <strong>{formatDate(selected.session.departureTime || selected.session.expectedCheckOutAt)}</strong></div>
-                    </div>
-                    {!isActionIssue && (
-                      <div className="d-flex gap-2 mt-3 flex-wrap">
-                        <button className="btn btn-sm btn-outline-dark" onClick={handleCheckoutClick} disabled={busy || !selected.session.bookingId}>
-                          <i className="bi bi-box-arrow-right me-1" />Check-out
-                        </button>
-                        <button className="btn btn-sm btn-outline-dark" onClick={suggestRelocate} disabled={busy}>
-                          <i className="bi bi-arrows-move me-1" />Relocate
-                        </button>
-                      </div>
-                    )}
-                    {suggestion && (
-                      <div className="alert alert-info mt-3 mb-0 py-2 small">
-                        {suggestion.slotId
-                          ? <>Suggested slot: <strong>{suggestion.slotCode}</strong> ({suggestion.areaCode}). {suggestion.message}</>
-                          : suggestion.message}
-                        {suggestion.slotId ? (
-                          <button className="btn btn-sm btn-primary ms-2" onClick={executeRelocate} disabled={busy}>Confirm relocate</button>
-                        ) : null}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="small">
-                    Pass: <strong>#{selected.session.passId}</strong> · Plate: {selected.session.licensePlate || '-'} ·
-                    {formatDate(selected.session.startDate)} → {formatDate(selected.session.endDate)}
+                <div className="row small">
+                  <div className="col-6">Booking: <strong>#{selected.session.bookingId}</strong></div>
+                  <div className="col-6">Slot: <strong>{selected.session.slotCode || '-'}</strong> ({selected.session.areaCode || '-'})</div>
+                  <div className="col-6">Status: <strong>{selected.session.status || '-'}</strong></div>
+                  <div className="col-6">Entry: <strong>{formatDate(selected.session.entryTime)}</strong></div>
+                  <div className="col-6">Expected out: <strong>{formatDate(selected.session.departureTime || selected.session.expectedCheckOutAt)}</strong></div>
+                </div>
+                {!isActionIssue && (
+                  <div className="d-flex gap-2 mt-3 flex-wrap">
+                    <button className="btn btn-sm btn-outline-dark" onClick={handleCheckoutClick} disabled={busy || !selected.session.bookingId}>
+                      <i className="bi bi-box-arrow-right me-1" />Check-out
+                    </button>
+                    <button className="btn btn-sm btn-outline-dark" onClick={suggestRelocate} disabled={busy}>
+                      <i className="bi bi-arrows-move me-1" />Relocate
+                    </button>
+                  </div>
+                )}
+                {suggestion && (
+                  <div className="alert alert-info mt-3 mb-0 py-2 small">
+                    {suggestion.slotId
+                      ? <>Suggested slot: <strong>{suggestion.slotCode}</strong> ({suggestion.areaCode}). {suggestion.message}</>
+                      : suggestion.message}
+                    {suggestion.slotId ? (
+                      <button className="btn btn-sm btn-primary ms-2" onClick={executeRelocate} disabled={busy}>Confirm relocate</button>
+                    ) : null}
                   </div>
                 )}
               </div>
@@ -846,9 +828,9 @@ export default function CustomerIssuesPage() {
       {checkoutConfirm && selected && (
         <Modal onClose={() => !busy && setCheckoutConfirm(false)}>
           <div className="p-4" style={{ minWidth: 360 }}>
-            <h5 className="fw-bold mb-1">Choose Checkout Payment</h5>
+            <h5 className="fw-bold mb-1">Confirm Checkout Payment</h5>
             <p className="small text-muted mb-3">
-              Confirm cash collection or record the balance as unpaid. Unpaid creates an immediate debt and financial blacklist for either a guest or account customer.
+              Confirm cash collection to complete check-out for this booking.
             </p>
             <div className="border rounded-3 p-3 mb-3 bg-light small">
               <div className="d-flex justify-content-between py-1">
@@ -869,9 +851,6 @@ export default function CustomerIssuesPage() {
               </div>
             </div>
             <div className="d-flex gap-2 flex-wrap">
-              <button className="btn btn-outline-warning fw-semibold flex-grow-1" onClick={() => chooseCheckoutDecision('unpaid')} disabled={busy}>
-                Unpaid
-              </button>
               <button className="btn btn-success fw-semibold flex-grow-1" onClick={() => chooseCheckoutDecision('paid')} disabled={busy}>
                 {busy ? 'Processing...' : 'Cash Paid'}
               </button>

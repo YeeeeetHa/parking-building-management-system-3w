@@ -7,7 +7,6 @@ import dao.BlacklistJpaController;
 import dao.CustomerJpaController;
 import dto.Booking;
 import dto.Customer;
-import dto.MonthlyPass;
 import dto.Vehicle;
 import utils.AuthUtils;
 import utils.JpaFactory;
@@ -155,7 +154,6 @@ public class CustomerManagementController extends BaseHttpServlet {
         filter.startDate = parseDateParam(request.getParameter("startDate"), false);
         filter.endExclusive = parseDateParam(request.getParameter("endDate"), true);
         filter.minBookings = parseOptionalNonNegativeInt(request.getParameter("minBookings"));
-        filter.minPasses = parseOptionalNonNegativeInt(request.getParameter("minPasses"));
 
         int total = customerDao.countDirectory(filter);
         int totalPages = total == 0 ? 0 : (int) Math.ceil(total / (double) pageSize);
@@ -185,7 +183,6 @@ public class CustomerManagementController extends BaseHttpServlet {
                 "isLocked", c.getLockedUntil() != null && c.getLockedUntil().after(now),
                 "failedAttempts", c.getFailedAttempts() != null ? c.getFailedAttempts() : 0,
                 "totalBookings", activity.bookingsFor(c.getCustomerId()),
-                "totalPasses", activity.passesFor(c.getCustomerId()),
                 "createdAt", JsonResponse.fmtDate(c.getCreatedAt(), "yyyy-MM-dd HH:mm:ss")));
 
         JsonResponse.ok(response, "customers", items,
@@ -225,41 +222,12 @@ public class CustomerManagementController extends BaseHttpServlet {
                     "checkOutTime", JsonResponse.fmtDate(b.getDepartureTime(), "yyyy-MM-dd HH:mm:ss"));
         });
 
-        List<Object> monthlyPasses = JsonResponse.mapList(c.getMonthlyPassList(), mp -> {
-            String planName = mp.getPlan() != null ? JsonResponse.str(mp.getPlan().getPlanName()) : "Standard Subscription";
-            String model = "";
-            String color = "";
-            if (mp.getLicensePlate() != null) {
-                javax.persistence.EntityManager em = JpaFactory.get(VehicleJpaController.class).getEntityManager();
-                try {
-                    List<dto.Vehicle> vList = em.createNamedQuery("Vehicle.findByLicensePlate", dto.Vehicle.class)
-                            .setParameter("licensePlate", mp.getLicensePlate())
-                            .getResultList();
-                    if (!vList.isEmpty()) {
-                        dto.Vehicle v = vList.get(0);
-                        if (v.getModel() != null) model = v.getModel();
-                        if (v.getColor() != null) color = v.getColor();
-                    }
-                } catch (Exception ex) {
-                    // ignore
-                } finally {
-                    em.close();
-                }
-            }
-            return JsonResponse.obj(
-                    "passId", mp.getPassId(), "passCode", JsonResponse.str(mp.getPassCode()),
-                    "planName", planName, "licensePlate", JsonResponse.str(mp.getLicensePlate()),
-                    "model", model, "color", color, "status", JsonResponse.str(mp.getStatus()),
-                    "startDate", JsonResponse.fmtDate(mp.getStartDate(), "yyyy-MM-dd HH:mm:ss"),
-                    "endDate", JsonResponse.fmtDate(mp.getEndDate(), "yyyy-MM-dd HH:mm:ss"));
-        });
-
         Map<String, Object> customer = JsonResponse.obj(
                 "customerId", c.getCustomerId(), "name", JsonResponse.str(c.getName()),
                 "email", JsonResponse.str(c.getEmail()), "identityCard", JsonResponse.str(c.getIdentityCard()),
                 "address", JsonResponse.str(c.getAddress()), "status", JsonResponse.str(c.getStatus()),
                 "createdAt", JsonResponse.fmtDate(c.getCreatedAt(), "yyyy-MM-dd HH:mm:ss"),
-                "vehicles", vehicles, "bookings", bookings, "monthlyPasses", monthlyPasses);
+                "vehicles", vehicles, "bookings", bookings);
 
         JsonResponse.ok(response, "customer", customer);
     }
@@ -335,8 +303,6 @@ public class CustomerManagementController extends BaseHttpServlet {
         String targetPlate = null;
         if (cust.getVehicleList() != null && !cust.getVehicleList().isEmpty()) {
             targetPlate = cust.getVehicleList().get(0).getLicensePlate();
-        } else if (cust.getMonthlyPassList() != null && !cust.getMonthlyPassList().isEmpty()) {
-            targetPlate = cust.getMonthlyPassList().get(0).getLicensePlate();
         }
 
         blacklistDao.create(cust.getName(), cust.getEmail(), targetPlate, blacklistReason, staffId);

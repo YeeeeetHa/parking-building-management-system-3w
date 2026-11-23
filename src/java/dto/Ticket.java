@@ -48,10 +48,6 @@ public class Ticket implements Serializable {
     @ManyToOne(optional = false)
     private Vehicle vehicleId;
 
-    @JoinColumn(name = "monthly_pass_id", referencedColumnName = "pass_id")
-    @ManyToOne(optional = true)
-    private MonthlyPass monthlyPass;
-
     @Basic(optional = false)
     @Column(name = "ticket_type")
     private String ticketType = "BOOKING";

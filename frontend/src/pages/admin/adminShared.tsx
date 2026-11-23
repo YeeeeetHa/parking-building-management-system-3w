@@ -26,7 +26,6 @@ import {
 const navItems = [
   ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['manager']],
   ['/admin/bookings', 'bi-calendar-check-fill', 'Bookings', ['manager', 'staff', 'attendant']],
-  ['/admin/monthly-passes', 'bi-card-checklist', 'Monthly Passes', ['manager']],
   ['/admin/facility', 'bi-buildings-fill', 'Facility Management', ['admin']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager']],
   ['/admin/vehicles', 'bi-car-front-fill', 'Registered Vehicles', ['manager']],
@@ -44,7 +43,6 @@ const navItems = [
 const staffNavItems = [
   ['/staff/dashboard', 'bi-grid-1x2-fill', 'Dashboard', ['manager', 'staff', 'attendant']],
   ['/staff/schedule', 'bi-calendar2-week-fill', 'My Schedule', ['staff', 'attendant']],
-  ['/staff/walk-in', 'bi-car-front-fill', 'Walk-in Check-in', ['manager', 'staff', 'attendant']],
   ['/staff/book', 'bi-calendar-plus-fill', 'Create Booking', ['manager', 'staff']],
   ['/staff/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['staff', 'attendant']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager', 'staff', 'attendant']],

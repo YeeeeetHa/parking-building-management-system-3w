@@ -38,7 +38,7 @@ public class BlacklistEntry implements Serializable {
 
     @Basic(optional = false)
     @Column(name = "entry_type")
-    private String entryType = "MANUAL"; // MANUAL | REPORTED | FINANCIAL
+    private String entryType = "MANUAL"; // MANUAL | REPORTED
 
     @Basic(optional = false)
     @Column(name = "status")
@@ -51,10 +51,6 @@ public class BlacklistEntry implements Serializable {
     @JoinColumn(name = "vehicle_id", referencedColumnName = "vehicle_id")
     @ManyToOne(optional = true)
     private Vehicle vehicle;
-
-    @JoinColumn(name = "source_debt_id", referencedColumnName = "overstay_debt_id")
-    @ManyToOne(optional = true)
-    private OverstayDebt sourceDebt;
 
     @JoinColumn(name = "booking_id", referencedColumnName = "booking_id")
     @ManyToOne(optional = true)

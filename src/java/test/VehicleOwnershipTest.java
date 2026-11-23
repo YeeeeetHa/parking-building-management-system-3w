@@ -187,7 +187,6 @@ public class VehicleOwnershipTest {
         }
         em.createQuery("DELETE FROM VehicleOwnershipHistory h "
                 + "WHERE h.vehicle.licensePlate = '59A-99999'").executeUpdate();
-        em.createQuery("DELETE FROM MonthlyPass mp WHERE mp.customer.name LIKE 'TEST%'").executeUpdate();
         em.createQuery("DELETE FROM Vehicle v WHERE v.customerId IS NOT NULL "
                 + "AND v.customerId.name LIKE 'TEST%'").executeUpdate();
         em.createQuery("DELETE FROM Vehicle v WHERE v.licensePlate = '59A-99999'").executeUpdate();

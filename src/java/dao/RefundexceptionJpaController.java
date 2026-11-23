@@ -3,7 +3,6 @@ package dao;
 import constants.SQLCommands;
 import dto.Booking;
 import dto.Customer;
-import dto.MonthlyPass;
 import dto.OperationalException;
 import dto.Payment;
 import dto.Paymentmethod;
@@ -36,13 +35,6 @@ import utils.ParkingExceptionPolicy;
  * JPA controller for {@link OperationalException}.
  */
 public class RefundexceptionJpaController extends BaseJpaDao<OperationalException, Integer> {
-
-    private static final String NORM_PLATE_UPDATE_PASS =
-            "UPDATE monthly_pass mp SET status = 'ACTIVE' "
-            + "FROM vehicle v "
-            + "WHERE mp.vehicle_id = v.vehicle_id "
-            + "AND UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?1 "
-            + "AND mp.status = 'PENDING_APPROVAL'";
 
     public RefundexceptionJpaController(EntityManagerFactory emf) {
         super(emf, OperationalException.class);
@@ -293,12 +285,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
                     && ("RESOLVED".equals(nextStatus) || "APPROVED".equals(nextStatus))) {
                 resolveOwnershipConflict(em, id, current, postCommitEmails);
             }
-            if ("PLATE_APPROVAL".equals(current.getExceptionType())
-                    && ("RESOLVED".equals(nextStatus) || "APPROVED".equals(nextStatus))
-                    && current.getLicensePlate() != null) {
-                nativeUpdate(em, NORM_PLATE_UPDATE_PASS, InputValidator.normalizePlate(current.getLicensePlate()));
-                emf.getCache().evict(MonthlyPass.class);
-            }
 
             if ("REFUNDED".equals(paymentStatus)) {
                 recordRefundLedgerEffects(em, current, financialReference);
@@ -378,16 +364,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
             oldHist.setNotes("Transferred ownership to new owner via dispute resolution approval of OperationalException ID " + id);
             em.persist(oldHist);
 
-            for (MonthlyPass pass : queryList(em,
-                    "SELECT m FROM MonthlyPass m JOIN FETCH m.vehicle WHERE m.customer.customerId = ?1 "
-                    + "AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL')",
-                    MonthlyPass.class, oldOwner.getCustomerId())) {
-                if (InputValidator.normalizePlate(pass.getLicensePlate()).equals(normalizedPlate)) {
-                    pass.setStatus("CANCELLED");
-                    pass.setDeactivationReason("Vehicle ownership transferred to another user");
-                    em.merge(pass);
-                }
-            }
             for (Booking booking : queryList(em,
                     "SELECT b FROM Booking b JOIN FETCH b.vehicle WHERE b.customer.customerId = ?1 "
                     + "AND UPPER(b.status) IN ('ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW', 'PENDING_PAYMENT')",
@@ -419,8 +395,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
         hist.setNotes("Claim resolved by manager approval of OperationalException ID " + id);
         em.persist(hist);
 
-        nativeUpdate(em, NORM_PLATE_UPDATE_PASS, normalizedPlate);
-        emf.getCache().evict(MonthlyPass.class);
         emf.getCache().evict(Vehicle.class);
 
         final String fNewEmail = newOwner.getEmail();

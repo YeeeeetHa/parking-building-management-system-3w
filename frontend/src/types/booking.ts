@@ -95,17 +95,6 @@ export interface CreateResult {
   qrText?: string;
   paymentUrl?: string;
   amount?: number;
-  monthlyPass?: boolean;
-  passCode?: string;
-  message?: string;
-}
-
-export interface MonthlyPassEligibility {
-  success: boolean;
-  eligible: boolean;
-  passId?: number;
-  passCode?: string;
-  endDate?: number;
   message?: string;
 }
 

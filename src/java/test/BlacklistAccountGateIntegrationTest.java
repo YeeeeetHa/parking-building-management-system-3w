@@ -35,11 +35,6 @@ public class BlacklistAccountGateIntegrationTest {
                         + "  AND (b.vehicle_id = v.vehicle_id OR UPPER(REPLACE(REPLACE(REPLACE(BTRIM(COALESCE(b.subject_plate,'')), '-', ''), ' ', ''), '.', '')) = "
                         + "       UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', ''))) "
                         + "  WHERE v.customer_id = c.customer_id) "
-                        + "OR EXISTS (SELECT 1 FROM monthly_pass mp JOIN vehicle mv ON mv.vehicle_id = mp.vehicle_id "
-                        + "  JOIN blacklist_entry b ON UPPER(BTRIM(b.status)) = 'ACTIVE' "
-                        + "  AND (b.vehicle_id = mv.vehicle_id OR UPPER(REPLACE(REPLACE(REPLACE(BTRIM(COALESCE(b.subject_plate,'')), '-', ''), ' ', ''), '.', '')) = "
-                        + "       UPPER(REPLACE(REPLACE(REPLACE(BTRIM(mv.license_plate), '-', ''), ' ', ''), '.', ''))) "
-                        + "  WHERE mp.customer_id = c.customer_id) "
                         + "LIMIT 1")
                         .getResultList();
                 if (!rows.isEmpty()) {

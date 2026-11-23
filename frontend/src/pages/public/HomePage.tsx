@@ -275,13 +275,11 @@ export default function HomePage() {
         window.location.href = '/admin/facility'
         return
       }
-      window.location.href = `/staff/walk-in?vehicleTypeId=${vtId}`
+      window.location.href = `/staff/book?vehicleTypeId=${vtId}`
       return
     }
-    window.location.href = isCustomerAuthenticated
-      ? `/customer/member-book?vehicleTypeId=${vtId}`
-      : `/customer/book?vehicleTypeId=${vtId}`
-  }, [isStaffAuthenticated, staffRole, isCustomerAuthenticated])
+    window.location.href = `/customer/book?vehicleTypeId=${vtId}`
+  }, [isStaffAuthenticated, staffRole])
 
   /* ── Animated counters ──────────────────────────────────────── */
   const animatedValues = useAnimatedCounts(slotData)
@@ -348,9 +346,9 @@ export default function HomePage() {
                       My Profile
                     </Link>
                     {staffRole !== 'admin' && (
-                      <Link to="/staff/walk-in" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                        <i className="bi bi-car-front-fill me-2 text-success" />
-                        Walk-In Gate
+                      <Link to="/staff/book" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                        <i className="bi bi-calendar-plus-fill me-2 text-success" />
+                        Create Booking
                       </Link>
                     )}
                     {staffRole === 'admin' && (
@@ -371,7 +369,7 @@ export default function HomePage() {
                 ) : (
                   <>
                     <Link
-                      to={isCustomerAuthenticated ? '/customer/member-book' : '/customer/book'}
+                      to="/customer/book"
                       className={styles.serviceItem}
                       role="menuitem"
                       onClick={() => setServicesOpen(false)}
@@ -545,12 +543,12 @@ export default function HomePage() {
                       )}
                       {staffRole !== 'admin' && (
                         <Link
-                          to="/staff/walk-in"
+                          to="/staff/book"
                           className={styles.menuItem}
                           onClick={() => setAvatarOpen(false)}
                         >
-                          <i className="bi bi-car-front-fill me-2 text-success" />
-                          Walk-In Gate
+                          <i className="bi bi-calendar-plus-fill me-2 text-success" />
+                          Create Booking
                         </Link>
                       )}
                       <button
@@ -625,8 +623,8 @@ export default function HomePage() {
                     <Link to="/admin/bookings" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
                       <i className="bi bi-journal-text" /> Booking Ledger
                     </Link>
-                    <Link to="/staff/walk-in" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                      <i className="bi bi-car-front-fill" /> Walk-In Check-In
+                    <Link to="/staff/book" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-calendar-plus-fill" /> Create Booking
                     </Link>
                     <Link to="/staff/issues" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
                       <i className="bi bi-chat-left-text-fill" /> Customer Issues
@@ -637,8 +635,8 @@ export default function HomePage() {
                     <Link to="/staff/dashboard" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                       <i className="bi bi-speedometer2" /> Staff Dashboard
                     </Link>
-                    <Link to="/staff/walk-in" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                      <i className="bi bi-car-front-fill" /> Start Walk-In Check-In
+                    <Link to="/staff/book" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                      <i className="bi bi-calendar-plus-fill" /> Create Booking
                     </Link>
                     <Link to="/staff/qr-scanner" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
                       <i className="bi bi-qr-code-scan" /> QR Gate Scanner
@@ -650,7 +648,7 @@ export default function HomePage() {
                 )
               ) : isCustomerAuthenticated ? (
                 <>
-                  <Link to="/customer/member-book" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
+                  <Link to="/customer/book" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                     <i className="bi bi-calendar2-check-fill" /> Book a Parking Slot
                   </Link>
                   <Link to="/customer/dashboard" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
@@ -658,9 +656,6 @@ export default function HomePage() {
                   </Link>
                   <Link to="/customer/track" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
                     <i className="bi bi-search" /> Track Booking
-                  </Link>
-                  <Link to="/customer/my-passes" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                    <i className="bi bi-card-checklist" /> My Monthly Passes
                   </Link>
                 </>
               ) : (

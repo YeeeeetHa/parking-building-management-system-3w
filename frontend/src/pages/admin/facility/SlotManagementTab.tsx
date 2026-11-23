@@ -2289,15 +2289,6 @@ export default function SlotManagementTab({
                   <div className="row g-2 small">
                     <div className="col-6"><span className="text-muted d-block">Full Name</span><strong>{sessionData.customerName || 'Guest'}</strong></div>
                     <div className="col-12"><span className="text-muted d-block">Email</span><span>{sessionData.customerEmail || 'N/A'}</span></div>
-                    {sessionData.hasMonthlyPass && (
-                      <div className="col-12 mt-1">
-                        <div className="badge bg-success-subtle text-success border border-success px-2 py-1" style={{ fontSize: '0.75rem' }}>
-                          <i className="bi bi-patch-check-fill me-1"></i>
-                          Active Monthly Pass Holder {sessionData.monthlyPassCode ? `(${sessionData.monthlyPassCode})` : ''}
-                          {sessionData.monthlyPassPlan ? ` • ${sessionData.monthlyPassPlan}` : ''}
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </div>
 

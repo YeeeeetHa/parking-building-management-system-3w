@@ -29,14 +29,12 @@ import dao.BlacklistJpaController;
 import dao.BlacklistJpaController.BlacklistRecord;
 import dao.BookingJpaController;
 import dao.CustomerJpaController;
-import dao.MonthlyPassJpaController;
 import dao.TicketJpaController;
 import dao.VehicleJpaController;
 import dto.Booking;
 import dto.Building;
 import dto.Customer;
 import dto.Floor;
-import dto.MonthlyPass;
 import dto.OperationalException;
 import dto.Parkingslot;
 import dto.Vehicle;
@@ -93,7 +91,6 @@ public class CustomerPortalController extends BaseHttpServlet {
     private final BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
     private final BlacklistJpaController blacklistDao = JpaFactory.get(BlacklistJpaController.class);
     private final VehicleJpaController vehicleDao = JpaFactory.get(VehicleJpaController.class);
-    private final MonthlyPassJpaController monthlyPassDao = JpaFactory.get(MonthlyPassJpaController.class);
     private final TicketJpaController ticketDao = JpaFactory.get(TicketJpaController.class);
 
     @Override
@@ -401,8 +398,7 @@ public class CustomerPortalController extends BaseHttpServlet {
             String queryPlate = InputValidator.normalizePlate(query);
             boolean plateMatch = !queryPlate.isEmpty()
                     && (hasBookingPlate(accountBookings, queryPlate)
-                    || hasRegisteredPlate(customerId, queryPlate)
-                    || hasMonthlyPassPlate(customerId, queryPlate));
+                    || hasRegisteredPlate(customerId, queryPlate));
 
             if (!contactMatch && !plateMatch) {
                 JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
@@ -528,15 +524,6 @@ public class CustomerPortalController extends BaseHttpServlet {
             return;
         }
 
-        BlacklistRecord financialRestriction = blacklistDao.findFinancialMatch(owner.getEmail(), licensePlate);
-        if (financialRestriction != null) {
-            JsonResponse.status(response, HttpServletResponse.SC_FORBIDDEN, false,
-                    "errorCode", "OUTSTANDING_PARKING_FEE",
-                    "message", "You have an outstanding unpaid parking fee — please settle it to continue booking.",
-                    "debtId", financialRestriction.getSourceDebtId());
-            return;
-        }
-
         String upperPlate = licensePlate.trim().toUpperCase(Locale.ROOT);
         boolean isTempPlate = upperPlate.startsWith("T");
         String normalizedPlate = InputValidator.normalizePlate(licensePlate);
@@ -630,18 +617,6 @@ public class CustomerPortalController extends BaseHttpServlet {
                 if (color != null) mergedVehicle.setColor(color.trim());
                 mergedVehicle.setRegistrationCard(regCardPath);
                 em.merge(mergedVehicle);
-
-                boolean approved = !isConflict && VehicleService.getInstance().isPlateApproved(licensePlate);
-                if (approved) {
-                    String cleanPlate = licensePlate.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-                    em.createNativeQuery(
-                            "UPDATE monthly_pass mp SET status = 'ACTIVE' FROM vehicle v "
-                            + "WHERE mp.vehicle_id = v.vehicle_id "
-                            + "AND UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?1 "
-                            + "AND mp.status = 'PENDING_APPROVAL'")
-                            .setParameter(1, cleanPlate)
-                            .executeUpdate();
-                }
                 tx.commit();
             } catch (Exception e) {
                 if (tx.isActive()) tx.rollback();
@@ -735,17 +710,6 @@ public class CustomerPortalController extends BaseHttpServlet {
                     if (model != null) mergedNewVehicle.setModel(model.trim());
                     if (color != null) mergedNewVehicle.setColor(color.trim());
                     em.merge(mergedNewVehicle);
-
-                    if (VehicleService.getInstance().isPlateApproved(licensePlate)) {
-                        String cleanPlate = licensePlate.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-                        em.createNativeQuery(
-                                "UPDATE monthly_pass mp SET status = 'ACTIVE' FROM vehicle v "
-                                + "WHERE mp.vehicle_id = v.vehicle_id "
-                                + "AND UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?1 "
-                                + "AND mp.status = 'PENDING_APPROVAL'")
-                                .setParameter(1, cleanPlate)
-                                .executeUpdate();
-                    }
                 } else {
                     if (model != null) mergedVehicle.setModel(model.trim());
                     if (color != null) mergedVehicle.setColor(color.trim());
@@ -955,19 +919,6 @@ public class CustomerPortalController extends BaseHttpServlet {
     private void cancelActivePassesAndBookingsForPlate(EntityManager em, Integer customerId,
             String oldPlate, String reason) {
         String normalizedOldPlate = InputValidator.normalizePlate(oldPlate);
-        List<MonthlyPass> customerPasses = em.createQuery(
-                "SELECT m FROM MonthlyPass m JOIN FETCH m.vehicle WHERE m.customer.customerId = :cId AND m.status IN ('ACTIVE', 'PENDING_PAYMENT', 'SUSPENDED', 'PENDING_APPROVAL')",
-                MonthlyPass.class)
-                .setParameter("cId", customerId)
-                .getResultList();
-        for (MonthlyPass pass : customerPasses) {
-            if (InputValidator.normalizePlate(pass.getLicensePlate()).equals(normalizedOldPlate)) {
-                pass.setStatus("CANCELLED");
-                pass.setDeactivationReason("Vehicle unlinked/deleted from customer account");
-                em.merge(pass);
-            }
-        }
-
         List<Booking> customerBookings = em.createQuery(
                 "SELECT b FROM Booking b JOIN FETCH b.vehicle WHERE b.customer.customerId = :cId AND UPPER(b.status) IN ('ACTIVE', 'PENDING_PAYMENT', 'PENDING_APPROVAL', 'NEEDS_REVIEW')",
                 Booking.class)
@@ -1078,14 +1029,12 @@ public class CustomerPortalController extends BaseHttpServlet {
         String source = booking.getSourceType();
         if (source != null && !source.trim().isEmpty()) {
             String clean = source.trim().toUpperCase(Locale.ROOT);
-            if ("MONTHLY_PASS".equals(clean) || "ACCOUNT_LINKED".equals(clean)
-                    || "WALK_IN".equals(clean) || "GUEST".equals(clean)) {
+            if ("ACCOUNT_LINKED".equals(clean) || "STAFF".equals(clean) || "GUEST".equals(clean)) {
                 return clean;
             }
-            if ("STAFF".equals(clean) || "WALKIN".equals(clean)) return "WALK_IN";
         }
         if (booking.getCustomer() != null) return "ACCOUNT_LINKED";
-        if (booking.getCreatedByStaff() != null) return "WALK_IN";
+        if (booking.getCreatedByStaff() != null) return "STAFF";
         return "GUEST";
     }
 
@@ -1135,13 +1084,6 @@ public class CustomerPortalController extends BaseHttpServlet {
     private boolean hasRegisteredPlate(Integer customerId, String normalizedPlate) {
         for (Vehicle v : vehicleDao.findByCustomerId(customerId)) {
             if (normalizedPlate.equals(InputValidator.normalizePlate(v.getLicensePlate()))) return true;
-        }
-        return false;
-    }
-
-    private boolean hasMonthlyPassPlate(Integer customerId, String normalizedPlate) {
-        for (MonthlyPass pass : monthlyPassDao.findByCustomerId(customerId)) {
-            if (normalizedPlate.equals(InputValidator.normalizePlate(pass.getLicensePlate()))) return true;
         }
         return false;
     }

@@ -21,7 +21,6 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public class QRUtils {
     private static final String PREFIX = ParkingConstants.QR_TICKET_PREFIX;
-    private static final String WALK_IN_CARD_PREFIX = "WALKIN_CARD:";
     private static final String QR_TOKEN_SECRET_KEY = "QR_TOKEN_SECRET";
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -111,10 +110,6 @@ public class QRUtils {
         return code.toString();
     }
 
-    public static String buildWalkInCardText(String cardCode, String token) {
-        return WALK_IN_CARD_PREFIX + "CARD_CODE=" + clean(cardCode) + ";TOKEN=" + clean(token);
-    }
-
     /**
      * Parses a QR code text string and extracts the ticket ID and token.
      * Returns null if the format is invalid, the prefix is missing, or the
@@ -146,20 +141,6 @@ public class QRUtils {
         return new ParsedQRCode(ticketId.intValue(), token);
     }
 
-    public static ParsedWalkInCard parseWalkInCard(String qrText) {
-        Map<String, String> fields = parseFields(qrText, WALK_IN_CARD_PREFIX);
-        if (fields == null) {
-            return null;
-        }
-
-        String cardCode = fields.get("CARD_CODE");
-        String token = fields.get("TOKEN");
-        if (HelperUtils.blank(cardCode) || token == null || token.length() < 16) {
-            return null;
-        }
-        return new ParsedWalkInCard(cardCode.trim().toUpperCase(), token);
-    }
-
     private static Map<String, String> parseFields(String qrText, String prefix) {
         if (qrText == null) {
             return null;
@@ -177,10 +158,6 @@ public class QRUtils {
             }
         }
         return fields;
-    }
-
-    private static String clean(String value) {
-        return value == null ? "" : value.trim();
     }
 
     /**
@@ -202,24 +179,6 @@ public class QRUtils {
 
         public int getTicketId() {
             return ticketId;
-        }
-
-        public String getToken() {
-            return token;
-        }
-    }
-
-    public static class ParsedWalkInCard {
-        private final String cardCode;
-        private final String token;
-
-        public ParsedWalkInCard(String cardCode, String token) {
-            this.cardCode = cardCode;
-            this.token = token;
-        }
-
-        public String getCardCode() {
-            return cardCode;
         }
 
         public String getToken() {

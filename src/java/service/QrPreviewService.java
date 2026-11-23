@@ -32,7 +32,6 @@ public class QrPreviewService {
         public String slot;
         public String slotStatus;
         public boolean relocationRequired;
-        public String qrCardCode;
         public String customerName;
         public String licensePlate;
         public String vehicleType;
@@ -44,7 +43,7 @@ public class QrPreviewService {
 
     /* ── Database operations ───────────────────────────────────────────────── */
 
-    public PreviewResult loadPreview(int ticketId, String token, String qrCardCode) {
+    public PreviewResult loadPreview(int ticketId, String token) {
         EntityManagerFactory emf = JpaFactory.getEntityManagerFactory();
         EntityManager em = emf.createEntityManager();
         try {
@@ -75,7 +74,6 @@ public class QrPreviewService {
             result.validToken = expectedToken != null && expectedToken.equals(token);
             result.ticketId = ticketId;
             result.status = ticketStatus;
-            result.qrCardCode = qrCardCode;
             result.entryTime = ts(entryTime);
             result.exitTime = ts(checkOutTime);
 

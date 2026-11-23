@@ -19,8 +19,8 @@ public class QrPreviewServiceTest {
 
         // ── Test 1: loadPreview() — non-existent ticket ───────────────────
         System.out.println("Test 1: loadPreview() — non-existent ticket");
-        System.out.println("  Input:  ticketId=99999, token='fake', qrCardCode=''");
-        PreviewResult result = service.loadPreview(99999, "fake_token", "");
+        System.out.println("  Input:  ticketId=99999, token='fake'");
+        PreviewResult result = service.loadPreview(99999, "fake_token");
         System.out.println("  Return: " + (result == null ? "null" : "PreviewResult{ticketId=" + result.ticketId + "}"));
         if (result != null) {
             System.out.println("  FAIL — expected null for non-existent ticket");
@@ -35,8 +35,8 @@ public class QrPreviewServiceTest {
             System.out.println("  SKIP — no tickets with bookings found in database\n");
         } else {
             System.out.println("  Input:  ticketId=" + existing.ticketId 
-                    + ", token='" + existing.token + "', qrCardCode='TEST_CARD'");
-            PreviewResult preview = service.loadPreview(existing.ticketId, existing.token, "TEST_CARD");
+                    + ", token='" + existing.token + "'");
+            PreviewResult preview = service.loadPreview(existing.ticketId, existing.token);
             if (preview == null) {
                 System.out.println("  FAIL — expected non-null preview for existing ticket");
                 System.exit(1);
@@ -55,7 +55,6 @@ public class QrPreviewServiceTest {
             System.out.println("    entryTime='" + preview.entryTime + "'");
             System.out.println("    exitTime='" + preview.exitTime + "'");
             System.out.println("    targetTime='" + preview.targetTime + "'");
-            System.out.println("    qrCardCode='" + preview.qrCardCode + "'");
             System.out.println("  }");
 
             // Validate required fields
@@ -71,10 +70,6 @@ public class QrPreviewServiceTest {
                 System.out.println("  FAIL — vehicleType is null or empty");
                 System.exit(1);
             }
-            if (!"TEST_CARD".equals(preview.qrCardCode)) {
-                System.out.println("  FAIL — qrCardCode mismatch, expected 'TEST_CARD'");
-                System.exit(1);
-            }
 
             System.out.println("  PASS\n");
         }
@@ -85,8 +80,8 @@ public class QrPreviewServiceTest {
             System.out.println("  SKIP — no tickets found\n");
         } else {
             System.out.println("  Input:  ticketId=" + existing.ticketId 
-                    + ", token='WRONG_TOKEN_1234567890123456', qrCardCode=''");
-            PreviewResult wrongToken = service.loadPreview(existing.ticketId, "WRONG_TOKEN_1234567890123456", "");
+                    + ", token='WRONG_TOKEN_1234567890123456'");
+            PreviewResult wrongToken = service.loadPreview(existing.ticketId, "WRONG_TOKEN_1234567890123456");
             if (wrongToken == null) {
                 System.out.println("  FAIL — expected non-null preview (token validation is separate)");
                 System.exit(1);

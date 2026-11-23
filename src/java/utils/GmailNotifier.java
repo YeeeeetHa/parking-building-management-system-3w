@@ -176,37 +176,6 @@ public final class GmailNotifier {
         return send(recipient, subject, body);
     }
 
-    /** Sends demo bank-transfer instructions for a guest booking debt. */
-    public static boolean sendGuestDebtPaymentRequest(dto.OverstayDebt debt) {
-        if (!DebtPaymentInstructions.isEligible(debt)) return false;
-        try {
-            String amountText = formatVnd(debt.getAmount());
-            String reference = DebtPaymentInstructions.reference(debt);
-            byte[] qrBytes = QrCodePng.generate(DebtPaymentInstructions.qrPayload(debt), 6, 2);
-            String subject = "SmartParking - Payment request for debt #" + debt.getOverstayDebtId();
-            String body = "<p>Hello <strong>" + html(debt.getCustomerName()) + "</strong>,</p>"
-                    + "<p>Our records show an outstanding parking charge. Please review the details below.</p>"
-                    + "<div style=\"background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:18px;margin:20px 0\">"
-                    + row("Reason", DebtPaymentInstructions.reason(debt))
-                    + row("Amount", amountText)
-                    + row("Payment deadline", formatDateTime(debt.getDueAt()))
-                    + row("Bank", DebtPaymentInstructions.BANK_NAME)
-                    + row("Account name", DebtPaymentInstructions.ACCOUNT_NAME)
-                    + row("Account number", DebtPaymentInstructions.ACCOUNT_NUMBER)
-                    + row("Transfer reference", reference)
-                    + "</div>"
-                    + "<div style=\"text-align:center;margin:22px 0\"><div style=\"font-weight:700;color:#0f766e;margin-bottom:8px\">Payment QR</div>"
-                    + "<img src=\"cid:debt-payment-qr\" width=\"190\" height=\"190\" style=\"border:1px solid #dbe5e8;padding:8px;background:#fff;border-radius:10px\" alt=\"Payment QR\" /></div>"
-                    + "<p style=\"font-size:13px;color:#667085\">If you believe this request is incorrect, contact SmartParking staff and quote " + html(reference) + ".</p>";
-            return EMAIL_SERVICE.sendHtmlWithInlinePng(debt.getCustomerEmail(), subject,
-                    htmlLayout("#0f8b82", "Outstanding parking debt", body),
-                    qrBytes, "debt-payment-qr", "debt-payment-qr.png");
-        } catch (Exception exception) {
-            LOGGER.log(Level.SEVERE, "Guest debt payment request could not be prepared.", exception);
-            return false;
-        }
-    }
-
     /** Sends the customer a full ticket receipt with an embedded, scannable QR (JPA-compatible). */
     public static boolean sendBookingConfirmation(dto.Booking booking, dao.TicketJpaController.TicketView ticket, long amount) {
         if (booking == null || ticket == null) return false;

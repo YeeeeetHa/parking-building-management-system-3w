@@ -26,18 +26,13 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private static final String SETTLED_LEDGER_STATUS =
             "UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED','REFUNDED')";
     private static final String SOURCE_EXPRESSION =
-            "CASE WHEN t.monthly_pass_id IS NOT NULL THEN 'MONTHLY_PASS' "
-            + "WHEN UPPER(BTRIM(COALESCE(b.source_type,''))) = 'WALK_IN' THEN 'WALK_IN' "
-            + "ELSE 'STANDARD_BOOKING' END";
+            "'STANDARD_BOOKING'";
     private static final String PAYMENT_SOURCE_EXPRESSION =
             "COALESCE(NULLIF(UPPER(BTRIM(p.revenue_source)),'')," + SOURCE_EXPRESSION + ")";
     private static final String CORE_PAYMENT_AMOUNT =
             "CASE WHEN COALESCE(p.net_amount,0) > COALESCE(p.overdue_fee,0) "
             + "THEN COALESCE(p.net_amount,0) - COALESCE(p.overdue_fee,0) ELSE 0 END";
     private static final String OVERDUE_PAYMENT_AMOUNT = "COALESCE(p.overdue_fee,0)";
-    private static final String MONTHLY_PASS_PURCHASE_DATE = "CAST(mp.start_date AS timestamp)";
-    private static final String MONTHLY_PASS_RENEWAL_DATE =
-            "CAST((mpr.previous_end_date + INTERVAL '1 day') AS timestamp)";
 
     private static final String BOOKING_FACILITY_JOINS =
             " LEFT JOIN vehicle bv ON bv.vehicle_id = b.vehicle_id"
@@ -50,40 +45,28 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             " LEFT JOIN booking b ON t.booking_id = b.booking_id"
             + " LEFT JOIN customer c ON c.customer_id = b.customer_id"
             + " LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id)"
-            + " LEFT JOIN monthly_pass mp ON t.monthly_pass_id = mp.pass_id"
-            + " LEFT JOIN monthly_pass_plan mpp ON mp.plan_id = mpp.plan_id"
             + " LEFT JOIN parking_slot s ON b.slot_id = s.slot_id"
-            + " LEFT JOIN parking_area a ON a.area_id = COALESCE(s.area_id, mpp.area_id)"
+            + " LEFT JOIN parking_area a ON a.area_id = s.area_id"
             + " LEFT JOIN floor f ON f.floor_id = a.floor_id"
             + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = "
-            + "COALESCE(v.vehicle_type_id, s.vehicle_type_id, mpp.vehicle_type_id)";
+            + "COALESCE(v.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id)";
 
     private static final String PAYMENT_RELATIONS =
             " LEFT JOIN payment parent_p ON parent_p.payment_id = p.parent_payment_id"
-            + " LEFT JOIN overstay_debt od ON od.overstay_debt_id = COALESCE(p.overstay_debt_id, parent_p.overstay_debt_id)"
-            + " LEFT JOIN monthly_pass_renewal mpr ON mpr.renewal_id = COALESCE(p.pass_renewal_id, parent_p.pass_renewal_id)"
-            + " LEFT JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id"
-            + " LEFT JOIN monthly_pass_plan mpp ON mp.plan_id = mpp.plan_id"
-            + " LEFT JOIN ticket t ON t.ticket_id = COALESCE(p.ticket_id, parent_p.ticket_id, od.ticket_id)"
-            + " LEFT JOIN booking b ON b.booking_id = COALESCE(p.booking_id, parent_p.booking_id, t.booking_id, od.booking_id)"
-            + " LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id, mp.vehicle_id)"
-            + " LEFT JOIN customer c ON c.customer_id = COALESCE(b.customer_id, mp.customer_id, v.customer_id)"
+            + " LEFT JOIN ticket t ON t.ticket_id = COALESCE(p.ticket_id, parent_p.ticket_id)"
+            + " LEFT JOIN booking b ON b.booking_id = COALESCE(p.booking_id, parent_p.booking_id, t.booking_id)"
+            + " LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id)"
+            + " LEFT JOIN customer c ON c.customer_id = COALESCE(b.customer_id, v.customer_id)"
             + " LEFT JOIN parking_slot s ON b.slot_id = s.slot_id"
-            + " LEFT JOIN parking_area a ON a.area_id = COALESCE(s.area_id, mpp.area_id)"
+            + " LEFT JOIN parking_area a ON a.area_id = s.area_id"
             + " LEFT JOIN floor f ON f.floor_id = a.floor_id"
             + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = "
-            + "COALESCE(v.vehicle_type_id, s.vehicle_type_id, mpp.vehicle_type_id)";
+            + "COALESCE(v.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id)";
 
     private static final String ADJUSTMENT_FROM =
             " FROM payment p"
             + " LEFT JOIN operational_exception oe ON oe.exception_id = p.exception_id"
             + PAYMENT_RELATIONS;
-
-    private static final String PASS_PLAN_JOINS =
-            " JOIN vehicle pv ON pv.vehicle_id = mp.vehicle_id"
-            + " JOIN monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id"
-            + " LEFT JOIN parking_area a ON a.area_id = mpp.area_id"
-            + " LEFT JOIN floor f ON f.floor_id = a.floor_id";
 
     public AnalyticsJpaController(EntityManagerFactory emf) {
         super(emf);
@@ -108,7 +91,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             }
             addOptions(result.vehicleTypes, nativeRows(em,
                     "SELECT vehicle_type_id, type_name FROM vehicle_type WHERE is_active = TRUE ORDER BY type_name"));
-            Collections.addAll(result.revenueSources, "WALK_IN", "STANDARD_BOOKING", "MONTHLY_PASS", "OVERDUE_FEE", "REFUND");
+            Collections.addAll(result.revenueSources, "STANDARD_BOOKING", "OVERDUE_FEE", "REFUND");
             return result;
         });
     }
@@ -124,7 +107,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             loadActiveVehicles(em, filter, data.activeVehicles);
             loadOperationalSignals(em, filter, data.operationalSignals);
             loadRevenueMetrics(em, filter, data.revenue);
-            loadMonthlyPassMetrics(em, filter, data);
             loadVehicleBreakdown(em, filter, data.vehicleTypes);
             loadRecentActivities(em, filter, data.activities);
             return data;
@@ -158,7 +140,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
                 + "(SELECT COUNT(*) FROM building WHERE UPPER(BTRIM(status)) IN ('ACTIVE','MAINTENANCE')), "
                 + "(SELECT COUNT(*) FROM floor WHERE UPPER(BTRIM(status)) IN ('ACTIVE','MAINTENANCE')), "
                 + "(SELECT COUNT(*) FROM parking_area WHERE UPPER(BTRIM(status)) IN ('ACTIVE','MAINTENANCE')), "
-                + "(SELECT COUNT(*) FROM monthly_pass_plan WHERE is_active = TRUE), "
+                + "0, "
                 + "(SELECT COUNT(*) FROM vehicle_type WHERE is_active = TRUE), "
                 + "(SELECT COUNT(*) FROM customer), "
                 + "(SELECT COUNT(*) FROM staff)");
@@ -190,26 +172,18 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
         signals.blacklistedAccounts = countFiltered(em, filter,
                 "SELECT COUNT(DISTINCT bl.blacklist_id) FROM blacklist_entry bl "
-                + "LEFT JOIN overstay_debt od ON od.overstay_debt_id = bl.source_debt_id "
-                + "LEFT JOIN booking b ON b.booking_id = COALESCE(bl.booking_id, od.booking_id)" + BOOKING_FACILITY_JOINS
+                + "LEFT JOIN booking b ON b.booking_id = bl.booking_id" + BOOKING_FACILITY_JOINS
                 + " WHERE bl.created_at >= ? AND bl.created_at < ?");
-        signals.customerDebts = countFiltered(em, filter,
-                "SELECT COUNT(DISTINCT od.overstay_debt_id) FROM overstay_debt od "
-                + "LEFT JOIN ticket tk ON tk.ticket_id = od.ticket_id "
-                + "LEFT JOIN booking b ON b.booking_id = COALESCE(od.booking_id, tk.booking_id)" + BOOKING_FACILITY_JOINS
-                + " WHERE od.created_at >= ? AND od.created_at < ? "
-                + "AND UPPER(BTRIM(od.status)) IN ('PENDING','BLACKLISTED')");
+        signals.customerDebts = 0;
         signals.issues = countFiltered(em, filter,
                 "SELECT COUNT(DISTINCT sc.case_id) FROM support_case sc "
                 + "LEFT JOIN ticket t ON t.ticket_id = sc.ticket_id "
                 + "LEFT JOIN booking b ON b.booking_id = COALESCE(sc.booking_id, t.booking_id) "
-                + "LEFT JOIN monthly_pass mp ON mp.pass_id = sc.pass_id "
-                + "LEFT JOIN monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id "
-                + "LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id, mp.vehicle_id) "
+                + "LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id) "
                 + "LEFT JOIN parking_slot s ON s.slot_id = b.slot_id "
-                + "LEFT JOIN parking_area a ON a.area_id = COALESCE(s.area_id, mpp.area_id) "
+                + "LEFT JOIN parking_area a ON a.area_id = s.area_id "
                 + "LEFT JOIN floor f ON f.floor_id = a.floor_id "
-                + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = COALESCE(v.vehicle_type_id, mpp.vehicle_type_id) "
+                + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = COALESCE(v.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id) "
                 + "WHERE UPPER(BTRIM(sc.case_category)) = 'ISSUE' AND sc.created_at >= ? AND sc.created_at < ?");
         signals.feedbacks = countFiltered(em, filter,
                 "SELECT COUNT(DISTINCT sc.case_id) FROM support_case sc "
@@ -390,20 +364,13 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private void loadRevenueMetrics(EntityManager em, AnalyticsFilter filter, RevenueMetrics revenue) {
         String source = filter.getRevenueSource();
-        if (source == null || "WALK_IN".equals(source) || "STANDARD_BOOKING".equals(source) || "OVERDUE_FEE".equals(source)) {
+        if (source == null || "STANDARD_BOOKING".equals(source) || "OVERDUE_FEE".equals(source)) {
             Object[] paid = settledPaymentRevenue(em, filter);
             revenue.bookingTransactions = toInt(paid[0]);
             revenue.bookingAmount = toBigDecimal(paid[1]);
         }
-        if (source == null || "MONTHLY_PASS".equals(source)) {
-            Object[] monthlyPass = monthlyPassRevenue(em, filter);
-            revenue.monthlyPassTransactions = toInt(monthlyPass[0]);
-            revenue.monthlyPassAmount = toBigDecimal(monthlyPass[1]);
-            revenue.monthlyPassPurchases = toInt(monthlyPass[2]);
-            revenue.monthlyPassRenewals = toInt(monthlyPass[3]);
-        }
-        revenue.settledTransactions = revenue.bookingTransactions + revenue.monthlyPassTransactions;
-        revenue.settledAmount = revenue.bookingAmount.add(revenue.monthlyPassAmount);
+        revenue.settledTransactions = revenue.bookingTransactions;
+        revenue.settledAmount = revenue.bookingAmount;
 
         List<Object> params = dateParams(filter);
         String filters = adjustmentFilters(filter, params);
@@ -431,55 +398,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
                 "SELECT COUNT(*), COALESCE(SUM(" + paymentAmountExpression(filter) + "), 0) "
                 + "FROM payment p" + PAYMENT_RELATIONS
                 + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE + filters, params);
-    }
-
-    private Object[] monthlyPassRevenue(EntityManager em, AnalyticsFilter filter) {
-        List<Object> pParams = dateParams(filter);
-        StringBuilder pSql = new StringBuilder(
-                "SELECT COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
-                + "FROM monthly_pass_renewal mpr "
-                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
-                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
-                + " WHERE mpr.previous_end_date IS NULL "
-                + "AND " + MONTHLY_PASS_PURCHASE_DATE + " >= ? AND " + MONTHLY_PASS_PURCHASE_DATE + " < ? "
-                + "AND UPPER(BTRIM(mp.status)) <> 'PENDING_PAYMENT' "
-                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
-        appendFacilityFilters(pSql, pParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-        Object[] purchases = nativeSingleRow(em, pSql.toString(), pParams);
-
-        List<Object> rParams = dateParams(filter);
-        StringBuilder rSql = new StringBuilder(
-                "SELECT COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
-                + "FROM monthly_pass_renewal mpr "
-                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
-                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
-                + " WHERE mpr.previous_end_date IS NOT NULL "
-                + "AND " + MONTHLY_PASS_RENEWAL_DATE + " >= ? AND " + MONTHLY_PASS_RENEWAL_DATE + " < ? "
-                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
-        appendFacilityFilters(rSql, rParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-        Object[] renewals = nativeSingleRow(em, rSql.toString(), rParams);
-
-        return new Object[]{
-            Integer.valueOf(toInt(purchases[0]) + toInt(renewals[0])),
-            toBigDecimal(purchases[1]).add(toBigDecimal(renewals[1])),
-            Integer.valueOf(toInt(purchases[0])),
-            Integer.valueOf(toInt(renewals[0]))
-        };
-    }
-
-    private void loadMonthlyPassMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
-        if (filter.getRevenueSource() != null && !"MONTHLY_PASS".equals(filter.getRevenueSource())) {
-            return;
-        }
-        List<Object> params = dateParams(filter);
-        StringBuilder sql = new StringBuilder(
-                "SELECT COUNT(*), COALESCE(SUM(CASE WHEN UPPER(BTRIM(mp.status)) = 'ACTIVE' THEN 1 ELSE 0 END), 0) "
-                + "FROM monthly_pass mp" + PASS_PLAN_JOINS
-                + " WHERE mp.created_at >= ? AND mp.created_at < ?");
-        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-        Object[] row = nativeSingleRow(em, sql.toString(), params);
-        data.monthlyPasses.purchased = toInt(row[0]);
-        data.monthlyPasses.active = toInt(row[1]);
     }
 
     private void loadVehicleBreakdown(EntityManager em, AnalyticsFilter filter, List<NamedMetricRow> target) {
@@ -602,44 +520,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
                 paymentParams));
 
         String source = filter.getRevenueSource();
-        if (source == null || "MONTHLY_PASS".equals(source)) {
-            List<Object> purchaseParams = dateParams(filter);
-            StringBuilder purchaseSql = new StringBuilder(
-                    "SELECT 'PASS-' || CAST(mp.pass_id AS varchar(20)), 'SUBSCRIPTION', "
-                    + "TO_CHAR(" + MONTHLY_PASS_PURCHASE_DATE + ", 'YYYY-MM-DD HH24:MI:SS'), UPPER(BTRIM(mp.status)), "
-                    + "COALESCE(mpr.price_snapshot, mpp.monthly_price, 0), COALESCE(NULLIF(c.name,''), 'Customer'), "
-                    + "pv.license_plate, CONCAT(mp.pass_code, ', ', mpp.plan_name, ', valid ', "
-                    + "TO_CHAR(mp.start_date, 'YYYY-MM-DD'), ' to ', TO_CHAR(mp.end_date, 'YYYY-MM-DD')) "
-                    + "FROM monthly_pass_renewal mpr "
-                    + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
-                    + "JOIN customer c ON c.customer_id = mp.customer_id "
-                    + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
-                    + " WHERE mpr.previous_end_date IS NULL "
-                    + "AND " + MONTHLY_PASS_PURCHASE_DATE + " >= ? AND " + MONTHLY_PASS_PURCHASE_DATE + " < ? "
-                    + "AND UPPER(BTRIM(mp.status)) <> 'PENDING_PAYMENT' "
-                    + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
-            appendFacilityFilters(purchaseSql, purchaseParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-            addTransactionHistoryRows(target, nativeRows(em, purchaseSql.toString(), purchaseParams));
-
-            List<Object> renewalParams = dateParams(filter);
-            StringBuilder renewalSql = new StringBuilder(
-                    "SELECT 'RENEWAL-' || CAST(mpr.renewal_id AS varchar(20)), 'RENEWAL', "
-                    + "TO_CHAR(" + MONTHLY_PASS_RENEWAL_DATE + ", 'YYYY-MM-DD HH24:MI:SS'), "
-                    + "UPPER(BTRIM(COALESCE(p.status, 'VERIFIED'))), "
-                    + "COALESCE(mpr.price_snapshot, 0), COALESCE(NULLIF(c.name,''), 'Customer'), "
-                    + "pv.license_plate, CONCAT(mp.pass_code, ', renewal valid ', "
-                    + "TO_CHAR(" + MONTHLY_PASS_RENEWAL_DATE + ", 'YYYY-MM-DD'), ' to ', TO_CHAR(mpr.new_end_date, 'YYYY-MM-DD')) "
-                    + "FROM monthly_pass_renewal mpr "
-                    + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
-                    + "JOIN customer c ON c.customer_id = mp.customer_id "
-                    + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
-                    + " WHERE mpr.previous_end_date IS NOT NULL "
-                    + "AND " + MONTHLY_PASS_RENEWAL_DATE + " >= ? AND " + MONTHLY_PASS_RENEWAL_DATE + " < ? "
-                    + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
-            appendFacilityFilters(renewalSql, renewalParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-            addTransactionHistoryRows(target, nativeRows(em, renewalSql.toString(), renewalParams));
-        }
-
         if (source == null || "REFUND".equals(source) || "ADJUSTMENT".equals(source)) {
             List<Object> adjParams = dateParams(filter);
             StringBuilder adjSql = new StringBuilder(
@@ -683,12 +563,9 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private void loadTimeBreakdown(EntityManager em, AnalyticsFilter filter, String grouping,
             List<TimeMetricRow> nonMonthlyPass, List<TimeMetricRow> monthlyPass, List<TimeMetricRow> combined) {
         String source = filter.getRevenueSource();
-        if (!"MONTHLY_PASS".equals(source) && !"REFUND".equals(source) && !"ADJUSTMENT".equals(source)) {
+        if (!"REFUND".equals(source) && !"ADJUSTMENT".equals(source)) {
             String expression = timeExpression("p.payment_time", grouping);
             nonMonthlyPass.addAll(paymentRows(em, filter, expression, expression));
-        }
-        if (source == null || "MONTHLY_PASS".equals(source)) {
-            monthlyPass.addAll(mergeTimeRows(monthlyPassTimeRows(em, filter, grouping)));
         }
         List<TimeMetricRow> rows = new ArrayList<TimeMetricRow>();
         rows.addAll(nonMonthlyPass);
@@ -782,29 +659,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         activityPaymentSql.append(" ORDER BY p.payment_time DESC LIMIT 100");
         addActivityRows(target, nativeRows(em, activityPaymentSql.toString(), activityPaymentParams));
 
-        List<Object> passActivityParams = new ArrayList<Object>(dateParams(filter));
-        StringBuilder passPurchaseFilters = new StringBuilder();
-        appendFacilityFilters(passPurchaseFilters, passActivityParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-        passActivityParams.addAll(dateParams(filter));
-        StringBuilder passRenewalFilters = new StringBuilder();
-        appendFacilityFilters(passRenewalFilters, passActivityParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-        addActivityRows(target, nativeRows(em,
-                "SELECT event_id, source_type, action_name, target_type, target_id, title, detail, actor, created_at FROM ("
-                + "SELECT 'PASS-' || CAST(mp.pass_id AS varchar(20)) AS event_id, 'USER' AS source_type, "
-                + "'CUSTOMER_MONTHLY_PASS_PURCHASED' AS action_name, 'Monthly_pass' AS target_type, CAST(mp.pass_id AS varchar(20)) AS target_id, "
-                + "'Monthly pass purchased' AS title, CONCAT(mp.pass_code, ', plate ', pv.license_plate, ', status ', mp.status) AS detail, "
-                + "COALESCE(NULLIF(c.name,''), 'Customer') AS actor, TO_CHAR(mp.created_at, 'YYYY-MM-DD HH24:MI:SS') AS created_at "
-                + "FROM monthly_pass mp JOIN customer c ON c.customer_id = mp.customer_id" + PASS_PLAN_JOINS
-                + " WHERE mp.created_at >= ? AND mp.created_at < ? " + passPurchaseFilters + " UNION ALL "
-                + "SELECT 'RENEWAL-' || CAST(mpr.renewal_id AS varchar(20)), 'USER', 'CUSTOMER_MONTHLY_PASS_RENEWED', "
-                + "'Monthly_pass', CAST(mp.pass_id AS varchar(20)), 'Monthly pass renewed', "
-                + "CONCAT(mp.pass_code, ', status ', COALESCE(p.status, 'VERIFIED')), COALESCE(NULLIF(c.name,''), 'Customer'), "
-                + "TO_CHAR(mpr.created_at, 'YYYY-MM-DD HH24:MI:SS') FROM monthly_pass_renewal mpr "
-                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id JOIN customer c ON c.customer_id = mp.customer_id "
-                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
-                + " WHERE mpr.previous_end_date IS NOT NULL AND mpr.created_at >= ? AND mpr.created_at < ? " + passRenewalFilters
-                + ") passes ORDER BY created_at DESC LIMIT 100", passActivityParams));
-
         Collections.sort(target, new Comparator<ActivityRow>() {
             @Override
             public int compare(ActivityRow first, ActivityRow second) {
@@ -849,43 +703,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         return result;
     }
 
-    private List<TimeMetricRow> monthlyPassTimeRows(EntityManager em, AnalyticsFilter filter, String grouping) {
-        List<TimeMetricRow> result = new ArrayList<TimeMetricRow>();
-        List<Object> pParams = dateParams(filter);
-        String pExpr = timeExpression(MONTHLY_PASS_PURCHASE_DATE, grouping);
-        StringBuilder pSql = new StringBuilder(
-                "SELECT " + pExpr + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
-                + "FROM monthly_pass_renewal mpr "
-                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
-                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
-                + " WHERE mpr.previous_end_date IS NULL "
-                + "AND " + MONTHLY_PASS_PURCHASE_DATE + " >= ? AND " + MONTHLY_PASS_PURCHASE_DATE + " < ? "
-                + "AND UPPER(BTRIM(mp.status)) <> 'PENDING_PAYMENT' "
-                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
-        appendFacilityFilters(pSql, pParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-        pSql.append(" GROUP BY ").append(pExpr);
-        for (Object[] row : nativeRows(em, pSql.toString(), pParams)) {
-            result.add(new TimeMetricRow(toStr(row[0]), toInt(row[1]), toBigDecimal(row[2])));
-        }
-
-        List<Object> rParams = dateParams(filter);
-        String rExpr = timeExpression(MONTHLY_PASS_RENEWAL_DATE, grouping);
-        StringBuilder rSql = new StringBuilder(
-                "SELECT " + rExpr + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
-                + "FROM monthly_pass_renewal mpr "
-                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
-                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id " + PASS_PLAN_JOINS
-                + " WHERE mpr.previous_end_date IS NOT NULL "
-                + "AND " + MONTHLY_PASS_RENEWAL_DATE + " >= ? AND " + MONTHLY_PASS_RENEWAL_DATE + " < ? "
-                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
-        appendFacilityFilters(rSql, rParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-        rSql.append(" GROUP BY ").append(rExpr);
-        for (Object[] row : nativeRows(em, rSql.toString(), rParams)) {
-            result.add(new TimeMetricRow(toStr(row[0]), toInt(row[1]), toBigDecimal(row[2])));
-        }
-        return result;
-    }
-
     private List<TimeMetricRow> mergeTimeRows(List<TimeMetricRow> rows) {
         List<TimeMetricRow> result = new ArrayList<TimeMetricRow>();
         for (NamedMetricRow row : mergeNamedRows(rows)) {
@@ -897,12 +714,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private void loadNamedBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
         report.bySource.addAll(paymentSourceRows(em, filter));
         String source = filter.getRevenueSource();
-        if (source == null || "MONTHLY_PASS".equals(source)) {
-            Object[] monthlyPass = monthlyPassRevenue(em, filter);
-            if (toInt(monthlyPass[0]) > 0) {
-                report.bySource.add(new NamedMetricRow("MONTHLY_PASS", toInt(monthlyPass[0]), toBigDecimal(monthlyPass[1])));
-            }
-        }
         if ((source == null || "REFUND".equals(source)) && report.revenue.refundCount > 0) {
             report.bySource.add(new NamedMetricRow("REFUND", report.revenue.refundCount, report.revenue.refundAmount.negate()));
         }
@@ -911,50 +722,8 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         }
         List<NamedMetricRow> vehicleRows = namedPaymentRows(em, filter, "COALESCE(vt.type_name, 'Unknown')");
         List<NamedMetricRow> floorRows = namedPaymentRows(em, filter, "COALESCE(NULLIF(f.name, ''), f.floor_code, 'Booking floor unavailable')");
-        if (source == null || "MONTHLY_PASS".equals(source)) {
-            vehicleRows.addAll(monthlyPassNamedRows(em, filter, true));
-            floorRows.addAll(monthlyPassNamedRows(em, filter, false));
-        }
         report.byVehicleType.addAll(mergeNamedRows(vehicleRows));
         report.byFloor.addAll(mergeNamedRows(floorRows));
-    }
-
-    private List<NamedMetricRow> monthlyPassNamedRows(EntityManager em, AnalyticsFilter filter, boolean byVehicleType) {
-        List<NamedMetricRow> result = new ArrayList<NamedMetricRow>();
-        String label = byVehicleType
-                ? "COALESCE(vt.type_name, 'Unknown')"
-                : "COALESCE(NULLIF(f.name, ''), f.floor_code, 'All floors / no fixed area')";
-        String vehicleJoin = byVehicleType ? " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = pv.vehicle_type_id " : " ";
-
-        List<Object> pParams = dateParams(filter);
-        StringBuilder pSql = new StringBuilder(
-                "SELECT " + label + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
-                + "FROM monthly_pass_renewal mpr "
-                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
-                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id"
-                + PASS_PLAN_JOINS + vehicleJoin
-                + "WHERE mpr.previous_end_date IS NULL "
-                + "AND " + MONTHLY_PASS_PURCHASE_DATE + " >= ? AND " + MONTHLY_PASS_PURCHASE_DATE + " < ? "
-                + "AND UPPER(BTRIM(mp.status)) <> 'PENDING_PAYMENT' "
-                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
-        appendFacilityFilters(pSql, pParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-        pSql.append(" GROUP BY ").append(label);
-        addNamedRows(result, nativeRows(em, pSql.toString(), pParams));
-
-        List<Object> rParams = dateParams(filter);
-        StringBuilder rSql = new StringBuilder(
-                "SELECT " + label + ", COUNT(*), COALESCE(SUM(mpr.price_snapshot), 0) "
-                + "FROM monthly_pass_renewal mpr "
-                + "JOIN monthly_pass mp ON mp.pass_id = mpr.pass_id "
-                + "LEFT JOIN payment p ON p.pass_renewal_id = mpr.renewal_id"
-                + PASS_PLAN_JOINS + vehicleJoin
-                + "WHERE mpr.previous_end_date IS NOT NULL "
-                + "AND " + MONTHLY_PASS_RENEWAL_DATE + " >= ? AND " + MONTHLY_PASS_RENEWAL_DATE + " < ? "
-                + "AND (p.payment_id IS NULL OR UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED'))");
-        appendFacilityFilters(rSql, rParams, filter, "f.building_id", "f.floor_id", "a.area_id", "pv.vehicle_type_id");
-        rSql.append(" GROUP BY ").append(label);
-        addNamedRows(result, nativeRows(em, rSql.toString(), rParams));
-        return result;
     }
 
     private void addNamedRows(List<NamedMetricRow> target, List<Object[]> rows) {
@@ -997,11 +766,11 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private List<NamedMetricRow> paymentSourceRows(EntityManager em, AnalyticsFilter filter) {
         List<NamedMetricRow> result = new ArrayList<NamedMetricRow>();
         String source = filter.getRevenueSource();
-        if (source == null || "WALK_IN".equals(source) || "STANDARD_BOOKING".equals(source)) {
+        if (source == null || "STANDARD_BOOKING".equals(source)) {
             List<Object> params = dateParams(filter);
             StringBuilder filters = new StringBuilder();
             appendFacilityFilters(filters, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
-            filters.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('MONTHLY_PASS', 'REFUND', 'ADJUSTMENT')");
+            filters.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('REFUND', 'ADJUSTMENT')");
             if (source != null) {
                 filters.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" = ?");
                 params.add(source);
@@ -1089,12 +858,12 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
         String source = filter.getRevenueSource();
         if (source == null) {
-            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('MONTHLY_PASS', 'REFUND', 'ADJUSTMENT')");
-        } else if ("WALK_IN".equals(source) || "STANDARD_BOOKING".equals(source)) {
+            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('REFUND', 'ADJUSTMENT')");
+        } else if ("STANDARD_BOOKING".equals(source)) {
             sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" = ?");
             params.add(source);
         } else if ("OVERDUE_FEE".equals(source)) {
-            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('MONTHLY_PASS', 'REFUND', 'ADJUSTMENT')")
+            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('REFUND', 'ADJUSTMENT')")
                     .append(" AND ").append(OVERDUE_PAYMENT_AMOUNT).append(" > 0");
         } else {
             sql.append(" AND 1=0");
@@ -1105,7 +874,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private static String paymentAmountExpression(AnalyticsFilter filter) {
         String source = filter.getRevenueSource();
         if ("OVERDUE_FEE".equals(source)) return OVERDUE_PAYMENT_AMOUNT;
-        if ("WALK_IN".equals(source) || "STANDARD_BOOKING".equals(source)) return CORE_PAYMENT_AMOUNT;
+        if ("STANDARD_BOOKING".equals(source)) return CORE_PAYMENT_AMOUNT;
         return "COALESCE(p.net_amount, 0)";
     }
 

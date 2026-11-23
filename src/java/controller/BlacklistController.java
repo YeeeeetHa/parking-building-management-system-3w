@@ -6,10 +6,9 @@ import dao.BlacklistJpaController;
 import dao.BlacklistJpaController.BlacklistException;
 import dao.BlacklistJpaController.BlacklistRecord;
 import dao.BlacklistJpaController.BlacklistReportRecord;
-import dao.OverstayDebtJpaController;
-import dto.OverstayDebt;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,7 +20,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.persistence.EntityManager;
 import utils.AuthUtils;
-import utils.DebtPaymentInstructions;
 import utils.InputValidator;
 import utils.JpaFactory;
 import utils.JsonResponse;
@@ -45,7 +43,6 @@ public class BlacklistController extends BaseHttpServlet {
     private static final String DATE_PATTERN = "yyyy-MM-dd'T'HH:mm:ss";
     private final SessionManager sessions = new SessionManager(JpaFactory.get(StaffJpaController.class));
     private final BlacklistJpaController blacklist = JpaFactory.get(BlacklistJpaController.class);
-    private final OverstayDebtJpaController debts = JpaFactory.get(OverstayDebtJpaController.class);
 
     @Override protected String getAllowedMethods() { return "GET, POST, PUT, DELETE, OPTIONS"; }
 
@@ -76,7 +73,6 @@ public class BlacklistController extends BaseHttpServlet {
                 return;
             }
             List<BlacklistRecord> entries = new ArrayList<>(blacklist.findAll());
-            List<OverstayDebt> outstandingDebts = debts.findOutstanding();
 
             // Fetch no-show restricted customers dynamically
             int noShowLimit = 3;
@@ -127,7 +123,7 @@ public class BlacklistController extends BaseHttpServlet {
                             null, "System Scheduler", lastTime, null, null, null, "MANUAL", null));
                 }
             }
-            JsonResponse.ok(response, "entries", entries, "debts", JsonResponse.mapList(outstandingDebts, this::debtMap));
+            JsonResponse.ok(response, "entries", entries, "debts", Collections.emptyList());
         } catch (RuntimeException exception) {
             log("Unable to load blacklist", exception);
             JsonResponse.errorCode(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -445,22 +441,6 @@ public class BlacklistController extends BaseHttpServlet {
         JsonResponse.errorCode(response, HttpServletResponse.SC_FORBIDDEN, "REVIEWER_REQUIRED",
                 "Only managers or administrators may view violation requests or change the effective blacklist.");
         return false;
-    }
-
-    private Map<String, Object> debtMap(OverstayDebt debt) {
-        Object paymentRequest = !DebtPaymentInstructions.isEligible(debt) ? null : JsonResponse.obj(
-                "bankName", DebtPaymentInstructions.BANK_NAME, "accountName", DebtPaymentInstructions.ACCOUNT_NAME,
-                "accountNumber", DebtPaymentInstructions.ACCOUNT_NUMBER,
-                "reference", DebtPaymentInstructions.reference(debt), "reason", DebtPaymentInstructions.reason(debt),
-                "qrPayload", DebtPaymentInstructions.qrPayload(debt));
-        return JsonResponse.obj("debtId", debt.getOverstayDebtId(), "bookingId", debt.getBookingId(),
-                "ticketId", debt.getTicketId(), "customerId", debt.getCustomerId(),
-                "customerName", debt.getCustomerName(), "email", debt.getCustomerEmail(),
-                "licensePlate", debt.getLicensePlate(), "amount", debt.getAmount(),
-                "dueAt", JsonResponse.fmtDateOrNull(debt.getDueAt(), DATE_PATTERN), "status", debt.getStatus(),
-                "blacklistId", debt.getBlacklistId(),
-                "createdAt", JsonResponse.fmtDateOrNull(debt.getCreatedAt(), DATE_PATTERN),
-                "paymentRequest", paymentRequest);
     }
 
     private void writeBlacklistError(HttpServletResponse response, BlacklistException exception)

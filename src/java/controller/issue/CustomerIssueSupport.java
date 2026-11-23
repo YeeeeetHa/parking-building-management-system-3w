@@ -3,7 +3,6 @@ package controller.issue;
 import dao.StaffJpaController;
 import dto.Booking;
 import dto.CaseAttachment;
-import dto.MonthlyPass;
 import dto.Parkingslot;
 import dto.Staff;
 import dto.SupportCase;
@@ -104,7 +103,6 @@ public final class CustomerIssueSupport {
                 "priority", JsonResponse.str(issue.getPriority()), "staffResponse", JsonResponse.str(issue.getStaffResponse()),
                 "staffNote", JsonResponse.str(issue.getStaffNote()), "staffAction", JsonResponse.str(issue.getStaffAction()),
                 "bookingId", resolvedBooking != null ? resolvedBooking.getBookingId() : null,
-                "passId", issue.getPass() != null ? issue.getPass().getPassId() : null,
                 "ticketId", issue.getTicket() != null ? issue.getTicket().getTicketId() : null,
                 "licensePlate", JsonResponse.str(issuePlate(issue)),
                 "customerName", issue.getCustomer() != null ? JsonResponse.str(issue.getCustomer().getName()) : "",
@@ -144,14 +142,6 @@ public final class CustomerIssueSupport {
                     "expectedCheckOutAt", JsonResponse.fmtDate(ticket != null ? ticket.getExpectedCheckOutAt() : null, DATE_PATTERN),
                     "departureTime", JsonResponse.fmtDate(booking.getDepartureTime(), DATE_PATTERN));
         }
-        if (issue.getPass() != null) {
-            MonthlyPass pass = issue.getPass();
-            return JsonResponse.obj(
-                    "passId", pass.getPassId(), "licensePlate", JsonResponse.str(pass.getLicensePlate()),
-                    "status", JsonResponse.str(pass.getStatus()),
-                    "startDate", JsonResponse.fmtDate(pass.getStartDate(), DATE_PATTERN),
-                    "endDate", JsonResponse.fmtDate(pass.getEndDate(), DATE_PATTERN));
-        }
         return JsonResponse.obj();
     }
 
@@ -169,9 +159,6 @@ public final class CustomerIssueSupport {
         if (issue.getTicket() != null && issue.getTicket().getVehicleId() != null
                 && issue.getTicket().getVehicleId().getLicensePlate() != null) {
             return issue.getTicket().getVehicleId().getLicensePlate();
-        }
-        if (issue.getPass() != null && issue.getPass().getLicensePlate() != null) {
-            return issue.getPass().getLicensePlate();
         }
         return "";
     }

@@ -150,7 +150,6 @@ export default function DashboardPage() {
           <SystemTotal icon="bi-buildings-fill" label="Buildings" value={data?.systemTotals.buildings} tone="teal" to="/admin/facility?tab=buildings" />
           <SystemTotal icon="bi-layers-fill" label="Floors" value={data?.systemTotals.floors} tone="violet" to="/admin/facility?tab=floors" />
           <SystemTotal icon="bi-grid-3x3-gap-fill" label="Zones" value={data?.systemTotals.zones} tone="blue" to="/admin/facility?tab=floors" />
-          <SystemTotal icon="bi-card-checklist" label="Pass types" value={data?.systemTotals.passTypes} tone="amber" to="/admin/monthly-passes?tab=plans" />
           <SystemTotal icon="bi-car-front-fill" label="Vehicle types" value={data?.systemTotals.vehicleTypes} tone="cyan" to="/admin/facility?tab=vehicle-types" />
         </div>
       </section>
@@ -182,10 +181,6 @@ export default function DashboardPage() {
                     <div>
                       <span><i className="bi bi-ticket-perforated-fill" /> Parking</span>
                       <strong>{formatVnd(data.revenue.bookingAmount)}</strong>
-                    </div>
-                    <div>
-                      <span><i className="bi bi-calendar2-check-fill" /> Subscription</span>
-                      <strong>{formatVnd(data.revenue.monthlyPassAmount)}</strong>
                     </div>
                   </div>
                 </div>
@@ -274,7 +269,6 @@ export default function DashboardPage() {
                     <OperationalCount icon="bi-chat-left-text-fill" label="Period Feedback" value={data.operationalSignals.feedbacks} tone="blue" to="/admin/customer-feedback" />
                     <OperationalCount icon="bi-exclamation-diamond-fill" label="Period Issues" value={data.operationalSignals.issues} tone="violet" to="/staff/issues" />
                     <OperationalCount icon="bi-shield-fill-x" label="New Blacklists" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
-                    <OperationalCount icon="bi-cash-coin" label="New Unpaid Debts" value={data.operationalSignals.customerDebts} tone="cyan" to="/staff/blacklist" />
                     <OperationalCount icon="bi-arrow-counterclockwise" label="Refund Requests" value={data.operationalSignals.refundedCustomers} tone="amber" to="/admin/refund-exceptions" />
                   </div>
                 </div>

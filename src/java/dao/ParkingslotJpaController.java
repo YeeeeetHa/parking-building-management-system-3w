@@ -156,9 +156,7 @@ public class ParkingslotJpaController extends BaseJpaDao<Parkingslot, Integer> {
                 + "CASE WHEN (t.ticket_id IS NOT NULL AND t.check_out_time IS NULL AND UPPER(BTRIM(COALESCE(t.status, ''))) NOT IN ('CANCELLED', 'CHECKED_OUT')) THEN FALSE "
                 + "  WHEN (b.booking_id IS NOT NULL AND UPPER(BTRIM(COALESCE(b.status, ''))) IN ('CHECKED_IN', 'ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW', 'PENDING_PAYMENT') "
                 + "    AND (b.departure_time IS NULL OR b.departure_time >= LOCALTIMESTAMP(0) - INTERVAL '15 minutes')) THEN FALSE "
-                + "  ELSE TRUE END AS is_historical, "
-                + "CASE WHEN mp.pass_id IS NOT NULL THEN TRUE ELSE FALSE END AS has_monthly_pass, "
-                + "mp.pass_code AS monthly_pass_code, mpp.plan_name AS monthly_pass_plan "
+                + "  ELSE TRUE END AS is_historical "
                 + "FROM parking_slot s "
                 + "LEFT JOIN parking_area pa ON pa.area_id = s.area_id "
                 + "LEFT JOIN booking b ON b.slot_id = s.slot_id "
@@ -175,10 +173,6 @@ public class ParkingslotJpaController extends BaseJpaDao<Parkingslot, Integer> {
                 + "    AND p.transaction_type = 'CHARGE' "
                 + "  ORDER BY p.payment_id DESC LIMIT 1"
                 + ") lp ON TRUE "
-                + "LEFT JOIN monthly_pass mp ON mp.status = 'ACTIVE' AND LOCALTIMESTAMP(0) BETWEEN mp.start_date AND mp.end_date "
-                + "  AND ((v.vehicle_id IS NOT NULL AND mp.vehicle_id = v.vehicle_id) "
-                + "    OR (COALESCE(b.customer_id, v.customer_id) IS NOT NULL AND mp.customer_id = COALESCE(b.customer_id, v.customer_id))) "
-                + "LEFT JOIN monthly_pass_plan mpp ON mpp.plan_id = mp.plan_id "
                 + "WHERE s.slot_id = ? "
                 + "ORDER BY is_historical ASC, "
                 + "  CASE WHEN (t.ticket_id IS NOT NULL AND t.check_out_time IS NULL AND UPPER(BTRIM(COALESCE(t.status, ''))) NOT IN ('CANCELLED', 'CHECKED_OUT')) THEN 0 ELSE 1 END ASC, "
@@ -207,9 +201,6 @@ public class ParkingslotJpaController extends BaseJpaDao<Parkingslot, Integer> {
         map.put("sourceType", r[15] != null ? r[15].toString().trim() : "STANDARD");
         map.put("paymentMethod", r[16] != null ? r[16].toString().trim() : "Cash");
         map.put("isHistorical", r[17] != null && Boolean.parseBoolean(r[17].toString()));
-        map.put("hasMonthlyPass", r[18] != null && Boolean.parseBoolean(r[18].toString()));
-        map.put("monthlyPassCode", trimmedOrNull(r[19]));
-        map.put("monthlyPassPlan", trimmedOrNull(r[20]));
         return map;
     }
 

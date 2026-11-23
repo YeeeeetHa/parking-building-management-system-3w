@@ -26,7 +26,7 @@ type BookingRecord = {
   sourceType?: string
 }
 
-type ReportTarget = { kind: 'booking' | 'pass'; id: number; label: string }
+type ReportTarget = { kind: 'booking'; id: number; label: string }
 type Tone = 'active' | 'occupied' | 'canceled' | 'checkedOut' | 'overdue'
 type StatusMeta = { label: string; tone: Tone }
 
@@ -89,7 +89,7 @@ export default function MyBookingsPassesPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [group, setGroup] = useState<'active' | 'finished'>('active')
-  const [typeFilter, setTypeFilter] = useState<'all' | 'online' | 'walk_in'>('all')
+  const [typeFilter, setTypeFilter] = useState<'all' | 'online'>('all')
 
   // Report-issue modal state
   const [target, setTarget] = useState<ReportTarget | null>(null)
@@ -158,7 +158,6 @@ export default function MyBookingsPassesPage() {
     return activeBookings
       .filter((b) => {
         if (typeFilter === 'all') return true
-        if (typeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
         if (typeFilter === 'online') {
           return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
         }
@@ -171,7 +170,6 @@ export default function MyBookingsPassesPage() {
     return finishedBookings
       .filter((b) => {
         if (typeFilter === 'all') return true
-        if (typeFilter === 'walk_in') return b.bookingType === 'WALK_IN'
         if (typeFilter === 'online') {
           return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
         }
@@ -180,7 +178,7 @@ export default function MyBookingsPassesPage() {
       .sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
   }, [finishedBookings, typeFilter])
 
-  function openReport(kind: 'booking' | 'pass', id: number, label: string) {
+  function openReport(kind: 'booking', id: number, label: string) {
     setTarget({ kind, id, label })
     setIssueType('')
     setDescription('')
@@ -213,8 +211,7 @@ export default function MyBookingsPassesPage() {
       const formData = new FormData()
       formData.append('issueType', issueType)
       formData.append('description', description.trim())
-      if (target.kind === 'booking') formData.append('bookingId', String(target.id))
-      else formData.append('passId', String(target.id))
+      formData.append('bookingId', String(target.id))
       files.forEach((file) => formData.append('attachments', file))
 
       const res = await fetch(apiUrl(ENDPOINTS.customer.issues), {
@@ -333,7 +330,6 @@ export default function MyBookingsPassesPage() {
               >
                 <option value="all">All Items</option>
                 <option value="online">Online Booking</option>
-                <option value="walk_in">Walk-In</option>
               </select>
             </div>
           </div>

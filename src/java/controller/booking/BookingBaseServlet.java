@@ -21,7 +21,6 @@ import dao.BookingJpaController;
 import dao.BookingJpaController.BookingOperationResult;
 import dao.BookingJpaController.CustomerCancellationSummary;
 import dao.CustomerJpaController;
-import dao.MonthlyPassJpaController;
 import dao.TicketJpaController;
 import dao.VehicleJpaController;
 import utils.CustomerSessionManager;
@@ -29,7 +28,6 @@ import utils.GmailNotifier;
 import utils.SessionManager;
 import dto.Booking;
 import dto.Customer;
-import dto.MonthlyPass;
 import dto.Parkingslot;
 import dto.Ticket;
 import dto.Vehicle;
@@ -55,7 +53,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
 
     protected final BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
     protected final CustomerJpaController customerDao = JpaFactory.get(CustomerJpaController.class);
-    protected final MonthlyPassJpaController monthlyPassDao = JpaFactory.get(MonthlyPassJpaController.class);
     protected final VehicleJpaController vehicleDao = JpaFactory.get(VehicleJpaController.class);
     protected final TicketJpaController ticketDao = JpaFactory.get(TicketJpaController.class);
     protected final AuditlogJpaController auditLogDao = JpaFactory.get(AuditlogJpaController.class);
@@ -187,13 +184,12 @@ public abstract class BookingBaseServlet extends HttpServlet {
         String source = booking.getSourceType();
         if (source != null && !source.trim().isEmpty()) {
             String clean = source.trim().toUpperCase();
-            if (clean.equals("MONTHLY_PASS") || clean.equals("ACCOUNT_LINKED") || clean.equals("WALK_IN") || clean.equals("GUEST")) {
+            if (clean.equals("ACCOUNT_LINKED") || clean.equals("STAFF") || clean.equals("GUEST")) {
                 return clean;
             }
-            if (clean.equals("STAFF") || clean.equals("WALKIN")) return "WALK_IN";
         }
         if (booking.getCustomer() != null) return "ACCOUNT_LINKED";
-        if (booking.getCreatedByStaff() != null) return "WALK_IN";
+        if (booking.getCreatedByStaff() != null) return "STAFF";
         return "GUEST";
     }
 
@@ -312,15 +308,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
         return false;
     }
 
-    protected boolean hasMonthlyPassPlate(Integer customerId, String plate) {
-        for (MonthlyPass monthlyPass : monthlyPassDao.findByCustomerId(customerId)) {
-            if (plate.equals(normalizePlate(monthlyPass.getLicensePlate()))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     protected Integer resolveCustomerId(HttpServletRequest request) {
         String authorization = request.getHeader("Authorization");
         if (authorization != null && authorization.startsWith("Bearer ")) {
@@ -407,16 +394,13 @@ public abstract class BookingBaseServlet extends HttpServlet {
         String bookingType = "GUEST";
         if (source != null && !source.trim().isEmpty()) {
             String clean = source.trim().toUpperCase(Locale.ROOT);
-            if ("MONTHLY_PASS".equals(clean) || "ACCOUNT_LINKED".equals(clean)
-                    || "WALK_IN".equals(clean) || "GUEST".equals(clean)) {
+            if ("ACCOUNT_LINKED".equals(clean) || "STAFF".equals(clean) || "GUEST".equals(clean)) {
                 bookingType = clean;
-            } else if ("STAFF".equals(clean) || "WALKIN".equals(clean)) {
-                bookingType = "WALK_IN";
             }
         } else if (booking.getCustomer() != null) {
             bookingType = "ACCOUNT_LINKED";
         } else if (booking.getCreatedByStaff() != null) {
-            bookingType = "WALK_IN";
+            bookingType = "STAFF";
         }
         Parkingslot slot = booking.getSlotId();
         Vehicletype type = booking.getVehicleTypeId();
