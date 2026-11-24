@@ -33,7 +33,7 @@ export default function TermsOfServicePage() {
           </div>
           <h1>Terms of Service</h1>
           <p>
-            These terms describe the rules for using SmartParking, including bookings, tickets, and responsible use of the parking service.
+            These terms describe the rules for using SmartParking, including bookings and responsible use of the parking service.
           </p>
         </section>
 
@@ -43,7 +43,7 @@ export default function TermsOfServicePage() {
             <h2>On this page</h2>
             <a href="#acceptance">Acceptance</a>
             <a href="#accounts">Accounts and eligibility</a>
-            <a href="#bookings">Bookings and tickets</a>
+            <a href="#bookings">Bookings and parking</a>
             <a href="#conduct">Acceptable use</a>
             <a href="#availability">Service availability</a>
             <a href="#liability">Responsibility</a>
@@ -70,12 +70,12 @@ export default function TermsOfServicePage() {
             </section>
 
             <section className="legal-section" id="bookings">
-              <h2>3. Bookings, QR codes, and parking tickets</h2>
+              <h2>3. Bookings and parking sessions</h2>
               <ul>
-                <li>A booking is confirmed only when the system issues a valid booking or ticket record.</li>
-                <li>Your QR code and ticket identifier are unique to your parking session. Do not share or alter them.</li>
+                <li>A booking is confirmed only when the system issues a valid booking record.</li>
+                <li>Your booking identifier is unique to your parking reservation. Do not share or alter it.</li>
                 <li>You must follow entry and exit instructions and ensure vehicle and license plate details are correct.</li>
-                <li>Cancellations, schedule changes, late arrivals, lost tickets, and overdue parking may be handled according to the rules shown during booking or on site.</li>
+                <li>Cancellations, schedule changes, late arrivals, and overdue parking may be handled according to the rules shown during booking or on site.</li>
               </ul>
             </section>
 
@@ -84,7 +84,7 @@ export default function TermsOfServicePage() {
               <p>You may not misuse SmartParking or interfere with parking operations. Prohibited conduct includes:</p>
               <ul>
                 <li>Using false account, vehicle, or booking information.</li>
-                <li>Duplicating, tampering with, or attempting unauthorized use of a QR code or parking ticket.</li>
+                <li>Duplicating, tampering with, or attempting unauthorized use of another person's booking.</li>
                 <li>Accessing another person's booking or restricted staff functions without permission.</li>
                 <li>Disrupting the website, gate equipment, parking sensors, or security systems.</li>
                 <li>Using the service for unlawful, unsafe, or fraudulent activity.</li>

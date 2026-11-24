@@ -200,13 +200,7 @@ public class SystemConfigController extends BaseHttpServlet {
                 int number = Integer.parseInt(trimmed);
                 return number >= 0 && number <= 1440 ? null : "Time window must be between 0 and 1440 minutes.";
             }
-            if ("FACE_IMAGE_RETENTION_DAYS".equals(key)) {
-                int number = Integer.parseInt(trimmed);
-                return number >= 1 && number <= 365 ? null
-                        : "Face image retention must be between 1 and 365 days.";
-            }
-            if ("MAINTENANCE_MODE".equals(key) || "FACE_CAPTURE_ENABLED".equals(key)
-                    || "FACE_CAPTURE_REQUIRED".equals(key)) {
+            if ("MAINTENANCE_MODE".equals(key)) {
                 return "TRUE".equalsIgnoreCase(trimmed) || "FALSE".equalsIgnoreCase(trimmed)
                         ? null : "Value must be TRUE or FALSE.";
             }

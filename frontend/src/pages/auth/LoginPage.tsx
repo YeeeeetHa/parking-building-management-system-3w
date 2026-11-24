@@ -108,7 +108,7 @@ export default function LoginPage() {
     if (r === 'admin') return '/admin/facility'
     if (r === 'manager') return '/admin/dashboard'
     if (r === 'staff') return '/staff/dashboard'
-    if (r === 'attendant') return '/staff/qr-scanner'
+    if (r === 'attendant') return '/staff/dashboard'
     return '/login'
   }
 

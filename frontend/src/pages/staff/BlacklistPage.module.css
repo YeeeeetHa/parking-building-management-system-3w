@@ -388,83 +388,6 @@
   grid-column: 1 / -1;
 }
 
-.evidenceHeading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.evidenceHeading h3 {
-  margin-bottom: 0.15rem;
-}
-
-.evidenceHeading p {
-  margin: 0 0 0.8rem;
-  color: #64748b;
-  font-size: 0.78rem;
-}
-
-.evidenceState {
-  display: flex;
-  min-height: 180px;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  color: #64748b;
-}
-
-.photoGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.8rem;
-}
-
-.photoCard {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  border: 1px solid #dbe3ed;
-  border-radius: 12px;
-  background: #f8fafc;
-}
-
-.photoCard figcaption {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.65rem 0.75rem;
-  color: #334155;
-  font-size: 0.78rem;
-  font-weight: 800;
-  border-bottom: 1px solid #dbe3ed;
-}
-
-.photoCard img,
-.photoEmpty {
-  width: 100%;
-  height: 260px;
-}
-
-.photoCard img {
-  display: block;
-  object-fit: contain;
-  background: #1f2429;
-}
-
-.photoEmpty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 0.45rem;
-  color: #94a3b8;
-}
-
-.photoEmpty i {
-  font-size: 1.5rem;
-}
-
 .entryModal > form {
   display: flex;
   flex-direction: column;
@@ -663,18 +586,12 @@
     grid-template-columns: 1fr;
   }
 
-  .detailGrid,
-  .photoGrid {
+  .detailGrid {
     grid-template-columns: 1fr;
   }
 
   .detailWide {
     grid-column: auto;
-  }
-
-  .photoCard img,
-  .photoEmpty {
-    height: 220px;
   }
 
   .entryModal :global(.sp-modal-body) {

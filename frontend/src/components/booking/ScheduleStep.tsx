@@ -59,7 +59,7 @@ export default function ScheduleStep({
         Schedule &amp; Vehicle Type
       </h2>
       <p className="text-muted mb-3" style={{ fontSize: "0.82rem" }}>
-        Choose your parking window and vehicle category. Reservations are free and include instant QR gate access.
+        Choose your parking window and vehicle category. Reservations are free and confirmed immediately.
       </p>
 
       <div className="row g-3 mb-3">
@@ -145,7 +145,7 @@ export default function ScheduleStep({
         style={{ background: "#f8fafc", border: "1px solid #e2e8f0" }}
       >
         <i className="bi bi-info-circle me-2 text-primary" />
-        Book at least <strong>{bookingUiLeadMinutes} minutes</strong> ahead. You can scan in up to{" "}
+        Book at least <strong>{bookingUiLeadMinutes} minutes</strong> ahead. You can check in up to{" "}
         <strong>{earlyCheckInMinutes} minutes</strong> before your arrival time.
       </div>
 

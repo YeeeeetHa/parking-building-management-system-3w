@@ -41,10 +41,6 @@ public class OperationalException implements Serializable {
     @ManyToOne(optional = true)
     private Booking booking;
 
-    @JoinColumn(name = "ticket_id", referencedColumnName = "ticket_id")
-    @ManyToOne(optional = true)
-    private Ticket ticket;
-
     @Basic(optional = false)
     @Column(name = "exception_category")
     private String exceptionCategory = "OTHER";
@@ -113,9 +109,6 @@ public class OperationalException implements Serializable {
         if (booking != null && booking.getCustomer() != null) {
             return booking.getCustomer().getName();
         }
-        if (ticket != null && ticket.getVehicleId() != null && ticket.getVehicleId().getCustomerId() != null) {
-            return ticket.getVehicleId().getCustomerId().getName();
-        }
         return extractFromDescription("^(?i)Customer\\s+(.+?)\\s+\\(ID:");
     }
 
@@ -126,9 +119,6 @@ public class OperationalException implements Serializable {
         if (booking != null && booking.getCustomer() != null) {
             return booking.getCustomer().getEmail();
         }
-        if (ticket != null && ticket.getVehicleId() != null && ticket.getVehicleId().getCustomerId() != null) {
-            return ticket.getVehicleId().getCustomerId().getEmail();
-        }
         return extractFromDescription("(?i)\\bemail:\\s*([^\\s,)]+@[^\\s,)]+)");
     }
 
@@ -138,9 +128,6 @@ public class OperationalException implements Serializable {
         }
         if (booking != null && booking.getVehicle() != null) {
             return booking.getVehicle().getLicensePlate();
-        }
-        if (ticket != null && ticket.getVehicleId() != null) {
-            return ticket.getVehicleId().getLicensePlate();
         }
         if (title != null && title.contains(": ")) {
             String candidate = title.substring(title.lastIndexOf(": ") + 2).trim();

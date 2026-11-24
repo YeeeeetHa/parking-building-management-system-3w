@@ -29,7 +29,6 @@ import dao.BlacklistJpaController;
 import dao.BlacklistJpaController.BlacklistRecord;
 import dao.BookingJpaController;
 import dao.CustomerJpaController;
-import dao.TicketJpaController;
 import dao.VehicleJpaController;
 import dto.Booking;
 import dto.Customer;
@@ -57,7 +56,6 @@ import utils.RateLimiter;
  *   <li>{@code POST /api/v1/customer/profile/email-otp} — send email-change OTP</li>
  *   <li>{@code PUT  /api/v1/customer/password} — change customer password</li>
  *   <li>{@code GET  /api/v1/customer/bookings} — list customer bookings (or filtered tracking with {@code ?q=})</li>
- *   <li>{@code GET  /api/v1/customer/bookings/{id}/qr} — fetch QR details for owned booking</li>
  *   <li>{@code POST /api/v1/customer/bookings/{id}/cancel} — self-service cancel for owned booking</li>
  *   <li>{@code GET  /api/v1/customer/vehicles} — list registered vehicles</li>
  *   <li>{@code POST /api/v1/customer/vehicles} — register a vehicle (multipart/form-data)</li>
@@ -88,7 +86,6 @@ public class CustomerPortalController extends BaseHttpServlet {
     private final BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
     private final BlacklistJpaController blacklistDao = JpaFactory.get(BlacklistJpaController.class);
     private final VehicleJpaController vehicleDao = JpaFactory.get(VehicleJpaController.class);
-    private final TicketJpaController ticketDao = JpaFactory.get(TicketJpaController.class);
 
     @Override
     protected String getAllowedMethods() {
@@ -114,13 +111,6 @@ public class CustomerPortalController extends BaseHttpServlet {
                 handleAccountTrack(response, customer, query);
             } else {
                 handleCustomerBookings(response, customer);
-            }
-        } else if (path.startsWith("/api/v1/customer/bookings/")) {
-            String[] segs = pathSegments(request);
-            if (segs.length == 2 && "qr".equals(segs[1])) {
-                handleBookingQr(response, customer, parsePositiveInt(segs[0]));
-            } else {
-                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Unknown booking endpoint.");
             }
         } else if ("/api/v1/customer/vehicles".equals(path)) {
             handleCustomerVehicles(response, customer);
@@ -368,7 +358,7 @@ public class CustomerPortalController extends BaseHttpServlet {
         }
     }
 
-    // ── Bookings, Tracking & Ticket QR ───────────────────────────────────────
+    // ── Bookings & Tracking ──────────────────────────────────────────────────
 
     private void handleCustomerBookings(HttpServletResponse response, Customer customer) throws IOException {
         try {
@@ -420,33 +410,6 @@ public class CustomerPortalController extends BaseHttpServlet {
             log("Unable to track authenticated customer bookings", exception);
             JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to track bookings.");
         }
-    }
-
-    private void handleBookingQr(HttpServletResponse response, Customer customer, Integer bookingId)
-            throws IOException {
-        if (bookingId == null) {
-            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
-            return;
-        }
-        Booking booking = bookingDao.findBookingDetails(bookingId);
-        if (booking == null
-                || booking.getCustomer() == null
-                || !customer.getCustomerId().equals(booking.getCustomer().getCustomerId())) {
-            JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
-                    "This booking does not belong to your account.");
-            return;
-        }
-        TicketJpaController.TicketQrDetails details = ticketDao.getAccountTicketQr(bookingId);
-        if (details == null) {
-            JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Ticket not found.");
-            return;
-        }
-        JsonResponse.ok(response,
-                "ticketId", details.getTicketId(), "bookingId", details.getBookingId(),
-                "qrText", JsonResponse.str(details.getQrText()), "ticketCode", JsonResponse.str(details.getTicketCode()),
-                "customerName", JsonResponse.str(details.getCustomerName()), "licensePlate", JsonResponse.str(details.getLicensePlate()),
-                "targetTime", JsonResponse.str(details.getTargetTime()), "departureTime", JsonResponse.str(details.getDepartureTime()),
-                "status", JsonResponse.str(details.getStatus()));
     }
 
     private void handleCancelOwnedBooking(HttpServletResponse response, Customer customer, Integer bookingId)
@@ -768,9 +731,9 @@ public class CustomerPortalController extends BaseHttpServlet {
             EntityManager checkEm = vehicleDao.getEntityManager();
             try {
                 List<?> activeSessions = checkEm.createNativeQuery(
-                        "SELECT 1 FROM ticket t JOIN vehicle v ON v.vehicle_id = t.vehicle_id "
+                        "SELECT 1 FROM booking b JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
                         + "WHERE UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?1 "
-                        + "AND UPPER(BTRIM(t.status)) IN ('ACTIVE', 'CHECKED_IN')")
+                        + "AND UPPER(BTRIM(b.status)) = 'CHECKED_IN'")
                         .setParameter(1, checkPlate)
                         .setMaxResults(1)
                         .getResultList();
@@ -923,9 +886,6 @@ public class CustomerPortalController extends BaseHttpServlet {
             if (InputValidator.normalizePlate(booking.getLicensePlate()).equals(normalizedOldPlate)) {
                 booking.setStatus("CANCELLED");
                 booking.setCancellationReason(reason);
-                em.createQuery(constants.SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
-                        .setParameter("bookingId", booking.getBookingId())
-                        .executeUpdate();
                 em.merge(booking);
             }
         }

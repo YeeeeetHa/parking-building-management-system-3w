@@ -115,7 +115,7 @@ export default function EditBookingModal({
           <textarea
             className="form-control"
             rows={2}
-            placeholder="Reason to include in the updated ticket email."
+            placeholder="Reason for editing this booking."
             value={reason}
             onChange={e => onReasonChange(e.target.value)}
             disabled={submitting}

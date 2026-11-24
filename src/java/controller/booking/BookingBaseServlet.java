@@ -18,7 +18,6 @@ import dao.AuditlogJpaController;
 import dao.BookingJpaController;
 import dao.BookingJpaController.BookingOperationResult;
 import dao.CustomerJpaController;
-import dao.TicketJpaController;
 import dao.VehicleJpaController;
 import utils.CustomerSessionManager;
 import utils.GmailNotifier;
@@ -49,7 +48,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
     protected final BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
     protected final CustomerJpaController customerDao = JpaFactory.get(CustomerJpaController.class);
     protected final VehicleJpaController vehicleDao = JpaFactory.get(VehicleJpaController.class);
-    protected final TicketJpaController ticketDao = JpaFactory.get(TicketJpaController.class);
     protected final AuditlogJpaController auditLogDao = JpaFactory.get(AuditlogJpaController.class);
     protected final CustomerSessionManager customerSessionDao = CustomerSessionManager.getInstance();
 

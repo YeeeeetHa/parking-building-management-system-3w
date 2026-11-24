@@ -5,7 +5,6 @@ import dto.Booking;
 import dto.Customer;
 import dto.OperationalException;
 import dto.Staff;
-import dto.Ticket;
 import dto.Vehicle;
 import dto.VehicleOwnershipHistory;
 import java.util.ArrayList;
@@ -66,9 +65,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
             Join<Object, Object> bookingFetch = (Join<Object, Object>) (Join<?, ?>) root.fetch("booking", JoinType.LEFT);
             bookingFetch.fetch("customer", JoinType.LEFT);
             bookingFetch.fetch("vehicle", JoinType.LEFT);
-            Join<Object, Object> ticketFetch = (Join<Object, Object>) (Join<?, ?>) root.fetch("ticket", JoinType.LEFT);
-            Join<Object, Object> tVehFetch = (Join<Object, Object>) (Join<?, ?>) ticketFetch.fetch("vehicleId", JoinType.LEFT);
-            tVehFetch.fetch("customerId", JoinType.LEFT);
             root.fetch("createdByStaff", JoinType.LEFT);
             root.fetch("handledByStaff", JoinType.LEFT);
             cq.select(root).distinct(true);
@@ -150,7 +146,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
             List<OperationalException> list = em.createQuery(
                     "SELECT r FROM OperationalException r "
                     + "LEFT JOIN FETCH r.booking b LEFT JOIN FETCH b.customer LEFT JOIN FETCH b.vehicle "
-                    + "LEFT JOIN FETCH r.ticket t LEFT JOIN FETCH t.vehicleId tv LEFT JOIN FETCH tv.customerId "
                     + "LEFT JOIN FETCH r.createdByStaff LEFT JOIN FETCH r.handledByStaff "
                     + "WHERE r.exceptionId = ?1",
                     OperationalException.class)
@@ -327,8 +322,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
                 if (InputValidator.normalizePlate(booking.getLicensePlate()).equals(normalizedPlate)) {
                     booking.setStatus("CANCELLED");
                     booking.setCancellationReason("Vehicle ownership transferred to another user");
-                    em.createQuery(SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
-                            .setParameter("bookingId", booking.getBookingId()).executeUpdate();
                     em.merge(booking);
                 }
             }
@@ -371,17 +364,13 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
     private BookingSnapshot loadBookingSnapshot(EntityManager em, int bookingId) {
         Booking booking = em.find(Booking.class, bookingId);
         if (booking == null) return null;
-        Ticket ticket = queryFirst(em, "SELECT t FROM Ticket t WHERE t.booking.bookingId = ?1 ORDER BY t.ticketId DESC",
-                Ticket.class, bookingId);
         BookingSnapshot snapshot = new BookingSnapshot();
         snapshot.booking = booking;
-        snapshot.ticket = ticket;
         return snapshot;
     }
 
     private void hydrateFromSnapshot(OperationalException item, BookingSnapshot snapshot) {
         Booking booking = snapshot.booking;
-        if (item.getTicket() == null) item.setTicket(snapshot.ticket);
         if (blank(item.getCustomerName())) item.setCustomerName(booking.getCustomerName());
         if (blank(item.getCustomerEmail())) item.setCustomerEmail(booking.getCustomerEmail());
         if (blank(item.getLicensePlate())) item.setLicensePlate(booking.getLicensePlate());
@@ -390,13 +379,12 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
     private Integer insertNative(EntityManager em, OperationalException item) {
         Object result = nativeScalar(em,
                 "INSERT INTO operational_exception "
-                + "(booking_id, ticket_id, exception_category, exception_type, title, description, "
+                + "(booking_id, exception_category, exception_type, title, description, "
                 + "priority, status, retry_count, staff_note, "
                 + "created_by_staff_id, handled_by_staff_id, created_at, updated_at) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) "
                 + "RETURNING exception_id",
                 item.getBooking() != null ? item.getBooking().getBookingId() : null,
-                item.getTicket() != null ? item.getTicket().getTicketId() : null,
                 mapCategory(item.getExceptionCategory()),
                 blank(item.getExceptionType()) ? "MANUAL_STAFF_REQUEST" : item.getExceptionType().trim(),
                 blank(item.getTitle()) ? "Operational exception" : item.getTitle().trim(),
@@ -460,7 +448,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
 
     private static final class BookingSnapshot {
         Booking booking;
-        Ticket ticket;
     }
 
     public static final class ActionResult {

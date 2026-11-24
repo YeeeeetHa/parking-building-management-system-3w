@@ -6,15 +6,6 @@ import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom'
 import { apiUrl, clearAuth, getAuthToken, readSession, requestJson } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import NotificationBell from '../../components/NotificationBell'
-import {
-  addDays,
-  formatDayShort,
-  formatRangeClock,
-  listMyCurrent,
-  toDateKey,
-  type MyCurrentResponse,
-  type StaffAssignment,
-} from './shiftAssignmentApi'
 import './adminPages.css'
 import {
   modalBackdropVariants,
@@ -27,11 +18,9 @@ const navItems = [
   ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['manager']],
   ['/admin/bookings', 'bi-calendar-check-fill', 'Bookings', ['manager', 'staff', 'attendant']],
   ['/admin/facility', 'bi-car-front-fill', 'Vehicle Types', ['admin']],
-  ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager']],
   ['/admin/vehicles', 'bi-car-front-fill', 'Registered Vehicles', ['manager']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
-  ['/admin/shift-assignment', 'bi-calendar2-week-fill', 'Shift Assignment', ['manager']],
   ['/admin/staff-management', 'bi-people-fill', 'Staff Management', ['admin']],
   ['/admin/audit-logs', 'bi-journal-text', 'System Audit Logs', ['admin']],
   ['/admin/system-config', 'bi-gear-fill', 'System Config', ['admin', 'manager']],
@@ -39,67 +28,11 @@ const navItems = [
 
 const staffNavItems = [
   ['/staff/dashboard', 'bi-grid-1x2-fill', 'Dashboard', ['manager', 'staff', 'attendant']],
-  ['/staff/schedule', 'bi-calendar2-week-fill', 'My Schedule', ['staff', 'attendant']],
   ['/staff/book', 'bi-calendar-plus-fill', 'Create Booking', ['manager', 'staff']],
-  ['/staff/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['staff', 'attendant']],
-  ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager', 'staff', 'attendant']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
   ['/staff/blacklist', 'bi-person-fill-slash', 'Blacklist & Reports', ['manager', 'staff', 'attendant']],
 ] as const
-
-function upcomingWhen(row: StaffAssignment): string {
-  const startKey = String(row.startAt).slice(0, 10)
-  const today = toDateKey(new Date())
-  const time = String(row.startAt).slice(11, 16)
-  if (startKey === today) return `Today ${time}`
-  if (startKey === addDays(today, 1)) return `Tomorrow ${time}`
-  return `${formatDayShort(startKey).weekday} ${time}`
-}
-
-function shiftChipLabel(data: MyCurrentResponse | null): { text: string; live: boolean } {
-  if (!data) return { text: 'My Schedule', live: false }
-  if (data.current) {
-    const hours = formatRangeClock(data.current.startAt, data.current.endAt)
-    return { text: `On duty · ${hours}`, live: true }
-  }
-  if (data.next) return { text: `Next · ${upcomingWhen(data.next)}`, live: false }
-  return { text: 'Off today', live: false }
-}
-
-function StaffShiftChip() {
-  const [snapshot, setSnapshot] = useState<MyCurrentResponse | null>(null)
-
-  useEffect(() => {
-    let mounted = true
-    async function load() {
-      try {
-        const data = await listMyCurrent()
-        if (mounted) setSnapshot(data)
-      } catch {
-        /* layout chip is best-effort */
-      }
-    }
-    void load()
-    const timer = window.setInterval(() => void load(), 60_000)
-    return () => {
-      mounted = false
-      window.clearInterval(timer)
-    }
-  }, [])
-
-  const chip = shiftChipLabel(snapshot)
-  return (
-    <NavLink
-      to="/staff/schedule"
-      className={`sp-header-shift-chip${chip.live ? ' is-live' : ''}`}
-      title={chip.text}
-    >
-      <i className="bi bi-clock-history" />
-      <span className="sp-header-shift-chip-text">{chip.text}</span>
-    </NavLink>
-  )
-}
 
 /* ── Component Definition ───────────────────────────────────── */
 // Defines the AdminLayout component, managing its local state and rendering
@@ -209,7 +142,6 @@ export function AdminLayout({ headerAction }: { headerAction?: ReactNode } = {})
         <div id="sp-account-page-actions" className="sp-account-page-actions" />
         {headerAction}
         <div className="d-flex align-items-center gap-2">
-          {usesStaffNavigation ? <StaffShiftChip /> : null}
           <NotificationBell />
           <div className="sp-account-menu" ref={accountMenuRef} onMouseEnter={() => setAccountOpen(true)} onMouseLeave={() => setAccountOpen(false)}>
             <button type="button" className="sp-account-button" aria-label="Account menu" aria-expanded={accountOpen} onClick={() => setAccountOpen((open) => !open)}>{initial}</button>

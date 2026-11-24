@@ -12,7 +12,6 @@ import styles from './TrackPage.module.css'
 
 interface TrackBooking {
   bookingId: number
-  ticketId: string
   vehicleTypeName: string
   licensePlate: string
   targetTime: string

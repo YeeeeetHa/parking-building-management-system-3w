@@ -1,9 +1,9 @@
 -- =====================================================================
--- MainParkingDB Seed Data (17-Table Normalized Schema - PostgreSQL)
+-- MainParkingDB Seed Data (13-Table Normalized Schema - PostgreSQL)
 -- =====================================================================
 
 -- =====================================================================
--- 0. CLEAN DAG RESET (Truncate all 17 tables & restart identity sequences)
+-- 0. CLEAN DAG RESET (Truncate all 13 tables & restart identity sequences)
 -- =====================================================================
 TRUNCATE TABLE
     system_notification,
@@ -13,11 +13,7 @@ TRUNCATE TABLE
     case_attachment,
     support_case,
     operational_exception,
-    parking_log,
-    ticket,
     booking,
-    staff_assignment,
-    shift_template,
     staff,
     vehicle_ownership_history,
     vehicle,
@@ -47,7 +43,7 @@ INSERT INTO staff (staff_id, name, phone, email, role, created_at, status, passw
     (15, 'Nguyen Thi Mai', '0911222336', 'nguyenthimai@email.com', 'STAFF', TIMESTAMP(0) '2026-07-24 08:00:00', 'ACTIVE', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g='),
     (16, 'Do Van Phat', '0911222337', 'dovanphat@email.com', 'STAFF', TIMESTAMP(0) '2026-07-25 08:00:00', 'ACTIVE', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=');
 -- =====================================================================
--- 2. System Configuration (22 keys)
+-- 2. System Configuration (18 keys)
 -- =====================================================================
 INSERT INTO system_config (config_key, config_value) VALUES
     ('GRACE_PERIOD_MINUTES', '15'),
@@ -67,11 +63,7 @@ INSERT INTO system_config (config_key, config_value) VALUES
     ('BOOKING_LEAD_MINUTES', '15'),
     ('BOOKING_UI_BUFFER_MINUTES', '5'),
     ('EARLY_CHECK_IN_MINUTES', '45'),
-    ('GUEST_USE_LINK_TTL_MINUTES', '1440'),
-    ('PUBLIC_SITE_BASE_URL', 'http://localhost:5173'),
-    ('FACE_CAPTURE_ENABLED', 'true'),
-    ('FACE_CAPTURE_REQUIRED', 'true'),
-    ('FACE_IMAGE_RETENTION_DAYS', '30');
+    ('PUBLIC_SITE_BASE_URL', 'http://localhost:5173');
 -- =====================================================================
 
 -- 4. Vehicle Types (3 types)
@@ -80,113 +72,6 @@ INSERT INTO vehicle_type (vehicle_type_id, type_name, description, is_active, cr
     (1, 'Motorbike', 'Standard two-wheel motorbike/scooter', TRUE, '2026-07-01 07:00:00'),
     (2, 'Sedan',     'Standard 4-seat or 5-seat sedan car', TRUE, '2026-07-01 07:00:00'),
     (3, 'SUV',       'SUV or large vehicle', TRUE, LOCALTIMESTAMP(0));
--- =====================================================================
-
--- 8. Shift Templates & Staff Assignments
--- =====================================================================
-INSERT INTO shift_template (shift_template_id, name, start_time, end_time, sort_order, is_active, created_at, updated_at) VALUES
-    (1, 'Morning',   '06:00:00', '14:00:00', 1, TRUE, '2026-08-21 09:00:00', '2026-08-21 09:00:00'),
-    (2, 'Afternoon', '14:00:00', '22:00:00', 2, TRUE, '2026-08-21 09:00:00', '2026-08-21 09:00:00'),
-    (3, 'Night',     '22:00:00', '06:00:00', 3, TRUE, '2026-08-21 09:00:00', '2026-08-21 09:00:00');
-INSERT INTO staff_assignment
-    (assignment_id, staff_id, assigned_by_staff_id,
-     shift_template_id, duty_type, start_at, end_at, status, note, created_at, updated_at)
-SELECT
-    src.assignment_id, src.staff_id, src.assigned_by_staff_id,
-    src.shift_template_id, 'BOTH',
-    src.start_at, src.end_at,
-    CASE
-        WHEN src.end_at <= LOCALTIMESTAMP(0) THEN 'COMPLETED'
-        WHEN src.start_at <= LOCALTIMESTAMP(0) AND src.end_at > LOCALTIMESTAMP(0) THEN 'ACTIVE'
-        ELSE 'SCHEDULED'
-    END,
-    src.note, src.created_at, src.updated_at
-FROM (VALUES
-    ( 1,  3, 2, 1, TIMESTAMP(0) '2026-08-24 06:00:00', TIMESTAMP(0) '2026-08-24 14:00:00', 'Morning — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    ( 2,  5, 2, 1, TIMESTAMP(0) '2026-08-24 06:00:00', TIMESTAMP(0) '2026-08-24 14:00:00', 'Morning — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    ( 3,  6, 2, 1, TIMESTAMP(0) '2026-08-24 06:00:00', TIMESTAMP(0) '2026-08-24 14:00:00', 'Morning — B01 Third Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    ( 4,  7, 2, 1, TIMESTAMP(0) '2026-08-24 06:00:00', TIMESTAMP(0) '2026-08-24 14:00:00', 'Morning — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    ( 5, 11, 2, 1, TIMESTAMP(0) '2026-08-24 06:00:00', TIMESTAMP(0) '2026-08-24 14:00:00', 'Morning — B02 Sedan Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    ( 6, 12, 2, 2, TIMESTAMP(0) '2026-08-24 14:00:00', TIMESTAMP(0) '2026-08-24 22:00:00', 'Afternoon — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    ( 7, 13, 2, 2, TIMESTAMP(0) '2026-08-24 14:00:00', TIMESTAMP(0) '2026-08-24 22:00:00', 'Afternoon — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    ( 8, 14, 2, 2, TIMESTAMP(0) '2026-08-24 14:00:00', TIMESTAMP(0) '2026-08-24 22:00:00', 'Afternoon — B01 Fourth Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    ( 9, 15, 2, 2, TIMESTAMP(0) '2026-08-24 14:00:00', TIMESTAMP(0) '2026-08-24 22:00:00', 'Afternoon — B02 Motorbike 2', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (10, 16, 2, 2, TIMESTAMP(0) '2026-08-24 14:00:00', TIMESTAMP(0) '2026-08-24 22:00:00', 'Afternoon — B02 SUV Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (11,  3, 2, 3, TIMESTAMP(0) '2026-08-24 22:00:00', TIMESTAMP(0) '2026-08-25 06:00:00', 'Night — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (12,  5, 2, 3, TIMESTAMP(0) '2026-08-24 22:00:00', TIMESTAMP(0) '2026-08-25 06:00:00', 'Night — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (13,  3, 2, 1, TIMESTAMP(0) '2026-08-25 06:00:00', TIMESTAMP(0) '2026-08-25 14:00:00', 'Morning — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (14,  5, 2, 1, TIMESTAMP(0) '2026-08-25 06:00:00', TIMESTAMP(0) '2026-08-25 14:00:00', 'Morning — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (15,  6, 2, 1, TIMESTAMP(0) '2026-08-25 06:00:00', TIMESTAMP(0) '2026-08-25 14:00:00', 'Morning — B01 Third Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (16,  7, 2, 1, TIMESTAMP(0) '2026-08-25 06:00:00', TIMESTAMP(0) '2026-08-25 14:00:00', 'Morning — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (17, 11, 2, 1, TIMESTAMP(0) '2026-08-25 06:00:00', TIMESTAMP(0) '2026-08-25 14:00:00', 'Morning — B02 Sedan Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (18, 12, 2, 2, TIMESTAMP(0) '2026-08-25 14:00:00', TIMESTAMP(0) '2026-08-25 22:00:00', 'Afternoon — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (19, 13, 2, 2, TIMESTAMP(0) '2026-08-25 14:00:00', TIMESTAMP(0) '2026-08-25 22:00:00', 'Afternoon — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (20, 14, 2, 2, TIMESTAMP(0) '2026-08-25 14:00:00', TIMESTAMP(0) '2026-08-25 22:00:00', 'Afternoon — B01 Fourth Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (21, 15, 2, 2, TIMESTAMP(0) '2026-08-25 14:00:00', TIMESTAMP(0) '2026-08-25 22:00:00', 'Afternoon — B02 Motorbike 2', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (22, 16, 2, 2, TIMESTAMP(0) '2026-08-25 14:00:00', TIMESTAMP(0) '2026-08-25 22:00:00', 'Afternoon — B02 SUV Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (23,  6, 2, 3, TIMESTAMP(0) '2026-08-25 22:00:00', TIMESTAMP(0) '2026-08-26 06:00:00', 'Night — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (24,  7, 2, 3, TIMESTAMP(0) '2026-08-25 22:00:00', TIMESTAMP(0) '2026-08-26 06:00:00', 'Night — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (25,  3, 2, 1, TIMESTAMP(0) '2026-08-26 06:00:00', TIMESTAMP(0) '2026-08-26 14:00:00', 'Morning — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (26,  5, 2, 1, TIMESTAMP(0) '2026-08-26 06:00:00', TIMESTAMP(0) '2026-08-26 14:00:00', 'Morning — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (27,  6, 2, 1, TIMESTAMP(0) '2026-08-26 06:00:00', TIMESTAMP(0) '2026-08-26 14:00:00', 'Morning — B01 Third Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (28,  7, 2, 1, TIMESTAMP(0) '2026-08-26 06:00:00', TIMESTAMP(0) '2026-08-26 14:00:00', 'Morning — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (29, 11, 2, 1, TIMESTAMP(0) '2026-08-26 06:00:00', TIMESTAMP(0) '2026-08-26 14:00:00', 'Morning — B02 Sedan Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (30, 12, 2, 2, TIMESTAMP(0) '2026-08-26 14:00:00', TIMESTAMP(0) '2026-08-26 22:00:00', 'Afternoon — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (31, 13, 2, 2, TIMESTAMP(0) '2026-08-26 14:00:00', TIMESTAMP(0) '2026-08-26 22:00:00', 'Afternoon — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (32, 14, 2, 2, TIMESTAMP(0) '2026-08-26 14:00:00', TIMESTAMP(0) '2026-08-26 22:00:00', 'Afternoon — B01 Fourth Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (33, 15, 2, 2, TIMESTAMP(0) '2026-08-26 14:00:00', TIMESTAMP(0) '2026-08-26 22:00:00', 'Afternoon — B02 Motorbike 2', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (34, 16, 2, 2, TIMESTAMP(0) '2026-08-26 14:00:00', TIMESTAMP(0) '2026-08-26 22:00:00', 'Afternoon — B02 SUV Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (35,  3, 2, 3, TIMESTAMP(0) '2026-08-26 22:00:00', TIMESTAMP(0) '2026-08-27 06:00:00', 'Night — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (36,  5, 2, 3, TIMESTAMP(0) '2026-08-26 22:00:00', TIMESTAMP(0) '2026-08-27 06:00:00', 'Night — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (37,  3, 2, 1, TIMESTAMP(0) '2026-08-27 06:00:00', TIMESTAMP(0) '2026-08-27 14:00:00', 'Morning — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (38,  5, 2, 1, TIMESTAMP(0) '2026-08-27 06:00:00', TIMESTAMP(0) '2026-08-27 14:00:00', 'Morning — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (39,  6, 2, 1, TIMESTAMP(0) '2026-08-27 06:00:00', TIMESTAMP(0) '2026-08-27 14:00:00', 'Morning — B01 Third Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (40,  7, 2, 1, TIMESTAMP(0) '2026-08-27 06:00:00', TIMESTAMP(0) '2026-08-27 14:00:00', 'Morning — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (41, 11, 2, 1, TIMESTAMP(0) '2026-08-27 06:00:00', TIMESTAMP(0) '2026-08-27 14:00:00', 'Morning — B02 Sedan Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (42, 12, 2, 2, TIMESTAMP(0) '2026-08-27 14:00:00', TIMESTAMP(0) '2026-08-27 22:00:00', 'Afternoon — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (43, 13, 2, 2, TIMESTAMP(0) '2026-08-27 14:00:00', TIMESTAMP(0) '2026-08-27 22:00:00', 'Afternoon — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (44, 14, 2, 2, TIMESTAMP(0) '2026-08-27 14:00:00', TIMESTAMP(0) '2026-08-27 22:00:00', 'Afternoon — B01 Fourth Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (45, 15, 2, 2, TIMESTAMP(0) '2026-08-27 14:00:00', TIMESTAMP(0) '2026-08-27 22:00:00', 'Afternoon — B02 Motorbike 2', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (46, 16, 2, 2, TIMESTAMP(0) '2026-08-27 14:00:00', TIMESTAMP(0) '2026-08-27 22:00:00', 'Afternoon — B02 SUV Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (47,  6, 2, 3, TIMESTAMP(0) '2026-08-27 22:00:00', TIMESTAMP(0) '2026-08-28 06:00:00', 'Night — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (48,  7, 2, 3, TIMESTAMP(0) '2026-08-27 22:00:00', TIMESTAMP(0) '2026-08-28 06:00:00', 'Night — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (49,  3, 2, 1, TIMESTAMP(0) '2026-08-28 06:00:00', TIMESTAMP(0) '2026-08-28 14:00:00', 'Morning — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (50,  5, 2, 1, TIMESTAMP(0) '2026-08-28 06:00:00', TIMESTAMP(0) '2026-08-28 14:00:00', 'Morning — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (51,  6, 2, 1, TIMESTAMP(0) '2026-08-28 06:00:00', TIMESTAMP(0) '2026-08-28 14:00:00', 'Morning — B01 Third Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (52,  7, 2, 1, TIMESTAMP(0) '2026-08-28 06:00:00', TIMESTAMP(0) '2026-08-28 14:00:00', 'Morning — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (53, 11, 2, 1, TIMESTAMP(0) '2026-08-28 06:00:00', TIMESTAMP(0) '2026-08-28 14:00:00', 'Morning — B02 Sedan Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (54, 12, 2, 2, TIMESTAMP(0) '2026-08-28 14:00:00', TIMESTAMP(0) '2026-08-28 22:00:00', 'Afternoon — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (55, 13, 2, 2, TIMESTAMP(0) '2026-08-28 14:00:00', TIMESTAMP(0) '2026-08-28 22:00:00', 'Afternoon — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (56, 14, 2, 2, TIMESTAMP(0) '2026-08-28 14:00:00', TIMESTAMP(0) '2026-08-28 22:00:00', 'Afternoon — B01 Fourth Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (57, 15, 2, 2, TIMESTAMP(0) '2026-08-28 14:00:00', TIMESTAMP(0) '2026-08-28 22:00:00', 'Afternoon — B02 Motorbike 2', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (58, 16, 2, 2, TIMESTAMP(0) '2026-08-28 14:00:00', TIMESTAMP(0) '2026-08-28 22:00:00', 'Afternoon — B02 SUV Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (59,  3, 2, 3, TIMESTAMP(0) '2026-08-28 22:00:00', TIMESTAMP(0) '2026-08-29 06:00:00', 'Night — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (60,  5, 2, 3, TIMESTAMP(0) '2026-08-28 22:00:00', TIMESTAMP(0) '2026-08-29 06:00:00', 'Night — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (61,  3, 2, 1, TIMESTAMP(0) '2026-08-29 06:00:00', TIMESTAMP(0) '2026-08-29 14:00:00', 'Morning — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (62,  5, 2, 1, TIMESTAMP(0) '2026-08-29 06:00:00', TIMESTAMP(0) '2026-08-29 14:00:00', 'Morning — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (63,  6, 2, 1, TIMESTAMP(0) '2026-08-29 06:00:00', TIMESTAMP(0) '2026-08-29 14:00:00', 'Morning — B01 Third Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (64,  7, 2, 1, TIMESTAMP(0) '2026-08-29 06:00:00', TIMESTAMP(0) '2026-08-29 14:00:00', 'Morning — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (65, 11, 2, 1, TIMESTAMP(0) '2026-08-29 06:00:00', TIMESTAMP(0) '2026-08-29 14:00:00', 'Morning — B02 Sedan Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (66, 12, 2, 2, TIMESTAMP(0) '2026-08-29 14:00:00', TIMESTAMP(0) '2026-08-29 22:00:00', 'Afternoon — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (67, 13, 2, 2, TIMESTAMP(0) '2026-08-29 14:00:00', TIMESTAMP(0) '2026-08-29 22:00:00', 'Afternoon — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (68, 14, 2, 2, TIMESTAMP(0) '2026-08-29 14:00:00', TIMESTAMP(0) '2026-08-29 22:00:00', 'Afternoon — B01 Fourth Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (69, 15, 2, 2, TIMESTAMP(0) '2026-08-29 14:00:00', TIMESTAMP(0) '2026-08-29 22:00:00', 'Afternoon — B02 Motorbike 2', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (70, 16, 2, 2, TIMESTAMP(0) '2026-08-29 14:00:00', TIMESTAMP(0) '2026-08-29 22:00:00', 'Afternoon — B02 SUV Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (71,  6, 2, 3, TIMESTAMP(0) '2026-08-29 22:00:00', TIMESTAMP(0) '2026-08-30 06:00:00', 'Night — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (72,  7, 2, 3, TIMESTAMP(0) '2026-08-29 22:00:00', TIMESTAMP(0) '2026-08-30 06:00:00', 'Night — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (73,  3, 2, 1, TIMESTAMP(0) '2026-08-30 06:00:00', TIMESTAMP(0) '2026-08-30 14:00:00', 'Morning — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (74,  5, 2, 1, TIMESTAMP(0) '2026-08-30 06:00:00', TIMESTAMP(0) '2026-08-30 14:00:00', 'Morning — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (75,  6, 2, 1, TIMESTAMP(0) '2026-08-30 06:00:00', TIMESTAMP(0) '2026-08-30 14:00:00', 'Morning — B01 Third Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (76,  7, 2, 1, TIMESTAMP(0) '2026-08-30 06:00:00', TIMESTAMP(0) '2026-08-30 14:00:00', 'Morning — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (77, 11, 2, 1, TIMESTAMP(0) '2026-08-30 06:00:00', TIMESTAMP(0) '2026-08-30 14:00:00', 'Morning — B02 Sedan Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (78, 12, 2, 2, TIMESTAMP(0) '2026-08-30 14:00:00', TIMESTAMP(0) '2026-08-30 22:00:00', 'Afternoon — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (79, 13, 2, 2, TIMESTAMP(0) '2026-08-30 14:00:00', TIMESTAMP(0) '2026-08-30 22:00:00', 'Afternoon — B01 Second Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (80, 14, 2, 2, TIMESTAMP(0) '2026-08-30 14:00:00', TIMESTAMP(0) '2026-08-30 22:00:00', 'Afternoon — B01 Fourth Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (81, 15, 2, 2, TIMESTAMP(0) '2026-08-30 14:00:00', TIMESTAMP(0) '2026-08-30 22:00:00', 'Afternoon — B02 Motorbike 2', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (82, 16, 2, 2, TIMESTAMP(0) '2026-08-30 14:00:00', TIMESTAMP(0) '2026-08-30 22:00:00', 'Afternoon — B02 SUV Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (83, 11, 2, 3, TIMESTAMP(0) '2026-08-30 22:00:00', TIMESTAMP(0) '2026-08-31 06:00:00', 'Night — B01 Ground Floor', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00'),
-    (84,  3, 2, 3, TIMESTAMP(0) '2026-08-30 22:00:00', TIMESTAMP(0) '2026-08-31 06:00:00', 'Night — B02 Motorbike 1', TIMESTAMP(0) '2026-08-21 09:00:00', TIMESTAMP(0) '2026-08-21 09:00:00')
-) AS src(assignment_id, staff_id, assigned_by_staff_id, shift_template_id, start_at, end_at, note, created_at, updated_at);
 -- =====================================================================
 
 -- 9. Registered Customers (230 accounts) & Explicit Vehicles (12 rows)
@@ -776,80 +661,6 @@ WHERE booking_id BETWEEN 81 AND 132
 
 DROP TABLE IF EXISTS pg_temp.seed_bookings;
 
--- 11. Tickets (64 seeded sessions) & Slot Occupancy Sync
--- =====================================================================
-INSERT INTO ticket (ticket_id, booking_id, vehicle_id, ticket_type, ticket_code, qr_code, entry_time, check_out_time, check_in_by_staff_id, check_out_by_staff_id, status)
-SELECT
-    src.ticket_id, src.booking_id, COALESCE(src.vehicle_id, b.vehicle_id), 'BOOKING',
-    src.ticket_code, src.qr_code, src.entry_time::TIMESTAMP(0), src.check_out_time::TIMESTAMP(0),
-    src.check_in_by_staff_id::SMALLINT, src.check_out_by_staff_id::SMALLINT, src.status
-FROM (VALUES
-    ( 1,   2, 1, (LOCALTIMESTAMP(0) - INTERVAL '5 hours'), (LOCALTIMESTAMP(0) - INTERVAL '1 hour'), 1, 1, 'SEED0001', 'qr_001', 'CHECKED_OUT'),
-    ( 2,   9, 2, (LOCALTIMESTAMP(0) - INTERVAL '10 hours'), (LOCALTIMESTAMP(0) - INTERVAL '2 hours'), 2, 2, 'SEED0002', 'qr_002', 'CHECKED_OUT'),
-    ( 3,  10, 3, (LOCALTIMESTAMP(0) - INTERVAL '1 day'), (LOCALTIMESTAMP(0) - INTERVAL '5 hours'), 3, 3, 'SEED0003', 'qr_003', 'CHECKED_OUT'),
-    ( 4,  11, 4, (LOCALTIMESTAMP(0) - INTERVAL '2 days'), ((LOCALTIMESTAMP(0) + INTERVAL '4 hours') - INTERVAL '2 days'), 3, 5, 'SEED0004', 'qr_004', 'CHECKED_OUT'),
-    ( 5,  12, 5, (LOCALTIMESTAMP(0) - INTERVAL '3 days'), ((LOCALTIMESTAMP(0) + INTERVAL '7 hours') - INTERVAL '3 days'), 5, 6, 'SEED0005', 'qr_005', 'CHECKED_OUT'),
-    ( 6,  13, 6, (LOCALTIMESTAMP(0) - INTERVAL '4 days'), ((LOCALTIMESTAMP(0) + INTERVAL '10 hours') - INTERVAL '4 days'), 6, 7, 'SEED0006', 'qr_006', 'CHECKED_OUT'),
-    ( 7,  14, 7, (LOCALTIMESTAMP(0) - INTERVAL '5 days'), ((LOCALTIMESTAMP(0) + INTERVAL '6 hours') - INTERVAL '5 days'), 7, 3, 'SEED0007', 'qr_007', 'CHECKED_OUT'),
-    ( 8,  15, 8, (LOCALTIMESTAMP(0) - INTERVAL '6 days'), ((LOCALTIMESTAMP(0) + INTERVAL '8 hours') - INTERVAL '6 days'), 3, 5, 'SEED0008', 'qr_008', 'CHECKED_OUT'),
-    ( 9,  16, 9, (LOCALTIMESTAMP(0) - INTERVAL '7 days'), ((LOCALTIMESTAMP(0) + INTERVAL '3 hours') - INTERVAL '7 days'), 5, 6, 'SEED0009', 'qr_009', 'CHECKED_OUT'),
-    (10,  17, 10, (LOCALTIMESTAMP(0) - INTERVAL '8 days'), ((LOCALTIMESTAMP(0) + INTERVAL '5 hours') - INTERVAL '8 days'), 6, 7, 'SEED0010', 'qr_010', 'CHECKED_OUT'),
-    (11,  18, 11, (LOCALTIMESTAMP(0) - INTERVAL '4 hours'), NULL, 7, NULL, 'SEED0011', 'qr_011', 'CHECKED_IN'),
-    (12,  19, 12, (LOCALTIMESTAMP(0) - INTERVAL '2 hours'), NULL, 3, NULL, 'SEED0012', 'qr_012', 'CHECKED_IN'),
-    (13,  81, NULL, (LOCALTIMESTAMP(0) - INTERVAL '171 minutes'), NULL, 13, NULL, 'SEED0013', 'qr_occ_81', 'CHECKED_IN'),
-    (14,  82, NULL, (LOCALTIMESTAMP(0) - INTERVAL '202 minutes'), NULL, 14, NULL, 'SEED0014', 'qr_occ_82', 'CHECKED_IN'),
-    (15,  83, NULL, (LOCALTIMESTAMP(0) - INTERVAL '233 minutes'), NULL, 15, NULL, 'SEED0015', 'qr_occ_83', 'CHECKED_IN'),
-    (16,  84, NULL, (LOCALTIMESTAMP(0) - INTERVAL '264 minutes'), NULL, 16, NULL, 'SEED0016', 'qr_occ_84', 'CHECKED_IN'),
-    (17,  85, NULL, (LOCALTIMESTAMP(0) - INTERVAL '1770 minutes'), NULL, 12, NULL, 'SEED0017', 'qr_occ_85', 'CHECKED_IN'),
-    (18,  86, NULL, (LOCALTIMESTAMP(0) - INTERVAL '326 minutes'), NULL, 13, NULL, 'SEED0018', 'qr_occ_86', 'CHECKED_IN'),
-    (19,  87, NULL, (LOCALTIMESTAMP(0) - INTERVAL '357 minutes'), NULL, 14, NULL, 'SEED0019', 'qr_occ_87', 'CHECKED_IN'),
-    (20,  88, NULL, (LOCALTIMESTAMP(0) - INTERVAL '388 minutes'), NULL, 15, NULL, 'SEED0020', 'qr_occ_88', 'CHECKED_IN'),
-    (21,  89, NULL, (LOCALTIMESTAMP(0) - INTERVAL '419 minutes'), NULL, 16, NULL, 'SEED0021', 'qr_occ_89', 'CHECKED_IN'),
-    (22,  90, NULL, (LOCALTIMESTAMP(0) - INTERVAL '450 minutes'), NULL, 12, NULL, 'SEED0022', 'qr_occ_90', 'CHECKED_IN'),
-    (23,  91, NULL, (LOCALTIMESTAMP(0) - INTERVAL '481 minutes'), NULL, 13, NULL, 'SEED0023', 'qr_occ_91', 'CHECKED_IN'),
-    (24,  92, NULL, (LOCALTIMESTAMP(0) - INTERVAL '512 minutes'), NULL, 14, NULL, 'SEED0024', 'qr_occ_92', 'CHECKED_IN'),
-    (25,  93, NULL, (LOCALTIMESTAMP(0) - INTERVAL '543 minutes'), NULL, 15, NULL, 'SEED0025', 'qr_occ_93', 'CHECKED_IN'),
-    (26,  94, NULL, (LOCALTIMESTAMP(0) - INTERVAL '574 minutes'), NULL, 16, NULL, 'SEED0026', 'qr_occ_94', 'CHECKED_IN'),
-    (27,  95, NULL, (LOCALTIMESTAMP(0) - INTERVAL '605 minutes'), NULL, 12, NULL, 'SEED0027', 'qr_occ_95', 'CHECKED_IN'),
-    (28,  96, NULL, (LOCALTIMESTAMP(0) - INTERVAL '636 minutes'), NULL, 13, NULL, 'SEED0028', 'qr_occ_96', 'CHECKED_IN'),
-    (29,  97, NULL, (LOCALTIMESTAMP(0) - INTERVAL '67 minutes'), NULL, 14, NULL, 'SEED0029', 'qr_occ_97', 'CHECKED_IN'),
-    (30,  98, NULL, (LOCALTIMESTAMP(0) - INTERVAL '98 minutes'), NULL, 15, NULL, 'SEED0030', 'qr_occ_98', 'CHECKED_IN'),
-    (31,  99, NULL, (LOCALTIMESTAMP(0) - INTERVAL '129 minutes'), NULL, 16, NULL, 'SEED0031', 'qr_occ_99', 'CHECKED_IN'),
-    (32, 100, NULL, (LOCALTIMESTAMP(0) - INTERVAL '160 minutes'), NULL, 12, NULL, 'SEED0032', 'qr_occ_100', 'CHECKED_IN'),
-    (33, 101, NULL, (LOCALTIMESTAMP(0) - INTERVAL '191 minutes'), NULL, 13, NULL, 'SEED0033', 'qr_occ_101', 'CHECKED_IN'),
-    (34, 102, NULL, (LOCALTIMESTAMP(0) - INTERVAL '222 minutes'), NULL, 14, NULL, 'SEED0034', 'qr_occ_102', 'CHECKED_IN'),
-    (35, 103, NULL, (LOCALTIMESTAMP(0) - INTERVAL '253 minutes'), NULL, 15, NULL, 'SEED0035', 'qr_occ_103', 'CHECKED_IN'),
-    (36, 104, NULL, (LOCALTIMESTAMP(0) - INTERVAL '284 minutes'), NULL, 16, NULL, 'SEED0036', 'qr_occ_104', 'CHECKED_IN'),
-    (37, 105, NULL, (LOCALTIMESTAMP(0) - INTERVAL '315 minutes'), NULL, 12, NULL, 'SEED0037', 'qr_occ_105', 'CHECKED_IN'),
-    (38, 106, NULL, (LOCALTIMESTAMP(0) - INTERVAL '346 minutes'), NULL, 13, NULL, 'SEED0038', 'qr_occ_106', 'CHECKED_IN'),
-    (39, 107, NULL, (LOCALTIMESTAMP(0) - INTERVAL '377 minutes'), NULL, 14, NULL, 'SEED0039', 'qr_occ_107', 'CHECKED_IN'),
-    (40, 108, NULL, (LOCALTIMESTAMP(0) - INTERVAL '408 minutes'), NULL, 15, NULL, 'SEED0040', 'qr_occ_108', 'CHECKED_IN'),
-    (41, 109, NULL, (LOCALTIMESTAMP(0) - INTERVAL '439 minutes'), NULL, 16, NULL, 'SEED0041', 'qr_occ_109', 'CHECKED_IN'),
-    (42, 110, NULL, (LOCALTIMESTAMP(0) - INTERVAL '470 minutes'), NULL, 12, NULL, 'SEED0042', 'qr_occ_110', 'CHECKED_IN'),
-    (43, 111, NULL, (LOCALTIMESTAMP(0) - INTERVAL '501 minutes'), NULL, 13, NULL, 'SEED0043', 'qr_occ_111', 'CHECKED_IN'),
-    (44, 112, NULL, (LOCALTIMESTAMP(0) - INTERVAL '532 minutes'), NULL, 14, NULL, 'SEED0044', 'qr_occ_112', 'CHECKED_IN'),
-    (45, 113, NULL, (LOCALTIMESTAMP(0) - INTERVAL '563 minutes'), NULL, 15, NULL, 'SEED0045', 'qr_occ_113', 'CHECKED_IN'),
-    (46, 114, NULL, (LOCALTIMESTAMP(0) - INTERVAL '594 minutes'), NULL, 16, NULL, 'SEED0046', 'qr_occ_114', 'CHECKED_IN'),
-    (47, 115, NULL, (LOCALTIMESTAMP(0) - INTERVAL '625 minutes'), NULL, 12, NULL, 'SEED0047', 'qr_occ_115', 'CHECKED_IN'),
-    (48, 116, NULL, (LOCALTIMESTAMP(0) - INTERVAL '656 minutes'), NULL, 13, NULL, 'SEED0048', 'qr_occ_116', 'CHECKED_IN'),
-    (49, 117, NULL, (LOCALTIMESTAMP(0) - INTERVAL '87 minutes'), NULL, 14, NULL, 'SEED0049', 'qr_occ_117', 'CHECKED_IN'),
-    (50, 118, NULL, (LOCALTIMESTAMP(0) - INTERVAL '118 minutes'), NULL, 15, NULL, 'SEED0050', 'qr_occ_118', 'CHECKED_IN'),
-    (51, 119, NULL, (LOCALTIMESTAMP(0) - INTERVAL '149 minutes'), NULL, 16, NULL, 'SEED0051', 'qr_occ_119', 'CHECKED_IN'),
-    (52, 120, NULL, (LOCALTIMESTAMP(0) - INTERVAL '180 minutes'), NULL, 12, NULL, 'SEED0052', 'qr_occ_120', 'CHECKED_IN'),
-    (53, 121, NULL, (LOCALTIMESTAMP(0) - INTERVAL '211 minutes'), NULL, 13, NULL, 'SEED0053', 'qr_occ_121', 'CHECKED_IN'),
-    (54, 122, NULL, (LOCALTIMESTAMP(0) - INTERVAL '242 minutes'), NULL, 14, NULL, 'SEED0054', 'qr_occ_122', 'CHECKED_IN'),
-    (55, 123, NULL, (LOCALTIMESTAMP(0) - INTERVAL '273 minutes'), NULL, 15, NULL, 'SEED0055', 'qr_occ_123', 'CHECKED_IN'),
-    (56, 124, NULL, (LOCALTIMESTAMP(0) - INTERVAL '304 minutes'), NULL, 16, NULL, 'SEED0056', 'qr_occ_124', 'CHECKED_IN'),
-    (57, 125, NULL, (LOCALTIMESTAMP(0) - INTERVAL '335 minutes'), NULL, 12, NULL, 'SEED0057', 'qr_occ_125', 'CHECKED_IN'),
-    (58, 126, NULL, (LOCALTIMESTAMP(0) - INTERVAL '366 minutes'), NULL, 13, NULL, 'SEED0058', 'qr_occ_126', 'CHECKED_IN'),
-    (59, 127, NULL, (LOCALTIMESTAMP(0) - INTERVAL '397 minutes'), NULL, 14, NULL, 'SEED0059', 'qr_occ_127', 'CHECKED_IN'),
-    (60, 128, NULL, (LOCALTIMESTAMP(0) - INTERVAL '428 minutes'), NULL, 15, NULL, 'SEED0060', 'qr_occ_128', 'CHECKED_IN'),
-    (61, 129, NULL, (LOCALTIMESTAMP(0) - INTERVAL '459 minutes'), NULL, 16, NULL, 'SEED0061', 'qr_occ_129', 'CHECKED_IN'),
-    (62, 130, NULL, (LOCALTIMESTAMP(0) - INTERVAL '490 minutes'), NULL, 12, NULL, 'SEED0062', 'qr_occ_130', 'CHECKED_IN'),
-    (63, 131, NULL, (LOCALTIMESTAMP(0) - INTERVAL '521 minutes'), NULL, 13, NULL, 'SEED0063', 'qr_occ_131', 'CHECKED_IN'),
-    (64, 132, NULL, (LOCALTIMESTAMP(0) - INTERVAL '552 minutes'), NULL, 14, NULL, 'SEED0064', 'qr_occ_132', 'CHECKED_IN')
-) AS src(ticket_id, booking_id, vehicle_id, entry_time, check_out_time, check_in_by_staff_id, check_out_by_staff_id, ticket_code, qr_code, status)
-JOIN booking b ON b.booking_id = src.booking_id;
 UPDATE booking SET status = 'COMPLETED'  WHERE booking_id IN (2, 9, 10, 11, 12, 13, 14, 15, 16, 17);
 UPDATE booking SET status = 'CHECKED_IN' WHERE booking_id IN (18, 19);
 -- =====================================================================
@@ -961,7 +772,6 @@ VALUES
 SELECT setval(pg_get_serial_sequence('customer', 'customer_id'), COALESCE((SELECT MAX(customer_id) FROM customer), 1));
 SELECT setval(pg_get_serial_sequence('vehicle',  'vehicle_id'),  COALESCE((SELECT MAX(vehicle_id)  FROM vehicle),  1));
 SELECT setval(pg_get_serial_sequence('booking',  'booking_id'),  COALESCE((SELECT MAX(booking_id)  FROM booking),  1));
-SELECT setval(pg_get_serial_sequence('ticket',   'ticket_id'),   COALESCE((SELECT MAX(ticket_id)   FROM ticket),   1));
 
 -- =====================================================================
 -- 16. Monthly Analytics History Seed (2025-01 through current month)
@@ -984,7 +794,6 @@ DECLARE
     v_customer_id       INTEGER;
     v_vehicle_id        INTEGER;
     v_booking_id        INTEGER;
-    v_ticket_id         INTEGER;
 BEGIN
     SELECT vt.vehicle_type_id
     INTO v_vehicle_type_id
@@ -1062,7 +871,6 @@ BEGIN
         v_customer_id := NULL;
         v_vehicle_id  := NULL;
         v_booking_id  := NULL;
-        v_ticket_id   := NULL;
 
         SELECT c.customer_id INTO v_customer_id FROM customer AS c WHERE c.email = v_cust_email;
         IF v_customer_id IS NULL THEN
@@ -1085,13 +893,6 @@ BEGIN
             RETURNING booking_id INTO v_booking_id;
         END IF;
 
-        SELECT t.ticket_id INTO v_ticket_id FROM ticket AS t WHERE t.booking_id = v_booking_id;
-        IF v_ticket_id IS NULL THEN
-            INSERT INTO ticket (booking_id, vehicle_id, ticket_type, ticket_code, qr_code, entry_time, expected_check_out_at, check_out_time, check_in_by_staff_id, check_out_by_staff_id, status, note)
-            VALUES (v_booking_id, v_vehicle_id, 'BOOKING', 'AH' || v_month_key, 'analytics-history-' || v_month_key, v_entry_time, v_checkout_time, v_checkout_time, v_staff_id, v_staff_id, 'CHECKED_OUT', 'Monthly analytics history seed')
-            RETURNING ticket_id INTO v_ticket_id;
-        END IF;
-
         v_month := (v_month + INTERVAL '1 month')::DATE;
     END LOOP;
 END $$;
@@ -1099,12 +900,9 @@ END $$;
 SELECT
     b.idempotency_key,
     b.target_time,
-    t.ticket_id,
-    t.entry_time,
-    t.check_out_time,
-    t.status
+    b.departure_time,
+    b.status
 FROM booking AS b
-JOIN ticket  AS t ON t.booking_id = b.booking_id
 WHERE b.idempotency_key LIKE 'ANALYTICS\_MONTHLY\_%' ESCAPE '\'
 ORDER BY b.target_time;
 
@@ -1112,13 +910,13 @@ ORDER BY b.target_time;
 -- =====================================================================
 INSERT INTO system_notification (event_type, title, body, target_role, customer_id, staff_id, entity_type, entity_id, is_read, created_at) VALUES
     ('SYSTEM_ANNOUNCEMENT', 'Gate Operations Notice',        'Routine gate camera calibration scheduled during off-peak hours.', 'ALL',   NULL, NULL, NULL, NULL, FALSE, (LOCALTIMESTAMP(0) - INTERVAL '2 hours')),
-    ('SYSTEM_ANNOUNCEMENT', 'Online Booking Reminder',       'All customer bookings now issue free QR entry tickets immediately.', 'STAFF', NULL, NULL, NULL, NULL, FALSE, (LOCALTIMESTAMP(0) - INTERVAL '5 hours'));
+    ('SYSTEM_ANNOUNCEMENT', 'Online Booking Reminder',       'All customer bookings are confirmed immediately upon submission.', 'STAFF', NULL, NULL, NULL, NULL, FALSE, (LOCALTIMESTAMP(0) - INTERVAL '5 hours'));
 -- =====================================================================
 
 -- =====================================================================
 -- 18. Dynamic Demo Data Auto-Alignment Helper
 --     Call CALL sp_aligndemodatatocurrentday(); anytime to shift demo
---     bookings/tickets relative to today without re-importing.
+--     bookings relative to today without re-importing.
 -- =====================================================================
 CREATE OR REPLACE PROCEDURE sp_aligndemodatatocurrentday()
 LANGUAGE plpgsql
@@ -1156,12 +954,7 @@ BEGIN
         departure_time = (v_now + MAKE_INTERVAL(days => ((booking_id % 19) + 1), mins => (booking_id % 60) * 8)) + INTERVAL '2 hours'
     WHERE (booking_id BETWEEN 61 AND 80) OR (booking_id BETWEEN 133 AND 274);
 
-    -- 6. Live Occupied Tickets to recent hours
-    UPDATE ticket
-    SET entry_time = v_now - MAKE_INTERVAL(mins => (ticket_id % 12 + 1) * 25)
-    WHERE check_out_time IS NULL AND status IN ('ACTIVE', 'CHECKED_IN');
-
-    -- 6b. Keep occupied demo sessions' expected departure in the future (except overstay demo #85)
+    -- 6. Keep occupied demo sessions' expected departure in the future (except overstay demo #85)
     UPDATE booking
     SET departure_time = CASE WHEN (v_now + INTERVAL '2 hours') > target_time
                             THEN v_now + INTERVAL '2 hours'

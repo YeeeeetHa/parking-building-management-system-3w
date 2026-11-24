@@ -585,17 +585,12 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         return;
       }
 
-      if (data.success && data.ticketId && data.qrText) {
-        const ticketId = data.ticketId;
-        localStorage.setItem(
-          "lastBookingQr",
-          JSON.stringify({ bookingId: data.bookingId, ticketId, qrText: data.qrText }),
-        );
+      if (data.success) {
         if (isCustomerAuthenticated) {
           setResultOverlay({
             type: "success",
             title: "Booking created successfully",
-            msg: "Your booking is confirmed. Find it in My Bookings and press \"Use\" to show your QR code.",
+            msg: "Your booking is confirmed. You can view it in My Bookings.",
           });
           window.setTimeout(() => {
             navigate("/customer/dashboard?tab=bookings", { replace: true });
@@ -604,21 +599,13 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
           setResultOverlay({
             type: "success",
             title: "Booking created successfully",
-            msg: "Opening your ticket…",
+            msg: `Your booking${data.bookingId ? ` #${data.bookingId}` : ""} is confirmed. A confirmation email has been sent.`,
           });
           window.setTimeout(() => {
-            window.location.href = "/customer/booking-qr?ticketId=" + encodeURIComponent(ticketId);
+            navigate("/customer/track", { replace: true });
           }, 1600);
         }
         return;
-      }
-
-      if (data.success) {
-        setResultOverlay({
-          type: "success",
-          title: "Booking created successfully",
-          msg: "Your booking is confirmed.",
-        });
       } else {
         setAlertMsg(data.message || "Something went wrong. Please try again.");
         void loadCaptcha();

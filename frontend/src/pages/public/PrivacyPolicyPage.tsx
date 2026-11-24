@@ -60,10 +60,9 @@ export default function PrivacyPolicyPage() {
               <p>Depending on how you use SmartParking, we may process:</p>
               <ul>
                 <li>Contact and account details, such as your name, email address, and login information.</li>
-                <li>Vehicle and parking details, including license plate, vehicle type, entry and exit times, ticket status, and booking history.</li>
+                <li>Vehicle and parking details, including license plate, vehicle type, entry and exit times, booking status, and booking history.</li>
                 <li>Support content, including feedback and related communications.</li>
                 <li>Technical information needed to operate and secure the service, such as browser data, device data, access logs, and security verification results.</li>
-                <li>Gate security imagery, including a photograph of the customer's face captured at check-in and an exit photo captured at check-out, used as parking-session evidence.</li>
               </ul>
             </section>
 
@@ -71,7 +70,7 @@ export default function PrivacyPolicyPage() {
               <h2>2. How we use information</h2>
               <p>We use information to provide and improve SmartParking, including to:</p>
               <ul>
-                <li>Create and manage bookings, parking tickets, check-in, and check-out.</li>
+                <li>Create and manage bookings, check-in, and check-out.</li>
                 <li>Issue booking confirmations, check-in/check-out notices, and service notifications.</li>
                 <li>Verify identities, prevent duplicate or unauthorized parking sessions, and protect system security.</li>
                 <li>Respond to support requests, investigate incidents, and resolve operational exceptions.</li>
@@ -89,7 +88,7 @@ export default function PrivacyPolicyPage() {
             <section className="legal-section" id="retention">
               <h2>4. Retention and security</h2>
               <p>
-                We retain information only for as long as reasonably needed for parking operations, transaction records, security, dispute handling, and applicable legal obligations. Gate face and exit photos are automatically deleted after the configured retention period (default 30 days). We use administrative and technical safeguards designed to protect information; however, no online service can guarantee absolute security.
+                We retain information only for as long as reasonably needed for parking operations, transaction records, security, dispute handling, and applicable legal obligations. We use administrative and technical safeguards designed to protect information; however, no online service can guarantee absolute security.
               </p>
             </section>
 

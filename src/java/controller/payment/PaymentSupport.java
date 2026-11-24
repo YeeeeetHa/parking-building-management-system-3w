@@ -12,8 +12,6 @@ import javax.servlet.http.HttpServletRequest;
 import dao.BookingJpaController;
 import dao.BlacklistJpaController;
 import dao.CustomerJpaController;
-import dao.TicketJpaController;
-import dao.TicketJpaController.TicketView;
 import dao.VehicleJpaController;
 import utils.CustomerSessionManager;
 import utils.JpaFactory;
@@ -30,7 +28,6 @@ public final class PaymentSupport {
     public static BookingJpaController bookingDao() { return JpaFactory.get(BookingJpaController.class); }
     public static BlacklistJpaController blacklistDao() { return JpaFactory.get(BlacklistJpaController.class); }
     public static CustomerJpaController customerDao() { return JpaFactory.get(CustomerJpaController.class); }
-    public static TicketJpaController ticketDao() { return JpaFactory.get(TicketJpaController.class); }
     public static VehicleJpaController vehicleDao() { return JpaFactory.get(VehicleJpaController.class); }
     public static CustomerSessionManager customerSessions() { return CustomerSessionManager.getInstance(); }
 
@@ -97,14 +94,14 @@ public final class PaymentSupport {
         return LocalDateTime.parse(value.trim().replace(" ", "T").replaceAll("\\.\\d+$", ""));
     }
 
-    public static void sendConfirmationEmailAsync(final int bookingId, final TicketView ticket) {
+    public static void sendConfirmationEmailAsync(final int bookingId) {
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
                     dto.Booking details = bookingDao().findBookingDetails(bookingId);
                     if (details != null) {
-                        utils.GmailNotifier.sendBookingConfirmation(details, ticket);
+                        utils.GmailNotifier.sendBookingConfirmation(details);
                     }
                 } catch (Exception e) {
                     java.util.logging.Logger.getLogger(PaymentSupport.class.getName())

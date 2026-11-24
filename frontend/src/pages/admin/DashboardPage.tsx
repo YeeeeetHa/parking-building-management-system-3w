@@ -45,7 +45,7 @@ type DashboardData = {
 }
 
 type ActiveVehicleItem = {
-  ticketId: number
+  bookingId: number
   licensePlate: string
   checkInTime: string
 }
@@ -119,7 +119,7 @@ export default function DashboardPage() {
         <div className="sp-system-total-grid" aria-label="System totals">
           <SystemTotal icon="bi-car-front-fill" label="Vehicle types" value={data?.systemTotals.vehicleTypes} tone="cyan" to="/admin/facility" />
           <SystemTotal icon="bi-person-badge-fill" label="Customer accounts" value={data?.systemTotals.customerAccounts} tone="teal" to="/admin/customers" />
-          <SystemTotal icon="bi-people-fill" label="Staff accounts" value={data?.systemTotals.staffAccounts} tone="violet" to="/admin/shift-assignment" />
+          <SystemTotal icon="bi-people-fill" label="Staff accounts" value={data?.systemTotals.staffAccounts} tone="violet" />
         </div>
       </section>
 
@@ -156,7 +156,7 @@ export default function DashboardPage() {
                 </div>
               </article>
             </Link>
-            <Link className="sp-dashboard-card-link" to="/admin/vehicle-tracking">
+            <Link className="sp-dashboard-card-link" to="/admin/bookings">
               <VisualStat
                 icon="bi-signpost-split-fill"
                 label="Parking sessions"
@@ -220,11 +220,11 @@ export default function DashboardPage() {
               className="sp-active-vehicles-card"
               title="Active vehicles"
               subtitle="Currently parked vehicles checked in during the selected period."
-              action={<Link className="sp-card-action-link" to="/admin/vehicle-tracking">View tracking <i className="bi bi-arrow-right" /></Link>}
+              action={<Link className="sp-card-action-link" to="/admin/bookings">View bookings <i className="bi bi-arrow-right" /></Link>}
             >
               <div className="sp-active-vehicle-list">
                 {data.activeVehicles.length ? data.activeVehicles.map((item) => (
-                  <Link key={item.ticketId} className="sp-active-vehicle-item" to="/admin/vehicle-tracking">
+                  <Link key={item.bookingId} className="sp-active-vehicle-item" to="/admin/bookings">
                     <span className="sp-active-vehicle-icon"><i className="bi bi-car-front-fill" /></span>
                     <div className="sp-active-vehicle-copy">
                       <div>
@@ -256,14 +256,23 @@ function SystemTotal({
   icon: string
   label: string
   tone: string
-  to: string
+  to?: string
   value?: number
 }) {
-  return (
-    <Link className={`sp-system-total sp-system-total-${tone}`} to={to}>
+  const content = (
+    <>
       <span><i className={`bi ${icon}`} /></span>
       <div><strong>{value ?? '—'}</strong><small>{label}</small></div>
+    </>
+  )
+  return to ? (
+    <Link className={`sp-system-total sp-system-total-${tone}`} to={to}>
+      {content}
     </Link>
+  ) : (
+    <div className={`sp-system-total sp-system-total-${tone}`}>
+      {content}
+    </div>
   )
 }
 

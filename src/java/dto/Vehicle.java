@@ -58,9 +58,6 @@ public class Vehicle implements Serializable {
     @Temporal(TemporalType.TIMESTAMP)
     private Date createdAt = new Date();
 
-    @OneToMany(mappedBy = "vehicleId")
-    private List<Ticket> ticketList;
-
     @OneToMany(mappedBy = "vehicle")
     private List<Booking> bookingList;
 

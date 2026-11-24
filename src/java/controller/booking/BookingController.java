@@ -20,8 +20,6 @@ import com.google.gson.JsonObject;
 import controller.BaseHttpServlet;
 import dao.BlacklistJpaController;
 import dao.BookingJpaController.BookingOperationResult;
-import dao.TicketJpaController.ScanResult;
-import dao.TicketJpaController.TicketView;
 import dto.Booking;
 import dto.Vehicletype;
 import utils.AuthUtils;
@@ -251,13 +249,9 @@ public class BookingController extends BookingBaseServlet {
             if (!idempotencyKey.isEmpty()) {
                 Booking existing = findByIdempotencyKey(em, idempotencyKey);
                 if (existing != null) {
-                    TicketView ticket = ticketDao.createTicketForBooking(existing.getBookingId());
-                    if (ticket != null) {
-                        JsonResponse.ok(response, "replayed", Boolean.TRUE, "bookingId", existing.getBookingId(),
-                                "ticketId", ticket.getTicketId(), "qrText", JsonResponse.str(ticket.getQrText()),
-                                "message", "Booking replayed successfully.");
-                        return;
-                    }
+                    JsonResponse.ok(response, "replayed", Boolean.TRUE, "bookingId", existing.getBookingId(),
+                            "message", "Booking replayed successfully.");
+                    return;
                 }
             }
 
@@ -296,13 +290,6 @@ public class BookingController extends BookingBaseServlet {
                 return;
             }
 
-            TicketView ticket = ticketDao.createTicketForBooking(bookingId);
-            if (ticket == null) {
-                JsonResponse.errorCode(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                        "TICKET_ERROR", "Unable to issue ticket.");
-                return;
-            }
-
             em.getTransaction().begin();
             em.createNativeQuery("INSERT INTO audit_log (staff_id, action, target_type, target_id, detail, created_at) "
                     + "VALUES (?, 'STAFF_BOOKING_CREATED', 'Booking', ?, ?, LOCALTIMESTAMP(0))")
@@ -312,8 +299,7 @@ public class BookingController extends BookingBaseServlet {
                     .executeUpdate();
             em.getTransaction().commit();
 
-            JsonResponse.ok(response, "bookingId", bookingId, "ticketId", ticket.getTicketId(),
-                    "qrText", JsonResponse.str(ticket.getQrText()),
+            JsonResponse.ok(response, "bookingId", bookingId,
                     "message", "Booking created successfully by staff");
         } catch (Exception exception) {
             throw new ServletException(exception);
@@ -575,16 +561,17 @@ public class BookingController extends BookingBaseServlet {
                 return;
             }
 
-            ScanResult result = ticketDao.processBookingCheckout(bookingId.intValue(), staffId.intValue(), null);
+            BookingOperationResult result = bookingDao.checkOut(bookingId);
             if (!result.isSuccess()) {
-                JsonResponse.errorKey(response, result.getHttpStatus(),
-                        result.getErrorCode(), result.getMessage(),
-                        "bookingId", bookingId, "ticketId", Integer.valueOf(result.getTicketId()));
+                writeOperationError(response, result);
                 return;
             }
+            Integer overstayMinutes = result.getPreviousValue() instanceof Integer
+                    ? (Integer) result.getPreviousValue()
+                    : Integer.valueOf(0);
             recordAudit(token, "BOOKING_CHECK_OUT", bookingId, result.getMessage());
             JsonResponse.ok(response,
-                    "overstayMinutes", Integer.valueOf(result.getOverstayMinutes()),
+                    "overstayMinutes", overstayMinutes,
                     "earlyCheckout", Boolean.FALSE,
                     "message", JsonResponse.str(result.getMessage()));
         } catch (Exception exception) {

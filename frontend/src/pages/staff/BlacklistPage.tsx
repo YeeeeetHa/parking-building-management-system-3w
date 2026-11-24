@@ -33,14 +33,6 @@ type RestrictionRow = {
   blacklistEntry: BlacklistEntry
 }
 
-type FaceEvidence = {
-  success: boolean
-  ticketId?: number | null
-  checkInFace?: string | null
-  checkOutFace?: string | null
-  checkOutExit?: string | null
-}
-
 type ReportStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 type BlacklistReport = {
@@ -124,9 +116,6 @@ export default function BlacklistPage() {
   const [editing, setEditing] = useState<BlacklistEntry | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<RestrictionRow | null>(null)
   const [detailsRow, setDetailsRow] = useState<RestrictionRow | null>(null)
-  const [faceEvidence, setFaceEvidence] = useState<FaceEvidence | null>(null)
-  const [faceLoading, setFaceLoading] = useState(false)
-  const [faceError, setFaceError] = useState('')
   const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null)
   const [alert, setAlert] = useState<AlertState>({ message: '', type: 'success' })
 
@@ -401,33 +390,12 @@ export default function BlacklistPage() {
     }
   }
 
-  async function openDetails(row: RestrictionRow) {
+  function openDetails(row: RestrictionRow) {
     setDetailsRow(row)
-    setFaceEvidence(null)
-    setFaceError('')
-
-    const email = row.email
-    const licensePlate = row.licensePlate
-
-    setFaceLoading(true)
-    const parameters = new URLSearchParams()
-    if (email) parameters.set('email', email)
-    if (licensePlate) parameters.set('licensePlate', licensePlate)
-
-    try {
-      setFaceEvidence(await requestJson<FaceEvidence>(`${ENDPOINTS.gate.face}?${parameters}`))
-    } catch (error) {
-      setFaceError(error instanceof Error ? error.message : 'Unable to load gate face evidence.')
-    } finally {
-      setFaceLoading(false)
-    }
   }
 
   function closeDetails() {
     setDetailsRow(null)
-    setFaceEvidence(null)
-    setFaceError('')
-    setFaceLoading(false)
   }
 
   const pendingCount = reports.filter((report) => report.status === 'PENDING').length
@@ -842,7 +810,7 @@ export default function BlacklistPage() {
           confirm={() => void removeRestriction(deleteTarget)}
         />
       )}
-      {detailsRow && <RestrictionDetailsModal row={detailsRow} evidence={faceEvidence} loading={faceLoading} error={faceError} close={closeDetails} />}
+      {detailsRow && <RestrictionDetailsModal row={detailsRow} close={closeDetails} />}
 
       {previewFile && (
         <AttachmentLightbox
@@ -922,15 +890,9 @@ function DeleteRestrictionModal({
 
 function RestrictionDetailsModal({
   row,
-  evidence,
-  loading,
-  error,
   close,
 }: {
   row: RestrictionRow
-  evidence: FaceEvidence | null
-  loading: boolean
-  error: string
   close: () => void
 }) {
   const entry = row.blacklistEntry
@@ -957,22 +919,6 @@ function RestrictionDetailsModal({
           <DetailItem label="Last updated" value={formatDate(entry?.updatedAt || entry?.createdAt)} />
         </div>
       </section>
-
-      <section className={styles.detailSection} aria-label="Gate face evidence">
-        <div className={styles.evidenceHeading}>
-          <div>
-            <h3>Gate face evidence</h3>
-            <p>Photo captured by the Face camera during the matching parking session.</p>
-          </div>
-          {evidence?.ticketId && <span className="badge text-bg-light border">Ticket #{evidence.ticketId}</span>}
-        </div>
-        {loading && <div className={styles.evidenceState}><span className="spinner-border spinner-border-sm" /> Loading face photos...</div>}
-        {!loading && error && <div className="alert alert-warning mb-0">{error}</div>}
-        {!loading && !error && <div className={styles.photoGrid}>
-          <FacePhoto label="Check-in face" image={evidence?.checkInFace} icon="bi-person-bounding-box" />
-          <FacePhoto label="Check-out face" image={evidence?.checkOutFace} icon="bi-person-check" />
-        </div>}
-      </section>
     </div>
     <div className="sp-modal-footer">
       <button type="button" className="btn btn-light border" onClick={close}>Close</button>
@@ -985,15 +931,6 @@ function DetailItem({ label, value, wide = false }: { label: string; value: stri
     <small>{label}</small>
     <strong>{value}</strong>
   </div>
-}
-
-function FacePhoto({ label, image, icon }: { label: string; image?: string | null; icon: string }) {
-  return <figure className={styles.photoCard}>
-    <figcaption><i className={`bi ${icon}`} />{label}</figcaption>
-    {image
-      ? <img src={image} alt={`${label} captured at the parking gate`} />
-      : <div className={styles.photoEmpty}><i className="bi bi-image" /><span>No retained photo</span></div>}
-  </figure>
 }
 
 function validateIdentity(values: Record<string, string>) {

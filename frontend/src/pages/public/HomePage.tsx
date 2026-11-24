@@ -21,7 +21,7 @@ const FEATURES = [
     bg: 'var(--sp-primary-soft)',
     color: 'var(--sp-link)',
     title: 'Hassle-Free Check-In',
-    desc: 'Drive in and present your QR code at the gate to check in.',
+    desc: 'Drive in and check in quickly with your confirmed booking.',
   },
   {
     icon: 'bi-calendar-check-fill',
@@ -31,11 +31,11 @@ const FEATURES = [
     desc: 'Allow customers to reserve parking ahead of time via the customer portal, reducing wait times and improving turnover.',
   },
   {
-    icon: 'bi-qr-code-scan',
+    icon: 'bi-shield-check',
     bg: 'var(--sp-primary-soft)',
     color: 'var(--sp-link)',
-    title: 'QR Code Entry',
-    desc: 'Scan your booking QR code at the gate for instant access - no need to queue at the booth or interact with staff on arrival.',
+    title: 'Managed Entry & Exit',
+    desc: 'Streamlined staff-assisted check-in and check-out keep reservations accurate and up to date.',
   },
 ] as const
 
@@ -546,7 +546,7 @@ export default function HomePage() {
               Smart Parking <span>for Every Driver</span>
             </h1>
             <p className={styles.heroPAnim}>
-              Advance parking reservations, QR entry control, and vehicle tracking - all in one unified
+              Advance parking reservations, booking management, and gate operations - all in one unified
               platform built for modern parking operations.
             </p>
             <div className={`${styles.heroCta} ${styles.heroCtaAnim}`}>
@@ -586,8 +586,8 @@ export default function HomePage() {
                     <Link to="/staff/book" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
                       <i className="bi bi-calendar-plus-fill" /> Create Booking
                     </Link>
-                    <Link to="/staff/qr-scanner" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                      <i className="bi bi-qr-code-scan" /> QR Gate Scanner
+                    <Link to="/admin/bookings" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-journal-text" /> Booking Ledger
                     </Link>
                   </>
                 )
@@ -630,7 +630,7 @@ export default function HomePage() {
               <p>
                 Welcome to the SmartParking Management Platform - a modern solution built for
                 efficient, real-time parking operations. Our system streamlines online booking,
-                vehicle tracking, and QR gate verification.
+                reservation management, and check-in/check-out workflows.
               </p>
               <p>
                 Whether you're a driver looking for available space or a staff member managing daily

@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import QRCode from 'qrcode'
 import FormCard from '../../components/FormCard'
 import PageHeader from '../../components/PageHeader'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
@@ -12,8 +11,6 @@ type BookingResult = {
   success: boolean
   replayed: boolean
   bookingId: number
-  ticketId: number
-  qrText: string
   message: string
 }
 
@@ -61,18 +58,6 @@ export default function StaffBookingPage() {
   const [result, setResult] = useState<BookingResult | null>(null)
 
   const idempotencyKey = useRef<string | null>(null)
-  const qrCanvas = useRef<HTMLCanvasElement>(null)
-
-  // Generate QR code canvas
-  useEffect(() => {
-    if (!result?.qrText || !qrCanvas.current) return
-    void QRCode.toCanvas(qrCanvas.current, result.qrText, {
-      width: 260,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#1e3a8a', light: '#ffffff' },
-    })
-  }, [result])
 
   function markRequestChanged() {
     idempotencyKey.current = null
@@ -160,58 +145,52 @@ export default function StaffBookingPage() {
         )}
 
         {result ? (
-          // Success State (displays QR Ticket)
+          // Success State
           <div className={styles.successCard}>
             <div className={styles.successHeader}>
               <i className="bi bi-check-circle-fill" />
               <div>
                 <h3 className="h4 mb-1 fw-bold">Advance Booking Created</h3>
                 <p className="text-muted small mb-0">
-                  {result.replayed ? 'Request replayed. Ticket details retrieved successfully.' : 'The booking is confirmed and ready for gate check-in.'}
+                  {result.replayed ? 'Request replayed. Booking details retrieved successfully.' : 'The booking is confirmed and ready for check-in.'}
                 </p>
               </div>
             </div>
 
-            <div className="row g-4 align-items-center">
-              <div className="col-12 col-md-5 text-center">
-                <div className={styles.qrBox}>
-                  <canvas ref={qrCanvas} />
-                </div>
-                <small className={styles.qrText}>Ticket ID: {result.ticketId}</small>
+            <dl className={styles.details}>
+              <div>
+                <dt>Booking ID</dt>
+                <dd className="fw-bold">#{result.bookingId}</dd>
               </div>
-              <div className="col-12 col-md-7">
-                <dl className={styles.details}>
-                  <div>
-                    <dt>Customer Name</dt>
-                    <dd>{customerName}</dd>
-                  </div>
-                  <div>
-                    <dt>Email</dt>
-                    <dd><span className="small text-muted">{email}</span></dd>
-                  </div>
-                  <div>
-                    <dt>Vehicle Info</dt>
-                    <dd>{licensePlate} <span className="badge bg-primary ms-1">{selectedVehicleType?.typeName}</span></dd>
-                  </div>
-                  <div>
-                    <dt>Arrival Time</dt>
-                    <dd className="text-success">{new Date(arrivalTime).toLocaleString()}</dd>
-                  </div>
-                  <div>
-                    <dt>Departure Time</dt>
-                    <dd className="text-danger">{new Date(departureTime).toLocaleString()}</dd>
-                  </div>
-                  <div>
-                    <dt>Status</dt>
-                    <dd className="text-info">ACTIVE (RESERVED)</dd>
-                  </div>
-                </dl>
+              <div>
+                <dt>Customer Name</dt>
+                <dd>{customerName}</dd>
               </div>
-            </div>
+              <div>
+                <dt>Email</dt>
+                <dd><span className="small text-muted">{email}</span></dd>
+              </div>
+              <div>
+                <dt>Vehicle Info</dt>
+                <dd>{licensePlate} <span className="badge bg-primary ms-1">{selectedVehicleType?.typeName}</span></dd>
+              </div>
+              <div>
+                <dt>Arrival Time</dt>
+                <dd className="text-success">{new Date(arrivalTime).toLocaleString()}</dd>
+              </div>
+              <div>
+                <dt>Departure Time</dt>
+                <dd className="text-danger">{new Date(departureTime).toLocaleString()}</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd className="text-info">ACTIVE (RESERVED)</dd>
+              </div>
+            </dl>
 
             <div className="d-flex justify-content-end gap-2 mt-4">
               <button type="button" className="btn btn-outline-primary" onClick={handlePrint}>
-                <i className="bi bi-printer me-2" /> Print Ticket
+                <i className="bi bi-printer me-2" /> Print Confirmation
               </button>
               <button type="button" className="btn btn-primary fw-bold" onClick={handleReset}>
                 Create Another Booking

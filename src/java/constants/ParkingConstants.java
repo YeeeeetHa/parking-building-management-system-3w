@@ -72,25 +72,4 @@ public final class ParkingConstants {
 
     /** Derived key length in bits. */
     public static final int PBKDF2_KEY_LENGTH = 256;
-
-    // ============================================================
-    //  QrCodePng.java
-    // ============================================================
-    /** QR code version (determines symbol size). */
-    public static final int QR_VERSION = 5;
-
-    /** QR code module matrix size (17 + VERSION * 4). */
-    public static final int QR_SIZE = 17 + QR_VERSION * 4;
-
-    /** Number of data codewords for the chosen QR version. */
-    public static final int QR_DATA_CODEWORDS = 108;
-
-    /** Number of error-correction codewords for the chosen QR version. */
-    public static final int QR_EC_CODEWORDS = 26;
-
-    // ============================================================
-    //  QRUtils.java
-    // ============================================================
-    /** Prefix used in QR code text for parking tickets. */
-    public static final String QR_TICKET_PREFIX = "PARKING_TICKET:";
 }

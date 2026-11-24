@@ -20,7 +20,6 @@ import dto.Auditlog;
 import dto.Booking;
 import dto.OperationalException;
 import dto.Staff;
-import dto.Ticket;
 
 import utils.AuthUtils;
 import utils.JpaFactory;
@@ -309,7 +308,6 @@ public class RefundExceptionController extends BaseHttpServlet {
         return JsonResponse.obj(
                 "refund_exception_id", item.getExceptionId(),
                 "booking_id", id(item.getBooking()),
-                "ticket_id", id(item.getTicket()),
                 "customer_name", item.getCustomerName(),
                 "customer_email", item.getCustomerEmail(),
                 "license_plate", item.getLicensePlate(),
@@ -356,14 +354,6 @@ public class RefundExceptionController extends BaseHttpServlet {
      * @return id or null
      */
     private Integer id(Booking booking) { return booking != null ? booking.getBookingId() : null; }
-
-    /**
-     * Extracts an entity id.
-     *
-     * @param ticket ticket entity
-     * @return id or null
-     */
-    private Integer id(Ticket ticket) { return ticket != null ? ticket.getTicketId() : null; }
 
     /**
      * Extracts an entity id.

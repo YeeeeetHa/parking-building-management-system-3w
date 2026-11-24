@@ -147,8 +147,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
             }
             booking.setStatus("CANCELLED");
             booking.setCancellationReason(reason);
-            em.createQuery(SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
-                    .setParameter("bookingId", bookingId).executeUpdate();
             return Boolean.TRUE;
         });
     }
@@ -214,11 +212,25 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                 }
             }
             booking.setStatus("CHECKED_IN");
-            if (booking.getDepartureTime() != null) {
-                nativeUpdate(em, "UPDATE ticket SET expected_check_out_at = ? WHERE booking_id = ?",
-                        booking.getDepartureTime(), bookingId);
-            }
             return BookingOperationResult.success("Checked in successfully.", booking, null);
+        });
+    }
+
+    public BookingOperationResult checkOut(Integer bookingId) {
+        return inTx(em -> {
+            Booking booking = em.find(Booking.class, bookingId);
+            if (booking == null || !("CHECKED_IN".equalsIgnoreCase(booking.getStatus())
+                    || "occupied".equalsIgnoreCase(booking.getStatus()))) {
+                return rollback(em, "BOOKING_NOT_OCCUPIED", "Booking is not checked in.");
+            }
+            Date now = new Date();
+            int overstayMinutes = booking.getDepartureTime() != null && now.after(booking.getDepartureTime())
+                    ? (int) Math.max(0L, (now.getTime() - booking.getDepartureTime().getTime()) / 60000L)
+                    : 0;
+            booking.setStatus("COMPLETED");
+            booking.setOverstayMinutes(overstayMinutes);
+            return BookingOperationResult.success("Checked out successfully.", booking,
+                    Integer.valueOf(overstayMinutes));
         });
     }
 
@@ -281,8 +293,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
             }
             booking.setStatus("CANCELLED");
             booking.setCancellationReason(reason);
-            em.createQuery(SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
-                    .setParameter("bookingId", bookingId).executeUpdate();
             return BookingOperationResult.success("Booking cancelled successfully.", booking, null);
         });
     }
@@ -295,8 +305,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
             }
             booking.setStatus("CANCELLED");
             booking.setCancellationReason("Customer self-cancellation");
-            em.createQuery(SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
-                    .setParameter("bookingId", bookingId).executeUpdate();
             return BookingOperationResult.success("Booking cancelled successfully.", booking, null);
         });
     }
@@ -366,8 +374,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
             for (Booking booking : candidates) {
                 booking.setStatus("NO_SHOW");
                 booking.setCancellationReason(reason);
-                em.createQuery(SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
-                        .setParameter("bookingId", booking.getBookingId()).executeUpdate();
             }
             return candidates.size();
         });
@@ -375,10 +381,8 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
 
     public int markOverstayBookings() {
         return toInt(nativeScalar(
-                "SELECT COUNT(*) FROM booking b JOIN ticket t ON t.booking_id = b.booking_id "
-                + "WHERE UPPER(BTRIM(b.status)) = 'CHECKED_IN' "
-                + "AND UPPER(BTRIM(t.status)) IN ('ACTIVE', 'CHECKED_IN') "
-                + "AND COALESCE(t.expected_check_out_at, b.departure_time) < LOCALTIMESTAMP(0)"));
+                "SELECT COUNT(*) FROM booking b WHERE UPPER(BTRIM(b.status)) = 'CHECKED_IN' "
+                + "AND b.departure_time IS NOT NULL AND b.departure_time < LOCALTIMESTAMP(0)"));
     }
 
     private static boolean isCancellable(String status) {

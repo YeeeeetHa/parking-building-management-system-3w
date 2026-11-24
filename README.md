@@ -1,6 +1,6 @@
 # SmartParking - Parking Building Management System
 
-SmartParking is a full-stack parking building management system for guest booking, slot allocation, payment, QR-based check-in/check-out, staff operations, and management reporting.
+SmartParking is a full-stack parking building management system for guest booking, slot allocation, payment, check-in/check-out, staff operations, and management reporting.
 
 The repository contains two applications that run together during development:
 
@@ -37,8 +37,8 @@ The repository contains two applications that run together during development:
 - Validate customer details and Vietnamese license-plate formats.
 - Complete public forms (registration, tracking, feedback, cancellation) protected by visual CAPTCHA challenges to prevent automated spam.
 - Calculate quotes from vehicle type, duration, pricing rules, and system configuration.
-- Pay by cash or online via VNPay with optional face verification.
-- Receive and display a QR parking ticket.
+- Pay by cash or online via VNPay.
+- Receive booking confirmation details by email.
 - Track or cancel a booking using customer information (with pre-filled contact details for logged-in users).
 - Submit feedback with auto-filled customer profile details and attachments.
 - Register customer accounts, log in with password or Google OAuth (with RS256 token and anti-replay nonce verification).
@@ -52,7 +52,7 @@ The repository contains two applications that run together during development:
 
 - Sign in with a staff account or a linked Google account.
 - View the categorized operational dashboard (occupancy, awaiting arrivals, upcoming schedule in 24h, future bookings, maintenance, customer signals).
-- Scan QR tickets, perform gate check-in/check-out, verify driver face evidence, and capture slot overrides with automatic mismatch tracking and pre-payment surplus display.
+- Perform manual booking check-in/check-out operations.
 - Relocate active bookings when permitted.
 - Track vehicles currently inside the facility with real-time slot occupancy and discrepancy alerts across all staff roles.
 - Manage customer operational issues queue and assign staff handlers.
@@ -301,8 +301,8 @@ Backend authorization is the source of truth. React route guards improve navigat
 |---|---|
 | `admin` | Full administration, staff management, facility management (floors, zones, slots, vehicle types), exception/refund handling, and operations |
 | `manager` | Dashboard, bookings, parking, pricing, reports, tracking, and configuration |
-| `staff` | Booking operations, QR scanning, and the staff dashboard |
-| `attendant` | Operational dashboard, booking ledger, and QR/gate workflows |
+| `staff` | Booking operations and the staff dashboard |
+| `attendant` | Operational dashboard and booking ledger workflows |
 
 Staff login creates a random 256-bit opaque token. The backend accepts it through `Authorization: Bearer <token>`, the `SP_AUTH` cookie, or the legacy token query parameter. Sessions are stored in application memory and expire after the configured TTL, so all sessions are lost when Tomcat restarts.
 
@@ -319,13 +319,10 @@ Staff login creates a random 256-bit opaque token. The backend accepts it throug
 | `/customer/my-passes` | Customer active/expired monthly passes |
 | `/forgot-password`, `/reset-password` | OTP password recovery |
 | `/customer/book` | Search, hold, and book a slot |
-| `/customer/booking-qr` | Display a booking ticket and QR code |
 | `/customer/track` | Track bookings with CAPTCHA verification |
 | `/customer/cancel-booking` | Customer cancellation with CAPTCHA validation |
 | `/customer/feedback` | Submit customer feedback with attachments |
 | `/staff/dashboard` | Staff operational dashboard |
-| `/staff/walk-in` | Staff-operated walk-in booking, ticket, and immediate check-in |
-| `/staff/qr-scanner` | QR and face-based entry/exit operations |
 | `/staff/issues` | Customer operational issues queue |
 | `/staff/blacklist` | Blacklisted accounts and overstay debt tracking |
 | `/admin/dashboard` | Manager/admin operational overview |
@@ -335,7 +332,6 @@ Staff login creates a random 256-bit opaque token. The backend accepts it throug
 | `/admin/customer-feedback` | Feedback management and supervisor review |
 | `/admin/refund-exceptions` | Exception and refund workflow queue |
 | `/admin/reports` | Revenue, traffic, and comparison reports |
-| `/admin/vehicle-tracking` | Active vehicle tracking |
 | `/admin/damage-incidents` | Facility damage incident tracking |
 | `/admin/system-config` | Runtime business configuration |
 
@@ -377,8 +373,6 @@ Base URL: `http://localhost:8080/Parking_Slot`
 | Payment | `POST /api/v1/payment/hold/renew` | Renew a hold |
 | Payment | `POST /api/v1/payment/hold/release` | Release a hold |
 | Payment | `POST /api/v1/payment/create` | Create booking/payment data |
-| Ticket | `GET /api/v1/ticket/qr` | Read ticket/QR data |
-| Gate | `POST /api/v1/scan/qr` | Scan a ticket at entry/exit |
 | Admin | `/api/v1/admin/facility/floors` | Manage facility floor entities |
 | Admin | `/api/v1/admin/facility/areas` | Manage parking zones and map grid layouts |
 | Admin | `/api/v1/admin/facility/slots` | Single slot CRUD operations |
@@ -410,7 +404,7 @@ The main schema includes:
 |---|---|
 | People and vehicles | `Customer`, `Staff`, `Vehicle`, `Vehicle_type`, `Vehicle_ownership_history` |
 | Parking inventory | `Building`, `Floor`, `Parking_area`, `Parking_slot`, `Slot_hold` |
-| Booking & gate access | `Booking`, `Ticket`, `QR_card`, `QR_card_session`, `Parking_log` |
+| Booking & gate access | `Booking` |
 | Billing & passes | `Payment`, `Payment_method`, `Pricing_rules`, `Monthly_pass`, `Monthly_pass_plan`, `Monthly_pass_renewal` |
 | Operations & signals | `Customer_issue`, `Issue_attachment`, `Feedback`, `FeedbackAttachment`, `Refund_exception`, `Revenue_adjustment`, `Blacklist`, `Overstay_debt`, `SystemConfig`, `Audit_log` |
 

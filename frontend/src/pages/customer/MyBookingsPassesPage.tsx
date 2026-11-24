@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import QRCode from 'qrcode'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar from '../../components/NavBar'
 import { apiUrl } from '../admin/adminApi'
@@ -78,13 +77,6 @@ export default function MyBookingsPassesPage() {
   const [group, setGroup] = useState<'active' | 'finished'>('active')
   const [typeFilter, setTypeFilter] = useState<'all' | 'online'>('all')
 
-  // "Use booking" QR modal state
-  const [useBookingId, setUseBookingId] = useState<number | null>(null)
-  const [useQr, setUseQr] = useState<{ qrText: string; ticketCode?: string } | null>(null)
-  const [useQrLoading, setUseQrLoading] = useState(false)
-  const [useQrError, setUseQrError] = useState('')
-  const useQrCanvasRef = useRef<HTMLCanvasElement>(null)
-
   // Stable headers object — avoids re-running effects on every render.
   const authHeaders = useMemo<Record<string, string>>(() => {
     const headers: Record<string, string> = {}
@@ -156,44 +148,6 @@ export default function MyBookingsPassesPage() {
       .sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
   }, [finishedBookings, typeFilter])
 
-  const loadUseQr = useCallback(async (bookingId: number) => {
-    setUseQrLoading(true)
-    setUseQrError('')
-    try {
-      const res = await fetch(apiUrl(ENDPOINTS.customer.bookingQr(bookingId)), { headers: authHeaders })
-      const json = await res.json()
-      if (res.ok && json.success && json.qrText) {
-        setUseQr(json)
-      } else {
-        setUseQrError(json?.message || 'Unable to load the QR code.')
-      }
-    } catch {
-      setUseQrError('Unable to load the QR code. Please try again.')
-    } finally {
-      setUseQrLoading(false)
-    }
-  }, [authHeaders])
-
-  const openUseBooking = useCallback((bookingId: number) => {
-    setUseBookingId(bookingId)
-    setUseQr(null)
-    setUseQrError('')
-    void loadUseQr(bookingId)
-  }, [loadUseQr])
-
-  const closeUseBooking = useCallback(() => {
-    setUseBookingId(null)
-    setUseQr(null)
-    setUseQrError('')
-  }, [])
-
-  // Render QR to canvas whenever a new token arrives
-  useEffect(() => {
-    const canvas = useQrCanvasRef.current
-    if (!canvas || !useQr?.qrText) return
-    QRCode.toCanvas(canvas, useQr.qrText, { width: 240, margin: 1 }).catch(() => undefined)
-  }, [useQr])
-
   if (!isAuthenticated) {
     return null
   }
@@ -207,7 +161,7 @@ export default function MyBookingsPassesPage() {
           <div className={styles.heading}>
             <span className={styles.eyebrow}>Account activity</span>
             <h1>My Bookings</h1>
-            <p>View your bookings and display your QR code to enter.</p>
+            <p>View your active and completed parking bookings.</p>
           </div>
 
           <div className="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
@@ -266,18 +220,12 @@ export default function MyBookingsPassesPage() {
             </div>
           ) : group === 'active' ? (
             <div className={styles.cardList}>
-              {activeBookings.map((b) => {
-                const status = String(b.status).toLowerCase()
-                return (
-                  <BookingCard
-                    key={`b-${b.bookingId}`}
-                    booking={b}
-                    showActions
-                    canUse={status === 'active' || status === 'occupied'}
-                    onUse={() => openUseBooking(b.bookingId)}
-                  />
-                )
-              })}
+              {filteredActiveBookings.map((b) => (
+                <BookingCard
+                  key={`b-${b.bookingId}`}
+                  booking={b}
+                />
+              ))}
               {filteredActiveBookings.length === 0 && (
                 <div className={styles.emptyState}>
                   <i className="bi bi-inbox" />
@@ -291,7 +239,6 @@ export default function MyBookingsPassesPage() {
                 <BookingCard
                   key={`b-${b.bookingId}`}
                   booking={b}
-                  showActions={false}
                 />
               ))}
               {filteredFinishedBookings.length === 0 && (
@@ -304,54 +251,6 @@ export default function MyBookingsPassesPage() {
           )}
         </div>
       </main>
-
-      {/* Use booking QR modal */}
-      {useBookingId != null && (
-        <div
-          className="modal fade show d-block"
-          tabIndex={-1}
-          role="dialog"
-          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1055 }}
-          onClick={closeUseBooking}
-        >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-content text-dark">
-              <div className="modal-header">
-                <h5 className="modal-title fw-bold">
-                  <i className="bi bi-qr-code me-2" />
-                  Use Booking #{useBookingId}
-                </h5>
-                <button type="button" className="btn-close" onClick={closeUseBooking} aria-label="Close" />
-              </div>
-              <div className="modal-body text-center">
-                {useQrLoading && (
-                  <div className="py-4 text-muted">
-                    <div className="spinner-border spinner-border-sm me-2" role="status" />
-                    Loading QR code…
-                  </div>
-                )}
-                {!useQrLoading && useQrError && (
-                  <div className="alert alert-danger">{useQrError}</div>
-                )}
-                {!useQrLoading && useQr && (
-                  <>
-                    <canvas ref={useQrCanvasRef} style={{ maxWidth: '100%', height: 'auto' }} />
-                    {useQr.ticketCode && (
-                      <div className="mt-3">
-                        <span className="text-muted small">Ticket code: </span>
-                        <code className="fw-bold">{useQr.ticketCode}</code>
-                      </div>
-                    )}
-                    <div className="text-muted small mt-2">
-                      This QR is valid for your whole stay.
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -360,14 +259,8 @@ export default function MyBookingsPassesPage() {
 
 function BookingCard({
   booking: b,
-  showActions,
-  canUse,
-  onUse,
 }: {
   booking: BookingRecord
-  showActions: boolean
-  canUse?: boolean
-  onUse?: () => void
 }) {
   const meta = bookingMeta(b.status)
 
@@ -397,16 +290,6 @@ function BookingCard({
       </div>
 
       <span className={`${styles.badgeBase} ${BADGE_CLASSES[meta.tone]}`}>{meta.label}</span>
-
-      {showActions && (
-        <div className={styles.bookingActions}>
-          {canUse && onUse && (
-            <button type="button" className="btn btn-outline-primary btn-sm rounded-pill px-3" onClick={onUse}>
-              <i className="bi bi-qr-code me-1" />Use Booking
-            </button>
-          )}
-        </div>
-      )}
     </div>
   )
 }

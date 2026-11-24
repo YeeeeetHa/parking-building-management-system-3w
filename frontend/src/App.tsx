@@ -18,9 +18,7 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 import AdminDashboardPage from './pages/admin/DashboardPage'
 import AdminBookingPage from './pages/admin/BookingPage'
 import AdminStaffManagementPage from './pages/admin/StaffManagementPage'
-import ShiftAssignmentPage from './pages/admin/ShiftAssignmentPage'
 import AdminCustomerFeedbackPage from './pages/admin/CustomerFeedbackPage'
-import AdminVehicleTrackingPage from './pages/admin/VehicleTrackingPage'
 import AdminSystemConfigPage from './pages/admin/SystemConfigPage'
 import AdminProfilePage from './pages/admin/ProfilePage'
 import AdminAccountPasswordResetPage from './pages/admin/AccountPasswordResetPage'
@@ -31,8 +29,6 @@ import AdminVehiclesPage from './pages/admin/AdminVehiclesPage'
 
 // Customer Pages
 import CustomerBookPage from './pages/customer/BookPage'
-import CustomerBookingQrPage from './pages/customer/BookingQrPage'
-import UseBookingPage from './pages/customer/UseBookingPage'
 import CustomerTrackPage from './pages/customer/TrackPage'
 import CustomerFeedbackPage from './pages/customer/FeedbackPage'
 import CustomerCancelBookingPage from './pages/customer/CancelBookingPage'
@@ -44,8 +40,6 @@ import MyBookingsPassesPage from './pages/customer/MyBookingsPassesPage'
 
 // Staff Pages
 import StaffDashboardPage from './pages/staff/DashboardPage'
-import StaffSchedulePage from './pages/staff/StaffSchedulePage'
-import StaffQrScannerPage from './pages/staff/QrScannerPage'
 import StaffBookingPage from './pages/staff/StaffBookingPage'
 import StaffBlacklistPage from './pages/staff/BlacklistPage'
 
@@ -73,7 +67,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/forgot-password': 'Forgot Password',
   '/reset-password': 'Reset Password',
   '/customer/book': 'Book Parking',
-  '/customer/booking-qr': 'Booking QR Code',
   '/customer/track': 'Track Booking',
   '/customer/feedback': 'Customer Feedback',
   '/customer/cancel-booking': 'Cancel Booking',
@@ -89,16 +82,12 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/bookings': 'Booking Management',
   '/admin/customers': 'Customer Accounts Management',
   '/admin/staff-management': 'Staff Management',
-  '/admin/shift-assignment': 'Shift Assignment',
   '/staff/blacklist': 'Customer Blacklist',
   '/admin/customer-feedback': 'Customer Feedback Management',
-  '/admin/vehicle-tracking': 'Vehicle Tracking',
   '/admin/system-config': 'System Configuration',
   '/admin/profile': 'Profile',
   '/admin/account-password-reset': 'Change Password',
   '/staff/dashboard': 'Staff Dashboard',
-  '/staff/schedule': 'My Schedule',
-  '/staff/qr-scanner': 'Staff QR Scanner',
   '/staff/book': 'Create Advance Booking',
 }
 
@@ -180,8 +169,6 @@ function AppRoutes() {
         {/* ── Customer Portal Routes (Public Access) ───────────────────────── */}
         <Route path="/customer/book" element={<CustomerBookPage />} />
         <Route path="/customer/member-book" element={<Navigate to="/customer/book" replace />} />
-        <Route path="/customer/booking-qr" element={<CustomerBookingQrPage />} />
-        <Route path="/customer/use" element={<UseBookingPage />} />
         <Route path="/customer/track" element={<CustomerTrackPage />} />
         <Route path="/customer/feedback" element={<CustomerFeedbackPage />} />
         <Route path="/customer/cancel-booking" element={<CustomerCancelBookingPage />} />
@@ -259,14 +246,6 @@ function AppRoutes() {
             }
           />
           <Route
-            path="/admin/shift-assignment"
-            element={
-              <ProtectedRoute allowedRoles={['manager']}>
-                <ShiftAssignmentPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
             path="/admin/customers"
             element={
               <ProtectedRoute allowedRoles={['manager']}>
@@ -279,14 +258,6 @@ function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['manager', 'staff']}>
                 <AdminCustomerFeedbackPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/vehicle-tracking"
-            element={
-              <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
-                <AdminVehicleTrackingPage />
               </ProtectedRoute>
             }
           />
@@ -319,22 +290,6 @@ function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
                 <StaffDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/staff/schedule"
-            element={
-              <ProtectedRoute allowedRoles={['staff', 'attendant']}>
-                <StaffSchedulePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/staff/qr-scanner"
-            element={
-              <ProtectedRoute allowedRoles={['staff', 'attendant']}>
-                <StaffQrScannerPage />
               </ProtectedRoute>
             }
           />

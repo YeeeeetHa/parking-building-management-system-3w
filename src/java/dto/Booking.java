@@ -88,9 +88,6 @@ public class Booking implements Serializable {
     @OneToMany(mappedBy = "booking")
     private List<OperationalException> operationalExceptionList;
 
-    @OneToMany(mappedBy = "booking")
-    private List<Ticket> ticketList;
-
     // Transient / derived properties for creation DTO payloads and view hydration
     @Transient
     private String customerName;

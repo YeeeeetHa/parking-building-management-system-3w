@@ -22,7 +22,7 @@ const actions = [
     icon: 'bi-calendar-plus-fill',
     iconClass: styles.iconGreen,
     title: 'Book Parking',
-    description: 'Choose your parking schedule and vehicle type, and receive your QR ticket immediately.',
+    description: 'Choose your parking schedule and vehicle type, and confirm your booking immediately.',
     action: 'Start booking',
   },
   {
@@ -88,8 +88,8 @@ export default function CustomerEntryPage() {
             Open 06:00–22:00
           </div>
           <div>
-            <i className="bi bi-qr-code-scan text-success" />
-            Free QR reservation
+            <i className="bi bi-calendar-check-fill text-success" />
+            Free online reservation
           </div>
         </section>
 

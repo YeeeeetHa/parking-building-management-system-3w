@@ -34,12 +34,9 @@ export const ENDPOINTS = {
     blacklistCheck: '/api/v1/public/blacklist-check',
     vehicleTypes: '/api/v1/public/vehicle-types',
     feedback: '/api/v1/public/feedback',
-    ticketUse: '/api/v1/public/tickets/use',
-    ticketQr: (id: string | number) => `/api/v1/public/tickets/${enc(id)}/qr`,
     bookings: {
       root: '/api/v1/public/bookings',
       vehicleConflict: '/api/v1/public/bookings/vehicle-conflict',
-      ticket: '/api/v1/public/bookings/ticket',
       trackingOtp: '/api/v1/public/bookings/tracking/otp',
       trackingVerify: '/api/v1/public/bookings/tracking/verify',
       cancel: (id: string | number) => `/api/v1/public/bookings/${enc(id)}/cancel`,
@@ -50,7 +47,6 @@ export const ENDPOINTS = {
     profileEmailOtp: '/api/v1/customer/profile/email-otp',
     password: '/api/v1/customer/password',
     bookings: '/api/v1/customer/bookings',
-    bookingQr: (id: string | number) => `/api/v1/customer/bookings/${enc(id)}/qr`,
     cancelBooking: (id: string | number) => `/api/v1/customer/bookings/${enc(id)}/cancel`,
     vehicles: '/api/v1/customer/vehicles',
     vehicleById: (id: string | number) => `/api/v1/customer/vehicles/${enc(id)}`,
@@ -66,8 +62,6 @@ export const ENDPOINTS = {
     notifications: '/api/v1/me/notifications',
     markNotificationRead: (id: string | number) => `/api/v1/me/notifications/${enc(id)}/read`,
     markAllNotificationsRead: '/api/v1/me/notifications/read-all',
-    assignments: '/api/v1/me/assignments',
-    currentAssignment: '/api/v1/me/assignments/current',
   },
   facility: {
     vehicleTypes: '/api/v1/vehicle-types',
@@ -84,18 +78,8 @@ export const ENDPOINTS = {
     checkIn: (id: string | number) => `/api/v1/bookings/${enc(id)}/check-in`,
     checkOut: (id: string | number) => `/api/v1/bookings/${enc(id)}/check-out`,
   },
-  gate: {
-    face: '/api/v1/gate/face',
-    qrScan: '/api/v1/gate/qr/scan',
-    qrPreview: '/api/v1/gate/qr/preview',
-    evidence: '/api/v1/gate/evidence',
-  },
-  tickets: {
-    qr: (id: string | number) => `/api/v1/tickets/${enc(id)}/qr`,
-  },
   vehicles: {
     root: '/api/v1/vehicles',
-    active: '/api/v1/vehicles/active',
   },
   blacklist: {
     root: '/api/v1/blacklist',
@@ -120,23 +104,6 @@ export const ENDPOINTS = {
     byId: (id: string | number) => `/api/v1/staff/${enc(id)}`,
     lock: (id: string | number) => `/api/v1/staff/${enc(id)}/lock`,
     role: (id: string | number) => `/api/v1/staff/${enc(id)}/role`,
-  },
-  shiftAssignments: {
-    root: '/api/v1/shift-assignments',
-    byId: (id: string | number) => `/api/v1/shift-assignments/${enc(id)}`,
-    assignableStaff: '/api/v1/shift-assignments/assignable-staff',
-    board: '/api/v1/shift-assignments/board',
-    available: '/api/v1/shift-assignments/available',
-    bulk: '/api/v1/shift-assignments/bulk',
-    copyWeek: '/api/v1/shift-assignments/copy-week',
-    cancel: (id: string | number) => `/api/v1/shift-assignments/${enc(id)}/cancel`,
-    start: (id: string | number) => `/api/v1/shift-assignments/${enc(id)}/start`,
-    complete: (id: string | number) => `/api/v1/shift-assignments/${enc(id)}/complete`,
-  },
-  shiftTemplates: {
-    root: '/api/v1/shift-templates',
-    byId: (id: string | number) => `/api/v1/shift-templates/${enc(id)}`,
-    deactivate: (id: string | number) => `/api/v1/shift-templates/${enc(id)}/deactivate`,
   },
   refundExceptions: {
     root: '/api/v1/refund-exceptions',

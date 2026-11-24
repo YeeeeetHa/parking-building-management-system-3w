@@ -23,9 +23,6 @@ const PARAMETERS = [
   { key: 'MAINTENANCE_MODE', label: 'Global Booking Gate Maintenance Lock', description: 'When TRUE, disables all customer-facing booking and shows a maintenance page.', type: 'select' },
   { key: 'FEEDBACK_ATTACHMENT_MAX_SIZE_MB', label: 'Feedback Attachment Max Size (MB)', description: 'Maximum file size for each image/video uploaded with customer feedback.', type: 'number', min: 1, max: 100 },
   { key: 'FEEDBACK_ATTACHMENT_MAX_COUNT', label: 'Feedback Attachment Max Count', description: 'Maximum number of files a customer can attach to a single feedback submission.', type: 'number', min: 1, max: 20 },
-  { key: 'FACE_CAPTURE_ENABLED', label: 'Face Capture Enabled', description: 'Toggles the gate face-capture feature entirely.', type: 'select' },
-  { key: 'FACE_CAPTURE_REQUIRED', label: 'Face Capture Required', description: 'When TRUE, a missing face photo blocks check-in until staff visually confirm (manual override).', type: 'select' },
-  { key: 'FACE_IMAGE_RETENTION_DAYS', label: 'Face Image Retention (Days)', description: 'Gate face/exit photos are deleted after this many days by the cleanup scheduler.', type: 'number', min: 1, max: 365 },
 ] as const
 
 /* ── Component Definition ───────────────────────────────────────────────── */
@@ -169,17 +166,8 @@ export default function AdminSystemConfigPage() {
                     setConfig((values) => ({ ...values, [parameter.key]: event.target.value }))
                   }
                 >
-                  {parameter.key === 'FACE_CAPTURE_ENABLED' || parameter.key === 'FACE_CAPTURE_REQUIRED' ? (
-                    <>
-                      <option value="true">TRUE - Enabled</option>
-                      <option value="false">FALSE - Disabled</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="TRUE">TRUE - System Lock Enabled</option>
-                      <option value="FALSE">FALSE - Portal Operations Active</option>
-                    </>
-                  )}
+                  <option value="TRUE">TRUE - System Lock Enabled</option>
+                  <option value="FALSE">FALSE - Portal Operations Active</option>
                 </select>
               ) : (
                 <input

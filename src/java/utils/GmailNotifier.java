@@ -1,12 +1,10 @@
 package utils;
 
-import dao.SystemConfigJpaController;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URL;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.text.SimpleDateFormat;
@@ -113,45 +111,28 @@ public final class GmailNotifier {
 
     /* ── Booking Confirmation & Cancellation Receipts ───────────────────────── */
 
-    public static boolean sendBookingConfirmation(dto.Booking booking, dao.TicketJpaController.TicketView ticket) {
-        if (booking == null || ticket == null) return false;
+    public static boolean sendBookingConfirmation(dto.Booking booking) {
+        if (booking == null) return false;
         try {
             Properties msgs = loadMessages();
             String vehicleType = (booking.getVehicleTypeId() != null && !HelperUtils.blank(booking.getVehicleTypeId().getTypeName()))
                     ? booking.getVehicleTypeId().getTypeName() : "";
-            String ticketCode = HelperUtils.blank(ticket.getTicketCode()) ? "#" + ticket.getTicketId() : ticket.getTicketCode();
-            String useLink = siteBaseUrl() + "/customer/use?code=" + urlEncode(ticket.getTicketCode())
-                    + "&key=" + urlEncode(ticket.getClaimToken());
 
-            byte[] qrBytes = null;
-            try {
-                qrBytes = QrCodePng.generate(ticket.getQrText(), 6, 2);
-            } catch (Exception e) {
-                LOGGER.log(Level.WARNING, "Failed to generate QR code PNG bytes for email.", e);
-            }
-
-            String qrHtml = qrBytes == null ? "" : msgs.getProperty("fragment.qr", "");
             String rowsHtml = buildRows(msgs,
-                    "Ticket code", ticketCode,
                     "Booking ID", "#" + booking.getBookingId(),
                     "Customer", booking.getCustomerName(),
                     "License plate", booking.getLicensePlate(),
                     "Vehicle type", vehicleType,
                     "Arrival", formatDateTime(booking.getTargetTime()),
                     "Departure", formatDateTime(booking.getDepartureTime()),
-                    "Ticket status", ticket.getStatus());
+                    "Status", booking.getStatus());
 
             String fullHtml = renderTemplate("booking_confirmation.html",
                     "name", html(booking.getCustomerName()),
-                    "qrHtml", qrHtml,
-                    "rowsHtml", rowsHtml,
-                    "qrText", html(ticket.getQrText()),
-                    "useLink", html(useLink));
+                    "rowsHtml", rowsHtml);
             String subject = apply(msgs.getProperty("booking.confirm.subject", ""),
-                    "id", String.valueOf(ticket.getTicketId()));
-            return qrBytes != null
-                    ? EMAIL.sendHtmlWithInlinePng(booking.getCustomerEmail(), subject, fullHtml, qrBytes, "ticket-qr", "ticket-qr.png")
-                    : EMAIL.sendHtml(booking.getCustomerEmail(), subject, fullHtml);
+                    "id", String.valueOf(booking.getBookingId()));
+            return EMAIL.sendHtml(booking.getCustomerEmail(), subject, fullHtml);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Booking confirmation email could not be prepared.", e);
             return false;
@@ -320,22 +301,6 @@ public final class GmailNotifier {
             res = res.replace("{{" + kv[i] + "}}", kv[i + 1] == null ? "" : kv[i + 1]);
         }
         return res;
-    }
-
-    private static String siteBaseUrl() {
-        try {
-            String v = JpaFactory.get(SystemConfigJpaController.class).getValue("PUBLIC_SITE_BASE_URL");
-            if (!HelperUtils.blank(v)) return v.trim().replaceAll("/+$", "");
-        } catch (Exception ignored) { }
-        return "http://localhost:5173";
-    }
-
-    private static String urlEncode(String value) {
-        try {
-            return URLEncoder.encode(HelperUtils.blank(value) ? "" : value, "UTF-8");
-        } catch (Exception ignored) {
-            return "";
-        }
     }
 
     private static String formatDateTime(Date value) {

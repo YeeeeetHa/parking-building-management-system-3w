@@ -9,7 +9,6 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import dao.TicketJpaController.TicketView;
 import dto.Booking;
 import dto.Customer;
 import dto.Vehicletype;
@@ -17,7 +16,7 @@ import utils.InputValidator;
 import utils.JsonResponse;
 
 /**
- * Creates a free booking and issues a parking QR ticket.
+ * Creates a free parking booking and sends confirmation.
  */
 @WebServlet(name = "PaymentCreateController", urlPatterns = { "/api/v1/public/bookings" })
 public class PaymentCreateController extends BaseHttpServlet {
@@ -183,15 +182,8 @@ public class PaymentCreateController extends BaseHttpServlet {
                 return;
             }
 
-            TicketView ticket = PaymentSupport.ticketDao().createTicketForBooking(bookingId);
-            if (ticket == null) {
-                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT, "Unable to create ticket.");
-                return;
-            }
-            PaymentSupport.sendConfirmationEmailAsync(bookingId, ticket);
+            PaymentSupport.sendConfirmationEmailAsync(bookingId);
             JsonResponse.ok(response, "bookingId", Integer.valueOf(bookingId),
-                    "ticketId", Integer.valueOf(ticket.getTicketId()),
-                    "qrText", JsonResponse.str(ticket.getQrText()),
                     "message", "Booking confirmed successfully");
         } catch (Exception exception) {
             java.util.logging.Logger.getLogger(PaymentCreateController.class.getName())

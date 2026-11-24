@@ -59,7 +59,6 @@ final class AnalyticsSupport {
                 o.addProperty("date", label);
                 o.addProperty("month", label);
                 o.addProperty("count", row.count);
-                o.addProperty("tickets", row.count);
                 return o;
             })
             .create();

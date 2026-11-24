@@ -11,8 +11,7 @@ function getDashboardPath(role: StaffRole): string {
     case 'staff':
       return '/staff/dashboard';
     case 'attendant':
-      // Field gate attendants are redirected directly to the ticket QR scanner terminal
-      return '/staff/qr-scanner';
+      return '/staff/dashboard';
     default:
       return '/';
   }

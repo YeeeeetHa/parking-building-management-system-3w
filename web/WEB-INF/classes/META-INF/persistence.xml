@@ -15,7 +15,6 @@
     <class>dto.MonthlyPassPlan</class>
     <class>dto.OverstayDebt</class>
     <class>dto.Parkingarea</class>
-    <class>dto.Parkinglog</class>
     <class>dto.Parkingslot</class>
     <class>dto.Payment</class>
     <class>dto.Paymentmethod</class>
@@ -28,11 +27,8 @@
     <class>dto.Revenueadjustment</class>
     <class>dto.Slothold</class>
     <class>dto.Staff</class>
-    <class>dto.Staffassignment</class>
-    <class>dto.Shifttemplate</class>
     <class>dto.SystemConfig</class>
     <class>dto.SystemNotification</class>
-    <class>dto.Ticket</class>
     <class>dto.Vehicle</class>
     <class>dto.VehicleOwnershipHistory</class>
     <class>dto.Vehicletype</class>
