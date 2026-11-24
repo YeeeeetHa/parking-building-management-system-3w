@@ -1,14 +1,12 @@
 package test;
 
 import dao.BlacklistJpaController;
-import dao.BookingJpaController;
-import dto.Booking;
 import java.util.List;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import utils.JpaFactory;
 
-/** Read-only smoke test for direct and account-wide blacklist booking gates. */
+/** Read-only smoke test for direct and account-wide blacklist gates. */
 public class BlacklistAccountGateIntegrationTest {
 
     public static void main(String[] args) {
@@ -46,14 +44,6 @@ public class BlacklistAccountGateIntegrationTest {
             } finally {
                 em.close();
             }
-
-            Booking booking = new Booking();
-            booking.setSourceType("CUSTOMER");
-            booking.setCustomerEmail("tungduongcgz@icloud.com");
-            booking.setLicensePlate("99A-99999");
-            BookingJpaController bookings = JpaFactory.get(BookingJpaController.class);
-            require(bookings.createAdvanceBooking(booking) == -6,
-                    "the transactional booking gate must reject a blacklisted identifier");
 
             System.out.println("BlacklistAccountGateIntegrationTest: PASS");
         } finally {

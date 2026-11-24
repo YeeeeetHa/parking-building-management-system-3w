@@ -15,23 +15,11 @@ type CustomerSummary = {
   failedLoginAttempts: number
   accountLockoutTime: string
   createdAt: string
-  totalBookings: number
-}
-
-type CustomerBooking = {
-  bookingId: number
-  vehicleTypeName?: string
-  licensePlate: string
-  targetTime: string
-  departureTime: string
-  status: string
-  sourceType: string
 }
 
 type CustomerDetail = CustomerSummary & {
   identityCard: string
   address: string
-  bookings: CustomerBooking[]
   vehicles?: { vehicleId: number; licensePlate: string; model?: string }[]
 }
 
@@ -80,7 +68,6 @@ export default function CustomerManagementPage() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [startDateFilter, setStartDateFilter] = useState('')
   const [endDateFilter, setEndDateFilter] = useState('')
-  const [minBookingsFilter, setMinBookingsFilter] = useState('')
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -196,7 +183,6 @@ export default function CustomerManagementPage() {
       if (statusFilter && statusFilter !== 'all') params.set('status', statusFilter)
       if (startDateFilter) params.set('startDate', startDateFilter)
       if (endDateFilter) params.set('endDate', endDateFilter)
-      if (minBookingsFilter !== '') params.set('minBookings', minBookingsFilter)
 
       const res = await requestJson<CustomerListResponse>(`${CUSTOMERS_API}?${params.toString()}`, { signal })
       if (signal?.aborted) return
@@ -219,7 +205,7 @@ export default function CustomerManagementPage() {
     } finally {
       if (!signal?.aborted && !silent) setLoading(false)
     }
-  }, [page, pageSize, debouncedSearch, statusFilter, startDateFilter, endDateFilter, minBookingsFilter, showAlert])
+  }, [page, pageSize, debouncedSearch, statusFilter, startDateFilter, endDateFilter, showAlert])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), SEARCH_DEBOUNCE_MS)
@@ -228,7 +214,7 @@ export default function CustomerManagementPage() {
 
   useEffect(() => {
     setPage(1)
-  }, [debouncedSearch, statusFilter, startDateFilter, endDateFilter, minBookingsFilter, pageSize])
+  }, [debouncedSearch, statusFilter, startDateFilter, endDateFilter, pageSize])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -244,7 +230,7 @@ export default function CustomerManagementPage() {
       )
       if (res.success && Array.isArray(res.items)) {
         const filtered = res.items.filter(
-          (item) => item.exception_type === 'PLATE_APPROVAL' || item.exception_type === 'OWNERSHIP_CONFLICT'
+          (item) => item.exception_type === 'PLATE_APPROVAL'
         )
         setPlateApprovals(filtered)
       } else {
@@ -267,11 +253,9 @@ export default function CustomerManagementPage() {
     }
   }, [activeSubTab, loadPlateApprovals])
 
-  const handleApprovePlate = async (exceptionId: number, type: string) => {
+  const handleApprovePlate = async (exceptionId: number, _type?: string) => {
     setActionLoading(true)
-    const normalizedType = String(type || '').trim().toUpperCase()
-    const isDispute = normalizedType === 'OWNERSHIP_CONFLICT'
-    const note = isDispute ? 'Resolved vehicle ownership conflict.' : 'Approved special temporary plate.'
+    const note = 'Approved special temporary plate.'
     try {
       const res = await requestJson<{ success: boolean; message?: string }>(
         ENDPOINTS.refundExceptions.resolve(exceptionId),
@@ -281,7 +265,7 @@ export default function CustomerManagementPage() {
         }
       )
       if (res.success) {
-        showAlert(isDispute ? 'Vehicle ownership dispute resolved successfully.' : 'Special temporary plate approved successfully.', 'success')
+        showAlert('Special temporary plate approved successfully.', 'success')
         void loadPlateApprovals(true)
       } else {
         throw new Error(res.message || 'Failed to resolve request.')
@@ -429,7 +413,7 @@ export default function CustomerManagementPage() {
     }
   }
 
-  const hasActiveAdvancedFilters = Boolean(startDateFilter || endDateFilter || minBookingsFilter)
+  const hasActiveAdvancedFilters = Boolean(startDateFilter || endDateFilter)
   const isAdvancedOpen = showAdvanced || hasActiveAdvancedFilters
 
   const getStatusBadge = (status: string, lockoutTime?: string | null, failedAttempts?: number) => {
@@ -478,7 +462,7 @@ export default function CustomerManagementPage() {
           <div>
             <h1 className="h3 fw-bold mb-1">Customer Accounts Management</h1>
             <p className="text-secondary small mb-0">
-              Audit registered customer profiles, inspect parking reservation histories, and manage security authorizations.
+              Audit registered customer profiles, inspect registered vehicles, and manage security authorizations.
             </p>
           </div>
           {blacklistAction}
@@ -504,7 +488,7 @@ export default function CustomerManagementPage() {
             role="tab"
             aria-selected={activeSubTab === 'approvals'}
           >
-            <i className="bi bi-shield-check"></i>Special Plate Approvals & Disputes
+            <i className="bi bi-shield-check"></i>Special Plate Approvals
           </button>
         </div>
       </div>
@@ -592,16 +576,6 @@ export default function CustomerManagementPage() {
                     />
                   </div>
                 </div>
-                <div className="col-12 col-md-4">
-                  <label className="form-label small fw-semibold text-secondary mb-1">Min Bookings</label>
-                  <input
-                    type="number"
-                    className="form-control form-control-sm"
-                    placeholder="Min bookings count"
-                    value={minBookingsFilter}
-                    onChange={e => setMinBookingsFilter(e.target.value)}
-                  />
-                </div>
                 <div className="col-12 text-end">
                   <button
                     type="button"
@@ -609,7 +583,6 @@ export default function CustomerManagementPage() {
                     onClick={() => {
                       setStartDateFilter('')
                       setEndDateFilter('')
-                      setMinBookingsFilter('')
                       resetCustSort('createdAt', 'desc')
                     }}
                   >
@@ -632,7 +605,6 @@ export default function CustomerManagementPage() {
                   <tr>
                     <ThSort label="Customer Details" sortKey="name" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3 ps-4" />
                     <ThSort label="Contact Information" sortKey="email" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" />
-                    <ThSort label="Activity Metrics" sortKey="totalBookings" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" align="center" />
                     <ThSort label="Account Status" sortKey="status" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" align="center" />
                     <ThSort label="Joined Date" sortKey="createdAt" currentSortKey={custSortKey} currentSortDir={custSortDir} onSort={handleCustSort} className="py-3" />
                     <th className="py-3 text-end pe-4">Actions</th>
@@ -641,14 +613,14 @@ export default function CustomerManagementPage() {
                 <tbody>
                   {loading && customers.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="text-center py-5">
+                      <td colSpan={5} className="text-center py-5">
                         <div className="spinner-border text-primary me-2" role="status"></div>
                         <span className="text-secondary">Loading customer accounts repository...</span>
                       </td>
                     </tr>
                   ) : sortedCustomers.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="text-center py-5 text-secondary">
+                      <td colSpan={5} className="text-center py-5 text-secondary">
                         <i className="bi bi-person-x fs-1 d-block mb-2 text-muted"></i>
                         <span>No customer records matching your filter selection were found.</span>
                       </td>
@@ -676,12 +648,6 @@ export default function CustomerManagementPage() {
                               <i className="bi bi-envelope text-secondary"></i>
                               <span className="text-dark small">{c.email}</span>
                             </a>
-                          </div>
-                        </td>
-                        <td className="py-3 text-center">
-                          <div className="d-inline-flex align-items-center gap-2 bg-light px-3 py-2 rounded-3 border" title="Total Bookings">
-                            <i className="bi bi-calendar-check-fill text-primary"></i>
-                            <span className="fw-bold">{c.totalBookings || 0}</span>
                           </div>
                         </td>
                         <td className="py-3 text-center">
@@ -750,7 +716,7 @@ export default function CustomerManagementPage() {
         <div className="card shadow-sm border-0 rounded-3 mb-4">
           <div className="card-header bg-transparent border-bottom p-3">
             <div className="d-flex align-items-center justify-content-between flex-wrap gap-3">
-              <h5 className="mb-0 fw-bold text-dark">Special Plate Approvals & Disputes Queue</h5>
+              <h5 className="mb-0 fw-bold text-dark">Special Plate Approvals Queue</h5>
               <div className="d-flex align-items-center gap-3 flex-wrap">
                 <div className="d-flex align-items-center gap-2">
                   <label className="text-secondary small mb-0" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Status:</label>
@@ -838,8 +804,8 @@ export default function CustomerManagementPage() {
                           <span className="fw-bold font-monospace text-dark fs-6 bg-light px-2.5 py-1.5 rounded border border-secondary border-opacity-20 d-inline-block mb-1">
                             {item.license_plate}
                           </span>
-                          <span className={`badge d-block text-start ${item.exception_type === 'OWNERSHIP_CONFLICT' ? 'bg-danger text-white' : 'bg-info text-dark'}`} style={{ width: 'fit-content', fontSize: '0.7rem' }}>
-                            {item.exception_type === 'OWNERSHIP_CONFLICT' ? 'Dispute / Conflict' : 'Special Plate'}
+                          <span className="badge d-block text-start bg-info text-dark" style={{ width: 'fit-content', fontSize: '0.7rem' }}>
+                            Special Plate
                           </span>
                         </td>
                         <td className="py-3">
@@ -857,9 +823,7 @@ export default function CustomerManagementPage() {
                                 {fileUrl && (
                                   <div className="mt-2">
                                     <span className="d-block text-muted mb-1 small fw-semibold">
-                                      {item.exception_type === 'OWNERSHIP_CONFLICT' 
-                                        ? "Proof of New Ownership:" 
-                                        : "Temporary Registration Document:"}
+                                      Temporary Registration Document:
                                     </span>
                                     <button 
                                       type="button"
@@ -1047,55 +1011,6 @@ export default function CustomerManagementPage() {
                             <td className="ps-3 fw-bold text-secondary">#{v.vehicleId}</td>
                             <td className="font-monospace fw-bold text-primary">{v.licensePlate}</td>
                             <td className="text-dark">{v.model || 'No model description recorded'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {/* Booking Transaction Log */}
-                <h6 className="fw-bold text-dark mb-3"><i className="bi bi-calendar-check-fill text-primary me-2"></i>Reservation History ({selectedCustomer.bookings?.length || 0})</h6>
-                {(!selectedCustomer.bookings || selectedCustomer.bookings.length === 0) ? (
-                  <div className="p-3 border rounded-3 bg-light text-center text-muted small">
-                    No parking reservations associated with this account.
-                  </div>
-                ) : (
-                  <div className="table-responsive border rounded-3 shadow-sm" style={{ maxHeight: '280px', overflowY: 'auto' }}>
-                    <table className="table table-sm table-hover align-middle mb-0 small">
-                      <thead className="bg-light text-secondary sticky-top">
-                        <tr>
-                          <th className="py-2 ps-3">Booking ID</th>
-                          <th className="py-2">Plate &amp; Vehicle Type</th>
-                          <th className="py-2">Schedule</th>
-                          <th className="py-2">Booking Type / Source</th>
-                          <th className="py-2 text-center pe-3">State</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {selectedCustomer.bookings.map((b) => (
-                          <tr key={b.bookingId}>
-                            <td className="ps-3 fw-bold text-secondary">#{b.bookingId}</td>
-                            <td>
-                              <span className="font-monospace fw-bold text-dark d-block">{b.licensePlate}</span>
-                              {b.vehicleTypeName ? (
-                                <span className="text-muted small">Type: {b.vehicleTypeName}</span>
-                              ) : null}
-                            </td>
-                            <td>
-                              <div className="text-dark">{formatDate(b.targetTime)}</div>
-                              <div className="text-muted small">to {formatDate(b.departureTime)}</div>
-                            </td>
-                            <td>
-                              <span className="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-2 py-1">
-                                {b.sourceType || 'ACCOUNT_LINKED'}
-                              </span>
-                            </td>
-                            <td className="text-center pe-3">
-                              <span className={`badge ${b.status === 'completed' ? 'bg-success' : b.status === 'cancelled' ? 'bg-danger' : 'bg-primary'} text-white`}>
-                                {titleCase(b.status)}
-                              </span>
-                            </td>
                           </tr>
                         ))}
                       </tbody>

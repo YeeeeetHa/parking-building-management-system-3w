@@ -28,7 +28,6 @@ export interface CustomerNotification {
   blacklistDetails?: BlacklistDetails;
   licensePlate?: string;
   status?: string;
-  isOriginalOwnerNotice?: boolean;
 }
 
 /* ── Component ──────────────────────────────────────────────────────────── */
@@ -320,20 +319,12 @@ export default function NavBar({ rightContent, layout = "standard", notification
                         </div>
                         <div className={styles.popoverMenu}>
                           <Link
-                            to="/customer/dashboard?tab=bookings"
+                            to="/customer/dashboard?tab=vehicles"
                             className={styles.menuItem}
                             onClick={() => setOpen(false)}
                           >
                             <i className="bi bi-journal-check me-2 text-primary" />
                             My Dashboard
-                          </Link>
-                          <Link
-                            to="/customer/my-bookings-passes"
-                            className={styles.menuItem}
-                            onClick={() => setOpen(false)}
-                          >
-                            <i className="bi bi-card-list me-2 text-success" />
-                            My Bookings
                           </Link>
                           <button
                             type="button"

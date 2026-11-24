@@ -6,8 +6,8 @@ import constants.ParkingConstants;
  * InputValidator — thin utility for basic input sanitation and license-plate
  * validation.
  *
- * Used by controllers (e.g. LoginApiController, BookingAPIController) before
- * touching the DB or processing booking data. The strategy for login input is
+ * Used by controllers before touching the DB or processing account/vehicle data.
+ * The strategy for login input is
  * a blacklist (block known-bad chars) rather than a whitelist — simpler to
  * implement but less strict. The frontend mirrors these same checks in
  * JavaScript so users get instant feedback, but the server-side check here is

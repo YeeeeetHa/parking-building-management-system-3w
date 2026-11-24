@@ -14,24 +14,8 @@ const actions = [
     icon: 'bi-person-badge-fill',
     iconClass: styles.iconPurple,
     title: 'Customer Dashboard',
-    description: 'Sign in to manage your account, registered vehicles, and past booking logs.',
+    description: 'Sign in to manage your account, registered vehicles, and profile settings.',
     action: 'Access portal',
-  },
-  {
-    to: '/customer/book',
-    icon: 'bi-calendar-plus-fill',
-    iconClass: styles.iconGreen,
-    title: 'Book Parking',
-    description: 'Choose your parking schedule and vehicle type, and confirm your booking immediately.',
-    action: 'Start booking',
-  },
-  {
-    to: '/customer/track',
-    icon: 'bi-search',
-    iconClass: styles.iconBlue,
-    title: 'Track My Booking',
-    description: 'Check reservation status, arrival time, and booking details.',
-    action: 'Track booking',
   },
   {
     to: '/customer/feedback',
@@ -71,7 +55,7 @@ export default function CustomerEntryPage() {
           <span className={styles.eyebrow}>Customer Portal</span>
           <h1>Park smarter, not harder</h1>
           <p>
-            Book spaces instantly without an account, or sign in to manage your vehicles and smart tracking!
+            Sign in to manage your registered vehicles, submit feedback, and keep your profile up to date!
           </p>
           {isAuthenticated && customer && (
             <div className="alert alert-success d-inline-flex align-items-center gap-2 mt-3 px-4 py-2 rounded-pill shadow-sm" style={{ background: 'var(--sp-primary-soft)', border: '1px solid var(--sp-primary-soft)', color: 'var(--sp-primary)' }}>
@@ -88,8 +72,8 @@ export default function CustomerEntryPage() {
             Open 06:00–22:00
           </div>
           <div>
-            <i className="bi bi-calendar-check-fill text-success" />
-            Free online reservation
+            <i className="bi bi-shield-check text-success" />
+            Verified vehicle directory
           </div>
         </section>
 

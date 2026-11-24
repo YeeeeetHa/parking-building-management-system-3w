@@ -17,7 +17,6 @@ import dao.AuditlogJpaController;
 import dao.RefundexceptionJpaController;
 import dao.RefundexceptionJpaController.ActionResult;
 import dto.Auditlog;
-import dto.Booking;
 import dto.OperationalException;
 import dto.Staff;
 
@@ -118,10 +117,9 @@ public class RefundExceptionController extends BaseHttpServlet {
 
         String body = readBody(request);
         JsonObject jsonBody = JsonResponse.parseObject(body);
-        Integer bookingId = parseInteger(value(request, jsonBody, body, "booking_id"));
         String category = safe(value(request, jsonBody, body, "exception_category")).toLowerCase();
         if (category.isEmpty()) {
-            category = bookingId == null ? "other" : "parking_edge";
+            category = "other";
         }
         String priority = safe(value(request, jsonBody, body, "priority")).toLowerCase();
         if (priority.isEmpty()) {
@@ -130,7 +128,7 @@ public class RefundExceptionController extends BaseHttpServlet {
         String title = safe(value(request, jsonBody, body, "title"));
         String description = value(request, jsonBody, body, "description");
 
-        if (!oneOf(category, "general", "booking", "check_in", "check_out", "parking", "parking_edge", "damage", "customer", "system", "other")) {
+        if (!oneOf(category, "general", "parking", "parking_edge", "damage", "customer", "system", "other")) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported exception category.");
             return;
         }
@@ -152,8 +150,7 @@ public class RefundExceptionController extends BaseHttpServlet {
         try {
             Integer staffId = parseInteger(staffDao.getStaffIdByToken(token));
             OperationalException item = new OperationalException();
-            if (bookingId != null) item.setBooking(new Booking(bookingId));
-            String mappedCategory = oneOf(category, "booking", "check_in", "check_out", "parking", "parking_edge")
+            String mappedCategory = oneOf(category, "parking", "parking_edge")
                     ? "PARKING_EDGE"
                     : ("damage".equals(category) ? "DAMAGE" : "OTHER");
             item.setExceptionCategory(mappedCategory);
@@ -164,12 +161,8 @@ public class RefundExceptionController extends BaseHttpServlet {
             item.setStatus(defaultValue(value(request, jsonBody, body, "status"), "PENDING_REVIEW").toUpperCase());
             if (staffId != null) item.setCreatedByStaff(new Staff(staffId));
             int id = refundDao.createOperationalException(item);
-            if (id == -1) {
-                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Booking not found.");
-                return;
-            }
             auditDao.record(staffId, "EXCEPTION_CREATE", "RefundException", String.valueOf(id),
-                    "category=" + category + ", booking_id=" + bookingId);
+                    "category=" + category);
             JsonResponse.created(response, "exceptionId", id, "refundExceptionId", id);
         } catch (Exception exception) {
             log("Unable to create exception", exception);
@@ -307,7 +300,6 @@ public class RefundExceptionController extends BaseHttpServlet {
     private Map<String, Object> itemPayload(OperationalException item) {
         return JsonResponse.obj(
                 "refund_exception_id", item.getExceptionId(),
-                "booking_id", id(item.getBooking()),
                 "customer_name", item.getCustomerName(),
                 "customer_email", item.getCustomerEmail(),
                 "license_plate", item.getLicensePlate(),
@@ -315,8 +307,6 @@ public class RefundExceptionController extends BaseHttpServlet {
                 "exception_category", item.getExceptionCategory(),
                 "title", item.getTitle(),
                 "description", item.getDescription(),
-                "reference_type", item.getBooking() != null ? "booking" : null,
-                "reference_id", item.getBooking() != null ? String.valueOf(item.getBooking().getBookingId()) : null,
                 "priority", item.getPriority(),
                 "status", item.getStatus(),
                 "retry_count", item.getRetryCount(),
@@ -346,14 +336,6 @@ public class RefundExceptionController extends BaseHttpServlet {
     private String dateText(Date value) {
         return value == null ? null : value.toString();
     }
-
-    /**
-     * Extracts an entity id.
-     *
-     * @param booking booking entity
-     * @return id or null
-     */
-    private Integer id(Booking booking) { return booking != null ? booking.getBookingId() : null; }
 
     /**
      * Extracts an entity id.

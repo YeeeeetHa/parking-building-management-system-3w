@@ -60,7 +60,7 @@ export default function PrivacyPolicyPage() {
               <p>Depending on how you use SmartParking, we may process:</p>
               <ul>
                 <li>Contact and account details, such as your name, email address, and login information.</li>
-                <li>Vehicle and parking details, including license plate, vehicle type, entry and exit times, booking status, and booking history.</li>
+                <li>Vehicle and facility details, including license plate, vehicle type, and registered vehicle records.</li>
                 <li>Support content, including feedback and related communications.</li>
                 <li>Technical information needed to operate and secure the service, such as browser data, device data, access logs, and security verification results.</li>
               </ul>
@@ -70,8 +70,8 @@ export default function PrivacyPolicyPage() {
               <h2>2. How we use information</h2>
               <p>We use information to provide and improve SmartParking, including to:</p>
               <ul>
-                <li>Create and manage bookings, check-in, and check-out.</li>
-                <li>Issue booking confirmations, check-in/check-out notices, and service notifications.</li>
+                <li>Manage customer accounts and registered vehicle records.</li>
+                <li>Issue verification codes, account alerts, and service notifications.</li>
                 <li>Verify identities, prevent duplicate or unauthorized parking sessions, and protect system security.</li>
                 <li>Respond to support requests, investigate incidents, and resolve operational exceptions.</li>
                 <li>Maintain audit records, monitor performance, and comply with applicable operational or legal requirements.</li>

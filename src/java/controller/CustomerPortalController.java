@@ -24,17 +24,11 @@ import javax.servlet.http.Part;
 
 import com.google.gson.JsonObject;
 
-import controller.booking.BookingBaseServlet;
-import dao.BlacklistJpaController;
-import dao.BlacklistJpaController.BlacklistRecord;
-import dao.BookingJpaController;
 import dao.CustomerJpaController;
 import dao.VehicleJpaController;
-import dto.Booking;
 import dto.Customer;
 import dto.OperationalException;
 import dto.Vehicle;
-import dto.VehicleOwnershipHistory;
 import service.VehicleService;
 import utils.GmailNotifier;
 import utils.HelperUtils;
@@ -55,21 +49,17 @@ import utils.RateLimiter;
  *   <li>{@code PUT  /api/v1/customer/profile} — update customer profile (email requires OTP)</li>
  *   <li>{@code POST /api/v1/customer/profile/email-otp} — send email-change OTP</li>
  *   <li>{@code PUT  /api/v1/customer/password} — change customer password</li>
- *   <li>{@code GET  /api/v1/customer/bookings} — list customer bookings (or filtered tracking with {@code ?q=})</li>
- *   <li>{@code POST /api/v1/customer/bookings/{id}/cancel} — self-service cancel for owned booking</li>
  *   <li>{@code GET  /api/v1/customer/vehicles} — list registered vehicles</li>
  *   <li>{@code POST /api/v1/customer/vehicles} — register a vehicle (multipart/form-data)</li>
  *   <li>{@code PUT  /api/v1/customer/vehicles/{id}} — update vehicle plate/model/color</li>
  *   <li>{@code DELETE /api/v1/customer/vehicles/{id}} — unlink/delete vehicle</li>
- *   <li>{@code GET  /api/v1/customer/vehicle-alerts} — plate approval &amp; ownership dispute notices</li>
+ *   <li>{@code GET  /api/v1/customer/vehicle-alerts} — temporary plate approval notices</li>
  * </ul>
  */
 @WebServlet(name = "CustomerPortalController", urlPatterns = {
         "/api/v1/customer/profile",
         "/api/v1/customer/profile/email-otp",
         "/api/v1/customer/password",
-        "/api/v1/customer/bookings",
-        "/api/v1/customer/bookings/*",
         "/api/v1/customer/vehicles",
         "/api/v1/customer/vehicles/*",
         "/api/v1/customer/vehicle-alerts" })
@@ -83,8 +73,6 @@ public class CustomerPortalController extends BaseHttpServlet {
     private static final SecureRandom OTP_RANDOM = new SecureRandom();
 
     private final CustomerJpaController customerDao = JpaFactory.get(CustomerJpaController.class);
-    private final BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
-    private final BlacklistJpaController blacklistDao = JpaFactory.get(BlacklistJpaController.class);
     private final VehicleJpaController vehicleDao = JpaFactory.get(VehicleJpaController.class);
 
     @Override
@@ -102,16 +90,6 @@ public class CustomerPortalController extends BaseHttpServlet {
         String path = apiPath(request);
         if ("/api/v1/customer/profile".equals(path)) {
             JsonResponse.ok(response, "customer", customerPayload(customer));
-        } else if ("/api/v1/customer/bookings".equals(path)) {
-            String query = HelperUtils.trim(request.getParameter("q"));
-            if (HelperUtils.blank(query)) {
-                query = HelperUtils.trim(request.getParameter("query"));
-            }
-            if (!HelperUtils.blank(query)) {
-                handleAccountTrack(response, customer, query);
-            } else {
-                handleCustomerBookings(response, customer);
-            }
         } else if ("/api/v1/customer/vehicles".equals(path)) {
             handleCustomerVehicles(response, customer);
         } else if ("/api/v1/customer/vehicle-alerts".equals(path)) {
@@ -134,13 +112,6 @@ public class CustomerPortalController extends BaseHttpServlet {
             handleSendChangeEmailOtp(request, response, customer);
         } else if ("/api/v1/customer/vehicles".equals(path)) {
             handleRegisterVehicle(request, response, customer);
-        } else if (path.startsWith("/api/v1/customer/bookings/")) {
-            String[] segs = pathSegments(request);
-            if (segs.length == 2 && "cancel".equals(segs[1])) {
-                handleCancelOwnedBooking(response, customer, parsePositiveInt(segs[0]));
-            } else {
-                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Unknown booking action.");
-            }
         } else {
             JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Unknown customer action.");
         }
@@ -358,88 +329,6 @@ public class CustomerPortalController extends BaseHttpServlet {
         }
     }
 
-    // ── Bookings & Tracking ──────────────────────────────────────────────────
-
-    private void handleCustomerBookings(HttpServletResponse response, Customer customer) throws IOException {
-        try {
-            List<Booking> bookings = bookingDao.findBookingsForCustomerAccount(
-                    customer.getCustomerId(), customer.getEmail());
-            JsonResponse.ok(response, "bookings",
-                    JsonResponse.mapList(bookings, this::customerBookingPayload));
-        } catch (Exception exception) {
-            log("Unable to load customer bookings", exception);
-            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Unable to load your bookings.");
-        }
-    }
-
-    private void handleAccountTrack(HttpServletResponse response, Customer customer, String query)
-            throws IOException {
-        try {
-            Integer customerId = customer.getCustomerId();
-            List<Booking> accountBookings = bookingDao.findBookingsForCustomerAccount(
-                    customerId, customer.getEmail());
-            boolean contactMatch = !HelperUtils.blank(query)
-                    && customer.getEmail() != null
-                    && query.trim().equalsIgnoreCase(customer.getEmail().trim());
-            String queryPlate = InputValidator.normalizePlate(query);
-            boolean plateMatch = !queryPlate.isEmpty()
-                    && (hasBookingPlate(accountBookings, queryPlate)
-                    || hasRegisteredPlate(customerId, queryPlate));
-
-            if (!contactMatch && !plateMatch) {
-                JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
-                        "This search value does not belong to the signed-in account.");
-                return;
-            }
-
-            List<Booking> visibleBookings = accountBookings;
-            if (!contactMatch) {
-                visibleBookings = new ArrayList<>();
-                for (Booking b : accountBookings) {
-                    if (queryPlate.equals(InputValidator.normalizePlate(b.getLicensePlate()))) {
-                        visibleBookings.add(b);
-                    }
-                }
-            }
-            JsonResponse.ok(response,
-                    "verification", "account",
-                    "bookings", JsonResponse.mapList(visibleBookings,
-                            b -> BookingBaseServlet.serializeTrackingBooking(bookingDao, b)));
-        } catch (Exception exception) {
-            log("Unable to track authenticated customer bookings", exception);
-            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to track bookings.");
-        }
-    }
-
-    private void handleCancelOwnedBooking(HttpServletResponse response, Customer customer, Integer bookingId)
-            throws IOException {
-        if (bookingId == null) {
-            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
-            return;
-        }
-        try {
-            Booking booking = bookingDao.findBookingDetails(bookingId);
-            if (booking == null) {
-                JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Booking not found.");
-                return;
-            }
-            boolean ownerMatch = (booking.getCustomer() != null
-                    && customer.getCustomerId().equals(booking.getCustomer().getCustomerId()))
-                    || (booking.getCustomerEmail() != null && customer.getEmail() != null
-                    && booking.getCustomerEmail().trim().equalsIgnoreCase(customer.getEmail().trim()));
-            if (!ownerMatch) {
-                JsonResponse.error(response, HttpServletResponse.SC_FORBIDDEN,
-                        "This booking does not belong to your account.");
-                return;
-            }
-            BookingBaseServlet.executeCustomerCancellation(bookingDao, booking, response);
-        } catch (Exception ex) {
-            log("Unable to cancel owned booking", ex);
-            JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to cancel booking.");
-        }
-    }
-
     // ── Vehicles ─────────────────────────────────────────────────────────────
 
     private void handleCustomerVehicles(HttpServletResponse response, Customer customer) throws IOException {
@@ -493,7 +382,11 @@ public class CustomerPortalController extends BaseHttpServlet {
             }
         }
 
-        boolean isConflict = isPlateOwnedByAnotherCustomer(normalizedPlate, customerId);
+        if (isPlateOwnedByAnotherCustomer(normalizedPlate, customerId)) {
+            JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
+                    "This license plate is already registered to another customer account.");
+            return;
+        }
 
         String contentType = request.getContentType();
         boolean isMultipart = contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/");
@@ -525,25 +418,19 @@ public class CustomerPortalController extends BaseHttpServlet {
         }
 
         String fileRelativePath = null;
-        if (isTempPlate || isConflict) {
+        if (isTempPlate) {
             Part filePart = null;
             try {
                 filePart = request.getPart("tempDocFile");
             } catch (Exception ignored) {}
             if (filePart == null || filePart.getSize() == 0) {
-                if (isConflict) {
-                    JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
-                            "OWNERSHIP_CONFLICT_PROOF_REQUIRED",
-                            "This license plate is registered to another account. You must upload proof of new ownership (Sales Contract or Transfer Document) to proceed.");
-                } else {
-                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
-                            "An attachment of your temporary registration document is required.");
-                }
+                JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
+                        "An attachment of your temporary registration document is required.");
                 return;
             }
             try {
                 fileRelativePath = saveUploadedVehicleDoc(request, filePart,
-                        "/uploads/plate_approval/" + customerId, isConflict ? "transfer_" : "temp_");
+                        "/uploads/plate_approval/" + customerId, "temp_");
             } catch (Exception e) {
                 JsonResponse.error(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                         "Failed to upload document image: " + e.getMessage());
@@ -583,7 +470,7 @@ public class CustomerPortalController extends BaseHttpServlet {
                 em.close();
             }
 
-            boolean approved = !isConflict && VehicleService.getInstance().isPlateApproved(licensePlate);
+            boolean approved = VehicleService.getInstance().isPlateApproved(licensePlate);
             JsonResponse.ok(response, "message", "Vehicle registered successfully.", "approved", approved);
         } catch (VehicleService.VehicleException ex) {
             JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
@@ -646,17 +533,6 @@ public class CustomerPortalController extends BaseHttpServlet {
                             return;
                         }
                     }
-
-                    cancelActivePassesAndBookingsForPlate(em, customerId, mergedVehicle.getLicensePlate(),
-                            "Vehicle unlinked/deleted from customer account during plate edit");
-
-                    VehicleOwnershipHistory history = new VehicleOwnershipHistory();
-                    history.setVehicle(mergedVehicle);
-                    history.setOldCustomer(owner);
-                    history.setNewCustomer(null);
-                    history.setChangedAt(new Date());
-                    history.setNotes("Removed vehicle from registered list during plate edit");
-                    em.persist(history);
 
                     mergedVehicle.setCustomerId(null);
                     em.merge(mergedVehicle);
@@ -727,42 +603,11 @@ public class CustomerPortalController extends BaseHttpServlet {
                 return;
             }
 
-            String checkPlate = InputValidator.normalizePlate(vehicle.getLicensePlate());
-            EntityManager checkEm = vehicleDao.getEntityManager();
-            try {
-                List<?> activeSessions = checkEm.createNativeQuery(
-                        "SELECT 1 FROM booking b JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
-                        + "WHERE UPPER(REPLACE(REPLACE(REPLACE(BTRIM(v.license_plate), '-', ''), ' ', ''), '.', '')) = ?1 "
-                        + "AND UPPER(BTRIM(b.status)) = 'CHECKED_IN'")
-                        .setParameter(1, checkPlate)
-                        .setMaxResults(1)
-                        .getResultList();
-                if (!activeSessions.isEmpty()) {
-                    JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
-                            "Cannot remove vehicle while an active parking session is in progress.");
-                    return;
-                }
-            } finally {
-                checkEm.close();
-            }
-
             EntityManager em = vehicleDao.getEntityManager();
             EntityTransaction tx = em.getTransaction();
             try {
                 tx.begin();
                 Vehicle mergedVehicle = em.find(Vehicle.class, vehicleId);
-
-                VehicleOwnershipHistory history = new VehicleOwnershipHistory();
-                history.setVehicle(mergedVehicle);
-                history.setOldCustomer(owner);
-                history.setNewCustomer(null);
-                history.setChangedAt(new Date());
-                history.setNotes("Removed vehicle from registered list in customer dashboard");
-                em.persist(history);
-
-                cancelActivePassesAndBookingsForPlate(em, customerId, mergedVehicle.getLicensePlate(),
-                        "Vehicle unlinked/deleted from customer account");
-
                 mergedVehicle.setCustomerId(null);
                 em.merge(mergedVehicle);
 
@@ -781,63 +626,36 @@ public class CustomerPortalController extends BaseHttpServlet {
     }
 
     private void handleVehicleAlerts(HttpServletResponse response, Customer customer) throws IOException {
-        Integer customerId = customer.getCustomerId();
         EntityManager em = customerDao.getEntityManager();
         try {
-            List<OperationalException> allPlateOrDisputes = em.createQuery(
-                    "SELECT r FROM OperationalException r WHERE r.exceptionType IN ('PLATE_APPROVAL', 'OWNERSHIP_CONFLICT') ORDER BY r.createdAt DESC",
+            List<OperationalException> allPlateApprovals = em.createQuery(
+                    "SELECT r FROM OperationalException r WHERE r.exceptionType = 'PLATE_APPROVAL' ORDER BY r.createdAt DESC",
                     OperationalException.class)
                     .getResultList();
             List<OperationalException> list = new ArrayList<>();
-            for (OperationalException r : allPlateOrDisputes) {
+            for (OperationalException r : allPlateApprovals) {
                 if (customer.getEmail() != null && customer.getEmail().equalsIgnoreCase(r.getCustomerEmail())) {
                     list.add(r);
-                }
-            }
-
-            List<Vehicle> myVehicles = em.createQuery(
-                    "SELECT v FROM Vehicle v WHERE v.customerId.customerId = :cId", Vehicle.class)
-                    .setParameter("cId", customerId)
-                    .getResultList();
-            List<OperationalException> originalOwnerDisputes = new ArrayList<>();
-            if (!myVehicles.isEmpty()) {
-                List<String> myNormalizedPlates = new ArrayList<>();
-                for (Vehicle v : myVehicles) {
-                    myNormalizedPlates.add(InputValidator.normalizePlate(v.getLicensePlate()));
-                }
-                List<OperationalException> allPendingDisputes = em.createQuery(
-                        "SELECT r FROM OperationalException r WHERE r.exceptionType = 'OWNERSHIP_CONFLICT' AND UPPER(r.status) = 'PENDING_REVIEW'",
-                        OperationalException.class)
-                        .getResultList();
-                for (OperationalException r : allPendingDisputes) {
-                    if (r.getLicensePlate() != null
-                            && myNormalizedPlates.contains(InputValidator.normalizePlate(r.getLicensePlate()))) {
-                        originalOwnerDisputes.add(r);
-                    }
                 }
             }
 
             List<Map<String, Object>> notifications = new ArrayList<>();
             for (OperationalException ex : list) {
                 String type = "warning";
-                boolean isDispute = "OWNERSHIP_CONFLICT".equals(ex.getExceptionType());
-                String title = isDispute ? "Vehicle Dispute Pending" : "Special Plate Pending";
-                String message = isDispute
-                        ? "Your ownership dispute for license plate " + ex.getLicensePlate() + " is waiting for Manager approval."
-                        : "Your special temporary license plate " + ex.getLicensePlate() + " is waiting for Manager approval.";
+                String title = "Special Plate Pending";
+                String message = "Your special temporary license plate " + ex.getLicensePlate()
+                        + " is waiting for Manager approval.";
                 String status = ex.getStatus() != null ? ex.getStatus().trim().toLowerCase(Locale.ROOT) : "";
                 if ("resolved".equals(status) || "approved".equals(status)) {
                     type = "success";
-                    title = isDispute ? "Vehicle Dispute Approved" : "Special Plate Approved";
-                    message = isDispute
-                            ? "Your ownership dispute for license plate " + ex.getLicensePlate() + " has been approved by the Manager."
-                            : "Your special temporary license plate " + ex.getLicensePlate() + " has been approved by the Manager.";
+                    title = "Special Plate Approved";
+                    message = "Your special temporary license plate " + ex.getLicensePlate()
+                            + " has been approved by the Manager.";
                 } else if ("rejected".equals(status)) {
                     type = "danger";
-                    title = isDispute ? "Vehicle Dispute Rejected" : "Special Plate Rejected";
-                    message = isDispute
-                            ? "Your ownership dispute for license plate " + ex.getLicensePlate() + " was rejected by the Manager."
-                            : "Your special temporary license plate " + ex.getLicensePlate() + " was rejected by the Manager.";
+                    title = "Special Plate Rejected";
+                    message = "Your special temporary license plate " + ex.getLicensePlate()
+                            + " was rejected by the Manager.";
                     if (ex.getStaffNote() != null && !ex.getStaffNote().trim().isEmpty()) {
                         message += " Reason: " + ex.getStaffNote().trim();
                     }
@@ -847,20 +665,7 @@ public class CustomerPortalController extends BaseHttpServlet {
                         "type", type, "title", JsonResponse.str(title),
                         "message", JsonResponse.str(message),
                         "licensePlate", JsonResponse.str(ex.getLicensePlate()),
-                        "status", JsonResponse.str(status),
-                        "isOriginalOwnerNotice", false));
-            }
-
-            for (OperationalException ex : originalOwnerDisputes) {
-                String message = "Another customer has filed an ownership dispute for your vehicle with license plate "
-                        + ex.getLicensePlate() + ". An administrator is reviewing this request.";
-                notifications.add(JsonResponse.obj(
-                        "id", "original-owner-dispute-" + ex.getExceptionId(),
-                        "type", "danger", "title", "License Plate Dispute Notice",
-                        "message", message,
-                        "licensePlate", JsonResponse.str(ex.getLicensePlate()),
-                        "status", "pending_review",
-                        "isOriginalOwnerNotice", true));
+                        "status", JsonResponse.str(status)));
             }
             JsonResponse.ok(response, "notifications", notifications);
         } catch (Exception exception) {
@@ -873,23 +678,6 @@ public class CustomerPortalController extends BaseHttpServlet {
     }
 
     // ── Shared helpers ───────────────────────────────────────────────────────
-
-    private void cancelActivePassesAndBookingsForPlate(EntityManager em, Integer customerId,
-            String oldPlate, String reason) {
-        String normalizedOldPlate = InputValidator.normalizePlate(oldPlate);
-        List<Booking> customerBookings = em.createQuery(
-                "SELECT b FROM Booking b JOIN FETCH b.vehicle WHERE b.customer.customerId = :cId AND UPPER(b.status) IN ('ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW')",
-                Booking.class)
-                .setParameter("cId", customerId)
-                .getResultList();
-        for (Booking booking : customerBookings) {
-            if (InputValidator.normalizePlate(booking.getLicensePlate()).equals(normalizedOldPlate)) {
-                booking.setStatus("CANCELLED");
-                booking.setCancellationReason(reason);
-                em.merge(booking);
-            }
-        }
-    }
 
     private boolean isPlateOwnedByAnotherCustomer(String normalizedPlate, Integer customerId) {
         EntityManager em = vehicleDao.getEntityManager();
@@ -959,47 +747,6 @@ public class CustomerPortalController extends BaseHttpServlet {
                 "identityCard", JsonResponse.str(cust.getIdentityCard()),
                 "address", JsonResponse.str(cust.getAddress()),
                 "status", JsonResponse.str(cust.getStatus()));
-    }
-
-    private Map<String, Object> customerBookingPayload(Booking booking) {
-        return JsonResponse.obj(
-                "bookingId", booking.getBookingId(),
-                "vehicleTypeName", JsonResponse.str(
-                        booking.getVehicleTypeId() == null ? "" : booking.getVehicleTypeId().getTypeName()),
-                "licensePlate", JsonResponse.str(booking.getLicensePlate()),
-                "targetTime", JsonResponse.fmtDate(booking.getTargetTime(), "yyyy-MM-dd'T'HH:mm:ss"),
-                "departureTime", JsonResponse.fmtDate(booking.getDepartureTime(), "yyyy-MM-dd'T'HH:mm:ss"),
-                "createdAt", JsonResponse.fmtDate(booking.getCreatedAt(), "yyyy-MM-dd'T'HH:mm:ss"),
-                "status", JsonResponse.str(booking.getStatus()),
-                "bookingType", JsonResponse.str(resolveBookingType(booking)),
-                "sourceType", JsonResponse.str(booking.getSourceType() != null ? booking.getSourceType() : "ONLINE"));
-    }
-
-    private String resolveBookingType(Booking booking) {
-        String source = booking.getSourceType();
-        if (source != null && !source.trim().isEmpty()) {
-            String clean = source.trim().toUpperCase(Locale.ROOT);
-            if ("ACCOUNT_LINKED".equals(clean) || "STAFF".equals(clean) || "GUEST".equals(clean)) {
-                return clean;
-            }
-        }
-        if (booking.getCustomer() != null) return "ACCOUNT_LINKED";
-        if (booking.getCreatedByStaff() != null) return "STAFF";
-        return "GUEST";
-    }
-
-    private boolean hasBookingPlate(List<Booking> bookings, String normalizedPlate) {
-        for (Booking b : bookings) {
-            if (normalizedPlate.equals(InputValidator.normalizePlate(b.getLicensePlate()))) return true;
-        }
-        return false;
-    }
-
-    private boolean hasRegisteredPlate(Integer customerId, String normalizedPlate) {
-        for (Vehicle v : vehicleDao.findByCustomerId(customerId)) {
-            if (normalizedPlate.equals(InputValidator.normalizePlate(v.getLicensePlate()))) return true;
-        }
-        return false;
     }
 
     private String getClientIp(HttpServletRequest request) {

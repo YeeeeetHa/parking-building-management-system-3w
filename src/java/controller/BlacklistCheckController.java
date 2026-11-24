@@ -11,7 +11,7 @@ import javax.servlet.http.HttpServletResponse;
 import utils.JpaFactory;
 import utils.JsonResponse;
 
-/** Public, read-only identifier check used by booking forms. */
+/** Public, read-only blacklist status check. */
 @WebServlet(name = "BlacklistCheckController", urlPatterns = { "/api/v1/public/blacklist-check" })
 public class BlacklistCheckController extends HttpServlet {
 

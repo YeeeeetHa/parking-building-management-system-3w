@@ -5,9 +5,7 @@ import dao.VehicleJpaController;
 import com.google.gson.JsonObject;
 import dao.BlacklistJpaController;
 import dao.CustomerJpaController;
-import dto.Booking;
 import dto.Customer;
-import dto.Vehicle;
 import utils.AuthUtils;
 import utils.JpaFactory;
 import utils.JsonResponse;
@@ -138,8 +136,8 @@ public class CustomerManagementController extends BaseHttpServlet {
     }
 
     /**
-     * Returns one page of the customer directory with engagement metrics.
-     * Query params: page, pageSize, q, status, startDate, endDate, minBookings, minPasses.
+     * Returns one page of the customer directory.
+     * Query params: page, pageSize, q, status, startDate, endDate.
      */
     private void handleListAllCustomers(HttpServletRequest request, HttpServletResponse response) throws Exception {
         int pageSize = parsePositiveInt(request.getParameter("pageSize"), 10, 50);
@@ -153,7 +151,6 @@ public class CustomerManagementController extends BaseHttpServlet {
         filter.status = mapStatusFilter(request.getParameter("status"));
         filter.startDate = parseDateParam(request.getParameter("startDate"), false);
         filter.endExclusive = parseDateParam(request.getParameter("endDate"), true);
-        filter.minBookings = parseOptionalNonNegativeInt(request.getParameter("minBookings"));
 
         int total = customerDao.countDirectory(filter);
         int totalPages = total == 0 ? 0 : (int) Math.ceil(total / (double) pageSize);
@@ -168,21 +165,12 @@ public class CustomerManagementController extends BaseHttpServlet {
                 ? new ArrayList<Customer>()
                 : customerDao.findDirectoryPage(filter, firstResult, pageSize);
 
-        List<Integer> ids = new ArrayList<Integer>(customers.size());
-        for (Customer c : customers) {
-            if (c.getCustomerId() != null) {
-                ids.add(c.getCustomerId());
-            }
-        }
-        CustomerJpaController.ActivityCounts activity = customerDao.countActivityByCustomerIds(ids);
-
         Date now = new Date();
         List<Object> items = JsonResponse.mapList(customers, c -> JsonResponse.obj(
                 "customerId", c.getCustomerId(), "name", JsonResponse.str(c.getName()),
                 "email", JsonResponse.str(c.getEmail()), "status", JsonResponse.str(c.getStatus()),
                 "isLocked", c.getLockedUntil() != null && c.getLockedUntil().after(now),
                 "failedAttempts", c.getFailedAttempts() != null ? c.getFailedAttempts() : 0,
-                "totalBookings", activity.bookingsFor(c.getCustomerId()),
                 "createdAt", JsonResponse.fmtDate(c.getCreatedAt(), "yyyy-MM-dd HH:mm:ss")));
 
         JsonResponse.ok(response, "customers", items,
@@ -190,7 +178,7 @@ public class CustomerManagementController extends BaseHttpServlet {
     }
 
     /**
-     * Retrieves fine-grained transaction history, vehicle list, and subscription details for a targeted customer ID.
+     * Retrieves fine-grained profile and vehicle details for a targeted customer ID.
      */
     private void handleViewCustomerDetail(HttpServletResponse response, String idParam) throws Exception {
         Integer customerId = parsePositiveInt(idParam);
@@ -211,24 +199,12 @@ public class CustomerManagementController extends BaseHttpServlet {
                 "licensePlate", JsonResponse.str(v.getLicensePlate()),
                 "model", JsonResponse.str(v.getModel())));
 
-        List<Object> bookings = JsonResponse.mapList(c.getBookingList(), b -> {
-            String vehicleTypeName = b.getVehicleTypeId() != null ? JsonResponse.str(b.getVehicleTypeId().getTypeName()) : "";
-            return JsonResponse.obj(
-                    "bookingId", b.getBookingId(),
-                    "vehicleTypeName", vehicleTypeName,
-                    "licensePlate", JsonResponse.str(b.getLicensePlate()),
-                    "status", JsonResponse.str(b.getStatus()),
-                    "sourceType", JsonResponse.str(b.getSourceType()),
-                    "checkInTime", JsonResponse.fmtDate(b.getTargetTime(), "yyyy-MM-dd HH:mm:ss"),
-                    "checkOutTime", JsonResponse.fmtDate(b.getDepartureTime(), "yyyy-MM-dd HH:mm:ss"));
-        });
-
         Map<String, Object> customer = JsonResponse.obj(
                 "customerId", c.getCustomerId(), "name", JsonResponse.str(c.getName()),
                 "email", JsonResponse.str(c.getEmail()), "identityCard", JsonResponse.str(c.getIdentityCard()),
                 "address", JsonResponse.str(c.getAddress()), "status", JsonResponse.str(c.getStatus()),
                 "createdAt", JsonResponse.fmtDate(c.getCreatedAt(), "yyyy-MM-dd HH:mm:ss"),
-                "vehicles", vehicles, "bookings", bookings);
+                "vehicles", vehicles);
 
         JsonResponse.ok(response, "customer", customer);
     }
@@ -322,16 +298,6 @@ public class CustomerManagementController extends BaseHttpServlet {
             return Math.min(value, max);
         } catch (NumberFormatException ignored) {
             return defaultValue;
-        }
-    }
-
-    private Integer parseOptionalNonNegativeInt(String raw) {
-        if (raw == null || raw.trim().isEmpty()) return null;
-        try {
-            int value = Integer.parseInt(raw.trim());
-            return value < 0 ? null : Integer.valueOf(value);
-        } catch (NumberFormatException ignored) {
-            return null;
         }
     }
 

@@ -4,11 +4,7 @@ import { Alert } from './adminShared'
 import { requestJson } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import AnalyticsFilterBar from './AnalyticsFilterBar'
-import {
-  AnalyticsCard,
-  DonutChart,
-  VisualStat,
-} from './AnalyticsCharts'
+import { AnalyticsCard } from './AnalyticsCharts'
 import {
   analyticsQuery,
   defaultAnalyticsFilters,
@@ -31,23 +27,7 @@ type DashboardData = {
     blacklistedAccounts: number
     feedbacks: number
   }
-  reservations?: {
-    total: number
-    awaitingArrival: number
-    todayScheduled: number
-    advancePipeline: number
-    overdue: number
-  }
-  sessions: { total: number; active: number; completed: number }
-  vehicleTypes?: Array<{ label: string; count: number }>
   registeredVehicleTypes?: Array<{ label: string; count: number }>
-  activeVehicles: ActiveVehicleItem[]
-}
-
-type ActiveVehicleItem = {
-  bookingId: number
-  licensePlate: string
-  checkInTime: string
 }
 
 export default function DashboardPage() {
@@ -102,7 +82,7 @@ export default function DashboardPage() {
       <header className="sp-page-header">
         <div>
           <h1>System Overview</h1>
-          <p>Operational metrics from live sessions and parking reservations.</p>
+          <p>Operational metrics across registered vehicles, customer accounts, and support signals.</p>
         </div>
       </header>
 
@@ -156,50 +136,9 @@ export default function DashboardPage() {
                 </div>
               </article>
             </Link>
-            <Link className="sp-dashboard-card-link" to="/admin/bookings">
-              <VisualStat
-                icon="bi-signpost-split-fill"
-                label="Parking sessions"
-                value={data.sessions.total}
-                sub={
-                  <span className="sp-session-breakdown-sub">
-                    <span className="badge bg-primary-subtle text-primary">
-                      <i className="bi bi-car-front-fill me-1" />{data.sessions.active} checking in
-                    </span>
-                    <span className="badge bg-slate-subtle text-slate me-1">
-                      <i className="bi bi-box-arrow-right me-1" />{data.sessions.completed} checked out
-                    </span>
-                  </span>
-                }
-                tone="teal"
-              />
-            </Link>
           </section>
 
           <section className="sp-dashboard-overview sp-dashboard-overview-compact">
-            <AnalyticsCard title="Reservation & session overview" subtitle="Current breakdown across the filtered period.">
-              <DonutChart
-                centerLabel="reservations"
-                centerValue={String(data.reservations?.total ?? 0)}
-                data={[
-                  { label: 'Active sessions', value: data.sessions.active, color: 'var(--sp-primary)' },
-                  { label: 'Completed sessions', value: data.sessions.completed, color: '#0ea5e9' },
-                  { label: 'Awaiting arrival', value: data.reservations?.awaitingArrival ?? 0, color: '#f59e0b' },
-                  { label: 'Overdue arrival', value: data.reservations?.overdue ?? 0, color: '#ef4444' },
-                ]}
-              />
-              <div className="sp-card-footnote d-flex flex-column gap-1">
-                {data.reservations && (
-                  <div className="d-flex justify-content-between align-items-center small text-muted">
-                    <span><i className="bi bi-calendar-event me-1 text-teal" />Upcoming Bookings:</span>
-                    <span className="fw-semibold text-dark">
-                      {data.reservations.todayScheduled} in 24h • {data.reservations.advancePipeline || 0} future (24h+)
-                    </span>
-                  </div>
-                )}
-              </div>
-            </AnalyticsCard>
-
             <AnalyticsCard
               className="sp-operational-counts-card"
               title="Operational Overview"
@@ -213,29 +152,6 @@ export default function DashboardPage() {
                     <OperationalCount icon="bi-shield-fill-x" label="New Blacklists" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
                   </div>
                 </div>
-              </div>
-            </AnalyticsCard>
-
-            <AnalyticsCard
-              className="sp-active-vehicles-card"
-              title="Active vehicles"
-              subtitle="Currently parked vehicles checked in during the selected period."
-              action={<Link className="sp-card-action-link" to="/admin/bookings">View bookings <i className="bi bi-arrow-right" /></Link>}
-            >
-              <div className="sp-active-vehicle-list">
-                {data.activeVehicles.length ? data.activeVehicles.map((item) => (
-                  <Link key={item.bookingId} className="sp-active-vehicle-item" to="/admin/bookings">
-                    <span className="sp-active-vehicle-icon"><i className="bi bi-car-front-fill" /></span>
-                    <div className="sp-active-vehicle-copy">
-                      <div>
-                        <strong>{item.licensePlate}</strong>
-                      </div>
-                      <small><i className="bi bi-clock" /> Checked in {item.checkInTime}</small>
-                    </div>
-                  </Link>
-                )) : (
-                  <div className="sp-activity-empty"><i className="bi bi-car-front" />No vehicles are currently parked.</div>
-                )}
               </div>
             </AnalyticsCard>
           </section>

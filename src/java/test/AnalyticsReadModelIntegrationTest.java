@@ -34,11 +34,6 @@ public class AnalyticsReadModelIntegrationTest {
                     "blacklisted account count");
             require(dashboard.operationalSignals.feedbacks >= 0,
                     "feedback count");
-            boolean hasBookingActivity = false;
-            for (AnalyticsJpaController.ActivityRow activity : dashboard.activities) {
-                if ("Booking".equals(activity.targetType)) hasBookingActivity = true;
-            }
-            require(hasBookingActivity, "customer bookings are included in system activity");
             require(report.comparisonByDay.size() == 2,
                     "daily comparison contains previous and current day");
             require(report.comparisonByMonth.size() == 2,

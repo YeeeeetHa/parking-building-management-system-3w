@@ -1,29 +1,19 @@
 package dao;
 
-import constants.SQLCommands;
-import dto.Booking;
-import dto.Customer;
 import dto.OperationalException;
 import dto.Staff;
-import dto.Vehicle;
-import dto.VehicleOwnershipHistory;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import javax.persistence.TypedQuery;
 import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Join;
 import javax.persistence.criteria.JoinType;
 import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
-import utils.GmailNotifier;
-import utils.InputValidator;
 
 /**
  * JPA controller for {@link OperationalException}.
@@ -62,9 +52,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
             CriteriaBuilder cb = em.getCriteriaBuilder();
             CriteriaQuery<OperationalException> cq = cb.createQuery(OperationalException.class);
             Root<OperationalException> root = cq.from(OperationalException.class);
-            Join<Object, Object> bookingFetch = (Join<Object, Object>) (Join<?, ?>) root.fetch("booking", JoinType.LEFT);
-            bookingFetch.fetch("customer", JoinType.LEFT);
-            bookingFetch.fetch("vehicle", JoinType.LEFT);
             root.fetch("createdByStaff", JoinType.LEFT);
             root.fetch("handledByStaff", JoinType.LEFT);
             cq.select(root).distinct(true);
@@ -100,19 +87,12 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
         if (!blank(filter.queryText)) {
             String raw = filter.queryText.trim();
             String pattern = "%" + escapeLike(raw.toLowerCase(Locale.ROOT)) + "%";
-            Join<OperationalException, Booking> booking = root.join("booking", JoinType.LEFT);
-            Join<Booking, Customer> customer = booking.join("customer", JoinType.LEFT);
-            Join<Booking, Vehicle> vehicle = booking.join("vehicle", JoinType.LEFT);
             List<Predicate> search = new ArrayList<Predicate>();
             search.add(cb.like(cb.lower(cb.coalesce(root.<String>get("title"), cb.literal(""))), pattern, '\\'));
             search.add(cb.like(cb.lower(cb.coalesce(root.<String>get("description"), cb.literal(""))), pattern, '\\'));
             search.add(cb.like(cb.lower(cb.coalesce(root.<String>get("exceptionType"), cb.literal(""))), pattern, '\\'));
-            search.add(cb.like(cb.lower(cb.coalesce(customer.<String>get("name"), cb.literal(""))), pattern, '\\'));
-            search.add(cb.like(cb.lower(cb.coalesce(customer.<String>get("email"), cb.literal(""))), pattern, '\\'));
-            search.add(cb.like(cb.lower(cb.coalesce(vehicle.<String>get("licensePlate"), cb.literal(""))), pattern, '\\'));
             if (isAllDigits(raw)) {
                 try {
-                    search.add(cb.equal(booking.get("bookingId"), Integer.valueOf(raw)));
                     search.add(cb.equal(root.get("exceptionId"), Integer.valueOf(raw)));
                 } catch (NumberFormatException ignored) {
                 }
@@ -145,7 +125,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
         return withEm(em -> {
             List<OperationalException> list = em.createQuery(
                     "SELECT r FROM OperationalException r "
-                    + "LEFT JOIN FETCH r.booking b LEFT JOIN FETCH b.customer LEFT JOIN FETCH b.vehicle "
                     + "LEFT JOIN FETCH r.createdByStaff LEFT JOIN FETCH r.handledByStaff "
                     + "WHERE r.exceptionId = ?1",
                     OperationalException.class)
@@ -157,22 +136,13 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
 
     public int createOperationalException(OperationalException item) {
         return inTx(em -> {
-            if (item.getBooking() != null && item.getBooking().getBookingId() != null) {
-                BookingSnapshot snapshot = loadBookingSnapshot(em, item.getBooking().getBookingId());
-                if (snapshot == null) {
-                    em.getTransaction().rollback();
-                    return -1;
-                }
-                hydrateFromSnapshot(item, snapshot);
-            }
             Integer id = insertNative(em, item);
             return id != null ? id.intValue() : 0;
         });
     }
 
     public ActionResult applyAction(int id, String action, String note, Integer handledBy) {
-        List<Runnable> postCommitEmails = new ArrayList<Runnable>();
-        ActionResult result = inTx(em -> {
+        return inTx(em -> {
             OperationalException current = em.find(OperationalException.class, id);
             if (current == null) {
                 em.getTransaction().rollback();
@@ -188,9 +158,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
             } else if ("reject".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "acknowledged", "manual_required", "escalated", "failed", "on_hold")) return conflict(em, currentStatus);
                 nextStatus = "REJECTED";
-                if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType())) {
-                    scheduleDisputeRejectionEmails(em, current, note, postCommitEmails);
-                }
             } else if ("acknowledge".equals(action)) {
                 if (!oneOf(currentStatus, "pending_review", "escalated")) return conflict(em, currentStatus);
                 nextStatus = "ACKNOWLEDGED";
@@ -237,154 +204,18 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
             current.setUpdatedAt(new Date());
             current.setResolvedAt("RESOLVED".equals(nextStatus) ? new Date() : null);
 
-            if ("OWNERSHIP_CONFLICT".equals(current.getExceptionType())
-                    && ("RESOLVED".equals(nextStatus) || "APPROVED".equals(nextStatus))) {
-                resolveOwnershipConflict(em, id, current, postCommitEmails);
-            }
-
             return ActionResult.success(nextStatus, retryCount);
         });
-
-        for (Runnable emailTask : postCommitEmails) {
-            new Thread(emailTask).start();
-        }
-        return result;
-    }
-
-    @SuppressWarnings("unchecked")
-    private void scheduleDisputeRejectionEmails(EntityManager em, OperationalException current, String note,
-            List<Runnable> postCommitEmails) {
-        final String newEmail = current.getCustomerEmail();
-        final String newName = current.getCustomerName();
-        final String plate = current.getLicensePlate();
-        String oldEmail = null;
-        String oldName = null;
-        if (plate != null) {
-            List<Vehicle> vehs = em.createNativeQuery(
-                    "SELECT * FROM vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(BTRIM(license_plate), '-', ''), ' ', ''), '.', '')) = ?1",
-                    Vehicle.class).setParameter(1, InputValidator.normalizePlate(plate)).getResultList();
-            if (!vehs.isEmpty() && vehs.get(0).getCustomerId() != null) {
-                oldEmail = vehs.get(0).getCustomerId().getEmail();
-                oldName = vehs.get(0).getCustomerId().getName();
-            }
-        }
-        final String finalOldEmail = oldEmail;
-        final String finalOldName = oldName;
-        postCommitEmails.add(() -> {
-            try {
-                if (!blank(newEmail)) GmailNotifier.sendDisputeSettleRejectedDisputer(newEmail, newName, plate, note);
-                if (!blank(finalOldEmail)) GmailNotifier.sendDisputeSettleRejectedOriginalOwner(finalOldEmail, finalOldName, plate);
-            } catch (Exception ex) {
-                Logger.getLogger(RefundexceptionJpaController.class.getName())
-                        .log(Level.SEVERE, "Error sending vehicle dispute rejection emails", ex);
-            }
-        });
-    }
-
-    @SuppressWarnings("unchecked")
-    private void resolveOwnershipConflict(EntityManager em, int id, OperationalException current,
-            List<Runnable> postCommitEmails) {
-        Customer newOwner = !blank(current.getCustomerEmail())
-                ? queryFirst(em, "SELECT c FROM Customer c WHERE LOWER(c.email) = LOWER(?1)",
-                        Customer.class, current.getCustomerEmail().trim())
-                : null;
-        if (newOwner == null || current.getLicensePlate() == null) {
-            return;
-        }
-        String normalizedPlate = InputValidator.normalizePlate(current.getLicensePlate());
-        List<Vehicle> vehs = em.createNativeQuery(
-                "SELECT * FROM vehicle WHERE UPPER(REPLACE(REPLACE(REPLACE(BTRIM(license_plate), '-', ''), ' ', ''), '.', '')) = ?1",
-                Vehicle.class).setParameter(1, normalizedPlate).getResultList();
-        if (vehs.isEmpty()) {
-            return;
-        }
-        Vehicle v = vehs.get(0);
-        Customer oldOwner = v.getCustomerId();
-        String vehiclePlate = v.getLicensePlate();
-
-        if (oldOwner != null) {
-            v.setCustomerId(null);
-            v.setLicensePlate(v.getLicensePlate() + "_OLD_" + v.getVehicleId());
-            em.merge(v);
-
-            VehicleOwnershipHistory oldHist = new VehicleOwnershipHistory();
-            oldHist.setVehicle(v);
-            oldHist.setOldCustomer(oldOwner);
-            oldHist.setNewCustomer(null);
-            oldHist.setChangedAt(new Date());
-            oldHist.setNotes("Transferred ownership to new owner via dispute resolution approval of OperationalException ID " + id);
-            em.persist(oldHist);
-
-            for (Booking booking : queryList(em,
-                    "SELECT b FROM Booking b JOIN FETCH b.vehicle WHERE b.customer.customerId = ?1 "
-                    + "AND UPPER(b.status) IN ('ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW')",
-                    Booking.class, oldOwner.getCustomerId())) {
-                if (InputValidator.normalizePlate(booking.getLicensePlate()).equals(normalizedPlate)) {
-                    booking.setStatus("CANCELLED");
-                    booking.setCancellationReason("Vehicle ownership transferred to another user");
-                    em.merge(booking);
-                }
-            }
-        }
-
-        Vehicle newVehicle = new Vehicle();
-        newVehicle.setLicensePlate(vehiclePlate);
-        newVehicle.setVehicleTypeId(v.getVehicleTypeId());
-        newVehicle.setCustomerId(newOwner);
-        newVehicle.setCreatedAt(new Date());
-        newVehicle.setModel(v.getModel());
-        newVehicle.setColor(v.getColor());
-        em.persist(newVehicle);
-
-        VehicleOwnershipHistory hist = new VehicleOwnershipHistory();
-        hist.setVehicle(newVehicle);
-        hist.setOldCustomer(null);
-        hist.setNewCustomer(newOwner);
-        hist.setChangedAt(new Date());
-        hist.setNotes("Claim resolved by manager approval of OperationalException ID " + id);
-        em.persist(hist);
-
-        emf.getCache().evict(Vehicle.class);
-
-        final String fNewEmail = newOwner.getEmail();
-        final String fNewName = newOwner.getName();
-        final String fOldEmail = oldOwner != null ? oldOwner.getEmail() : null;
-        final String fOldName = oldOwner != null ? oldOwner.getName() : null;
-        postCommitEmails.add(() -> {
-            try {
-                if (!blank(fNewEmail)) GmailNotifier.sendVehicleTransferNewOwner(fNewEmail, fNewName, vehiclePlate);
-                if (!blank(fOldEmail)) GmailNotifier.sendVehicleTransferOldOwner(fOldEmail, fOldName, vehiclePlate);
-            } catch (Exception ex) {
-                Logger.getLogger(RefundexceptionJpaController.class.getName())
-                        .log(Level.SEVERE, "Error sending vehicle transfer emails", ex);
-            }
-        });
-    }
-
-    private BookingSnapshot loadBookingSnapshot(EntityManager em, int bookingId) {
-        Booking booking = em.find(Booking.class, bookingId);
-        if (booking == null) return null;
-        BookingSnapshot snapshot = new BookingSnapshot();
-        snapshot.booking = booking;
-        return snapshot;
-    }
-
-    private void hydrateFromSnapshot(OperationalException item, BookingSnapshot snapshot) {
-        Booking booking = snapshot.booking;
-        if (blank(item.getCustomerName())) item.setCustomerName(booking.getCustomerName());
-        if (blank(item.getCustomerEmail())) item.setCustomerEmail(booking.getCustomerEmail());
-        if (blank(item.getLicensePlate())) item.setLicensePlate(booking.getLicensePlate());
     }
 
     private Integer insertNative(EntityManager em, OperationalException item) {
         Object result = nativeScalar(em,
                 "INSERT INTO operational_exception "
-                + "(booking_id, exception_category, exception_type, title, description, "
+                + "(exception_category, exception_type, title, description, "
                 + "priority, status, retry_count, staff_note, "
                 + "created_by_staff_id, handled_by_staff_id, created_at, updated_at) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) "
                 + "RETURNING exception_id",
-                item.getBooking() != null ? item.getBooking().getBookingId() : null,
                 mapCategory(item.getExceptionCategory()),
                 blank(item.getExceptionType()) ? "MANUAL_STAFF_REQUEST" : item.getExceptionType().trim(),
                 blank(item.getTitle()) ? "Operational exception" : item.getTitle().trim(),
@@ -444,10 +275,6 @@ public class RefundexceptionJpaController extends BaseJpaDao<OperationalExceptio
 
     private static boolean blank(String value) {
         return value == null || value.trim().isEmpty();
-    }
-
-    private static final class BookingSnapshot {
-        Booking booking;
     }
 
     public static final class ActionResult {

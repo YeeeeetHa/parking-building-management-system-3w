@@ -16,7 +16,6 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage'
 
 // Admin Pages
 import AdminDashboardPage from './pages/admin/DashboardPage'
-import AdminBookingPage from './pages/admin/BookingPage'
 import AdminStaffManagementPage from './pages/admin/StaffManagementPage'
 import AdminCustomerFeedbackPage from './pages/admin/CustomerFeedbackPage'
 import AdminSystemConfigPage from './pages/admin/SystemConfigPage'
@@ -28,19 +27,14 @@ import AdminAuditLogPage from './pages/admin/AuditLogPage'
 import AdminVehiclesPage from './pages/admin/AdminVehiclesPage'
 
 // Customer Pages
-import CustomerBookPage from './pages/customer/BookPage'
-import CustomerTrackPage from './pages/customer/TrackPage'
 import CustomerFeedbackPage from './pages/customer/FeedbackPage'
-import CustomerCancelBookingPage from './pages/customer/CancelBookingPage'
 import CustomerEntryPage from './pages/customer/CustomerEntryPage'
 import CustomerLoginPage from './pages/customer/CustomerLoginPage'
 import CustomerRegisterPage from './pages/customer/CustomerRegisterPage'
 import CustomerDashboardPage from './pages/customer/CustomerDashboardPage'
-import MyBookingsPassesPage from './pages/customer/MyBookingsPassesPage'
 
 // Staff Pages
 import StaffDashboardPage from './pages/staff/DashboardPage'
-import StaffBookingPage from './pages/staff/StaffBookingPage'
 import StaffBlacklistPage from './pages/staff/BlacklistPage'
 
 // Public Pages
@@ -66,20 +60,15 @@ const PAGE_TITLES: Record<string, string> = {
   '/register': 'Register Account',
   '/forgot-password': 'Forgot Password',
   '/reset-password': 'Reset Password',
-  '/customer/book': 'Book Parking',
-  '/customer/track': 'Track Booking',
   '/customer/feedback': 'Customer Feedback',
-  '/customer/cancel-booking': 'Cancel Booking',
   '/customer/entry': 'Customer Portal',
   '/customer/login': 'Customer Login',
   '/customer/register': 'Customer Sign Up',
   '/customer/dashboard': 'Customer Dashboard',
-  '/customer/my-bookings-passes': 'My Bookings',
   '/customer-entry': 'Customer Portal',
   '/Customer_Portal': 'Customer Portal',
   '/customer/index': 'Customer Portal',
   '/admin/dashboard': 'System Overview',
-  '/admin/bookings': 'Booking Management',
   '/admin/customers': 'Customer Accounts Management',
   '/admin/staff-management': 'Staff Management',
   '/staff/blacklist': 'Customer Blacklist',
@@ -88,7 +77,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/profile': 'Profile',
   '/admin/account-password-reset': 'Change Password',
   '/staff/dashboard': 'Staff Dashboard',
-  '/staff/book': 'Create Advance Booking',
 }
 
 function PageTitle() {
@@ -167,16 +155,11 @@ function AppRoutes() {
         />
 
         {/* ── Customer Portal Routes (Public Access) ───────────────────────── */}
-        <Route path="/customer/book" element={<CustomerBookPage />} />
-        <Route path="/customer/member-book" element={<Navigate to="/customer/book" replace />} />
-        <Route path="/customer/track" element={<CustomerTrackPage />} />
         <Route path="/customer/feedback" element={<CustomerFeedbackPage />} />
-        <Route path="/customer/cancel-booking" element={<CustomerCancelBookingPage />} />
         <Route path="/customer/entry" element={<CustomerEntryPage />} />
         <Route path="/customer/login" element={<CustomerLoginPage />} />
         <Route path="/customer/register" element={<CustomerRegisterPage />} />
         <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
-        <Route path="/customer/my-bookings-passes" element={<MyBookingsPassesPage />} />
         <Route path="/customer-entry" element={<CustomerEntryPage />} />
         <Route path="/Customer_Portal" element={<CustomerEntryPage />} />
         <Route path="/customer/index" element={<CustomerEntryPage />} />
@@ -202,14 +185,6 @@ function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['manager']}>
                 <AdminDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/bookings"
-            element={
-              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
-                <AdminBookingPage />
               </ProtectedRoute>
             }
           />
@@ -290,14 +265,6 @@ function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
                 <StaffDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/staff/book"
-            element={
-              <ProtectedRoute allowedRoles={['manager', 'staff']}>
-                <StaffBookingPage />
               </ProtectedRoute>
             }
           />

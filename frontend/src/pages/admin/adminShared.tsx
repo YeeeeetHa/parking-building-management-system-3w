@@ -16,7 +16,6 @@ import {
 
 const navItems = [
   ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['manager']],
-  ['/admin/bookings', 'bi-calendar-check-fill', 'Bookings', ['manager', 'staff', 'attendant']],
   ['/admin/facility', 'bi-car-front-fill', 'Vehicle Types', ['admin']],
   ['/admin/vehicles', 'bi-car-front-fill', 'Registered Vehicles', ['manager']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
@@ -28,7 +27,6 @@ const navItems = [
 
 const staffNavItems = [
   ['/staff/dashboard', 'bi-grid-1x2-fill', 'Dashboard', ['manager', 'staff', 'attendant']],
-  ['/staff/book', 'bi-calendar-plus-fill', 'Create Booking', ['manager', 'staff']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
   ['/staff/blacklist', 'bi-person-fill-slash', 'Blacklist & Reports', ['manager', 'staff', 'attendant']],

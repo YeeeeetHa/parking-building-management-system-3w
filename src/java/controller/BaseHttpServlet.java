@@ -85,7 +85,7 @@ public abstract class BaseHttpServlet extends HttpServlet {
     }
 
     /**
-     * Returns the servlet + pathInfo portion inside the context path (e.g. {@code /api/v1/bookings/12/approve}).
+     * Returns the servlet + pathInfo portion inside the context path (e.g. {@code /api/v1/vehicles/12}).
      */
     protected String apiPath(HttpServletRequest request) {
         if (request == null) {

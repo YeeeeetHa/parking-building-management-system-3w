@@ -359,7 +359,7 @@ public class FacilityManagementController extends BaseHttpServlet {
             } catch (Exception e) {
                 if (tx.isActive()) tx.rollback();
                 JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
-                        "Cannot remove vehicle type because it is referenced in historical bookings or vehicles. Keep it deactivated instead or choose a fallback vehicle type.");
+                        "Cannot remove vehicle type because it is referenced by existing vehicles. Keep it deactivated instead or choose a fallback vehicle type.");
             }
         } finally {
             em.close();

@@ -10,41 +10,6 @@ public final class SQLCommands {
     }
 
     // =========================================================================
-    // BookingController  (/api/v1/bookings, /api/v1/bookings/*)
-    // =========================================================================
-
-    public static final String BOOKING_LEDGER =
-        "SELECT DISTINCT b FROM Booking b "
-        + "JOIN FETCH b.customer JOIN FETCH b.vehicle v JOIN FETCH v.vehicleTypeId "
-        + "ORDER BY b.targetTime DESC";
-
-    public static final String BOOKING_TRACKING =
-        "SELECT DISTINCT b FROM Booking b "
-        + "JOIN FETCH b.customer c JOIN FETCH b.vehicle v JOIN FETCH v.vehicleTypeId "
-        + "WHERE LOWER(c.email) = LOWER(:query) "
-        + "OR LOWER(v.licensePlate) = LOWER(:query) "
-        + "ORDER BY b.targetTime DESC";
-
-    public static final String BOOKING_DETAILS =
-        "SELECT b FROM Booking b "
-        + "JOIN FETCH b.customer JOIN FETCH b.vehicle v JOIN FETCH v.vehicleTypeId "
-        + "WHERE b.bookingId = :bookingId";
-
-    public static final String VEHICLE_TYPE_BY_NAME =
-        "SELECT v FROM Vehicletype v WHERE LOWER(v.typeName) = LOWER(:typeName)";
-
-    public static final String INSERT_BOOKING_AUDIT =
-        "INSERT INTO audit_log (staff_id, action, target_type, target_id, detail) "
-        + "VALUES (?1, ?2, ?3, ?4, ?5)";
-
-    // =========================================================================
-    // BookingExpirationScheduler  (ServletContextListener)
-    // =========================================================================
-
-    public static final String BOOKING_NO_SHOW_CANDIDATES =
-        "SELECT b FROM Booking b WHERE UPPER(b.status) = 'ACTIVE' AND b.targetTime < :cutoff";
-
-    // =========================================================================
     // ForgotPasswordController  (POST /api/v1/auth/staff/forgot-password)
     // =========================================================================
 
@@ -92,4 +57,8 @@ public final class SQLCommands {
     public static final String AUDIT_FOR_TARGET =
         "SELECT a FROM Auditlog a WHERE a.targetType = :targetType AND a.targetId = :targetId "
         + "ORDER BY a.createdAt";
+
+    public static final String INSERT_AUDIT_LOG =
+        "INSERT INTO audit_log (staff_id, action, target_type, target_id, detail) "
+        + "VALUES (?1, ?2, ?3, ?4, ?5)";
 }

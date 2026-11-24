@@ -4,7 +4,6 @@
     <provider>org.eclipse.persistence.jpa.PersistenceProvider</provider>
     <class>dto.Auditlog</class>
     <class>dto.BlacklistEntry</class>
-    <class>dto.Booking</class>
     <class>dto.CaseAttachment</class>
     <class>dto.Customer</class>
     <class>dto.OperationalException</class>
@@ -13,7 +12,6 @@
     <class>dto.SystemConfig</class>
     <class>dto.SystemNotification</class>
     <class>dto.Vehicle</class>
-    <class>dto.VehicleOwnershipHistory</class>
     <class>dto.Vehicletype</class>
     <exclude-unlisted-classes>false</exclude-unlisted-classes>
     <properties>

@@ -3,7 +3,6 @@
   <persistence-unit name="Parking_SlotPU" transaction-type="RESOURCE_LOCAL">
     <provider>org.eclipse.persistence.jpa.PersistenceProvider</provider>
     <class>dto.Auditlog</class>
-    <class>dto.Booking</class>
     <class>dto.Building</class>
     <class>dto.Customer</class>
     <class>dto.Customerissue</class>
@@ -30,7 +29,6 @@
     <class>dto.SystemConfig</class>
     <class>dto.SystemNotification</class>
     <class>dto.Vehicle</class>
-    <class>dto.VehicleOwnershipHistory</class>
     <class>dto.Vehicletype</class>
     <exclude-unlisted-classes>false</exclude-unlisted-classes>
     <properties>

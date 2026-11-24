@@ -4,7 +4,6 @@
  */
 package controller;
 
-import controller.payment.PaymentSupport;
 import dao.BlacklistJpaController;
 import dao.BlacklistJpaController.BlacklistRecord;
 import dao.CustomerJpaController;
@@ -211,8 +210,6 @@ public class CustomerAuthAPIController extends BaseHttpServlet {
         String password = extractParam(request, body, "password");
         String identityCard = extractParam(request, body, "identityCard");
         String address = extractParam(request, body, "address");
-        String captchaToken = extractParam(request, body, "captchaToken");
-        String captchaAnswer = extractParam(request, body, "captchaAnswer");
 
         if (name == null || name.trim().isEmpty() || email == null || email.trim().isEmpty() ||
             password == null || password.trim().length() < 6) {
@@ -234,14 +231,6 @@ public class CustomerAuthAPIController extends BaseHttpServlet {
             return;
         } else if (otpResult != OtpStore.VerifyResult.VALID) {
             JsonResponse.error(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid verification code.");
-            return;
-        }
-
-        // Security verification (math CAPTCHA) for new account creation
-        if (PaymentSupport.captchaEnabled()
-                && !utils.CaptchaStore.getInstance().verifyCaptcha(captchaToken, captchaAnswer)) {
-            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Security verification failed. Please solve the math question and try again.");
             return;
         }
 

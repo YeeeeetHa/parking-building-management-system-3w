@@ -28,7 +28,6 @@ import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.Part;
 
 import controller.BaseHttpServlet;
-import controller.payment.PaymentSupport;
 import dao.CustomerJpaController;
 import dao.FeedbackAttachmentJpaController;
 import dao.FeedbackJpaController;
@@ -49,7 +48,7 @@ import utils.JsonResponse;
  *
  * <p>Endpoints:
  * <ul>
- *   <li>{@code POST /api/v1/public/feedback} — guest feedback submission (multipart/form-data + CAPTCHA)</li>
+ *   <li>{@code POST /api/v1/public/feedback} — guest feedback submission (multipart/form-data)</li>
  *   <li>{@code POST /api/v1/customer/feedback} — authenticated customer feedback submission</li>
  *   <li>{@code GET  /api/v1/customer/feedback} — list signed-in customer's own feedback</li>
  *   <li>{@code GET  /api/v1/feedback} — staff paginated directory</li>
@@ -128,8 +127,6 @@ public class FeedbackAPIController extends BaseHttpServlet {
             String email = null;
             String feedbackType = null;
             String content = null;
-            String captchaToken = null;
-            String captchaAnswer = null;
             List<Part> attachmentParts = new ArrayList<>();
 
             Collection<Part> parts = request.getParts();
@@ -144,8 +141,6 @@ public class FeedbackAPIController extends BaseHttpServlet {
                         case "email":         email         = blankToNull(val); break;
                         case "feedbackType":  feedbackType  = blankToNull(val); break;
                         case "content":       content       = blankToNull(val); break;
-                        case "captchaToken":  captchaToken  = blankToNull(val); break;
-                        case "captchaAnswer": captchaAnswer = blankToNull(val); break;
                     }
                 }
             }
@@ -200,14 +195,6 @@ public class FeedbackAPIController extends BaseHttpServlet {
                 if (!InputValidator.isValidEmail(email)) {
                     JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
                             "Invalid email address format.");
-                    return;
-                }
-
-                // Security verification (math CAPTCHA) for guests
-                if (PaymentSupport.captchaEnabled()
-                        && !utils.CaptchaStore.getInstance().verifyCaptcha(captchaToken, captchaAnswer)) {
-                    JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
-                            "Security verification failed. Please solve the math question and try again.");
                     return;
                 }
             }

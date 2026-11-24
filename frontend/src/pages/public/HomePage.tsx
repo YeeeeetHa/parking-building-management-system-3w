@@ -20,22 +20,22 @@ const FEATURES = [
     icon: 'bi-car-front-fill',
     bg: 'var(--sp-primary-soft)',
     color: 'var(--sp-link)',
-    title: 'Hassle-Free Check-In',
-    desc: 'Drive in and check in quickly with your confirmed booking.',
+    title: 'Vehicle Directory',
+    desc: 'Register and manage your vehicles, registration documents, and account details in one place.',
   },
   {
-    icon: 'bi-calendar-check-fill',
+    icon: 'bi-chat-dots-fill',
     bg: '#fff7ed',
     color: '#ea580c',
-    title: 'Advance Booking',
-    desc: 'Allow customers to reserve parking ahead of time via the customer portal, reducing wait times and improving turnover.',
+    title: 'Customer Support',
+    desc: 'Submit structured feedback directly to our operations team with image and document attachments.',
   },
   {
     icon: 'bi-shield-check',
     bg: 'var(--sp-primary-soft)',
     color: 'var(--sp-link)',
-    title: 'Managed Entry & Exit',
-    desc: 'Streamlined staff-assisted check-in and check-out keep reservations accurate and up to date.',
+    title: 'Access & Security',
+    desc: 'Account controls, restriction monitoring, and audit logging keep facility access safe and accurate.',
   },
 ] as const
 
@@ -296,12 +296,6 @@ export default function HomePage() {
                       <i className="bi bi-person-circle me-2 text-secondary" />
                       My Profile
                     </Link>
-                    {staffRole !== 'admin' && (
-                      <Link to="/staff/book" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                        <i className="bi bi-calendar-plus-fill me-2 text-success" />
-                        Create Booking
-                      </Link>
-                    )}
                     {staffRole === 'admin' && (
                       <Link to="/admin/staff-management" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
                         <i className="bi bi-people-fill me-2 text-info" />
@@ -319,16 +313,8 @@ export default function HomePage() {
                   </>
                 ) : (
                   <>
-                    <Link
-                      to="/customer/book"
-                      className={styles.serviceItem}
-                      role="menuitem"
-                      onClick={() => setServicesOpen(false)}
-                    >
-                      Book Parking
-                    </Link>
-                    <Link to="/customer/track" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
-                      Track Your Booking
+                    <Link to="/customer/dashboard" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
+                      Customer Portal
                     </Link>
                     <Link to="/customer/feedback" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
                       Submit Feedback
@@ -381,7 +367,7 @@ export default function HomePage() {
                     </div>
                     <div className={styles.popoverMenu}>
                       <Link
-                        to="/customer/dashboard?tab=bookings"
+                        to="/customer/dashboard?tab=vehicles"
                         className={styles.menuItem}
                         onClick={() => setAvatarOpen(false)}
                       >
@@ -482,26 +468,6 @@ export default function HomePage() {
                           Staff Accounts
                         </Link>
                       )}
-                      {staffRole === 'manager' && (
-                        <Link
-                          to="/admin/bookings"
-                          className={styles.menuItem}
-                          onClick={() => setAvatarOpen(false)}
-                        >
-                          <i className="bi bi-journal-text me-2 text-info" />
-                          Booking Ledger
-                        </Link>
-                      )}
-                      {staffRole !== 'admin' && (
-                        <Link
-                          to="/staff/book"
-                          className={styles.menuItem}
-                          onClick={() => setAvatarOpen(false)}
-                        >
-                          <i className="bi bi-calendar-plus-fill me-2 text-success" />
-                          Create Booking
-                        </Link>
-                      )}
                       <button
                         type="button"
                         className={styles.menuItemDanger}
@@ -546,7 +512,7 @@ export default function HomePage() {
               Smart Parking <span>for Every Driver</span>
             </h1>
             <p className={styles.heroPAnim}>
-              Advance parking reservations, booking management, and gate operations - all in one unified
+              Customer accounts, registered vehicles, feedback support, and facility administration — all in one unified
               platform built for modern parking operations.
             </p>
             <div className={`${styles.heroCta} ${styles.heroCtaAnim}`}>
@@ -571,11 +537,11 @@ export default function HomePage() {
                     <Link to="/admin/dashboard" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                       <i className="bi bi-speedometer2" /> Management Dashboard
                     </Link>
-                    <Link to="/admin/bookings" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                      <i className="bi bi-journal-text" /> Booking Ledger
+                    <Link to="/admin/vehicles" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                      <i className="bi bi-car-front-fill" /> Registered Vehicles
                     </Link>
-                    <Link to="/staff/book" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                      <i className="bi bi-calendar-plus-fill" /> Create Booking
+                    <Link to="/admin/customers" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-person-badge-fill" /> Customer Accounts
                     </Link>
                   </>
                 ) : (
@@ -583,36 +549,30 @@ export default function HomePage() {
                     <Link to="/staff/dashboard" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                       <i className="bi bi-speedometer2" /> Staff Dashboard
                     </Link>
-                    <Link to="/staff/book" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                      <i className="bi bi-calendar-plus-fill" /> Create Booking
+                    <Link to="/staff/blacklist" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                      <i className="bi bi-person-fill-slash" /> Blacklist &amp; Reports
                     </Link>
-                    <Link to="/admin/bookings" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                      <i className="bi bi-journal-text" /> Booking Ledger
+                    <Link to="/admin/customer-feedback" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                      <i className="bi bi-chat-dots-fill" /> Customer Feedback
                     </Link>
                   </>
                 )
               ) : isCustomerAuthenticated ? (
                 <>
-                  <Link to="/customer/book" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                    <i className="bi bi-calendar2-check-fill" /> Book Parking
-                  </Link>
-                  <Link to="/customer/dashboard" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                  <Link to="/customer/dashboard" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                     <i className="bi bi-speedometer2" /> My Dashboard
                   </Link>
-                  <Link to="/customer/track" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                    <i className="bi bi-search" /> Track Booking
+                  <Link to="/customer/feedback" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                    <i className="bi bi-chat-dots-fill" /> Submit Feedback
                   </Link>
                 </>
               ) : (
                 <>
-                  <Link to="/customer/book" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                    <i className="bi bi-calendar2-check-fill" /> Book Now
-                  </Link>
-                  <Link to="/customer/track" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
-                    <i className="bi bi-search" /> Track Your Booking
-                  </Link>
-                  <Link to="/customer/entry" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                  <Link to="/customer/entry" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
                     <i className="bi bi-person-badge" /> Customer Portal
+                  </Link>
+                  <Link to="/customer/feedback" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
+                    <i className="bi bi-chat-dots-fill" /> Submit Feedback
                   </Link>
                 </>
               )}
@@ -629,8 +589,8 @@ export default function HomePage() {
               <h2>Welcome to SmartParking</h2>
               <p>
                 Welcome to the SmartParking Management Platform - a modern solution built for
-                efficient, real-time parking operations. Our system streamlines online booking,
-                reservation management, and check-in/check-out workflows.
+                efficient, real-time parking operations. Our system streamlines customer account
+                management, registered vehicle directories, and operational oversight.
               </p>
               <p>
                 Whether you're a driver looking for available space or a staff member managing daily

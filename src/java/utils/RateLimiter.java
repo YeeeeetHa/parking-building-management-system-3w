@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Thread-safe sliding window rate limiter for booking and payment requests.
+ * Thread-safe sliding window rate limiter for public and portal requests.
  * Evaluates request limits per IP address and customer email.
  */
 public final class RateLimiter {

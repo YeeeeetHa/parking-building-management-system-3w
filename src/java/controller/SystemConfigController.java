@@ -22,7 +22,7 @@ import utils.SessionManager;
  *
  * <p>Endpoints:
  * GET/PUT /api/v1/system-config
- * GET     /api/v1/public/config (no auth, public booking/policy keys only).</p>
+ * GET     /api/v1/public/config (no auth, public policy keys only).</p>
  */
 @WebServlet(name = "SystemConfigController", urlPatterns = { "/api/v1/system-config", "/api/v1/public/config" })
 public class SystemConfigController extends BaseHttpServlet {
@@ -68,9 +68,6 @@ public class SystemConfigController extends BaseHttpServlet {
 
     /** Keys exposed on the public endpoint without authentication. */
     private static final String[] PUBLIC_KEYS = {
-        "EARLY_CHECK_IN_MINUTES",
-        "BOOKING_LEAD_MINUTES",
-        "BOOKING_UI_BUFFER_MINUTES",
         "FEEDBACK_ATTACHMENT_MAX_SIZE_MB",
         "FEEDBACK_ATTACHMENT_MAX_COUNT",
     };
@@ -163,7 +160,7 @@ public class SystemConfigController extends BaseHttpServlet {
             return;
         }
 
-        String normalizedValue = "MAINTENANCE_MODE".equals(key) ? value.trim().toUpperCase() : value.trim();
+        String normalizedValue = value.trim();
         try {
             if (!configDao.updateValue(key, normalizedValue)) {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "Unknown configuration key.");
@@ -194,16 +191,6 @@ public class SystemConfigController extends BaseHttpServlet {
         }
         String trimmed = value.trim();
         try {
-            if ("EARLY_CHECK_IN_MINUTES".equals(key) || "GRACE_PERIOD_MINUTES".equals(key)
-                    || "BOOKING_LEAD_MINUTES".equals(key)
-                    || "BOOKING_UI_BUFFER_MINUTES".equals(key)) {
-                int number = Integer.parseInt(trimmed);
-                return number >= 0 && number <= 1440 ? null : "Time window must be between 0 and 1440 minutes.";
-            }
-            if ("MAINTENANCE_MODE".equals(key)) {
-                return "TRUE".equalsIgnoreCase(trimmed) || "FALSE".equalsIgnoreCase(trimmed)
-                        ? null : "Value must be TRUE or FALSE.";
-            }
             if ("FEEDBACK_ATTACHMENT_MAX_SIZE_MB".equals(key)) {
                 int number = Integer.parseInt(trimmed);
                 return number >= 1 && number <= 100 ? null

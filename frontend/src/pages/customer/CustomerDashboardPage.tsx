@@ -1,28 +1,15 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { AttachmentLightbox } from '../admin/adminShared'
 import { useCustomerAuth, updateCustomerProfile, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import NavBar, { type CustomerNotification } from '../../components/NavBar'
-import BlacklistDetailsModal, { type BlacklistDetails } from '../../components/BlacklistDetailsModal'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
-import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
+import { getPlateRule, formatLicensePlateInput } from '../../utils/plateUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import styles from './CustomerDashboard.module.css'
-
-interface BookingRecord {
-  bookingId: number;
-  vehicleTypeName: string;
-  licensePlate: string;
-  targetTime: string;
-  status: string;
-  departureTime?: string;
-  createdAt?: string;
-  bookingType?: string;
-  sourceType?: string;
-}
 
 interface FeedbackRecord {
   feedbackId: number;
@@ -58,21 +45,13 @@ type AccountBlacklistStatus = {
 }
 
 function collectAccountPlates(
-  bookings: BookingRecord[],
   vehicles: VehicleRecord[],
 ) {
   return Array.from(new Set(
-    [
-      ...bookings.map((booking) => booking.licensePlate),
-      ...vehicles.map((vehicle) => vehicle.licensePlate),
-    ]
-      .map((plate) => plate?.trim().toUpperCase())
+    vehicles
+      .map((vehicle) => vehicle.licensePlate?.trim().toUpperCase())
       .filter((plate): plate is string => Boolean(plate)),
   ))
-}
-
-const normalizePlate = (plate: string) => {
-  return (plate || '').trim().replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
 }
 
 async function fetchAccountBlacklistStatus(
@@ -99,24 +78,6 @@ async function fetchAccountBlacklistStatus(
   }
 }
 
-function primaryBlacklistDetails(email: string, status: AccountBlacklistStatus): BlacklistDetails | null {
-  if (status.emailBlacklisted) {
-    return {
-      identifierLabel: 'Email address',
-      identifierValue: email,
-      reason: status.emailReason || 'No specific reason was provided by parking staff.',
-      supportPhone: status.emailSupportPhone || SUPPORT_PHONE,
-    }
-  }
-  const plate = status.blacklistedPlates[0]
-  return plate ? {
-    identifierLabel: 'License plate',
-    identifierValue: plate.licensePlate,
-    reason: plate.reason,
-    supportPhone: plate.supportPhone,
-  } : null
-}
-
 const TEMP_PLATE_PATTERN = /^(?:[Tt][0-9]{2}|[Tt][Ee][Mm][Pp]|[Tt])[- ]?(?:[A-Za-z0-9.-]{4,12})$/
 
 function isTemporaryPlate(value: string): boolean {
@@ -124,15 +85,15 @@ function isTemporaryPlate(value: string): boolean {
 }
 
 /**
- * CustomerDashboardPage — main account hub displaying server status, quick action portals,
- * active pass countdown timer, and tabbed historical record views (Bookings, Passes, Feedback, Settings).
+ * CustomerDashboardPage — main account hub displaying quick actions,
+ * registered vehicles, feedback history, and profile settings.
  */
 export default function CustomerDashboardPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
-  const tabParam = searchParams.get('tab') as 'bookings' | 'history' | 'vehicles' | 'feedback' | 'settings' | null
-  const VALID_CUSTOMER_DASHBOARD_TABS = ['bookings', 'history', 'vehicles', 'feedback', 'settings'] as const
+  const tabParam = searchParams.get('tab') as 'vehicles' | 'feedback' | 'settings' | null
+  const VALID_CUSTOMER_DASHBOARD_TABS = ['vehicles', 'feedback', 'settings'] as const
   type CustomerDashboardTab = typeof VALID_CUSTOMER_DASHBOARD_TABS[number]
   const { isAuthenticated, customer, token } = useCustomerAuth()
 
@@ -146,7 +107,7 @@ export default function CustomerDashboardPage() {
         return saved
       }
     } catch { }
-    return 'bookings'
+    return 'vehicles'
   })
 
   const setActiveTab = (tab: CustomerDashboardTab) => {
@@ -170,10 +131,8 @@ export default function CustomerDashboardPage() {
     }
   }, [tabParam])
 
-  const [bookings, setBookings] = useState<BookingRecord[]>([])
   const [feedbacks, setFeedbacks] = useState<FeedbackRecord[]>([])
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([])
-  const [bookingTypeFilter, setBookingTypeFilter] = useState<string>('all')
 
   const sortedVehicles = useMemo(() => {
     return [...vehicles].sort((a, b) => {
@@ -183,40 +142,13 @@ export default function CustomerDashboardPage() {
     })
   }, [vehicles])
 
-   const activeBookingsCount = useMemo(() => {
-     return bookings.filter(b => ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase())).length
-   }, [bookings])
-
-   const historyBookingsCount = useMemo(() => {
-     return bookings.filter(b => !['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase())).length
-   }, [bookings])
-
-   const filteredBookings = bookings.filter((b) => {
-     const isActive = ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase())
-     if (activeTab === 'bookings' && !isActive) return false
-     if (activeTab === 'history' && isActive) return false
-
-     if (bookingTypeFilter === 'all') return true
-     if (bookingTypeFilter === 'online') {
-       return !b.bookingType || b.bookingType === 'ACCOUNT_LINKED' || b.bookingType === 'GUEST'
-     }
-     return true
-   }).sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
   const { data: vehicleTypes, loading: vehicleTypesLoading } = useVehicleTypes()
   const [dbNotifications, setDbNotifications] = useState<CustomerNotification[]>([])
   const [previewFile, setPreviewFile] = useState<{ fileName: string, filePath: string, fileType: string } | null>(null)
   const [loading, setLoading] = useState(true)
-  const [now, setNow] = useState(Date.now())
   const [blacklistStatus, setBlacklistStatus] = useState<AccountBlacklistStatus>(
     { emailBlacklisted: false, blacklistedPlates: [] },
   )
-  const [bookingRestriction, setBookingRestriction] = useState<BlacklistDetails | null>(null)
-  const [checkingBookingRestriction, setCheckingBookingRestriction] = useState(false)
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
 
   // Profile Settings & Password form state
   const [profileForm, setProfileForm] = useState({
@@ -262,14 +194,13 @@ export default function CustomerDashboardPage() {
 
   // Vehicle management states
   const [showAddVehicleModal, setShowAddVehicleModal] = useState(false)
-  const [showTransferReviewModal, setShowTransferReviewModal] = useState(false)
-  const [transferReviewPlate, setTransferReviewPlate] = useState('')
+  const [showTempPlateReviewModal, setShowTempPlateReviewModal] = useState(false)
+  const [tempPlateReviewPlate, setTempPlateReviewPlate] = useState('')
   const [submittingVehicle, setSubmittingVehicle] = useState(false)
   const [deletingVehicleId, setDeletingVehicleId] = useState<number | null>(null)
   const [vehiclesAlert, setVehiclesAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
   const [showEditVehicleModal, setShowEditVehicleModal] = useState(false)
   const [editingVehicle, setEditingVehicle] = useState<VehicleRecord | null>(null)
-  const [disputeNotification, setDisputeNotification] = useState<CustomerNotification | null>(null)
   const [editVehicleForm, setEditVehicleForm] = useState({
     vehicleId: 0,
     licensePlate: '',
@@ -287,7 +218,6 @@ export default function CustomerDashboardPage() {
   const [modalError, setModalError] = useState<string | null>(null)
   const [tempDocFile, setTempDocFile] = useState<File | null>(null)
   const [registrationCardFile, setRegistrationCardFile] = useState<File | null>(null)
-  const [requireOwnershipProof, setRequireOwnershipProof] = useState(false)
   const [addVehicleForm, setAddVehicleForm] = useState({
     licensePlate: '',
     vehicleTypeId: '',
@@ -307,7 +237,6 @@ export default function CustomerDashboardPage() {
     setTempDocFile(null)
     setRegistrationCardFile(null)
     setModalError(null)
-    setRequireOwnershipProof(false)
     setShowAddVehicleModal(false)
   }
 
@@ -326,7 +255,6 @@ export default function CustomerDashboardPage() {
       return
     }
 
-    // Normalize using the same formatter/validator as the booking "Your Details" step.
     const normalizedPlate = formatLicensePlateInput(licensePlate, vehicleTypeId)
     const isTempPlate = isTemporaryPlate(normalizedPlate)
     const rule = getPlateRule(vehicleTypeId)
@@ -353,8 +281,6 @@ export default function CustomerDashboardPage() {
     formData.append('color', color)
     if (tempDocFile) {
       formData.append('tempDocFile', tempDocFile)
-    } else if (requireOwnershipProof && registrationCardFile) {
-      formData.append('tempDocFile', registrationCardFile)
     }
     if (registrationCardFile) formData.append('registrationCardFile', registrationCardFile)
 
@@ -382,22 +308,19 @@ export default function CustomerDashboardPage() {
       if (res.ok && data.success) {
         if (data.approved === false) {
           setToast({ type: 'warning', message: 'Vehicle registered! Waiting for admin review.' })
-          setTransferReviewPlate(normalizedPlate)
-          setShowTransferReviewModal(true)
+          setTempPlateReviewPlate(normalizedPlate)
+          setShowTempPlateReviewModal(true)
         } else {
           setToast({ type: 'success', message: 'Vehicle registered successfully!' })
         }
         resetAddVehicleForm()
         await fetchVehicles()
       } else {
-        if (data.errorCode === 'OWNERSHIP_CONFLICT_PROOF_REQUIRED') {
-          setRequireOwnershipProof(true)
-          setModalError(data.message)
-        } else if (data.errorCode === 'VERIFICATION_ALREADY_PENDING') {
+        if (data.errorCode === 'VERIFICATION_ALREADY_PENDING') {
           setShowAddVehicleModal(false)
           setToast({ type: 'warning', message: 'A verification request for this plate is already pending review.' })
-          setTransferReviewPlate(normalizedPlate)
-          setShowTransferReviewModal(true)
+          setTempPlateReviewPlate(normalizedPlate)
+          setShowTempPlateReviewModal(true)
           resetAddVehicleForm()
         } else {
           throw new Error(data.message || 'Failed to register vehicle.')
@@ -411,19 +334,7 @@ export default function CustomerDashboardPage() {
   }
 
   const handleDeleteVehicleClick = async (vehicleId: number) => {
-    const v = vehicles.find(x => x.vehicleId === vehicleId)
-    let msg = "Are you sure you want to remove this vehicle? This will unlink it from your account."
-    if (v) {
-      const origPlateNorm = normalizePlate(v.licensePlate)
-      const hasBooking = bookings.some(b =>
-        normalizePlate(b.licensePlate) === origPlateNorm &&
-        ['ACTIVE', 'CONFIRMED', 'PENDING-APPROVAL', 'NEEDS-REVIEW'].includes(b.status.toUpperCase())
-      )
-      if (hasBooking) {
-        msg += `\n\n⚠️ WARNING:`
-        msg += `\n- Any active, confirmed, or pending bookings associated with this vehicle (${v.licensePlate}) will be CANCELLED automatically.`
-      }
-    }
+    const msg = "Are you sure you want to remove this vehicle? This will unlink it from your account."
     if (!window.confirm(msg)) {
       return
     }
@@ -451,18 +362,6 @@ export default function CustomerDashboardPage() {
       if (res.ok && data.success) {
         setToast({ type: 'success', message: 'Vehicle removed successfully.' })
         await fetchVehicles()
-        try {
-          const headers = { 'Authorization': `Bearer ${token || ''}` }
-          const resBook = await fetch(apiUrl(ENDPOINTS.customer.bookings), { headers })
-          if (resBook.ok) {
-            const bData = await resBook.json()
-            if (bData.success && bData.bookings) {
-              setBookings(bData.bookings)
-            }
-          }
-        } catch (e) {
-          console.error("Failed to refetch bookings after deleting vehicle", e)
-        }
       } else {
         throw new Error(data.message || 'Failed to remove vehicle.')
       }
@@ -517,16 +416,16 @@ export default function CustomerDashboardPage() {
         setVehiclesAlert({ type: 'success', message: 'Vehicle details updated successfully.' })
         setShowEditVehicleModal(false)
         if (data.approved === false) {
-          setTransferReviewPlate(editVehicleForm.licensePlate)
-          setShowTransferReviewModal(true)
+          setTempPlateReviewPlate(editVehicleForm.licensePlate)
+          setShowTempPlateReviewModal(true)
         }
         await fetchVehicles()
       } else {
         if (data.errorCode === 'VERIFICATION_ALREADY_PENDING') {
           setShowEditVehicleModal(false)
           setToast({ type: 'warning', message: 'A verification request for this plate is already pending review.' })
-          setTransferReviewPlate(editVehicleForm.licensePlate)
-          setShowTransferReviewModal(true)
+          setTempPlateReviewPlate(editVehicleForm.licensePlate)
+          setShowTempPlateReviewModal(true)
         } else {
           throw new Error(data.message || 'Failed to update vehicle details.')
         }
@@ -762,7 +661,7 @@ export default function CustomerDashboardPage() {
     }
   }, [isAuthenticated, customer, navigate, location.pathname, location.search])
 
-  // Fetch account-associated bookings and active monthly subscriptions
+  // Fetch customer vehicles, feedback history, and alerts
   useEffect(() => {
     if (!customer) return
     let isMounted = true
@@ -776,25 +675,11 @@ export default function CustomerDashboardPage() {
           'Authorization': `Bearer ${token || ''}`,
         }
 
-        // Fetch bookings through the authenticated customer endpoint. It also
-        // includes legacy bookings whose customer_id is null but contact details match.
-        const resBook = await fetch(apiUrl(ENDPOINTS.customer.bookings), { headers })
-        if (resBook.status === 401) {
-          clearCustomerAuth()
-          if (isMounted) navigate('/customer/login', { replace: true, state: { from: location.pathname + location.search } })
-          return
-        }
-        if (resBook.ok) {
-          const data = await resBook.json()
-          if (data.success && data.bookings) {
-            if (isMounted) setBookings(data.bookings)
-          }
-        }
-
         // Fetch customer feedback history
         const resFeedback = await fetch(apiUrl(ENDPOINTS.customer.feedback), { headers })
         if (resFeedback.status === 401) {
           clearCustomerAuth()
+          if (isMounted) navigate('/customer/login', { replace: true, state: { from: location.pathname + location.search } })
           return
         }
         if (resFeedback.ok) {
@@ -823,14 +708,6 @@ export default function CustomerDashboardPage() {
           if (nData.success && nData.notifications) {
             if (isMounted) {
               setDbNotifications(nData.notifications)
-              const dispute = nData.notifications.find((n: any) => n.isOriginalOwnerNotice)
-              if (dispute) {
-                const storageKey = `has_shown_dispute_${dispute.id}`
-                if (!sessionStorage.getItem(storageKey)) {
-                  setDisputeNotification(dispute)
-                  sessionStorage.setItem(storageKey, 'true')
-                }
-              }
             }
           }
         }
@@ -856,7 +733,7 @@ export default function CustomerDashboardPage() {
 
   useEffect(() => {
     if (!customer) return
-    const plates = collectAccountPlates(bookings, vehicles)
+    const plates = collectAccountPlates(vehicles)
     let active = true
 
     async function loadBlacklistStatus() {
@@ -871,30 +748,7 @@ export default function CustomerDashboardPage() {
 
     void loadBlacklistStatus()
     return () => { active = false }
-  }, [customer, bookings, vehicles])
-
-  const handleBookParking = useCallback(async () => {
-    if (!customer || checkingBookingRestriction) return
-    setCheckingBookingRestriction(true)
-    try {
-      const status = await fetchAccountBlacklistStatus(
-        customer.email,
-        collectAccountPlates(bookings, vehicles),
-      )
-      setBlacklistStatus(status)
-      const details = primaryBlacklistDetails(customer.email, status)
-      if (details) {
-        setBookingRestriction(details)
-        return
-      }
-      navigate('/customer/book')
-    } catch {
-      // The booking API performs the authoritative blacklist check again.
-      navigate('/customer/book')
-    } finally {
-      setCheckingBookingRestriction(false)
-    }
-  }, [bookings, checkingBookingRestriction, customer, navigate, vehicles])
+  }, [customer, vehicles])
 
   if (!customer) return null
 
@@ -928,61 +782,11 @@ export default function CustomerDashboardPage() {
     })
   })
 
-  bookings.forEach(booking => {
-    const status = booking.status?.trim().toLowerCase()
-    const arrival = new Date(booking.targetTime).getTime()
-    const timeUntilArrival = arrival - now
-    if (status === 'active' && timeUntilArrival > 0 && timeUntilArrival <= 2 * 60 * 60 * 1000) {
-      const totalMinutes = Math.max(1, Math.ceil(timeUntilArrival / 60_000))
-      const hours = Math.floor(totalMinutes / 60)
-      const minutes = totalMinutes % 60
-      const remaining = [
-        hours ? `${hours} hour${hours === 1 ? '' : 's'}` : '',
-        minutes ? `${minutes} minute${minutes === 1 ? '' : 's'}` : '',
-      ].filter(Boolean).join(' ')
-      notifications.push({
-        id: `checkin-reminder-${booking.bookingId}-${new Date(booking.targetTime).toISOString()}`,
-        type: 'warning',
-        title: 'Check-in reminder',
-        message: `Booking #${booking.bookingId} for ${booking.licensePlate} starts in ${remaining}.`,
-        link: '/customer/dashboard?tab=bookings',
-      })
-    }
-
-    const createdAt = booking.createdAt ? new Date(booking.createdAt).getTime() : Number.NaN
-    if (Number.isFinite(createdAt) && now - createdAt >= 0 && now - createdAt <= 7 * 24 * 60 * 60 * 1000) {
-      notifications.push({
-        id: `booking-confirmed-${booking.bookingId}`,
-        type: 'success',
-        title: 'Booking confirmed',
-        message: `Booking #${booking.bookingId} for ${booking.licensePlate} was booked successfully.`,
-        link: '/customer/dashboard?tab=bookings',
-      })
-    }
-  })
-
   notifications.push(...dbNotifications)
-
-  const getStatusBadge = (status: string) => {
-    const s = status.toUpperCase()
-    if (s === 'ACTIVE' || s === 'COMPLETED' || s === 'CHECKED_IN') {
-      return `${styles.badge} ${styles.badgeActive}`
-    }
-    if (s === 'CANCELLED' || s === 'INACTIVE') {
-      return `${styles.badge} ${styles.badgeInactive}`
-    }
-    return `${styles.badge} ${styles.badgePending}`
-  }
 
   return (
     <div className={styles.dashboardContainer}>
       <NavBar notifications={notifications} />
-      {bookingRestriction && (
-        <BlacklistDetailsModal
-          details={bookingRestriction}
-          onClose={() => setBookingRestriction(null)}
-        />
-      )}
 
       <header className={styles.dashboardHeader}>
         <div className="container">
@@ -1007,31 +811,21 @@ export default function CustomerDashboardPage() {
           <div className={styles.statsRow}>
             <div className={styles.statCard}>
               <div className={styles.statInfo}>
-                <h3>Total Bookings</h3>
-                <p>{bookings.length}</p>
-              </div>
-              <div className={`${styles.statIcon} ${styles.iconPurple}`}>
-                <i className="bi bi-calendar-check"></i>
-              </div>
-            </div>
-
-            <div className={styles.statCard}>
-              <div className={styles.statInfo}>
-                <h3>Active Bookings</h3>
-                <p>{activeBookingsCount}</p>
-              </div>
-              <div className={`${styles.statIcon} ${styles.iconGreen}`}>
-                <i className="bi bi-upc-scan"></i>
-              </div>
-            </div>
-
-            <div className={styles.statCard}>
-              <div className={styles.statInfo}>
                 <h3>Registered Vehicles</h3>
                 <p>{vehicles.length}</p>
               </div>
               <div className={`${styles.statIcon} ${styles.iconOrange}`}>
                 <i className="bi bi-car-front"></i>
+              </div>
+            </div>
+
+            <div className={styles.statCard}>
+              <div className={styles.statInfo}>
+                <h3>Feedback Submitted</h3>
+                <p>{feedbacks.length}</p>
+              </div>
+              <div className={`${styles.statIcon} ${styles.iconPurple}`}>
+                <i className="bi bi-chat-left-text"></i>
               </div>
             </div>
           </div>
@@ -1043,45 +837,23 @@ export default function CustomerDashboardPage() {
             Quick Actions
           </h2>
           <div className={styles.quickActionsGrid}>
-            <Link
-              to="/customer/book"
+            <button
+              type="button"
               className={styles.actionBtn}
-              aria-busy={checkingBookingRestriction}
-              onClick={(event) => {
-                event.preventDefault()
-                void handleBookParking()
-              }}
+              onClick={() => setActiveTab('vehicles')}
             >
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-car-front-fill"></i></div>
               <div className={styles.actionText}>
-                <h4>Book Parking</h4>
-                <p>{checkingBookingRestriction
-                  ? 'Checking account eligibility…'
-                  : 'Reserve parking with auto-filled details.'}</p>
+                <h4>Manage Vehicles</h4>
+                <p>Register or update your licensed vehicles.</p>
               </div>
-            </Link>
-
-            <Link to="/customer/track" className={styles.actionBtn}>
-              <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-search"></i></div>
-              <div className={styles.actionText}>
-                <h4>Track Bookings</h4>
-                <p>View reservation statuses, departure estimates, and cancellation options.</p>
-              </div>
-            </Link>
-
-            <Link to="/customer/my-bookings-passes" className={styles.actionBtn}>
-              <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-journal-check"></i></div>
-              <div className={styles.actionText}>
-                <h4>My Bookings</h4>
-                <p>View your active and completed parking bookings.</p>
-              </div>
-            </Link>
+            </button>
 
             <Link to="/customer/feedback" className={styles.actionBtn}>
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-chat-heart-fill"></i></div>
               <div className={styles.actionText}>
                 <h4>Submit Feedback</h4>
-                <p>Rate parking cleanliness, attendant service, and report bugs.</p>
+                <p>Rate parking cleanliness, attendant service, and report issues.</p>
               </div>
             </Link>
           </div>
@@ -1090,30 +862,6 @@ export default function CustomerDashboardPage() {
         <section className="mb-4">
           <div className={styles.tabbedCard}>
             <div className={styles.tabNav} role="tablist" aria-label="Customer account sections">
-              <button
-                id="dashboard-tab-bookings"
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'bookings'}
-                aria-controls="dashboard-tab-panel"
-                className={`${styles.tabBtn} ${activeTab === 'bookings' ? styles.tabActive : ''}`}
-                onClick={() => setActiveTab('bookings')}
-              >
-                <i className="bi bi-journal-check me-2"></i>
-                My Bookings ({activeBookingsCount})
-              </button>
-              <button
-                id="dashboard-tab-history"
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'history'}
-                aria-controls="dashboard-tab-panel"
-                className={`${styles.tabBtn} ${activeTab === 'history' ? styles.tabActive : ''}`}
-                onClick={() => setActiveTab('history')}
-              >
-                <i className="bi bi-clock-history me-2"></i>
-                Parking History ({historyBookingsCount})
-              </button>
               <button
                 id="dashboard-tab-vehicles"
                 type="button"
@@ -1168,71 +916,6 @@ export default function CustomerDashboardPage() {
                   </div>
                 ) : (
                   <>
-                    {(activeTab === 'bookings' || activeTab === 'history') && (
-                      <>
-                        <div className="mb-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
-                          <h5 className="fw-bold m-0 text-dark" style={{ fontSize: '1.1rem' }}>
-                            {activeTab === 'bookings' ? 'Parking Bookings Ledger' : 'Parking Session History'}
-                          </h5>
-                          <div className="d-flex gap-2 align-items-center">
-                            <label htmlFor="dashboardBookingFilter" className="small fw-semibold text-muted mb-0">Filter Type:</label>
-                            <select
-                              id="dashboardBookingFilter"
-                              className="form-select form-select-sm text-dark bg-white"
-                              style={{ width: '170px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
-                              value={bookingTypeFilter}
-                              onChange={(e) => setBookingTypeFilter(e.target.value)}
-                            >
-                              <option value="all">All Bookings</option>
-                              <option value="online">Online Reservation</option>
-                            </select>
-                          </div>
-                        </div>
-
-                        {filteredBookings.length > 0 ? (
-                          <table className={styles.dataTable}>
-                            <thead>
-                              <tr>
-                                <th>Booking ID</th>
-                                <th>Vehicle Type</th>
-                                <th>License Plate</th>
-                                <th>Type</th>
-                                <th>Booking Time</th>
-                                <th>Status</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {filteredBookings.map((b) => (
-                                <tr key={b.bookingId}>
-                                  <td className="fw-bold text-dark">#{b.bookingId}</td>
-                                  <td>{b.vehicleTypeName || '—'}</td>
-                                  <td className="font-monospace text-warning">{b.licensePlate}</td>
-                                  <td>
-                                    <span className="badge bg-light text-dark border fw-medium" style={{ fontSize: '0.75rem' }}>
-                                      Online
-                                    </span>
-                                  </td>
-                                  <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
-                                  <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        ) : (bookings.filter(b => (activeTab === 'bookings' ? ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase()) : !['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied'].includes(b.status.toLowerCase()))).length > 0) ? (
-                          <div className={styles.emptyState}>
-                            <i className="bi bi-folder2-open"></i>
-                            <p>No records matching the selected filter.</p>
-                          </div>
-                        ) : (
-                          <div className={styles.emptyState}>
-                            <i className="bi bi-folder2-open"></i>
-                            <p>{activeTab === 'bookings' ? 'No active parking bookings linked to your account yet.' : 'No completed or historical parking logs found.'}</p>
-                            {activeTab === 'bookings' && <Link to="/customer/book" className="btn btn-outline-primary mt-2">Make a Reservation</Link>}
-                          </div>
-                        )}
-                      </>
-                    )}
-
                     {activeTab === 'vehicles' && (
                       <div className="vehicles-section">
                         <div className="d-flex justify-content-between align-items-center mb-3">
@@ -1701,7 +1384,6 @@ export default function CustomerDashboardPage() {
                       onChange={(e) => {
                         const formatted = formatLicensePlateInput(e.target.value, addVehicleForm.vehicleTypeId);
                         setAddVehicleForm({ ...addVehicleForm, licensePlate: formatted });
-                        setRequireOwnershipProof(false);
                       }}
                       required
                     />
@@ -1756,14 +1438,6 @@ export default function CustomerDashboardPage() {
                       Upload an image or PDF of your vehicle's registration card.
                     </div>
                   </div>
-                  {requireOwnershipProof && (
-                    <div className="alert alert-warning p-3 small mb-3">
-                      <strong>Ownership Transfer Required!</strong>
-                      <p className="mb-0 mt-1">
-                        This vehicle is registered to another account. The file uploaded above under "Vehicle Registration Certificate" will serve as the verification proof for your ownership transfer request.
-                      </p>
-                    </div>
-                  )}
                   {isTemporaryPlate(addVehicleForm.licensePlate) && (
                     <div className="alert alert-warning p-3 small mb-0">
                       <strong>Temporary Plate Detected!</strong>
@@ -1890,14 +1564,14 @@ export default function CustomerDashboardPage() {
         </div>
       )}
 
-      {/* Transfer Review Modal */}
-      {showTransferReviewModal && (
+      {/* Temporary Plate Review Modal */}
+      {showTempPlateReviewModal && (
         <div
           className="modal fade show d-block"
           tabIndex={-1}
           role="dialog"
           style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1056 }}
-          onClick={() => setShowTransferReviewModal(false)}
+          onClick={() => setShowTempPlateReviewModal(false)}
         >
           <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
             <div className="modal-content text-dark border-0 shadow-lg">
@@ -1906,68 +1580,21 @@ export default function CustomerDashboardPage() {
                   <i className="bi bi-exclamation-triangle-fill me-2 text-warning fs-4" />
                   Vehicle Registration Under Review
                 </h5>
-                <button type="button" className="btn-close" onClick={() => setShowTransferReviewModal(false)} aria-label="Close" />
+                <button type="button" className="btn-close" onClick={() => setShowTempPlateReviewModal(false)} aria-label="Close" />
               </div>
               <div className="modal-body p-4 text-start">
                 <p className="mb-3 fw-semibold">
-                  License Plate: <span className="font-monospace text-primary fw-bold text-uppercase">{transferReviewPlate}</span>
+                  License Plate: <span className="font-monospace text-primary fw-bold text-uppercase">{tempPlateReviewPlate}</span>
                 </p>
                 <p className="text-muted mb-0">
-                  {requireOwnershipProof ? (
-                    <span>Your vehicle ownership transfer request is currently pending manager review. We have notified the original owner of this dispute. The transfer will be complete once the manager approves the request.</span>
-                  ) : (
-                    <span>Your vehicle registration is currently <strong>Under Review</strong> (either due to a special temporary plate verification or an ownership transfer request).</span>
-                  )}
+                  Your temporary plate vehicle registration is currently <strong>Under Review</strong> by system administration.
                 </p>
                 <p className="text-muted mt-2 mb-0">
-                  Please wait for a system administrator to verify and approve this vehicle before making bookings with this plate.
+                  Please wait for a system administrator to verify and approve your temporary registration document.
                 </p>
               </div>
               <div className="modal-footer border-0">
-                <button type="button" className="btn btn-warning text-white px-4 rounded-pill" onClick={() => setShowTransferReviewModal(false)}>
-                  I Understand
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Original Owner Dispute Notice Popup */}
-      {disputeNotification && (
-        <div
-          className="modal fade show d-block"
-          tabIndex={-1}
-          role="dialog"
-          style={{ backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 1056 }}
-          onClick={() => setDisputeNotification(null)}
-        >
-          <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-content text-dark border-0 shadow-lg">
-              <div className="modal-header border-0 bg-danger bg-opacity-10 text-danger-emphasis">
-                <h5 className="modal-title fw-bold d-flex align-items-center">
-                  <i className="bi bi-exclamation-octagon-fill me-2 text-danger fs-4" />
-                  Ownership Dispute Notice
-                </h5>
-                <button type="button" className="btn-close" onClick={() => setDisputeNotification(null)} aria-label="Close" />
-              </div>
-              <div className="modal-body p-4 text-start">
-                <p className="mb-3">
-                  Our system has detected an ownership dispute regarding one of your registered vehicles:
-                </p>
-                <div className="p-3 bg-light rounded border mb-3">
-                  <span className="text-muted small d-block">VEHICLE IN DISPUTE</span>
-                  <span className="font-monospace text-danger fw-bold text-uppercase fs-5">{disputeNotification.licensePlate}</span>
-                </div>
-                <p className="text-muted small mb-0">
-                  {disputeNotification.message}
-                </p>
-                <p className="text-muted small mt-2 mb-0">
-                  No action is required from you at this moment. You can continue using your vehicle normally. A manager will contact you if any further verification is needed.
-                </p>
-              </div>
-              <div className="modal-footer border-0">
-                <button type="button" className="btn btn-danger px-4 rounded-pill" onClick={() => setDisputeNotification(null)}>
+                <button type="button" className="btn btn-warning text-white px-4 rounded-pill" onClick={() => setShowTempPlateReviewModal(false)}>
                   I Understand
                 </button>
               </div>

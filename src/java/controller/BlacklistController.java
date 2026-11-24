@@ -1,7 +1,6 @@
 package controller;
 
 import dao.StaffJpaController;
-import dao.SystemConfigJpaController;
 import dao.BlacklistJpaController;
 import dao.BlacklistJpaController.BlacklistException;
 import dao.BlacklistJpaController.BlacklistRecord;
@@ -16,9 +15,6 @@ import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
-import javax.persistence.EntityManager;
 import utils.AuthUtils;
 import utils.InputValidator;
 import utils.JpaFactory;
@@ -38,9 +34,6 @@ import utils.SessionManager;
 })
 public class BlacklistController extends BaseHttpServlet {
 
-    private final ConcurrentHashMap<Integer, String> noShowEmailMap = new ConcurrentHashMap<>();
-    private final AtomicInteger noShowIdCounter = new AtomicInteger(-1000);
-    private static final String DATE_PATTERN = "yyyy-MM-dd'T'HH:mm:ss";
     private final SessionManager sessions = new SessionManager(JpaFactory.get(StaffJpaController.class));
     private final BlacklistJpaController blacklist = JpaFactory.get(BlacklistJpaController.class);
 
@@ -73,56 +66,6 @@ public class BlacklistController extends BaseHttpServlet {
                 return;
             }
             List<BlacklistRecord> entries = new ArrayList<>(blacklist.findAll());
-
-            // Fetch no-show restricted customers dynamically
-            int noShowLimit = 3;
-            int windowDays = 30;
-            try {
-                String limitStr = JpaFactory.get(SystemConfigJpaController.class).getValue("NO_SHOW_LIMIT");
-                if (limitStr != null) noShowLimit = Math.max(0, Integer.parseInt(limitStr.trim()));
-                String windowStr = JpaFactory.get(SystemConfigJpaController.class).getValue("NO_SHOW_WINDOW_DAYS");
-                if (windowStr != null) windowDays = Math.max(1, Integer.parseInt(windowStr.trim()));
-            } catch (Exception ignored) {}
-
-            java.util.Date sinceDate = new java.util.Date(System.currentTimeMillis() - windowDays * 24L * 60L * 60L * 1000L);
-            EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
-            List<Object[]> noShows = null;
-            try {
-                String sql = "SELECT c.email, COALESCE(c.name, 'Guest Customer') AS customer_name, "
-                        + "COUNT(b.booking_id) AS cnt, MAX(b.target_time) AS last_time "
-                        + "FROM booking b "
-                        + "JOIN customer c ON c.customer_id = b.customer_id "
-                        + "WHERE UPPER(BTRIM(b.status)) = 'NO_SHOW' AND b.cancellation_reason LIKE 'No-show:%' "
-                        + "AND b.target_time >= ? AND c.email IS NOT NULL "
-                        + "GROUP BY c.email, c.name "
-                        + "HAVING COUNT(b.booking_id) >= ?";
-                noShows = em.createNativeQuery(sql)
-                        .setParameter(1, sinceDate)
-                        .setParameter(2, noShowLimit)
-                        .getResultList();
-            } catch (Exception ex) {
-                log("Unable to load no-show restrictions", ex);
-            } finally {
-                em.close();
-            }
-
-            if (noShows != null) {
-                for (Object[] row : noShows) {
-                    String email = (String) row[0];
-                    String name = (String) row[1];
-                    Number cnt = (Number) row[2];
-                    java.util.Date lastTime = (java.util.Date) row[3];
-                    int currentId = noShowIdCounter.decrementAndGet();
-                    if (currentId < -10000) {
-                        noShowIdCounter.set(-1000);
-                        currentId = -1000;
-                    }
-                    noShowEmailMap.put(Integer.valueOf(currentId), email);
-                    entries.add(new BlacklistRecord(currentId, name, email, null,
-                            "Restricted due to " + cnt + " no-shows in the last " + windowDays + " days",
-                            null, "System Scheduler", lastTime, null, null, null, "MANUAL", null));
-                }
-            }
             JsonResponse.ok(response, "entries", entries, "debts", Collections.emptyList());
         } catch (RuntimeException exception) {
             log("Unable to load blacklist", exception);
@@ -200,18 +143,11 @@ public class BlacklistController extends BaseHttpServlet {
         if (!validateReport(p, response)) {
             return;
         }
-        String bookingIdRaw = p.get("bookingId");
-        Integer bookingId = bookingIdRaw == null ? null : parsePositiveInt(bookingIdRaw);
-        if (bookingIdRaw != null && bookingId == null) {
-            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_BOOKING_ID",
-                    "Booking ID must be a positive number.");
-            return;
-        }
         try {
             BlacklistReportRecord report = blacklist.createReport(
                     p.get("customerName"), p.get("email"),
                     p.get("licensePlate"), p.get("reason"),
-                    p.get("evidenceUrl"), bookingId, staffId);
+                    p.get("evidenceUrl"), staffId);
             JsonResponse.created(response, "message", "Violation report submitted for review.", "report", report);
         } catch (BlacklistException exception) {
             writeBlacklistError(response, exception);
@@ -309,45 +245,11 @@ public class BlacklistController extends BaseHttpServlet {
 
     private void handleDelete(HttpServletResponse response, int staffId, String rawId)
             throws IOException {
-        Integer blacklistId = parseSignedInt(rawId);
+        Integer blacklistId = parsePositiveInt(rawId);
 
         if (blacklistId == null) {
             JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_ID", "Invalid blacklist ID.");
             return;
-        }
-
-        if (blacklistId.intValue() < 0) {
-            String email = noShowEmailMap.get(blacklistId);
-            if (email != null) {
-                EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
-                try {
-                    em.getTransaction().begin();
-                    em.createNativeQuery(
-                            "UPDATE booking b SET cancellation_reason = 'Cleared no-show' "
-                            + "FROM customer c "
-                            + "WHERE b.customer_id = c.customer_id "
-                            + "AND LOWER(BTRIM(c.email)) = LOWER(?) "
-                            + "AND UPPER(BTRIM(b.status)) = 'NO_SHOW' "
-                            + "AND b.cancellation_reason LIKE 'No-show:%'")
-                            .setParameter(1, email)
-                            .executeUpdate();
-                    em.getTransaction().commit();
-                    JsonResponse.ok(response, "message", "No-show restrictions cleared.");
-                    return;
-                } catch (Exception ex) {
-                    if (em.getTransaction().isActive()) em.getTransaction().rollback();
-                    log("Failed to clear no-show restriction", ex);
-                    JsonResponse.errorCode(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                            "SYSTEM_UNAVAILABLE", "Failed to clear restriction.");
-                    return;
-                } finally {
-                    em.close();
-                }
-            } else {
-                JsonResponse.errorCode(response, HttpServletResponse.SC_NOT_FOUND, "NOT_FOUND",
-                        "Restriction not found or expired.");
-                return;
-            }
         }
 
         try {
@@ -447,7 +349,6 @@ public class BlacklistController extends BaseHttpServlet {
             throws IOException {
         int status = "NOT_FOUND".equals(exception.getCode())
                 || "REPORT_NOT_FOUND".equals(exception.getCode())
-                || "BOOKING_NOT_FOUND".equals(exception.getCode())
                 ? HttpServletResponse.SC_NOT_FOUND : HttpServletResponse.SC_CONFLICT;
         JsonResponse.errorCode(response, status, exception.getCode(), exception.getMessage());
     }

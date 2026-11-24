@@ -7,9 +7,7 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Properties;
 import java.util.logging.Level;
@@ -102,66 +100,7 @@ public final class GmailNotifier {
         return sendOtpTemplate(recipient, name, otp, "otp.email_change");
     }
 
-    public static boolean sendBookingTrackOtp(String recipient, String name, String otp) {
-        Properties msgs = loadMessages();
-        return sendPlainTemplate(recipient, HelperUtils.blank(name) ? "there" : name,
-                msgs.getProperty("otp.booking_track.subject", ""),
-                apply(msgs.getProperty("otp.booking_track.body", ""), "otp", safe(otp)));
-    }
-
-    /* ── Booking Confirmation & Cancellation Receipts ───────────────────────── */
-
-    public static boolean sendBookingConfirmation(dto.Booking booking) {
-        if (booking == null) return false;
-        try {
-            Properties msgs = loadMessages();
-            String vehicleType = (booking.getVehicleTypeId() != null && !HelperUtils.blank(booking.getVehicleTypeId().getTypeName()))
-                    ? booking.getVehicleTypeId().getTypeName() : "";
-
-            String rowsHtml = buildRows(msgs,
-                    "Booking ID", "#" + booking.getBookingId(),
-                    "Customer", booking.getCustomerName(),
-                    "License plate", booking.getLicensePlate(),
-                    "Vehicle type", vehicleType,
-                    "Arrival", formatDateTime(booking.getTargetTime()),
-                    "Departure", formatDateTime(booking.getDepartureTime()),
-                    "Status", booking.getStatus());
-
-            String fullHtml = renderTemplate("booking_confirmation.html",
-                    "name", html(booking.getCustomerName()),
-                    "rowsHtml", rowsHtml);
-            String subject = apply(msgs.getProperty("booking.confirm.subject", ""),
-                    "id", String.valueOf(booking.getBookingId()));
-            return EMAIL.sendHtml(booking.getCustomerEmail(), subject, fullHtml);
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Booking confirmation email could not be prepared.", e);
-            return false;
-        }
-    }
-
-    public static boolean sendCancellationEmail(dto.Booking booking) {
-        if (booking == null) return false;
-        try {
-            Properties msgs = loadMessages();
-            String rowsHtml = buildRows(msgs,
-                    "Booking ID", "#" + booking.getBookingId(),
-                    "License plate", booking.getLicensePlate(),
-                    "Vehicle type", booking.getVehicleTypeId() != null ? booking.getVehicleTypeId().getTypeName() : "",
-                    "Arrival Window", formatDateTime(booking.getTargetTime()));
-
-            String fullHtml = renderTemplate("booking_cancellation.html",
-                    "name", html(booking.getCustomerName()),
-                    "rowsHtml", rowsHtml);
-            String subject = apply(msgs.getProperty("booking.cancel.subject", ""),
-                    "id", String.valueOf(booking.getBookingId()));
-            return EMAIL.sendHtml(booking.getCustomerEmail(), subject, fullHtml);
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Cancellation email could not be prepared.", e);
-            return false;
-        }
-    }
-
-    /* ── Staff Account & Vehicle Ownership Dispute Notices ──────────────────── */
+    /* ── Staff Account Notice Templates ─────────────────────────────────────── */
 
     public static boolean sendStaffAccountRemovalHtml(String recipient, String name, String reason) {
         return sendNoticeKey(recipient, name, "notice.staff_removal", "reason", html(reason));
@@ -169,32 +108,6 @@ public final class GmailNotifier {
 
     public static boolean sendStaffAccountLockHtml(String recipient, String name, String reason) {
         return sendNoticeKey(recipient, name, "notice.staff_lock", "reason", html(reason));
-    }
-
-    public static boolean sendDisputeStartDisputer(String recipient, String disputerName, String licensePlate) {
-        return sendNoticeKey(recipient, disputerName, "notice.dispute_start_disputer", "plate", html(licensePlate));
-    }
-
-    public static boolean sendDisputeStartOriginalOwner(String recipient, String originalOwnerName, String licensePlate) {
-        return sendNoticeKey(recipient, originalOwnerName, "notice.dispute_start_owner", "plate", html(licensePlate));
-    }
-
-    public static boolean sendDisputeSettleRejectedDisputer(String recipient, String disputerName, String licensePlate, String note) {
-        String noteText = HelperUtils.blank(note) ? "No additional details were provided." : html(note);
-        return sendNoticeKey(recipient, disputerName, "notice.dispute_rejected_disputer",
-                "plate", html(licensePlate), "note", noteText);
-    }
-
-    public static boolean sendDisputeSettleRejectedOriginalOwner(String recipient, String originalOwnerName, String licensePlate) {
-        return sendNoticeKey(recipient, originalOwnerName, "notice.dispute_rejected_owner", "plate", html(licensePlate));
-    }
-
-    public static boolean sendVehicleTransferOldOwner(String recipient, String name, String licensePlate) {
-        return sendNoticeKey(recipient, name, "notice.transfer_old_owner", "plate", html(licensePlate));
-    }
-
-    public static boolean sendVehicleTransferNewOwner(String recipient, String name, String licensePlate) {
-        return sendNoticeKey(recipient, name, "notice.transfer_new_owner", "plate", html(licensePlate));
     }
 
     /* ── Template Engine & Loader (storage/smtp/) ───────────────────────────── */
@@ -235,15 +148,6 @@ public final class GmailNotifier {
                 "boxContentHtml", apply(msgs.getProperty(prefix + ".boxContent", ""), vars),
                 "footerHtml", footerHtml);
         return EMAIL.sendHtml(to, msgs.getProperty(prefix + ".subject", ""), fullHtml);
-    }
-
-    private static String buildRows(Properties msgs, String... kv) {
-        String rowTpl = msgs.getProperty("fragment.row", "");
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i + 1 < kv.length; i += 2) {
-            sb.append(apply(rowTpl, "label", html(kv[i]), "value", html(kv[i + 1])));
-        }
-        return sb.toString();
     }
 
     private static String renderTemplate(String fileName, String... vars) {
@@ -301,10 +205,6 @@ public final class GmailNotifier {
             res = res.replace("{{" + kv[i] + "}}", kv[i + 1] == null ? "" : kv[i + 1]);
         }
         return res;
-    }
-
-    private static String formatDateTime(Date value) {
-        return value == null ? "" : new SimpleDateFormat("dd/MM/yyyy HH:mm").format(value);
     }
 
     private static String html(String value) {

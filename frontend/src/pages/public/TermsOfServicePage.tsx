@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 /* ── Component ──────────────────────────────────────────────────────────── */
 
 /**
- * Public Terms of Service page detailing operational rules, booking terms,
+ * Public Terms of Service page detailing operational rules, vehicle registration terms,
  * acceptable usage, and liability limitations.
  */
 export default function TermsOfServicePage() {
@@ -33,7 +33,7 @@ export default function TermsOfServicePage() {
           </div>
           <h1>Terms of Service</h1>
           <p>
-            These terms describe the rules for using SmartParking, including bookings and responsible use of the parking service.
+            These terms describe the rules for using SmartParking, including account and vehicle management and responsible use of the service.
           </p>
         </section>
 
@@ -43,7 +43,7 @@ export default function TermsOfServicePage() {
             <h2>On this page</h2>
             <a href="#acceptance">Acceptance</a>
             <a href="#accounts">Accounts and eligibility</a>
-            <a href="#bookings">Bookings and parking</a>
+            <a href="#vehicles">Vehicle registration</a>
             <a href="#conduct">Acceptable use</a>
             <a href="#availability">Service availability</a>
             <a href="#liability">Responsibility</a>
@@ -65,17 +65,15 @@ export default function TermsOfServicePage() {
             <section className="legal-section" id="accounts">
               <h2>2. Accounts and eligibility</h2>
               <p>
-                You must provide accurate and current information when creating an account, making a booking, or submitting vehicle details. You are responsible for safeguarding your account access and for activity carried out through your account. Notify SmartParking promptly if you suspect unauthorized use.
+                You must provide accurate and current information when creating an account or submitting vehicle details. You are responsible for safeguarding your account access and for activity carried out through your account. Notify SmartParking promptly if you suspect unauthorized use.
               </p>
             </section>
 
-            <section className="legal-section" id="bookings">
-              <h2>3. Bookings and parking sessions</h2>
+            <section className="legal-section" id="vehicles">
+              <h2>3. Vehicle registration and facility rules</h2>
               <ul>
-                <li>A booking is confirmed only when the system issues a valid booking record.</li>
-                <li>Your booking identifier is unique to your parking reservation. Do not share or alter it.</li>
-                <li>You must follow entry and exit instructions and ensure vehicle and license plate details are correct.</li>
-                <li>Cancellations, schedule changes, late arrivals, and overdue parking may be handled according to the rules shown during booking or on site.</li>
+                <li>Registered vehicle records must accurately reflect your license plate, vehicle type, and supporting documentation.</li>
+                <li>You must follow entry and exit instructions and ensure vehicle details remain up to date.</li>
               </ul>
             </section>
 
@@ -83,9 +81,9 @@ export default function TermsOfServicePage() {
               <h2>4. Acceptable use</h2>
               <p>You may not misuse SmartParking or interfere with parking operations. Prohibited conduct includes:</p>
               <ul>
-                <li>Using false account, vehicle, or booking information.</li>
-                <li>Duplicating, tampering with, or attempting unauthorized use of another person's booking.</li>
-                <li>Accessing another person's booking or restricted staff functions without permission.</li>
+                <li>Using false account or vehicle information.</li>
+                <li>Duplicating or tampering with verification documents or account records.</li>
+                <li>Accessing another person's account or restricted staff functions without permission.</li>
                 <li>Disrupting the website, gate equipment, parking sensors, or security systems.</li>
                 <li>Using the service for unlawful, unsafe, or fraudulent activity.</li>
               </ul>
@@ -94,7 +92,7 @@ export default function TermsOfServicePage() {
             <section className="legal-section" id="availability">
               <h2>5. Service availability and suspension</h2>
               <p>
-                We work to keep booking services accurate and available, but availability may be interrupted by maintenance, network issues, equipment faults, emergencies, or events outside our reasonable control. We may restrict or suspend access when necessary to protect users, investigate misuse, or maintain safe operations.
+                We work to keep portal services accurate and available, but availability may be interrupted by maintenance, network issues, equipment faults, emergencies, or events outside our reasonable control. We may restrict or suspend access when necessary to protect users, investigate misuse, or maintain safe operations.
               </p>
             </section>
 

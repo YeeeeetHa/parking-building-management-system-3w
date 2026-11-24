@@ -36,7 +36,7 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
             + "COALESCE(NULLIF(c.name, ''), NULLIF(b.subject_name, ''), 'Unknown'), "
             + "COALESCE(NULLIF(c.email, ''), b.subject_email), "
             + "COALESCE(NULLIF(v.license_plate, ''), b.subject_plate), "
-            + "b.reason, b.evidence_url, b.booking_id, "
+            + "b.reason, b.evidence_url, "
             + "CASE WHEN b.status = 'PENDING_REVIEW' THEN 'PENDING' WHEN b.status = 'ACTIVE' THEN 'APPROVED' ELSE b.status END, "
             + "b.reported_by_staff_id, reporter.name, b.created_at, "
             + "b.reviewed_by_staff_id, reviewer.name, b.reviewed_at, "
@@ -253,7 +253,7 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
     }
 
     public BlacklistReportRecord createReport(String customerName, String email, String licensePlate,
-            String reason, String evidenceUrl, Integer bookingId, int reporterStaffId) {
+            String reason, String evidenceUrl, int reporterStaffId) {
         String name = requiredName(customerName);
         String normalizedEmail = normalizeEmail(email);
         String normalizedPlate = normalizePlate(licensePlate);
@@ -266,9 +266,6 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
 
         try {
             int reportId = inTx(em -> {
-                if (bookingId != null && toInt(nativeScalar(em, "SELECT COUNT(1) FROM booking WHERE booking_id = ?", bookingId)) == 0) {
-                    throw new BlacklistException("BOOKING_NOT_FOUND", "The referenced booking was not found.");
-                }
                 String pk = normalizedPlate == null ? null : plateKey(normalizedPlate);
                 if (toLong(nativeScalar(em,
                         "SELECT COUNT(1) FROM blacklist_entry b "
@@ -285,15 +282,14 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
                 Integer vehicleId = resolveVehicleId(em, normalizedPlate);
                 int id = toInt(nativeScalar(em,
                         "INSERT INTO blacklist_entry "
-                        + "(entry_type, status, customer_id, vehicle_id, booking_id, "
+                        + "(entry_type, status, customer_id, vehicle_id, "
                         + "subject_name, subject_email, subject_plate, reason, evidence_url, reported_by_staff_id) "
-                        + "VALUES ('REPORTED', 'PENDING_REVIEW', ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                        + "VALUES ('REPORTED', 'PENDING_REVIEW', ?, ?, ?, ?, ?, ?, ?, ?) "
                         + "RETURNING blacklist_id",
-                        customerId, vehicleId, bookingId,
+                        customerId, vehicleId,
                         name, normalizedEmail, normalizedPlate, normalizedReason, normalizedEvidence, reporterStaffId));
                 recordAudit(em, reporterStaffId, "REPORT", "BLACKLIST_REPORT_CREATED", id,
-                        "email=" + safe(normalizedEmail) + "; license_plate=" + safe(normalizedPlate)
-                        + "; booking_id=" + (bookingId == null ? "" : bookingId));
+                        "email=" + safe(normalizedEmail) + "; license_plate=" + safe(normalizedPlate));
                 return id;
             });
             return findReportById(reportId);
@@ -411,9 +407,9 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
 
     private BlacklistReportRecord toReportRecord(Object[] row) {
         return new BlacklistReportRecord(toInt(row[0]), toNullableStr(row[1]), toNullableStr(row[2]), toNullableStr(row[3]),
-                toNullableStr(row[4]), toNullableStr(row[5]), toNullableInt(row[6]), toNullableStr(row[7]),
-                toNullableInt(row[8]), toNullableStr(row[9]), toDate(row[10]), toNullableInt(row[11]),
-                toNullableStr(row[12]), toDate(row[13]), toNullableStr(row[14]), toNullableInt(row[15]));
+                toNullableStr(row[4]), toNullableStr(row[5]), toNullableStr(row[6]),
+                toNullableInt(row[7]), toNullableStr(row[8]), toDate(row[9]), toNullableInt(row[10]),
+                toNullableStr(row[11]), toDate(row[12]), toNullableStr(row[13]), toNullableInt(row[14]));
     }
 
     private String requiredName(String value) {
@@ -500,7 +496,6 @@ public class BlacklistJpaController extends BaseJpaDao<Object, Integer> {
         private final String licensePlate;
         private final String reason;
         private final String evidenceUrl;
-        private final Integer bookingId;
         private final String status;
         private final Integer reportedByStaffId;
         private final String reportedByName;

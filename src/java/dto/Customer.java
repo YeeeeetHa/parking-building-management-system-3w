@@ -78,9 +78,6 @@ public class Customer implements Serializable {
     private List<Vehicle> vehicleList;
 
     @OneToMany(mappedBy = "customer")
-    private List<Booking> bookingList;
-
-    @OneToMany(mappedBy = "customer")
     private List<SupportCase> supportCaseList;
 
     public Customer(Integer customerId) {

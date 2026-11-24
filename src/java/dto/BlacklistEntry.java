@@ -52,10 +52,6 @@ public class BlacklistEntry implements Serializable {
     @ManyToOne(optional = true)
     private Vehicle vehicle;
 
-    @JoinColumn(name = "booking_id", referencedColumnName = "booking_id")
-    @ManyToOne(optional = true)
-    private Booking booking;
-
     @Column(name = "subject_name")
     private String subjectName;
 

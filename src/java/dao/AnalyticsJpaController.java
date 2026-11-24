@@ -21,10 +21,6 @@ import javax.persistence.EntityManagerFactory;
  */
 public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
-    private static final String BOOKING_FACILITY_JOINS =
-            " LEFT JOIN vehicle bv ON bv.vehicle_id = b.vehicle_id"
-            + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = bv.vehicle_type_id";
-
     public AnalyticsJpaController(EntityManagerFactory emf) {
         super(emf);
     }
@@ -42,12 +38,8 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         return withEm(em -> {
             DashboardData data = new DashboardData(filter);
             loadSystemTotals(em, data.systemTotals);
-            loadReservationPipeline(em, filter, data);
             loadPeopleMetrics(em, filter, data);
-            loadSessionMetrics(em, filter, data);
-            loadActiveVehicles(em, filter, data.activeVehicles);
             loadOperationalSignals(em, filter, data.operationalSignals);
-            loadVehicleBreakdown(em, filter, data.vehicleTypes);
             loadRecentActivities(em, filter, data.activities);
             return data;
         });
@@ -82,31 +74,20 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     }
 
     private void loadOperationalSignals(EntityManager em, AnalyticsFilter filter, OperationalSignals signals) {
-        List<Object> visitParams = dateParams(filter);
-        String visitFilters = bookingFilters(filter, visitParams);
-        signals.visitedVehicles = toInt(nativeScalar(em,
-                "SELECT COUNT(DISTINCT COALESCE(CAST(b.vehicle_id AS varchar(30)), NULLIF(bv.license_plate, ''))) "
-                + "FROM booking b" + BOOKING_FACILITY_JOINS
-                + " WHERE b.target_time >= ? AND b.target_time < ? "
-                + "AND UPPER(BTRIM(b.status)) IN ('CHECKED_IN', 'COMPLETED')" + visitFilters, visitParams));
+        signals.visitedVehicles = 0;
 
         signals.blacklistedAccounts = countFiltered(em, filter,
                 "SELECT COUNT(DISTINCT bl.blacklist_id) FROM blacklist_entry bl "
-                + "LEFT JOIN booking b ON b.booking_id = bl.booking_id" + BOOKING_FACILITY_JOINS
-                + " WHERE bl.created_at >= ? AND bl.created_at < ?");
+                + "LEFT JOIN vehicle bv ON bv.vehicle_id = bl.vehicle_id "
+                + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = bv.vehicle_type_id "
+                + "WHERE bl.created_at >= ? AND bl.created_at < ?");
         signals.feedbacks = countFiltered(em, filter,
                 "SELECT COUNT(DISTINCT sc.case_id) FROM support_case sc "
-                + "LEFT JOIN customer cust ON cust.customer_id = sc.customer_id "
-                + "LEFT JOIN booking b ON "
-                + "(sc.customer_id IS NOT NULL AND b.customer_id = sc.customer_id) OR "
-                + "(NULLIF(BTRIM(sc.guest_email), '') IS NOT NULL AND EXISTS ("
-                + "  SELECT 1 FROM customer fc WHERE fc.customer_id = b.customer_id "
-                + "  AND LOWER(BTRIM(fc.email)) = LOWER(BTRIM(sc.guest_email)))) OR "
-                + "(NULLIF(BTRIM(sc.guest_plate), '') IS NOT NULL AND EXISTS ("
-                + "  SELECT 1 FROM vehicle fv WHERE fv.vehicle_id = b.vehicle_id "
-                + "  AND UPPER(BTRIM(fv.license_plate)) = UPPER(BTRIM(sc.guest_plate))))"
-                + BOOKING_FACILITY_JOINS
-                + " WHERE UPPER(BTRIM(sc.case_category)) = 'FEEDBACK' AND sc.created_at >= ? AND sc.created_at < ?");
+                + "LEFT JOIN vehicle fv ON (sc.customer_id IS NOT NULL AND fv.customer_id = sc.customer_id) "
+                + "OR (NULLIF(BTRIM(sc.guest_plate), '') IS NOT NULL "
+                + "  AND UPPER(BTRIM(fv.license_plate)) = UPPER(BTRIM(sc.guest_plate))) "
+                + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = fv.vehicle_type_id "
+                + "WHERE UPPER(BTRIM(sc.case_category)) = 'FEEDBACK' AND sc.created_at >= ? AND sc.created_at < ?");
     }
 
     private int countFiltered(EntityManager em, AnalyticsFilter filter, String baseSql) {
@@ -116,38 +97,13 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         return toInt(nativeScalar(em, sql.toString(), params));
     }
 
-    private void loadReservationPipeline(EntityManager em, AnalyticsFilter filter, DashboardData data) {
-        List<Object> params = new ArrayList<Object>();
-        StringBuilder where = new StringBuilder();
-        appendVehicleTypeFilter(where, params, filter, "v.vehicle_type_id");
-        Object[] row = nativeSingleRow(em,
-                "SELECT "
-                + "COUNT(DISTINCT CASE WHEN b.target_time <= LOCALTIMESTAMP(0) + INTERVAL '30 minutes' "
-                + "  AND b.target_time >= LOCALTIMESTAMP(0) - INTERVAL '15 minutes' THEN b.booking_id END), "
-                + "COUNT(DISTINCT CASE WHEN b.target_time > LOCALTIMESTAMP(0) + INTERVAL '30 minutes' "
-                + "  AND b.target_time <= LOCALTIMESTAMP(0) + INTERVAL '24 hours' THEN b.booking_id END), "
-                + "COUNT(DISTINCT CASE WHEN b.target_time > LOCALTIMESTAMP(0) + INTERVAL '24 hours' THEN b.booking_id END), "
-                + "COUNT(DISTINCT CASE WHEN b.target_time < LOCALTIMESTAMP(0) - INTERVAL '15 minutes' "
-                + "  AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') >= LOCALTIMESTAMP(0) - INTERVAL '120 minutes' THEN b.booking_id END), "
-                + "COUNT(DISTINCT b.booking_id) "
-                + "FROM booking b LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
-                + "WHERE UPPER(BTRIM(b.status)) IN ('ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW')"
-                + where, params);
-        data.reservations.awaitingArrival = toInt(row[0]);
-        data.reservations.todayScheduled = toInt(row[1]);
-        data.reservations.advancePipeline = toInt(row[2]);
-        data.reservations.overdue = toInt(row[3]);
-        data.reservations.total = toInt(row[4]);
-    }
-
     private void loadPeopleMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
         List<Object> params = dateParams(filter);
         StringBuilder customerSql = new StringBuilder(
                 "SELECT COUNT(*) FROM customer c WHERE c.created_at >= ? AND c.created_at < ?");
         if (hasFacilityFilter(filter)) {
-            customerSql.append(" AND EXISTS (SELECT 1 FROM booking b").append(BOOKING_FACILITY_JOINS)
-                    .append(" WHERE b.customer_id = c.customer_id");
-            appendVehicleTypeFilter(customerSql, params, filter, "vt.vehicle_type_id");
+            customerSql.append(" AND EXISTS (SELECT 1 FROM vehicle bv WHERE bv.customer_id = c.customer_id");
+            appendVehicleTypeFilter(customerSql, params, filter, "bv.vehicle_type_id");
             customerSql.append(")");
         }
         data.customers = toInt(nativeScalar(em, customerSql.toString(), params));
@@ -175,60 +131,11 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         }
     }
 
-    private void loadSessionMetrics(EntityManager em, AnalyticsFilter filter, DashboardData data) {
-        Object[] row = querySessionSummary(em, filter);
-        data.sessions.total = toInt(row[0]);
-        data.sessions.active = toInt(row[1]);
-        data.sessions.completed = toInt(row[2]);
-        data.sessions.averageDurationMinutes = toBigDecimal(row[3]);
-    }
-
     private void loadReportSummary(EntityManager em, AnalyticsFilter filter, ReportData report) {
-        Object[] row = querySessionSummary(em, filter);
-        report.totalSessions = toInt(row[0]);
-        report.activeSessions = toInt(row[1]);
-        report.completedSessions = toInt(row[2]);
-        report.averageDurationMinutes = toBigDecimal(row[3]);
-    }
-
-    private Object[] querySessionSummary(EntityManager em, AnalyticsFilter filter) {
-        List<Object> params = dateParams(filter);
-        String filters = bookingFilters(filter, params);
-        return nativeSingleRow(em,
-                "SELECT COUNT(*), "
-                + "COALESCE(SUM(CASE WHEN UPPER(BTRIM(b.status)) = 'CHECKED_IN' THEN 1 ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN UPPER(BTRIM(b.status)) = 'COMPLETED' THEN 1 ELSE 0 END), 0), "
-                + "COALESCE(AVG(CASE WHEN UPPER(BTRIM(b.status)) = 'COMPLETED' AND b.departure_time IS NOT NULL "
-                + "  THEN CAST(EXTRACT(EPOCH FROM (b.departure_time - b.target_time)) / 60.0 AS numeric(18,2)) END), 0) "
-                + "FROM booking b" + BOOKING_FACILITY_JOINS
-                + " WHERE b.target_time >= ? AND b.target_time < ? "
-                + "AND UPPER(BTRIM(b.status)) IN ('CHECKED_IN', 'COMPLETED')" + filters, params);
-    }
-
-    private void loadActiveVehicles(EntityManager em, AnalyticsFilter filter, List<ActiveVehicleRow> target) {
-        List<Object> params = dateParams(filter);
-        StringBuilder sql = new StringBuilder(
-                "SELECT b.booking_id, COALESCE(NULLIF(bv.license_plate,''),'-'), "
-                + "TO_CHAR(b.target_time, 'YYYY-MM-DD HH24:MI:SS') "
-                + "FROM booking b" + BOOKING_FACILITY_JOINS
-                + " WHERE b.target_time >= ? AND b.target_time < ? AND UPPER(BTRIM(b.status)) = 'CHECKED_IN'");
-        appendVehicleTypeFilter(sql, params, filter, "vt.vehicle_type_id");
-        sql.append(" ORDER BY b.target_time DESC");
-        for (Object[] row : nativeRows(em, sql.toString(), params)) {
-            target.add(new ActiveVehicleRow(toInt(row[0]), toStr(row[1]), toStr(row[2])));
-        }
-    }
-
-    private void loadVehicleBreakdown(EntityManager em, AnalyticsFilter filter, List<NamedMetricRow> target) {
-        List<Object> params = dateParams(filter);
-        String filters = bookingFilters(filter, params);
-        for (Object[] row : nativeRows(em,
-                "SELECT COALESCE(vt.type_name, 'Unknown'), COUNT(*) FROM booking b" + BOOKING_FACILITY_JOINS
-                + " WHERE b.target_time >= ? AND b.target_time < ? "
-                + "AND UPPER(BTRIM(b.status)) IN ('CHECKED_IN', 'COMPLETED')" + filters
-                + " GROUP BY COALESCE(vt.type_name, 'Unknown') ORDER BY COUNT(*) DESC", params)) {
-            target.add(new NamedMetricRow(toStr(row[0]), toInt(row[1]), BigDecimal.ZERO));
-        }
+        report.totalSessions = 0;
+        report.activeSessions = 0;
+        report.completedSessions = 0;
+        report.averageDurationMinutes = BigDecimal.ZERO;
     }
 
     private void loadTimeBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
@@ -319,17 +226,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private void loadTimeBreakdown(EntityManager em, AnalyticsFilter filter, String grouping,
             List<TimeMetricRow> combined) {
-        String expression = timeExpression("b.target_time", grouping);
-        combined.addAll(bookingTimeRows(em, filter, expression, expression));
-    }
-
-    private String timeExpression(String column, String grouping) {
-        if ("WEEK".equals(grouping)) {
-            return "TO_CHAR(DATE_TRUNC('week', " + column + "), 'YYYY-MM-DD')";
-        }
-        if ("MONTH".equals(grouping)) return "TO_CHAR(" + column + ", 'YYYY-MM')";
-        if ("YEAR".equals(grouping)) return "TO_CHAR(" + column + ", 'YYYY')";
-        return "TO_CHAR(" + column + ", 'YYYY-MM-DD')";
+        // Booking session timelines removed with booking feature.
     }
 
     private void loadRecentActivities(EntityManager em, AnalyticsFilter filter, List<ActivityRow> target) {
@@ -348,22 +245,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
                 + "WHERE UPPER(sn.target_role) IN ('ALL','STAFF','MANAGER','ADMIN','USER') "
                 + "AND sn.created_at >= ? AND sn.created_at < ?) activity ORDER BY created_at DESC LIMIT 100",
                 repeatedDateParams(filter, 2)));
-
-        List<Object> bookingParams = dateParams(filter);
-        StringBuilder bookingSql = new StringBuilder(
-                "SELECT 'BOOKING-' || CAST(b.booking_id AS varchar(20)), 'USER', "
-                + "CASE WHEN b.created_by_staff_id IS NULL THEN 'CUSTOMER_BOOKING_CREATED' ELSE 'STAFF_BOOKING_CREATED' END, "
-                + "'Booking', CAST(b.booking_id AS varchar(20)), 'Booking #' || CAST(b.booking_id AS varchar(20)) || ' created', "
-                + "CONCAT('Plate ', COALESCE(v.license_plate,'-'), ', status ', b.status, ', source ', b.source_type), "
-                + "COALESCE(NULLIF(st.name,''), NULLIF(c.name,''), 'Customer'), "
-                + "TO_CHAR(b.created_at, 'YYYY-MM-DD HH24:MI:SS') FROM booking b "
-                + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
-                + "LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
-                + "LEFT JOIN staff st ON st.staff_id = b.created_by_staff_id "
-                + "WHERE b.created_at >= ? AND b.created_at < ? ");
-        appendVehicleTypeFilter(bookingSql, bookingParams, filter, "v.vehicle_type_id");
-        bookingSql.append(" ORDER BY b.created_at DESC LIMIT 100");
-        addActivityRows(target, nativeRows(em, bookingSql.toString(), bookingParams));
 
         addActivityRows(target, nativeRows(em,
                 "SELECT 'CUSTOMER-' || CAST(c.customer_id AS varchar(20)), 'USER', "
@@ -402,62 +283,8 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         return "OPERATIONS";
     }
 
-    private List<TimeMetricRow> bookingTimeRows(EntityManager em, AnalyticsFilter filter, String labelExpr, String groupExpr) {
-        List<Object> params = dateParams(filter);
-        String filters = bookingFilters(filter, params);
-        List<TimeMetricRow> result = new ArrayList<TimeMetricRow>();
-        for (Object[] row : nativeRows(em,
-                "SELECT " + labelExpr + ", COUNT(*) "
-                + "FROM booking b" + BOOKING_FACILITY_JOINS
-                + " WHERE b.target_time >= ? AND b.target_time < ? "
-                + "AND UPPER(BTRIM(b.status)) IN ('CHECKED_IN', 'COMPLETED')" + filters
-                + " GROUP BY " + groupExpr + " ORDER BY " + groupExpr, params)) {
-            result.add(new TimeMetricRow(toStr(row[0]), toInt(row[1]), BigDecimal.ZERO));
-        }
-        return result;
-    }
-
     private void loadNamedBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
-        List<NamedMetricRow> vehicleRows = namedBookingRows(em, filter, "COALESCE(vt.type_name, 'Unknown')");
-        report.byVehicleType.addAll(mergeNamedRows(vehicleRows));
-    }
-
-    private void addNamedRows(List<NamedMetricRow> target, List<Object[]> rows) {
-        for (Object[] row : rows) {
-            target.add(new NamedMetricRow(toStr(row[0]), toInt(row[1]), BigDecimal.ZERO));
-        }
-    }
-
-    private List<NamedMetricRow> mergeNamedRows(List<? extends NamedMetricRow> rows) {
-        Map<String, Integer> totals = new TreeMap<String, Integer>();
-        for (NamedMetricRow row : rows) {
-            Integer total = totals.get(row.label);
-            totals.put(row.label, Integer.valueOf((total == null ? 0 : total.intValue()) + row.count));
-        }
-        List<NamedMetricRow> result = new ArrayList<NamedMetricRow>(totals.size());
-        for (Map.Entry<String, Integer> entry : totals.entrySet()) {
-            result.add(new NamedMetricRow(entry.getKey(), entry.getValue().intValue(), BigDecimal.ZERO));
-        }
-        return result;
-    }
-
-    private List<NamedMetricRow> namedBookingRows(EntityManager em, AnalyticsFilter filter, String expr) {
-        List<Object> params = dateParams(filter);
-        String filters = bookingFilters(filter, params);
-        List<NamedMetricRow> result = new ArrayList<NamedMetricRow>();
-        addNamedRows(result, nativeRows(em,
-                "SELECT " + expr + ", COUNT(*) "
-                + "FROM booking b" + BOOKING_FACILITY_JOINS
-                + " WHERE b.target_time >= ? AND b.target_time < ? "
-                + "AND UPPER(BTRIM(b.status)) IN ('CHECKED_IN', 'COMPLETED')" + filters
-                + " GROUP BY " + expr + " ORDER BY " + expr, params));
-        return result;
-    }
-
-    private String bookingFilters(AnalyticsFilter filter, List<Object> params) {
-        StringBuilder sql = new StringBuilder();
-        appendVehicleTypeFilter(sql, params, filter, "vt.vehicle_type_id");
-        return sql.toString();
+        // Booking vehicle-type breakdowns removed with booking feature.
     }
 
     private static boolean hasFacilityFilter(AnalyticsFilter filter) {
@@ -509,25 +336,13 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         public int visitedVehicles, blacklistedAccounts, feedbacks;
     }
 
-    public static final class SessionMetrics {
-        public int total, active, completed;
-        public BigDecimal averageDurationMinutes = BigDecimal.ZERO;
-    }
-
-    public static final class ReservationMetrics {
-        public int total, awaitingArrival, todayScheduled, advancePipeline, overdue;
-    }
-
     public static final class DashboardData {
         public final String startDate, endDate;
         public int customers, vehicles;
         public final SystemTotals systemTotals = new SystemTotals();
         public final OperationalSignals operationalSignals = new OperationalSignals();
-        public final ReservationMetrics reservations = new ReservationMetrics();
-        public final SessionMetrics sessions = new SessionMetrics();
         public final List<NamedMetricRow> vehicleTypes = new ArrayList<NamedMetricRow>();
         public final List<NamedMetricRow> registeredVehicleTypes = new ArrayList<NamedMetricRow>();
-        public final List<ActiveVehicleRow> activeVehicles = new ArrayList<ActiveVehicleRow>();
         public final List<ActivityRow> activities = new ArrayList<ActivityRow>();
         public DashboardData(AnalyticsFilter filter) {
             startDate = filter.getStartDate().toString();
@@ -574,15 +389,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             this.id = id; this.category = category; this.action = action; this.targetType = targetType;
             this.targetId = targetId; this.title = title; this.detail = detail;
             this.actor = actor; this.createdAt = createdAt;
-        }
-    }
-
-    public static final class ActiveVehicleRow {
-        public final int bookingId;
-        public final String licensePlate, checkInTime;
-        public ActiveVehicleRow(int bookingId, String licensePlate, String checkInTime) {
-            this.bookingId = bookingId; this.licensePlate = licensePlate;
-            this.checkInTime = checkInTime;
         }
     }
 }

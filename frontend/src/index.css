@@ -300,7 +300,7 @@ label,
 }
 
 /* ── Cards & surfaces ──────────────────────────────────────────────── */
-:is(.card, .form-card, .panel, .bg-card-custom, .info-card, .booking-card, .email-card) {
+:is(.card, .form-card, .panel, .bg-card-custom, .info-card, .email-card) {
   border-color: rgba(228, 221, 211, 0.9);
   border-radius: var(--sp-radius);
   background-color: var(--sp-surface);

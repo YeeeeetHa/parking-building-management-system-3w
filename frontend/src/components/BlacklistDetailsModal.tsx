@@ -65,7 +65,7 @@ export default function BlacklistDetailsModal({
 
         <div className={styles.notificationModalBody}>
           <p className={styles.notificationModalLead}>
-            This account is currently restricted from using SmartParking booking services.
+            This account is currently restricted from using SmartParking services.
           </p>
           <div className={styles.notificationDetailGrid}>
             <div>

@@ -3,22 +3,17 @@ package dao;
 import dao.exceptions.IllegalOrphanException;
 import dao.exceptions.NonexistentEntityException;
 import dao.exceptions.PreexistingEntityException;
-import dto.Booking;
 import dto.Customer;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
-import javax.persistence.criteria.AbstractQuery;
 import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
 import javax.persistence.criteria.Expression;
 import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
-import javax.persistence.criteria.Subquery;
 import utils.JpaFactory;
 import utils.PasswordUtils;
 
@@ -63,16 +58,6 @@ public class CustomerJpaController extends BaseJpaDao<Customer, Integer> {
         public String status;
         public Date startDate;
         public Date endExclusive;
-        public Integer minBookings;
-    }
-
-    public static class ActivityCounts {
-        private final Map<Integer, Integer> bookingCounts = new HashMap<Integer, Integer>();
-
-        public int bookingsFor(Integer customerId) {
-            Integer value = bookingCounts.get(customerId);
-            return value == null ? 0 : value.intValue();
-        }
     }
 
     public int countDirectory(DirectoryFilter filter) {
@@ -81,7 +66,7 @@ public class CustomerJpaController extends BaseJpaDao<Customer, Integer> {
             CriteriaQuery<Long> cq = cb.createQuery(Long.class);
             Root<Customer> customer = cq.from(Customer.class);
             cq.select(cb.count(customer));
-            List<Predicate> predicates = directoryPredicates(cb, cq, customer, filter);
+            List<Predicate> predicates = directoryPredicates(cb, customer, filter);
             if (!predicates.isEmpty()) {
                 cq.where(predicates.toArray(new Predicate[0]));
             }
@@ -96,7 +81,7 @@ public class CustomerJpaController extends BaseJpaDao<Customer, Integer> {
             CriteriaQuery<Customer> cq = cb.createQuery(Customer.class);
             Root<Customer> customer = cq.from(Customer.class);
             cq.select(customer);
-            List<Predicate> predicates = directoryPredicates(cb, cq, customer, filter);
+            List<Predicate> predicates = directoryPredicates(cb, customer, filter);
             if (!predicates.isEmpty()) {
                 cq.where(predicates.toArray(new Predicate[0]));
             }
@@ -108,22 +93,7 @@ public class CustomerJpaController extends BaseJpaDao<Customer, Integer> {
         });
     }
 
-    public ActivityCounts countActivityByCustomerIds(List<Integer> ids) {
-        ActivityCounts counts = new ActivityCounts();
-        if (ids == null || ids.isEmpty()) {
-            return counts;
-        }
-        return withEm(em -> {
-            for (Object[] row : em.createQuery(
-                    "SELECT b.customer.customerId, COUNT(b) FROM Booking b WHERE b.customer.customerId IN :ids GROUP BY b.customer.customerId",
-                    Object[].class).setParameter("ids", ids).getResultList()) {
-                if (row[0] != null) counts.bookingCounts.put((Integer) row[0], toInt(row[1]));
-            }
-            return counts;
-        });
-    }
-
-    private List<Predicate> directoryPredicates(CriteriaBuilder cb, AbstractQuery<?> query,
+    private List<Predicate> directoryPredicates(CriteriaBuilder cb,
             Root<Customer> customer, DirectoryFilter filter) {
         List<Predicate> predicates = new ArrayList<Predicate>();
         if (filter == null) {
@@ -143,13 +113,6 @@ public class CustomerJpaController extends BaseJpaDao<Customer, Integer> {
         }
         if (filter.endExclusive != null) {
             predicates.add(cb.lessThan(customer.<Date>get("createdAt"), filter.endExclusive));
-        }
-        if (filter.minBookings != null) {
-            Subquery<Long> bookingCount = query.subquery(Long.class);
-            Root<Booking> booking = bookingCount.from(Booking.class);
-            bookingCount.select(cb.count(booking));
-            bookingCount.where(cb.equal(booking.get("customer"), customer));
-            predicates.add(cb.ge(bookingCount, filter.minBookings.longValue()));
         }
         return predicates;
     }

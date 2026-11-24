@@ -15,12 +15,6 @@ const CONFIG_API = ENDPOINTS.systemConfig
 
 // Predefined metadata for configurable system parameters
 const PARAMETERS = [
-  { key: 'EARLY_CHECK_IN_MINUTES', label: 'Early Check-In Window (Minutes)', description: 'Check-in opens this many minutes before the booked arrival time (for example, 30 means arrival minus 30 minutes).', type: 'number' },
-  { key: 'BOOKING_LEAD_MINUTES', label: 'Booking Lead Time (Minutes)', description: 'Minimum minutes before arrival that a booking must be created. The backend enforces this rule.', type: 'number', min: 1, max: 1440 },
-  { key: 'BOOKING_UI_BUFFER_MINUTES', label: 'Booking UI Buffer (Minutes)', description: 'Completion buffer shown in the customer UI. This buffer is already included inside the configured booking lead time.', type: 'number', min: 0, max: 1440 },
-  { key: 'GRACE_PERIOD_MINUTES', label: 'Arrival / Checkout Grace Window (Minutes)', description: 'Time of allowed late Check-in and Check-out (Minutes)', type: 'number' },
-  { key: 'MAX_OVERDUE_DAYS', label: 'Maximum Overdue Days', description: 'Days a vehicle can stay past departure before being flagged as abandoned.', type: 'number' },
-  { key: 'MAINTENANCE_MODE', label: 'Global Booking Gate Maintenance Lock', description: 'When TRUE, disables all customer-facing booking and shows a maintenance page.', type: 'select' },
   { key: 'FEEDBACK_ATTACHMENT_MAX_SIZE_MB', label: 'Feedback Attachment Max Size (MB)', description: 'Maximum file size for each image/video uploaded with customer feedback.', type: 'number', min: 1, max: 100 },
   { key: 'FEEDBACK_ATTACHMENT_MAX_COUNT', label: 'Feedback Attachment Max Count', description: 'Maximum number of files a customer can attach to a single feedback submission.', type: 'number', min: 1, max: 20 },
 ] as const
@@ -157,32 +151,18 @@ export default function AdminSystemConfigPage() {
               <p className="small text-muted m-0">{parameter.description}</p>
             </div>
             <div className="col-md-4 mt-2 mt-md-0">
-              {parameter.type === 'select' ? (
-                <select
-                  className="form-select"
-                  value={config[parameter.key] || 'FALSE'}
-                  disabled={configLoading || !isAdmin}
-                  onChange={(event) =>
-                    setConfig((values) => ({ ...values, [parameter.key]: event.target.value }))
-                  }
-                >
-                  <option value="TRUE">TRUE - System Lock Enabled</option>
-                  <option value="FALSE">FALSE - Portal Operations Active</option>
-                </select>
-              ) : (
-                <input
-                  className="form-control"
-                  type={parameter.type}
-                  value={config[parameter.key] || ''}
-                  min={'min' in parameter ? (parameter.min as number | string | undefined) : undefined}
-                  max={'max' in parameter ? (parameter.max as number | string | undefined) : undefined}
-                  step={'step' in parameter ? (parameter.step as number | string | undefined) : undefined}
-                  disabled={configLoading || !isAdmin}
-                  onChange={(event) =>
-                    setConfig((values) => ({ ...values, [parameter.key]: event.target.value }))
-                  }
-                />
-              )}
+              <input
+                className="form-control"
+                type={parameter.type}
+                value={config[parameter.key] || ''}
+                min={'min' in parameter ? (parameter.min as number | string | undefined) : undefined}
+                max={'max' in parameter ? (parameter.max as number | string | undefined) : undefined}
+                step={'step' in parameter ? (parameter.step as number | string | undefined) : undefined}
+                disabled={configLoading || !isAdmin}
+                onChange={(event) =>
+                  setConfig((values) => ({ ...values, [parameter.key]: event.target.value }))
+                }
+              />
             </div>
             <div className="col-md-2 mt-2 mt-md-0">
               <button

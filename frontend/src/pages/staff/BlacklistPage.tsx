@@ -42,7 +42,6 @@ type BlacklistReport = {
   licensePlate?: string | null
   reason: string
   evidenceUrl?: string | null
-  bookingId?: number | null
   status: ReportStatus
   reportedByName?: string | null
   createdAt?: string | null
@@ -152,11 +151,11 @@ export default function BlacklistPage() {
     return entries
       .map((entry) => ({
         key: `blacklist-${entry.blacklistId}`,
-        kind: 'VIOLATION',
+        kind: 'VIOLATION' as const,
         customerName: entry.customerName,
         email: entry.email,
         licensePlate: entry.licensePlate,
-        status: 'BLOCKED',
+        status: 'BLOCKED' as const,
         reason: entry.reason,
         updatedAt: entry.updatedAt || entry.createdAt,
         staffName: entry.updatedByName || entry.createdByName,
@@ -285,7 +284,6 @@ export default function BlacklistPage() {
       licensePlate: values.licensePlate.trim().toUpperCase(),
       reason: values.reason.trim(),
       evidenceUrl: values.evidenceUrl.trim(),
-      bookingId: values.bookingId.trim(),
     })
 
     setSubmitting(true)
@@ -544,7 +542,7 @@ export default function BlacklistPage() {
                   <td>
                     <strong className="text-dark">{report.customerName}</strong>
                     <div className="text-muted" style={{ fontSize: '0.72rem' }}>
-                      Report #{report.reportId}{report.bookingId ? ` · Booking #${report.bookingId}` : ''}
+                      Report #{report.reportId}
                     </div>
                   </td>
                   <td>
@@ -1005,8 +1003,7 @@ function ReportModal({ busy, close, submit }: { busy: boolean; close: () => void
             <textarea id="report-reason" name="reason" className={`form-control${errors.reason ? ' is-invalid' : ''}`} rows={4} maxLength={1000} required placeholder="Describe what happened, when it happened, and the applicable parking rule." />
             {errors.reason && <div className="invalid-feedback d-block">{errors.reason}</div>}
           </div>
-          <div className="col-md-8"><label className="form-label fw-semibold" htmlFor="report-evidence">Evidence URL <span className="text-muted fw-normal">(optional)</span></label><input id="report-evidence" name="evidenceUrl" className="form-control" type="url" maxLength={2000} placeholder="https://..." /></div>
-          <div className="col-md-4"><label className="form-label fw-semibold" htmlFor="report-booking">Booking ID <span className="text-muted fw-normal">(optional)</span></label><input id="report-booking" name="bookingId" className="form-control" type="number" min={1} step={1} /></div>
+          <div className="col-12"><label className="form-label fw-semibold" htmlFor="report-evidence">Evidence URL <span className="text-muted fw-normal">(optional)</span></label><input id="report-evidence" name="evidenceUrl" className="form-control" type="url" maxLength={2000} placeholder="https://..." /></div>
         </div>
       </div>
       <ModalFooter busy={busy} close={handleClose} label="Submit Report" />

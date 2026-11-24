@@ -138,11 +138,6 @@ export function canAccess(userRole: StaffRole | null, featureKey: string): boole
   const permissions: Record<string, StaffRole[]> = {
     admin_dashboard:       ['manager'],
     staff_dashboard:       ['admin', 'manager', 'staff', 'attendant'],
-    booking_list:          ['admin', 'manager', 'staff', 'attendant'],
-    manual_checkin:        ['admin', 'manager', 'staff'],
-    approve_booking:       ['admin', 'manager'],
-    edit_booking:          ['admin', 'manager'],
-    cancel_booking:        ['admin', 'manager'],
     feedback_view:         ['admin', 'manager'],
     feedback_update:       ['admin', 'manager'],
     system_config:         ['admin'],

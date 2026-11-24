@@ -1,20 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { formatDate, requestJson, apiUrl } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
-import { AdminPagination, Alert, Modal, AttachmentLightbox } from './adminShared'
+import { AdminPagination, Alert, AttachmentLightbox } from './adminShared'
 
 type VehicleOwner = {
   customerId: number
   name: string
   email: string
-}
-
-type OwnershipHistoryItem = {
-  historyId: number
-  oldOwnerName: string
-  newOwnerName: string
-  changedAt: string
-  notes: string
 }
 
 type VehicleRecord = {
@@ -27,14 +19,12 @@ type VehicleRecord = {
   registrationCard?: string
   createdAt: string
   owner: VehicleOwner | null
-  history: OwnershipHistoryItem[]
 }
 
 type VehicleDirectoryStats = {
   total: number
   cars: number
   motorbikes: number
-  disputed: number
 }
 
 type VehicleListResponse = {
@@ -57,7 +47,7 @@ type AlertState = {
 const VEHICLES_API = ENDPOINTS.vehicles.root
 const VEHICLE_PAGE_SIZE_OPTIONS = [10, 25, 50]
 const SEARCH_DEBOUNCE_MS = 300
-const EMPTY_STATS: VehicleDirectoryStats = { total: 0, cars: 0, motorbikes: 0, disputed: 0 }
+const EMPTY_STATS: VehicleDirectoryStats = { total: 0, cars: 0, motorbikes: 0 }
 
 function isAbortError(error: unknown) {
   return (
@@ -75,7 +65,6 @@ export default function AdminVehiclesPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
-  const [ownerFilter, setOwnerFilter] = useState('all')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [page, setPage] = useState(1)
@@ -88,7 +77,6 @@ export default function AdminVehiclesPage() {
   const hasActiveFilters = Boolean(
     searchQuery ||
     typeFilter !== 'all' ||
-    ownerFilter !== 'all' ||
     startDate ||
     endDate
   )
@@ -96,13 +84,9 @@ export default function AdminVehiclesPage() {
   const resetFilters = () => {
     setSearchQuery('')
     setTypeFilter('all')
-    setOwnerFilter('all')
     setStartDate('')
     setEndDate('')
   }
-
-  const [selectedVehicle, setSelectedVehicle] = useState<VehicleRecord | null>(null)
-  const [historyModalOpen, setHistoryModalOpen] = useState(false)
 
   const loadVehicles = useCallback(async (silent = false, signal?: AbortSignal) => {
     if (!silent) setLoading(true)
@@ -113,7 +97,6 @@ export default function AdminVehiclesPage() {
       const query = debouncedSearch.trim()
       if (query) params.set('q', query)
       if (typeFilter && typeFilter !== 'all') params.set('vehicleType', typeFilter)
-      if (ownerFilter && ownerFilter !== 'all') params.set('ownership', ownerFilter)
       if (startDate) params.set('startDate', startDate)
       if (endDate) params.set('endDate', endDate)
 
@@ -143,7 +126,7 @@ export default function AdminVehiclesPage() {
     } finally {
       if (!signal?.aborted && !silent) setLoading(false)
     }
-  }, [page, pageSize, debouncedSearch, typeFilter, ownerFilter, startDate, endDate])
+  }, [page, pageSize, debouncedSearch, typeFilter, startDate, endDate])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(searchQuery), SEARCH_DEBOUNCE_MS)
@@ -152,18 +135,13 @@ export default function AdminVehiclesPage() {
 
   useEffect(() => {
     setPage(1)
-  }, [debouncedSearch, typeFilter, ownerFilter, startDate, endDate, pageSize])
+  }, [debouncedSearch, typeFilter, startDate, endDate, pageSize])
 
   useEffect(() => {
     const controller = new AbortController()
     void loadVehicles(false, controller.signal)
     return () => controller.abort()
   }, [loadVehicles])
-
-  const openHistoryModal = (vehicle: VehicleRecord) => {
-    setSelectedVehicle(vehicle)
-    setHistoryModalOpen(true)
-  }
 
   return (
     <>
@@ -173,7 +151,7 @@ export default function AdminVehiclesPage() {
           <div>
             <h1 className="h3 mb-1 fw-bold text-dark">Registered Vehicles Directory</h1>
             <p className="text-muted small mb-0">
-              View and audit all registered customer vehicles, current owner details, and historical ownership disputes/transfers.
+              View and audit all registered customer vehicles and current owner details.
             </p>
           </div>
         </div>
@@ -224,25 +202,12 @@ export default function AdminVehiclesPage() {
               </div>
             </div>
           </div>
-          <div className="col-12 col-sm-6 col-md-3">
-            <div className="card border-0 shadow-sm rounded-4 p-3 h-100 bg-white">
-              <div className="d-flex align-items-center gap-3">
-                <div className="rounded-circle bg-danger bg-opacity-10 p-3 text-danger d-flex align-items-center justify-content-center" style={{ width: '50px', height: '50px' }}>
-                  <i className="bi bi-arrow-left-right fs-4"></i>
-                </div>
-                <div>
-                  <h6 className="text-muted small mb-1 fw-semibold">Ownership Transfers</h6>
-                  <h4 className="mb-0 fw-bold text-dark">{stats.disputed}</h4>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* Filters Panel */}
         <div className="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
           <div className="row g-3 mb-3">
-            <div className="col-12 col-md-6">
+            <div className="col-12 col-md-8">
               <label className="form-label text-muted small fw-semibold">Search Vehicles / Owners</label>
               <div className="input-group">
                 <span className="input-group-text bg-light border-0 text-muted"><i className="bi bi-search"></i></span>
@@ -255,7 +220,7 @@ export default function AdminVehiclesPage() {
                 />
               </div>
             </div>
-            <div className="col-6 col-md-3">
+            <div className="col-12 col-md-4">
               <label className="form-label text-muted small fw-semibold">Vehicle Type</label>
               <select
                 className="form-select bg-light border-0"
@@ -266,19 +231,6 @@ export default function AdminVehiclesPage() {
                 {vehicleTypes.map(t => (
                   <option key={t} value={t}>{t}</option>
                 ))}
-              </select>
-            </div>
-            <div className="col-6 col-md-3">
-              <label className="form-label text-muted small fw-semibold">Ownership Filter</label>
-              <select
-                className="form-select bg-light border-0"
-                value={ownerFilter}
-                onChange={(e) => setOwnerFilter(e.target.value)}
-              >
-                <option value="all">All Ownerships</option>
-                <option value="owned">Registered Owner Only</option>
-                <option value="unowned">Unowned / Walk-in</option>
-                <option value="history">Has Transfer History</option>
               </select>
             </div>
           </div>
@@ -393,12 +345,10 @@ export default function AdminVehiclesPage() {
                     <th className="py-3 border-0 text-muted small fw-bold text-uppercase">Current Owner</th>
                     <th className="py-3 border-0 text-muted small fw-bold text-uppercase">Registration Card</th>
                     <th className="py-3 border-0 text-muted small fw-bold text-uppercase">Registered On</th>
-                    <th className="py-3 border-0 text-muted small fw-bold text-uppercase text-center">Ownership History</th>
                   </tr>
                 </thead>
                 <tbody>
                   {vehicles.map((v) => {
-                    const hasHistory = v.history && v.history.length > 0
                     return (
                       <tr key={v.vehicleId} className="border-bottom border-light">
                         <td className="py-3 px-4 fw-semibold text-dark">
@@ -446,21 +396,6 @@ export default function AdminVehiclesPage() {
                         <td className="py-3 small text-muted">
                           {v.createdAt ? formatDate(v.createdAt) : '—'}
                         </td>
-                        <td className="py-3 text-center">
-                          <button
-                            type="button"
-                            className={`btn btn-sm rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1 ${
-                              hasHistory 
-                                ? 'btn-outline-danger' 
-                                : 'btn-outline-secondary'
-                            }`}
-                            onClick={() => openHistoryModal(v)}
-                            aria-label={`View ownership transfer history for ${v.licensePlate}`}
-                          >
-                            <i className="bi bi-clock-history"></i>
-                            <span>{hasHistory ? `History (${v.history.length})` : 'No History'}</span>
-                          </button>
-                        </td>
                       </tr>
                     )
                   })}
@@ -485,88 +420,6 @@ export default function AdminVehiclesPage() {
             </>
           )}
         </div>
-
-        {/* Ownership History Modal */}
-        {historyModalOpen && selectedVehicle && (
-          <Modal onClose={() => setHistoryModalOpen(false)} size="lg">
-            <div className="modal-header border-0 pb-0">
-              <h5 className="modal-title fw-bold text-dark">
-                Ownership History: <span className="font-monospace text-primary">{selectedVehicle.licensePlate}</span>
-              </h5>
-              <button type="button" className="btn-close" onClick={() => setHistoryModalOpen(false)} aria-label="Close"></button>
-            </div>
-            <div className="modal-body pt-3">
-              <div className="card bg-light border-0 rounded-4 p-3 mb-4">
-                <div className="row g-2 small">
-                  <div className="col-12 col-sm-6">
-                    <span className="text-muted fw-medium d-block">Vehicle Category:</span>
-                    <strong className="text-dark">{selectedVehicle.vehicleTypeName}</strong>
-                  </div>
-                  <div className="col-12 col-sm-6">
-                    <span className="text-muted fw-medium d-block">Model & Color:</span>
-                    <strong className="text-dark">{selectedVehicle.model || '—'} ({selectedVehicle.color || '—'})</strong>
-                  </div>
-                  <div className="col-12 col-sm-6">
-                    <span className="text-muted fw-medium d-block">Current Registered Owner:</span>
-                    <strong className="text-dark">{selectedVehicle.owner ? selectedVehicle.owner.name : 'Unowned / Walk-in'}</strong>
-                  </div>
-                  <div className="col-12 col-sm-6">
-                    <span className="text-muted fw-medium d-block">Original Registry Date:</span>
-                    <strong className="text-dark">{selectedVehicle.createdAt ? formatDate(selectedVehicle.createdAt) : '—'}</strong>
-                  </div>
-                </div>
-              </div>
-
-              <h6 className="fw-bold mb-3 text-secondary">Transfer & Dispute Logs</h6>
-              {!selectedVehicle.history || selectedVehicle.history.length === 0 ? (
-                <div className="text-center py-4 bg-light rounded-4">
-                  <i className="bi bi-shield-check text-success fs-2 d-block mb-1"></i>
-                  <p className="text-muted small mb-0">No ownership changes or dispute resolutions logged for this vehicle.</p>
-                </div>
-              ) : (
-                <div className="timeline-container ps-3 border-start border-2 border-primary border-opacity-20 ms-2">
-                  {selectedVehicle.history.map((h, idx) => (
-                    <div key={h.historyId} className="timeline-item position-relative mb-4">
-                      {/* Timeline dot */}
-                      <span className="position-absolute start-0 translate-middle rounded-circle bg-primary d-flex align-items-center justify-content-center" style={{ width: '12px', height: '12px', left: '-18px', top: '10px' }}></span>
-                      
-                      <div className="card border-0 shadow-sm rounded-4 p-3 bg-white">
-                        <div className="d-flex justify-content-between align-items-center mb-2">
-                          <span className="badge bg-primary bg-opacity-10 text-primary small px-2 py-1">
-                            Transfer #{selectedVehicle.history.length - idx}
-                          </span>
-                          <span className="text-muted small font-monospace">{formatDate(h.changedAt)}</span>
-                        </div>
-                        <div className="row g-2 mb-2 align-items-center">
-                          <div className="col-5 text-end text-muted small fw-medium truncate-text">
-                            {h.oldOwnerName || 'None'}
-                          </div>
-                          <div className="col-2 text-center text-primary fw-bold">
-                            <i className="bi bi-arrow-right-short fs-4"></i>
-                          </div>
-                          <div className="col-5 text-start text-dark fw-bold truncate-text">
-                            {h.newOwnerName}
-                          </div>
-                        </div>
-                        {h.notes && (
-                          <div className="mt-2 pt-2 border-top border-light">
-                            <span className="text-muted small fw-medium d-block">Notes:</span>
-                            <p className="text-secondary small mb-0 lh-base italic">{h.notes}</p>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="modal-footer border-0">
-              <button type="button" className="btn btn-secondary btn-sm px-4 rounded-pill" onClick={() => setHistoryModalOpen(false)}>
-                Close
-              </button>
-            </div>
-          </Modal>
-        )}
 
         {previewFile && (
           <AttachmentLightbox

@@ -2,11 +2,9 @@ package controller;
 
 import dao.StaffJpaController;
 import dao.VehicleJpaController;
-import dao.VehicleOwnershipHistoryJpaController;
 import dao.VehicletypeJpaController;
 import dto.Customer;
 import dto.Vehicle;
-import dto.VehicleOwnershipHistory;
 import dto.Vehicletype;
 import utils.AuthUtils;
 import utils.JpaFactory;
@@ -19,9 +17,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
@@ -30,11 +26,11 @@ import javax.servlet.http.HttpServletResponse;
 
 /**
  * Administrative controller for staff-led supervision and management of registered vehicles.
- * Provides endpoint functionalities for auditing vehicle directories and their ownership history.
+ * Provides endpoint functionalities for auditing vehicle directories.
  *
  * <p>Endpoints available:
  * <ul>
- *   <li>GET /api/v1/vehicles — retrieves a paginated directory of registered vehicles and their history</li>
+ *   <li>GET /api/v1/vehicles — retrieves a paginated directory of registered vehicles</li>
  * </ul>
  * </p>
  */
@@ -46,7 +42,6 @@ public class VehicleManagementController extends BaseHttpServlet {
     private static final long serialVersionUID = 1L;
 
     private final VehicleJpaController vehicleDao = JpaFactory.get(VehicleJpaController.class);
-    private final VehicleOwnershipHistoryJpaController historyDao = JpaFactory.get(VehicleOwnershipHistoryJpaController.class);
     private final VehicletypeJpaController vehicleTypeDao = JpaFactory.get(VehicletypeJpaController.class);
     private final SessionManager staffSessionStore = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
@@ -75,10 +70,6 @@ public class VehicleManagementController extends BaseHttpServlet {
             if (!vehicleType.isEmpty() && !"all".equalsIgnoreCase(vehicleType)) {
                 filter.vehicleTypeName = vehicleType;
             }
-            String ownership = trim(request.getParameter("ownership")).toLowerCase(Locale.ROOT);
-            if (!ownership.isEmpty() && !"all".equals(ownership)) {
-                filter.ownership = ownership;
-            }
             filter.startDate = parseDateParam(request.getParameter("startDate"), false);
             filter.endExclusive = parseDateParam(request.getParameter("endDate"), true);
 
@@ -95,13 +86,6 @@ public class VehicleManagementController extends BaseHttpServlet {
                     ? new ArrayList<Vehicle>()
                     : vehicleDao.findDirectoryPage(filter, firstResult, pageSize);
 
-            List<Integer> ids = new ArrayList<Integer>(vehicles.size());
-            for (Vehicle v : vehicles) {
-                if (v.getVehicleId() != null) {
-                    ids.add(v.getVehicleId());
-                }
-            }
-            Map<Integer, List<VehicleOwnershipHistory>> historyByVehicle = groupHistory(ids);
             VehicleJpaController.DirectoryStats stats = vehicleDao.loadDirectoryStats();
 
             List<String> vehicleTypes = new ArrayList<String>();
@@ -112,7 +96,7 @@ public class VehicleManagementController extends BaseHttpServlet {
             }
 
             JsonResponse.ok(response,
-                    "vehicles", JsonResponse.mapList(vehicles, v -> vehiclePayload(v, historyByVehicle.get(v.getVehicleId()))),
+                    "vehicles", JsonResponse.mapList(vehicles, this::vehiclePayload),
                     "page", page, "pageSize", pageSize,
                     "total", total, "totalPages", totalPages,
                     "stats", stats, "vehicleTypes", vehicleTypes);
@@ -122,7 +106,7 @@ public class VehicleManagementController extends BaseHttpServlet {
         }
     }
 
-    private Map<String, Object> vehiclePayload(Vehicle v, List<VehicleOwnershipHistory> history) {
+    private Map<String, Object> vehiclePayload(Vehicle v) {
         Integer typeId = 0;
         String typeName = "";
         if (v.getVehicleTypeId() != null) {
@@ -140,39 +124,13 @@ public class VehicleManagementController extends BaseHttpServlet {
                 "name", JsonResponse.str(owner.getName()),
                 "email", JsonResponse.str(owner.getEmail()));
 
-        List<Object> historyList = JsonResponse.mapList(history, h -> JsonResponse.obj(
-                "historyId", h.getHistoryId(),
-                "oldOwnerName", h.getOldCustomer() != null ? JsonResponse.str(h.getOldCustomer().getName()) : "None",
-                "newOwnerName", h.getNewCustomer() != null ? JsonResponse.str(h.getNewCustomer().getName()) : "None",
-                "changedAt", JsonResponse.fmtDate(h.getChangedAt(), "yyyy-MM-dd HH:mm:ss"),
-                "notes", JsonResponse.str(h.getNotes())));
-
         return JsonResponse.obj(
                 "vehicleId", v.getVehicleId(), "licensePlate", JsonResponse.str(v.getLicensePlate()),
                 "vehicleTypeId", typeId, "vehicleTypeName", JsonResponse.str(typeName),
                 "model", JsonResponse.str(v.getModel()), "color", JsonResponse.str(v.getColor()),
                 "registrationCard", JsonResponse.str(v.getRegistrationCard()),
                 "createdAt", JsonResponse.fmtDate(v.getCreatedAt(), "yyyy-MM-dd HH:mm:ss"),
-                "owner", ownerMap, "history", historyList);
-    }
-
-    private Map<Integer, List<VehicleOwnershipHistory>> groupHistory(List<Integer> ids) {
-        Map<Integer, List<VehicleOwnershipHistory>> grouped = new HashMap<Integer, List<VehicleOwnershipHistory>>();
-        if (ids == null || ids.isEmpty()) {
-            return grouped;
-        }
-        List<VehicleOwnershipHistory> rows = historyDao.findHistoryByVehicleIds(ids);
-        for (VehicleOwnershipHistory h : rows) {
-            if (h.getVehicle() == null || h.getVehicle().getVehicleId() == null) continue;
-            Integer vehicleId = h.getVehicle().getVehicleId();
-            List<VehicleOwnershipHistory> list = grouped.get(vehicleId);
-            if (list == null) {
-                list = new ArrayList<VehicleOwnershipHistory>();
-                grouped.put(vehicleId, list);
-            }
-            list.add(h);
-        }
-        return grouped;
+                "owner", ownerMap);
     }
 
     private Date parseDateParam(String raw, boolean endExclusive) {

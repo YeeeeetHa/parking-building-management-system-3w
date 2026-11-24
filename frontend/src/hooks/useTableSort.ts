@@ -45,8 +45,8 @@ export function useTableSort<T>(
             valA = a.create_at ?? a.created_at ?? a.createdAt ?? a.submittedAt ?? a.submitted_at ?? a.reportedAt
             valB = b.create_at ?? b.created_at ?? b.createdAt ?? b.submittedAt ?? b.submitted_at ?? b.reportedAt
           } else if (sortKey === 'id') {
-            valA = a.id ?? a.staff_id ?? a.customerId ?? a.bookingId ?? a.passId ?? a.planId ?? a.feedbackId ?? a.auditId ?? a.logId
-            valB = b.id ?? b.staff_id ?? b.customerId ?? b.bookingId ?? b.passId ?? b.planId ?? b.feedbackId ?? b.auditId ?? b.logId
+            valA = a.id ?? a.staff_id ?? a.customerId ?? a.passId ?? a.planId ?? a.feedbackId ?? a.auditId ?? a.logId
+            valB = b.id ?? b.staff_id ?? b.customerId ?? b.passId ?? b.planId ?? b.feedbackId ?? b.auditId ?? b.logId
           }
         }
       }

@@ -1,11 +1,10 @@
 /* Reliability & Accessibility Improvements: Enforced proper semantic ARIA roles across icons and interactive elements. Linked form inputs with descriptive hint/error blocks via aria-describedby for screen reader compatibility. */
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import SuccessOverlay from '../../components/SuccessOverlay'
-import CaptchaWidget from '../../components/booking/CaptchaWidget'
 import styles from './CustomerAuth.module.css'
 
 /**
@@ -40,12 +39,6 @@ export default function CustomerRegisterPage() {
   const [overlayShow, setOverlayShow] = useState(false)
   const [overlaySubtitle, setOverlaySubtitle] = useState('Redirecting you to sign in with your new account…')
 
-  // Math CAPTCHA before creating an account
-  const [captchaEnabled, setCaptchaEnabled] = useState(false)
-  const [captchaToken, setCaptchaToken] = useState('')
-  const [captchaQuestion, setCaptchaQuestion] = useState('')
-  const [captchaAnswer, setCaptchaAnswer] = useState('')
-
   // Auto-redirect if already logged in
   useEffect(() => {
     if (isAuthenticated) {
@@ -60,28 +53,6 @@ export default function CustomerRegisterPage() {
       return () => clearTimeout(timer)
     }
   }, [otpTimer])
-
-  /* ── CAPTCHA (security verification) ──────────────────────────────────── */
-  const loadCaptcha = useCallback(async () => {
-    try {
-      const res = await fetch(apiUrl(ENDPOINTS.public.captcha))
-      if (res.ok) {
-        const data = await res.json()
-        if (data.success) {
-          setCaptchaEnabled(data.captchaEnabled || false)
-          setCaptchaToken(data.captchaToken || '')
-          setCaptchaQuestion(data.question || '')
-          setCaptchaAnswer('')
-        }
-      }
-    } catch {
-      // CAPTCHA unavailable — registration will still be allowed
-    }
-  }, [])
-
-  useEffect(() => {
-    void loadCaptcha()
-  }, [loadCaptcha])
 
   // Send OTP to registration email
   const handleSendOtp = async () => {
@@ -162,10 +133,6 @@ export default function CustomerRegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validate()) return
-    if (captchaEnabled && !captchaAnswer.trim()) {
-      setErrorMsg('Please solve the security verification before creating your account.')
-      return
-    }
 
     setLoading(true)
     setErrorMsg('')
@@ -176,8 +143,6 @@ export default function CustomerRegisterPage() {
         email: email.trim().toLowerCase(),
         password: password,
         otp: otp.trim(),
-        captchaToken,
-        captchaAnswer: captchaAnswer.trim(),
       })
 
       const res = await fetch(apiUrl(ENDPOINTS.auth.customer.register), {
@@ -188,10 +153,7 @@ export default function CustomerRegisterPage() {
 
       const data = await res.json()
       if (res.ok && data.success) {
-        const hasOutstandingFee = data.outstandingFeeBlocked === true
-        setOverlaySubtitle(hasOutstandingFee
-          ? (data.warning || 'You have an outstanding unpaid parking fee. Sign in and settle it before booking.')
-          : 'Redirecting you to sign in with your new account…')
+        setOverlaySubtitle('Redirecting you to sign in with your new account…')
         setOverlayShow(true)
         setTimeout(() => {
           navigate('/customer/login', {
@@ -201,11 +163,9 @@ export default function CustomerRegisterPage() {
               identifier: email.trim().toLowerCase(),
             },
           })
-        }, hasOutstandingFee ? 4500 : 1500)
+        }, 1500)
       } else {
         setErrorMsg(data.message || 'Registration failed. Email may already be in use.')
-        // CAPTCHA tokens are single-use, so issue a fresh challenge on failure
-        void loadCaptcha()
       }
     } catch {
       setErrorMsg('Server connection error. Please try again later.')
@@ -226,7 +186,7 @@ export default function CustomerRegisterPage() {
         <div className={styles.headerWrap}>
           <div className={styles.logoBadge}>+</div>
           <h1 className={styles.title}>Create Account</h1>
-          <p className={styles.subtitle}>Register to unlock monthly passes and smart tracking</p>
+          <p className={styles.subtitle}>Register to manage your vehicles and portal account</p>
         </div>
 
         {errorMsg && (
@@ -375,16 +335,6 @@ export default function CustomerRegisterPage() {
             </div>
           </div>
           {passErr && <div id="reg-password-error" className={`${styles.errorText} mb-3`} aria-live="polite"><i aria-hidden="true" className="bi bi-x-circle"></i> {passErr}</div>}
-
-          {/* Security verification */}
-          {captchaEnabled && (
-            <CaptchaWidget
-              question={captchaQuestion}
-              answer={captchaAnswer}
-              onAnswerChange={setCaptchaAnswer}
-              onRefresh={loadCaptcha}
-            />
-          )}
 
           <button type="submit" className={`${styles.submitBtn} mt-2`} disabled={loading || overlayShow}>
             {loading ? (

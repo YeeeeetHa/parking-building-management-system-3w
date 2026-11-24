@@ -2,7 +2,6 @@ package dao;
 
 import dto.Customer;
 import dto.Vehicle;
-import dto.VehicleOwnershipHistory;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -16,7 +15,6 @@ import javax.persistence.criteria.Join;
 import javax.persistence.criteria.JoinType;
 import javax.persistence.criteria.Predicate;
 import javax.persistence.criteria.Root;
-import javax.persistence.criteria.Subquery;
 import utils.InputValidator;
 
 /**
@@ -69,7 +67,6 @@ public class VehicleJpaController extends BaseJpaDao<Vehicle, Integer> {
     public static class DirectoryFilter {
         public String queryText;
         public String vehicleTypeName;
-        public String ownership;
         public Date startDate;
         public Date endExclusive;
     }
@@ -78,7 +75,6 @@ public class VehicleJpaController extends BaseJpaDao<Vehicle, Integer> {
         public int total;
         public int cars;
         public int motorbikes;
-        public int disputed;
     }
 
     public int countDirectory(DirectoryFilter filter) {
@@ -125,9 +121,6 @@ public class VehicleJpaController extends BaseJpaDao<Vehicle, Integer> {
             stats.motorbikes = toInt(querySingle(em,
                     "SELECT COUNT(v) FROM Vehicle v WHERE LOWER(COALESCE(v.vehicleTypeId.typeName, '')) LIKE '%moto%' "
                     + "OR LOWER(COALESCE(v.vehicleTypeId.typeName, '')) LIKE '%bike%'", Long.class));
-            stats.disputed = toInt(querySingle(em,
-                    "SELECT COUNT(v) FROM Vehicle v WHERE EXISTS (SELECT 1 FROM VehicleOwnershipHistory h WHERE h.vehicle = v)",
-                    Long.class));
             return stats;
         });
     }
@@ -155,20 +148,6 @@ public class VehicleJpaController extends BaseJpaDao<Vehicle, Integer> {
         }
         if (filter.vehicleTypeName != null && !filter.vehicleTypeName.trim().isEmpty()) {
             predicates.add(cb.equal(vehicle.get("vehicleTypeId").get("typeName"), filter.vehicleTypeName.trim()));
-        }
-        if (filter.ownership != null) {
-            String ownership = filter.ownership.trim().toLowerCase(Locale.ROOT);
-            if ("owned".equals(ownership)) {
-                predicates.add(cb.isNotNull(vehicle.get("customerId")));
-            } else if ("unowned".equals(ownership)) {
-                predicates.add(cb.isNull(vehicle.get("customerId")));
-            } else if ("history".equals(ownership)) {
-                Subquery<Long> historyExists = query.subquery(Long.class);
-                Root<VehicleOwnershipHistory> history = historyExists.from(VehicleOwnershipHistory.class);
-                historyExists.select(cb.literal(1L));
-                historyExists.where(cb.equal(history.get("vehicle"), vehicle));
-                predicates.add(cb.exists(historyExists));
-            }
         }
         if (filter.startDate != null) {
             predicates.add(cb.greaterThanOrEqualTo(vehicle.<Date>get("createdAt"), filter.startDate));

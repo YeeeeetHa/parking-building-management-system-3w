@@ -209,6 +209,7 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
 
   /* ── Toggle Status (Deactivate / Activate) ──────── */
   async function handleToggleStatus(v: VehicleType, nextActive: boolean) {
+    if (!v.vehicleTypeId) return
     const actionLabel = nextActive ? 'reactivate' : 'deactivate'
     if (!confirm(`Are you sure you want to ${actionLabel} '${v.typeName}'?`)) return
     try {
@@ -394,7 +395,7 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
                 <div className="mb-3">
                   <label className="form-label fw-bold">Status</label>
                   <select name="isActive" className="form-select" defaultValue={editing.isActive !== false ? 'true' : 'false'}>
-                    <option value="true">Active (Enabled for booking)</option>
+                    <option value="true">Active</option>
                     <option value="false">Inactive (Disabled)</option>
                   </select>
                 </div>

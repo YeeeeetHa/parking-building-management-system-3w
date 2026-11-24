@@ -132,6 +132,6 @@ public class AuditlogJpaController extends BaseJpaDao<Auditlog, Integer> {
     }
 
     public void record(Integer staffId, String action, String targetType, String targetId, String detail) {
-        inTxVoid(em -> nativeUpdate(em, SQLCommands.INSERT_BOOKING_AUDIT, staffId, action, targetType, targetId, detail));
+        inTxVoid(em -> nativeUpdate(em, SQLCommands.INSERT_AUDIT_LOG, staffId, action, targetType, targetId, detail));
     }
 }
