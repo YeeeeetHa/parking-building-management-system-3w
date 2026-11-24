@@ -2,7 +2,6 @@ package test;
 
 import dao.BookingJpaController;
 import dto.Booking;
-import dto.Parkingslot;
 import dto.Vehicletype;
 import java.util.Date;
 import java.util.concurrent.ExecutorService;
@@ -94,7 +93,6 @@ public class BookingIntegrityTest {
         System.out.println("Running BookingJpaController integrity enforcement tests...");
         BookingJpaController bookingDao = JpaFactory.get(BookingJpaController.class);
 
-        int testSlotId = 1;
         int testVehicleTypeId = 2; // Sedan/Car
 
         cleanupTestBookings();
@@ -105,22 +103,22 @@ public class BookingIntegrityTest {
         Date departure = new Date(now.getTime() + 4 * 3600 * 1000L);
 
         // 1. Create base booking
-        Booking b1 = createMockBooking(testSlotId, testVehicleTypeId, arrival, departure, "test_plate_1", "test@example.com");
-        int res1 = bookingDao.createAdvanceBooking(b1, null, null);
+        Booking b1 = createMockBooking(testVehicleTypeId, arrival, departure, "test_plate_1", "test@example.com");
+        int res1 = bookingDao.createAdvanceBooking(b1);
         if (res1 <= 0) {
             throw new AssertionError("Failed to create base test booking. Code: " + res1);
         }
 
         // 2. Test license plate overlap check
-        Booking b2 = createMockBooking(testSlotId, testVehicleTypeId, arrival, departure, "test_plate_1", "other@example.com");
-        int res2 = bookingDao.createAdvanceBooking(b2, null, null);
+        Booking b2 = createMockBooking(testVehicleTypeId, arrival, departure, "test_plate_1", "other@example.com");
+        int res2 = bookingDao.createAdvanceBooking(b2);
         if (res2 != -2) {
             throw new AssertionError("License plate overlap validation failed. Expected -2 (conflict), got: " + res2);
         }
 
         // 3. Test customer overlap check (same email during same window)
-        Booking b3 = createMockBooking(testSlotId + 1, testVehicleTypeId, arrival, departure, "test_plate_2", "test@example.com");
-        int res3 = bookingDao.createAdvanceBooking(b3, null, null);
+        Booking b3 = createMockBooking(testVehicleTypeId, arrival, departure, "test_plate_2", "test@example.com");
+        int res3 = bookingDao.createAdvanceBooking(b3);
         if (res3 != -4) {
             throw new AssertionError("Customer time overlap validation failed. Expected -4 (conflict), got: " + res3);
         }
@@ -128,11 +126,11 @@ public class BookingIntegrityTest {
         // 4. Test active bookings limit (limit is 5)
         int createdCount = 1;
         for (int i = 2; i <= 6; i++) {
-            Booking bLimit = createMockBooking(testSlotId + i, testVehicleTypeId, 
-                    new Date(now.getTime() + (i * 10) * 3600 * 1000L), 
-                    new Date(now.getTime() + (i * 10 + 2) * 3600 * 1000L), 
+            Booking bLimit = createMockBooking(testVehicleTypeId,
+                    new Date(now.getTime() + (i * 10) * 3600 * 1000L),
+                    new Date(now.getTime() + (i * 10 + 2) * 3600 * 1000L),
                     "test_plate_" + i, "test@example.com");
-            int resLimit = bookingDao.createAdvanceBooking(bLimit, null, null);
+            int resLimit = bookingDao.createAdvanceBooking(bLimit);
             if (resLimit > 0) {
                 createdCount++;
             } else if (resLimit == -3) {
@@ -158,9 +156,9 @@ public class BookingIntegrityTest {
             final int index = i;
             executor.submit(() -> {
                 try {
-                    Booking concurrentBooking = createMockBooking(testSlotId, testVehicleTypeId, arrival, departure, 
-                            "plate_conc_" + index, "conc_" + index + "@example.com");
-                    int res = bookingDao.createAdvanceBooking(concurrentBooking, null, null);
+                    Booking concurrentBooking = createMockBooking(testVehicleTypeId, arrival, departure,
+                            "plate_conc_shared", "conc_" + index + "@example.com");
+                    int res = bookingDao.createAdvanceBooking(concurrentBooking);
                     if (res > 0) {
                         successCount.incrementAndGet();
                     } else {
@@ -186,7 +184,7 @@ public class BookingIntegrityTest {
         }
     }
 
-    private static Booking createMockBooking(int slotId, int vtId, Date arrival, Date departure, String plate, String email) {
+    private static Booking createMockBooking(int vtId, Date arrival, Date departure, String plate, String email) {
         Booking b = new Booking();
         b.setCustomerName("Test Customer");
         b.setCustomerEmail(email);
@@ -195,10 +193,6 @@ public class BookingIntegrityTest {
         Vehicletype vt = new Vehicletype();
         vt.setVehicleTypeId(vtId);
         b.setVehicleTypeId(vt);
-
-        Parkingslot ps = new Parkingslot();
-        ps.setSlotId(slotId);
-        b.setSlotId(ps);
 
         b.setTargetTime(arrival);
         b.setDepartureTime(departure);

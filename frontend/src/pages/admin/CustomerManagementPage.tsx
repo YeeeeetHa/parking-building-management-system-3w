@@ -20,7 +20,7 @@ type CustomerSummary = {
 
 type CustomerBooking = {
   bookingId: number
-  slotCode: string
+  vehicleTypeName?: string
   licensePlate: string
   targetTime: string
   departureTime: string
@@ -1066,7 +1066,7 @@ export default function CustomerManagementPage() {
                       <thead className="bg-light text-secondary sticky-top">
                         <tr>
                           <th className="py-2 ps-3">Booking ID</th>
-                          <th className="py-2">Plate & Slot</th>
+                          <th className="py-2">Plate &amp; Vehicle Type</th>
                           <th className="py-2">Schedule</th>
                           <th className="py-2">Booking Type / Source</th>
                           <th className="py-2 text-center pe-3">State</th>
@@ -1078,7 +1078,9 @@ export default function CustomerManagementPage() {
                             <td className="ps-3 fw-bold text-secondary">#{b.bookingId}</td>
                             <td>
                               <span className="font-monospace fw-bold text-dark d-block">{b.licensePlate}</span>
-                              <span className="text-muted small">Slot: {b.slotCode}</span>
+                              {b.vehicleTypeName ? (
+                                <span className="text-muted small">Type: {b.vehicleTypeName}</span>
+                              ) : null}
                             </td>
                             <td>
                               <div className="text-dark">{formatDate(b.targetTime)}</div>

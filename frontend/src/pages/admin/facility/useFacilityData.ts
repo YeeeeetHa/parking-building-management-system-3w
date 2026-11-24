@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { requestJson } from '../adminApi'
-import type { Building, Floor, Area, Slot, VehicleType } from './types'
+import type { VehicleType } from './types'
 import { BASE } from './types'
 
 export interface FacilityData {
-  buildings: Building[]
-  floors: Floor[]
-  areas: Area[]
-  slots: Slot[]
   vehicleTypes: VehicleType[]
   loading: boolean
   alert: { message: string; type: 'danger' | 'success' } | null
@@ -16,15 +12,9 @@ export interface FacilityData {
 }
 
 /**
- * Central hook for all facility hierarchy data fetching.
- * Owns the entity arrays and the global alert state so tab components
- * only need to receive props, not manage their own data loading.
+ * Data-fetching hook for vehicle types management.
  */
 export function useFacilityData(): FacilityData {
-  const [buildings, setBuildings] = useState<Building[]>([])
-  const [floors, setFloors] = useState<Floor[]>([])
-  const [areas, setAreas] = useState<Area[]>([])
-  const [slots, setSlots] = useState<Slot[]>([])
   const [vehicleTypes, setVehicleTypes] = useState<VehicleType[]>([])
   const [loading, setLoading] = useState(true)
   const [alert, setAlert] = useState<{ message: string; type: 'danger' | 'success' } | null>(null)
@@ -37,21 +27,10 @@ export function useFacilityData(): FacilityData {
   const loadAll = useCallback(async () => {
     setLoading(true)
     try {
-      const [bs, fs, as, ss, vts] = await Promise.all([
-        requestJson<Building[]>(`${BASE}/buildings`),
-        requestJson<Floor[]>(`${BASE}/floors`),
-        requestJson<Area[]>(`${BASE}/areas`),
-        requestJson<Slot[]>(`${BASE}/slots`),
-        requestJson<VehicleType[]>(`${BASE}/vehicle-types`),
-      ])
-
-      setBuildings(Array.isArray(bs) ? bs : [])
-      setFloors(Array.isArray(fs) ? fs : [])
-      setAreas(Array.isArray(as) ? as : [])
-      setSlots(Array.isArray(ss) ? ss : [])
+      const vts = await requestJson<VehicleType[]>(`${BASE}/vehicle-types`)
       setVehicleTypes(Array.isArray(vts) ? vts : [])
     } catch (e) {
-      showAlert(e instanceof Error ? e.message : 'Could not load facility data', 'danger')
+      showAlert(e instanceof Error ? e.message : 'Could not load vehicle types', 'danger')
     } finally {
       setLoading(false)
     }
@@ -61,5 +40,5 @@ export function useFacilityData(): FacilityData {
     void loadAll()
   }, [loadAll])
 
-  return { buildings, floors, areas, slots, vehicleTypes, loading, alert, loadAll, showAlert }
+  return { vehicleTypes, loading, alert, loadAll, showAlert }
 }

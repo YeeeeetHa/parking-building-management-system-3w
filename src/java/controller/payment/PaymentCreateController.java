@@ -12,13 +12,12 @@ import javax.servlet.http.HttpServletResponse;
 import dao.TicketJpaController.TicketView;
 import dto.Booking;
 import dto.Customer;
-import dto.Parkingslot;
 import dto.Vehicletype;
 import utils.InputValidator;
 import utils.JsonResponse;
 
 /**
- * Creates a free slot booking and issues a parking QR ticket.
+ * Creates a free booking and issues a parking QR ticket.
  */
 @WebServlet(name = "PaymentCreateController", urlPatterns = { "/api/v1/public/bookings" })
 public class PaymentCreateController extends BaseHttpServlet {
@@ -41,9 +40,6 @@ public class PaymentCreateController extends BaseHttpServlet {
         String customerEmail = PaymentSupport.trim(request.getParameter("customerEmail"));
         String licensePlate = PaymentSupport.trim(request.getParameter("licensePlate"));
         Integer vehicleType = PaymentSupport.parseInteger(request.getParameter("vehicleType"));
-        Integer slotId = PaymentSupport.parseInteger(request.getParameter("slotId"));
-        Integer holdId = PaymentSupport.parseInteger(request.getParameter("holdId"));
-        String holdToken = PaymentSupport.trim(request.getParameter("holdToken"));
 
         if (PaymentSupport.captchaEnabled()) {
             String captchaToken = PaymentSupport.trim(request.getParameter("captchaToken"));
@@ -57,7 +53,7 @@ public class PaymentCreateController extends BaseHttpServlet {
         }
 
         if (PaymentSupport.blank(customerName) || PaymentSupport.blank(customerEmail)
-                || PaymentSupport.blank(licensePlate) || vehicleType == null || slotId == null) {
+                || PaymentSupport.blank(licensePlate) || vehicleType == null) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Missing fields.");
             return;
         }
@@ -137,7 +133,6 @@ public class PaymentCreateController extends BaseHttpServlet {
         }
 
         try {
-            PaymentSupport.holdDao().expireSlotHolds();
             Booking booking = new Booking();
             booking.setCustomerName(customerName);
             booking.setCustomerEmail(customerEmail);
@@ -154,13 +149,12 @@ public class PaymentCreateController extends BaseHttpServlet {
             booking.setSourceType("CUSTOMER");
             booking.setLicensePlate(licensePlate.toUpperCase());
             booking.setVehicleTypeId(new Vehicletype(vehicleType));
-            booking.setSlotId(new Parkingslot(slotId));
             booking.setTargetTime(targetTime);
             booking.setDepartureTime(departureTime);
             booking.setStatus("active");
             booking.setCreatedAt(new Date());
 
-            int bookingId = PaymentSupport.bookingDao().createAdvanceBooking(booking, holdId, holdToken);
+            int bookingId = PaymentSupport.bookingDao().createAdvanceBooking(booking);
             if (bookingId == -6) {
                 JsonResponse.errorCode(response, HttpServletResponse.SC_FORBIDDEN, "BLACKLISTED_CUSTOMER",
                         "This email address or license plate is not allowed to make a booking. "
@@ -185,7 +179,7 @@ public class PaymentCreateController extends BaseHttpServlet {
             }
             if (bookingId <= 0) {
                 JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
-                        "That slot was just taken. Please pick another one.");
+                        "Unable to confirm booking. Please try again.");
                 return;
             }
 

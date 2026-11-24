@@ -26,7 +26,7 @@ import {
 const navItems = [
   ['/admin/dashboard', 'bi-grid-1x2-fill', 'System Overview', ['manager']],
   ['/admin/bookings', 'bi-calendar-check-fill', 'Bookings', ['manager', 'staff', 'attendant']],
-  ['/admin/facility', 'bi-buildings-fill', 'Facility Management', ['admin']],
+  ['/admin/facility', 'bi-car-front-fill', 'Vehicle Types', ['admin']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager']],
   ['/admin/vehicles', 'bi-car-front-fill', 'Registered Vehicles', ['manager']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
@@ -60,9 +60,8 @@ function upcomingWhen(row: StaffAssignment): string {
 function shiftChipLabel(data: MyCurrentResponse | null): { text: string; live: boolean } {
   if (!data) return { text: 'My Schedule', live: false }
   if (data.current) {
-    const loc = data.current.floorCode || data.current.areaCode || data.current.buildingCode || ''
     const hours = formatRangeClock(data.current.startAt, data.current.endAt)
-    return { text: loc ? `On duty · ${loc} · ${hours}` : `On duty · ${hours}`, live: true }
+    return { text: `On duty · ${hours}`, live: true }
   }
   if (data.next) return { text: `Next · ${upcomingWhen(data.next)}`, live: false }
   return { text: 'Off today', live: false }

@@ -18,7 +18,7 @@ import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
- * Shift assignment of a staff/attendant to an exclusive spatial scope (building, floor, or area).
+ * Shift assignment of a staff/attendant.
  * Maps to {@code staff_assignment}.
  */
 @Entity
@@ -43,18 +43,6 @@ public class Staffassignment implements Serializable {
     @JoinColumn(name = "assigned_by_staff_id", referencedColumnName = "staff_id")
     @ManyToOne(optional = false)
     private Staff assignedByStaffId;
-
-    @JoinColumn(name = "building_id", referencedColumnName = "building_id")
-    @ManyToOne(optional = true)
-    private Building buildingId;
-
-    @JoinColumn(name = "floor_id", referencedColumnName = "floor_id")
-    @ManyToOne(optional = true)
-    private Floor floorId;
-
-    @JoinColumn(name = "area_id", referencedColumnName = "area_id")
-    @ManyToOne(optional = true)
-    private Parkingarea areaId;
 
     @JoinColumn(name = "shift_template_id", referencedColumnName = "shift_template_id")
     @ManyToOne(optional = true)
@@ -90,19 +78,6 @@ public class Staffassignment implements Serializable {
     @Column(name = "updated_at")
     @Temporal(TemporalType.TIMESTAMP)
     private Date updatedAt = new Date();
-
-    public Building resolveEffectiveBuilding() {
-        if (buildingId != null) {
-            return buildingId;
-        }
-        if (floorId != null && floorId.getBuildingId() != null) {
-            return floorId.getBuildingId();
-        }
-        if (areaId != null && areaId.getFloorId() != null) {
-            return areaId.getFloorId().getBuildingId();
-        }
-        return null;
-    }
 
     @Override
     public int hashCode() {

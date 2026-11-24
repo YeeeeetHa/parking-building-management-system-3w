@@ -26,14 +26,12 @@ export default function AdminBookingPage() {
     cancelModalOpen, setCancelModalOpen, cancelIds, cancelReason, cancelError,
     setCancelReason, submitCancel, openSingleCancel, skippedCancelCount,
     editModalOpen, setEditModalOpen, editingBooking,
-    editSlotId, setEditSlotId,
     editCustomerName, setEditCustomerName,
     editCustomerEmail, setEditCustomerEmail,
     editTargetTime, setEditTargetTime,
     editDepartureTime, setEditDepartureTime,
     editReason, setEditReason,
     editError,
-    availableSlots,
     initiateEdit, submitEdit,
     sortKey, sortDir, handleSort,
     submitting,
@@ -144,8 +142,6 @@ export default function AdminBookingPage() {
         customerEmail={editCustomerEmail}
         targetTime={editTargetTime}
         departureTime={editDepartureTime}
-        slotId={editSlotId}
-        availableSlots={availableSlots}
         reason={editReason}
         error={editError}
         submitting={submitting}
@@ -154,7 +150,6 @@ export default function AdminBookingPage() {
         onCustomerEmailChange={setEditCustomerEmail}
         onTargetTimeChange={setEditTargetTime}
         onDepartureTimeChange={setEditDepartureTime}
-        onSlotChange={setEditSlotId}
         onReasonChange={setEditReason}
         onSubmit={submitEdit}
       />

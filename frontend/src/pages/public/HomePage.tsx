@@ -1,10 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { LayoutGroup, motion, useReducedMotion } from 'framer-motion'
-import { useSlotSummary } from '../../hooks/useSlotSummary'
 import { useCustomerAuth, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth, clearAuth } from '../../hooks/useAuth'
-import type { SlotSummary } from '../../types/slot'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
 import { pageEase } from '../../motion/presets'
 import styles from './HomePage.module.css'
@@ -13,7 +11,6 @@ import styles from './HomePage.module.css'
 const NAV_SECTIONS = [
   { id: '', label: 'Home' },
   { id: 'about', label: 'About' },
-  { id: 'parking-status', label: 'Status' },
   { id: 'features', label: 'Features' },
   { id: 'contact', label: 'Contact' },
 ] as const
@@ -24,21 +21,14 @@ const FEATURES = [
     bg: 'var(--sp-primary-soft)',
     color: 'var(--sp-link)',
     title: 'Hassle-Free Check-In',
-    desc: 'Drive in and get your QR out to check in.',
-  },
-  {
-    icon: 'bi-broadcast-pin',
-    bg: 'var(--sp-primary-soft)',
-    color: 'var(--sp-link)',
-    title: 'Real-Time Slot Monitoring',
-    desc: 'Current availability across all parking zones updates every 15 seconds directly from the database - no manual refresh needed.',
+    desc: 'Drive in and present your QR code at the gate to check in.',
   },
   {
     icon: 'bi-calendar-check-fill',
     bg: '#fff7ed',
     color: '#ea580c',
     title: 'Advance Booking',
-    desc: 'Allow customers to reserve a parking slot ahead of time via the customer portal, reducing wait times and improving turnover.',
+    desc: 'Allow customers to reserve parking ahead of time via the customer portal, reducing wait times and improving turnover.',
   },
   {
     icon: 'bi-qr-code-scan',
@@ -47,13 +37,7 @@ const FEATURES = [
     title: 'QR Code Entry',
     desc: 'Scan your booking QR code at the gate for instant access - no need to queue at the booth or interact with staff on arrival.',
   },
-
 ] as const
-
-/* ── Helpers ────────────────────────────────────────────────────── */
-function formatTime(date: Date): string {
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-}
 
 /* ===================================================================
    PUBLIC HOME PAGE
@@ -82,7 +66,6 @@ export default function HomePage() {
   }, [])
 
   /* ── API hooks ──────────────────────────────────────────────── */
-  // Fetches customer authentication state and real-time parking slot summary.
   const { customer, isAuthenticated: isCustomerAuthenticated } = useCustomerAuth()
   const { role: staffRole, isAuthenticated: isStaffAuthenticated } = useAuth()
   const dashboardPath = staffRole === 'admin'
@@ -90,7 +73,6 @@ export default function HomePage() {
     : staffRole === 'staff' || staffRole === 'attendant'
       ? '/staff/dashboard'
       : '/admin/dashboard'
-  const { data: slotData, error: slotError, loading: slotLoading, lastUpdated } = useSlotSummary()
   const reduceMotion = useReducedMotion() === true
 
   /* ── Scroll spy ─────────────────────────────────────────────── */
@@ -251,10 +233,7 @@ export default function HomePage() {
       observer.disconnect()
       mo.disconnect()
     }
-  }, [slotData])
-
-  /* ── Animated counters ──────────────────────────────────────── */
-  const animatedValues = useAnimatedCounts(slotData)
+  }, [])
 
   /* =================================================================
      RENDER
@@ -346,7 +325,7 @@ export default function HomePage() {
                       role="menuitem"
                       onClick={() => setServicesOpen(false)}
                     >
-                      Book a Slot
+                      Book Parking
                     </Link>
                     <Link to="/customer/track" className={styles.serviceItem} role="menuitem" onClick={() => setServicesOpen(false)}>
                       Track Your Booking
@@ -567,15 +546,15 @@ export default function HomePage() {
               Smart Parking <span>for Every Driver</span>
             </h1>
             <p className={styles.heroPAnim}>
-              Real-time slot tracking, QR entry control, and zone management - all in one unified
-              platform built for modern parking facilities.
+              Advance parking reservations, QR entry control, and vehicle tracking - all in one unified
+              platform built for modern parking operations.
             </p>
             <div className={`${styles.heroCta} ${styles.heroCtaAnim}`}>
               {isStaffAuthenticated ? (
                 staffRole === 'admin' ? (
                   <>
                     <Link to="/admin/facility" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                      <i className="bi bi-grid-3x3-gap-fill" /> Facility & Slots
+                      <i className="bi bi-car-front-fill" /> Vehicle Types
                     </Link>
                     <Link to="/admin/staff-management" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
                       <i className="bi bi-people-fill" /> Staff Management
@@ -615,7 +594,7 @@ export default function HomePage() {
               ) : isCustomerAuthenticated ? (
                 <>
                   <Link to="/customer/book" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                    <i className="bi bi-calendar2-check-fill" /> Book a Parking Slot
+                    <i className="bi bi-calendar2-check-fill" /> Book Parking
                   </Link>
                   <Link to="/customer/dashboard" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
                     <i className="bi bi-speedometer2" /> My Dashboard
@@ -627,18 +606,14 @@ export default function HomePage() {
               ) : (
                 <>
                   <Link to="/customer/book" className={`${styles.ctaBtn} ${styles.ctaPrimary}`}>
-                    <i className="bi bi-calendar2-check-fill" /> Book a Slot Now
+                    <i className="bi bi-calendar2-check-fill" /> Book Now
                   </Link>
                   <Link to="/customer/track" className={`${styles.ctaBtn} ${styles.ctaSky}`}>
                     <i className="bi bi-search" /> Track Your Booking
                   </Link>
-                  <a
-                    href="#parking-status"
-                    className={`${styles.ctaBtn} ${styles.ctaGhost}`}
-                    onClick={(e) => handleSectionScroll(e, 'parking-status')}
-                  >
-                    <i className="bi bi-broadcast-pin" /> View Live Availability
-                  </a>
+                  <Link to="/customer/entry" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
+                    <i className="bi bi-person-badge" /> Customer Portal
+                  </Link>
                 </>
               )}
             </div>
@@ -654,9 +629,8 @@ export default function HomePage() {
               <h2>Welcome to SmartParking</h2>
               <p>
                 Welcome to the SmartParking Management Platform - a modern solution built for
-                efficient, real-time parking lot control. Our system provides full visibility into
-                slot availability, vehicle tracking, and QR gate verification across all
-                zones.
+                efficient, real-time parking operations. Our system streamlines online booking,
+                vehicle tracking, and QR gate verification.
               </p>
               <p>
                 Whether you're a driver looking for available space or a staff member managing daily
@@ -680,152 +654,6 @@ export default function HomePage() {
       </section>
 
       {/* ── PARKING STATUS ───────────────────────────────────────── */}
-      <section className={styles.statsSection} id="parking-status">
-        <div className="container">
-          <div
-            className={`d-flex justify-content-between align-items-end mb-4 flex-wrap gap-3 ${styles.frameReveal}`}
-          >
-            <div>
-              <h2
-                className="fw-bold m-0"
-                style={{ fontSize: '1.6rem', fontFamily: 'var(--heading)' }}
-              >
-                System Capacity
-              </h2>
-            </div>
-            <span className={styles.lastUpdated}>
-              {slotLoading ? (
-                <>
-                  <span
-                    className="spinner-grow spinner-grow-sm text-success"
-                    style={{ width: 8, height: 8 }}
-                  />
-                  Loading metrics...
-                </>
-              ) : slotError ? (
-                <span className="text-danger">
-                  <i className="bi bi-exclamation-triangle-fill me-1" />
-                  DB Sync Failed
-                </span>
-              ) : (
-                <>
-                  <i className="bi bi-clock-history" style={{ color: 'var(--sp-primary)' }} />
-                  Synced: {lastUpdated ? formatTime(lastUpdated) : '--:--:--'}
-                </>
-              )}
-            </span>
-          </div>
-
-          {/* Stat cards */}
-          <div className="row g-4 mb-4">
-            <div className={`col-md-4 ${styles.frameReveal}`}>
-              <div className={`${styles.statCard} ${styles.scGreen}`}>
-                <div>
-                  <span className="text-secondary fw-semibold small text-uppercase d-block mb-1">
-                    Available Spaces
-                  </span>
-                  <h2 className="display-5 fw-bold text-dark my-1">{animatedValues.available}</h2>
-                  <p className="text-success small mb-0">
-                    <i className="bi bi-check-circle-fill me-1" />
-                    Ready for parking
-                  </p>
-                </div>
-                <div
-                  className={styles.statIconBox}
-                  style={{ background: '#f0fdf4', color: '#22c55e' }}
-                >
-                  <i className="bi bi-unlock-fill" />
-                </div>
-              </div>
-            </div>
-            <div className={`col-md-4 ${styles.frameReveal}`}>
-              <div className={`${styles.statCard} ${styles.scRed}`}>
-                <div>
-                  <span className="text-secondary fw-semibold small text-uppercase d-block mb-1">
-                    Occupied Spaces
-                  </span>
-                  <h2 className="display-5 fw-bold text-dark my-1">{animatedValues.occupied}</h2>
-                  <p className="text-danger small mb-0">
-                    <i className="bi bi-cone-striped me-1" />
-                    Active vehicles inside
-                  </p>
-                </div>
-                <div
-                  className={styles.statIconBox}
-                  style={{ background: '#fef2f2', color: '#ef4444' }}
-                >
-                  <i className="bi bi-car-front-fill" />
-                </div>
-              </div>
-            </div>
-            <div className={`col-md-4 ${styles.frameReveal}`}>
-              <div className={`${styles.statCard} ${styles.scAmber}`}>
-                <div>
-                  <span className="text-secondary fw-semibold small text-uppercase d-block mb-1">
-                    Reserved Count
-                  </span>
-                  <h2 className="display-5 fw-bold text-dark my-1">{animatedValues.reserved}</h2>
-                  <p className="text-warning small mb-0">
-                    <i className="bi bi-clock-history me-1" />
-                    Incoming pre-bookings
-                  </p>
-                </div>
-                <div
-                  className={styles.statIconBox}
-                  style={{ background: '#fffbeb', color: '#f59e0b' }}
-                >
-                  <i className="bi bi-bookmark-dash-fill" />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Zone breakdown */}
-          <div className={`${styles.zonePanel} ${styles.frameReveal}`}>
-            <h5
-              className="fw-bold mb-4 d-flex align-items-center gap-2"
-              style={{ color: 'var(--sp-ink)' }}
-            >
-              <i className="bi bi-grid-3x3-gap" style={{ color: 'var(--sp-primary)' }} />
-              Regional Zone Breakdown
-            </h5>
-            <div className={styles.zoneGrid}>
-              {slotLoading && (
-                <div className={styles.zoneGridMsg}>
-                  <span className="spinner-border spinner-border-sm text-success me-2" />
-                  Loading zone data...
-                </div>
-              )}
-              {slotError && <div className={styles.zoneGridMsg}>Unable to load zone data.</div>}
-              {!slotLoading &&
-                !slotError &&
-                slotData?.zones?.map(zone => {
-                  const pct = zone.total > 0 ? Math.round((zone.occupied / zone.total) * 100) : 0
-                  const full = pct >= 90
-                  const busy = pct >= 60 && pct < 90
-                  return (
-                    <div key={zone.name} className={styles.frameReveal}>
-                      <ZoneCard
-                        name={zone.name}
-                        occupied={zone.occupied}
-                        total={zone.total}
-                        pct={pct}
-                        full={full}
-                        busy={busy}
-                      />
-                    </div>
-                  )
-                })}
-              {!slotLoading &&
-                !slotError &&
-                (!slotData?.zones || slotData.zones.length === 0) && (
-                  <div className={styles.zoneGridMsg}>No zone data found.</div>
-                )}
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* ── FEATURES / SOLUTIONS ─────────────────────────────────── */}
       <section className={styles.solutionsSection} id="features">
         <div className="container">
@@ -947,106 +775,4 @@ export default function HomePage() {
 
     </div>
   )
-}
-
-/* ===================================================================
-   SUB-COMPONENT: ZoneCard
-   =================================================================== */
-
-function ZoneCard({
-  name,
-  occupied,
-  total,
-  pct,
-  full,
-  busy,
-}: {
-  name: string
-  occupied: number
-  total: number
-  pct: number
-  full: boolean
-  busy: boolean
-}) {
-  const status = full ? 'Full' : busy ? 'Busy' : 'Open'
-  const badgeCls = full
-    ? 'bg-danger bg-opacity-10 text-danger'
-    : busy
-      ? 'bg-warning bg-opacity-10 text-warning'
-      : 'bg-success bg-opacity-10 text-success'
-  const barCls = full ? 'bg-danger' : busy ? 'bg-warning' : 'bg-success'
-
-  return (
-    <div className={styles.zoneCard}>
-      <div className="d-flex justify-content-between align-items-start mb-2">
-        <div>
-          <h6 className="fw-bold text-dark m-0">Zone {name}</h6>
-          <span className="text-muted" style={{ fontSize: 11 }}>
-            Lot Operations
-          </span>
-        </div>
-        <span
-          className={`badge ${badgeCls} rounded-pill px-3 py-1 fw-semibold`}
-          style={{ fontSize: 11 }}
-        >
-          {status}
-        </span>
-      </div>
-      <div className="my-3">
-        <div className="d-flex justify-content-between mb-1" style={{ fontSize: 12 }}>
-          <span className="text-muted">Occupancy Rate</span>
-          <span className="fw-semibold text-dark">{pct}%</span>
-        </div>
-        <div className="progress" style={{ height: 6, borderRadius: 10, background: 'var(--sp-line)' }}>
-          <div className={`progress-bar ${barCls}`} style={{ width: `${pct}%` }} />
-        </div>
-      </div>
-      <div
-        className="d-flex justify-content-between align-items-center pt-2 border-top"
-        style={{ fontSize: 12 }}
-      >
-        <span className="text-muted">Capacity</span>
-        <span className="fw-semibold text-dark">
-          {occupied} / {total} slots
-        </span>
-      </div>
-    </div>
-  )
-}
-
-/* ===================================================================
-   CUSTOM HOOK: Animated counters
-   =================================================================== */
-
-function useAnimatedCounts(data: SlotSummary | null) {
-  const [displayed, setDisplayed] = useState({ available: 0, occupied: 0, reserved: 0 })
-  const target = useRef({ available: 0, occupied: 0, reserved: 0 })
-
-  useEffect(() => {
-    if (data) {
-      target.current = { available: data.available, occupied: data.occupied, reserved: data.reserved }
-    }
-  }, [data])
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setDisplayed(prev => {
-        const tgt = target.current
-        const step = (field: number, targetVal: number) => {
-          const delta = targetVal - field
-          if (delta === 0) return field
-          const inc = Math.max(1, Math.ceil(Math.abs(delta) / 15))
-          return delta > 0 ? Math.min(field + inc, targetVal) : Math.max(field - inc, targetVal)
-        }
-        return {
-          available: step(prev.available, tgt.available),
-          occupied: step(prev.occupied, tgt.occupied),
-          reserved: step(prev.reserved, tgt.reserved),
-        }
-      })
-    }, 30)
-    return () => clearInterval(id)
-  }, [])
-
-  return displayed
 }

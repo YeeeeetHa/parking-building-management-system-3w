@@ -117,8 +117,6 @@ public final class GmailNotifier {
         if (booking == null || ticket == null) return false;
         try {
             Properties msgs = loadMessages();
-            String slot = !HelperUtils.blank(ticket.getSlotCode()) ? ticket.getSlotCode()
-                    : (booking.getSlotId() != null ? booking.getSlotId().getSlotCode() : "");
             String vehicleType = (booking.getVehicleTypeId() != null && !HelperUtils.blank(booking.getVehicleTypeId().getTypeName()))
                     ? booking.getVehicleTypeId().getTypeName() : "";
             String ticketCode = HelperUtils.blank(ticket.getTicketCode()) ? "#" + ticket.getTicketId() : ticket.getTicketCode();
@@ -139,7 +137,6 @@ public final class GmailNotifier {
                     "Customer", booking.getCustomerName(),
                     "License plate", booking.getLicensePlate(),
                     "Vehicle type", vehicleType,
-                    "Parking slot", slot,
                     "Arrival", formatDateTime(booking.getTargetTime()),
                     "Departure", formatDateTime(booking.getDepartureTime()),
                     "Ticket status", ticket.getStatus());
@@ -169,7 +166,6 @@ public final class GmailNotifier {
                     "Booking ID", "#" + booking.getBookingId(),
                     "License plate", booking.getLicensePlate(),
                     "Vehicle type", booking.getVehicleTypeId() != null ? booking.getVehicleTypeId().getTypeName() : "",
-                    "Parking slot", booking.getSlotId() != null ? booking.getSlotId().getSlotCode() : "",
                     "Arrival Window", formatDateTime(booking.getTargetTime()));
 
             String fullHtml = renderTemplate("booking_cancellation.html",

@@ -9,8 +9,6 @@ import styles from './CancelBookingPage.module.css'
 
 interface CancelBookingData {
   bookingId: number
-  slotCode: string
-  areaCode: string
   vehicleTypeName: string
   licensePlate: string
   targetTime: string
@@ -143,7 +141,7 @@ export default function CancelBookingPage() {
         const emailText = data.emailSent
           ? 'A confirmation email was sent.'
           : 'The cancellation was saved, but the confirmation email could not be sent.'
-        setSuccessMsg(`Booking cancelled successfully and the reserved slot has been released. ${emailText}`)
+        setSuccessMsg(`Booking cancelled successfully. ${emailText}`)
         setBooking(null)
       } else {
         setError(data.message || 'Unable to cancel this booking.')
@@ -217,10 +215,9 @@ export default function CancelBookingPage() {
                 <div className={`${styles.bookingSummary} mb-3`}>
                   <div className="d-flex justify-content-between align-items-start mb-3">
                     <div>
-                      <div className="small text-secondary">Parking space</div>
+                      <div className="small text-secondary">Booking ID</div>
                       <div className="fw-bold fs-5 text-dark">
-                        {booking.slotCode}{' '}
-                        <span className="small text-secondary">{booking.areaCode}</span>
+                        #{booking.bookingId}
                       </div>
                     </div>
                     <span className="badge bg-secondary px-3 py-2">Free cancellation</span>
@@ -246,7 +243,7 @@ export default function CancelBookingPage() {
                     Free Cancellation
                   </div>
                   <div className="small">
-                    Cancellation is free and releases the reserved parking slot immediately.
+                    Cancellation is free before arrival.
                   </div>
                 </div>
 

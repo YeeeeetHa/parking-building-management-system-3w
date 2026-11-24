@@ -2,7 +2,6 @@ package dao;
 
 import constants.SQLCommands;
 import dto.Booking;
-import dto.Parkingslot;
 import dto.Vehicletype;
 import java.util.ArrayList;
 import java.util.Date;
@@ -27,14 +26,7 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
         super(emf, Booking.class);
     }
 
-    public int syncImminentSlotReservations(int windowMinutes) {
-        // In the normalized PostgreSQL schema, parking_slot.status stores physical states
-        // ('EMPTY', 'OCCUPIED', 'MAINTENANCE', 'DISABLED') while active/imminent reservations
-        // are computed dynamically from booking and slot_hold windows.
-        return 0;
-    }
-
-    public int createAdvanceBooking(Booking booking, Integer holdId, String holdToken) {
+    public int createAdvanceBooking(Booking booking) {
         return inTx(em -> {
             String sourceType = normalizeSourceType(booking.getSourceType());
             booking.setSourceType(sourceType);
@@ -99,6 +91,10 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                     ? booking.getDepartureTime()
                     : new Date(targetTime.getTime() + 2L * 3600_000L);
 
+            if (!plate.isEmpty()) {
+                nativeScalar(em, "SELECT pg_advisory_xact_lock(hashtext(" + String.format(NORM_PLATE, "CAST(? AS varchar)") + "))", plate);
+            }
+
             if (toLong(nativeScalar(em,
                     "SELECT COUNT(*) FROM booking b JOIN vehicle v ON v.vehicle_id = b.vehicle_id WHERE "
                     + String.format(NORM_PLATE, "v.license_plate") + " = " + String.format(NORM_PLATE, "CAST(? AS varchar)")
@@ -109,60 +105,15 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                 return -2;
             }
 
-            if (holdId != null && holdId.intValue() > 0 && holdToken != null && !holdToken.trim().isEmpty()) {
-                int consumed = nativeUpdate(em,
-                        "UPDATE slot_hold SET status = 'CONVERTED', release_reason = 'booking created' "
-                        + "WHERE slot_hold_id = ? AND hold_token = ? AND slot_id = ? "
-                        + "AND UPPER(BTRIM(status)) = 'ACTIVE' AND hold_until > LOCALTIMESTAMP(0)",
-                        holdId, holdToken.trim(), booking.getSlotId().getSlotId());
-                if (consumed == 0) {
-                    em.getTransaction().rollback();
-                    return -1;
-                }
-            }
-
-            Integer validSlot = toNullableInt(nativeScalar(em,
-                    "SELECT ps.slot_id FROM parking_slot ps "
-                    + "JOIN parking_area pa ON ps.area_id = pa.area_id "
-                    + "LEFT JOIN floor fl ON pa.floor_id = fl.floor_id "
-                    + "LEFT JOIN building bd ON fl.building_id = bd.building_id "
-                    + "WHERE ps.slot_id = ? "
-                    + "AND UPPER(BTRIM(COALESCE(ps.status, ''))) <> 'DISABLED' "
-                    + "AND UPPER(BTRIM(COALESCE(pa.status, 'ACTIVE'))) = 'ACTIVE' "
-                    + "AND UPPER(BTRIM(COALESCE(fl.status, 'ACTIVE'))) = 'ACTIVE' "
-                    + "AND UPPER(BTRIM(COALESCE(bd.status, 'ACTIVE'))) = 'ACTIVE' "
-                    + "FOR UPDATE OF ps",
-                    booking.getSlotId().getSlotId()));
-            if (validSlot == null) {
-                em.getTransaction().rollback();
-                return -1;
-            }
-
-            int bufferMinutes = Math.max(0, configInt("BOOKING_TURNAROUND_BUFFER_MINUTES", 5));
-            Date paddedStart = new Date(targetTime.getTime() - bufferMinutes * 60_000L);
-            Date paddedEnd = new Date(departureTime.getTime() + bufferMinutes * 60_000L);
-            if (toLong(nativeScalar(em,
-                    "SELECT COUNT(*) FROM booking b WHERE b.slot_id = ? "
-                    + "AND ((UPPER(BTRIM(b.status)) IN " + LIVE_STATUSES
-                    + " AND b.target_time < ? "
-                    + " AND ? < COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours')) "
-                    + "OR EXISTS (SELECT 1 FROM ticket t WHERE t.booking_id = b.booking_id "
-                    + "AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
-                    + "AND UPPER(BTRIM(COALESCE(t.status, ''))) NOT IN ('CANCELLED','CHECKED_OUT')))",
-                    booking.getSlotId().getSlotId(), paddedEnd, paddedStart)) > 0L) {
-                em.getTransaction().rollback();
-                return -1;
-            }
-
             int resolvedCustomerId = resolveOrCreateCustomer(em, accountCustomerId, booking.getCustomerName(), email);
             int vehicleTypeId = booking.getVehicleTypeId() != null ? booking.getVehicleTypeId().getVehicleTypeId() : 1;
             int resolvedVehicleId = resolveOrCreateVehicle(em, resolvedCustomerId, vehicleTypeId, plate);
 
             int bookingId = toInt(nativeScalar(em,
-                    "INSERT INTO booking (customer_id, vehicle_id, slot_id, source_type, created_by_staff_id, "
+                    "INSERT INTO booking (customer_id, vehicle_id, source_type, created_by_staff_id, "
                     + "idempotency_key, target_time, departure_time, status, created_at) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', LOCALTIMESTAMP(0)) RETURNING booking_id",
-                    resolvedCustomerId, resolvedVehicleId, booking.getSlotId().getSlotId(),
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', LOCALTIMESTAMP(0)) RETURNING booking_id",
+                    resolvedCustomerId, resolvedVehicleId,
                     sourceType, booking.getCreatedByStaffId(), booking.getIdempotencyKey(),
                     targetTime, booking.getDepartureTime()));
 
@@ -232,7 +183,7 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                 ids.add(toNullableInt(r[0]));
             }
             return em.createQuery(
-                    "SELECT DISTINCT b FROM Booking b JOIN FETCH b.slotId s JOIN FETCH s.areaId "
+                    "SELECT DISTINCT b FROM Booking b "
                     + "JOIN FETCH b.customer JOIN FETCH b.vehicle v JOIN FETCH v.vehicleTypeId "
                     + "WHERE b.bookingId IN :ids ORDER BY b.targetTime DESC", Booking.class)
                     .setParameter("ids", ids)
@@ -262,12 +213,7 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                             "Check-in opens " + earlyMinutes + " minutes before the booked arrival time.");
                 }
             }
-            Parkingslot slot = booking.getSlotId();
-            if (slot == null || !("EMPTY".equalsIgnoreCase(slot.getStatus()))) {
-                return rollback(em, "SLOT_UNAVAILABLE", "The assigned slot is unavailable.");
-            }
             booking.setStatus("CHECKED_IN");
-            slot.setStatus("OCCUPIED");
             if (booking.getDepartureTime() != null) {
                 nativeUpdate(em, "UPDATE ticket SET expected_check_out_at = ? WHERE booking_id = ?",
                         booking.getDepartureTime(), bookingId);
@@ -276,78 +222,12 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
         });
     }
 
-    public BookingOperationResult relocate(Integer bookingId, Integer newSlotId, String reason,
-            Integer staffId, Integer vehicleTypeId) {
-        return inTx(em -> {
-            Booking booking = em.find(Booking.class, bookingId);
-            Parkingslot destination = em.find(Parkingslot.class, newSlotId);
-            if (booking == null || !("CHECKED_IN".equalsIgnoreCase(booking.getStatus())
-                    || "OCCUPIED".equalsIgnoreCase(booking.getStatus())
-                    || "ACTIVE".equalsIgnoreCase(booking.getStatus()))) {
-                return rollback(em, "BOOKING_NOT_RELOCATABLE", "Booking is not in a relocatable state.");
-            }
-            if (destination == null || !"EMPTY".equalsIgnoreCase(destination.getStatus())
-                    || Boolean.FALSE.equals(destination.getIsActive())) {
-                return rollback(em, "SLOT_UNAVAILABLE", "The destination slot is unavailable.");
-            }
-            Date winStart = booking.getTargetTime() != null ? booking.getTargetTime() : new Date();
-            Date winEnd = booking.getDepartureTime() != null
-                    ? booking.getDepartureTime() : new Date(System.currentTimeMillis() + 2 * 3600_000L);
-            if (toInt(nativeScalar(em,
-                    "SELECT COUNT(*) FROM booking b WHERE b.slot_id = ?1 AND b.booking_id <> ?2 "
-                    + "AND UPPER(BTRIM(b.status)) IN " + LIVE_STATUSES
-                    + " AND b.target_time < ?3 AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') > ?4",
-                    newSlotId, bookingId, winEnd, winStart)) > 0) {
-                return rollback(em, "SLOT_CONFLICT", "The destination slot has an overlapping reservation during this session.");
-            }
-            if (vehicleTypeId != null && booking.getVehicle() != null) {
-                Vehicletype vehicleType = em.find(Vehicletype.class, vehicleTypeId);
-                if (vehicleType == null) {
-                    return rollback(em, "INVALID_VEHICLE_TYPE", "The selected vehicle type is invalid.");
-                }
-                booking.getVehicle().setVehicleTypeId(vehicleType);
-            }
-            boolean wasCheckedIn = "CHECKED_IN".equalsIgnoreCase(booking.getStatus())
-                    || "OCCUPIED".equalsIgnoreCase(booking.getStatus());
-            Parkingslot oldSlot = booking.getSlotId();
-            String oldSlotCode = oldSlot == null ? "" : oldSlot.getSlotCode();
-            if (oldSlot != null && wasCheckedIn && "OCCUPIED".equalsIgnoreCase(oldSlot.getStatus())) {
-                oldSlot.setStatus("EMPTY");
-            }
-            if (wasCheckedIn) {
-                destination.setStatus("OCCUPIED");
-            }
-            booking.setSlotId(destination);
-            booking.setEditReason(reason);
-            insertRelocateParkingLog(em, bookingId, staffId, reason);
-            return BookingOperationResult.success("Vehicle relocated successfully.", booking, oldSlotCode);
-        });
-    }
-
-    private static void insertRelocateParkingLog(EntityManager em, int bookingId, Integer staffId, String reason) {
-        if (staffId == null) {
-            return;
-        }
-        try {
-            nativeUpdate(em,
-                    "INSERT INTO parking_log (ticket_id, staff_id, action, action_time, note) "
-                    + "SELECT t.ticket_id, ?1, 'RELOCATE', LOCALTIMESTAMP(0), ?2 "
-                    + "FROM ticket t WHERE t.booking_id = ?3 ORDER BY t.ticket_id DESC LIMIT 1",
-                    staffId, reason == null ? "" : reason, bookingId);
-        } catch (RuntimeException ignored) {
-        }
-    }
-
     public BookingOperationResult approve(Integer bookingId) {
         return inTx(em -> {
             Booking booking = em.find(Booking.class, bookingId);
             if (booking == null || !("PENDING_APPROVAL".equalsIgnoreCase(booking.getStatus())
                     || "pending-approval".equalsIgnoreCase(booking.getStatus()))) {
                 return rollback(em, "BOOKING_NOT_PENDING", "Booking is not awaiting approval.");
-            }
-            Parkingslot slot = booking.getSlotId();
-            if (slot == null || !"EMPTY".equalsIgnoreCase(slot.getStatus())) {
-                return rollback(em, "SLOT_UNAVAILABLE", "The assigned slot is unavailable.");
             }
             booking.setStatus("ACTIVE");
             return BookingOperationResult.success("Booking approved and reserved.", booking, null);
@@ -422,17 +302,13 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
     }
 
     public BookingOperationResult updateBooking(Integer bookingId, String customerName,
-            String customerEmail, String licensePlate, Integer vehicleTypeId, Integer slotId, Date targetTime,
+            String customerEmail, String licensePlate, Integer vehicleTypeId, Date targetTime,
             Date departureTime, String reason) {
         return inTx(em -> {
             Booking booking = em.find(Booking.class, bookingId);
-            Parkingslot slot = em.find(Parkingslot.class, slotId);
             Vehicletype type = em.find(Vehicletype.class, vehicleTypeId);
-            if (booking == null || slot == null || type == null) {
-                return rollback(em, "NOT_FOUND", "Booking, slot, or vehicle type was not found.");
-            }
-            if (hasSlotConflict(em, bookingId, slotId, targetTime, departureTime)) {
-                return rollback(em, "SLOT_CONFLICT", "The selected slot has a conflicting booking.");
+            if (booking == null || type == null) {
+                return rollback(em, "NOT_FOUND", "Booking or vehicle type was not found.");
             }
             if (booking.getCustomer() != null) {
                 if (customerName != null && !customerName.trim().isEmpty()) {
@@ -444,6 +320,16 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                 }
             }
             String normPlate = licensePlate == null ? "" : licensePlate.trim().toUpperCase(Locale.ROOT);
+            String plateToCheck = !normPlate.isEmpty() ? normPlate : booking.getLicensePlate();
+            if (plateToCheck != null && !plateToCheck.trim().isEmpty()
+                    && toLong(nativeScalar(em,
+                            "SELECT COUNT(*) FROM booking b JOIN vehicle v ON v.vehicle_id = b.vehicle_id WHERE "
+                            + String.format(NORM_PLATE, "v.license_plate") + " = " + String.format(NORM_PLATE, "CAST(? AS varchar)")
+                            + " AND b.booking_id <> ? AND UPPER(BTRIM(b.status)) IN " + LIVE_STATUSES
+                            + " AND b.target_time < ? AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') > ?",
+                            plateToCheck, bookingId, departureTime, targetTime)) > 0L) {
+                return rollback(em, "VEHICLE_CONFLICT", "This vehicle already has an overlapping booking during that window.");
+            }
             if (!normPlate.isEmpty()) {
                 int custId = booking.getCustomer() != null ? booking.getCustomer().getCustomerId() : 0;
                 int vehId = resolveOrCreateVehicle(em, custId, vehicleTypeId, normPlate);
@@ -451,7 +337,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
             } else if (booking.getVehicle() != null) {
                 booking.getVehicle().setVehicleTypeId(type);
             }
-            booking.setSlotId(slot);
             booking.setTargetTime(targetTime);
             booking.setDepartureTime(departureTime);
             booking.setEditReason(reason);
@@ -496,17 +381,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                 + "AND COALESCE(t.expected_check_out_at, b.departure_time) < LOCALTIMESTAMP(0)"));
     }
 
-    private boolean hasSlotConflict(EntityManager em, Integer bookingId, Integer slotId,
-            Date targetTime, Date departureTime) {
-        Long count = em.createQuery(SQLCommands.BOOKING_SLOT_CONFLICT, Long.class)
-                .setParameter("bookingId", bookingId)
-                .setParameter("slotId", slotId)
-                .setParameter("targetTime", targetTime)
-                .setParameter("departureTime", departureTime)
-                .getSingleResult();
-        return count != null && count.longValue() > 0L;
-    }
-
     private static boolean isCancellable(String status) {
         return "ACTIVE".equalsIgnoreCase(status) || "confirmed".equalsIgnoreCase(status)
                 || "PENDING_APPROVAL".equalsIgnoreCase(status) || "pending-approval".equalsIgnoreCase(status)
@@ -519,23 +393,22 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                 || "pending-approval".equalsIgnoreCase(status);
     }
 
-    public BookingOperationResult rescheduleBooking(int oldBookingId, int newSlotId,
+    public BookingOperationResult rescheduleBooking(int oldBookingId,
             Date newTargetTime, Date newDepartureTime, String reason) {
         return inTx(em -> {
             Booking old = em.find(Booking.class, oldBookingId);
             if (old == null || !isReschedulable(old.getStatus())) {
                 return rollback(em, "BOOKING_NOT_RESCHEDULABLE", "Booking is not eligible for reschedule.");
             }
-            int bufferMinutes = Math.max(0, configInt("BOOKING_TURNAROUND_BUFFER_MINUTES", 5));
-            Date paddedStart = new Date(newTargetTime.getTime() - bufferMinutes * 60_000L);
-            Date paddedEnd = new Date(newDepartureTime.getTime() + bufferMinutes * 60_000L);
-            if (toLong(nativeScalar(em,
-                    "SELECT COUNT(*) FROM booking b WHERE b.slot_id = ? AND b.booking_id <> ? "
-                    + "AND UPPER(BTRIM(b.status)) IN " + LIVE_STATUSES
-                    + " AND b.target_time < ? "
-                    + "AND ? < COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours')",
-                    newSlotId, oldBookingId, paddedEnd, paddedStart)) > 0L) {
-                return rollback(em, "SLOT_CONFLICT", "The new time conflicts with an existing booking on this slot.");
+            String plate = old.getLicensePlate();
+            if (plate != null && !plate.trim().isEmpty()
+                    && toLong(nativeScalar(em,
+                            "SELECT COUNT(*) FROM booking b JOIN vehicle v ON v.vehicle_id = b.vehicle_id WHERE "
+                            + String.format(NORM_PLATE, "v.license_plate") + " = " + String.format(NORM_PLATE, "CAST(? AS varchar)")
+                            + " AND b.booking_id <> ? AND UPPER(BTRIM(b.status)) IN " + LIVE_STATUSES
+                            + " AND b.target_time < ? AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') > ?",
+                            plate, oldBookingId, newDepartureTime, newTargetTime)) > 0L) {
+                return rollback(em, "VEHICLE_CONFLICT", "The new time conflicts with an existing booking for this vehicle.");
             }
 
             old.setStatus("RESCHEDULED");
@@ -544,7 +417,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
             Booking neu = new Booking();
             neu.setCustomer(old.getCustomer());
             neu.setVehicle(old.getVehicle());
-            neu.setSlotId(newSlotId == old.getSlotId().getSlotId() ? old.getSlotId() : em.find(Parkingslot.class, newSlotId));
             neu.setTargetTime(newTargetTime);
             neu.setDepartureTime(newDepartureTime);
             neu.setCreatedAt(new Date());

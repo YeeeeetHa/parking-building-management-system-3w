@@ -13,8 +13,6 @@ import styles from './TrackPage.module.css'
 interface TrackBooking {
   bookingId: number
   ticketId: string
-  slotCode: string
-  areaCode: string
   vehicleTypeName: string
   licensePlate: string
   targetTime: string
@@ -536,14 +534,11 @@ function BookingCard({
       <div className={`${styles.statusStripe} ${STRIPE_CLASSES[statusKey]}`} />
 
       <div className="flex-fill">
-        {/* Renders the top row containing the assigned slot code and current status badge */}
+        {/* Renders the top row containing the booking ID and current status badge */}
         <div className="d-flex justify-content-between align-items-start mb-2">
           <div>
             <span className="fw-bold" style={{ fontSize: '0.9rem' }}>
-              {b.slotCode}
-            </span>
-            <span className="text-muted ms-2" style={{ fontSize: '0.75rem' }}>
-              {b.areaCode}
+              Booking #{b.bookingId}
             </span>
           </div>
           <span className={`${styles.badgeBase} ${BADGE_CLASSES[statusKey]}`}>

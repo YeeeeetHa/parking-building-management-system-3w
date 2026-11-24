@@ -13,7 +13,6 @@ import dao.AnalyticsJpaController.DashboardData;
 import dao.AnalyticsJpaController.FilterOptions;
 import dao.AnalyticsJpaController.ReportData;
 import dao.AnalyticsJpaController.TimeMetricRow;
-import dao.AnalyticsJpaController.ZoneRow;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -53,16 +52,6 @@ final class AnalyticsSupport {
             .disableHtmlEscaping()
             .registerTypeAdapter(String.class, NULL_TO_EMPTY)
             .registerTypeAdapter(BigDecimal.class, ZERO_IF_NULL_DECIMAL)
-            .registerTypeAdapter(ZoneRow.class, (JsonSerializer<ZoneRow>) (row, t, ctx) -> {
-                JsonObject o = new JsonObject();
-                o.addProperty("areaId", row.areaId);
-                o.addProperty("areaCode", JsonResponse.str(row.areaCode));
-                o.addProperty("area_code", JsonResponse.str(row.areaCode));
-                o.addProperty("floorCode", JsonResponse.str(row.floorCode));
-                o.addProperty("total", row.total);
-                o.addProperty("occupied", row.occupied);
-                return o;
-            })
             .registerTypeAdapter(TimeMetricRow.class, (JsonSerializer<TimeMetricRow>) (row, t, ctx) -> {
                 JsonObject o = new JsonObject();
                 String label = JsonResponse.str(row.label);
@@ -85,9 +74,6 @@ final class AnalyticsSupport {
         LocalDate end = allTimes ? LocalDate.of(2099, 12, 31)
                 : parseDate(request.getParameter("endDate"), today, "endDate");
         return new AnalyticsFilter(start, end,
-                optionalInt(request.getParameter("buildingId"), "buildingId"),
-                optionalInt(request.getParameter("floorId"), "floorId"),
-                optionalInt(firstNonBlank(request.getParameter("areaId"), request.getParameter("zoneId")), "areaId"),
                 optionalInt(request.getParameter("vehicleTypeId"), "vehicleTypeId"),
                 allTimes);
     }
@@ -112,10 +98,6 @@ final class AnalyticsSupport {
         } catch (NumberFormatException exception) {
             throw new IllegalArgumentException(field + " must be an integer.");
         }
-    }
-
-    private static String firstNonBlank(String first, String second) {
-        return first != null && !first.trim().isEmpty() ? first : second;
     }
 
     static String filtersJson(FilterOptions options) {

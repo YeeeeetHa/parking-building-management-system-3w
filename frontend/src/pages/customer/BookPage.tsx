@@ -6,7 +6,7 @@ import { useCustomerAuth } from "../../hooks/useCustomerAuth";
 import { useAuth } from "../../hooks/useAuth";
 import { useBookingFlow } from "../../hooks/useBookingFlow";
 import BookingStepProgress from "../../components/booking/BookingStepProgress";
-import SlotSelectionStep from "../../components/booking/SlotSelectionStep";
+import ScheduleStep from "../../components/booking/ScheduleStep";
 import CustomerDetailsStep from "../../components/booking/CustomerDetailsStep";
 import ConfirmBookingStep from "../../components/booking/ConfirmBookingStep";
 import MaintenanceScreen from "../../components/booking/MaintenanceScreen";
@@ -31,12 +31,12 @@ export default function CustomerBookPage() {
     navigate,
   });
 
-  const reduceMotion = useReducedMotion() === true
-  const [stepMeta, setStepMeta] = useState({ step: flow.currentStep, direction: 1 })
-  let stepDirection = stepMeta.direction
+  const reduceMotion = useReducedMotion() === true;
+  const [stepMeta, setStepMeta] = useState({ step: flow.currentStep, direction: 1 });
+  let stepDirection = stepMeta.direction;
   if (flow.currentStep !== stepMeta.step) {
-    stepDirection = flow.currentStep > stepMeta.step ? 1 : -1
-    setStepMeta({ step: flow.currentStep, direction: stepDirection })
+    stepDirection = flow.currentStep > stepMeta.step ? 1 : -1;
+    setStepMeta({ step: flow.currentStep, direction: stepDirection });
   }
 
   // ── Maintenance gate ─────────────────────────────────────
@@ -62,119 +62,85 @@ export default function CustomerBookPage() {
   // ── Normal booking flow ──────────────────────────────────
   return (
     <>
-      {/* Result overlay (success / failure) */}
-      <ResultOverlay
-        overlay={flow.resultOverlay}
-      />
+      <ResultOverlay overlay={flow.resultOverlay} />
 
       <NavBar layout="wide" />
 
-      <div
-        className={`sp-route-content ${styles.pageWrapper} ${
-          flow.currentStep === 1 ? styles.pageWrapperWide : styles.pageWrapperCompact
-        }`}
-      >
-        {/* Step progress indicator: SLOT → DETAILS → PAYMENT */}
+      <div className={`sp-route-content ${styles.pageWrapper} ${styles.pageWrapperCompact}`}>
         <BookingStepProgress currentStep={flow.currentStep} />
 
         <AnimatePresence mode="wait" initial={false} custom={stepDirection}>
-        <motion.div
-          key={flow.currentStep}
-          className={styles.stepStage}
-          custom={stepDirection}
-          variants={stepVariants(reduceMotion)}
-          initial="initial"
-          animate="animate"
-          exit={reduceMotion ? undefined : "exit"}
-        >
-        {/* ── STEP 1: Slot Selection ──────────────────────── */}
-        {flow.currentStep === 1 && (
-          <SlotSelectionStep
-            arrivalTime={flow.arrivalTime}
-            departureTime={flow.departureTime}
-            setArrivalTime={flow.setArrivalTime}
-            setDepartureTime={flow.setDepartureTime}
-            fieldErrors={flow.fieldErrors}
-            validateBookingWindow={flow.validateBookingWindow}
-            earlyCheckInMinutes={flow.earlyCheckInMinutes}
-            bookingUiLeadMinutes={flow.bookingUiLeadMinutes}
-            allSlots={flow.allSlots}
-            vehicleType={flow.vehicleType}
-            changeVehicleType={flow.changeVehicleType}
-            autoPickSlot={flow.autoPickSlot}
-            pickNextSlot={flow.pickNextSlot}
-            pickPreviousSlot={flow.pickPreviousSlot}
-            autoPicking={flow.autoPicking}
-            autoPickPosition={flow.autoPickPosition}
-            autoPickExhausted={flow.autoPickExhausted}
-            selectedSlotId={flow.selectedSlotId}
-            selectedSlotCode={flow.selectedSlotCode}
-            selectedSlotType={flow.selectedSlotType}
-            selectedSlotLocation={flow.selectedSlotLocation}
-            zones={flow.zones}
-            buildings={flow.buildings}
-            floors={flow.floors}
-            selectedBuildingId={flow.selectedBuildingId}
-            selectedFloorId={flow.selectedFloorId}
-            setSelectedBuildingId={flow.setSelectedBuildingId}
-            setSelectedFloorId={flow.setSelectedFloorId}
-            currentZone={flow.currentZone}
-            setCurrentZone={flow.setCurrentZone}
-            loadingSlots={flow.loadingSlots}
-            mapScale={flow.mapScale}
-            setMapScale={flow.setMapScale}
-            mapOuterRef={flow.mapOuterRef}
-            mapInnerRef={flow.mapInnerRef}
-            selectSlot={flow.selectSlot}
-            slotSelectionErrRef={flow.slotSelectionErrRef}
-            onContinue={() => flow.goToStep(2)}
-          />
-        )}
+          <motion.div
+            key={flow.currentStep}
+            className={styles.stepStage}
+            custom={stepDirection}
+            variants={stepVariants(reduceMotion)}
+            initial="initial"
+            animate="animate"
+            exit={reduceMotion ? undefined : "exit"}
+          >
+            {/* ── STEP 1: Schedule & Vehicle Type ───────────────── */}
+            {flow.currentStep === 1 && (
+              <ScheduleStep
+                arrivalTime={flow.arrivalTime}
+                departureTime={flow.departureTime}
+                setArrivalTime={flow.setArrivalTime}
+                setDepartureTime={flow.setDepartureTime}
+                fieldErrors={flow.fieldErrors}
+                validateBookingWindow={flow.validateBookingWindow}
+                earlyCheckInMinutes={flow.earlyCheckInMinutes}
+                bookingUiLeadMinutes={flow.bookingUiLeadMinutes}
+                vehicleType={flow.vehicleType}
+                vehicleTypes={flow.vehicleTypes}
+                loadingVehicleTypes={flow.loadingVehicleTypes}
+                changeVehicleType={flow.changeVehicleType}
+                onContinue={() => flow.goToStep(2)}
+              />
+            )}
 
-        {/* ── STEP 2: Customer Details ────────────────────── */}
-        {flow.currentStep === 2 && (
-          <CustomerDetailsStep
-            customerName={flow.customerName}
-            customerEmail={flow.customerEmail}
-            licensePlate={flow.licensePlate}
-            setCustomerName={flow.setCustomerName}
-            setCustomerEmail={flow.setCustomerEmail}
-            setLicensePlate={flow.setLicensePlate}
-            fieldErrors={flow.fieldErrors}
-            validateDetailField={flow.validateDetailField}
-            checkCustomerBlacklist={flow.checkCustomerBlacklist}
-            checkVehicleScheduleConflict={flow.checkVehicleScheduleConflict}
-            setFieldError={flow.setFieldError}
-            vehicleType={flow.vehicleType}
-            selectedSlotLocation={flow.selectedSlotLocation}
-            isCustomerAuthenticated={flow.isCustomerAuthenticated}
-            customerVehicles={flow.customerVehicles}
-            onBack={flow.goBackOneStep}
-            onContinue={() => flow.goToStep(3)}
-          />
-        )}
+            {/* ── STEP 2: Customer Details ────────────────────── */}
+            {flow.currentStep === 2 && (
+              <CustomerDetailsStep
+                customerName={flow.customerName}
+                customerEmail={flow.customerEmail}
+                licensePlate={flow.licensePlate}
+                setCustomerName={flow.setCustomerName}
+                setCustomerEmail={flow.setCustomerEmail}
+                setLicensePlate={flow.setLicensePlate}
+                fieldErrors={flow.fieldErrors}
+                validateDetailField={flow.validateDetailField}
+                checkCustomerBlacklist={flow.checkCustomerBlacklist}
+                checkVehicleScheduleConflict={flow.checkVehicleScheduleConflict}
+                setFieldError={flow.setFieldError}
+                vehicleType={flow.vehicleType}
+                vehicleTypeName={flow.vehicleTypeName}
+                isCustomerAuthenticated={flow.isCustomerAuthenticated}
+                customerVehicles={flow.customerVehicles}
+                onBack={flow.goBackOneStep}
+                onContinue={() => flow.goToStep(3)}
+              />
+            )}
 
-        {/* ── STEP 3: Confirm Booking ───────────────────────── */}
-        {flow.currentStep === 3 && (
-          <ConfirmBookingStep
-            selectedSlotCode={flow.selectedSlotCode}
-            selectedAreaCode={flow.selectedAreaCode}
-            customerName={flow.customerName}
-            licensePlate={flow.licensePlate}
-            arrivalTime={flow.arrivalTime}
-            departureTime={flow.departureTime}
-            captchaEnabled={flow.captchaEnabled}
-            captchaQuestion={flow.captchaQuestion}
-            captchaAnswer={flow.captchaAnswer}
-            setCaptchaAnswer={flow.setCaptchaAnswer}
-            loadCaptcha={flow.loadCaptcha}
-            alertMsg={flow.alertMsg}
-            submitting={flow.submitting}
-            onBack={flow.goBackOneStep}
-            onSubmit={flow.submitBooking}
-          />
-        )}
-        </motion.div>
+            {/* ── STEP 3: Confirm Booking ───────────────────────── */}
+            {flow.currentStep === 3 && (
+              <ConfirmBookingStep
+                vehicleTypeName={flow.vehicleTypeName}
+                customerName={flow.customerName}
+                licensePlate={flow.licensePlate}
+                arrivalTime={flow.arrivalTime}
+                departureTime={flow.departureTime}
+                captchaEnabled={flow.captchaEnabled}
+                captchaQuestion={flow.captchaQuestion}
+                captchaAnswer={flow.captchaAnswer}
+                setCaptchaAnswer={flow.setCaptchaAnswer}
+                loadCaptcha={flow.loadCaptcha}
+                alertMsg={flow.alertMsg}
+                submitting={flow.submitting}
+                onBack={flow.goBackOneStep}
+                onSubmit={flow.submitBooking}
+              />
+            )}
+          </motion.div>
         </AnimatePresence>
       </div>
     </>

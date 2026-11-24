@@ -44,8 +44,6 @@ public class QRScanController extends BaseHttpServlet {
 
         JsonObject bodyObj = JsonResponse.parseObject(body);
         String qrText = JsonResponse.jsonString(bodyObj, "qrText");
-        String observedSlot = JsonResponse.jsonString(bodyObj, "observedSlot");
-        String observedVehicleType = JsonResponse.jsonString(bodyObj, "observedVehicleType");
         String scanDecision = JsonResponse.jsonString(bodyObj, "scanDecision");
         QRUtils.ParsedQRCode parsed = QRUtils.parse(qrText);
         if (parsed == null) {
@@ -58,8 +56,7 @@ public class QRScanController extends BaseHttpServlet {
 
         try {
             TicketJpaController.ScanResult result = ticketDao.processQrScan(
-                    parsed.getTicketId(), parsed.getToken(), auth.staffId, observedSlot,
-                    observedVehicleType, scanDecision);
+                    parsed.getTicketId(), parsed.getToken(), auth.staffId, scanDecision);
             recordQrScan(auth.staffId, result);
             writeScanResult(response, result);
         } catch (Exception ex) {
@@ -110,7 +107,7 @@ public class QRScanController extends BaseHttpServlet {
     private void recordQrScan(int staffId, TicketJpaController.ScanResult result) {
         String action = result.isSuccess() ? "QR_SCAN_" + result.getAction() : "QR_SCAN_FAILED";
         String detail = result.isSuccess()
-                ? result.getMessage() + " slot=" + result.getSlot()
+                ? result.getMessage()
                 : result.getErrorCode() + " - " + result.getMessage();
                 
         auditLogDAO.record(staffId, action, "Ticket", String.valueOf(result.getTicketId()), detail);
@@ -120,17 +117,15 @@ public class QRScanController extends BaseHttpServlet {
         JsonObject tree = JsonResponse.toTree(result).getAsJsonObject();
         tree.remove("httpStatus");
         JsonElement errCode = tree.remove("errorCode");
-        for (String key : new String[] { "action", "message", "slot", "customerName", "licensePlate",
-                "vehicleType", "targetTime", "entryTime", "exitTime", "status", "actualSlot" }) {
+        for (String key : new String[] { "action", "message", "customerName", "licensePlate",
+                "vehicleType", "targetTime", "entryTime", "exitTime", "status" }) {
             if (tree.has(key) && tree.get(key).isJsonNull()) {
                 tree.addProperty(key, "");
             }
         }
         if (!result.isSuccess()) {
             tree.addProperty("error", errCode != null && errCode.isJsonPrimitive() ? errCode.getAsString() : "");
-            for (String key : new String[] { "overstayMinutes", "nextBookingExists" }) {
-                tree.remove(key);
-            }
+            tree.remove("overstayMinutes");
         }
         JsonResponse.send(response, result.getHttpStatus(), tree);
     }

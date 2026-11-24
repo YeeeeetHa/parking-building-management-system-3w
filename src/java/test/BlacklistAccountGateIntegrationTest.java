@@ -52,7 +52,7 @@ public class BlacklistAccountGateIntegrationTest {
             booking.setCustomerEmail("tungduongcgz@icloud.com");
             booking.setLicensePlate("99A-99999");
             BookingJpaController bookings = JpaFactory.get(BookingJpaController.class);
-            require(bookings.createAdvanceBooking(booking, null, null) == -6,
+            require(bookings.createAdvanceBooking(booking) == -6,
                     "the transactional booking gate must reject a blacklisted identifier");
 
             System.out.println("BlacklistAccountGateIntegrationTest: PASS");

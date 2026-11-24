@@ -8,18 +8,6 @@ import { requestJson } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import styles from './StaffBookingPage.module.css'
 
-type SlotOption = {
-  slotId: number
-  slotCode: string
-  slotType: string
-  areaCode: string
-}
-
-type SlotsResponse = {
-  success: boolean
-  slots: SlotOption[]
-}
-
 type BookingResult = {
   success: boolean
   replayed: boolean
@@ -44,7 +32,6 @@ export default function StaffBookingPage() {
   const [email, setEmail] = useState('')
   const [licensePlate, setLicensePlate] = useState('')
   const [vehicleTypeId, setVehicleTypeId] = useState('')
-  const [slotId, setSlotId] = useState('')
 
   // Set default arrival date-time (15 mins in future)
   const getDefaultArrivalTime = () => {
@@ -69,45 +56,12 @@ export default function StaffBookingPage() {
   const [arrivalTime, setArrivalTime] = useState(getDefaultArrivalTime())
   const [departureTime, setDepartureTime] = useState(getDefaultDepartureTime(getDefaultArrivalTime()))
 
-  // Slots loading state
-  const [slots, setSlots] = useState<SlotOption[]>([])
-  const [loadingSlots, setLoadingSlots] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<BookingResult | null>(null)
 
   const idempotencyKey = useRef<string | null>(null)
   const qrCanvas = useRef<HTMLCanvasElement>(null)
-
-  // Load compatible slots whenever times or vehicle type changes
-  async function loadSlots() {
-    if (!vehicleTypeId || !arrivalTime || !departureTime) {
-      setSlots([])
-      setSlotId('')
-      return
-    }
-    setLoadingSlots(true)
-    setError('')
-    try {
-      const response = await requestJson<SlotsResponse>(
-        `${ENDPOINTS.bookings.availableSlots}?vehicleType=${encodeURIComponent(vehicleTypeId)}`
-        + `&arrivalTime=${encodeURIComponent(arrivalTime)}`
-        + `&departureTime=${encodeURIComponent(departureTime)}`
-      )
-      setSlots(response.slots)
-      setSlotId((current) => response.slots.some((slot) => String(slot.slotId) === current) ? current : '')
-    } catch (err) {
-      setSlots([])
-      setSlotId('')
-      setError(err instanceof Error ? err.message : 'Unable to load compatible slots.')
-    } finally {
-      setLoadingSlots(false)
-    }
-  }
-
-  useEffect(() => {
-    void loadSlots()
-  }, [vehicleTypeId, arrivalTime, departureTime])
 
   // Generate QR code canvas
   useEffect(() => {
@@ -134,11 +88,9 @@ export default function StaffBookingPage() {
     setEmail('')
     setLicensePlate('')
     setVehicleTypeId('')
-    setSlotId('')
     const defaultArrival = getDefaultArrivalTime()
     setArrivalTime(defaultArrival)
     setDepartureTime(getDefaultDepartureTime(defaultArrival))
-    setSlots([])
     setError('')
     setResult(null)
     idempotencyKey.current = null
@@ -146,8 +98,8 @@ export default function StaffBookingPage() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!customerName.trim() || !email.trim() || !licensePlate.trim() 
-        || !vehicleTypeId || !slotId || !arrivalTime || !departureTime) {
+    if (!customerName.trim() || !email.trim() || !licensePlate.trim()
+        || !vehicleTypeId || !arrivalTime || !departureTime) {
       setError('Please complete all form fields.')
       return
     }
@@ -165,7 +117,6 @@ export default function StaffBookingPage() {
       payload.append('customerEmail', email.trim())
       payload.append('licensePlate', licensePlate.trim())
       payload.append('vehicleType', vehicleTypeId)
-      payload.append('slotId', slotId)
       payload.append('arrivalTime', arrivalTime)
       payload.append('departureTime', departureTime)
       payload.append('idempotencyKey', idempotencyKey.current)
@@ -216,7 +167,7 @@ export default function StaffBookingPage() {
               <div>
                 <h3 className="h4 mb-1 fw-bold">Advance Booking Created</h3>
                 <p className="text-muted small mb-0">
-                  {result.replayed ? 'Request replayed. Ticket details retrieved successfully.' : 'The slot is successfully reserved.'}
+                  {result.replayed ? 'Request replayed. Ticket details retrieved successfully.' : 'The booking is confirmed and ready for gate check-in.'}
                 </p>
               </div>
             </div>
@@ -241,10 +192,6 @@ export default function StaffBookingPage() {
                   <div>
                     <dt>Vehicle Info</dt>
                     <dd>{licensePlate} <span className="badge bg-primary ms-1">{selectedVehicleType?.typeName}</span></dd>
-                  </div>
-                  <div>
-                    <dt>Assigned Slot</dt>
-                    <dd className="text-primary">{slots.find(s => String(s.slotId) === slotId)?.slotCode || 'N/A'}</dd>
                   </div>
                   <div>
                     <dt>Arrival Time</dt>
@@ -281,7 +228,7 @@ export default function StaffBookingPage() {
               <div className={styles.transactionNote}>
                 <i className="bi bi-info-circle-fill me-2 mt-1" />
                 <div>
-                  <strong>Staff booking mode:</strong> You are acting as staff. No-show limits and active booking count blocks for this customer are bypassed, but slot/vehicle overlapping checks are enforced.
+                  <strong>Staff booking mode:</strong> You are acting as staff. No-show limits and active booking count blocks for this customer are bypassed, while overlapping vehicle schedule checks are enforced.
                 </div>
               </div>
 
@@ -378,32 +325,6 @@ export default function StaffBookingPage() {
                 </div>
               </div>
 
-              <div className="mb-4">
-                <label className="form-label fw-bold text-secondary">Available Compatible Slot</label>
-                <select
-                  className="form-select"
-                  value={slotId}
-                  onChange={(e) => { setSlotId(e.target.value); markRequestChanged(); }}
-                  disabled={loadingSlots || !slots.length}
-                  required
-                >
-                  <option value="">
-                    {loadingSlots
-                      ? 'Loading slots...'
-                      : !vehicleTypeId
-                      ? 'Select vehicle type & times first'
-                      : !slots.length
-                      ? 'No available compatible slots found for this time range'
-                      : `-- Select Slot (${slots.length} available) --`}
-                  </option>
-                  {slots.map((s) => (
-                    <option key={s.slotId} value={s.slotId}>
-                      Slot {s.slotCode} (Zone {s.areaCode})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               <div className="d-flex justify-content-end gap-2 mt-4">
                 <Link to="/staff/dashboard" className="btn btn-outline-secondary">
                   Cancel
@@ -411,7 +332,7 @@ export default function StaffBookingPage() {
                 <button
                   type="submit"
                   className="btn btn-primary fw-bold"
-                  disabled={submitting || loadingSlots || !slotId}
+                  disabled={submitting || !vehicleTypeId}
                 >
                   {submitting ? 'Creating Booking...' : 'Create Booking'}
                 </button>

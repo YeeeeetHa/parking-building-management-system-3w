@@ -8,7 +8,7 @@ import {
   DEFAULT_BOOKING_FILTERS,
   type BookingFilters,
 } from '../utils/bookingAdminUtils'
-import type { Booking, Slot, AlertState } from '../types/bookingAdmin'
+import type { Booking, AlertState } from '../types/bookingAdmin'
 
 const ROWS_PER_PAGE = 10
 
@@ -45,14 +45,12 @@ export default function useBookingAdmin() {
   // ── Edit modal ──────────────────────────────────────────────────────
   const [editModalOpen, setEditModalOpen] = useState(false)
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null)
-  const [editSlotId, setEditSlotId] = useState('')
   const [editCustomerName, setEditCustomerName] = useState('')
   const [editCustomerEmail, setEditCustomerEmail] = useState('')
   const [editTargetTime, setEditTargetTime] = useState('')
   const [editDepartureTime, setEditDepartureTime] = useState('')
   const [editReason, setEditReason] = useState('')
   const [editError, setEditError] = useState('')
-  const [availableSlots, setAvailableSlots] = useState<Slot[]>([])
 
   // ── Global submitting lock ───────────────────────────────────────────
   const [submitting, setSubmitting] = useState(false)
@@ -125,7 +123,6 @@ export default function useBookingAdmin() {
         return (b.customerName || '').toLowerCase().includes(query) ||
                (b.customerEmail || '').toLowerCase().includes(query)
       }
-      if (searchType === 'slot') return (b.slotCode || '').toLowerCase().includes(query)
       if (searchType === 'status') {
         return getBookingStatusText(b).toLowerCase().includes(query)
       }
@@ -419,7 +416,6 @@ export default function useBookingAdmin() {
   // ── Edit initiation ──────────────────────────────────────────────────
   const initiateEdit = async (booking: Booking) => {
     setEditingBooking(booking)
-    setEditSlotId(booking.slotId ? String(booking.slotId) : '')
     setEditCustomerName(booking.customerName || '')
     setEditCustomerEmail(booking.customerEmail || '')
     setEditTargetTime(toDateTimeLocalValue(booking.targetTime))
@@ -427,36 +423,11 @@ export default function useBookingAdmin() {
     setEditReason('')
     setEditError('')
     setEditModalOpen(true)
-
-    try {
-      const slots = await requestJson<Slot[]>(ENDPOINTS.public.bookings.slots)
-      const available = slots.filter(s => s.areaCode === booking.areaCode && s.status === 'Empty')
-      const currentFromPool = booking.slotId ? slots.find(s => s.slotId === booking.slotId) : undefined
-      const currentSlot = booking.slotId
-        ? [{
-            slotId: Number(booking.slotId),
-            slotCode: booking.slotCode,
-            areaCode: booking.areaCode || '',
-            status: 'Current',
-            floorName: currentFromPool?.floorName || '',
-            buildingName: currentFromPool?.buildingName || '',
-          }]
-        : []
-      setAvailableSlots([...currentSlot, ...available.filter(s => s.slotId !== booking.slotId)])
-    } catch {
-      setEditError('Could not load target slot pools.')
-      setAvailableSlots(
-        booking.slotId
-          ? [{ slotId: Number(booking.slotId), slotCode: booking.slotCode, areaCode: booking.areaCode || '', status: 'Current' }]
-          : [],
-      )
-    }
   }
 
   // ── Edit submission ──────────────────────────────────────────────────
   const submitEdit = async () => {
     if (!editingBooking) return
-    if (!editSlotId) return setEditError('Please select a target parking slot.')
     if (!editCustomerName.trim()) return setEditError('Customer name is required.')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editCustomerEmail.trim())) return setEditError('Customer email is invalid.')
     if (!editTargetTime || !editDepartureTime) return setEditError('Arrival and departure date/time are required.')
@@ -469,21 +440,6 @@ export default function useBookingAdmin() {
     setSubmitting(true)
     setEditError('')
 
-    // Verify slot availability in real-time if the slot assignment is being modified
-    if (editSlotId !== String(editingBooking.slotId)) {
-      try {
-        const liveSlots = await requestJson<Slot[]>(ENDPOINTS.public.bookings.slots)
-        const targetSlot = liveSlots.find(s => String(s.slotId) === String(editSlotId))
-        if (!targetSlot || targetSlot.status !== 'Empty') {
-          setEditError(`Slot ${targetSlot?.slotCode || editSlotId} is no longer available. Please select another slot.`)
-          setSubmitting(false)
-          return
-        }
-      } catch {
-        // Continue to server-side atomic validation if live lookup fails
-      }
-    }
-
     try {
       const body = new URLSearchParams()
       body.append('bookingId', String(editingBooking.bookingId))
@@ -491,7 +447,6 @@ export default function useBookingAdmin() {
       body.append('customerEmail', editCustomerEmail.trim())
       body.append('licensePlate', editingBooking.licensePlate)
       body.append('vehicleType', editingBooking.vehicleTypeId || '1')
-      body.append('slotId', editSlotId)
       body.append('targetTime', toBookingApiDateTime(editTargetTime))
       body.append('departureTime', toBookingApiDateTime(editDepartureTime))
       body.append('reason', reason)
@@ -540,14 +495,12 @@ export default function useBookingAdmin() {
     setCancelReason, submitCancel, openSingleCancel, skippedCancelCount,
     // Edit modal
     editModalOpen, setEditModalOpen, editingBooking,
-    editSlotId, setEditSlotId,
     editCustomerName, setEditCustomerName,
     editCustomerEmail, setEditCustomerEmail,
     editTargetTime, setEditTargetTime,
     editDepartureTime, setEditDepartureTime,
     editReason, setEditReason,
     editError,
-    availableSlots,
     initiateEdit, submitEdit,
     // Sorting
     sortKey, sortDir, handleSort,

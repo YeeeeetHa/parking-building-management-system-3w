@@ -84,10 +84,6 @@ function BookingRowComponent({
         </td>
         <td className="fw-bold text-dark">{booking.licensePlate}</td>
         <td>{booking.vehicleTypeName}</td>
-        <td>
-          <span className="badge bg-light text-dark border me-1">{booking.slotCode}</span>
-          <small className="text-muted">{booking.areaCode || ''}</small>
-        </td>
         <td className="small text-muted">
           <div>
             <i className="bi bi-box-arrow-in-right me-1" />

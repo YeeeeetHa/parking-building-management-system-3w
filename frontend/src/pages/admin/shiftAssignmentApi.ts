@@ -15,14 +15,6 @@ export type StaffAssignment = {
   staffRole: string
   assignedByStaffId: number
   assignedByName: string
-  buildingId: number
-  buildingCode: string
-  buildingName: string
-  floorId: number | null
-  floorCode: string | null
-  floorName: string | null
-  areaId: number | null
-  areaCode: string | null
   shiftTemplateId: number | null
   shiftTemplateName?: string | null
   crossesMidnight?: boolean
@@ -55,12 +47,6 @@ export type BoardTemplate = ShiftTemplate & {
   hoursVary?: boolean
 }
 
-export type BoardFloor = {
-  floorId: number
-  floorCode: string
-  name: string | null
-}
-
 export type BoardStaff = {
   staffId: number
   name: string
@@ -74,7 +60,6 @@ export type BoardCellPhase = 'UPCOMING' | 'LIVE' | 'ENDED'
 export type BoardCell = {
   date: string
   shiftTemplateId: number
-  floorId: number
   /** Hours this cell really runs: the assignment's own when filled, planned when open. */
   startAt: string
   endAt: string
@@ -96,9 +81,7 @@ export type BoardSummary = {
 }
 
 export type BoardResponse = {
-  building: { buildingId: number; code: string; name: string }
   templates: BoardTemplate[]
-  floors: BoardFloor[]
   staff: BoardStaff[]
   summary: BoardSummary
   cells: BoardCell[]
@@ -127,33 +110,10 @@ export type AssignableStaff = {
   email: string
 }
 
-export type AssignmentBuilding = {
-  buildingId: number
-  code: string
-  name: string
-  status: string
-}
-
-export type AssignmentFloor = {
-  floorId: number
-  floorCode: string
-  name: string | null
-  buildingId: number
-}
-
-export type AssignmentArea = {
-  areaId: number
-  areaCode: string
-  description: string | null
-  floorId: number
-}
-
 export type BulkSkipReason =
   | 'OVERLAP'
-  | 'POST_FULL'
   | 'SHIFT_STARTED'
   | 'SHIFT_ENDED'
-  | 'MISSING_FLOOR'
   | 'INVALID'
   | 'INVALID_TIME'
   | string
@@ -163,7 +123,6 @@ export type BulkAssignError = {
   staffName?: string | null
   date: string
   reason: BulkSkipReason
-  floorCode?: string | null
   shiftName?: string | null
 }
 
@@ -177,12 +136,10 @@ export type BulkAssignResult = {
 export function skipReasonLabel(reason: string): string {
   const upper = (reason || '').toUpperCase()
   if (upper === 'OVERLAP') return 'Already has an overlapping shift'
-  if (upper === 'POST_FULL') return 'Post already filled'
   if (upper === 'SHIFT_STARTED') return 'Shift already started'
   if (upper === 'SHIFT_ENDED') return 'Shift already ended'
-  if (upper === 'MISSING_FLOOR') return 'Missing floor'
   if (upper === 'INVALID_TIME') return 'Invalid shift hours'
-  if (upper === 'INVALID') return 'Could not copy this post'
+  if (upper === 'INVALID') return 'Could not copy this shift'
   return reason || 'Skipped'
 }
 
@@ -339,12 +296,11 @@ export function effectiveOf(row?: StaffAssignment | null): EffectiveStatus {
   return 'ON_DUTY'
 }
 
-export async function listAssignmentsForRange(fromKey: string, toKey: string, buildingId?: number): Promise<StaffAssignment[]> {
+export async function listAssignmentsForRange(fromKey: string, toKey: string): Promise<StaffAssignment[]> {
   const q = new URLSearchParams({
     from: `${fromKey}T00:00:00`,
     to: `${toKey}T23:59:59`,
   })
-  if (buildingId) q.set('buildingId', String(buildingId))
   const rows = await requestJson<StaffAssignment[]>(`${ASSIGNMENTS_API}?${q.toString()}`)
   return Array.isArray(rows) ? rows : []
 }
@@ -354,26 +310,10 @@ export async function listAssignableStaff(): Promise<AssignableStaff[]> {
   return Array.isArray(rows) ? rows : []
 }
 
-export async function listAssignmentBuildings(): Promise<AssignmentBuilding[]> {
-  const rows = await requestJson<AssignmentBuilding[]>(`${ENDPOINTS.facility.buildings}?status=ACTIVE`)
-  return Array.isArray(rows) ? rows : []
-}
-
-export async function listAssignmentFloors(buildingId: number): Promise<AssignmentFloor[]> {
-  const rows = await requestJson<AssignmentFloor[]>(`${ENDPOINTS.facility.floors}?buildingId=${buildingId}&status=ACTIVE`)
-  return Array.isArray(rows) ? rows : []
-}
-
-export async function listAssignmentAreas(floorId: number): Promise<AssignmentArea[]> {
-  const rows = await requestJson<AssignmentArea[]>(`${ENDPOINTS.facility.areas}?floorId=${floorId}&status=ACTIVE`)
-  return Array.isArray(rows) ? rows : []
-}
-
-export async function listBoard(fromKey: string, toKey: string, buildingId: number): Promise<BoardResponse> {
+export async function listBoard(fromKey: string, toKey: string): Promise<BoardResponse> {
   const q = new URLSearchParams({
     from: fromKey,
     to: toKey,
-    buildingId: String(buildingId),
   })
   return requestJson<BoardResponse>(`${ASSIGNMENTS_API}/board?${q.toString()}`)
 }
@@ -381,8 +321,6 @@ export async function listBoard(fromKey: string, toKey: string, buildingId: numb
 export async function listAvailable(params: {
   startAt: string
   endAt: string
-  buildingId?: number
-  floorId?: number
   shiftTemplateId?: number
   weekFrom?: string
   weekTo?: string
@@ -391,8 +329,6 @@ export async function listAvailable(params: {
     startAt: params.startAt,
     endAt: params.endAt,
   })
-  if (params.buildingId) q.set('buildingId', String(params.buildingId))
-  if (params.floorId) q.set('floorId', String(params.floorId))
   if (params.shiftTemplateId) q.set('shiftTemplateId', String(params.shiftTemplateId))
   if (params.weekFrom) q.set('weekFrom', params.weekFrom)
   if (params.weekTo) q.set('weekTo', params.weekTo)
@@ -438,9 +374,6 @@ export async function updateShiftTemplate(id: number, body: {
 
 export async function updateAssignment(id: number, body: {
   staffId: number
-  buildingId: number
-  floorId: number
-  areaId?: number | null
   dutyType?: string
   startAt: string
   endAt: string
@@ -451,9 +384,6 @@ export async function updateAssignment(id: number, body: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       staffId: body.staffId,
-      buildingId: body.buildingId,
-      floorId: body.floorId,
-      areaId: body.areaId ?? null,
       dutyType: body.dutyType || 'BOTH',
       startAt: body.startAt,
       endAt: body.endAt,
@@ -464,9 +394,6 @@ export async function updateAssignment(id: number, body: {
 
 export async function createAssignment(body: {
   staffId: number
-  buildingId: number
-  floorId: number
-  areaId?: number | null
   dutyType?: string
   shiftTemplateId?: number
   date?: string
@@ -476,9 +403,6 @@ export async function createAssignment(body: {
 }): Promise<StaffAssignment> {
   const payload: Record<string, unknown> = {
     staffId: body.staffId,
-    buildingId: body.buildingId,
-    floorId: body.floorId,
-    areaId: body.areaId ?? null,
     dutyType: body.dutyType || 'BOTH',
     note: body.note ?? null,
   }
@@ -499,10 +423,7 @@ export async function createAssignment(body: {
 export async function bulkAssign(body: {
   staffIds: number[]
   dates: string[]
-  buildingId: number
-  floorId: number
   shiftTemplateId?: number
-  areaId?: number | null
   preset?: ShiftPreset
   startTime?: string
   endTime?: string
@@ -517,12 +438,11 @@ export async function bulkAssign(body: {
 export async function copyWeek(
   fromWeekStart: string,
   toWeekStart: string,
-  buildingId: number,
 ): Promise<BulkAssignResult> {
   return requestJson<BulkAssignResult>(`${ASSIGNMENTS_API}/copy-week`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fromWeekStart, toWeekStart, buildingId }),
+    body: JSON.stringify({ fromWeekStart, toWeekStart }),
   })
 }
 

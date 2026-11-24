@@ -16,12 +16,7 @@ interface CustomerDetailsStepProps {
   checkVehicleScheduleConflict: () => Promise<boolean>;
   setFieldError: (key: FieldErrorKey, msg: string) => void;
   vehicleType: string;
-  selectedSlotLocation: {
-    slotCode: string;
-    areaCode: string;
-    floorName: string;
-    buildingName: string;
-  } | null;
+  vehicleTypeName?: string;
   isCustomerAuthenticated: boolean;
   customerVehicles: { licensePlate: string; vehicleTypeId: number | string }[];
   onBack: () => void;
@@ -51,13 +46,13 @@ export default function CustomerDetailsStep({
   checkVehicleScheduleConflict,
   setFieldError,
   vehicleType,
-  selectedSlotLocation,
+  vehicleTypeName,
   isCustomerAuthenticated,
   customerVehicles,
   onBack,
   onContinue,
 }: CustomerDetailsStepProps) {
-  // Only the customer's registered vehicles that match the chosen slot's
+  // Only the customer's registered vehicles that match the chosen
   // vehicle type — shown as suggestions in the License Plate field so they can
   // pick one or type a brand-new plate.
   const registeredVehicles = isCustomerAuthenticated
@@ -77,19 +72,6 @@ export default function CustomerDetailsStep({
         <p className="text-muted mb-3" style={{ fontSize: "0.8rem" }}>
           We use your email and license plate to confirm and track this booking.
         </p>
-
-        {/* Selected slot summary */}
-        {selectedSlotLocation && (
-          <div className="border rounded-3 p-3 mb-3" style={{ background: "#f8fafc" }}>
-            <div className="text-muted small mb-1">Your selected slot</div>
-            <div className="fw-bold text-success">{selectedSlotLocation.slotCode}</div>
-            <div className="small text-muted">
-              Zone {selectedSlotLocation.areaCode}
-              {selectedSlotLocation.floorName ? ` · ${selectedSlotLocation.floorName}` : ""}
-              {selectedSlotLocation.buildingName ? ` · ${selectedSlotLocation.buildingName}` : ""}
-            </div>
-          </div>
-        )}
 
         <div className={styles.sectionLabel}>Personal Info</div>
 
@@ -227,7 +209,7 @@ export default function CustomerDetailsStep({
             Vehicle Type
           </label>
           <div className="form-control-plaintext fw-semibold" style={{ fontSize: "0.9rem" }}>
-            {TYPE_NAMES[vehicleType] || "—"}
+            {vehicleTypeName || TYPE_NAMES[vehicleType] || "—"}
           </div>
         </div>
 

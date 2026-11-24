@@ -53,28 +53,25 @@ public class VehicleTrackingController extends BaseHttpServlet {
             // Retrieves real-time vehicle movement sequences from the primary data store.
             List<Object[]> rows = ticketDao.getActiveVehicleTrackingList();
             List<Object> items = JsonResponse.mapList(rows, row -> {
-                String entryTime = row[6] != null ? row[6].toString() : null;
-                String checkOutTime = row[7] != null ? row[7].toString() : null;
-                String latestActionTime = row[13] != null ? row[13].toString() : null;
-                String mismatchNote = row.length > 17 && row[17] != null ? row[17].toString() : null;
+                String entryTime = row[5] != null ? row[5].toString() : null;
+                String checkOutTime = row[6] != null ? row[6].toString() : null;
+                String latestActionTime = row[12] != null ? row[12].toString() : null;
                 return JsonResponse.obj(
                         "ticket_id", row[0], "booking_id", row[1],
                         "customer_name", JsonResponse.str((String) row[2]),
                         "license_plate", JsonResponse.str((String) row[3]),
                         "vehicle_type", JsonResponse.str((String) row[4]),
-                        "slot_code", JsonResponse.str((String) row[5]),
                         "entry_time", JsonResponse.str(entryTime),
                         "check_out_time", JsonResponse.str(checkOutTime),
-                        "ticket_status", JsonResponse.str((String) row[8]),
-                        "booking_status", JsonResponse.str((String) row[9]),
-                        "check_in_staff", JsonResponse.str((String) row[10]),
-                        "check_out_staff", JsonResponse.str((String) row[11]),
-                        "latest_action", JsonResponse.str((String) row[12]),
+                        "ticket_status", JsonResponse.str((String) row[7]),
+                        "booking_status", JsonResponse.str((String) row[8]),
+                        "check_in_staff", JsonResponse.str((String) row[9]),
+                        "check_out_staff", JsonResponse.str((String) row[10]),
+                        "latest_action", JsonResponse.str((String) row[11]),
                         "latest_action_time", JsonResponse.str(latestActionTime),
-                        "latest_action_staff", JsonResponse.str((String) row[14]),
-                        "customer_email", JsonResponse.str((String) row[15]),
-                        "customer_type", JsonResponse.str((String) row[16]),
-                        "mismatch_note", JsonResponse.str(mismatchNote));
+                        "latest_action_staff", JsonResponse.str((String) row[13]),
+                        "customer_email", JsonResponse.str((String) row[14]),
+                        "customer_type", JsonResponse.str((String) row[15]));
             });
 
             // Broadcasts generated vehicle tracking report to client.

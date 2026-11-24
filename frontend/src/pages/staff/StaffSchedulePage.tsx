@@ -48,24 +48,13 @@ function formatShiftSpan(row: StaffAssignment): string {
   return `${startDay.weekday} ${startTime} → ${endDay.weekday} ${endTime}`
 }
 
-function LocationPills({ row }: { row: StaffAssignment }) {
+function DutyPill({ row }: { row: StaffAssignment }) {
   return (
     <div className="d-flex flex-wrap gap-2">
       <span className="sp-shift-scope-pill">
-        <i className="bi bi-buildings-fill" />
-        {row.buildingName || 'Building'}{row.buildingCode ? ` (${row.buildingCode})` : ''}
+        <i className="bi bi-shield-check" />
+        Duty: {row.dutyType || 'BOTH'}
       </span>
-      {row.floorId ? (
-        <span className="sp-shift-scope-pill">
-          <i className="bi bi-layers-fill" />
-          {row.floorName || 'Floor'}{row.floorCode ? ` (${row.floorCode})` : ''}
-        </span>
-      ) : null}
-      {row.areaId ? (
-        <span className="sp-shift-scope-pill">
-          <i className="bi bi-grid-3x3-gap-fill" /> Zone {row.areaCode}
-        </span>
-      ) : null}
     </div>
   )
 }
@@ -93,7 +82,7 @@ function ShiftCardBody({
       <div className={`sp-my-shift-time${compact ? ' is-lg' : ''}`}>
         {compact ? formatShiftSpan(row) : formatRangeClock(row.startAt, row.endAt)}
       </div>
-      <LocationPills row={row} />
+      <DutyPill row={row} />
     </div>
   )
 }

@@ -14,7 +14,6 @@ interface BookingQrData {
   success: boolean
   ticketId?: string
   bookingId?: number
-  slot?: string
   licensePlate?: string
   targetTime?: string
   departureTime?: string
@@ -239,7 +238,6 @@ export default function CustomerBookingQrPage() {
               <InfoField label="Ticket code" value={data.ticketCode || data.ticketId} />
               <InfoField label="Ticket" value={data.ticketId} />
               <InfoField label="Booking" value={data.bookingId != null ? String(data.bookingId) : undefined} />
-              <InfoField label="Slot" value={data.slot} />
               <InfoField label="License Plate" value={data.licensePlate} />
               <InfoField label="Arrival Time" value={formatTime(data.targetTime)} />
               <InfoField label="Expected Departure" value={formatTime(data.departureTime)} />

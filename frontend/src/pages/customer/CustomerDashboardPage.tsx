@@ -16,7 +16,6 @@ import styles from './CustomerDashboard.module.css'
 interface BookingRecord {
   bookingId: number;
   ticketId: string;
-  slotCode: string;
   vehicleTypeName: string;
   licensePlate: string;
   targetTime: string;
@@ -1109,10 +1108,10 @@ export default function CustomerDashboardPage() {
             >
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-car-front-fill"></i></div>
               <div className={styles.actionText}>
-                <h4>Book Parking Slot</h4>
+                <h4>Book Parking</h4>
                 <p>{checkingBookingRestriction
                   ? 'Checking account eligibility…'
-                  : 'Reserve a space with auto-filled details.'}</p>
+                  : 'Reserve parking with auto-filled details.'}</p>
               </div>
             </Link>
 
@@ -1249,7 +1248,7 @@ export default function CustomerDashboardPage() {
                             <thead>
                               <tr>
                                 <th>Ticket ID</th>
-                                <th>Slot Details</th>
+                                <th>Vehicle Type</th>
                                 <th>License Plate</th>
                                 <th>Type</th>
                                 <th>Booking Time</th>
@@ -1260,7 +1259,7 @@ export default function CustomerDashboardPage() {
                               {filteredBookings.map((b) => (
                                 <tr key={b.bookingId}>
                                   <td className="fw-bold text-dark">#{b.ticketId || b.bookingId}</td>
-                                  <td>{b.slotCode} ({b.vehicleTypeName})</td>
+                                  <td>{b.vehicleTypeName || '—'}</td>
                                   <td className="font-monospace text-warning">{b.licensePlate}</td>
                                   <td>
                                     <span className="badge bg-light text-dark border fw-medium" style={{ fontSize: '0.75rem' }}>

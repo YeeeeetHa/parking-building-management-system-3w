@@ -423,8 +423,8 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
             <div className="p-3">
               <div className="alert alert-warning small">
                 <i className="bi bi-exclamation-triangle me-2"></i>
-                If this vehicle type is assigned to existing zones or slots, select a{' '}
-                <strong>Fallback Vehicle Type</strong> below to safely re-assign them.
+                If this vehicle type is referenced by existing customer vehicles, select a{' '}
+                <strong>Fallback Vehicle Type</strong> below to re-assign them.
               </div>
 
               <div className="mb-3">

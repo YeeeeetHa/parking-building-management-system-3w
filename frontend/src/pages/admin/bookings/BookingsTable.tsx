@@ -72,7 +72,6 @@ export default function BookingsTable({
               <ThSort label="Customer" sortKey="customerName" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
               <ThSort label="License Plate" sortKey="licensePlate" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
               <ThSort label="Vehicle" sortKey="vehicleTypeName" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
-              <ThSort label="Slot" sortKey="slotCode" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
               <ThSort label="Reserved Window" sortKey="targetTime" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="py-3 border-bottom-0" />
               <ThSort label="Status" sortKey="status" currentSortKey={sortKey} currentSortDir={sortDir} onSort={onSort} className="pe-4 py-3 border-bottom-0 text-end" align="end" />
             </tr>
@@ -80,7 +79,7 @@ export default function BookingsTable({
           <tbody className="border-top-0">
             {paginatedBookings.length === 0 ? (
               <tr>
-                <td colSpan={8} className="text-center py-4 text-muted">
+                <td colSpan={7} className="text-center py-4 text-muted">
                   No reservations found.
                 </td>
               </tr>

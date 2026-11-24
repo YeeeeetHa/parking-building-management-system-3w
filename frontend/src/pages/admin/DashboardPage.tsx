@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from './adminShared'
 import { requestJson } from './adminApi'
@@ -23,9 +23,6 @@ type DashboardData = {
   customers: number
   vehicles: number
   systemTotals: {
-    buildings: number
-    floors: number
-    zones: number
     vehicleTypes: number
     customerAccounts: number
     staffAccounts: number
@@ -33,14 +30,6 @@ type DashboardData = {
   operationalSignals: {
     blacklistedAccounts: number
     feedbacks: number
-  }
-  slots: {
-    total: number
-    available: number
-    occupied: number
-    reserved: number
-    maintenance: number
-    inactive: number
   }
   reservations?: {
     total: number
@@ -50,6 +39,7 @@ type DashboardData = {
     overdue: number
   }
   sessions: { total: number; active: number; completed: number }
+  vehicleTypes?: Array<{ label: string; count: number }>
   registeredVehicleTypes?: Array<{ label: string; count: number }>
   activeVehicles: ActiveVehicleItem[]
 }
@@ -57,7 +47,6 @@ type DashboardData = {
 type ActiveVehicleItem = {
   ticketId: number
   licensePlate: string
-  slotCode: string
   checkInTime: string
 }
 
@@ -101,12 +90,6 @@ export default function DashboardPage() {
     void loadDashboard()
   }, []) // oxlint-disable-line react-hooks/exhaustive-deps
 
-  const occupancyRate = useMemo(() => {
-    if (!data?.slots.total) return 0
-    const operationalTotal = Math.max(1, data.slots.total - (data.slots.maintenance || 0) - (data.slots.inactive || 0))
-    return Math.round((data.slots.occupied / operationalTotal) * 1000) / 10
-  }, [data])
-
   function resetFilters() {
     const defaults = defaultAnalyticsFilters()
     const reset = { ...defaults, startDate: defaults.endDate }
@@ -134,10 +117,9 @@ export default function DashboardPage() {
           <span><i className="bi bi-globe2" /> System-wide</span>
         </div>
         <div className="sp-system-total-grid" aria-label="System totals">
-          <SystemTotal icon="bi-buildings-fill" label="Buildings" value={data?.systemTotals.buildings} tone="teal" to="/admin/facility?tab=buildings" />
-          <SystemTotal icon="bi-layers-fill" label="Floors" value={data?.systemTotals.floors} tone="violet" to="/admin/facility?tab=floors" />
-          <SystemTotal icon="bi-grid-3x3-gap-fill" label="Zones" value={data?.systemTotals.zones} tone="blue" to="/admin/facility?tab=floors" />
-          <SystemTotal icon="bi-car-front-fill" label="Vehicle types" value={data?.systemTotals.vehicleTypes} tone="cyan" to="/admin/facility?tab=vehicle-types" />
+          <SystemTotal icon="bi-car-front-fill" label="Vehicle types" value={data?.systemTotals.vehicleTypes} tone="cyan" to="/admin/facility" />
+          <SystemTotal icon="bi-person-badge-fill" label="Customer accounts" value={data?.systemTotals.customerAccounts} tone="teal" to="/admin/customers" />
+          <SystemTotal icon="bi-people-fill" label="Staff accounts" value={data?.systemTotals.staffAccounts} tone="violet" to="/admin/shift-assignment" />
         </div>
       </section>
 
@@ -195,29 +177,20 @@ export default function DashboardPage() {
           </section>
 
           <section className="sp-dashboard-overview sp-dashboard-overview-compact">
-            <AnalyticsCard title="Total slot status" subtitle="Current state across the filtered period and facility.">
+            <AnalyticsCard title="Reservation & session overview" subtitle="Current breakdown across the filtered period.">
               <DonutChart
-                centerLabel="occupied"
-                centerValue={`${occupancyRate}%`}
+                centerLabel="reservations"
+                centerValue={String(data.reservations?.total ?? 0)}
                 data={[
-                  { label: 'Available', value: data.slots.available, color: 'var(--sp-primary)' },
-                  { label: 'Occupied', value: data.slots.occupied, color: '#ef4444' },
-                  { label: 'Reserved', value: data.slots.reserved, color: '#f59e0b' },
-                  { label: 'Maintenance', value: data.slots.maintenance, color: '#8b5cf6' },
-                  { label: 'Inactive', value: data.slots.inactive, color: '#64748b' },
+                  { label: 'Active sessions', value: data.sessions.active, color: 'var(--sp-primary)' },
+                  { label: 'Completed sessions', value: data.sessions.completed, color: '#0ea5e9' },
+                  { label: 'Awaiting arrival', value: data.reservations?.awaitingArrival ?? 0, color: '#f59e0b' },
+                  { label: 'Overdue arrival', value: data.reservations?.overdue ?? 0, color: '#ef4444' },
                 ]}
               />
               <div className="sp-card-footnote d-flex flex-column gap-1">
-                <div className="d-flex justify-content-between align-items-center">
-                  <span><i className="bi bi-p-square-fill me-1" /> {data.slots.total} slots total</span>
-                  {data.reservations && (
-                    <span className="text-warning-emphasis fw-semibold small">
-                      <i className="bi bi-clock-history me-1" />{data.reservations.awaitingArrival} awaiting arrival
-                    </span>
-                  )}
-                </div>
                 {data.reservations && (
-                  <div className="d-flex justify-content-between align-items-center pt-1 border-top small text-muted">
+                  <div className="d-flex justify-content-between align-items-center small text-muted">
                     <span><i className="bi bi-calendar-event me-1 text-teal" />Upcoming Bookings:</span>
                     <span className="fw-semibold text-dark">
                       {data.reservations.todayScheduled} in 24h • {data.reservations.advancePipeline || 0} future (24h+)
@@ -256,7 +229,6 @@ export default function DashboardPage() {
                     <div className="sp-active-vehicle-copy">
                       <div>
                         <strong>{item.licensePlate}</strong>
-                        <span><i className="bi bi-p-square-fill" /> {item.slotCode}</span>
                       </div>
                       <small><i className="bi bi-clock" /> Checked in {item.checkInTime}</small>
                     </div>

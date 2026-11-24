@@ -5,16 +5,11 @@
     <class>dto.Auditlog</class>
     <class>dto.BlacklistEntry</class>
     <class>dto.Booking</class>
-    <class>dto.Building</class>
     <class>dto.CaseAttachment</class>
     <class>dto.Customer</class>
-    <class>dto.Floor</class>
     <class>dto.OperationalException</class>
-    <class>dto.Parkingarea</class>
     <class>dto.Parkinglog</class>
-    <class>dto.Parkingslot</class>
     <class>dto.Shifttemplate</class>
-    <class>dto.Slothold</class>
     <class>dto.Staff</class>
     <class>dto.Staffassignment</class>
     <class>dto.SupportCase</class>

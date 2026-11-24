@@ -72,10 +72,10 @@ export default function TermsOfServicePage() {
             <section className="legal-section" id="bookings">
               <h2>3. Bookings, QR codes, and parking tickets</h2>
               <ul>
-                <li>A booking is subject to live slot availability and is confirmed only when the system issues a valid booking or ticket record.</li>
+                <li>A booking is confirmed only when the system issues a valid booking or ticket record.</li>
                 <li>Your QR code and ticket identifier are unique to your parking session. Do not share or alter them.</li>
-                <li>You must park in the assigned slot, follow entry and exit instructions, and ensure vehicle and license plate details are correct.</li>
-                <li>Cancellations, slot changes, late arrivals, lost tickets, and overdue parking may be handled according to the rules shown during booking or at the facility.</li>
+                <li>You must follow entry and exit instructions and ensure vehicle and license plate details are correct.</li>
+                <li>Cancellations, schedule changes, late arrivals, lost tickets, and overdue parking may be handled according to the rules shown during booking or on site.</li>
               </ul>
             </section>
 
@@ -94,7 +94,7 @@ export default function TermsOfServicePage() {
             <section className="legal-section" id="availability">
               <h2>5. Service availability and suspension</h2>
               <p>
-                We work to keep slot status and booking services accurate and available, but availability may be interrupted by maintenance, network issues, equipment faults, emergencies, or events outside our reasonable control. We may restrict or suspend access when necessary to protect users, investigate misuse, or maintain safe operations.
+                We work to keep booking services accurate and available, but availability may be interrupted by maintenance, network issues, equipment faults, emergencies, or events outside our reasonable control. We may restrict or suspend access when necessary to protect users, investigate misuse, or maintain safe operations.
               </p>
             </section>
 

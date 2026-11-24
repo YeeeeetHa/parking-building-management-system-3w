@@ -13,10 +13,6 @@ interface UseTicketData {
   ticketId?: number
   qrText?: string
   ticketCode?: string
-  slot?: string
-  areaCode?: string
-  floorName?: string
-  buildingName?: string
   licensePlate?: string
   message?: string
 }
@@ -147,19 +143,6 @@ export default function UseBookingPage() {
           </div>
 
           <div className="col-lg-7">
-            <div
-              className="border rounded-3 p-3 mb-3"
-              style={{ background: '#f0fdfa', borderColor: 'var(--sp-primary-soft)' }}
-            >
-              <div className="text-muted small mb-1">Your assigned slot</div>
-              <div className="fs-4 fw-bold text-success">{data.slot || '-'}</div>
-              <div className="small text-muted mt-1">
-                Zone {data.areaCode || '-'}
-                {data.floorName ? ` · ${data.floorName}` : ''}
-                {data.buildingName ? ` · ${data.buildingName}` : ''}
-              </div>
-            </div>
-
             <InfoField label="Ticket code" value={data.ticketCode} />
             <div className="mt-3">
               <InfoField label="License Plate" value={data.licensePlate} />

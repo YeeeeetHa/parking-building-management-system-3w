@@ -32,11 +32,8 @@ import dao.CustomerJpaController;
 import dao.TicketJpaController;
 import dao.VehicleJpaController;
 import dto.Booking;
-import dto.Building;
 import dto.Customer;
-import dto.Floor;
 import dto.OperationalException;
-import dto.Parkingslot;
 import dto.Vehicle;
 import dto.VehicleOwnershipHistory;
 import service.VehicleService;
@@ -447,8 +444,6 @@ public class CustomerPortalController extends BaseHttpServlet {
         JsonResponse.ok(response,
                 "ticketId", details.getTicketId(), "bookingId", details.getBookingId(),
                 "qrText", JsonResponse.str(details.getQrText()), "ticketCode", JsonResponse.str(details.getTicketCode()),
-                "slot", JsonResponse.str(details.getSlot()), "areaCode", JsonResponse.str(details.getAreaCode()),
-                "floorName", JsonResponse.str(details.getFloorName()), "buildingName", JsonResponse.str(details.getBuildingName()),
                 "customerName", JsonResponse.str(details.getCustomerName()), "licensePlate", JsonResponse.str(details.getLicensePlate()),
                 "targetTime", JsonResponse.str(details.getTargetTime()), "departureTime", JsonResponse.str(details.getDepartureTime()),
                 "status", JsonResponse.str(details.getStatus()));
@@ -1009,10 +1004,6 @@ public class CustomerPortalController extends BaseHttpServlet {
     private Map<String, Object> customerBookingPayload(Booking booking) {
         return JsonResponse.obj(
                 "bookingId", booking.getBookingId(),
-                "slotCode", JsonResponse.str(booking.getSlotId() == null ? "" : booking.getSlotId().getSlotCode()),
-                "areaCode", JsonResponse.str(slotAreaCode(booking)),
-                "floorName", JsonResponse.str(slotFloorName(booking)),
-                "buildingName", JsonResponse.str(slotBuildingName(booking)),
                 "vehicleTypeName", JsonResponse.str(
                         booking.getVehicleTypeId() == null ? "" : booking.getVehicleTypeId().getTypeName()),
                 "licensePlate", JsonResponse.str(booking.getLicensePlate()),
@@ -1035,42 +1026,6 @@ public class CustomerPortalController extends BaseHttpServlet {
         if (booking.getCustomer() != null) return "ACCOUNT_LINKED";
         if (booking.getCreatedByStaff() != null) return "STAFF";
         return "GUEST";
-    }
-
-    private String slotAreaCode(Booking booking) {
-        try {
-            Parkingslot slot = booking.getSlotId();
-            return (slot == null || slot.getAreaId() == null) ? "" : slot.getAreaId().getAreaCode();
-        } catch (Exception ignored) {
-            return "";
-        }
-    }
-
-    private String slotFloorName(Booking booking) {
-        try {
-            Parkingslot slot = booking.getSlotId();
-            if (slot == null || slot.getAreaId() == null) return "";
-            Floor floor = slot.getAreaId().getFloorId();
-            if (floor == null) return "";
-            String name = floor.getName();
-            return (name != null && !name.trim().isEmpty()) ? name
-                    : (floor.getFloorCode() == null ? "" : floor.getFloorCode());
-        } catch (Exception ignored) {
-            return "";
-        }
-    }
-
-    private String slotBuildingName(Booking booking) {
-        try {
-            Parkingslot slot = booking.getSlotId();
-            if (slot == null || slot.getAreaId() == null) return "";
-            Floor floor = slot.getAreaId().getFloorId();
-            if (floor == null) return "";
-            Building building = floor.getBuildingId();
-            return building == null ? "" : building.getName();
-        } catch (Exception ignored) {
-            return "";
-        }
     }
 
     private boolean hasBookingPlate(List<Booking> bookings, String normalizedPlate) {

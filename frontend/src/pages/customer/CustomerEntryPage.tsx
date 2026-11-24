@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import NavBar from '../../components/NavBar'
-import { useSlotSummary } from '../../hooks/useSlotSummary'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth } from '../../hooks/useAuth'
 import styles from './CustomerEntryPage.module.css'
@@ -22,8 +21,8 @@ const actions = [
     to: '/customer/book',
     icon: 'bi-calendar-plus-fill',
     iconClass: styles.iconGreen,
-    title: 'Book a Space',
-    description: 'Pick a parking slot, enter your vehicle details, and receive your QR ticket immediately.',
+    title: 'Book Parking',
+    description: 'Choose your parking schedule and vehicle type, and receive your QR ticket immediately.',
     action: 'Start booking',
   },
   {
@@ -31,7 +30,7 @@ const actions = [
     icon: 'bi-search',
     iconClass: styles.iconBlue,
     title: 'Track My Booking',
-    description: 'Check reservation status, assigned slot, arrival time, and booking details.',
+    description: 'Check reservation status, arrival time, and booking details.',
     action: 'Track booking',
   },
   {
@@ -59,9 +58,6 @@ export default function CustomerEntryPage() {
     }
   }, [isStaffAuthenticated, navigate])
 
-  // Fetches real-time slot availability counts and parking zone metrics.
-  const { data: slotSummary, loading: summaryLoading } = useSlotSummary()
-
   /* ── Render ────────────────────────────────────────────────────── */
 
   return (
@@ -85,23 +81,15 @@ export default function CustomerEntryPage() {
           )}
         </header>
 
-        {/* Renders real-time parking status and basic information */}
+        {/* Renders parking hours & QR access info */}
         <section className={styles.statusStrip} aria-label="Parking information">
-          <div>
-            <i className="bi bi-check-circle-fill text-success" />
-            <strong>{summaryLoading ? '—' : (slotSummary?.available ?? '—')}</strong> spaces available
-          </div>
-          <div>
-            <i className="bi bi-geo-alt-fill" />
-            {slotSummary?.zones?.length ?? 3} parking zones
-          </div>
           <div>
             <i className="bi bi-clock-fill" />
             Open 06:00–22:00
           </div>
           <div>
             <i className="bi bi-qr-code-scan text-success" />
-            Free QR slot reservation
+            Free QR reservation
           </div>
         </section>
 

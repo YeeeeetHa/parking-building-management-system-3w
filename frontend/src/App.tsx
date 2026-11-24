@@ -72,7 +72,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/register': 'Register Account',
   '/forgot-password': 'Forgot Password',
   '/reset-password': 'Reset Password',
-  '/customer/book': 'Book a Parking Slot',
+  '/customer/book': 'Book Parking',
   '/customer/booking-qr': 'Booking QR Code',
   '/customer/track': 'Track Booking',
   '/customer/feedback': 'Customer Feedback',

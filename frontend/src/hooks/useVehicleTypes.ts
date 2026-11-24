@@ -1,8 +1,12 @@
 import { useState, useEffect } from 'react'
-import type { VehicleType } from '../types/slot'
 import { ENDPOINTS } from '../api/endpoints'
 
 /* ── Types & Constants ───────────────────────── */
+
+export interface VehicleType {
+  typeId: number
+  typeName: string
+}
 
 const API_URL = ENDPOINTS.public.vehicleTypes
 

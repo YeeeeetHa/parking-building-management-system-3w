@@ -23,20 +23,13 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private static final String BOOKING_FACILITY_JOINS =
             " LEFT JOIN vehicle bv ON bv.vehicle_id = b.vehicle_id"
-            + " LEFT JOIN parking_slot s ON s.slot_id = b.slot_id"
-            + " LEFT JOIN parking_area a ON a.area_id = s.area_id"
-            + " LEFT JOIN floor f ON f.floor_id = a.floor_id"
-            + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = COALESCE(bv.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id)";
+            + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = bv.vehicle_type_id";
 
     private static final String TICKET_RELATIONS =
             " LEFT JOIN booking b ON t.booking_id = b.booking_id"
             + " LEFT JOIN customer c ON c.customer_id = b.customer_id"
             + " LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id)"
-            + " LEFT JOIN parking_slot s ON b.slot_id = s.slot_id"
-            + " LEFT JOIN parking_area a ON a.area_id = s.area_id"
-            + " LEFT JOIN floor f ON f.floor_id = a.floor_id"
-            + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = "
-            + "COALESCE(v.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id)";
+            + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = v.vehicle_type_id";
 
     public AnalyticsJpaController(EntityManagerFactory emf) {
         super(emf);
@@ -45,20 +38,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     public FilterOptions getFilterOptions() {
         return withEm(em -> {
             FilterOptions result = new FilterOptions();
-            addOptions(result.buildings, nativeRows(em,
-                    "SELECT building_id, CONCAT(code, ' / ', name) FROM building "
-                    + "WHERE UPPER(BTRIM(status)) = 'ACTIVE' ORDER BY code"));
-            for (Object[] row : nativeRows(em,
-                    "SELECT floor_id, COALESCE(NULLIF(name, ''), floor_code), building_id FROM floor "
-                    + "WHERE UPPER(BTRIM(status)) = 'ACTIVE' ORDER BY floor_code")) {
-                result.floors.add(new FloorOption(toInt(row[0]), toStr(row[1]), toNullableInt(row[2])));
-            }
-            for (Object[] row : nativeRows(em,
-                    "SELECT a.area_id, CONCAT(COALESCE(f.floor_code, 'Unassigned'), ' / ', a.area_code), a.floor_id "
-                    + "FROM parking_area a LEFT JOIN floor f ON f.floor_id = a.floor_id "
-                    + "WHERE UPPER(BTRIM(a.status)) = 'ACTIVE' ORDER BY f.floor_code, a.area_code")) {
-                result.areas.add(new AreaOption(toInt(row[0]), toStr(row[1]), toNullableInt(row[2])));
-            }
             addOptions(result.vehicleTypes, nativeRows(em,
                     "SELECT vehicle_type_id, type_name FROM vehicle_type WHERE is_active = TRUE ORDER BY type_name"));
             return result;
@@ -69,7 +48,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         return withEm(em -> {
             DashboardData data = new DashboardData(filter);
             loadSystemTotals(em, data.systemTotals);
-            loadSlotSnapshot(em, filter, data);
             loadReservationPipeline(em, filter, data);
             loadPeopleMetrics(em, filter, data);
             loadSessionMetrics(em, filter, data);
@@ -94,7 +72,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             loadComparisonBreakdowns(em, filter, report);
             loadSelectedComparison(em, filter, comparisonMode, firstPeriod, secondPeriod, report.selectedComparison);
             loadNamedBreakdowns(em, filter, report);
-            report.slotUtilizationRate = calculateUtilization(em, filter);
             return report;
         });
     }
@@ -102,20 +79,12 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private void loadSystemTotals(EntityManager em, SystemTotals totals) {
         Object[] row = nativeSingleRow(em,
                 "SELECT "
-                + "(SELECT COUNT(*) FROM building WHERE UPPER(BTRIM(status)) IN ('ACTIVE','MAINTENANCE')), "
-                + "(SELECT COUNT(*) FROM floor WHERE UPPER(BTRIM(status)) IN ('ACTIVE','MAINTENANCE')), "
-                + "(SELECT COUNT(*) FROM parking_area WHERE UPPER(BTRIM(status)) IN ('ACTIVE','MAINTENANCE')), "
-                + "0, "
                 + "(SELECT COUNT(*) FROM vehicle_type WHERE is_active = TRUE), "
                 + "(SELECT COUNT(*) FROM customer), "
                 + "(SELECT COUNT(*) FROM staff)");
-        totals.buildings = toInt(row[0]);
-        totals.floors = toInt(row[1]);
-        totals.zones = toInt(row[2]);
-        totals.passTypes = toInt(row[3]);
-        totals.vehicleTypes = toInt(row[4]);
-        totals.customerAccounts = toInt(row[5]);
-        totals.staffAccounts = toInt(row[6]);
+        totals.vehicleTypes = toInt(row[0]);
+        totals.customerAccounts = toInt(row[1]);
+        totals.staffAccounts = toInt(row[2]);
     }
 
     private void loadOperationalSignals(EntityManager em, AnalyticsFilter filter, OperationalSignals signals) {
@@ -148,63 +117,14 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private int countFiltered(EntityManager em, AnalyticsFilter filter, String baseSql) {
         List<Object> params = dateParams(filter);
         StringBuilder sql = new StringBuilder(baseSql);
-        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        appendVehicleTypeFilter(sql, params, filter, "vt.vehicle_type_id");
         return toInt(nativeScalar(em, sql.toString(), params));
-    }
-
-    private void loadSlotSnapshot(EntityManager em, AnalyticsFilter filter, DashboardData data) {
-        String slotTicketJoin =
-                "FROM parking_slot s JOIN parking_area a ON a.area_id = s.area_id "
-                + "LEFT JOIN floor f ON f.floor_id = a.floor_id "
-                + "LEFT JOIN booking filtered_booking ON filtered_booking.slot_id = s.slot_id "
-                + "LEFT JOIN ticket filtered_ticket ON filtered_ticket.booking_id = filtered_booking.booking_id "
-                + "AND filtered_ticket.entry_time >= ? AND filtered_ticket.entry_time < ? "
-                + "AND filtered_ticket.check_out_time IS NULL ";
-        String occupiedExpr =
-                "COUNT(DISTINCT CASE WHEN UPPER(BTRIM(s.status)) <> 'DISABLED' "
-                + "AND (UPPER(BTRIM(s.status)) = 'OCCUPIED' OR filtered_ticket.ticket_id IS NOT NULL) THEN s.slot_id END)";
-
-        List<Object> params = dateParams(filter);
-        String where = slotFilters(filter, params);
-        Object[] summary = nativeSingleRow(em,
-                "SELECT COUNT(DISTINCT s.slot_id), " + occupiedExpr + ", "
-                + "COUNT(DISTINCT CASE WHEN UPPER(BTRIM(s.status)) = 'EMPTY' "
-                + "  AND active_booking.booking_id IS NOT NULL AND filtered_ticket.ticket_id IS NULL THEN s.slot_id END), "
-                + "COUNT(DISTINCT CASE WHEN UPPER(BTRIM(s.status)) = 'MAINTENANCE' THEN s.slot_id END), "
-                + "COUNT(DISTINCT CASE WHEN UPPER(BTRIM(s.status)) = 'DISABLED' THEN s.slot_id END) "
-                + slotTicketJoin
-                + "LEFT JOIN booking active_booking ON active_booking.slot_id = s.slot_id "
-                + "AND UPPER(BTRIM(active_booking.status)) IN ('ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW', 'CHECKED_IN') "
-                + "AND active_booking.target_time >= LOCALTIMESTAMP(0) - INTERVAL '120 minutes' "
-                + "AND active_booking.target_time <= LOCALTIMESTAMP(0) + INTERVAL '24 hours' "
-                + "AND NOT EXISTS (SELECT 1 FROM ticket tk WHERE tk.booking_id = active_booking.booking_id AND tk.check_out_time IS NOT NULL) "
-                + "WHERE 1 = 1" + where, params);
-        data.slots.total = toInt(summary[0]);
-        data.slots.occupied = toInt(summary[1]);
-        data.slots.reserved = toInt(summary[2]);
-        data.slots.maintenance = toInt(summary[3]);
-        data.slots.inactive = toInt(summary[4]);
-        data.slots.available = Math.max(0,
-                data.slots.total - data.slots.occupied - data.slots.reserved
-                - data.slots.maintenance - data.slots.inactive);
-
-        params = dateParams(filter);
-        where = slotFilters(filter, params);
-        for (Object[] row : nativeRows(em,
-                "SELECT a.area_id, a.area_code, COALESCE(f.floor_code, 'Unassigned'), "
-                + "COUNT(DISTINCT CASE WHEN UPPER(BTRIM(s.status)) <> 'DISABLED' THEN s.slot_id END), "
-                + occupiedExpr + " " + slotTicketJoin
-                + "WHERE 1 = 1" + where
-                + " GROUP BY a.area_id, a.area_code, f.floor_code ORDER BY f.floor_code, a.area_code", params)) {
-            data.zones.add(new ZoneRow(toInt(row[0]), toStr(row[1]), toStr(row[2]), toInt(row[3]), toInt(row[4])));
-        }
     }
 
     private void loadReservationPipeline(EntityManager em, AnalyticsFilter filter, DashboardData data) {
         List<Object> params = new ArrayList<Object>();
         StringBuilder where = new StringBuilder();
-        appendFacilityFilters(where, params, filter, "f.building_id", "f.floor_id", "a.area_id",
-                "COALESCE(v.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id)");
+        appendVehicleTypeFilter(where, params, filter, "v.vehicle_type_id");
         Object[] row = nativeSingleRow(em,
                 "SELECT "
                 + "COUNT(DISTINCT CASE WHEN b.target_time <= LOCALTIMESTAMP(0) + INTERVAL '30 minutes' "
@@ -216,8 +136,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
                 + "  AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') >= LOCALTIMESTAMP(0) - INTERVAL '120 minutes' THEN b.booking_id END), "
                 + "COUNT(DISTINCT b.booking_id) "
                 + "FROM booking b LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
-                + "LEFT JOIN parking_slot s ON s.slot_id = b.slot_id "
-                + "LEFT JOIN parking_area a ON a.area_id = s.area_id LEFT JOIN floor f ON f.floor_id = a.floor_id "
                 + "WHERE UPPER(BTRIM(b.status)) IN ('ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW') "
                 + "AND NOT EXISTS (SELECT 1 FROM ticket t WHERE t.booking_id = b.booking_id AND t.check_out_time IS NOT NULL)"
                 + where, params);
@@ -235,7 +153,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         if (hasFacilityFilter(filter)) {
             customerSql.append(" AND EXISTS (SELECT 1 FROM booking b").append(BOOKING_FACILITY_JOINS)
                     .append(" WHERE b.customer_id = c.customer_id");
-            appendFacilityFilters(customerSql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+            appendVehicleTypeFilter(customerSql, params, filter, "vt.vehicle_type_id");
             customerSql.append(")");
         }
         data.customers = toInt(nativeScalar(em, customerSql.toString(), params));
@@ -297,13 +215,13 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         List<Object> params = dateParams(filter);
         StringBuilder sql = new StringBuilder(
                 "SELECT t.ticket_id, COALESCE(NULLIF(v.license_plate,''),'-'), "
-                + "COALESCE(NULLIF(s.slot_code,''),'-'), TO_CHAR(t.entry_time, 'YYYY-MM-DD HH24:MI:SS') "
+                + "TO_CHAR(t.entry_time, 'YYYY-MM-DD HH24:MI:SS') "
                 + "FROM ticket t" + TICKET_RELATIONS
                 + " WHERE t.entry_time >= ? AND t.entry_time < ? AND t.check_out_time IS NULL");
-        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        appendVehicleTypeFilter(sql, params, filter, "vt.vehicle_type_id");
         sql.append(" ORDER BY t.entry_time DESC");
         for (Object[] row : nativeRows(em, sql.toString(), params)) {
-            target.add(new ActiveVehicleRow(toInt(row[0]), toStr(row[1]), toStr(row[2]), toStr(row[3])));
+            target.add(new ActiveVehicleRow(toInt(row[0]), toStr(row[1]), toStr(row[2])));
         }
     }
 
@@ -342,9 +260,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private void loadComparisonPair(EntityManager em, AnalyticsFilter filter, String grouping,
             LocalDate start, LocalDate end, String[] labels, List<TimeMetricRow> target) {
-        AnalyticsFilter comparisonFilter = new AnalyticsFilter(start, end,
-                filter.getBuildingId(), filter.getFloorId(), filter.getAreaId(),
-                filter.getVehicleTypeId(), true);
+        AnalyticsFilter comparisonFilter = new AnalyticsFilter(start, end, filter.getVehicleTypeId(), true);
         List<TimeMetricRow> combined = new ArrayList<TimeMetricRow>();
         loadTimeBreakdown(em, comparisonFilter, grouping, combined);
         Map<String, TimeMetricRow> byLabel = new TreeMap<String, TimeMetricRow>();
@@ -397,9 +313,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             throw new IllegalArgumentException("Invalid " + grouping.toLowerCase(Locale.ROOT)
                     + " comparison period: " + period + ".");
         }
-        AnalyticsFilter periodFilter = new AnalyticsFilter(start, end,
-                filter.getBuildingId(), filter.getFloorId(), filter.getAreaId(),
-                filter.getVehicleTypeId(), true);
+        AnalyticsFilter periodFilter = new AnalyticsFilter(start, end, filter.getVehicleTypeId(), true);
         List<TimeMetricRow> combined = new ArrayList<TimeMetricRow>();
         loadTimeBreakdown(em, periodFilter, grouping, combined);
         for (TimeMetricRow row : combined) {
@@ -426,10 +340,10 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private void loadRecentActivities(EntityManager em, AnalyticsFilter filter, List<ActivityRow> target) {
         List<Object> visitParams = new ArrayList<Object>(dateParams(filter));
         StringBuilder checkInFilters = new StringBuilder();
-        appendFacilityFilters(checkInFilters, visitParams, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        appendVehicleTypeFilter(checkInFilters, visitParams, filter, "vt.vehicle_type_id");
         visitParams.addAll(dateParams(filter));
         StringBuilder checkOutFilters = new StringBuilder();
-        appendFacilityFilters(checkOutFilters, visitParams, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
+        appendVehicleTypeFilter(checkOutFilters, visitParams, filter, "vt.vehicle_type_id");
 
         addActivityRows(target, nativeRows(em,
                 "SELECT event_id, source_type, action_name, target_type, target_id, title, detail, actor, created_at FROM ("
@@ -452,15 +366,14 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
                 "SELECT 'BOOKING-' || CAST(b.booking_id AS varchar(20)), 'USER', "
                 + "CASE WHEN b.created_by_staff_id IS NULL THEN 'CUSTOMER_BOOKING_CREATED' ELSE 'STAFF_BOOKING_CREATED' END, "
                 + "'Booking', CAST(b.booking_id AS varchar(20)), 'Booking #' || CAST(b.booking_id AS varchar(20)) || ' created', "
-                + "CONCAT('Plate ', COALESCE(v.license_plate,'-'), ', slot ', COALESCE(s.slot_code,'-'), ', status ', b.status, ', source ', b.source_type), "
+                + "CONCAT('Plate ', COALESCE(v.license_plate,'-'), ', status ', b.status, ', source ', b.source_type), "
                 + "COALESCE(NULLIF(st.name,''), NULLIF(c.name,''), 'Customer'), "
                 + "TO_CHAR(b.created_at, 'YYYY-MM-DD HH24:MI:SS') FROM booking b "
                 + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
                 + "LEFT JOIN vehicle v ON v.vehicle_id = b.vehicle_id "
                 + "LEFT JOIN staff st ON st.staff_id = b.created_by_staff_id "
-                + "LEFT JOIN parking_slot s ON s.slot_id = b.slot_id LEFT JOIN parking_area a ON a.area_id = s.area_id "
-                + "LEFT JOIN floor f ON f.floor_id = a.floor_id WHERE b.created_at >= ? AND b.created_at < ? ");
-        appendFacilityFilters(bookingSql, bookingParams, filter, "f.building_id", "f.floor_id", "a.area_id", "v.vehicle_type_id");
+                + "WHERE b.created_at >= ? AND b.created_at < ? ");
+        appendVehicleTypeFilter(bookingSql, bookingParams, filter, "COALESCE(b.vehicle_type_id, v.vehicle_type_id)");
         bookingSql.append(" ORDER BY b.created_at DESC LIMIT 100");
         addActivityRows(target, nativeRows(em, bookingSql.toString(), bookingParams));
 
@@ -509,11 +422,10 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private static String activityCategory(String source, String action, String targetType) {
         String value = (action + " " + targetType).toUpperCase();
-        if (value.contains("SLOT")) return "SLOT";
         if ("STAFF".equalsIgnoreCase(source) || value.contains("LOGIN") || value.contains("LOGOUT")
                 || value.contains("STAFF") || value.contains("MANAGER") || value.contains("ADMIN")) return "STAFF";
         if ("USER".equalsIgnoreCase(source) || value.contains("CUSTOMER") || value.contains("USER")) return "CUSTOMER";
-        if ("SYSTEM".equalsIgnoreCase(source) || value.contains("FACILITY") || value.contains("CONFIG")) return "SYSTEM";
+        if ("SYSTEM".equalsIgnoreCase(source) || value.contains("CONFIG")) return "SYSTEM";
         return "OPERATIONS";
     }
 
@@ -533,9 +445,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     private void loadNamedBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
         List<NamedMetricRow> vehicleRows = namedTicketRows(em, filter, "COALESCE(vt.type_name, 'Unknown')");
-        List<NamedMetricRow> floorRows = namedTicketRows(em, filter, "COALESCE(NULLIF(f.name, ''), f.floor_code, 'Booking floor unavailable')");
         report.byVehicleType.addAll(mergeNamedRows(vehicleRows));
-        report.byFloor.addAll(mergeNamedRows(floorRows));
     }
 
     private void addNamedRows(List<NamedMetricRow> target, List<Object[]> rows) {
@@ -569,63 +479,18 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         return result;
     }
 
-    private BigDecimal calculateUtilization(EntityManager em, AnalyticsFilter filter) {
-        List<Object> slotParams = new ArrayList<Object>();
-        int slotCount = toInt(nativeScalar(em,
-                "SELECT COUNT(*) FROM parking_slot s JOIN parking_area a ON a.area_id = s.area_id "
-                + "LEFT JOIN floor f ON f.floor_id = a.floor_id WHERE UPPER(BTRIM(s.status)) <> 'DISABLED'"
-                + slotFilters(filter, slotParams), slotParams));
-        if (slotCount == 0) {
-            return BigDecimal.ZERO;
-        }
-        Date start = filter.getStartTime();
-        Date end = filter.getEndExclusiveTime();
-        String filters = ticketFilters(filter, new ArrayList<Object>());
-        BigDecimal occupiedMinutes = toBigDecimal(nativeScalar(em,
-                "SELECT COALESCE(SUM(CASE WHEN t.entry_time IS NULL THEN 0 ELSE "
-                + "GREATEST(0, EXTRACT(EPOCH FROM ("
-                + "  LEAST(COALESCE(t.check_out_time, CAST(? AS timestamp)), CAST(? AS timestamp))"
-                + "  - GREATEST(t.entry_time, CAST(? AS timestamp))"
-                + ")) / 60.0) END), 0) "
-                + "FROM ticket t" + TICKET_RELATIONS
-                + " WHERE t.entry_time < ? AND COALESCE(t.check_out_time, CAST(? AS timestamp)) >= ?" + filters,
-                utilizationParams(start, end, filter)));
-        long rangeMinutes = Math.max(1L, Duration.between(
-                filter.getStartDate().atStartOfDay(), filter.getEndDate().plusDays(1).atStartOfDay()).toMinutes());
-        BigDecimal capacity = BigDecimal.valueOf(slotCount).multiply(BigDecimal.valueOf(rangeMinutes));
-        return occupiedMinutes.multiply(new BigDecimal("100")).divide(capacity, 2, RoundingMode.HALF_UP);
-    }
-
-    private List<Object> utilizationParams(Date start, Date end, AnalyticsFilter filter) {
-        List<Object> params = new ArrayList<Object>();
-        Collections.addAll(params, end, end, start, end, end, start);
-        ticketFilters(filter, params);
-        return params;
-    }
-
     private String ticketFilters(AnalyticsFilter filter, List<Object> params) {
         StringBuilder sql = new StringBuilder();
-        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
-        return sql.toString();
-    }
-
-    private String slotFilters(AnalyticsFilter filter, List<Object> params) {
-        StringBuilder sql = new StringBuilder();
-        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id",
-                "COALESCE(s.vehicle_type_id, a.vehicle_type_id)");
+        appendVehicleTypeFilter(sql, params, filter, "vt.vehicle_type_id");
         return sql.toString();
     }
 
     private static boolean hasFacilityFilter(AnalyticsFilter filter) {
-        return filter.getBuildingId() != null || filter.getFloorId() != null
-                || filter.getAreaId() != null || filter.getVehicleTypeId() != null;
+        return filter.getVehicleTypeId() != null;
     }
 
-    private static void appendFacilityFilters(StringBuilder sql, List<Object> params, AnalyticsFilter filter,
-            String buildingCol, String floorCol, String areaCol, String vehicleTypeCol) {
-        if (filter.getBuildingId() != null) { sql.append(" AND ").append(buildingCol).append(" = ?"); params.add(filter.getBuildingId()); }
-        if (filter.getFloorId() != null) { sql.append(" AND ").append(floorCol).append(" = ?"); params.add(filter.getFloorId()); }
-        if (filter.getAreaId() != null) { sql.append(" AND ").append(areaCol).append(" = ?"); params.add(filter.getAreaId()); }
+    private static void appendVehicleTypeFilter(StringBuilder sql, List<Object> params, AnalyticsFilter filter,
+            String vehicleTypeCol) {
         if (filter.getVehicleTypeId() != null) { sql.append(" AND ").append(vehicleTypeCol).append(" = ?"); params.add(filter.getVehicleTypeId()); }
     }
 
@@ -652,12 +517,7 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     }
 
     public static final class FilterOptions {
-        public final List<Option> buildings = new ArrayList<Option>();
-        public final List<FloorOption> floors = new ArrayList<FloorOption>();
-        public final List<AreaOption> areas = new ArrayList<AreaOption>();
         public final List<Option> vehicleTypes = new ArrayList<Option>();
-        public final boolean buildingSupported = true;
-        public final String buildingNote = "";
     }
 
     public static class Option {
@@ -666,28 +526,8 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         public Option(int id, String name) { this.id = id; this.name = name; }
     }
 
-    public static final class FloorOption extends Option {
-        public final Integer buildingId;
-        public FloorOption(int id, String name, Integer buildingId) {
-            super(id, name);
-            this.buildingId = buildingId;
-        }
-    }
-
-    public static final class AreaOption extends Option {
-        public final Integer floorId;
-        public AreaOption(int id, String name, Integer floorId) {
-            super(id, name);
-            this.floorId = floorId;
-        }
-    }
-
-    public static final class SlotMetrics {
-        public int total, available, occupied, reserved, maintenance, inactive;
-    }
-
     public static final class SystemTotals {
-        public int buildings, floors, zones, passTypes, vehicleTypes, customerAccounts, staffAccounts;
+        public int vehicleTypes, customerAccounts, staffAccounts;
     }
 
     public static final class OperationalSignals {
@@ -708,10 +548,8 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         public int customers, vehicles;
         public final SystemTotals systemTotals = new SystemTotals();
         public final OperationalSignals operationalSignals = new OperationalSignals();
-        public final SlotMetrics slots = new SlotMetrics();
         public final ReservationMetrics reservations = new ReservationMetrics();
         public final SessionMetrics sessions = new SessionMetrics();
-        public final List<ZoneRow> zones = new ArrayList<ZoneRow>();
         public final List<NamedMetricRow> vehicleTypes = new ArrayList<NamedMetricRow>();
         public final List<NamedMetricRow> registeredVehicleTypes = new ArrayList<NamedMetricRow>();
         public final List<ActiveVehicleRow> activeVehicles = new ArrayList<ActiveVehicleRow>();
@@ -726,7 +564,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         public final String startDate, endDate;
         public int totalSessions, activeSessions, completedSessions;
         public BigDecimal averageDurationMinutes = BigDecimal.ZERO;
-        public BigDecimal slotUtilizationRate = BigDecimal.ZERO;
         public final List<TimeMetricRow> comparisonByDay = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> comparisonByMonth = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> comparisonByYear = new ArrayList<TimeMetricRow>();
@@ -735,19 +572,9 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         public final List<TimeMetricRow> byWeek = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> byMonth = new ArrayList<TimeMetricRow>();
         public final List<NamedMetricRow> byVehicleType = new ArrayList<NamedMetricRow>();
-        public final List<NamedMetricRow> byFloor = new ArrayList<NamedMetricRow>();
         public ReportData(AnalyticsFilter filter) {
             startDate = filter.getStartDate().toString();
             endDate = filter.getEndDate().toString();
-        }
-    }
-
-    public static final class ZoneRow {
-        public final int areaId, total, occupied;
-        public final String areaCode, floorCode;
-        public ZoneRow(int areaId, String areaCode, String floorCode, int total, int occupied) {
-            this.areaId = areaId; this.areaCode = areaCode; this.floorCode = floorCode;
-            this.total = total; this.occupied = occupied;
         }
     }
 
@@ -777,10 +604,10 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
     public static final class ActiveVehicleRow {
         public final int ticketId;
-        public final String licensePlate, slotCode, checkInTime;
-        public ActiveVehicleRow(int ticketId, String licensePlate, String slotCode, String checkInTime) {
+        public final String licensePlate, checkInTime;
+        public ActiveVehicleRow(int ticketId, String licensePlate, String checkInTime) {
             this.ticketId = ticketId; this.licensePlate = licensePlate;
-            this.slotCode = slotCode; this.checkInTime = checkInTime;
+            this.checkInTime = checkInTime;
         }
     }
 }

@@ -59,8 +59,6 @@ public class TicketUseController extends BaseHttpServlet {
         JsonResponse.ok(response,
                 "ticketId", details.getTicketId(), "bookingId", details.getBookingId(),
                 "qrText", JsonResponse.str(details.getQrText()), "ticketCode", JsonResponse.str(details.getTicketCode()),
-                "slot", JsonResponse.str(details.getSlot()), "areaCode", JsonResponse.str(details.getAreaCode()),
-                "floorName", JsonResponse.str(details.getFloorName()), "buildingName", JsonResponse.str(details.getBuildingName()),
                 "customerName", JsonResponse.str(details.getCustomerName()), "licensePlate", JsonResponse.str(details.getLicensePlate()),
                 "targetTime", JsonResponse.str(details.getTargetTime()), "departureTime", JsonResponse.str(details.getDepartureTime()),
                 "status", JsonResponse.str(details.getStatus()));

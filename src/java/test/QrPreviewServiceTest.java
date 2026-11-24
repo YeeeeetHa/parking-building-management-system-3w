@@ -7,8 +7,8 @@ import service.QrPreviewService.PreviewResult;
  * Pre-migration test for QrPreviewService (raw JDBC via DbUtils).
  * Validates loadPreview() before JPA migration.
  *
- * <p>Prerequisites: MainParkingDB must be running on localhost:1433
- * with seeded Ticket, Booking, Parking_slot, and Vehicle_type tables.</p>
+ * <p>Prerequisites: MainParkingDB must be running with seeded Ticket,
+ * Booking, and Vehicle_type tables.</p>
  */
 public class QrPreviewServiceTest {
 
@@ -45,7 +45,6 @@ public class QrPreviewServiceTest {
             System.out.println("  Return: PreviewResult{");
             System.out.println("    ticketId=" + preview.ticketId);
             System.out.println("    bookingId=" + preview.bookingId);
-            System.out.println("    slot='" + preview.slot + "'");
             System.out.println("    customerName='" + preview.customerName + "'");
             System.out.println("    licensePlate='" + preview.licensePlate + "'");
             System.out.println("    vehicleType='" + preview.vehicleType + "'");
@@ -60,10 +59,6 @@ public class QrPreviewServiceTest {
             // Validate required fields
             if (preview.ticketId != existing.ticketId) {
                 System.out.println("  FAIL — ticketId mismatch");
-                System.exit(1);
-            }
-            if (preview.slot == null || preview.slot.trim().isEmpty()) {
-                System.out.println("  FAIL — slot is null or empty");
                 System.exit(1);
             }
             if (preview.vehicleType == null || preview.vehicleType.trim().isEmpty()) {

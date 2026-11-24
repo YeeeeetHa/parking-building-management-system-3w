@@ -1,5 +1,5 @@
 import { Modal } from '../adminShared'
-import type { Booking, Slot } from '../../../types/bookingAdmin'
+import type { Booking } from '../../../types/bookingAdmin'
 
 interface EditBookingModalProps {
   open: boolean
@@ -8,8 +8,6 @@ interface EditBookingModalProps {
   customerEmail: string
   targetTime: string
   departureTime: string
-  slotId: string
-  availableSlots: Slot[]
   reason: string
   error: string
   submitting: boolean
@@ -18,14 +16,12 @@ interface EditBookingModalProps {
   onCustomerEmailChange: (value: string) => void
   onTargetTimeChange: (value: string) => void
   onDepartureTimeChange: (value: string) => void
-  onSlotChange: (value: string) => void
   onReasonChange: (value: string) => void
   onSubmit: () => void
 }
 
 /**
- * EditBookingModal — Full edit form for remapping a booking's slot, customer info,
- * and time window within the same zone.
+ * EditBookingModal — Full edit form for updating a booking's customer info and time window.
  */
 export default function EditBookingModal({
   open,
@@ -34,8 +30,6 @@ export default function EditBookingModal({
   customerEmail,
   targetTime,
   departureTime,
-  slotId,
-  availableSlots,
   reason,
   error,
   submitting,
@@ -44,34 +38,16 @@ export default function EditBookingModal({
   onCustomerEmailChange,
   onTargetTimeChange,
   onDepartureTimeChange,
-  onSlotChange,
   onReasonChange,
   onSubmit,
 }: EditBookingModalProps) {
   if (!open || !booking) return null
-
-  const currentSlot = availableSlots.find(s => s.status === 'Current')
 
   return (
     <Modal onClose={() => !submitting && onClose()}>
       <div className="p-4">
         <h5 className="fw-bold mb-3">Edit Booking #{booking.bookingId}</h5>
         {error && <div className="alert alert-warning py-2 small">{error}</div>}
-
-        {/* Current slot info */}
-        <div
-          className="border rounded-3 p-3 mb-3"
-          style={{ background: '#f0fdfa', borderColor: 'var(--sp-primary-soft)' }}
-        >
-          <div className="text-muted small mb-1">Current Slot</div>
-          <div className="fs-4 fw-bold text-success">{booking.slotCode}</div>
-          <div className="small text-muted mt-1">
-            <i className="bi bi-geo-alt me-1" />
-            Zone {booking.areaCode || '-'}
-            {currentSlot?.floorName ? ` · ${currentSlot.floorName}` : ''}
-            {currentSlot?.buildingName ? ` · ${currentSlot.buildingName}` : ''}
-          </div>
-        </div>
 
         {/* Customer fields */}
         <div className="row g-3 mb-3">
@@ -133,35 +109,13 @@ export default function EditBookingModal({
           </div>
         </div>
 
-        {/* Slot selector */}
-        <div className="mb-3">
-          <label className="form-label fw-semibold small">Slot (Same Zone)</label>
-          <select
-            className="form-select"
-            value={slotId}
-            onChange={e => onSlotChange(e.target.value)}
-            disabled={submitting || availableSlots.length === 0}
-          >
-            <option value="" disabled>
-              {availableSlots.length === 0
-                ? 'No empty slots found in this zone'
-                : 'Select a new slot...'}
-            </option>
-            {availableSlots.map(s => (
-              <option key={s.slotId} value={s.slotId}>
-                {s.status === 'Current' ? `${s.slotCode} (current)` : s.slotCode}
-              </option>
-            ))}
-          </select>
-        </div>
-
         {/* Reason */}
         <div className="mb-4">
           <label className="form-label fw-semibold small">Reason for Edit</label>
           <textarea
             className="form-control"
             rows={2}
-            placeholder="Reason to include in the re-issued ticket email."
+            placeholder="Reason to include in the updated ticket email."
             value={reason}
             onChange={e => onReasonChange(e.target.value)}
             disabled={submitting}
@@ -180,7 +134,7 @@ export default function EditBookingModal({
           <button
             className="btn btn-primary"
             onClick={onSubmit}
-            disabled={submitting || availableSlots.length === 0}
+            disabled={submitting}
           >
             {submitting ? 'Saving...' : 'Save & Notify'}
           </button>

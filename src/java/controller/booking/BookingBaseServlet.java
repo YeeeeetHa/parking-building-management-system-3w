@@ -25,8 +25,6 @@ import utils.GmailNotifier;
 import utils.SessionManager;
 import dto.Booking;
 import dto.Customer;
-import dto.Parkingslot;
-import dto.Ticket;
 import dto.Vehicle;
 import dto.Vehicletype;
 
@@ -74,7 +72,7 @@ public abstract class BookingBaseServlet extends HttpServlet {
     }
 
     /**
-     * Authorizes staff who may check vehicles in, out, or relocate them.
+     * Authorizes staff who may check vehicles in or out.
      * Attendants are included as the on-the-ground operators.
      */
     protected String requireManualOps(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -89,28 +87,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
         return AuthUtils.requireRole(request, response, sessionDao, "admin", "manager");
     }
 
-    /* ── Ticket lookup ─────────────────────────────── */
-
-    /**
-     * Returns the latest ticket for a booking, used to enrich relocation
-     * suggestions with the real session window.
-     */
-    protected Ticket findLatestTicket(Integer bookingId) {
-        if (bookingId == null) return null;
-        EntityManager em = ticketDao.getEntityManager();
-        try {
-            List<Ticket> results = em.createQuery(
-                    "SELECT t FROM Ticket t WHERE t.booking.bookingId = :bookingId ORDER BY t.ticketId DESC",
-                    Ticket.class)
-                    .setParameter("bookingId", bookingId)
-                    .setMaxResults(1)
-                    .getResultList();
-            return results.isEmpty() ? null : results.get(0);
-        } finally {
-            em.close();
-        }
-    }
-
     /* ── JSON helpers ──────────────────────────────── */
 
     protected Map<String, Object> fullBookingMap(Booking booking) {
@@ -123,9 +99,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
                 "licensePlate", JsonResponse.str(booking.getLicensePlate()),
                 "vehicleTypeId", booking.getVehicleTypeId() == null ? null : booking.getVehicleTypeId().getVehicleTypeId(),
                 "vehicleTypeName", vehicleTypeName(booking),
-                "slotId", booking.getSlotId() == null ? null : booking.getSlotId().getSlotId(),
-                "slotCode", slotCode(booking.getSlotId()),
-                "areaCode", areaCode(booking.getSlotId()),
                 "targetTime", formatDate(booking.getTargetTime()),
                 "departureTime", formatDate(booking.getDepartureTime()),
                 "overstayMinutes", Integer.valueOf(booking.getOverstayMinutes()),
@@ -145,8 +118,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
                 "customerEmail", JsonResponse.str(booking.getCustomerEmail()),
                 "licensePlate", JsonResponse.str(booking.getLicensePlate()),
                 "vehicleTypeName", vehicleTypeName(booking),
-                "slotCode", slotCode(booking.getSlotId()),
-                "areaCode", areaCode(booking.getSlotId()),
                 "targetTime", formatDate(booking.getTargetTime()),
                 "departureTime", formatDate(booking.getDepartureTime()),
                 "createdAt", formatDate(booking.getCreatedAt()),
@@ -198,7 +169,7 @@ public abstract class BookingBaseServlet extends HttpServlet {
     }
 
     protected void writeOperationError(HttpServletResponse response, BookingOperationResult result) throws IOException {
-        int status = "SLOT_UNAVAILABLE".equals(result.getCode()) || "SLOT_CONFLICT".equals(result.getCode())
+        int status = "PLATE_CONFLICT".equals(result.getCode())
                 ? HttpServletResponse.SC_CONFLICT : HttpServletResponse.SC_BAD_REQUEST;
         writeError(response, status, result.getMessage());
     }
@@ -337,14 +308,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
         return maskedLocal + "@" + domain;
     }
 
-    protected String slotCode(Parkingslot slot) {
-        return slot == null ? "" : JsonResponse.str(slot.getSlotCode());
-    }
-
-    protected String areaCode(Parkingslot slot) {
-        return slot == null || slot.getAreaId() == null ? "" : JsonResponse.str(slot.getAreaId().getAreaCode());
-    }
-
     protected String vehicleTypeName(Booking booking) {
         Vehicletype type = booking == null ? null : booking.getVehicleTypeId();
         return type == null ? "" : JsonResponse.str(type.getTypeName());
@@ -388,7 +351,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
         } else if (booking.getCreatedByStaff() != null) {
             bookingType = "STAFF";
         }
-        Parkingslot slot = booking.getSlotId();
         Vehicletype type = booking.getVehicleTypeId();
         return JsonResponse.obj(
                 "bookingId", booking.getBookingId(),
@@ -396,8 +358,6 @@ public abstract class BookingBaseServlet extends HttpServlet {
                 "customerEmail", JsonResponse.str(booking.getCustomerEmail()),
                 "licensePlate", JsonResponse.str(booking.getLicensePlate()),
                 "vehicleTypeName", JsonResponse.str(type == null ? "" : type.getTypeName()),
-                "slotCode", JsonResponse.str(slot == null ? "" : slot.getSlotCode()),
-                "areaCode", JsonResponse.str(slot == null || slot.getAreaId() == null ? "" : slot.getAreaId().getAreaCode()),
                 "targetTime", JsonResponse.fmtDate(booking.getTargetTime(), DATE_PATTERN),
                 "departureTime", JsonResponse.fmtDate(booking.getDepartureTime(), DATE_PATTERN),
                 "createdAt", JsonResponse.fmtDate(booking.getCreatedAt(), DATE_PATTERN),
@@ -436,7 +396,7 @@ public abstract class BookingBaseServlet extends HttpServlet {
 
         BookingOperationResult result = dao.customerCancel(bookingId.intValue());
         if (!result.isSuccess()) {
-            int status = "SLOT_UNAVAILABLE".equals(result.getCode()) || "SLOT_CONFLICT".equals(result.getCode())
+            int status = "PLATE_CONFLICT".equals(result.getCode())
                     ? HttpServletResponse.SC_CONFLICT : HttpServletResponse.SC_BAD_REQUEST;
             JsonResponse.error(response, status, result.getMessage());
             return;

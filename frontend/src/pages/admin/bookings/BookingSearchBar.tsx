@@ -33,7 +33,6 @@ export default function BookingSearchBar({
         >
           <option value="plate">Plate</option>
           <option value="name">Name</option>
-          <option value="slot">Slot</option>
           <option value="status">Status</option>
           <option value="id">ID</option>
           <option value="vehicleType">Vehicle Type</option>

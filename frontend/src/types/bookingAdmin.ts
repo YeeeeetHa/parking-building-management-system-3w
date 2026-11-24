@@ -9,25 +9,12 @@ export interface Booking {
   customerEmail?: string
   licensePlate: string
   vehicleTypeId?: string
-  slotId?: number
   vehicleTypeName?: string
-  slotCode: string
-  areaCode?: string
   targetTime: string
   departureTime?: string
   overstayMinutes?: number
   status: string
   editReason?: string
-}
-
-export interface Slot {
-  slotId: number
-  slotCode: string
-  areaCode: string
-  status: string
-  slotType?: string
-  floorName?: string
-  buildingName?: string
 }
 
 export type AlertState = { message: string; type: 'danger' | 'success' | 'warning' }

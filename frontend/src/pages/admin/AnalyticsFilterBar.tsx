@@ -21,27 +21,8 @@ export default function AnalyticsFilterBar({
   onReset,
   onSubmit,
 }: Props) {
-  const floors = (options?.floors || []).filter(
-    (floor) => !filters.buildingId || String(floor.buildingId ?? '') === filters.buildingId,
-  )
-  const visibleFloorIds = new Set(floors.map((floor) => String(floor.id)))
-  const areas = (options?.areas || []).filter(
-    (area) => filters.floorId
-      ? String(area.floorId ?? '') === filters.floorId
-      : !filters.buildingId || visibleFloorIds.has(String(area.floorId ?? '')),
-  )
-
   function update(key: keyof AnalyticsFilters, value: string) {
-    const next = { ...filters, [key]: value }
-    if (key === 'buildingId') {
-      next.floorId = ''
-      next.areaId = ''
-    }
-    if (key === 'floorId' && next.areaId) {
-      const selectedArea = options?.areas.find((area) => String(area.id) === next.areaId)
-      if (selectedArea && String(selectedArea.floorId ?? '') !== value) next.areaId = ''
-    }
-    onChange(next)
+    onChange({ ...filters, [key]: value })
   }
 
   function toggleAllTimes() {
@@ -53,104 +34,62 @@ export default function AnalyticsFilterBar({
   return (
     <section className="sp-card sp-filter-panel">
       <div className="sp-filter-single-row without-source">
-          <FilterSelect
-            className="sp-filter-field"
-            label="Building"
-            value={filters.buildingId}
-            onChange={(value) => update('buildingId', value)}
-          >
-            <option value="">All buildings</option>
-            {(options?.buildings || []).map((option) => (
-              <option key={option.id} value={option.id}>{option.name}</option>
-            ))}
-          </FilterSelect>
+        <FilterSelect
+          className="sp-filter-field"
+          label="Vehicle Type"
+          value={filters.vehicleTypeId}
+          onChange={(value) => update('vehicleTypeId', value)}
+        >
+          <option value="">All vehicle types</option>
+          {(options?.vehicleTypes || []).map((option) => (
+            <option key={option.id} value={option.id}>{option.name}</option>
+          ))}
+        </FilterSelect>
 
-          <FilterSelect
-            className="sp-filter-field"
-            label="Floor"
-            value={filters.floorId}
-            onChange={(value) => update('floorId', value)}
+        <FilterInput
+          className="sp-filter-field"
+          disabled={filters.allTimes}
+          label="Start Date"
+          value={filters.startDate}
+          onChange={(value) => update('startDate', value)}
+        />
+        <FilterInput
+          className="sp-filter-field"
+          disabled={filters.allTimes}
+          label="End Date"
+          value={filters.endDate}
+          onChange={(value) => update('endDate', value)}
+        />
+        <div className="sp-filter-field sp-filter-button-field">
+          <button
+            type="button"
+            className={`btn sp-filter-all-times w-100 ${filters.allTimes ? 'active' : ''}`}
+            aria-pressed={filters.allTimes}
+            disabled={loading}
+            onClick={toggleAllTimes}
           >
-            <option value="">All floors</option>
-            {floors.map((option) => (
-              <option key={option.id} value={option.id}>{option.name}</option>
-            ))}
-          </FilterSelect>
-
-          <FilterSelect
-            className="sp-filter-field"
-            label="Zone"
-            value={filters.areaId}
-            onChange={(value) => update('areaId', value)}
-          >
-            <option value="">All zones</option>
-            {areas.map((option) => (
-              <option key={option.id} value={option.id}>{option.name}</option>
-            ))}
-          </FilterSelect>
-
-          <FilterSelect
-            className="sp-filter-field"
-            label="Vehicle Type"
-            value={filters.vehicleTypeId}
-            onChange={(value) => update('vehicleTypeId', value)}
-          >
-            <option value="">All vehicle types</option>
-            {(options?.vehicleTypes || []).map((option) => (
-              <option key={option.id} value={option.id}>{option.name}</option>
-            ))}
-          </FilterSelect>
-
-          <FilterInput
-            className="sp-filter-field"
-            disabled={filters.allTimes}
-            label="Start Date"
-            value={filters.startDate}
-            onChange={(value) => update('startDate', value)}
-          />
-          <FilterInput
-            className="sp-filter-field"
-            disabled={filters.allTimes}
-            label="End Date"
-            value={filters.endDate}
-            onChange={(value) => update('endDate', value)}
-          />
-          <div className="sp-filter-field sp-filter-button-field">
+            <i className="bi bi-infinity me-1" />All times
+          </button>
+        </div>
+        <div className="sp-filter-field sp-filter-apply-group">
+          <div className="sp-filter-reload-wrapper">
             <button
               type="button"
-              className={`btn sp-filter-all-times w-100 ${filters.allTimes ? 'active' : ''}`}
-              aria-pressed={filters.allTimes}
+              className="btn btn-link p-0 sp-filter-reload-link"
               disabled={loading}
-              onClick={toggleAllTimes}
+              onClick={onReset}
+              aria-label="Reset filters"
+              title="Reset filters"
             >
-              <i className="bi bi-infinity me-1" />All times
+              <i className="bi bi-arrow-counterclockwise me-1" />Reset
             </button>
           </div>
-          <div className="sp-filter-field sp-filter-apply-group">
-            <div className="sp-filter-reload-wrapper">
-              <button
-                type="button"
-                className="btn btn-link p-0 sp-filter-reload-link"
-                disabled={loading}
-                onClick={onReset}
-                aria-label="Reset filters"
-                title="Reset filters"
-              >
-                <i className="bi bi-arrow-counterclockwise me-1" />Reset
-              </button>
-            </div>
-            <button type="button" className="btn sp-filter-apply w-100" disabled={loading} onClick={() => onSubmit()}>
-              <i className="bi bi-funnel-fill me-1" />
-              {loading ? '...' : 'Apply Filters'}
-            </button>
-          </div>
+          <button type="button" className="btn sp-filter-apply w-100" disabled={loading} onClick={() => onSubmit()}>
+            <i className="bi bi-funnel-fill me-1" />
+            {loading ? '...' : 'Apply Filters'}
+          </button>
+        </div>
       </div>
-
-      {!options?.buildingSupported && options?.buildingNote && (
-        <p className="sp-filter-note">
-          <i className="bi bi-info-circle me-1" />{options.buildingNote}
-        </p>
-      )}
     </section>
   )
 }
@@ -170,11 +109,11 @@ function FilterInput({
 }) {
   return (
     <div className={className}>
-      <label className="form-label small fw-semibold text-uppercase text-muted">{label}</label>
+      <label className="sp-filter-label">{label}</label>
       <input
-        type="date"
-        className="form-control"
+        className="form-control form-control-sm"
         disabled={disabled}
+        type="date"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
@@ -183,26 +122,23 @@ function FilterInput({
 }
 
 function FilterSelect({
-  children,
   className = 'col-12 col-md-3 col-xl-2 sp-filter-field',
-  disabled = false,
   label,
-  onChange = () => undefined,
   value,
+  onChange,
+  children,
 }: {
-  children: ReactNode
   className?: string
-  disabled?: boolean
   label: string
-  onChange?: (value: string) => void
   value: string
+  onChange: (value: string) => void
+  children: ReactNode
 }) {
   return (
     <div className={className}>
-      <label className="form-label small fw-semibold text-uppercase text-muted">{label}</label>
+      <label className="sp-filter-label">{label}</label>
       <select
-        className="form-select"
-        disabled={disabled}
+        className="form-select form-select-sm"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >

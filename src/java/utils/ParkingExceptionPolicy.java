@@ -77,17 +77,6 @@ public final class ParkingExceptionPolicy {
     }
 
     /**
-     * Compares two slot codes case-insensitively.
-     *
-     * @param expected the expected / booked slot code
-     * @param observed the observed slot code
-     * @return true if both are non-null and equal (ignoring case)
-     */
-    public static boolean slotMatches(String expected, String observed) {
-        return expected != null && observed != null && expected.trim().equalsIgnoreCase(observed.trim());
-    }
-
-    /**
      * Normalises a vehicle-type string: trims, lowercases, and maps "car" to
      * "sedan" and "van"/"large" to "truck".
      *
@@ -117,17 +106,5 @@ public final class ParkingExceptionPolicy {
         if (left.equals(right)) return true;
         return ("truck".equals(left) && "suv".equals(right))
                 || ("suv".equals(left) && "truck".equals(right));
-    }
-
-    /**
-     * Checks whether a slot type is compatible with a vehicle type.
-     * Delegates to {@link #vehicleTypeMatches}.
-     *
-     * @param slotType    the slot's designated type
-     * @param vehicleType the vehicle's type
-     * @return true if the vehicle fits the slot
-     */
-    public static boolean slotFitsVehicle(String slotType, String vehicleType) {
-        return vehicleTypeMatches(slotType, vehicleType);
     }
 }

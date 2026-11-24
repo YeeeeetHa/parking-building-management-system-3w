@@ -11,10 +11,6 @@ import styles from './MyBookingsPassesPage.module.css'
 
 type BookingRecord = {
   bookingId: number
-  slotCode: string
-  areaCode: string
-  floorName: string
-  buildingName: string
   vehicleTypeName: string
   licensePlate: string
   targetTime: string
@@ -374,7 +370,6 @@ function BookingCard({
   onUse?: () => void
 }) {
   const meta = bookingMeta(b.status)
-  const location = [b.slotCode, b.areaCode, b.floorName, b.buildingName].filter(Boolean).join(' · ')
 
   return (
     <div className={styles.bookingCard}>
@@ -386,7 +381,7 @@ function BookingCard({
 
       <div className={styles.bookingInfo}>
         <span className={styles.bookingTitle}>Booking #{b.bookingId}</span>
-        <span className={styles.bookingLocation}>{location || '—'}</span>
+        <span className={styles.bookingLocation}>{b.licensePlate || '—'}</span>
       </div>
 
       <div className={styles.bookingColumn}>

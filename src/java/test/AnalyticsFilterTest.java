@@ -22,7 +22,7 @@ public class AnalyticsFilterTest {
     private static void acceptsAllTimesRange() {
         AnalyticsFilter filter = new AnalyticsFilter(
                 LocalDate.of(1900, 1, 1), LocalDate.of(2026, 8, 18),
-                null, null, null, null, true);
+                null, true);
         expect(Boolean.TRUE, Boolean.valueOf(filter.isAllTimes()));
         expect(LocalDate.of(1900, 1, 1), filter.getStartDate());
     }
@@ -30,24 +30,19 @@ public class AnalyticsFilterTest {
     private static void acceptsSupportedFilters() {
         AnalyticsFilter filter = new AnalyticsFilter(
                 LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31),
-                Integer.valueOf(1), Integer.valueOf(2), Integer.valueOf(3), Integer.valueOf(4));
-        expect(Integer.valueOf(1), filter.getBuildingId());
-        expect(Integer.valueOf(2), filter.getFloorId());
-        expect(Integer.valueOf(3), filter.getAreaId());
+                Integer.valueOf(4));
         expect(Integer.valueOf(4), filter.getVehicleTypeId());
     }
 
     private static void rejectsInvalidRanges() {
         expectFailure(new Runnable() {
             @Override public void run() {
-                new AnalyticsFilter(LocalDate.of(2026, 8, 2), LocalDate.of(2026, 8, 1),
-                        null, null, null);
+                new AnalyticsFilter(LocalDate.of(2026, 8, 2), LocalDate.of(2026, 8, 1), null);
             }
         });
         expectFailure(new Runnable() {
             @Override public void run() {
-                new AnalyticsFilter(LocalDate.of(2025, 1, 1), LocalDate.of(2026, 8, 1),
-                        null, null, null);
+                new AnalyticsFilter(LocalDate.of(2025, 1, 1), LocalDate.of(2026, 8, 1), null);
             }
         });
     }
@@ -55,8 +50,7 @@ public class AnalyticsFilterTest {
     private static void rejectsInvalidIdentifiers() {
         expectFailure(new Runnable() {
             @Override public void run() {
-                new AnalyticsFilter(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
-                        Integer.valueOf(0), null, null, null);
+                new AnalyticsFilter(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1), Integer.valueOf(0));
             }
         });
     }

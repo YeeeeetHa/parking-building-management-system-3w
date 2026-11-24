@@ -12,8 +12,6 @@ import javax.servlet.http.HttpServletRequest;
 import dao.BookingJpaController;
 import dao.BlacklistJpaController;
 import dao.CustomerJpaController;
-import dao.ParkingslotJpaController;
-import dao.SlotholdJpaController;
 import dao.TicketJpaController;
 import dao.TicketJpaController.TicketView;
 import dao.VehicleJpaController;
@@ -29,14 +27,10 @@ public final class PaymentSupport {
     private PaymentSupport() {
     }
 
-    public static final int SLOT_HOLD_MINUTES = 10;
-
     public static BookingJpaController bookingDao() { return JpaFactory.get(BookingJpaController.class); }
     public static BlacklistJpaController blacklistDao() { return JpaFactory.get(BlacklistJpaController.class); }
     public static CustomerJpaController customerDao() { return JpaFactory.get(CustomerJpaController.class); }
     public static TicketJpaController ticketDao() { return JpaFactory.get(TicketJpaController.class); }
-    public static ParkingslotJpaController slotDao() { return JpaFactory.get(ParkingslotJpaController.class); }
-    public static SlotholdJpaController holdDao() { return JpaFactory.get(SlotholdJpaController.class); }
     public static VehicleJpaController vehicleDao() { return JpaFactory.get(VehicleJpaController.class); }
     public static CustomerSessionManager customerSessions() { return CustomerSessionManager.getInstance(); }
 
@@ -48,18 +42,6 @@ public final class PaymentSupport {
         } catch (Exception e) {
             return 15;
         }
-    }
-
-    public static int readAutoPickSlotCount() {
-        try {
-            String value = JpaFactory.get(SystemConfigJpaController.class).getValue("AUTO_PICK_SLOT_COUNT");
-            if (value != null && !value.trim().isEmpty()) {
-                return Math.max(1, Integer.parseInt(value.trim()));
-            }
-        } catch (Exception ignored) {
-            // fallback below
-        }
-        return 5;
     }
 
     public static boolean captchaEnabled() {

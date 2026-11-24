@@ -274,8 +274,7 @@ export default function CustomerFeedbackPage() {
             Submit Feedback
           </h1>
           <p className="text-muted mx-auto" style={{ maxWidth: 360, fontSize: '0.88rem' }}>
-            Share suggestions, compliments, or facility feedback. For operational problems
-            (lost ticket, occupied slot, vehicle damage), use Report an Issue instead.
+            Share suggestions, compliments, or service feedback with the parking management team.
           </p>
         </div>
 

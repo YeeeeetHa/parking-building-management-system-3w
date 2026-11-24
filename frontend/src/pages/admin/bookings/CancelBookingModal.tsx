@@ -50,7 +50,7 @@ export default function CancelBookingModal({
         <textarea
           className="form-control mb-3"
           rows={3}
-          placeholder="e.g. Unforeseen zone maintenance required..."
+          placeholder="e.g. Unforeseen maintenance required..."
           value={reason}
           onChange={e => onReasonChange(e.target.value)}
           disabled={submitting}

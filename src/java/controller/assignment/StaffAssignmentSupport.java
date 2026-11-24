@@ -1,9 +1,6 @@
 package controller.assignment;
 
 import dao.StaffJpaController;
-import dto.Building;
-import dto.Floor;
-import dto.Parkingarea;
 import dto.Shifttemplate;
 import dto.Staff;
 import dto.Staffassignment;
@@ -161,9 +158,6 @@ final class StaffAssignmentSupport {
     static Map<String, Object> assignmentMap(Staffassignment a) {
         Staff staff = a.getStaffId();
         Staff assignedBy = a.getAssignedByStaffId();
-        Building building = a.getBuildingId();
-        Floor floor = a.getFloorId();
-        Parkingarea area = a.getAreaId();
         Shifttemplate template = a.getShiftTemplateId();
         return JsonResponse.obj(
                 "assignmentId", a.getAssignmentId(),
@@ -172,14 +166,6 @@ final class StaffAssignmentSupport {
                 "staffRole", staff == null ? null : staff.getRole(),
                 "assignedByStaffId", assignedBy == null ? null : assignedBy.getStaffId(),
                 "assignedByName", assignedBy == null ? null : assignedBy.getName(),
-                "buildingId", building == null ? null : building.getBuildingId(),
-                "buildingCode", building == null ? null : building.getCode(),
-                "buildingName", building == null ? null : building.getName(),
-                "floorId", floor == null ? null : floor.getFloorId(),
-                "floorCode", floor == null ? null : floor.getFloorCode(),
-                "floorName", floor == null ? null : floor.getName(),
-                "areaId", area == null ? null : area.getAreaId(),
-                "areaCode", area == null ? null : area.getAreaCode(),
                 "shiftTemplateId", template == null ? null : template.getShiftTemplateId(),
                 "shiftTemplateName", template == null ? null : template.getName(),
                 "crossesMidnight", Boolean.valueOf(assignmentCrossesMidnight(a)),
@@ -428,16 +414,12 @@ final class StaffAssignmentSupport {
                 && "CANCELLED".equalsIgnoreCase(assignment.getStatus().trim());
     }
 
-    static boolean assignmentMatchesCell(Staffassignment assignment, Integer floorId,
+    static boolean assignmentMatchesCell(Staffassignment assignment,
             Integer templateId, Date cellStart, Date cellEnd) {
-        if (assignment == null || floorId == null || templateId == null || cellStart == null || cellEnd == null) {
+        if (assignment == null || templateId == null || cellStart == null || cellEnd == null) {
             return false;
         }
         if (isCancelled(assignment)) {
-            return false;
-        }
-        Floor floor = assignment.getFloorId();
-        if (floor == null || floor.getFloorId() == null || !floorId.equals(floor.getFloorId())) {
             return false;
         }
         Shifttemplate linked = assignment.getShiftTemplateId();
@@ -453,15 +435,8 @@ final class StaffAssignmentSupport {
         if (assignment == null) {
             return "";
         }
-        String floorCode = assignment.getFloorId() == null ? null : assignment.getFloorId().getFloorCode();
         Shifttemplate template = assignment.getShiftTemplateId();
         String shiftName = template == null ? null : template.getName();
-        if (floorCode != null && shiftName != null) {
-            return floorCode + " " + shiftName;
-        }
-        if (floorCode != null) {
-            return floorCode + " " + formatDate(assignment.getStartAt());
-        }
         if (shiftName != null) {
             return shiftName;
         }

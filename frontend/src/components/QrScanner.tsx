@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { requestJson, formatDate, ApiError } from '../pages/admin/adminApi'
 import { ENDPOINTS } from '../api/endpoints'
-import { useVehicleTypes } from '../hooks/useVehicleTypes'
 
 type ScanResult = {
   success?: boolean
@@ -10,9 +9,6 @@ type ScanResult = {
   message?: string
   action?: string
   ticketId?: string
-  slot?: string
-  slotStatus?: string
-  relocationRequired?: boolean
   bookingId?: string
   customerName?: string
   licensePlate?: string
@@ -23,8 +19,6 @@ type ScanResult = {
   exitTime?: string
   overstayMinutes?: number
   accountCustomer?: boolean
-  slotMismatch?: boolean
-  actualSlot?: string
 }
 
 type CameraDevice = {
@@ -38,14 +32,6 @@ type FaceApiResponse = {
   checkInFace?: string | null
   checkOutFace?: string | null
   checkOutExit?: string | null
-}
-
-type RelocateSuggestion = {
-  slotId: number
-  slotCode: string
-  areaCode: string
-  floorId: number | null
-  sameFloor: boolean
 }
 
 type FaceOverride = {
@@ -63,26 +49,12 @@ const CAMERA_STORAGE_KEY = 'sp_selected_camera_id'
 const FACE_CAMERA_STORAGE_KEY = 'sp_face_camera_id'
 const PREFERRED_CAMERA_LABELS = ['iriun webcam', 'iriun', 'droidcam', 'droid cam']
 const POST_SCAN_COOLDOWN_MS = 3000
-// Relocate is only allowed within this many minutes after the customer checks in.
-const RELOCATE_WINDOW_MINUTES = 15
-
-const RELOCATE_REASONS = [
-  'Incorrect Vehicle Type',
-  'Previous vehicle has not left',
-  'Vehicle does not fit the slot',
-  'Customer request',
-]
-
-const VEHICLE_TYPE_RELOCATE_REASONS = [
-  'Incorrect Vehicle Type',
-  'Vehicle does not fit the slot',
-]
 
 const SCAN_ERROR_MESSAGES: Record<string, string> = {
   INVALID_QR: 'Invalid QR code — could not be read.',
   TOKEN_MISMATCH: 'Invalid QR code — security token does not match.',
   TICKET_NOT_FOUND: 'Ticket not found in the system.',
-  BOOKING_EXPIRED: 'Booking has expired — create a walk-in ticket and assign another slot.',
+  BOOKING_EXPIRED: 'Booking has expired — ask the customer to create a new reservation.',
   BOOKING_CANCELLED: 'Booking / ticket has been cancelled.',
   TICKET_CANCELLED: 'Booking / ticket has been cancelled.',
   ALREADY_CHECKED_OUT: 'This ticket has already been checked out.',
@@ -107,11 +79,9 @@ export default function QrScanner() {
   const [starting, setStarting] = useState(false)
   const [processingScan, setProcessingScan] = useState(false)
   const [awaitingDecision, setAwaitingDecision] = useState(false)
-  const [awaitingRelocation, setAwaitingRelocation] = useState(false)
   const [pendingDecisionQr, setPendingDecisionQr] = useState<string | null>(null)
   const [manualQrText, setManualQrText] = useState('')
   const [observedVehicleType, setObservedVehicleType] = useState('')
-  const [observedSlot, setObservedSlot] = useState('')
   const [resultTitle, setResultTitle] = useState('Ready')
   const [resultMessage, setResultMessage] = useState('Camera is not running.')
   const [resultType, setResultType] = useState<'' | 'success' | 'error'>('')
@@ -122,13 +92,6 @@ export default function QrScanner() {
   const [checkInFace, setCheckInFace] = useState<string | null>(null)
   const [checkOutFace, setCheckOutFace] = useState<string | null>(null)
   const [faceOverride, setFaceOverride] = useState<FaceOverride | null>(null)
-  const [relocateReason, setRelocateReason] = useState('')
-  const [relocateVehicleTypeId, setRelocateVehicleTypeId] = useState('')
-  const [relocateSuggestions, setRelocateSuggestions] = useState<RelocateSuggestion[]>([])
-  const [relocateIndex, setRelocateIndex] = useState(0)
-  const [relocating, setRelocating] = useState(false)
-  const [relocateMessage, setRelocateMessage] = useState('')
-  const { data: vehicleTypes } = useVehicleTypes()
 
   const html5QrCodeRef = useRef<any>(null)
   const lastProcessedQrRef = useRef('')
@@ -138,7 +101,6 @@ export default function QrScanner() {
   const faceStreamRef = useRef<MediaStream | null>(null)
   const processingRef = useRef(false)
   const awaitingDecisionRef = useRef(false)
-  const awaitingRelocationRef = useRef(false)
   const faceOverrideRef = useRef(false)
   const scanningRef = useRef(false)
   const startingRef = useRef(false)
@@ -148,10 +110,9 @@ export default function QrScanner() {
   useEffect(() => {
     processingRef.current = processingScan
     awaitingDecisionRef.current = awaitingDecision
-    awaitingRelocationRef.current = awaitingRelocation
     faceOverrideRef.current = Boolean(faceOverride)
     scanningRef.current = scanning
-  }, [processingScan, awaitingDecision, awaitingRelocation, faceOverride, scanning])
+  }, [processingScan, awaitingDecision, faceOverride, scanning])
 
   useEffect(() => {
     selectedCameraIdRef.current = selectedCameraId
@@ -485,7 +446,7 @@ export default function QrScanner() {
   }
 
   const onScanSuccess = async (decodedString: string) => {
-    if (processingRef.current || awaitingDecisionRef.current || awaitingRelocationRef.current || faceOverrideRef.current) return
+    if (processingRef.current || awaitingDecisionRef.current || faceOverrideRef.current) return
     const normalizedText = (decodedString || '').trim()
     const now = Date.now()
 
@@ -520,19 +481,6 @@ export default function QrScanner() {
         const preview = await previewQrScan(qrText)
         setScanData(preview)
 
-        if (preview.action === 'CHECK_IN' && preview.relocationRequired) {
-          awaitingRelocationRef.current = true
-          setAwaitingRelocation(true)
-          setRelocateSuggestions([])
-          setRelocateReason('')
-          setRelocateMessage('')
-          const reason = String(preview.slotStatus || '').toLowerCase() === 'maintenance'
-            ? 'The assigned slot is under maintenance.'
-            : 'The assigned slot is occupied by another vehicle.'
-          showError('Slot relocation required', `${reason} Relocate the booking before check-in.`, preview)
-          return
-        }
-
         if (preview.action === 'CHECK_IN' && preview.ticketId) {
           setResultTitle('Capturing face')
           setResultMessage('Capturing the customer face before check-in.')
@@ -558,7 +506,6 @@ export default function QrScanner() {
 
       const payload: any = { qrText }
       if (observedVehicleType) payload.observedVehicleType = observedVehicleType
-      if (observedSlot.trim()) payload.observedSlot = observedSlot.trim()
       if (scanDecision) payload.scanDecision = scanDecision
 
       const data = await requestJson<ScanResult>(ENDPOINTS.gate.qrScan, {
@@ -630,13 +577,13 @@ export default function QrScanner() {
       }
     } finally {
       setProcessingScan(false)
-      if (!awaitingDecisionRef.current && !awaitingRelocationRef.current && !faceOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
+      if (!awaitingDecisionRef.current && !faceOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
         if (resumeScanTimeoutIdRef.current) {
           clearTimeout(resumeScanTimeoutIdRef.current)
         }
         resumeScanTimeoutIdRef.current = setTimeout(() => {
           resumeScanTimeoutIdRef.current = null
-          if (!awaitingDecisionRef.current && !awaitingRelocationRef.current && !faceOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
+          if (!awaitingDecisionRef.current && !faceOverrideRef.current && html5QrCodeRef.current && scanningRef.current) {
             try { html5QrCodeRef.current.resume() } catch {}
           }
         }, POST_SCAN_COOLDOWN_MS)
@@ -667,100 +614,9 @@ export default function QrScanner() {
     await submitScan(faceOverride.qrText, undefined, true)
   }
 
-  const handleRelocateReasonChange = (value: string) => {
-    setRelocateReason(value)
-    setRelocateSuggestions([])
-    setRelocateIndex(0)
-    setRelocateMessage('')
-    if (!VEHICLE_TYPE_RELOCATE_REASONS.includes(value)) {
-      setRelocateVehicleTypeId('')
-    }
-  }
-
-  const suggestRelocate = async () => {
-    const bookingId = scanData?.bookingId
-    if (!bookingId || !relocateReason) {
-      setRelocateMessage('Select a relocate reason first.')
-      return
-    }
-    if (!relocateAvailable) {
-      setRelocateMessage(relocateHint || 'Relocation is not available right now.')
-      return
-    }
-    if (VEHICLE_TYPE_RELOCATE_REASONS.includes(relocateReason) && !relocateVehicleTypeId) {
-      setRelocateMessage('Select the actual vehicle type first.')
-      return
-    }
-    setRelocating(true)
-    setRelocateMessage('')
-    try {
-      let url = ENDPOINTS.bookings.relocationSuggestions(bookingId)
-      if (relocateVehicleTypeId) url += `?vehicleTypeId=${encodeURIComponent(relocateVehicleTypeId)}`
-      const data = await requestJson<{ success?: boolean; suggestions?: RelocateSuggestion[]; message?: string }>(url)
-      setRelocateSuggestions(data?.suggestions || [])
-      setRelocateIndex(0)
-      setRelocateMessage(data?.message || (data?.suggestions?.length ? '' : 'No compatible slot found.'))
-    } catch (err: any) {
-      setRelocateSuggestions([])
-      setRelocateIndex(0)
-      setRelocateMessage(err?.message || 'Unable to suggest a slot.')
-    } finally {
-      setRelocating(false)
-    }
-  }
-
-  const executeRelocate = async (newSlotId: number) => {
-    const bookingId = scanData?.bookingId
-    if (!bookingId || !relocateReason) return
-    setRelocating(true)
-    setRelocateMessage('')
-    try {
-      let query = `newSlotId=${encodeURIComponent(String(newSlotId))}&reason=${encodeURIComponent(relocateReason)}`
-      if (relocateVehicleTypeId) query += `&vehicleTypeId=${encodeURIComponent(relocateVehicleTypeId)}`
-      const result = await requestJson<{ success?: boolean; message?: string }>(
-        `${ENDPOINTS.bookings.relocate(bookingId)}?${query}`,
-        { method: 'POST' }
-      )
-      setRelocateSuggestions([])
-      setRelocateIndex(0)
-      setRelocateMessage(result?.message || 'Vehicle relocated successfully.')
-      setRelocateReason('')
-      setRelocateVehicleTypeId('')
-    } catch (err: any) {
-      setRelocateMessage(err?.message || 'Unable to relocate the vehicle.')
-    } finally {
-      setRelocating(false)
-    }
-  }
-
   const cameraOptions = cameras.map((camera) => (
     <option key={camera.id} value={camera.id}>{camera.label || camera.id}</option>
   ))
-
-  const needsRelocateVehicleType = VEHICLE_TYPE_RELOCATE_REASONS.includes(relocateReason)
-  const currentRelocateSuggestion = relocateSuggestions[relocateIndex] || null
-
-  const entryTimeMs = scanData?.entryTime
-    ? new Date(String(scanData.entryTime).replace(' ', 'T')).getTime()
-    : NaN
-  const isCheckedIn = (scanData?.status || '').toUpperCase() === 'CHECKED_IN'
-    || (!Number.isNaN(entryTimeMs) && scanData?.action === 'CHECK_OUT')
-  const minutesSinceCheckIn = !Number.isNaN(entryTimeMs)
-    ? Math.floor((Date.now() - entryTimeMs) / 60000)
-    : null
-  const relocateWindowExpired = minutesSinceCheckIn !== null
-    && minutesSinceCheckIn >= RELOCATE_WINDOW_MINUTES
-  const relocateAvailable = Boolean(scanData?.bookingId) && isCheckedIn
-    && minutesSinceCheckIn !== null && !relocateWindowExpired
-  const relocateHint = !scanData?.bookingId
-    ? 'Scan a ticket to enable relocation.'
-    : !isCheckedIn
-      ? 'Relocation is available only after the customer has checked in.'
-      : minutesSinceCheckIn === null
-        ? 'Waiting for check-in time…'
-        : relocateWindowExpired
-          ? `Relocation window (${RELOCATE_WINDOW_MINUTES} min after check-in) has passed.`
-          : ''
 
   return (
     <>
@@ -823,17 +679,9 @@ export default function QrScanner() {
                   </div>
                   <div className="text-end small">
                     <div>Ticket: <strong>{scanData?.ticketId || '-'}</strong></div>
-                    <div>Slot: <strong>{scanData?.slot || '-'}</strong></div>
                     <div>Action: <strong>{scanData?.action || '-'}</strong></div>
                   </div>
                 </div>
-
-                {scanData?.slotMismatch && (
-                  <div className="alert alert-warning d-flex align-items-center gap-2 mt-3 mb-0 p-2 rounded small fw-bold">
-                    <i className="bi bi-exclamation-triangle-fill text-warning fs-6" />
-                    <span>⚠️ Slot Mismatch: Customer directed to {scanData.actualSlot || observedSlot} (Booked: {scanData.slot}). Logged in vehicle tracking.</span>
-                  </div>
-                )}
 
                 {awaitingDecision && (
                   <div className="d-flex gap-2 mt-3 flex-wrap">
@@ -869,7 +717,6 @@ export default function QrScanner() {
                   ['Customer', scanData?.customerName],
                   ['Registered plate', scanData?.licensePlate],
                   ['Vehicle', scanData?.vehicleType],
-                  ['Parking Space / Slot', scanData?.slot],
                   ['Check-in time', scanData?.entryTime ? formatDate(scanData.entryTime) : null],
                   ['Check-out time', scanData?.exitTime ? formatDate(scanData.exitTime) : null],
                 ]
@@ -885,7 +732,7 @@ export default function QrScanner() {
               </div>
 
               <details className="border rounded p-3 bg-light">
-                <summary className="fw-bold">Manual tools & slot override</summary>
+                <summary className="fw-bold">Manual tools</summary>
                 <div className="mt-3">
                   <div className="border rounded p-3 bg-white mb-3 text-break small">
                     <div className="fw-bold text-muted mb-1">Decoded QR</div>
@@ -901,7 +748,7 @@ export default function QrScanner() {
                   />
 
                   <div className="row g-2 mb-3">
-                    <div className="col-12 col-md-6">
+                    <div className="col-12">
                       <label className="fw-bold d-block mb-1 small">Actual vehicle type</label>
                       <select
                         className="form-select"
@@ -913,16 +760,6 @@ export default function QrScanner() {
                         <option value="Sedan">Sedan / Car</option>
                         <option value="Truck">SUV / Van / Truck</option>
                       </select>
-                    </div>
-                    <div className="col-12 col-md-6">
-                      <label className="fw-bold d-block mb-1 small">Observed / Directed Slot</label>
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="e.g. A1-005 (if different from booking)"
-                        value={observedSlot}
-                        onChange={(event) => setObservedSlot(event.target.value)}
-                      />
                     </div>
                   </div>
 
@@ -1021,115 +858,6 @@ export default function QrScanner() {
                   </div>
                 </div>
               </div>
-
-              {scanData?.action === 'CHECK_IN' && scanData?.relocationRequired && (
-              <div className="border rounded p-3 bg-light mb-3">
-                <div className="d-flex align-items-center gap-2 mb-2">
-                  <div className="me-auto">
-                    <h3 className="h6 mb-0">Relocate slot</h3>
-                    <div className="small text-muted">Select a reason, then relocate</div>
-                  </div>
-                </div>
-                <select
-                  className="form-select mb-2"
-                  value={relocateReason}
-                  onChange={(event) => handleRelocateReasonChange(event.target.value)}
-                  disabled={!relocateAvailable}
-                >
-                  <option value="">Select reason…</option>
-                  {RELOCATE_REASONS.map((reason) => (
-                    <option key={reason} value={reason}>{reason}</option>
-                  ))}
-                </select>
-
-                {!relocateAvailable && (
-                  <div className="form-text text-muted mb-2">{relocateHint}</div>
-                )}
-
-                {needsRelocateVehicleType && (
-                  <div className="border rounded bg-white p-2 mb-2">
-                    <label className="form-label fw-bold small mb-1">Actual vehicle type</label>
-                    <select
-                      className="form-select"
-                      value={relocateVehicleTypeId}
-                      disabled={!relocateAvailable}
-                      onChange={(event) => {
-                        setRelocateVehicleTypeId(event.target.value)
-                        setRelocateSuggestions([])
-                        setRelocateIndex(0)
-                        setRelocateMessage('')
-                      }}
-                    >
-                      <option value="">Select vehicle type…</option>
-                      {(vehicleTypes || []).map((vt) => (
-                        <option key={vt.typeId} value={vt.typeId}>{vt.typeName}</option>
-                      ))}
-                    </select>
-                    <div className="small text-muted mt-1">
-                      The booking's vehicle type will be corrected to the selected type.
-                    </div>
-                  </div>
-                )}
-
-                <button
-                  className="btn btn-outline-primary fw-bold w-100 mb-2"
-                  onClick={suggestRelocate}
-                  disabled={!relocateAvailable || !relocateReason || relocating || (needsRelocateVehicleType && !relocateVehicleTypeId)}
-                >
-                  {relocating ? <span className="spinner-border spinner-border-sm me-1" /> : <i className="bi bi-arrow-left-right me-1" />}
-                  Relocate
-                </button>
-
-                {relocateSuggestions.length > 0 && currentRelocateSuggestion && (
-                  <div className="border rounded bg-white p-2">
-                    <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-secondary fw-bold"
-                        onClick={() => setRelocateIndex((prev) => Math.max(0, prev - 1))}
-                        disabled={relocateIndex <= 0 || relocating}
-                      >
-                        <i className="bi bi-chevron-left me-1" />
-                        Previous
-                      </button>
-                      <span className="small text-muted">
-                        Slot {relocateIndex + 1} of {relocateSuggestions.length}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-secondary fw-bold"
-                        onClick={() => setRelocateIndex((prev) => Math.min(relocateSuggestions.length - 1, prev + 1))}
-                        disabled={relocateIndex >= relocateSuggestions.length - 1 || relocating}
-                      >
-                        Next
-                        <i className="bi bi-chevron-right ms-1" />
-                      </button>
-                    </div>
-
-                    <div className="d-flex justify-content-between align-items-center mb-2">
-                      <span>
-                        <strong>{currentRelocateSuggestion.slotCode}</strong>{' '}
-                        <span className="text-muted small">
-                          ({currentRelocateSuggestion.areaCode}
-                          {currentRelocateSuggestion.sameFloor ? ' · same floor' : ' · other floor'})
-                        </span>
-                      </span>
-                      <span className="badge bg-primary">Use</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-primary fw-bold w-100"
-                      onClick={() => executeRelocate(currentRelocateSuggestion.slotId)}
-                      disabled={relocating}
-                    >
-                      {relocating ? <span className="spinner-border spinner-border-sm me-1" /> : <i className="bi bi-check2-circle me-1" />}
-                      Relocate here
-                    </button>
-                  </div>
-                )}
-                {relocateMessage && <div className="small text-muted mt-2">{relocateMessage}</div>}
-              </div>
-              )}
 
               <div className="row g-2">
                 <div className="col-6">

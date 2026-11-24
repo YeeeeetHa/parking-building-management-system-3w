@@ -1,67 +1,4 @@
 // ── Booking Types ────────────────────────────────────────────────
-// Extracted from BookPage.tsx for reuse across booking components.
-
-export interface BookingSlot {
-  slotId: number;
-  slotCode: string;
-  areaId?: string | number;
-  areaCode: string;
-  slotType: string;
-  status: string;
-  mapLayout?: string;
-  floorId?: string | number;
-  floorCode?: string;
-  floorName?: string;
-  buildingId?: string | number;
-  buildingCode?: string;
-  buildingName?: string;
-}
-
-/** One unique zone (Parking_area) in the facility hierarchy. */
-export interface FacilityZone {
-  areaId: string;
-  areaCode: string;
-  floorId: string;
-  floorCode: string;
-  floorName: string;
-  buildingId: string;
-  buildingCode: string;
-  buildingName: string;
-  mapLayout: string;
-  slotType: string;
-}
-
-/** One floor in the facility hierarchy. */
-export interface FacilityFloor {
-  floorId: string;
-  floorCode: string;
-  floorName: string;
-  buildingId: string;
-}
-
-/** One building in the facility hierarchy. */
-export interface FacilityBuilding {
-  buildingId: string;
-  buildingCode: string;
-  buildingName: string;
-}
-
-export interface AutoPickCandidate {
-  slotId: number;
-  slotCode: string;
-  areaId: number | null;
-  areaCode: string;
-  floorId: number | null;
-  floorName: string;
-  buildingName: string;
-  slotType: string;
-}
-
-export interface AutoPickResult {
-  success: boolean;
-  candidates: AutoPickCandidate[];
-  exhausted: boolean;
-}
 
 export interface TicketUseResult {
   success: boolean;
@@ -69,13 +6,6 @@ export interface TicketUseResult {
   bookingId?: number;
   qrText?: string;
   ticketCode?: string;
-  slot?: string;
-  message?: string;
-}
-
-export interface HoldResult {
-  success: boolean;
-  holdId?: number;
   message?: string;
 }
 

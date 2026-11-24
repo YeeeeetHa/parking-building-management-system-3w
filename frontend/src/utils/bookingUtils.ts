@@ -154,14 +154,3 @@ export function formatLicensePlateInput(
   }
   return formatted;
 }
-
-export function generateHoldToken(): string {
-  try {
-    if (window.crypto && window.crypto.randomUUID) {
-      return window.crypto.randomUUID();
-    }
-  } catch {
-    /* fall through */
-  }
-  return "hold-" + Date.now() + "-" + Math.random().toString(16).slice(2);
-}

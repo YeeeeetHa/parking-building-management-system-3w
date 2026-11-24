@@ -13,7 +13,6 @@ type VehicleRecord = {
   customer_type: string;
   license_plate: string;
   vehicle_type: string;
-  slot_code: string;
   ticket_status: string;
   booking_status: string;
   latest_action: string;
@@ -23,15 +22,6 @@ type VehicleRecord = {
   check_out_staff: string;
   latest_action_staff: string;
   latest_action_time: string;
-  mismatch_note?: string;
-}
-
-// Minimal slot definition needed for relocation drop-down
-type Slot = {
-  slotId: number;
-  slotCode: string;
-  operationalState: string;
-  slotType: string;
 }
 
 type FaceEvidenceResponse = {
@@ -119,39 +109,6 @@ export default function VehicleTrackingPage() {
   // Keeps track of any errors that occur during data fetch, to display to the user
   // Holds the state for error and tracks its changes
   const [error, setError] = useState('')
-  
-  // State for the relocation modal
-  // When true, the modal to move a vehicle to another slot pops up
-  // Holds the state for relocateModalOpen and tracks its changes
-  const [relocateModalOpen, setRelocateModalOpen] = useState(false)
-  
-  // Keep track of which booking is being relocated
-  // Holds the state for relocateBookingId and tracks its changes
-  const [relocateBookingId, setRelocateBookingId] = useState(0)
-  
-  // Store the original slot code for display in the modal
-  // Holds the state for relocateCurrentSlot and tracks its changes
-  const [relocateCurrentSlot, setRelocateCurrentSlot] = useState('')
-  
-  // The list of slots that are empty and match the vehicle's type
-  // Holds the state for compatibleSlots and tracks its changes
-  const [compatibleSlots, setCompatibleSlots] = useState<Slot[]>([])
-  
-  // The currently selected slot in the drop-down
-  // Holds the state for relocateNewSlot and tracks its changes
-  const [relocateNewSlot, setRelocateNewSlot] = useState('')
-  
-  // The reason text provided by the staff for why the relocation occurred
-  // Holds the state for relocateReason and tracks its changes
-  const [relocateReason, setRelocateReason] = useState('')
-  
-  // Error specific to the relocation process
-  // Holds the state for relocateError and tracks its changes
-  const [relocateError, setRelocateError] = useState('')
-  
-  // Disables the form while submitting the relocation
-  // Holds the state for relocating and tracks its changes
-  const [relocating, setRelocating] = useState(false)
 
   const [evidenceModalOpen, setEvidenceModalOpen] = useState(false)
   const [evidenceLoading, setEvidenceLoading] = useState(false)
@@ -257,72 +214,6 @@ export default function VehicleTrackingPage() {
     setFilteredVehicles(sorted)
   }, [vehicles, filterQuery, statusFilter, vehicleTypeFilter, sortBy])
 
-  // Triggers the relocation process for a specific vehicle inside the parking lot
-  /* ── Event Handler ───────────────────────── */
-  // Manages the openRelocation execution logic
-  const openRelocation = async (bookingId: number, currentSlot: string, vehicleType: string) => {
-    // Populate the modal state with the vehicle's info
-    setRelocateBookingId(bookingId)
-    setRelocateCurrentSlot(currentSlot)
-    setRelocateReason('')
-    setRelocateNewSlot('')
-    setRelocateError('')
-    setRelocateModalOpen(true) // Display the modal immediately
-    
-    try {
-      // Fetch the master list of slots to find compatible alternatives
-      const slots = await requestJson<Slot[]>(ENDPOINTS.facility.slotsOperational)
-      
-      // Filter the slots to only those that are empty and meant for this vehicle type (e.g. car vs motor)
-      const compatible = slots.filter(s => 
-        String(s.operationalState || '').toLowerCase() === 'empty' && 
-        String(s.slotType || '').toLowerCase() === String(vehicleType || '').toLowerCase()
-      )
-      
-      setCompatibleSlots(compatible)
-      
-      // Auto-select the first compatible slot if available
-      if (compatible.length > 0) setRelocateNewSlot(String(compatible[0].slotId))
-    } catch {
-      // If fetching slots fails, provide an empty list
-      setCompatibleSlots([])
-    }
-  }
-
-  // Handles the form submission inside the relocation modal
-  /* ── Event Handler ───────────────────────── */
-  // Manages the submitRelocation execution logic
-  const submitRelocation = async () => {
-    // A destination slot and a documented reason are required
-    if (!relocateNewSlot || !relocateReason.trim()) {
-      setRelocateError('Select a slot and enter a reason.')
-      return
-    }
-    
-    setRelocating(true)
-    try {
-      // Post the relocation details via standard form URL encoding
-      await requestJson(ENDPOINTS.bookings.relocate(relocateBookingId!), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          newSlotId: relocateNewSlot,
-          reason: relocateReason.trim(),
-        }),
-      })
-      
-      // Close the modal and instantly refresh the table to reflect the new slot
-      setRelocateModalOpen(false)
-      fetchVehicles()
-    } catch (e: any) {
-      // Show server-side errors inside the modal
-      setRelocateError(e.message || 'Unable to relocate vehicle.')
-    } finally {
-      // Always reset the loading state
-      setRelocating(false)
-    }
-  }
-
   const openEvidence = async (vehicle: VehicleRecord) => {
     setEvidenceVehicle(vehicle)
     setEvidenceData(null)
@@ -425,7 +316,7 @@ export default function VehicleTrackingPage() {
           </div>
           <div className="col-6 col-md-3 col-lg-3">
             <label className="form-label small fw-semibold text-uppercase text-muted mb-1" style={{ fontSize: '10px' }}>SEARCH</label>
-            <input className="form-control form-control-sm" placeholder="Plate, customer, slot…" value={filterQuery} onChange={(e) => setFilterQuery(e.target.value)} />
+            <input className="form-control form-control-sm" placeholder="Plate, customer…" value={filterQuery} onChange={(e) => setFilterQuery(e.target.value)} />
           </div>
           <div className="col d-flex gap-2">
             <button className="btn btn-sm btn-outline-secondary" onClick={resetFilters}>Reset</button>
@@ -461,7 +352,6 @@ export default function VehicleTrackingPage() {
                 <th className="py-3 fw-semibold border-bottom-0 ps-4">Customer</th>
                 <th className="py-3 fw-semibold border-bottom-0">License Plate</th>
                 <th className="py-3 fw-semibold border-bottom-0">Vehicle Type</th>
-                <th className="py-3 fw-semibold border-bottom-0">Slot</th>
                 <th className="py-3 fw-semibold border-bottom-0">Status</th>
                 <th className="py-3 fw-semibold border-bottom-0">Check-in</th>
                 <th className="py-3 fw-semibold border-bottom-0">Check-out</th>
@@ -521,19 +411,6 @@ export default function VehicleTrackingPage() {
                         {v.vehicle_type || 'Unknown'}
                       </td>
                       <td>
-                        <span className="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1">
-                          {v.slot_code || 'Unassigned'}
-                        </span>
-                        {v.mismatch_note && (
-                          <div className="mt-1">
-                            <span className="badge bg-warning bg-opacity-10 text-dark border border-warning px-2 py-1 small text-wrap" style={{ maxWidth: '180px', display: 'inline-block' }} title={v.mismatch_note}>
-                              <i className="bi bi-exclamation-triangle-fill text-warning me-1"></i>
-                              {v.mismatch_note}
-                            </span>
-                          </div>
-                        )}
-                      </td>
-                      <td>
                         <span className={`badge ${status.cls} px-2 py-1`}>{status.text}</span>
                       </td>
                       <td className="text-muted">
@@ -558,15 +435,6 @@ export default function VehicleTrackingPage() {
                             <i className="bi bi-images me-1"></i>
                              Evidence
                            </button>
-                           {getStatusCategory(v) === 'inside' && v.booking_id ? (
-                             <button
-                               className="btn btn-sm btn-outline-primary"
-                               onClick={() => void openRelocation(v.booking_id, v.slot_code, v.vehicle_type)}
-                             >
-                               <i className="bi bi-arrow-left-right me-1"></i>
-                               Move
-                             </button>
-                           ) : null}
                          </div>
                       </td>
                     </tr>
@@ -584,7 +452,7 @@ export default function VehicleTrackingPage() {
             <div>
               <h5 className="modal-title">Gate evidence</h5>
               <div className="small text-muted">
-                Ticket #{evidenceVehicle?.ticket_id || '-'} · {evidenceVehicle?.license_plate || 'N/A'} · {evidenceVehicle?.slot_code || 'No slot'}
+                Ticket #{evidenceVehicle?.ticket_id || '-'} · {evidenceVehicle?.license_plate || 'N/A'}
               </div>
             </div>
             <button
@@ -643,68 +511,6 @@ export default function VehicleTrackingPage() {
           <div className="modal-footer">
             <button className="btn btn-secondary" disabled={evidenceLoading} onClick={() => setEvidenceModalOpen(false)}>
               Close
-            </button>
-          </div>
-        </Modal>
-      )}
-
-      {/* Relocation Modal Dialog */}
-      {relocateModalOpen && (
-        <Modal onClose={() => !relocating && setRelocateModalOpen(false)}>
-          <div className="modal-header">
-            <h5 className="modal-title">Move checked-in vehicle</h5>
-            <button 
-              type="button" 
-              className="btn-close" 
-              disabled={relocating} 
-              onClick={() => setRelocateModalOpen(false)}
-            ></button>
-          </div>
-          <div className="modal-body">
-            <p>Current slot: <strong>{relocateCurrentSlot}</strong></p>
-            
-            <label className="form-label">New compatible slot</label>
-            <select 
-              className="form-select mb-3" 
-              value={relocateNewSlot} 
-              onChange={e => setRelocateNewSlot(e.target.value)}
-              disabled={relocating}
-            >
-              {compatibleSlots.length === 0 ? (
-                <option value="">No compatible available slot</option>
-              ) : (
-                compatibleSlots.map(s => <option key={s.slotId} value={s.slotId}>{s.slotCode}</option>)
-              )}
-            </select>
-            
-            <label className="form-label">Reason</label>
-            <textarea 
-              className="form-control" 
-              maxLength={500}
-              value={relocateReason}
-              onChange={e => setRelocateReason(e.target.value)}
-              disabled={relocating}
-              placeholder="Provide a brief explanation for why this vehicle is being relocated..."
-            ></textarea>
-            
-            {/* If there was a server error processing the relocation, print it here */}
-            {relocateError && <div className="alert alert-danger mt-3">{relocateError}</div>}
-          </div>
-          
-          <div className="modal-footer">
-            <button 
-              className="btn btn-secondary" 
-              disabled={relocating} 
-              onClick={() => setRelocateModalOpen(false)}
-            >
-              Cancel
-            </button>
-            <button 
-              className="btn btn-primary" 
-              disabled={relocating} 
-              onClick={submitRelocation}
-            >
-              {relocating ? 'Moving...' : 'Move vehicle'}
             </button>
           </div>
         </Modal>

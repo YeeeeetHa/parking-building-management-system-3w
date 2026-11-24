@@ -2,13 +2,9 @@ package controller.assignment;
 
 import controller.BaseHttpServlet;
 import dao.AuditlogJpaController;
-import dao.BuildingJpaController;
 import dao.ShifttemplateJpaController;
 import dao.StaffJpaController;
 import dao.StaffassignmentJpaController;
-import dto.Building;
-import dto.Floor;
-import dto.Parkingarea;
 import dto.Shifttemplate;
 import dto.Staff;
 import dto.Staffassignment;
@@ -45,7 +41,7 @@ import utils.SessionManager;
  *   <li>GET /on-duty — ACTIVE assignments (manager, admin)</li>
  *   <li>GET /assignable-staff — dropdown (manager, admin)</li>
  *   <li>GET /board — coverage grid (manager, admin)</li>
- *   <li>GET /available — staff free vs busy for a slot</li>
+ *   <li>GET /available — staff free vs busy for a shift</li>
  *   <li>POST / — create SCHEDULED (manager, admin)</li>
  *   <li>PUT /{id} — update SCHEDULED (manager, admin)</li>
  *   <li>POST /{id}/start|complete|cancel — status transitions</li>
@@ -64,7 +60,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
     private final StaffassignmentJpaController assignmentDao = JpaFactory.get(StaffassignmentJpaController.class);
     private final ShifttemplateJpaController templateDao = JpaFactory.get(ShifttemplateJpaController.class);
     private final StaffJpaController staffDao = JpaFactory.get(StaffJpaController.class);
-    private final BuildingJpaController buildingDao = JpaFactory.get(BuildingJpaController.class);
     private final AuditlogJpaController auditDao = JpaFactory.get(AuditlogJpaController.class);
     private final SessionManager sessionDao = new SessionManager(JpaFactory.get(StaffJpaController.class));
 
@@ -201,14 +196,13 @@ public class StaffAssignmentController extends BaseHttpServlet {
         }
         Date from = StaffAssignmentSupport.parseDate(request.getParameter("from"));
         Date to = StaffAssignmentSupport.parseDate(request.getParameter("to"));
-        Integer buildingId = StaffAssignmentSupport.positiveInteger(request.getParameter("buildingId"));
         Integer staffId = StaffAssignmentSupport.positiveInteger(request.getParameter("staffId"));
         String status = StaffAssignmentSupport.trim(request.getParameter("status"));
         if (!status.isEmpty() && !StaffAssignmentSupport.isValidStatusFilter(status)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid status filter.");
             return;
         }
-        List<Staffassignment> rows = assignmentDao.list(from, to, buildingId,
+        List<Staffassignment> rows = assignmentDao.list(from, to,
                 status.isEmpty() ? null : status, staffId);
         writeAssignmentList(response, rows);
     }
@@ -297,8 +291,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
         if (token == null) {
             return;
         }
-        Integer buildingId = StaffAssignmentSupport.positiveInteger(request.getParameter("buildingId"));
-        List<Staffassignment> rows = assignmentDao.listOnDuty(buildingId);
+        List<Staffassignment> rows = assignmentDao.listOnDuty();
         writeAssignmentList(response, rows);
     }
 
@@ -319,21 +312,11 @@ public class StaffAssignmentController extends BaseHttpServlet {
         if (token == null) {
             return;
         }
-        Integer buildingId = StaffAssignmentSupport.positiveInteger(request.getParameter("buildingId"));
         Date from = StaffAssignmentSupport.parseDate(request.getParameter("from"));
         Date to = StaffAssignmentSupport.parseDate(request.getParameter("to"));
-        if (buildingId == null || from == null || to == null) {
+        if (from == null || to == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "buildingId, from and to are required (yyyy-MM-dd).");
-            return;
-        }
-        Building building = buildingDao.findBuilding(buildingId);
-        if (building == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Building not found.");
-            return;
-        }
-        if (building.getStatus() != null && !"ACTIVE".equalsIgnoreCase(building.getStatus().trim())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Building is not active.");
+                    "from and to are required (yyyy-MM-dd).");
             return;
         }
         from = StaffAssignmentSupport.startOfDay(from);
@@ -342,7 +325,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "to must be on or after from.");
             return;
         }
-        BoardSnapshot board = buildBoard(building, from, to);
+        BoardSnapshot board = buildBoard(from, to);
         JsonResponse.send(response, board.toMap());
     }
 
@@ -362,9 +345,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "endAt must be after startAt.");
             return;
         }
-        Integer buildingId = StaffAssignmentSupport.positiveInteger(request.getParameter("buildingId"));
-        Integer floorId = StaffAssignmentSupport.positiveInteger(request.getParameter("floorId"));
-        Integer shiftTemplateId = StaffAssignmentSupport.positiveInteger(request.getParameter("shiftTemplateId"));
         Date weekFrom = StaffAssignmentSupport.parseDate(request.getParameter("weekFrom"));
         Date weekTo = StaffAssignmentSupport.parseDate(request.getParameter("weekTo"));
         if (weekFrom == null) {
@@ -380,7 +360,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
         Date weekQueryTo = StaffAssignmentSupport.addDays(weekTo, 2);
         final Date weekFromBound = weekFrom;
         final Date weekToBound = weekTo;
-        final List<Staffassignment> weekRows = assignmentDao.list(weekFromBound, weekQueryTo, buildingId, null, null);
+        final List<Staffassignment> weekRows = assignmentDao.list(weekFromBound, weekQueryTo, null, null);
         List<Staff> staffList = staffDao.listAssignableStaff();
         List<Staff> available = new ArrayList<Staff>();
         List<Map<String, Object>> busy = new ArrayList<>();
@@ -388,16 +368,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
             Staff staff = staffList.get(i);
             Integer staffId = staff.getStaffId();
             int shiftsThisWeek = countShiftsThisWeek(weekRows, staffId, weekFromBound, weekToBound);
-            Staffassignment onPost = null;
-            if (buildingId != null && floorId != null) {
-                onPost = assignmentDao.findPostAssignmentForStaff(staffId, buildingId, floorId, startAt, endAt,
-                        shiftTemplateId);
-            }
-            if (onPost != null) {
-                busy.add(availableStaffMap(staff, shiftsThisWeek, "SAME_SLOT",
-                        StaffAssignmentSupport.conflictDetail(onPost)));
-                continue;
-            }
             Staffassignment overlap = assignmentDao.findFirstOverlap(staffId, startAt, endAt);
             if (overlap != null) {
                 busy.add(availableStaffMap(staff, shiftsThisWeek, "OVERLAP",
@@ -460,21 +430,15 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 dates.add(oneDate);
             }
         }
-        Integer buildingId = StaffAssignmentSupport.positiveInteger(
-                StaffAssignmentSupport.value(request, body, "buildingId"));
-        Integer floorId = StaffAssignmentSupport.positiveInteger(
-                StaffAssignmentSupport.value(request, body, "floorId"));
-        Integer areaId = StaffAssignmentSupport.positiveInteger(
-                StaffAssignmentSupport.value(request, body, "areaId"));
         Integer templateId = StaffAssignmentSupport.positiveInteger(
                 StaffAssignmentSupport.value(request, body, "shiftTemplateId"));
         String preset = StaffAssignmentSupport.trim(
                 StaffAssignmentSupport.value(request, body, "preset")).toLowerCase(Locale.ROOT);
         String startTime = StaffAssignmentSupport.trim(StaffAssignmentSupport.value(request, body, "startTime"));
         String endTime = StaffAssignmentSupport.trim(StaffAssignmentSupport.value(request, body, "endTime"));
-        if (staffIds.isEmpty() || dates.isEmpty() || buildingId == null || floorId == null) {
+        if (staffIds.isEmpty() || dates.isEmpty()) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "staffIds, dates, buildingId and floorId are required.");
+                    "staffIds and dates are required.");
             return;
         }
 
@@ -491,18 +455,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
             }
         }
 
-        Building building = buildingDao.findBuilding(buildingId);
-        if (building == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Building not found.");
-            return;
-        }
-        if (building.getStatus() != null && !"ACTIVE".equalsIgnoreCase(building.getStatus().trim())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Building is not active.");
-            return;
-        }
-
-        Floor floorMeta = assignmentDao.findFloorWithBuilding(floorId);
-        String floorCode = floorMeta == null ? null : floorMeta.getFloorCode();
         String shiftName = template == null ? null : template.getName();
         Map<Integer, String> staffNames = new HashMap<Integer, String>();
         for (int s = 0; s < staffIds.size(); s++) {
@@ -522,7 +474,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 if (range == null) {
                     result.skipped++;
                     result.addError(staffIds.get(s), dates.get(d), "INVALID_TIME",
-                            staffNames.get(staffIds.get(s)), floorCode, shiftName);
+                            staffNames.get(staffIds.get(s)), shiftName);
                     continue;
                 }
                 Date dayStart = StaffAssignmentSupport.startOfDay(range[0]);
@@ -531,9 +483,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 }
                 AssignmentPayload payload = new AssignmentPayload();
                 payload.staffId = staffIds.get(s);
-                payload.buildingId = buildingId;
-                payload.floorId = floorId;
-                payload.areaId = areaId;
                 payload.dutyType = "BOTH";
                 payload.startAt = range[0];
                 payload.endAt = range[1];
@@ -544,18 +493,16 @@ public class StaffAssignmentController extends BaseHttpServlet {
                     String reason = "INVALID";
                     if (validationError.startsWith("OVERLAP:")) {
                         reason = "OVERLAP";
-                    } else if (validationError.startsWith("POST_FULL:")) {
-                        reason = "POST_FULL";
                     } else if (validationError.startsWith("SHIFT_ENDED:")) {
                         reason = "SHIFT_ENDED";
                     } else if (validationError.startsWith("SHIFT_STARTED:")) {
                         reason = "SHIFT_STARTED";
                     }
                     result.addError(staffIds.get(s), dates.get(d), reason,
-                            staffNames.get(staffIds.get(s)), floorCode, shiftName);
+                            staffNames.get(staffIds.get(s)), shiftName);
                     continue;
                 }
-                assignmentDao.create(payload.staff, actor, payload.building, payload.floor, payload.area,
+                assignmentDao.create(payload.staff, actor,
                         payload.dutyType, payload.startAt, payload.endAt, null, payload.template);
                 result.created++;
             }
@@ -563,13 +510,12 @@ public class StaffAssignmentController extends BaseHttpServlet {
         if (rangeFrom != null) {
             Date weekFrom = StaffAssignmentSupport.startOfIsoWeek(rangeFrom);
             Date weekTo = StaffAssignmentSupport.addDays(weekFrom, 6);
-            BoardSnapshot board = buildBoard(building, weekFrom, weekTo);
+            BoardSnapshot board = buildBoard(weekFrom, weekTo);
             result.openRemaining = board.open;
         }
         try {
             auditDao.record(actor.getStaffId(), "STAFF_ASSIGNMENT_BULK", "Staff_assignment",
-                    null, "created=" + result.created + "; skipped=" + result.skipped
-                    + "; buildingId=" + buildingId);
+                    null, "created=" + result.created + "; skipped=" + result.skipped);
         } catch (RuntimeException exception) {
             log("Bulk assign succeeded but audit logging failed", exception);
         }
@@ -591,30 +537,15 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 StaffAssignmentSupport.value(request, body, "fromWeekStart"));
         Date toWeekStart = StaffAssignmentSupport.parseDate(
                 StaffAssignmentSupport.value(request, body, "toWeekStart"));
-        Integer buildingId = StaffAssignmentSupport.positiveInteger(
-                StaffAssignmentSupport.value(request, body, "buildingId"));
         if (fromWeekStart == null || toWeekStart == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
                     "fromWeekStart and toWeekStart are required (yyyy-MM-dd).");
             return;
         }
-        if (buildingId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "buildingId is required.");
-            return;
-        }
-        Building building = buildingDao.findBuilding(buildingId);
-        if (building == null) {
-            writeError(response, HttpServletResponse.SC_NOT_FOUND, "Building not found.");
-            return;
-        }
-        if (building.getStatus() != null && !"ACTIVE".equalsIgnoreCase(building.getStatus().trim())) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Building is not active.");
-            return;
-        }
         fromWeekStart = StaffAssignmentSupport.startOfDay(fromWeekStart);
         toWeekStart = StaffAssignmentSupport.startOfDay(toWeekStart);
         Date fromEnd = StaffAssignmentSupport.addDays(fromWeekStart, 7);
-        List<Staffassignment> source = assignmentDao.list(fromWeekStart, fromEnd, buildingId, null, null);
+        List<Staffassignment> source = assignmentDao.list(fromWeekStart, fromEnd, null, null);
         int shiftDays = (int) ((toWeekStart.getTime() - fromWeekStart.getTime()) / (24L * 60L * 60L * 1000L));
         BulkResult result = new BulkResult();
         for (int i = 0; i < source.size(); i++) {
@@ -626,18 +557,10 @@ public class StaffAssignmentController extends BaseHttpServlet {
             Date endAt = StaffAssignmentSupport.addDays(row.getEndAt(), shiftDays);
             AssignmentPayload payload = new AssignmentPayload();
             payload.staffId = row.getStaffId() == null ? null : row.getStaffId().getStaffId();
-            payload.buildingId = row.getBuildingId() == null ? null : row.getBuildingId().getBuildingId();
-            payload.floorId = row.getFloorId() == null ? null : row.getFloorId().getFloorId();
-            payload.areaId = row.getAreaId() == null ? null : row.getAreaId().getAreaId();
             payload.dutyType = row.getDutyType() == null ? "BOTH" : row.getDutyType();
             payload.startAt = startAt;
             payload.endAt = endAt;
             payload.template = row.getShiftTemplateId();
-            if (payload.floorId == null) {
-                result.skipped++;
-                result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "MISSING_FLOOR", row);
-                continue;
-            }
             if (StaffAssignmentSupport.shiftHasStarted(payload.startAt)) {
                 result.skipped++;
                 result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), "SHIFT_STARTED", row);
@@ -654,8 +577,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 String reason = "INVALID";
                 if (validationError.startsWith("OVERLAP:")) {
                     reason = "OVERLAP";
-                } else if (validationError.startsWith("POST_FULL:")) {
-                    reason = "POST_FULL";
                 } else if (validationError.startsWith("SHIFT_ENDED:")) {
                     reason = "SHIFT_ENDED";
                 } else if (validationError.startsWith("SHIFT_STARTED:")) {
@@ -664,17 +585,16 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 result.addError(payload.staffId, StaffAssignmentSupport.formatDate(startAt), reason, row);
                 continue;
             }
-            assignmentDao.create(payload.staff, actor, payload.building, payload.floor, payload.area,
+            assignmentDao.create(payload.staff, actor,
                     payload.dutyType, payload.startAt, payload.endAt, row.getNote(), payload.template);
             result.created++;
         }
         Date destTo = StaffAssignmentSupport.addDays(toWeekStart, 6);
-        BoardSnapshot board = buildBoard(building, toWeekStart, destTo);
+        BoardSnapshot board = buildBoard(toWeekStart, destTo);
         result.openRemaining = board.open;
         try {
             auditDao.record(actor.getStaffId(), "STAFF_ASSIGNMENT_COPY_WEEK", "Staff_assignment",
-                    null, "created=" + result.created + "; skipped=" + result.skipped
-                    + "; buildingId=" + buildingId);
+                    null, "created=" + result.created + "; skipped=" + result.skipped);
         } catch (RuntimeException exception) {
             log("Copy-week succeeded but audit logging failed", exception);
         }
@@ -774,9 +694,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
             if (validationError.startsWith("OVERLAP:")) {
                 status = HttpServletResponse.SC_CONFLICT;
                 message = validationError.substring("OVERLAP:".length());
-            } else if (validationError.startsWith("POST_FULL:")) {
-                status = HttpServletResponse.SC_CONFLICT;
-                message = validationError.substring("POST_FULL:".length());
             } else if (validationError.startsWith("SHIFT_ENDED:")) {
                 message = validationError.substring("SHIFT_ENDED:".length());
             } else if (validationError.startsWith("SHIFT_STARTED:")) {
@@ -787,14 +704,13 @@ public class StaffAssignmentController extends BaseHttpServlet {
         }
 
         Staffassignment created = assignmentDao.create(
-                payload.staff, actor, payload.building, payload.floor, payload.area,
+                payload.staff, actor,
                 payload.dutyType, payload.startAt, payload.endAt, payload.note, payload.template);
 
         try {
             auditDao.record(actor.getStaffId(), "STAFF_ASSIGNMENT_CREATED", "Staff_assignment",
                     String.valueOf(created.getAssignmentId()),
                     "staffId=" + payload.staff.getStaffId()
-                            + "; buildingId=" + payload.building.getBuildingId()
                             + "; dutyType=" + payload.dutyType);
         } catch (RuntimeException exception) {
             log("Assignment created but audit logging failed", exception);
@@ -851,9 +767,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
             if (validationError.startsWith("OVERLAP:")) {
                 status = HttpServletResponse.SC_CONFLICT;
                 message = validationError.substring("OVERLAP:".length());
-            } else if (validationError.startsWith("POST_FULL:")) {
-                status = HttpServletResponse.SC_CONFLICT;
-                message = validationError.substring("POST_FULL:".length());
             } else if (validationError.startsWith("SHIFT_ENDED:")) {
                 message = validationError.substring("SHIFT_ENDED:".length());
             } else if (validationError.startsWith("SHIFT_STARTED:")) {
@@ -865,7 +778,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
 
         try {
             Staffassignment updated = assignmentDao.updateScheduled(
-                    id, payload.staff, payload.building, payload.floor, payload.area,
+                    id, payload.staff,
                     payload.dutyType, payload.startAt, payload.endAt, payload.note);
             if (updated == null) {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "Assignment not found.");
@@ -874,8 +787,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
             try {
                 auditDao.record(actor.getStaffId(), "STAFF_ASSIGNMENT_UPDATED", "Staff_assignment",
                         String.valueOf(id),
-                        "staffId=" + payload.staff.getStaffId()
-                                + "; buildingId=" + payload.building.getBuildingId());
+                        "staffId=" + payload.staff.getStaffId());
             } catch (RuntimeException exception) {
                 log("Assignment updated but audit logging failed", exception);
             }
@@ -967,12 +879,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
         AssignmentPayload payload = new AssignmentPayload();
         Integer staffId = StaffAssignmentSupport.positiveInteger(
                 StaffAssignmentSupport.value(request, body, "staffId"));
-        Integer buildingId = StaffAssignmentSupport.positiveInteger(
-                StaffAssignmentSupport.value(request, body, "buildingId"));
-        Integer floorId = StaffAssignmentSupport.positiveInteger(
-                StaffAssignmentSupport.value(request, body, "floorId"));
-        Integer areaId = StaffAssignmentSupport.positiveInteger(
-                StaffAssignmentSupport.value(request, body, "areaId"));
         Integer templateId = StaffAssignmentSupport.positiveInteger(
                 StaffAssignmentSupport.value(request, body, "shiftTemplateId"));
         String dutyTypeRaw = StaffAssignmentSupport.value(request, body, "dutyType");
@@ -1026,14 +932,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
             payload.errorMessage = "staffId is required.";
             return payload;
         }
-        if (buildingId == null) {
-            payload.errorMessage = "buildingId is required.";
-            return payload;
-        }
-        if (floorId == null) {
-            payload.errorMessage = "floorId is required.";
-            return payload;
-        }
         if (startAt == null || endAt == null) {
             payload.errorMessage = "startAt and endAt are required (yyyy-MM-dd'T'HH:mm:ss).";
             return payload;
@@ -1048,9 +946,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
         }
 
         payload.staffId = staffId;
-        payload.buildingId = buildingId;
-        payload.floorId = floorId;
-        payload.areaId = areaId;
         payload.dutyType = dutyType;
         payload.startAt = startAt;
         payload.endAt = endAt;
@@ -1074,50 +969,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
             return "Only staff or attendant roles can be assigned to a shift.";
         }
 
-        Building building = buildingDao.findBuilding(payload.buildingId);
-        if (building == null) {
-            return "Building not found.";
-        }
-        if (building.getStatus() != null && !"ACTIVE".equalsIgnoreCase(building.getStatus().trim())) {
-            return "Building is not active.";
-        }
-
-        Floor floor = null;
-        if (payload.floorId != null) {
-            floor = assignmentDao.findFloorWithBuilding(payload.floorId);
-            if (floor == null) {
-                return "Floor not found.";
-            }
-            if (floor.getBuildingId() == null
-                    || floor.getBuildingId().getBuildingId() == null
-                    || !floor.getBuildingId().getBuildingId().equals(payload.buildingId)) {
-                return "Floor does not belong to the selected building.";
-            }
-        } else {
-            return "floorId is required.";
-        }
-
-        Parkingarea area = null;
-        if (payload.areaId != null) {
-            area = assignmentDao.findAreaWithHierarchy(payload.areaId);
-            if (area == null) {
-                return "Parking area not found.";
-            }
-            if (area.getFloorId() == null) {
-                return "Parking area is not linked to a floor.";
-            }
-            Floor areaFloor = area.getFloorId();
-            Integer areaFloorId = areaFloor.getFloorId();
-            if (!payload.floorId.equals(areaFloorId)) {
-                return "Parking area does not belong to the selected floor.";
-            }
-            if (areaFloor.getBuildingId() == null
-                    || areaFloor.getBuildingId().getBuildingId() == null
-                    || !areaFloor.getBuildingId().getBuildingId().equals(payload.buildingId)) {
-                return "Parking area does not belong to the selected building.";
-            }
-        }
-
         if (assignmentDao.hasOverlap(payload.staffId, payload.startAt, payload.endAt, excludeAssignmentId)) {
             return "OVERLAP:This staff already has an overlapping SCHEDULED or ACTIVE shift.";
         }
@@ -1127,15 +978,8 @@ public class StaffAssignmentController extends BaseHttpServlet {
         if (StaffAssignmentSupport.shiftHasEnded(payload.endAt)) {
             return "SHIFT_ENDED:Cannot assign a shift that has already ended.";
         }
-        if (assignmentDao.isPostFilled(payload.buildingId, payload.floorId, payload.startAt, payload.endAt,
-                excludeAssignmentId, payload.template == null ? null : payload.template.getShiftTemplateId())) {
-            return "POST_FULL:This post is already filled.";
-        }
 
         payload.staff = staff;
-        payload.building = building;
-        payload.floor = floor;
-        payload.area = area;
         return null;
     }
 
@@ -1146,9 +990,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
 
     private static final class AssignmentPayload {
         Integer staffId;
-        Integer buildingId;
-        Integer floorId;
-        Integer areaId;
         String dutyType;
         Date startAt;
         Date endAt;
@@ -1156,9 +997,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
         String errorMessage;
 
         Staff staff;
-        Building building;
-        Floor floor;
-        Parkingarea area;
         Shifttemplate template;
     }
 
@@ -1170,27 +1008,22 @@ public class StaffAssignmentController extends BaseHttpServlet {
 
         void addError(Integer staffId, String date, String reason, Staffassignment source) {
             String staffName = null;
-            String floorCode = null;
             String shiftName = null;
             if (source != null) {
                 if (source.getStaffId() != null) {
                     staffName = source.getStaffId().getName();
                 }
-                if (source.getFloorId() != null) {
-                    floorCode = source.getFloorId().getFloorCode();
-                }
                 if (source.getShiftTemplateId() != null) {
                     shiftName = source.getShiftTemplateId().getName();
                 }
             }
-            addError(staffId, date, reason, staffName, floorCode, shiftName);
+            addError(staffId, date, reason, staffName, shiftName);
         }
 
-        void addError(Integer staffId, String date, String reason, String staffName,
-                String floorCode, String shiftName) {
+        void addError(Integer staffId, String date, String reason, String staffName, String shiftName) {
             errors.add(JsonResponse.obj(
                     "staffId", staffId, "staffName", staffName, "date", date,
-                    "reason", reason, "floorCode", floorCode, "shiftName", shiftName));
+                    "reason", reason, "shiftName", shiftName));
         }
     }
 
@@ -1236,17 +1069,14 @@ public class StaffAssignmentController extends BaseHttpServlet {
         return templates;
     }
 
-    private BoardSnapshot buildBoard(Building building, Date from, Date to) {
-        List<Floor> floors = assignmentDao.listActiveFloorsByBuilding(building.getBuildingId());
+    private BoardSnapshot buildBoard(Date from, Date to) {
         Date queryTo = StaffAssignmentSupport.addDays(to, 2);
-        List<Staffassignment> rows = assignmentDao.list(from, queryTo, building.getBuildingId(), null, null);
+        List<Staffassignment> rows = assignmentDao.list(from, queryTo, null, null);
         List<Shifttemplate> templates = templatesForBoard(rows);
         List<Staff> staffList = staffDao.listAssignableStaff();
         List<Date> days = StaffAssignmentSupport.eachDay(from, to);
 
         BoardSnapshot board = new BoardSnapshot();
-        board.building = building;
-        board.floors = floors;
         board.templates = templates;
         board.staff = staffList;
         board.from = from;
@@ -1259,7 +1089,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
         int open = 0;
         int filled = 0;
         int missed = 0;
-        int total = floors.size() * templates.size() * days.size();
+        int total = templates.size() * days.size();
         List<Map<String, Object>> cells = new ArrayList<>();
         for (int t = 0; t < templates.size(); t++) {
             Shifttemplate template = templates.get(t);
@@ -1269,60 +1099,56 @@ public class StaffAssignmentController extends BaseHttpServlet {
                 if (planned == null) {
                     continue;
                 }
-                for (int f = 0; f < floors.size(); f++) {
-                    Floor floor = floors.get(f);
-                    List<Staffassignment> matches = new ArrayList<Staffassignment>();
-                    for (int r = 0; r < rows.size(); r++) {
-                        Staffassignment row = rows.get(r);
-                        if (StaffAssignmentSupport.assignmentMatchesCell(row, floor.getFloorId(),
-                                template.getShiftTemplateId(), planned[0], planned[1])) {
-                            matches.add(row);
-                            if (row.getAssignmentId() != null) {
-                                consumed.add(row.getAssignmentId());
-                            }
-                            rememberHours(hoursByTemplate, template.getShiftTemplateId(), row);
+                List<Staffassignment> matches = new ArrayList<Staffassignment>();
+                for (int r = 0; r < rows.size(); r++) {
+                    Staffassignment row = rows.get(r);
+                    if (StaffAssignmentSupport.assignmentMatchesCell(row,
+                            template.getShiftTemplateId(), planned[0], planned[1])) {
+                        matches.add(row);
+                        if (row.getAssignmentId() != null) {
+                            consumed.add(row.getAssignmentId());
                         }
+                        rememberHours(hoursByTemplate, template.getShiftTemplateId(), row);
                     }
-
-                    // A filled cell reports the hours its assignment was scheduled for, so
-                    // editing the template later cannot rewrite what a past week looked like.
-                    Date cellStart = planned[0];
-                    Date cellEnd = planned[1];
-                    if (!matches.isEmpty()) {
-                        Staffassignment first = matches.get(0);
-                        if (first.getStartAt() != null && first.getEndAt() != null) {
-                            cellStart = first.getStartAt();
-                            cellEnd = first.getEndAt();
-                        }
-                    }
-                    String phase = StaffAssignmentSupport.cellPhase(cellStart, cellEnd);
-                    boolean assignable = template.isActive() && "UPCOMING".equals(phase);
-
-                    String status = "OPEN";
-                    if (matches.size() == 1) {
-                        status = "FILLED";
-                    } else if (matches.size() > 1) {
-                        status = "OVERSTAFFED";
-                    }
-                    if ("OPEN".equals(status) && assignable) {
-                        open++;
-                    } else if ("OPEN".equals(status) && !"UPCOMING".equals(phase)) {
-                        missed++;
-                    } else if (!"OPEN".equals(status)) {
-                        filled++;
-                    }
-                    cells.add(JsonResponse.obj(
-                            "date", StaffAssignmentSupport.formatDateKey(day),
-                            "shiftTemplateId", template.getShiftTemplateId(),
-                            "floorId", floor.getFloorId(),
-                            "startAt", StaffAssignmentSupport.formatDate(cellStart),
-                            "endAt", StaffAssignmentSupport.formatDate(cellEnd),
-                            "plannedStartAt", StaffAssignmentSupport.formatDate(planned[0]),
-                            "plannedEndAt", StaffAssignmentSupport.formatDate(planned[1]),
-                            "status", status, "phase", phase,
-                            "assignable", Boolean.valueOf(assignable),
-                            "assignments", JsonResponse.mapList(matches, StaffAssignmentSupport::assignmentMap)));
                 }
+
+                // A filled cell reports the hours its assignment was scheduled for, so
+                // editing the template later cannot rewrite what a past week looked like.
+                Date cellStart = planned[0];
+                Date cellEnd = planned[1];
+                if (!matches.isEmpty()) {
+                    Staffassignment first = matches.get(0);
+                    if (first.getStartAt() != null && first.getEndAt() != null) {
+                        cellStart = first.getStartAt();
+                        cellEnd = first.getEndAt();
+                    }
+                }
+                String phase = StaffAssignmentSupport.cellPhase(cellStart, cellEnd);
+                boolean assignable = template.isActive() && "UPCOMING".equals(phase);
+
+                String status = "OPEN";
+                if (matches.size() == 1) {
+                    status = "FILLED";
+                } else if (matches.size() > 1) {
+                    status = "OVERSTAFFED";
+                }
+                if ("OPEN".equals(status) && assignable) {
+                    open++;
+                } else if ("OPEN".equals(status) && !"UPCOMING".equals(phase)) {
+                    missed++;
+                } else if (!"OPEN".equals(status)) {
+                    filled++;
+                }
+                cells.add(JsonResponse.obj(
+                        "date", StaffAssignmentSupport.formatDateKey(day),
+                        "shiftTemplateId", template.getShiftTemplateId(),
+                        "startAt", StaffAssignmentSupport.formatDate(cellStart),
+                        "endAt", StaffAssignmentSupport.formatDate(cellEnd),
+                        "plannedStartAt", StaffAssignmentSupport.formatDate(planned[0]),
+                        "plannedEndAt", StaffAssignmentSupport.formatDate(planned[1]),
+                        "status", status, "phase", phase,
+                        "assignable", Boolean.valueOf(assignable),
+                        "assignments", JsonResponse.mapList(matches, StaffAssignmentSupport::assignmentMap)));
             }
         }
         board.open = open;
@@ -1400,8 +1226,6 @@ public class StaffAssignmentController extends BaseHttpServlet {
     }
 
     private static final class BoardSnapshot {
-        Building building;
-        List<Floor> floors;
         List<Shifttemplate> templates;
         List<Staff> staff;
         List<Staffassignment> rows;
@@ -1429,12 +1253,7 @@ public class StaffAssignmentController extends BaseHttpServlet {
                         "role", person.getRole(), "shiftsThisWeek", Integer.valueOf(shifts)));
             }
             return JsonResponse.obj(
-                    "building", JsonResponse.obj("buildingId", building.getBuildingId(),
-                            "code", building.getCode(), "name", building.getName()),
                     "templates", JsonResponse.mapList(templates, this::boardTemplateMap),
-                    "floors", JsonResponse.mapList(floors, floor -> JsonResponse.obj(
-                            "floorId", floor.getFloorId(), "floorCode", floor.getFloorCode(),
-                            "name", floor.getName())),
                     "staff", staffOut,
                     "summary", JsonResponse.obj("open", Integer.valueOf(open), "filled", Integer.valueOf(filled),
                             "missed", Integer.valueOf(missed), "total", Integer.valueOf(total),

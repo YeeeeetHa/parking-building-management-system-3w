@@ -2,8 +2,7 @@ import CaptchaWidget from "./CaptchaWidget";
 import styles from "./bookingComponents.module.css";
 
 interface ConfirmBookingStepProps {
-  selectedSlotCode: string | null;
-  selectedAreaCode: string | null;
+  vehicleTypeName: string;
   customerName: string;
   licensePlate: string;
   arrivalTime: string;
@@ -20,8 +19,7 @@ interface ConfirmBookingStepProps {
 }
 
 export default function ConfirmBookingStep({
-  selectedSlotCode,
-  selectedAreaCode,
+  vehicleTypeName,
   customerName,
   licensePlate,
   arrivalTime,
@@ -50,12 +48,8 @@ export default function ConfirmBookingStep({
         <div className={styles.sectionLabel}>Booking Summary</div>
         <div className={styles.summaryBox}>
           <div className={styles.summaryRow}>
-            <span className="text-muted">Slot</span>
-            <strong>{selectedSlotCode}</strong>
-          </div>
-          <div className={styles.summaryRow}>
-            <span className="text-muted">Zone</span>
-            <strong>{selectedAreaCode}</strong>
+            <span className="text-muted">Vehicle Type</span>
+            <strong>{vehicleTypeName || "—"}</strong>
           </div>
           <div className={styles.summaryRow}>
             <span className="text-muted">Name</span>

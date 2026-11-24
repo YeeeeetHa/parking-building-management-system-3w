@@ -24,9 +24,8 @@ function formatTimeAgo(isoString: string): string {
 
 function getEventIcon(eventType: string) {
   switch (eventType?.toUpperCase()) {
-    case 'FACILITY_STATUS_CHANGE':
-    case 'FACILITY_CREATED':
-      return { icon: 'bi-building-gear', color: 'text-primary' }
+    case 'SYSTEM_ANNOUNCEMENT':
+      return { icon: 'bi-megaphone-fill', color: 'text-primary' }
     case 'OVERSTAY_ALERT':
       return { icon: 'bi-clock-history', color: 'text-danger' }
     default:

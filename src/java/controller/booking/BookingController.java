@@ -1,6 +1,5 @@
 package controller.booking;
 
-import dao.SystemConfigJpaController;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -21,12 +20,9 @@ import com.google.gson.JsonObject;
 import controller.BaseHttpServlet;
 import dao.BlacklistJpaController;
 import dao.BookingJpaController.BookingOperationResult;
-import dao.ParkingslotJpaController;
 import dao.TicketJpaController.ScanResult;
 import dao.TicketJpaController.TicketView;
 import dto.Booking;
-import dto.Parkingslot;
-import dto.Ticket;
 import dto.Vehicletype;
 import utils.AuthUtils;
 import utils.InputValidator;
@@ -35,13 +31,11 @@ import utils.JsonResponse;
 
 /**
  * Consolidated operational booking ledger, advance booking creation, edits, approvals,
- * and check-in/check-out/relocation endpoints under {@code /api/v1/bookings}.
+ * and check-in/check-out endpoints under {@code /api/v1/bookings}.
  *
  * <ul>
  *   <li>{@code GET    /api/v1/bookings} — booking ledger list</li>
- *   <li>{@code GET    /api/v1/bookings/available-slots} — available slots for staff advance booking</li>
  *   <li>{@code POST   /api/v1/bookings} — staff advance booking creation</li>
- *   <li>{@code GET    /api/v1/bookings/{id}/relocation-suggestions} — suggest destination slots</li>
  *   <li>{@code PUT    /api/v1/bookings/{id}} — manager edit booking details</li>
  *   <li>{@code PUT    /api/v1/bookings/{id}/schedule} — manager reschedule booking</li>
  *   <li>{@code DELETE /api/v1/bookings/{id}} — remove completed/cancelled booking</li>
@@ -51,7 +45,6 @@ import utils.JsonResponse;
  *   <li>{@code POST   /api/v1/bookings/{id}/vehicle-type-change} — approve vehicle type change</li>
  *   <li>{@code POST   /api/v1/bookings/{id}/check-in} — manual check-in</li>
  *   <li>{@code POST   /api/v1/bookings/{id}/check-out} — manual check-out</li>
- *   <li>{@code POST   /api/v1/bookings/{id}/relocate} — relocate booking to another slot</li>
  * </ul>
  */
 @WebServlet(name = "BookingController", urlPatterns = { "/api/v1/bookings", "/api/v1/bookings/*" })
@@ -59,7 +52,6 @@ public class BookingController extends BookingBaseServlet {
 
     private static final long serialVersionUID = 1L;
 
-    private final ParkingslotJpaController slotDao = JpaFactory.get(ParkingslotJpaController.class);
     private final BlacklistJpaController blacklistDao = JpaFactory.get(BlacklistJpaController.class);
 
     @Override
@@ -72,16 +64,6 @@ public class BookingController extends BookingBaseServlet {
                 String token = requireOps(request, response);
                 if (token == null) return;
                 handleList(response, token);
-                return;
-            }
-            if (segs.length == 1 && "available-slots".equals(segs[0])) {
-                if (AuthUtils.requireRole(request, response, sessionDao, "admin", "manager", "staff") == null) return;
-                handleGetAvailableSlots(request, response);
-                return;
-            }
-            if (segs.length == 2 && "relocation-suggestions".equals(segs[1])) {
-                if (requireManualOps(request, response) == null) return;
-                handleRelocateSuggest(request, response, parsePositiveId(segs[0]));
                 return;
             }
             writeError(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
@@ -134,10 +116,6 @@ public class BookingController extends BookingBaseServlet {
                 String token = requireManualOps(request, response);
                 if (token == null) return;
                 handleCheckOut(request, response, token, bookingId);
-            } else if ("relocate".equals(action)) {
-                String token = requireManualOps(request, response);
-                if (token == null) return;
-                handleRelocate(request, response, token, bookingId);
             } else {
                 writeError(response, HttpServletResponse.SC_NOT_FOUND, "Endpoint not found.");
             }
@@ -201,56 +179,6 @@ public class BookingController extends BookingBaseServlet {
         }
     }
 
-    private void handleGetAvailableSlots(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        Integer vehicleType = parsePositiveId(request.getParameter("vehicleType"));
-        Date arrivalTime = parseStaffDate(request.getParameter("arrivalTime"));
-        Date departureTime = parseStaffDate(request.getParameter("departureTime"));
-
-        if (vehicleType == null || arrivalTime == null || departureTime == null || !departureTime.after(arrivalTime)) {
-            JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST, "INVALID_PARAMS",
-                    "Provide valid vehicleType, arrivalTime, and departureTime.");
-            return;
-        }
-
-        EntityManager em = JpaFactory.getEntityManagerFactory().createEntityManager();
-        try {
-            String sql = "SELECT ps.slot_id, ps.slot_code, vt.type_name, pa.area_code "
-                    + "FROM parking_slot ps "
-                    + "JOIN parking_area pa ON pa.area_id = ps.area_id "
-                    + "LEFT JOIN floor fl ON fl.floor_id = pa.floor_id "
-                    + "LEFT JOIN building bd ON bd.building_id = fl.building_id "
-                    + "JOIN vehicle_type vt ON vt.vehicle_type_id = ? "
-                    + "WHERE UPPER(BTRIM(ps.status)) NOT IN ('MAINTENANCE', 'DISABLED') "
-                    + "AND UPPER(BTRIM(COALESCE(pa.status, 'ACTIVE'))) = 'ACTIVE' "
-                    + "AND UPPER(BTRIM(COALESCE(fl.status, 'ACTIVE'))) = 'ACTIVE' "
-                    + "AND UPPER(BTRIM(COALESCE(bd.status, 'ACTIVE'))) = 'ACTIVE' "
-                    + "AND COALESCE(ps.vehicle_type_id, pa.vehicle_type_id) = vt.vehicle_type_id "
-                    + "AND NOT EXISTS (SELECT 1 FROM booking b WHERE b.slot_id = ps.slot_id "
-                    + "AND UPPER(BTRIM(b.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW') "
-                    + "AND b.target_time < ? "
-                    + "AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') > ?) "
-                    + "ORDER BY pa.area_code, ps.slot_code";
-            List<?> rows = em.createNativeQuery(sql)
-                    .setParameter(1, vehicleType)
-                    .setParameter(2, departureTime)
-                    .setParameter(3, arrivalTime)
-                    .getResultList();
-
-            List<Object> slots = JsonResponse.mapList(rows, item -> {
-                Object[] row = (Object[]) item;
-                return JsonResponse.obj(
-                        "slotId", row[0],
-                        "slotCode", row[1] != null ? row[1].toString() : "",
-                        "slotType", row[2] != null ? row[2].toString() : "",
-                        "areaCode", row[3] != null ? row[3].toString() : "");
-            });
-            JsonResponse.ok(response, "slots", slots);
-        } finally {
-            em.close();
-        }
-    }
-
     // ── Staff Advance Booking Creation ───────────────────────────────────────
 
     private void handleStaffCreateBooking(HttpServletRequest request, HttpServletResponse response, String token)
@@ -269,7 +197,6 @@ public class BookingController extends BookingBaseServlet {
         String customerEmail = trim(p.get("customerEmail"));
         String licensePlate = trim(p.get("licensePlate"));
         Integer vehicleType = parsePositiveId(p.get("vehicleType"));
-        Integer slotId = parsePositiveId(p.get("slotId"));
         Date arrivalTime = parseStaffDate(p.get("arrivalTime"));
         Date departureTime = parseStaffDate(p.get("departureTime"));
 
@@ -279,7 +206,7 @@ public class BookingController extends BookingBaseServlet {
         }
 
         if (customerName.isEmpty() || customerEmail.isEmpty() || licensePlate.isEmpty()
-                || vehicleType == null || slotId == null || arrivalTime == null || departureTime == null) {
+                || vehicleType == null || arrivalTime == null || departureTime == null) {
             JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
                     "MISSING_FIELDS", "All fields are required.");
             return;
@@ -340,19 +267,11 @@ public class BookingController extends BookingBaseServlet {
                         "INVALID_VEHICLE_TYPE", "Vehicle type not found.");
                 return;
             }
-            Parkingslot ps = em.find(Parkingslot.class, slotId);
-            if (ps == null) {
-                JsonResponse.errorCode(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "INVALID_SLOT", "Parking slot not found.");
-                return;
-            }
-
             Booking booking = new Booking();
             booking.setCustomerName(customerName);
             booking.setCustomerEmail(customerEmail);
             booking.setLicensePlate(licensePlate);
             booking.setVehicleTypeId(vt);
-            booking.setSlotId(ps);
             booking.setTargetTime(arrivalTime);
             booking.setDepartureTime(departureTime);
             booking.setSourceType("STAFF");
@@ -360,7 +279,7 @@ public class BookingController extends BookingBaseServlet {
             booking.setIdempotencyKey(idempotencyKey.isEmpty() ? null : idempotencyKey);
             booking.setCreatedAt(new Date());
 
-            int bookingId = bookingDao.createAdvanceBooking(booking, null, null);
+            int bookingId = bookingDao.createAdvanceBooking(booking);
             if (bookingId == -6) {
                 JsonResponse.errorCode(response, HttpServletResponse.SC_FORBIDDEN, "BLACKLISTED_CUSTOMER",
                         "This email address or license plate is on the blacklist and cannot be booked.");
@@ -372,8 +291,8 @@ public class BookingController extends BookingBaseServlet {
                 return;
             }
             if (bookingId <= 0) {
-                JsonResponse.errorCode(response, HttpServletResponse.SC_CONFLICT, "SLOT_CONFLICT",
-                        "That slot was just taken. Please select another slot.");
+                JsonResponse.errorCode(response, HttpServletResponse.SC_CONFLICT, "BOOKING_CONFLICT",
+                        "Unable to create booking for that time window.");
                 return;
             }
 
@@ -389,7 +308,7 @@ public class BookingController extends BookingBaseServlet {
                     + "VALUES (?, 'STAFF_BOOKING_CREATED', 'Booking', ?, ?, LOCALTIMESTAMP(0))")
                     .setParameter(1, staffId)
                     .setParameter(2, String.valueOf(bookingId))
-                    .setParameter(3, "created_by_staff_id=" + staffId + "; slot_id=" + slotId + "; license_plate=" + licensePlate)
+                    .setParameter(3, "created_by_staff_id=" + staffId + "; license_plate=" + licensePlate)
                     .executeUpdate();
             em.getTransaction().commit();
 
@@ -410,7 +329,6 @@ public class BookingController extends BookingBaseServlet {
         ParamReader p = ParamReader.from(request);
         Integer bookingId = pathBookingId != null ? pathBookingId : parsePositiveId(p.get("bookingId"));
         Integer vehicleTypeId = parsePositiveId(p.get("vehicleType"));
-        Integer slotId = parsePositiveId(p.get("slotId"));
         String customerName = trim(p.get("customerName"));
         String customerEmail = normalizeEmail(p.get("customerEmail"));
         String licensePlate = trim(p.get("licensePlate")).toUpperCase(Locale.ROOT);
@@ -429,7 +347,7 @@ public class BookingController extends BookingBaseServlet {
         if (customerEmail.isEmpty()) {
             customerEmail = normalizeEmail(current.getCustomerEmail());
         }
-        if (vehicleTypeId == null || slotId == null || reason.isEmpty()
+        if (vehicleTypeId == null || reason.isEmpty()
                 || targetTime == null || departureTime == null || !departureTime.after(targetTime)
                 || !InputValidator.isValidLicensePlate(licensePlate, vehicleTypeId)) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid or missing booking edit parameters.");
@@ -445,7 +363,7 @@ public class BookingController extends BookingBaseServlet {
         }
         try {
             BookingOperationResult result = bookingDao.updateBooking(bookingId, customerName,
-                    customerEmail, licensePlate, vehicleTypeId, slotId, targetTime, departureTime, reason);
+                    customerEmail, licensePlate, vehicleTypeId, targetTime, departureTime, reason);
             if (!result.isSuccess()) {
                 writeOperationError(response, result);
                 return;
@@ -463,10 +381,9 @@ public class BookingController extends BookingBaseServlet {
             Integer pathBookingId) throws IOException {
         ParamReader p = ParamReader.from(request);
         Integer bookingId = pathBookingId != null ? pathBookingId : parsePositiveId(p.get("bookingId"));
-        Integer slotId = parsePositiveId(p.get("newSlotId"));
-        if (bookingId == null || slotId == null) {
+        if (bookingId == null) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Booking ID, new slot, target time, departure time, and reason are required.");
+                    "Booking ID, target time, departure time, and reason are required.");
             return;
         }
         String reason = trim(p.get("reason"));
@@ -484,7 +401,7 @@ public class BookingController extends BookingBaseServlet {
         }
         try {
             BookingOperationResult result = bookingDao.rescheduleBooking(
-                    bookingId, slotId, newTargetTime, newDepartureTime, reason);
+                    bookingId, newTargetTime, newDepartureTime, reason);
             if (!result.isSuccess()) {
                 writeOperationError(response, result);
                 return;
@@ -667,113 +584,11 @@ public class BookingController extends BookingBaseServlet {
             }
             recordAudit(token, "BOOKING_CHECK_OUT", bookingId, result.getMessage());
             JsonResponse.ok(response,
-                    "nextBookingExists", Boolean.valueOf(result.isNextBookingExists()),
                     "overstayMinutes", Integer.valueOf(result.getOverstayMinutes()),
                     "earlyCheckout", Boolean.FALSE,
                     "message", JsonResponse.str(result.getMessage()));
         } catch (Exception exception) {
             handleServerError(response, "Unable to check out booking.", exception);
-        }
-    }
-
-    private void handleRelocate(HttpServletRequest request, HttpServletResponse response, String token,
-            Integer pathBookingId) throws IOException {
-        ParamReader p = ParamReader.from(request);
-        Integer bookingId = pathBookingId != null ? pathBookingId : parsePositiveId(p.get("bookingId"));
-        Integer slotId = parsePositiveId(p.get("newSlotId"));
-        String reason = trim(p.get("reason"));
-        Integer vehicleTypeId = parsePositiveId(p.get("vehicleTypeId"));
-        if (bookingId == null || slotId == null || reason.isEmpty()) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Booking ID, destination slot, and reason are required.");
-            return;
-        }
-        try {
-            Integer staffId = null;
-            try {
-                String staffIdStr = sessionDao.getStaffIdByToken(token);
-                if (staffIdStr != null && !staffIdStr.trim().isEmpty()) {
-                    staffId = Integer.valueOf(staffIdStr.trim());
-                }
-            } catch (NumberFormatException ignored) {}
-            BookingOperationResult result = bookingDao.relocate(bookingId, slotId, reason, staffId, vehicleTypeId);
-            if (!result.isSuccess()) {
-                writeOperationError(response, result);
-                return;
-            }
-            Booking booking = bookingDao.findBookingDetails(bookingId);
-            String oldSlotCode = (String) result.getPreviousValue();
-            recordAudit(token, "SLOT_RELOCATE", bookingId, reason);
-            JsonResponse.ok(response, "oldSlotCode", JsonResponse.str(oldSlotCode),
-                    "newSlotCode", slotCode(booking == null ? null : booking.getSlotId()),
-                    "message", "Vehicle relocated successfully.");
-        } catch (Exception exception) {
-            handleServerError(response, "Unable to relocate vehicle.", exception);
-        }
-    }
-
-    private void handleRelocateSuggest(HttpServletRequest request, HttpServletResponse response,
-            Integer bookingId) throws IOException {
-        Integer requestedVehicleTypeId = parsePositiveId(request.getParameter("vehicleTypeId"));
-        if (bookingId == null) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
-            return;
-        }
-        try {
-            Booking booking = bookingDao.findBookingDetails(bookingId);
-            if (booking == null || !("occupied".equalsIgnoreCase(trim(booking.getStatus()))
-                    || "active".equalsIgnoreCase(trim(booking.getStatus())))) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST,
-                        "Only an occupied or active booking can be relocated.");
-                return;
-            }
-            Parkingslot currentSlot = booking.getSlotId();
-            if (currentSlot == null) {
-                writeError(response, HttpServletResponse.SC_BAD_REQUEST, "The booking has no assigned slot.");
-                return;
-            }
-            Integer floorId = currentSlot.getAreaId() != null && currentSlot.getAreaId().getFloorId() != null
-                    ? currentSlot.getAreaId().getFloorId().getFloorId() : null;
-            Integer vehicleTypeId = requestedVehicleTypeId != null
-                    ? requestedVehicleTypeId
-                    : (booking.getVehicleTypeId() != null ? booking.getVehicleTypeId().getVehicleTypeId() : null);
-
-            Ticket ticket = findLatestTicket(bookingId);
-            Date windowStart = ticket != null && ticket.getEntryTime() != null
-                    ? ticket.getEntryTime()
-                    : (booking.getTargetTime() != null ? booking.getTargetTime() : new Date());
-            Date windowEnd = ticket != null && ticket.getExpectedCheckOutAt() != null
-                    ? ticket.getExpectedCheckOutAt()
-                    : (booking.getDepartureTime() != null ? booking.getDepartureTime()
-                    : new Date(windowStart.getTime() + 2L * 60L * 60L * 1000L));
-
-            int bufferMin = readTurnaroundBufferMinutes();
-            long bufferMs = bufferMin * 60L * 1000L;
-            Date paddedStart = new Date(windowStart.getTime() - bufferMs);
-            Date paddedEnd = new Date(windowEnd.getTime() + bufferMs);
-
-            List<Object[]> sameFloor = slotDao.findRelocatableSlots(
-                    vehicleTypeId, currentSlot.getSlotId(), floorId, paddedStart, paddedEnd, true);
-            boolean fallback = sameFloor.isEmpty();
-            List<Object[]> candidates = fallback
-                    ? slotDao.findRelocatableSlots(vehicleTypeId, currentSlot.getSlotId(), floorId,
-                            paddedStart, paddedEnd, false)
-                    : sameFloor;
-
-            String message = fallback
-                    ? "No available slot on the current floor — suggested move to another floor."
-                    : "Suggested same-floor relocation destination.";
-
-            final boolean isSameFloor = !fallback;
-            JsonResponse.ok(response,
-                    "suggestions", JsonResponse.mapList(candidates, row -> JsonResponse.obj(
-                            "slotId", row[0],
-                            "slotCode", row[1] == null ? "" : row[1].toString(),
-                            "areaCode", row[2] == null ? "" : row[2].toString(),
-                            "floorId", row[3],
-                            "sameFloor", Boolean.valueOf(isSameFloor))),
-                    "message", JsonResponse.str(message));
-        } catch (Exception exception) {
-            handleServerError(response, "Unable to suggest a relocation destination.", exception);
         }
     }
 
@@ -802,16 +617,6 @@ public class BookingController extends BookingBaseServlet {
             } catch (Exception ignored) {}
         }
         return null;
-    }
-
-    private int readTurnaroundBufferMinutes() {
-        try {
-            String value = JpaFactory.get(SystemConfigJpaController.class).getValue("BOOKING_TURNAROUND_BUFFER_MINUTES");
-            if (value != null && !value.trim().isEmpty()) {
-                return Math.max(0, Integer.parseInt(value.trim()));
-            }
-        } catch (Exception ignored) {}
-        return 5;
     }
 
     private static final class ParamReader {

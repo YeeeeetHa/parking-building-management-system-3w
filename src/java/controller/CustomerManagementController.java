@@ -212,9 +212,10 @@ public class CustomerManagementController extends BaseHttpServlet {
                 "model", JsonResponse.str(v.getModel())));
 
         List<Object> bookings = JsonResponse.mapList(c.getBookingList(), b -> {
-            String slotName = b.getSlotId() != null ? JsonResponse.str(b.getSlotId().getSlotCode()) : "Unspecified";
+            String vehicleTypeName = b.getVehicleTypeId() != null ? JsonResponse.str(b.getVehicleTypeId().getTypeName()) : "";
             return JsonResponse.obj(
-                    "bookingId", b.getBookingId(), "slotNumber", slotName,
+                    "bookingId", b.getBookingId(),
+                    "vehicleTypeName", vehicleTypeName,
                     "licensePlate", JsonResponse.str(b.getLicensePlate()),
                     "status", JsonResponse.str(b.getStatus()),
                     "sourceType", JsonResponse.str(b.getSourceType()),

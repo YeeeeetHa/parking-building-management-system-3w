@@ -15,10 +15,7 @@ public class ParkingExceptionPolicyTest {
         expect(ArrivalDecision.ALLOWED, ParkingExceptionPolicy.evaluateArrival(target.minusMinutes(30), target, 30, 15));
         expect(true, ParkingExceptionPolicy.plateMatches("59-A1 123.45", "59A1-12345"));
         expect(false, ParkingExceptionPolicy.plateMatches("59-A1 12345", "59-A1 99999"));
-        expect(true, ParkingExceptionPolicy.slotMatches("A-01", "a-01"));
         expect(true, ParkingExceptionPolicy.vehicleTypeMatches("Sedan", "Car"));
-        expect(true, ParkingExceptionPolicy.slotFitsVehicle("SUV", "Truck"));
-        expect(false, ParkingExceptionPolicy.slotFitsVehicle("Sedan", "Truck"));
         expect(true, ParkingExceptionPolicy.windowsOverlap(target, target.plusHours(2),
                 target.plusHours(1), target.plusHours(3)));
         expect(false, ParkingExceptionPolicy.windowsOverlap(target, target.plusHours(2),

@@ -47,10 +47,6 @@ public class Booking implements Serializable {
     @ManyToOne(optional = false)
     private Vehicle vehicle;
 
-    @JoinColumn(name = "slot_id", referencedColumnName = "slot_id")
-    @ManyToOne(optional = false)
-    private Parkingslot slotId;
-
     @Basic(optional = false)
     @Column(name = "source_type")
     private String sourceType = "CUSTOMER";

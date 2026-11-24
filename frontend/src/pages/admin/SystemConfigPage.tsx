@@ -18,8 +18,6 @@ const PARAMETERS = [
   { key: 'EARLY_CHECK_IN_MINUTES', label: 'Early Check-In Window (Minutes)', description: 'Check-in opens this many minutes before the booked arrival time (for example, 30 means arrival minus 30 minutes).', type: 'number' },
   { key: 'BOOKING_LEAD_MINUTES', label: 'Booking Lead Time (Minutes)', description: 'Minimum minutes before arrival that a booking must be created. The backend enforces this rule.', type: 'number', min: 1, max: 1440 },
   { key: 'BOOKING_UI_BUFFER_MINUTES', label: 'Booking UI Buffer (Minutes)', description: 'Completion buffer shown in the customer UI. This buffer is already included inside the configured booking lead time.', type: 'number', min: 0, max: 1440 },
-  { key: 'BOOKING_TURNAROUND_BUFFER_MINUTES', label: 'Booking Turnaround Buffer (Minutes)', description: 'Minimum gap between consecutive bookings on the same space. Enforced by the backend overlap check to prevent back-to-back bookings.', type: 'number', min: 0, max: 1440 },
-  { key: 'CAPACITY_THRESHOLD', label: 'Capacity Warning Threshold (%)', description: 'Percentage at which a zone triggers near-full alerts for staff.', type: 'number' },
   { key: 'GRACE_PERIOD_MINUTES', label: 'Arrival / Checkout Grace Window (Minutes)', description: 'Time of allowed late Check-in and Check-out (Minutes)', type: 'number' },
   { key: 'MAX_OVERDUE_DAYS', label: 'Maximum Overdue Days', description: 'Days a vehicle can stay past departure before being flagged as abandoned.', type: 'number' },
   { key: 'MAINTENANCE_MODE', label: 'Global Booking Gate Maintenance Lock', description: 'When TRUE, disables all customer-facing booking and shows a maintenance page.', type: 'select' },
