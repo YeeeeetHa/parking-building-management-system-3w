@@ -76,7 +76,6 @@ export type Slot = {
   areaCode?: string
   vehicleTypeId?: number | null
   vehicleTypeName?: string
-  ratePlanId?: number | null
   isActive?: boolean
   createdAt?: string
   hasFutureBooking?: boolean
@@ -98,9 +97,6 @@ export type SystemNotification = {
 export type VehicleType = {
   vehicleTypeId?: number
   typeName: string
-  firstHourPrice?: number
-  nextHourPrice?: number
-  maxDailyPrice?: number
   description?: string
   isActive?: boolean
   createdAt?: string

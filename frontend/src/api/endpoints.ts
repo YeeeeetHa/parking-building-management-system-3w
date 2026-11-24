@@ -32,7 +32,6 @@ export const ENDPOINTS = {
     config: '/api/v1/public/config',
     maintenanceStatus: '/api/v1/public/maintenance-status',
     blacklistCheck: '/api/v1/public/blacklist-check',
-    pricingRules: '/api/v1/public/pricing-rules',
     vehicleTypes: '/api/v1/public/vehicle-types',
     slotsSummary: '/api/v1/public/slots/summary',
     feedback: '/api/v1/public/feedback',
@@ -44,7 +43,6 @@ export const ENDPOINTS = {
       autoPick: '/api/v1/public/bookings/slots/auto-pick',
       validateSlot: '/api/v1/public/bookings/validate-slot',
       vehicleConflict: '/api/v1/public/bookings/vehicle-conflict',
-      quote: '/api/v1/public/bookings/quote',
       ticket: '/api/v1/public/bookings/ticket',
       holds: '/api/v1/public/bookings/holds',
       holdByToken: (token: string) => `/api/v1/public/bookings/holds/${enc(token)}`,
@@ -68,8 +66,6 @@ export const ENDPOINTS = {
     notifications: '/api/v1/customer/notifications',
     markNotificationRead: (id: string | number) => `/api/v1/customer/notifications/${enc(id)}/read`,
     markAllNotificationsRead: '/api/v1/customer/notifications/read-all',
-    issues: '/api/v1/customer/issues',
-    issueById: (id: string | number) => `/api/v1/customer/issues/${enc(id)}`,
   },
   me: {
     profile: '/api/v1/me/profile',
@@ -130,13 +126,6 @@ export const ENDPOINTS = {
     approveReport: (id: string | number) => `/api/v1/blacklist-reports/${enc(id)}/approve`,
     rejectReport: (id: string | number) => `/api/v1/blacklist-reports/${enc(id)}/reject`,
   },
-  issues: {
-    root: '/api/v1/issues',
-    byId: (id: string | number) => `/api/v1/issues/${enc(id)}`,
-    resolve: (id: string | number) => `/api/v1/issues/${enc(id)}/resolve`,
-    close: (id: string | number) => `/api/v1/issues/${enc(id)}/close`,
-    actions: (id: string | number) => `/api/v1/issues/${enc(id)}/actions`,
-  },
   feedback: {
     root: '/api/v1/feedback',
     acknowledge: (id: string | number) => `/api/v1/feedback/${enc(id)}/acknowledge`,
@@ -177,10 +166,6 @@ export const ENDPOINTS = {
     resolve: (id: string | number) => `/api/v1/refund-exceptions/${enc(id)}/resolve`,
     reject: (id: string | number) => `/api/v1/refund-exceptions/${enc(id)}/reject`,
   },
-  pricingRules: {
-    root: '/api/v1/pricing-rules',
-    byId: (id: string | number) => `/api/v1/pricing-rules/${enc(id)}`,
-  },
   systemConfig: '/api/v1/system-config',
   dashboard: {
     staff: '/api/v1/dashboard/staff',
@@ -190,6 +175,5 @@ export const ENDPOINTS = {
     filters: '/api/v1/reports/filters',
   },
   auditLogs: '/api/v1/audit-logs',
-  revenueAdjustments: '/api/v1/revenue-adjustments',
   notifications: '/api/v1/notifications',
 } as const

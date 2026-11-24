@@ -3,21 +3,16 @@ package dao;
 import constants.SQLCommands;
 import dto.Booking;
 import dto.Ticket;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
-import java.util.Date;
 import java.util.List;
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import lombok.Getter;
 import lombok.Setter;
-import utils.FeeCalculator;
 import utils.JpaFactory;
 import utils.ParkingExceptionPolicy;
 import utils.QRUtils;
-import utils.RevenueSource;
 
 /**
  * Controller class for managing {@link Ticket} entities via JPA.
@@ -127,19 +122,11 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
             Object[] row = nativeSingleRow(em,
                     "SELECT t.ticket_id, b.booking_id, t.qr_code, t.ticket_code, t.entry_time, t.check_out_time AS exit_time, "
                     + "t.status AS ticket_status, b.slot_id, b.status AS booking_status, "
-                    + "COALESCE(pm.method_name, 'Cash') AS booking_payment_method, "
                     + "v.vehicle_type_id, b.target_time, b.departure_time, "
                     + "v.license_plate, COALESCE(c.name, 'Guest Customer') AS customer_name, "
                     + "s.slot_code, COALESCE(svt.type_name, 'Standard') AS slot_type, s.status AS slot_status, "
                     + "vt.type_name AS booked_vehicle_type, LOCALTIMESTAMP(0) AS database_now, "
-                    + "CASE WHEN EXISTS (SELECT 1 FROM payment p WHERE (p.ticket_id = t.ticket_id OR p.booking_id = b.booking_id) "
-                    + "  AND p.transaction_type = 'CHARGE' "
-                    + "  AND UPPER(BTRIM(p.status)) IN ('PAID', 'COLLECTED', 'VERIFIED')) THEN 1 ELSE 0 END AS is_paid, "
-                    + "COALESCE((SELECT p.net_amount FROM payment p WHERE (p.ticket_id = t.ticket_id OR p.booking_id = b.booking_id) "
-                    + "  AND p.transaction_type = 'CHARGE' "
-                    + "  AND UPPER(BTRIM(p.status)) IN ('PAID', 'COLLECTED', 'VERIFIED') "
-                    + "  ORDER BY p.payment_time DESC, p.payment_id DESC LIMIT 1), 0) AS settled_amount, "
-                    + "b.customer_id, COALESCE(c.email, '') AS customer_email "
+                    + "b.customer_id "
                     + "FROM ticket t "
                     + "JOIN booking b ON t.booking_id = b.booking_id "
                     + "JOIN customer c ON c.customer_id = b.customer_id "
@@ -148,11 +135,6 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
                     + "JOIN parking_area pa ON pa.area_id = s.area_id "
                     + "JOIN vehicle_type vt ON v.vehicle_type_id = vt.vehicle_type_id "
                     + "LEFT JOIN vehicle_type svt ON svt.vehicle_type_id = COALESCE(s.vehicle_type_id, pa.vehicle_type_id) "
-                    + "LEFT JOIN LATERAL ("
-                    + "  SELECT pm2.method_name FROM payment p2 JOIN payment_method pm2 ON pm2.payment_method_id = p2.payment_method_id "
-                    + "  WHERE (p2.ticket_id = t.ticket_id OR p2.booking_id = b.booking_id) AND p2.transaction_type = 'CHARGE' "
-                    + "  ORDER BY p2.payment_id DESC LIMIT 1"
-                    + ") pm ON TRUE "
                     + "WHERE t.ticket_id = ? FOR UPDATE OF t",
                     ticketId);
             if (row == null) {
@@ -165,25 +147,20 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
             String ticketCode = toStr(row[3]);
             String ticketStatus = toStr(row[6]);
             String bookingStatus = toStr(row[8]);
-            String paymentMethod = toStr(row[9]);
-            String slotStatus = toStr(row[17]);
-            String slotCode = toStr(row[15]);
-            String slotType = toStr(row[16]);
-            String expectedPlate = toStr(row[13]);
-            String bookedVehicleType = toStr(row[18]);
-            String customerName = toStr(row[14]);
+            String slotStatus = toStr(row[16]);
+            String slotCode = toStr(row[14]);
+            String slotType = toStr(row[15]);
+            String expectedPlate = toStr(row[12]);
+            String bookedVehicleType = toStr(row[17]);
+            String customerName = toStr(row[13]);
             Timestamp entryTimestamp = (Timestamp) row[4];
             Timestamp exitTimestamp = (Timestamp) row[5];
             boolean hasEntry = entryTimestamp != null;
             boolean hasExit = exitTimestamp != null;
-            boolean isPaid = toInt(row[20]) == 1;
-            BigDecimal settledAmount = toBigDecimal(row[21]);
-            int vehicleTypeId = toInt(row[10]);
-            Timestamp targetTimestamp = (Timestamp) row[11];
-            Timestamp departureTimestamp = (Timestamp) row[12];
-            Timestamp databaseNow = (Timestamp) row[19];
-            Integer customerId = toNullableInt(row[22]);
-            String customerEmail = toStr(row[23]);
+            Timestamp targetTimestamp = (Timestamp) row[10];
+            Timestamp departureTimestamp = (Timestamp) row[11];
+            Timestamp databaseNow = (Timestamp) row[18];
+            Integer customerId = toNullableInt(row[19]);
 
             boolean firstScan = "ACTIVE".equalsIgnoreCase(ticketStatus);
             int graceMinutes = 30;
@@ -208,8 +185,9 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
                 return ScanResult.error(403, "TOKEN_MISMATCH", "Invalid QR token", ticketId);
             }
             String normalizedDecision = scanDecision != null ? scanDecision.trim().toLowerCase() : "";
-            boolean decisionPaid = "paid".equals(normalizedDecision);
-            boolean decisionUnpaid = "unpaid".equals(normalizedDecision);
+            boolean decisionConfirmed = "confirm".equals(normalizedDecision)
+                    || "proceed".equals(normalizedDecision)
+                    || "paid".equals(normalizedDecision);
             if ("refuse".equals(normalizedDecision) || "refused".equals(normalizedDecision)) {
                 em.getTransaction().rollback();
                 logFaceMismatchRefused(ticketId, staffId);
@@ -240,9 +218,9 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
                         arrival, graceMinutes, staffId, observedSlot, observedVehicleType);
             }
             return handleCheckout(em, ticketId, bookingId, slotId, slotCode, ticketStatus, bookingStatus,
-                    paymentMethod, expectedPlate, bookedVehicleType, customerName, customerId, customerEmail,
-                    entryTimestamp, targetTimestamp, departureTimestamp, hasEntry, isPaid, settledAmount,
-                    vehicleTypeId, decisionPaid, decisionUnpaid, trustedStaffCheckout, staffId);
+                    expectedPlate, bookedVehicleType, customerName, customerId,
+                    entryTimestamp, targetTimestamp, departureTimestamp, hasEntry,
+                    decisionConfirmed, trustedStaffCheckout, staffId);
         });
         if (result != null && result.isSuccess()) {
             evictTicketAndBookingCaches(ticketId, result.bookingId);
@@ -345,12 +323,11 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
     }
 
     private ScanResult handleCheckout(EntityManager em, int ticketId, int bookingId, int slotId,
-            String slotCode, String ticketStatus, String bookingStatus, String paymentMethod,
+            String slotCode, String ticketStatus, String bookingStatus,
             String expectedPlate, String bookedVehicleType, String customerName, Integer customerId,
-            String customerEmail, Timestamp entryTimestamp, Timestamp targetTimestamp,
-            Timestamp departureTimestamp, boolean hasEntry, boolean isPaid, BigDecimal settledAmount,
-            int vehicleTypeId, boolean decisionPaid, boolean decisionUnpaid,
-            boolean trustedStaffCheckout, int staffId) {
+            Timestamp entryTimestamp, Timestamp targetTimestamp,
+            Timestamp departureTimestamp, boolean hasEntry,
+            boolean decisionConfirmed, boolean trustedStaffCheckout, int staffId) {
         if (!hasEntry && !"CHECKED_IN".equalsIgnoreCase(ticketStatus)) {
             em.getTransaction().rollback();
             return ScanResult.error(409, "INVALID_TICKET_STATE", "Ticket has not been checked in", ticketId);
@@ -362,36 +339,12 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
 
         Timestamp checkoutAt = new Timestamp(System.currentTimeMillis());
         boolean nextBookingExists = hasNextBooking(em, bookingId, slotId, targetTimestamp);
-        PricingrulesJpaController.FeeBreakdown checkoutFee;
-        String checkoutPaymentMethod = paymentMethod;
 
-        checkoutFee = calculateCheckoutFee(em, ticketId, vehicleTypeId, entryTimestamp, checkoutAt,
-                nextBookingExists ? departureTimestamp : null);
-        if (isPaid && settledAmount.compareTo(checkoutFee.finalAmount) < 0) {
-            isPaid = false;
-        }
-        BigDecimal remainingDue = checkoutFee.finalAmount.subtract(settledAmount).max(BigDecimal.ZERO);
-        if (remainingDue.signum() == 0) {
-            isPaid = true;
-        }
-
-        if (!isPaid && !decisionPaid) {
-            em.getTransaction().rollback();
-            return buildPaymentRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                    entryTimestamp, checkoutAt, checkoutFee, remainingDue, settledAmount, customerName,
-                    expectedPlate, bookedVehicleType, ticketStatus, customerId, paymentMethod);
-        }
-        if (!isPaid && decisionPaid) {
-            checkoutPaymentMethod = ParkingExceptionPolicy.isVnpayMethod(paymentMethod) ? "VNPay" : "Cash";
-            markManualPaymentReceived(em, ticketId, remainingDue, staffId, checkoutPaymentMethod);
-            isPaid = true;
-        }
-        if (isPaid && !trustedStaffCheckout && ParkingExceptionPolicy.isVnpayMethod(paymentMethod)
-                && !decisionPaid && !decisionUnpaid) {
+        if (!trustedStaffCheckout && !decisionConfirmed) {
             em.getTransaction().rollback();
             return buildFaceVerifyRequiredResult(ticketId, bookingId, slotCode, targetTimestamp,
-                    entryTimestamp, checkoutAt, checkoutFee, customerName, expectedPlate, bookedVehicleType,
-                    ticketStatus, customerId, paymentMethod, false);
+                    entryTimestamp, checkoutAt, customerName, expectedPlate, bookedVehicleType,
+                    ticketStatus, customerId);
         }
 
         if (nativeUpdate(em,
@@ -401,8 +354,6 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
             em.getTransaction().rollback();
             return ScanResult.error(409, "ALREADY_CHECKED_OUT", "Ticket has been checked out", ticketId);
         }
-        checkoutFee = applyCheckoutPayment(em, ticketId, vehicleTypeId, entryTimestamp, checkoutAt,
-                departureTimestamp, checkoutPaymentMethod, isPaid);
 
         int overstayMinutes = departureTimestamp != null && checkoutAt.after(departureTimestamp)
                 ? (int) Math.max(0L, (checkoutAt.getTime() - departureTimestamp.getTime()) / 60000L) : 0;
@@ -415,17 +366,9 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
             result = ScanResult.success("CHECK_OUT", "Check-out successful", ticketId, slotCode);
             result.bookingId = bookingId;
         }
-        if (checkoutFee != null && checkoutFee.overdueFee != null && checkoutFee.overdueFee.signum() > 0) {
-            result.message = "Overstay conflict penalty: " + checkoutFee.overdueFee.setScale(0, RoundingMode.HALF_UP).toPlainString() + " VND";
-        }
         result.accountCustomer = customerId != null;
-        result.parkingFee = checkoutFee != null ? checkoutFee.finalAmount : BigDecimal.ZERO;
-        result.overdueFee = checkoutFee != null ? checkoutFee.overdueFee : BigDecimal.ZERO;
         result.overstayMinutes = overstayMinutes;
         result.nextBookingExists = nextBookingExists;
-        BigDecimal creditAmount = settledAmount.subtract(checkoutFee != null ? checkoutFee.finalAmount : BigDecimal.ZERO).max(BigDecimal.ZERO);
-        result.creditAmount = creditAmount;
-        result.refundAmount = creditAmount;
         return result;
     }
 
@@ -464,21 +407,14 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
         return result;
     }
 
-    private ScanResult buildPaymentRequiredResult(int ticketId, int bookingId, String slotCode,
+    private ScanResult buildFaceVerifyRequiredResult(int ticketId, int bookingId, String slotCode,
             Timestamp targetTimestamp, Timestamp entryTimestamp, Timestamp checkoutAt,
-            PricingrulesJpaController.FeeBreakdown fee, BigDecimal remainingDue, BigDecimal settledAmount,
             String customerName, String licensePlate, String vehicleType, String ticketStatus,
-            Integer customerId, String paymentMethod) {
-        BigDecimal finalAmount = fee != null && fee.finalAmount != null ? fee.finalAmount : BigDecimal.ZERO;
-        BigDecimal overdueAmount = fee != null && fee.overdueFee != null ? fee.overdueFee : BigDecimal.ZERO;
-        String feeMsg = (settledAmount != null && settledAmount.signum() > 0)
-                ? "Payment required at checkout. Remaining due: " + remainingDue.setScale(0, RoundingMode.HALF_UP).toPlainString() + " VND"
-                        + " (Total: " + finalAmount.setScale(0, RoundingMode.HALF_UP).toPlainString()
-                        + " VND, Pre-paid: " + settledAmount.setScale(0, RoundingMode.HALF_UP).toPlainString() + " VND)"
-                : "Payment required at checkout. Parking fee: " + finalAmount.setScale(0, RoundingMode.HALF_UP).toPlainString() + " VND"
-                        + (overdueAmount.signum() > 0 ? ", overdue: " + overdueAmount.setScale(0, RoundingMode.HALF_UP).toPlainString() + " VND" : "");
-        ScanResult result = ScanResult.error(402, "PAYMENT_REQUIRED", feeMsg, ticketId);
-        result.action = "PAYMENT_REQUIRED";
+            Integer customerId) {
+        ScanResult result = ScanResult.error(409, "FACE_VERIFY_REQUIRED",
+                "Verify the customer face before opening the barrier, then Continue checkout or Refuse Mismatch.",
+                ticketId);
+        result.action = "FACE_VERIFY_REQUIRED";
         result.bookingId = bookingId;
         result.slot = slotCode;
         result.customerName = customerName;
@@ -488,28 +424,7 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
         result.entryTime = entryTimestamp != null ? entryTimestamp.toString() : "";
         result.exitTime = checkoutAt != null ? checkoutAt.toString() : "";
         result.status = ticketStatus;
-        result.parkingFee = remainingDue != null ? remainingDue : finalAmount;
-        result.overdueFee = overdueAmount;
         result.accountCustomer = customerId != null;
-        result.paymentMethod = paymentMethod;
-        return result;
-    }
-
-    private ScanResult buildFaceVerifyRequiredResult(int ticketId, int bookingId, String slotCode,
-            Timestamp targetTimestamp, Timestamp entryTimestamp, Timestamp checkoutAt,
-            PricingrulesJpaController.FeeBreakdown fee,
-            String customerName, String licensePlate, String vehicleType, String ticketStatus,
-            Integer customerId, String paymentMethod, boolean monthlyPass) {
-        ScanResult result = buildPaymentRequiredResult(ticketId, bookingId, slotCode,
-                targetTimestamp, entryTimestamp, checkoutAt, fee,
-                BigDecimal.ZERO, BigDecimal.ZERO,
-                customerName, licensePlate, vehicleType, ticketStatus, customerId, paymentMethod);
-        result.errorCode = "FACE_VERIFY_REQUIRED";
-        result.action = "FACE_VERIFY_REQUIRED";
-        result.monthlyPass = monthlyPass;
-        result.message = monthlyPass
-                ? "Monthly pass booking - no payment due. Verify the customer face before opening the barrier, then Continue checkout or Refuse Mismatch."
-                : "VNPay booking settled online. Verify the customer face before opening the barrier, then Continue checkout or Refuse Mismatch.";
         return result;
     }
 
@@ -544,63 +459,6 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
         }
     }
 
-    private PricingrulesJpaController.FeeBreakdown applyCheckoutPayment(EntityManager em, int ticketId, int vehicleTypeId,
-            Timestamp entryTimestamp, Timestamp checkoutAt, Timestamp departureTimestamp,
-            String paymentMethod, boolean isPaid) {
-        PricingrulesJpaController.FeeBreakdown fee = calculateCheckoutFee(em, ticketId, vehicleTypeId,
-                entryTimestamp, checkoutAt, departureTimestamp);
-        int methodId = ensurePaymentMethod(em, paymentMethod);
-        String paidColumns = isPaid ? ", status = 'VERIFIED', payment_time = LOCALTIMESTAMP(0)" : "";
-        int updated = nativeUpdate(em,
-                "UPDATE payment SET payment_method_id = ?, base_fee = ?, extra_hours_fee = ?, "
-                + "peak_surcharge = ?, overdue_fee = ?, discount = ?, billed_hours = ?"
-                + paidColumns + ", note = 'Checkout fee finalized from booking-time rate snapshot' "
-                + "WHERE ticket_id = ? AND transaction_type = 'CHARGE'",
-                methodId, fee.baseFee, fee.extraHoursFee,
-                fee.peakSurcharge, fee.overdueFee, fee.discount, fee.billedHours, ticketId);
-        if (updated == 0) {
-            ensurePayment(em, ticketId, paymentMethod, fee.finalAmount.longValue(), isPaid);
-        }
-        return fee;
-    }
-
-    private void markManualPaymentReceived(EntityManager em, int ticketId, BigDecimal amount, int staffId, String paymentMethod) {
-        int methodId = ensurePaymentMethod(em, paymentMethod);
-        int updated = nativeUpdate(em,
-                "UPDATE payment SET payment_method_id = ?, collected_by_staff_id = ?, collected_amount = ?, "
-                + "status = 'VERIFIED', payment_time = LOCALTIMESTAMP(0), note = 'Manual checkout payment verified' "
-                + "WHERE ticket_id = ? AND transaction_type = 'CHARGE'",
-                methodId, staffId, amount, ticketId);
-        if (updated == 0) {
-            ensurePayment(em, ticketId, paymentMethod, amount.longValue(), true);
-            nativeUpdate(em, "UPDATE payment SET collected_by_staff_id = ?, collected_amount = ? "
-                    + "WHERE ticket_id = ? AND transaction_type = 'CHARGE'",
-                    staffId, amount, ticketId);
-        }
-    }
-
-    private PricingrulesJpaController.FeeBreakdown calculateCheckoutFee(EntityManager em, int ticketId,
-            int vehicleTypeId, Timestamp entryTimestamp, Timestamp checkoutAt, Timestamp departureTimestamp) {
-        PricingrulesJpaController pricing = JpaFactory.get(PricingrulesJpaController.class);
-        PricingrulesJpaController.FeeBreakdown current = pricing.calculateFee(vehicleTypeId,
-                entryTimestamp, checkoutAt, departureTimestamp, JpaFactory.get(SystemConfigJpaController.class));
-        Object[] row = nativeSingleRow(em,
-                "SELECT p.pricing_rule_id, pr.revision_no, pr.first_hour_price, pr.next_hour_price, "
-                + "pr.max_daily_price, pr.rounding_minutes, p.discount, p.peak_surcharge "
-                + "FROM payment p LEFT JOIN pricing_rule pr ON pr.rule_id = p.pricing_rule_id "
-                + "WHERE p.ticket_id = ? AND p.transaction_type = 'CHARGE' ORDER BY p.payment_id DESC LIMIT 1",
-                ticketId);
-        if (row == null || row[2] == null || row[3] == null || row[4] == null) {
-            return current;
-        }
-        FeeCalculator.Snapshot snapshot = new FeeCalculator.Snapshot(
-                toNullableInt(row[0]), row[1] == null ? 1 : toInt(row[1]),
-                toBigDecimal(row[2]), toBigDecimal(row[3]), toBigDecimal(row[4]),
-                row[5] == null ? 60 : toInt(row[5]));
-        return pricing.calculateFeeFromSnapshotWithRateMetadata(snapshot, entryTimestamp, checkoutAt,
-                current.overdueFee, toBigDecimal(row[6]), toBigDecimal(row[7]));
-    }
-
     private Object[] findAlternativeSlot(EntityManager em, int bookingId,
             Timestamp targetTimestamp, Timestamp departureTimestamp) {
         Timestamp endBound = departureTimestamp != null ? departureTimestamp : targetTimestamp;
@@ -614,7 +472,7 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
                 + "AND UPPER(BTRIM(COALESCE(f.status, 'ACTIVE'))) = 'ACTIVE' "
                 + "AND UPPER(BTRIM(COALESCE(bd.status, 'ACTIVE'))) = 'ACTIVE' "
                 + "AND NOT EXISTS (SELECT 1 FROM booking b WHERE b.slot_id = s.slot_id "
-                + "AND b.booking_id <> ? AND UPPER(BTRIM(b.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT') "
+                + "AND b.booking_id <> ? AND UPPER(BTRIM(b.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW') "
                 + "AND ((b.target_time <= ? AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') >= ?) "
                 + "  OR (b.target_time <= ? AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') >= ?))) "
                 + "ORDER BY pa.area_code, s.slot_code LIMIT 1",
@@ -665,19 +523,9 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
         private String exitTime;
         private String status;
         private String errorCode;
-        private Object parkingFee;
-        private Object overdueFee;
-        private Object refundAmount;
-        private Object creditAmount;
         private int overstayMinutes;
         private boolean nextBookingExists;
-        private boolean debtCreated;
-        private Integer debtId;
-        private String dueAt;
-        private Object debtAmount;
         private boolean accountCustomer;
-        private String paymentMethod;
-        private boolean monthlyPass;
         private boolean slotMismatch;
         private String actualSlot;
 
@@ -706,12 +554,11 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
         }
     }
 
-    public TicketView createTicketForBooking(int bookingId, String paymentMethod, long amount, boolean paid) {
+    public TicketView createTicketForBooking(int bookingId) {
         synchronized (TICKET_LOCK) {
             return inTx(em -> {
                 TicketView existing = findByBookingIdInTx(em, bookingId);
                 if (existing != null) {
-                    ensurePayment(em, existing.ticketId, paymentMethod, amount, paid);
                     if (toStr(existing.getTicketCode()).isEmpty() || toStr(existing.getClaimToken()).isEmpty()) {
                         String code = QRUtils.generateTicketCode();
                         String claim = QRUtils.generateToken();
@@ -740,8 +587,6 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
                 nativeUpdate(em, "UPDATE ticket SET qr_code = ?, ticket_code = ?, guest_claim_token = ? WHERE ticket_id = ?",
                         qrText, ticketCode, claimToken, ticketId);
 
-                ensurePayment(em, ticketId, paymentMethod, amount, paid);
-
                 TicketView view = new TicketView(ticketId, bookingId, qrText, "ACTIVE", toStr(bookingRow[1]));
                 view.setTicketCode(ticketCode);
                 view.setClaimToken(claimToken);
@@ -750,106 +595,9 @@ public class TicketJpaController extends BaseJpaDao<Ticket, Integer> {
         }
     }
 
-    public TicketView createTicketForPaidBooking(int bookingId, String paymentMethod, long amount) {
-        return createTicketForBooking(bookingId, paymentMethod, amount, true);
-    }
-
-    public TicketView findByTxnRef(String txnRef) {
-        Object[] row = nativeSingleRow(SQLCommands.PAYMENT_TICKET_BY_TXN_REF_NATIVE, txnRef);
-        return row == null ? null : toTicketView(row);
-    }
-
-    public void markPaymentStatusByBooking(int bookingId, String status, String note) {
-        String normStatus = status == null ? "PENDING" : status.trim().toUpperCase();
-        nativeUpdate(SQLCommands.PAYMENT_MARK_STATUS_BY_BOOKING_NATIVE, normStatus, note, bookingId, bookingId);
-    }
-
     private TicketView findByBookingIdInTx(EntityManager em, int bookingId) {
         Object[] row = nativeSingleRow(em, SQLCommands.PAYMENT_TICKET_BY_BOOKING_NATIVE, bookingId);
         return row == null ? null : toTicketView(row);
-    }
-
-    private void ensurePayment(EntityManager em, int ticketId, String paymentMethod, long amount, boolean paid) {
-        int methodId = ensurePaymentMethod(em, paymentMethod);
-        String status = paid ? "VERIFIED" : "PENDING";
-        Object[] context = nativeSingleRow(em,
-                "SELECT v.vehicle_type_id, b.target_time, b.departure_time, b.source_type, b.booking_id "
-                + "FROM ticket t "
-                + "JOIN booking b ON b.booking_id = t.booking_id "
-                + "JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id) "
-                + "WHERE t.ticket_id = ?", ticketId);
-        PricingrulesJpaController.FeeBreakdown fee;
-        RevenueSource source = RevenueSource.STANDARD_BOOKING;
-        Date arrival = null;
-        Date departure = null;
-        Integer bookingId = null;
-        if (context != null) {
-            arrival = (Date) context[1];
-            departure = (Date) context[2];
-            source = RevenueSource.fromBookingSource(toStr(context[3]));
-            bookingId = toNullableInt(context[4]);
-            fee = JpaFactory.get(PricingrulesJpaController.class).calculateFee(toInt(context[0]), arrival, departure,
-                    null, JpaFactory.get(SystemConfigJpaController.class));
-        } else {
-            BigDecimal money = BigDecimal.valueOf(Math.max(0L, amount));
-            fee = new PricingrulesJpaController.FeeBreakdown();
-            fee.baseFee = money;
-            fee.finalAmount = money;
-        }
-
-        Object[] payment = nativeSingleRow(em,
-                "SELECT p.payment_id, p.status, p.pricing_rule_id, pr.revision_no, pr.first_hour_price, "
-                + "pr.next_hour_price, pr.max_daily_price, pr.rounding_minutes, p.discount, p.peak_surcharge "
-                + "FROM payment p LEFT JOIN pricing_rule pr ON pr.rule_id = p.pricing_rule_id "
-                + "WHERE (p.ticket_id = ? OR (CAST(? AS integer) IS NOT NULL AND p.booking_id = CAST(? AS integer))) "
-                + "AND p.transaction_type = 'CHARGE' "
-                + "ORDER BY p.payment_id DESC LIMIT 1 FOR UPDATE OF p",
-                ticketId, bookingId, bookingId);
-        if (payment != null) {
-            String existingStatus = toStr(payment[1]).trim().toLowerCase();
-            if ("paid".equals(existingStatus) || "verified".equals(existingStatus)
-                    || "collected".equals(existingStatus) || "completed".equals(existingStatus)
-                    || "success".equals(existingStatus)) {
-                nativeUpdate(em, "UPDATE payment SET booking_id = NULL, ticket_id = ? WHERE payment_id = ? AND booking_id IS NOT NULL",
-                        ticketId, toInt(payment[0]));
-                return;
-            }
-            if (arrival != null && departure != null && payment[4] != null && payment[5] != null && payment[6] != null) {
-                FeeCalculator.Snapshot storedSnapshot = new FeeCalculator.Snapshot(
-                        toNullableInt(payment[2]), payment[3] == null ? 1 : toInt(payment[3]),
-                        toBigDecimal(payment[4]), toBigDecimal(payment[5]), toBigDecimal(payment[6]),
-                        payment[7] == null ? 60 : toInt(payment[7]));
-                fee = JpaFactory.get(PricingrulesJpaController.class).calculateFeeFromSnapshotWithRateMetadata(
-                        storedSnapshot, arrival, departure, BigDecimal.ZERO,
-                        toBigDecimal(payment[8]), toBigDecimal(payment[9]));
-            }
-            nativeUpdate(em,
-                    "UPDATE payment SET booking_id = NULL, ticket_id = ?, payment_method_id = ?, "
-                    + "discount = ?, status = ?, revenue_source = ?, pricing_rule_id = ?, "
-                    + "base_fee = ?, extra_hours_fee = ?, peak_surcharge = ?, overdue_fee = ?, billed_hours = ?, "
-                    + "payment_time = CASE WHEN ? = 'VERIFIED' THEN LOCALTIMESTAMP(0) ELSE payment_time END, "
-                    + "note = 'Booking amount recalculated from rate snapshot' "
-                    + "WHERE payment_id = ?",
-                    ticketId, methodId, fee.discount, status, source.name(), fee.pricingRuleId,
-                    fee.baseFee, fee.extraHoursFee, fee.peakSurcharge, fee.overdueFee, fee.billedHours,
-                    status, toInt(payment[0]));
-            return;
-        }
-
-        nativeUpdate(em,
-                "INSERT INTO payment (ticket_id, payment_method_id, revenue_source, transaction_type, "
-                + "pricing_rule_id, base_fee, extra_hours_fee, peak_surcharge, overdue_fee, discount, billed_hours, "
-                + "status, payment_time, note) "
-                + "VALUES (?, ?, ?, 'CHARGE', ?, ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP(0), 'Booking price snapshot created')",
-                ticketId, methodId, source.name(), fee.pricingRuleId,
-                fee.baseFee, fee.extraHoursFee, fee.peakSurcharge, fee.overdueFee, fee.discount, fee.billedHours, status);
-    }
-
-    private int ensurePaymentMethod(EntityManager em, String paymentMethod) {
-        String normalized = "VNPay".equalsIgnoreCase(paymentMethod) ? "VNPay" : "Cash";
-        Integer existing = toNullableInt(nativeScalar(em, SQLCommands.PAYMENT_METHOD_ID_BY_NAME_NATIVE, normalized));
-        return existing != null ? existing.intValue()
-                : toInt(nativeScalar(em, SQLCommands.PAYMENT_INSERT_METHOD_NATIVE, normalized));
     }
 
     private static TicketView toTicketView(Object[] row) {

@@ -37,7 +37,6 @@ public class PaymentSlotsController extends BaseHttpServlet {
                         "Departure time must be after arrival time.");
                 return;
             }
-            PaymentSupport.bookingDao().expireAbandonedPayments(15);
             PaymentSupport.holdDao().expireSlotHolds();
             Integer ownHoldId = PaymentSupport.parseInteger(request.getParameter("holdId"));
             String ownHoldToken = PaymentSupport.trim(request.getParameter("holdToken"));

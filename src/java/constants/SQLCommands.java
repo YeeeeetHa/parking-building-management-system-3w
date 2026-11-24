@@ -227,22 +227,8 @@ public final class SQLCommands {
         + "LIMIT 100";
 
     // =========================================================================
-    // Finance, Config & Report controllers
+    // Config & Audit controllers
     // =========================================================================
-
-    public static final String PRICING_RULE_LIST =
-        "SELECT p FROM Pricingrules p JOIN FETCH p.vehicleTypeId "
-        + "ORDER BY p.vehicleTypeId.vehicleTypeId, p.ruleId";
-
-    public static final String PRICING_RULE_LIST_ACTIVE =
-        "SELECT p FROM Pricingrules p JOIN FETCH p.vehicleTypeId "
-        + "WHERE p.isActive = TRUE "
-        + "ORDER BY p.vehicleTypeId.vehicleTypeId, p.ruleId";
-
-    public static final String PRICING_RULE_APPLICABLE =
-        "SELECT p FROM Pricingrules p WHERE p.vehicleTypeId.vehicleTypeId = :vehicleTypeId "
-        + "AND p.isActive = TRUE AND :effectiveDate BETWEEN p.effectiveFrom AND p.effectiveTo "
-        + "ORDER BY p.ruleId DESC";
 
     public static final String SYSTEM_CONFIG_LIST =
         "SELECT s FROM SystemConfig s ORDER BY s.configKey";
@@ -251,13 +237,8 @@ public final class SQLCommands {
         "SELECT a FROM Auditlog a WHERE a.targetType = :targetType AND a.targetId = :targetId "
         + "ORDER BY a.createdAt";
 
-    public static final String PAYMENT_BOOKING_BY_TXN_REF =
-        "SELECT b FROM Booking b JOIN FETCH b.slotId s JOIN FETCH s.areaId "
-        + "JOIN FETCH b.customer JOIN FETCH b.vehicle v JOIN FETCH v.vehicleTypeId "
-        + "WHERE EXISTS (SELECT p FROM Payment p WHERE (p.booking.bookingId = b.bookingId OR p.ticket.booking.bookingId = b.bookingId) AND p.vnpayTxnRef = :txnRef)";
-
     // =========================================================================
-    // Payment controllers  (/api/v1/public/bookings/*, /api/v1/callbacks/vnpay/bookings)
+    // Booking Ticket helpers
     // =========================================================================
 
     public static final String PAYMENT_TICKET_BY_BOOKING_NATIVE =
@@ -276,21 +257,4 @@ public final class SQLCommands {
     public static final String PAYMENT_INSERT_TICKET_NATIVE =
         "INSERT INTO ticket (booking_id, vehicle_id, qr_code, entry_time, check_out_time, status, ticket_type, note) "
         + "VALUES (?, ?, ?, NULL, NULL, 'ACTIVE', 'BOOKING', ?) RETURNING ticket_id";
-
-    public static final String PAYMENT_TICKET_BY_TXN_REF_NATIVE =
-        "SELECT t.ticket_id, b.booking_id, t.qr_code, t.status, s.slot_code "
-        + "FROM ticket t JOIN booking b ON t.booking_id = b.booking_id "
-        + "JOIN parking_slot s ON b.slot_id = s.slot_id "
-        + "WHERE EXISTS (SELECT 1 FROM payment p WHERE (p.ticket_id = t.ticket_id OR p.booking_id = b.booking_id) AND p.vnpay_txn_ref = ?) "
-        + "ORDER BY t.ticket_id DESC LIMIT 1";
-
-    public static final String PAYMENT_MARK_STATUS_BY_BOOKING_NATIVE =
-        "UPDATE payment SET status = ?, note = ? "
-        + "WHERE booking_id = ? OR ticket_id IN (SELECT ticket_id FROM ticket WHERE booking_id = ?)";
-
-    public static final String PAYMENT_METHOD_ID_BY_NAME_NATIVE =
-        "SELECT payment_method_id FROM payment_method WHERE LOWER(method_name) = LOWER(?)";
-
-    public static final String PAYMENT_INSERT_METHOD_NATIVE =
-        "INSERT INTO payment_method (method_name, is_active) VALUES (?, TRUE) RETURNING payment_method_id";
 }

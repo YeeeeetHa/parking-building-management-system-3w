@@ -49,7 +49,7 @@ public class SlotholdJpaController extends BaseJpaDao<Object, Integer> {
                     "INSERT INTO slot_hold (slot_id, hold_token, arrival_time, departure_time, hold_until, status) "
                     + "SELECT ?, ?, ?, ?, LOCALTIMESTAMP(0) + MAKE_INTERVAL(mins => ?), 'ACTIVE' "
                     + "WHERE NOT EXISTS (SELECT 1 FROM booking b WHERE b.slot_id = ? "
-                    + "AND UPPER(BTRIM(b.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT') "
+                    + "AND UPPER(BTRIM(b.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW') "
                     + "AND b.target_time < (? + MAKE_INTERVAL(mins => ?)) "
                     + "AND (? - MAKE_INTERVAL(mins => ?)) < COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours')) "
                     + "AND NOT EXISTS (SELECT 1 FROM slot_hold h WHERE h.slot_id = ? "

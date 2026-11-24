@@ -3,24 +3,12 @@ package dao;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.Date;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Immutable, validated filter shared by the dashboard and report read models.
- *
- * <p>This class deliberately uses only fields that already exist in the shared
- * schema. Fee-breakdown filters are not represented because that contract has
- * not yet been handed off by its owning module.</p>
  */
 public final class AnalyticsFilter {
-
-    public static final Set<String> REVENUE_SOURCES = Collections.unmodifiableSet(
-            new HashSet<String>(Arrays.asList("STANDARD_BOOKING",
-                    "OVERDUE_FEE", "REFUND", "ADJUSTMENT")));
 
     private final LocalDate startDate;
     private final LocalDate endDate;
@@ -28,22 +16,20 @@ public final class AnalyticsFilter {
     private final Integer floorId;
     private final Integer areaId;
     private final Integer vehicleTypeId;
-    private final String revenueSource;
     private final boolean allTimes;
 
     public AnalyticsFilter(LocalDate startDate, LocalDate endDate, Integer floorId,
-            Integer areaId, Integer vehicleTypeId, String revenueSource) {
-        this(startDate, endDate, null, floorId, areaId, vehicleTypeId, revenueSource);
+            Integer areaId, Integer vehicleTypeId) {
+        this(startDate, endDate, null, floorId, areaId, vehicleTypeId);
     }
 
     public AnalyticsFilter(LocalDate startDate, LocalDate endDate, Integer buildingId,
-            Integer floorId, Integer areaId, Integer vehicleTypeId, String revenueSource) {
-        this(startDate, endDate, buildingId, floorId, areaId, vehicleTypeId, revenueSource, false);
+            Integer floorId, Integer areaId, Integer vehicleTypeId) {
+        this(startDate, endDate, buildingId, floorId, areaId, vehicleTypeId, false);
     }
 
     public AnalyticsFilter(LocalDate startDate, LocalDate endDate, Integer buildingId,
-            Integer floorId, Integer areaId, Integer vehicleTypeId, String revenueSource,
-            boolean allTimes) {
+            Integer floorId, Integer areaId, Integer vehicleTypeId, boolean allTimes) {
         if (startDate == null || endDate == null) {
             throw new IllegalArgumentException("Start date and end date are required.");
         }
@@ -59,7 +45,6 @@ public final class AnalyticsFilter {
         this.floorId = positiveOrNull(floorId, "floorId");
         this.areaId = positiveOrNull(areaId, "areaId");
         this.vehicleTypeId = positiveOrNull(vehicleTypeId, "vehicleTypeId");
-        this.revenueSource = normalizeSource(revenueSource);
         this.allTimes = allTimes;
     }
 
@@ -70,24 +55,12 @@ public final class AnalyticsFilter {
         return value;
     }
 
-    private static String normalizeSource(String value) {
-        if (value == null || value.trim().isEmpty()) {
-            return null;
-        }
-        String normalized = value.trim().toUpperCase();
-        if (!REVENUE_SOURCES.contains(normalized)) {
-            throw new IllegalArgumentException("Unsupported revenueSource.");
-        }
-        return normalized;
-    }
-
     public LocalDate getStartDate() { return startDate; }
     public LocalDate getEndDate() { return endDate; }
     public Integer getBuildingId() { return buildingId; }
     public Integer getFloorId() { return floorId; }
     public Integer getAreaId() { return areaId; }
     public Integer getVehicleTypeId() { return vehicleTypeId; }
-    public String getRevenueSource() { return revenueSource; }
     public boolean isAllTimes() { return allTimes; }
 
     public Date getStartTime() {

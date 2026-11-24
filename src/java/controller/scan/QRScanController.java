@@ -121,23 +121,17 @@ public class QRScanController extends BaseHttpServlet {
         tree.remove("httpStatus");
         JsonElement errCode = tree.remove("errorCode");
         for (String key : new String[] { "action", "message", "slot", "customerName", "licensePlate",
-                "vehicleType", "targetTime", "entryTime", "exitTime", "status", "dueAt",
-                "paymentMethod", "actualSlot" }) {
+                "vehicleType", "targetTime", "entryTime", "exitTime", "status", "actualSlot" }) {
             if (tree.has(key) && tree.get(key).isJsonNull()) {
                 tree.addProperty(key, "");
             }
         }
-        if (result.isSuccess()) {
-            tree.remove("paymentMethod");
-            tree.remove("monthlyPass");
-        } else {
+        if (!result.isSuccess()) {
             tree.addProperty("error", errCode != null && errCode.isJsonPrimitive() ? errCode.getAsString() : "");
-            for (String key : new String[] { "overstayMinutes", "nextBookingExists", "debtCreated",
-                    "debtId", "dueAt", "debtAmount" }) {
+            for (String key : new String[] { "overstayMinutes", "nextBookingExists" }) {
                 tree.remove(key);
             }
         }
-        tree.addProperty("refundPercent", 0);
         JsonResponse.send(response, result.getHttpStatus(), tree);
     }
 

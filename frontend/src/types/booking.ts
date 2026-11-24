@@ -79,22 +79,12 @@ export interface HoldResult {
   message?: string;
 }
 
-export interface QuoteResult {
-  success: boolean;
-  amount: number;
-  billedHours: number;
-  billedNights: number;
-  message?: string;
-}
-
 export interface CreateResult {
   success: boolean;
   errorCode?: string;
   ticketId?: string;
   bookingId?: number;
   qrText?: string;
-  paymentUrl?: string;
-  amount?: number;
   message?: string;
 }
 
@@ -102,13 +92,6 @@ export interface VehicleConflictResult {
   success: boolean;
   conflict: boolean;
   message?: string;
-}
-
-export interface TicketResult {
-  success: boolean;
-  ticketId?: string;
-  slot?: string;
-  qrText?: string;
 }
 
 export type FieldErrorKey =

@@ -186,7 +186,7 @@ export function LineChart({
 
   return (
     <div className="sp-line-chart">
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Revenue trend chart">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Trend chart">
         <defs>
           <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor="#C5A059" stopOpacity="0.34" />
@@ -267,7 +267,7 @@ export function MultiLineChart({
 
   return (
     <div className="sp-line-chart sp-multi-line-chart">
-      <div className="sp-trend-series-legend" aria-label="Revenue trend series">
+      <div className="sp-trend-series-legend" aria-label="Trend series">
         {normalized.map((item) => (
           <div key={item.label}>
             <span style={{ background: item.color }} />
@@ -275,7 +275,7 @@ export function MultiLineChart({
           </div>
         ))}
       </div>
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Parking and monthly-pass revenue trend chart">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Activity trend chart">
         {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
           const gridY = top + plotHeight - ratio * plotHeight
           return (

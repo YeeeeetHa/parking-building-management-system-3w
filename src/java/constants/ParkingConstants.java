@@ -93,34 +93,4 @@ public final class ParkingConstants {
     // ============================================================
     /** Prefix used in QR code text for parking tickets. */
     public static final String QR_TICKET_PREFIX = "PARKING_TICKET:";
-
-    // ============================================================
-    //  VNPayService.java
-    // ============================================================
-    /** VNPay merchant code (sandbox). */
-    public static final String VNP_TMN_CODE = "L0DAW9MF";
-
-    /** VNPay HMAC-SHA512 secret key (sandbox). */
-    public static final String VNP_HASH_SECRET = "TG43VYY93A3L4S6M600FYMU84B9IW0MR";
-
-    /** VNPay sandbox payment endpoint URL. */
-    public static final String VNP_URL = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
-
-    /** VNPay API version. */
-    public static final String VNP_VERSION = "2.1.0";
-
-    /** VNPay command. */
-    public static final String VNP_COMMAND = "pay";
-
-    /** VNPay currency code. */
-    public static final String VNP_CURR_CODE = "VND";
-
-    /** VNPay locale. */
-    public static final String VNP_LOCALE = "vn";
-
-    /** VNPay order type. */
-    public static final String VNP_ORDER_TYPE = "other";
-
-    /** Payment window in minutes before the VNPay transaction expires. */
-    public static final int VNP_PAYMENT_WINDOW_MINUTES = 15;
 }

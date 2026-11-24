@@ -4,7 +4,6 @@ import { useAuth } from '../../hooks/useAuth'
 import { formatDate, requestJson, titleCase, apiUrl } from './adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import { AdminPagination, Alert, Modal, ModalHeader, AttachmentLightbox, ThSort, useTableSort } from './adminShared'
-import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 
 /* ── Types & Constants ──────────────────────────────────────────────────── */
 
@@ -27,7 +26,6 @@ type CustomerBooking = {
   departureTime: string
   status: string
   sourceType: string
-  paymentMethod: string
 }
 
 type CustomerDetail = CustomerSummary & {
@@ -1071,7 +1069,6 @@ export default function CustomerManagementPage() {
                           <th className="py-2">Plate & Slot</th>
                           <th className="py-2">Schedule</th>
                           <th className="py-2">Booking Type / Source</th>
-                          <th className="py-2">Payment</th>
                           <th className="py-2 text-center pe-3">State</th>
                         </tr>
                       </thead>
@@ -1092,7 +1089,6 @@ export default function CustomerManagementPage() {
                                 {b.sourceType || 'ACCOUNT_LINKED'}
                               </span>
                             </td>
-                            <td className="text-uppercase text-secondary">{formatPaymentMethodLabel(b.paymentMethod, 'Standard')}</td>
                             <td className="text-center pe-3">
                               <span className={`badge ${b.status === 'completed' ? 'bg-success' : b.status === 'cancelled' ? 'bg-danger' : 'bg-primary'} text-white`}>
                                 {titleCase(b.status)}

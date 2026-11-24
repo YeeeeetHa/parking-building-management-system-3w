@@ -6,7 +6,6 @@ import CaptchaWidget from '../../components/booking/CaptchaWidget'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
-import { formatPaymentMethodLabel, isVnpayPaymentMethod } from '../../utils/paymentMethod'
 import styles from './TrackPage.module.css'
 
 /* ── Types & Interfaces ─────────────────────────────────────────────────── */
@@ -22,14 +21,7 @@ interface TrackBooking {
   departureTime: string | null
   status: string
   createdAt: string
-  paymentMethod: string
-  overstayPenalty?: number
   cancellationReason?: string
-  originalAmount?: number | null
-  refundAmount?: number | null
-  retainedAmount?: number | null
-  refundPercentage?: number | null
-  refundStatus?: string
   bookingType?: string
   sourceType?: string
 }
@@ -568,50 +560,14 @@ function BookingCard({
           value={b.departureTime ? new Date(b.departureTime).toLocaleString('vi-VN') : '-'}
         />
 
-        {/* Conditionally renders the overstay penalty alert if a penalty exists */}
-        {Number(b.overstayPenalty || 0) > 0 && (
-          <div className={styles.infoRow}>
-            <span className={styles.infoLabel} style={{ color: '#dc2626' }}>
-              Overstay penalty
-            </span>
-            <span className={styles.infoValue} style={{ color: '#dc2626' }}>
-              {Number(b.overstayPenalty).toLocaleString('vi-VN')} VND
-            </span>
-          </div>
-        )}
-
         <InfoRow label="Booked On" value={new Date(b.createdAt).toLocaleDateString('vi-VN')} />
         <InfoRow label="Booking Type" value="Online" />
-
-        <div className={styles.infoRow}>
-          <span className={styles.infoLabel}>Payment</span>
-          <span className={styles.infoValue}>
-            {isVnpayPaymentMethod(b.paymentMethod) ? (
-              <i className="bi bi-credit-card me-1 text-warning" />
-            ) : (
-              <i className="bi bi-cash me-1 text-success" />
-            )}
-            {formatPaymentMethodLabel(b.paymentMethod)}
-          </span>
-        </div>
 
         {/* Conditionally renders a note containing the cancellation reason */}
         {b.cancellationReason && (
           <div className={styles.cancelNote}>
             <i className="bi bi-info-circle me-1" />
             Reason: {b.cancellationReason}
-          </div>
-        )}
-
-        {/* Conditionally renders refund calculation details for canceled bookings */}
-        {statusKey === 'canceled' && b.refundAmount != null && (
-          <div className={styles.refundSummary}>
-            <div className="fw-bold mb-1">
-              Refund: {Number(b.refundAmount).toLocaleString('vi-VN')} VND ({b.refundPercentage || 0}%)
-            </div>
-            <div>Original payment: {Number(b.originalAmount || 0).toLocaleString('vi-VN')} VND</div>
-            <div>Amount retained: {Number(b.retainedAmount || 0).toLocaleString('vi-VN')} VND</div>
-            <div>Refund status: {(b.refundStatus || 'not applicable').replaceAll('_', ' ')}</div>
           </div>
         )}
 

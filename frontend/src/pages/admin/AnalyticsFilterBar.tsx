@@ -11,7 +11,6 @@ type Props = {
   onChange: (filters: AnalyticsFilters) => void
   onReset: () => void
   onSubmit: (filters?: AnalyticsFilters) => void
-  showRevenueSource?: boolean
 }
 
 export default function AnalyticsFilterBar({
@@ -21,7 +20,6 @@ export default function AnalyticsFilterBar({
   onChange,
   onReset,
   onSubmit,
-  showRevenueSource = true,
 }: Props) {
   const floors = (options?.floors || []).filter(
     (floor) => !filters.buildingId || String(floor.buildingId ?? '') === filters.buildingId,
@@ -54,7 +52,7 @@ export default function AnalyticsFilterBar({
 
   return (
     <section className="sp-card sp-filter-panel">
-      <div className={`sp-filter-single-row ${showRevenueSource ? 'with-source' : 'without-source'}`}>
+      <div className="sp-filter-single-row without-source">
           <FilterSelect
             className="sp-filter-field"
             label="Building"
@@ -103,19 +101,6 @@ export default function AnalyticsFilterBar({
             ))}
           </FilterSelect>
 
-          {showRevenueSource && (
-            <FilterSelect
-              className="sp-filter-field"
-              label="Revenue Source"
-              value={filters.revenueSource}
-              onChange={(value) => update('revenueSource', value)}
-            >
-              <option value="">All sources</option>
-              {(options?.revenueSources || []).map((source) => (
-                <option key={source} value={source}>{source.replaceAll('_', ' ')}</option>
-              ))}
-            </FilterSelect>
-          )}
           <FilterInput
             className="sp-filter-field"
             disabled={filters.allTimes}

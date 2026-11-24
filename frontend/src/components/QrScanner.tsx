@@ -21,14 +21,8 @@ type ScanResult = {
   status?: string
   entryTime?: string
   exitTime?: string
-  parkingFee?: number
-  overdueFee?: number
   overstayMinutes?: number
   accountCustomer?: boolean
-  refundAmount?: number
-  creditAmount?: number
-  refundPercent?: number
-  paymentMethod?: string
   slotMismatch?: boolean
   actualSlot?: string
 }
@@ -98,7 +92,6 @@ const SCAN_ERROR_MESSAGES: Record<string, string> = {
   BOOKING_NOT_ACTIVE: 'Booking is not in an active state.',
   INVALID_TICKET_STATE: 'Ticket has not been checked in yet.',
   BOOKING_NOT_OCCUPIED: 'Booking has no vehicle checked in.',
-  PAYMENT_REQUIRED: 'Customer has an outstanding balance — choose Paid / Unpaid.',
   SYSTEM_UNAVAILABLE: 'System is temporarily offline — do not open the barrier; use the manual outage procedure.',
   CHECKOUT_REFUSED: 'ATTENTION: Checkout refused due to face mismatch.',
 }
@@ -244,11 +237,6 @@ export default function QrScanner() {
     if (key && SCAN_ERROR_MESSAGES[key]) return SCAN_ERROR_MESSAGES[key]
     if (fallback && !fallback.includes('Mã QR')) return fallback
     return fallback || 'Scan rejected.'
-  }
-
-  const isVnpayMethod = (method?: string) => {
-    const normalized = String(method || '').trim().toLowerCase()
-    return normalized === 'vnpay' || normalized === 'vnpay_sandbox'
   }
 
   const showError = (title: string, message: string, data?: ScanResult) => {
@@ -608,19 +596,15 @@ export default function QrScanner() {
     } catch (err: any) {
       const apiMessage = err.message || 'API error'
       const errorData = err instanceof ApiError ? err.data : undefined
-      const isPaymentRequired = apiMessage.includes('PAYMENT_REQUIRED') || (errorData && errorData.action === 'PAYMENT_REQUIRED')
       const isFaceVerifyRequired = apiMessage.includes('FACE_VERIFY_REQUIRED') || (errorData && errorData.action === 'FACE_VERIFY_REQUIRED')
 
-      if (isPaymentRequired || isFaceVerifyRequired) {
+      if (isFaceVerifyRequired) {
         setAwaitingDecision(true)
         setPendingDecisionQr(qrText)
-        const options = isVnpayMethod(errorData?.paymentMethod)
-          ? 'VNPay booking. Verify the customer face, then Continue the checkout — or press Refuse Mismatch if the face does not match.'
-          : 'Collect the remaining cash balance, then press Cash Paid — or press Refuse Exit if the face does not match.'
         showError(
-          isFaceVerifyRequired ? 'Face verification required' : 'Payment required',
-          options,
-          errorData || { action: isFaceVerifyRequired ? 'FACE_VERIFY_REQUIRED' : 'PAYMENT_REQUIRED' }
+          'Face verification required',
+          'Verify the customer face, then Continue checkout — or press Refuse Mismatch if the face does not match.',
+          errorData || { action: 'FACE_VERIFY_REQUIRED' }
         )
         if (errorData?.ticketId) {
           await loadStoredFace(String(errorData.ticketId))
@@ -749,16 +733,6 @@ export default function QrScanner() {
     }
   }
 
-  const formatMoney = (val?: number) => {
-    if (val == null) return '-'
-    return `${Number(val).toLocaleString('vi-VN')} VND`
-  }
-
-  const formatRefund = (amount?: number, percent?: number) => {
-    if (amount == null || amount <= 0 || percent == null || percent <= 0) return '-'
-    return `${Number(amount).toLocaleString('vi-VN')} VND (${percent}%)`
-  }
-
   const cameraOptions = cameras.map((camera) => (
     <option key={camera.id} value={camera.id}>{camera.label || camera.id}</option>
   ))
@@ -787,11 +761,6 @@ export default function QrScanner() {
         : relocateWindowExpired
           ? `Relocation window (${RELOCATE_WINDOW_MINUTES} min after check-in) has passed.`
           : ''
-
-  // VNPay online bookings get their own decision buttons at
-  // checkout: Continue (staff verified the face) and Refuse Mismatch (face mismatch).
-  const faceVerifyBooking = awaitingDecision
-    && isVnpayMethod(scanData?.paymentMethod)
 
   return (
     <>
@@ -866,34 +835,14 @@ export default function QrScanner() {
                   </div>
                 )}
 
-                {scanData?.creditAmount != null && Number(scanData.creditAmount) > 0 && (
-                  <div className="alert alert-info d-flex align-items-center gap-2 mt-3 mb-0 p-2 rounded small">
-                    <i className="bi bi-info-circle-fill text-primary fs-6" />
-                    <span>ℹ️ Pre-payment Surplus: {formatMoney(Number(scanData.creditAmount))} prepaid credit (settled online). Actual parking fee: {formatMoney(scanData?.parkingFee)}.</span>
-                  </div>
-                )}
-
                 {awaitingDecision && (
                   <div className="d-flex gap-2 mt-3 flex-wrap">
-                    {faceVerifyBooking ? (
-                      <>
-                        <button className="btn btn-success fw-bold flex-grow-1" onClick={() => handleDecision('paid')}>
-                          Continue
-                        </button>
-                        <button className="btn btn-danger fw-bold flex-grow-1" onClick={() => handleDecision('refuse')}>
-                          Refuse Mismatch
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button className="btn btn-success fw-bold flex-grow-1" onClick={() => handleDecision('paid')}>
-                          Cash Paid
-                        </button>
-                        <button className="btn btn-danger fw-bold flex-grow-1" onClick={() => handleDecision('refuse')}>
-                          Refuse Exit (Mismatch)
-                        </button>
-                      </>
-                    )}
+                    <button className="btn btn-success fw-bold flex-grow-1" onClick={() => handleDecision('paid')}>
+                      Continue
+                    </button>
+                    <button className="btn btn-danger fw-bold flex-grow-1" onClick={() => handleDecision('refuse')}>
+                      Refuse Mismatch
+                    </button>
                   </div>
                 )}
 
@@ -923,8 +872,6 @@ export default function QrScanner() {
                   ['Parking Space / Slot', scanData?.slot],
                   ['Check-in time', scanData?.entryTime ? formatDate(scanData.entryTime) : null],
                   ['Check-out time', scanData?.exitTime ? formatDate(scanData.exitTime) : null],
-                  ['Fee', formatMoney(scanData?.parkingFee)],
-                  ['Overstay fee', formatMoney(scanData?.overdueFee)],
                 ]
                   .filter(([_, value]) => value !== null && value !== undefined && value !== '' && value !== '-')
                   .map(([label, value]) => (
@@ -1189,18 +1136,6 @@ export default function QrScanner() {
                   <div className="border rounded p-2 bg-white h-100">
                     <div className="text-muted small fw-bold text-uppercase" style={{ fontSize: '10px' }}>Target</div>
                     <div className="fw-bold small text-break">{scanData?.targetTime ? formatDate(scanData.targetTime) : '-'}</div>
-                  </div>
-                </div>
-                <div className="col-6">
-                  <div className="border rounded p-2 bg-white h-100">
-                    <div className="text-muted small fw-bold text-uppercase" style={{ fontSize: '10px' }}>Overdue</div>
-                    <div className="fw-bold small text-break">{formatMoney(scanData?.overdueFee)}</div>
-                  </div>
-                </div>
-                <div className="col-6">
-                  <div className="border rounded p-2 bg-white h-100">
-                    <div className="text-muted small fw-bold text-uppercase" style={{ fontSize: '10px' }}>Refund</div>
-                    <div className="fw-bold small text-break">{formatRefund(scanData?.refundAmount, scanData?.refundPercent)}</div>
                   </div>
                 </div>
                 <div className="col-6">

@@ -7,7 +7,7 @@ interface BookingStepProgressProps {
 
 export default function BookingStepProgress({
   currentStep,
-  labels = ["SLOT", "DETAILS", "PAYMENT"],
+  labels = ["SLOT", "DETAILS", "CONFIRM"],
 }: BookingStepProgressProps) {
   return (
     <div className={styles.stepWizard}>

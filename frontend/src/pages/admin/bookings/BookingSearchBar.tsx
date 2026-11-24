@@ -37,7 +37,6 @@ export default function BookingSearchBar({
           <option value="status">Status</option>
           <option value="id">ID</option>
           <option value="vehicleType">Vehicle Type</option>
-          <option value="paymentMethod">Payment Method</option>
           <option value="date">Date</option>
         </select>
         {searchType === 'status' ? (
@@ -65,18 +64,6 @@ export default function BookingSearchBar({
             <option value="sedan">Sedan</option>
             <option value="suv">SUV</option>
             <option value="truck">Truck</option>
-          </select>
-        ) : searchType === 'paymentMethod' ? (
-          <select
-            className="form-select border-secondary-subtle"
-            value={searchText}
-            onChange={e => onSearchTextChange(e.target.value)}
-            aria-label="Filter by payment method"
-          >
-            <option value="">All Methods</option>
-            <option value="cash">Cash</option>
-            <option value="vnpay">VNPay</option>
-            <option value="vnpay_sandbox">VNPay</option>
           </select>
         ) : searchType === 'date' ? (
           <input

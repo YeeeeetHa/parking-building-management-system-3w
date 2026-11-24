@@ -5,17 +5,14 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.math.BigDecimal;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 import java.util.Properties;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -30,7 +27,7 @@ public final class GmailNotifier {
 
     private GmailNotifier() { }
 
-    /* ── Feedback & Support Issues ──────────────────────────────────────────── */
+    /* ── Feedback ───────────────────────────────────────────────────────────── */
 
     public static boolean sendFeedbackConfirmation(dto.SupportCase feedback,
             List<dto.CaseAttachment> attachments, String webRoot) {
@@ -89,28 +86,6 @@ public final class GmailNotifier {
         return sendPlainTemplate(feedback.getCustomerDisplayEmail(), feedback.getCustomerDisplayName(), subject, content);
     }
 
-    public static boolean sendIssueConfirmation(dto.Customer customer, Integer issueId, String issueType) {
-        if (customer == null || HelperUtils.blank(customer.getEmail())) return false;
-        Properties msgs = loadMessages();
-        String id = String.valueOf(issueId);
-        return sendPlainTemplate(customer.getEmail(), customer.getName(),
-                apply(msgs.getProperty("issue.confirm.subject", ""), "id", id),
-                apply(msgs.getProperty("issue.confirm.body", ""), "id", id, "type", safe(issueType)));
-    }
-
-    public static boolean sendIssueResponse(dto.SupportCase issue, String status) {
-        if (issue == null || issue.getCustomer() == null || HelperUtils.blank(issue.getCustomer().getEmail())) {
-            return false;
-        }
-        Properties msgs = loadMessages();
-        String id = String.valueOf(issue.getCaseId());
-        String resp = HelperUtils.blank(issue.getStaffResponse())
-                ? "No additional note was provided." : safe(issue.getStaffResponse());
-        return sendPlainTemplate(issue.getCustomer().getEmail(), issue.getCustomer().getName(),
-                apply(msgs.getProperty("issue.response.subject", ""), "id", id),
-                apply(msgs.getProperty("issue.response.body", ""), "id", id, "status", readable(status), "response", resp));
-    }
-
     /* ── OTP Verification Emails ────────────────────────────────────────────── */
 
     public static boolean sendPasswordResetOtp(String recipient, String name, String otp) {
@@ -138,7 +113,7 @@ public final class GmailNotifier {
 
     /* ── Booking Confirmation & Cancellation Receipts ───────────────────────── */
 
-    public static boolean sendBookingConfirmation(dto.Booking booking, dao.TicketJpaController.TicketView ticket, long amount) {
+    public static boolean sendBookingConfirmation(dto.Booking booking, dao.TicketJpaController.TicketView ticket) {
         if (booking == null || ticket == null) return false;
         try {
             Properties msgs = loadMessages();
@@ -167,7 +142,6 @@ public final class GmailNotifier {
                     "Parking slot", slot,
                     "Arrival", formatDateTime(booking.getTargetTime()),
                     "Departure", formatDateTime(booking.getDepartureTime()),
-                    "Payment", displayPaymentMethod(booking.getPaymentMethod()) + " - " + formatVnd(Math.max(0L, amount)),
                     "Ticket status", ticket.getStatus());
 
             String fullHtml = renderTemplate("booking_confirmation.html",
@@ -187,34 +161,25 @@ public final class GmailNotifier {
         }
     }
 
-    public static boolean sendCancellationRefundEmail(dto.Booking booking, BigDecimal refundAmount, double refundPercentage) {
+    public static boolean sendCancellationEmail(dto.Booking booking) {
         if (booking == null) return false;
         try {
             Properties msgs = loadMessages();
-            String refundAmtText = formatVnd(refundAmount);
-            boolean refundable = refundAmount != null && refundAmount.compareTo(BigDecimal.ZERO) > 0;
             String rowsHtml = buildRows(msgs,
                     "Booking ID", "#" + booking.getBookingId(),
                     "License plate", booking.getLicensePlate(),
                     "Vehicle type", booking.getVehicleTypeId() != null ? booking.getVehicleTypeId().getTypeName() : "",
                     "Parking slot", booking.getSlotId() != null ? booking.getSlotId().getSlotCode() : "",
-                    "Arrival Window", formatDateTime(booking.getTargetTime()),
-                    "Payment Method", displayPaymentMethod(booking.getPaymentMethod()),
-                    "Refund Rate", (int) (refundPercentage * 100) + "%",
-                    "Refund Amount", refundAmtText);
+                    "Arrival Window", formatDateTime(booking.getTargetTime()));
 
-            String refundMsg = refundable
-                    ? apply(msgs.getProperty("booking.cancel.refundable", ""), "amount", html(refundAmtText))
-                    : msgs.getProperty("booking.cancel.non_refundable", "");
             String fullHtml = renderTemplate("booking_cancellation.html",
                     "name", html(booking.getCustomerName()),
-                    "rowsHtml", rowsHtml,
-                    "refundMessageHtml", refundMsg);
+                    "rowsHtml", rowsHtml);
             String subject = apply(msgs.getProperty("booking.cancel.subject", ""),
                     "id", String.valueOf(booking.getBookingId()));
             return EMAIL.sendHtml(booking.getCustomerEmail(), subject, fullHtml);
         } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Cancellation refund email could not be prepared.", e);
+            LOGGER.log(Level.SEVERE, "Cancellation email could not be prepared.", e);
             return false;
         }
     }
@@ -377,28 +342,12 @@ public final class GmailNotifier {
         }
     }
 
-    private static String formatVnd(Number amount) {
-        return NumberFormat.getCurrencyInstance(new Locale("vi", "VN")).format(amount);
-    }
-
     private static String formatDateTime(Date value) {
         return value == null ? "" : new SimpleDateFormat("dd/MM/yyyy HH:mm").format(value);
     }
 
     private static String html(String value) {
         return HelperUtils.escapeHtml(safe(value));
-    }
-
-    private static String readable(String value) {
-        if (HelperUtils.blank(value)) return "Updated";
-        String n = safe(value).replace('_', ' ').replace('-', ' ');
-        return Character.toUpperCase(n.charAt(0)) + n.substring(1);
-    }
-
-    private static String displayPaymentMethod(String value) {
-        String n = safe(value).trim().replace(' ', '_').replace('-', '_');
-        if ("VNPAY".equalsIgnoreCase(n) || "VNPAY_SANDBOX".equalsIgnoreCase(n)) return "VNPay";
-        return HelperUtils.blank(value) ? "Cash" : safe(value).replace('_', ' ');
     }
 
     private static String safe(String value) {

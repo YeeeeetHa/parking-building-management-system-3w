@@ -1,9 +1,7 @@
 package controller.booking;
 
-import dao.PricingrulesJpaController;
 import dao.SystemConfigJpaController;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -24,7 +22,6 @@ import controller.BaseHttpServlet;
 import dao.BlacklistJpaController;
 import dao.BookingJpaController.BookingOperationResult;
 import dao.ParkingslotJpaController;
-import dao.PricingrulesJpaController.FeeBreakdown;
 import dao.TicketJpaController.ScanResult;
 import dao.TicketJpaController.TicketView;
 import dto.Booking;
@@ -230,7 +227,7 @@ public class BookingController extends BookingBaseServlet {
                     + "AND UPPER(BTRIM(COALESCE(bd.status, 'ACTIVE'))) = 'ACTIVE' "
                     + "AND COALESCE(ps.vehicle_type_id, pa.vehicle_type_id) = vt.vehicle_type_id "
                     + "AND NOT EXISTS (SELECT 1 FROM booking b WHERE b.slot_id = ps.slot_id "
-                    + "AND UPPER(BTRIM(b.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT') "
+                    + "AND UPPER(BTRIM(b.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW') "
                     + "AND b.target_time < ? "
                     + "AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') > ?) "
                     + "ORDER BY pa.area_code, ps.slot_code";
@@ -273,8 +270,6 @@ public class BookingController extends BookingBaseServlet {
         String licensePlate = trim(p.get("licensePlate"));
         Integer vehicleType = parsePositiveId(p.get("vehicleType"));
         Integer slotId = parsePositiveId(p.get("slotId"));
-        String pmRaw = trim(p.get("paymentMethod"));
-        String paymentMethod = pmRaw.isEmpty() ? "Cash" : pmRaw;
         Date arrivalTime = parseStaffDate(p.get("arrivalTime"));
         Date departureTime = parseStaffDate(p.get("departureTime"));
 
@@ -329,8 +324,7 @@ public class BookingController extends BookingBaseServlet {
             if (!idempotencyKey.isEmpty()) {
                 Booking existing = findByIdempotencyKey(em, idempotencyKey);
                 if (existing != null) {
-                    TicketView ticket = ticketDao.createTicketForPaidBooking(
-                            existing.getBookingId(), existing.getPaymentMethod(), 0L);
+                    TicketView ticket = ticketDao.createTicketForBooking(existing.getBookingId());
                     if (ticket != null) {
                         JsonResponse.ok(response, "replayed", Boolean.TRUE, "bookingId", existing.getBookingId(),
                                 "ticketId", ticket.getTicketId(), "qrText", JsonResponse.str(ticket.getQrText()),
@@ -361,11 +355,9 @@ public class BookingController extends BookingBaseServlet {
             booking.setSlotId(ps);
             booking.setTargetTime(arrivalTime);
             booking.setDepartureTime(departureTime);
-            booking.setPaymentMethod(paymentMethod);
             booking.setSourceType("STAFF");
             booking.setCreatedByStaffId(staffId);
             booking.setIdempotencyKey(idempotencyKey.isEmpty() ? null : idempotencyKey);
-            booking.setOverstayPenalty(BigDecimal.ZERO);
             booking.setCreatedAt(new Date());
 
             int bookingId = bookingDao.createAdvanceBooking(booking, null, null);
@@ -385,12 +377,7 @@ public class BookingController extends BookingBaseServlet {
                 return;
             }
 
-            FeeBreakdown fee = JpaFactory.get(PricingrulesJpaController.class)
-                    .calculateFee(vehicleType, arrivalTime, departureTime, null,
-                            JpaFactory.get(SystemConfigJpaController.class));
-            long amount = fee.finalAmount.longValue();
-
-            TicketView ticket = ticketDao.createTicketForBooking(bookingId, paymentMethod, amount, false);
+            TicketView ticket = ticketDao.createTicketForBooking(bookingId);
             if (ticket == null) {
                 JsonResponse.errorCode(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                         "TICKET_ERROR", "Unable to issue ticket.");
@@ -529,8 +516,7 @@ public class BookingController extends BookingBaseServlet {
                 return;
             }
             recordAudit(token, "BOOKING_CANCEL", bookingId, reason);
-            JsonResponse.ok(response, "refundRequired", Boolean.FALSE,
-                    "message", JsonResponse.str(result.getMessage()));
+            JsonResponse.ok(response, "message", JsonResponse.str(result.getMessage()));
         } catch (Exception exception) {
             handleServerError(response, "Unable to cancel booking.", exception);
         }
@@ -659,14 +645,6 @@ public class BookingController extends BookingBaseServlet {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid booking ID.");
             return;
         }
-        String paymentDecision = trim(p.get("paymentDecision")).toLowerCase(Locale.ROOT);
-        if (paymentDecision.isEmpty() && "true".equalsIgnoreCase(trim(p.get("markPaid")))) {
-            paymentDecision = "paid";
-        }
-        if (!paymentDecision.isEmpty() && !"paid".equals(paymentDecision) && !"unpaid".equals(paymentDecision)) {
-            writeError(response, HttpServletResponse.SC_BAD_REQUEST, "paymentDecision must be paid or unpaid.");
-            return;
-        }
         try {
             String staffIdStr = sessionDao.getStaffIdByToken(token);
             Integer staffId = null;
@@ -680,25 +658,18 @@ public class BookingController extends BookingBaseServlet {
                 return;
             }
 
-            String decision = paymentDecision.isEmpty() ? null : paymentDecision;
-            ScanResult result = ticketDao.processBookingCheckout(bookingId.intValue(), staffId.intValue(), decision);
+            ScanResult result = ticketDao.processBookingCheckout(bookingId.intValue(), staffId.intValue(), null);
             if (!result.isSuccess()) {
                 JsonResponse.errorKey(response, result.getHttpStatus(),
                         result.getErrorCode(), result.getMessage(),
-                        "bookingId", bookingId, "ticketId", Integer.valueOf(result.getTicketId()),
-                        "penaltyAmount", result.getOverdueFee(), "amountDue", result.getParkingFee());
+                        "bookingId", bookingId, "ticketId", Integer.valueOf(result.getTicketId()));
                 return;
             }
             recordAudit(token, "BOOKING_CHECK_OUT", bookingId, result.getMessage());
             JsonResponse.ok(response,
                     "nextBookingExists", Boolean.valueOf(result.isNextBookingExists()),
                     "overstayMinutes", Integer.valueOf(result.getOverstayMinutes()),
-                    "penaltyAmount", result.getOverdueFee(),
                     "earlyCheckout", Boolean.FALSE,
-                    "debtCreated", Boolean.valueOf(result.isDebtCreated()),
-                    "debtId", result.getDebtId(),
-                    "dueAt", JsonResponse.str(result.getDueAt()),
-                    "amount", result.getDebtAmount(),
                     "message", JsonResponse.str(result.getMessage()));
         } catch (Exception exception) {
             handleServerError(response, "Unable to check out booking.", exception);

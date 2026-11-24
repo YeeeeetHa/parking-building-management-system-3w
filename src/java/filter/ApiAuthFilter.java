@@ -13,9 +13,9 @@ import javax.servlet.annotation.WebFilter;
 import javax.servlet.http.*;
 
 /**
- * Centralizes API authentication for all /api/v1/* endpoints across four security zones:
+ * Centralizes API authentication for all /api/v1/* endpoints across three security zones:
  * <ul>
- *   <li>Public auth, reference/guest, and callback routes: /api/v1/auth/*, /api/v1/public/*, /api/v1/callbacks/*</li>
+ *   <li>Public auth and reference/guest routes: /api/v1/auth/*, /api/v1/public/*</li>
  *   <li>Customer portal routes: /api/v1/customer/* (enforces SP_CUST_AUTH)</li>
  *   <li>Staff &amp; internal routes: all other /api/v1/* (enforces SP_AUTH; fail-closed)</li>
  * </ul>
@@ -93,8 +93,7 @@ public class ApiAuthFilter implements Filter {
 
     private boolean isPublicPath(String path) {
         return path.equals("/api/v1/auth") || path.startsWith("/api/v1/auth/")
-                || path.equals("/api/v1/public") || path.startsWith("/api/v1/public/")
-                || path.equals("/api/v1/callbacks") || path.startsWith("/api/v1/callbacks/");
+                || path.equals("/api/v1/public") || path.startsWith("/api/v1/public/");
     }
 
     private boolean isCustomerPath(String path) {

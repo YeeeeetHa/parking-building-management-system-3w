@@ -1110,7 +1110,7 @@ function EntryModal({ title, busy, close, submit, entry }: { title: string; busy
         <div className="alert alert-warning rounded-3 small">Use direct blocking only for urgent or already-confirmed cases. The customer will be rejected immediately.</div>
         <div className="row g-3">
           <IdentityFields errors={errors} entry={entry} />
-          <div className="col-12"><label className="form-label fw-semibold" htmlFor="blacklist-reason">Reason</label><textarea id="blacklist-reason" name="reason" className="form-control" rows={4} maxLength={1000} defaultValue={entry?.reason || ''} placeholder="Unpaid parking fee, repeated rule violation, fraud, ..." /></div>
+          <div className="col-12"><label className="form-label fw-semibold" htmlFor="blacklist-reason">Reason</label><textarea id="blacklist-reason" name="reason" className="form-control" rows={4} maxLength={1000} defaultValue={entry?.reason || ''} placeholder="Repeated rule violation, misconduct, safety breach, ..." /></div>
         </div>
       </div>
       <ModalFooter busy={busy} close={handleClose} label={entry ? 'Save Changes' : 'Block Customer'} />

@@ -18,7 +18,7 @@ export const SLOT_ICONS: Record<string, string> = {
   Motorbike: "bi-bicycle",
 };
 
-export const STEP_LABELS = ["SLOT", "DETAILS", "PAYMENT"] as const;
+export const STEP_LABELS = ["SLOT", "DETAILS", "CONFIRM"] as const;
 
 export const ZONE_PREFIX: Record<string, string> = {
   "1": "A",

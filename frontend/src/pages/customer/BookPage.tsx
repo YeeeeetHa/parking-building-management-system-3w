@@ -8,7 +8,7 @@ import { useBookingFlow } from "../../hooks/useBookingFlow";
 import BookingStepProgress from "../../components/booking/BookingStepProgress";
 import SlotSelectionStep from "../../components/booking/SlotSelectionStep";
 import CustomerDetailsStep from "../../components/booking/CustomerDetailsStep";
-import PaymentStep from "../../components/booking/PaymentStep";
+import ConfirmBookingStep from "../../components/booking/ConfirmBookingStep";
 import MaintenanceScreen from "../../components/booking/MaintenanceScreen";
 import ResultOverlay from "../../components/booking/ResultOverlay";
 import { stepVariants } from "../../motion/presets";
@@ -65,8 +65,6 @@ export default function CustomerBookPage() {
       {/* Result overlay (success / failure) */}
       <ResultOverlay
         overlay={flow.resultOverlay}
-        qrTicket={flow.qrTicket}
-        onCloseQr={() => flow.setQrTicket(null)}
       />
 
       <NavBar layout="wide" />
@@ -156,21 +154,15 @@ export default function CustomerBookPage() {
           />
         )}
 
-        {/* ── STEP 3: Payment ─────────────────────────────── */}
+        {/* ── STEP 3: Confirm Booking ───────────────────────── */}
         {flow.currentStep === 3 && (
-          <PaymentStep
+          <ConfirmBookingStep
             selectedSlotCode={flow.selectedSlotCode}
             selectedAreaCode={flow.selectedAreaCode}
             customerName={flow.customerName}
             licensePlate={flow.licensePlate}
             arrivalTime={flow.arrivalTime}
             departureTime={flow.departureTime}
-            billedHours={flow.billedHours}
-            billedNights={flow.billedNights}
-            loadingQuote={flow.loadingQuote}
-            quoteAmount={flow.quoteAmount}
-            paymentMethod={flow.paymentMethod}
-            setPaymentMethod={flow.setPaymentMethod}
             captchaEnabled={flow.captchaEnabled}
             captchaQuestion={flow.captchaQuestion}
             captchaAnswer={flow.captchaAnswer}

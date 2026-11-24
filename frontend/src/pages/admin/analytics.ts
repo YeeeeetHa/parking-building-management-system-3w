@@ -9,7 +9,6 @@ export type AnalyticsFilterOptions = {
   floors: AnalyticsFloorOption[]
   areas: AnalyticsAreaOption[]
   vehicleTypes: AnalyticsOption[]
-  revenueSources: string[]
 }
 
 export type AnalyticsFilters = {
@@ -20,13 +19,11 @@ export type AnalyticsFilters = {
   floorId: string
   areaId: string
   vehicleTypeId: string
-  revenueSource: string
 }
 
 export type MetricRow = {
   label: string
   count: number
-  revenue: number
 }
 
 export function localDate(date: Date) {
@@ -47,7 +44,6 @@ export function defaultAnalyticsFilters(): AnalyticsFilters {
     floorId: '',
     areaId: '',
     vehicleTypeId: '',
-    revenueSource: '',
   }
 }
 
@@ -64,12 +60,6 @@ export function analyticsQuery(filters: AnalyticsFilters) {
 export function numberValue(value: unknown) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0
   return Number.parseFloat(String(value ?? '').replace(/[^0-9.-]+/g, '')) || 0
-}
-
-export function formatVnd(value: unknown) {
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
-    numberValue(value),
-  )
 }
 
 export function formatDurationMinutes(value: unknown) {

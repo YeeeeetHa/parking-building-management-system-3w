@@ -2,13 +2,8 @@ package dao;
 
 import constants.SQLCommands;
 import dto.Booking;
-import dto.OperationalException;
 import dto.Parkingslot;
-import dto.Payment;
-import dto.Ticket;
 import dto.Vehicletype;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -17,8 +12,6 @@ import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
 import lombok.Getter;
 import utils.JpaFactory;
-import utils.ParkingExceptionPolicy;
-import utils.RevenueSource;
 
 /**
  * Controller class for managing {@link Booking} entities via JPA.
@@ -26,35 +19,12 @@ import utils.RevenueSource;
 public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
 
     private static final String LIVE_STATUSES =
-            "('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT')";
+            "('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW')";
     private static final String NORM_PLATE =
             "UPPER(REPLACE(REPLACE(REPLACE(BTRIM(%s),'-',''),' ',''),'.',''))";
 
     public BookingJpaController(EntityManagerFactory emf) {
         super(emf, Booking.class);
-    }
-
-    public int expireAbandonedPayments(int timeoutMinutes) {
-        Date cutoff = new Date(System.currentTimeMillis() - Math.max(1, timeoutMinutes) * 60_000L);
-        return inTx(em -> {
-            int expired = nativeUpdate(em,
-                    "UPDATE booking b SET status = 'CANCELLED', cancellation_reason = 'VNPay payment abandoned' "
-                    + "WHERE UPPER(BTRIM(b.status)) IN ('ACTIVE', 'PENDING_PAYMENT') "
-                    + "AND b.created_at < ? "
-                    + "AND EXISTS (SELECT 1 FROM payment p WHERE (p.booking_id = b.booking_id "
-                    + "  OR p.ticket_id IN (SELECT t.ticket_id FROM ticket t WHERE t.booking_id = b.booking_id)) "
-                    + "  AND p.vnpay_txn_ref IS NOT NULL AND UPPER(BTRIM(p.status)) = 'PENDING') "
-                    + "AND NOT EXISTS (SELECT 1 FROM ticket t WHERE t.booking_id = b.booking_id AND t.entry_time IS NOT NULL)",
-                    cutoff);
-            if (expired > 0) {
-                nativeUpdate(em,
-                        "UPDATE payment p SET status = 'CANCELLED', note = 'VNPay payment abandoned' "
-                        + "WHERE UPPER(BTRIM(p.status)) = 'PENDING' AND p.vnpay_txn_ref IS NOT NULL "
-                        + "AND p.booking_id IN (SELECT b.booking_id FROM booking b "
-                        + "  WHERE UPPER(BTRIM(b.status)) = 'CANCELLED' AND b.cancellation_reason = 'VNPay payment abandoned')");
-            }
-            return expired;
-        });
     }
 
     public int syncImminentSlotReservations(int windowMinutes) {
@@ -196,9 +166,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                     sourceType, booking.getCreatedByStaffId(), booking.getIdempotencyKey(),
                     targetTime, booking.getDepartureTime()));
 
-            if (booking.getPaymentMethod() != null || booking.getVnpayTxnRef() != null) {
-                upsertBookingPayment(em, bookingId, booking.getPaymentMethod(), booking.getVnpayTxnRef(), sourceType);
-            }
             return bookingId;
         });
     }
@@ -218,23 +185,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                 + " AND UPPER(BTRIM(b.status)) IN " + LIVE_STATUSES
                 + " AND b.target_time < ? AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') > ?",
                 licensePlate, departureTime, targetTime)) > 0L;
-    }
-
-    public void updateTxnRef(int bookingId, String txnRef) {
-        inTxVoid(em -> {
-            Booking booking = em.find(Booking.class, bookingId);
-            if (booking != null) {
-                upsertBookingPayment(em, bookingId, booking.getPaymentMethod(), txnRef, booking.getSourceType());
-            }
-        });
-    }
-
-    public Booking findByTxnRef(String txnRef) {
-        return withEm(em -> {
-            List<Booking> rows = em.createQuery(SQLCommands.PAYMENT_BOOKING_BY_TXN_REF, Booking.class)
-                    .setParameter("txnRef", txnRef).setMaxResults(1).getResultList();
-            return rows.isEmpty() ? null : rows.get(0);
-        });
     }
 
     public boolean cancelBooking(int bookingId, String reason) {
@@ -457,7 +407,7 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
         });
     }
 
-    public BookingOperationResult customerCancel(Integer bookingId, double refundPercentage) {
+    public BookingOperationResult customerCancel(Integer bookingId) {
         return inTx(em -> {
             Booking booking = em.find(Booking.class, bookingId);
             if (booking == null || !isCancellable(booking.getStatus())) {
@@ -467,81 +417,8 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
             booking.setCancellationReason("Customer self-cancellation");
             em.createQuery(SQLCommands.CANCEL_UNUSED_TICKETS_FOR_BOOKING)
                     .setParameter("bookingId", bookingId).executeUpdate();
-
-            BigDecimal originalAmount = BigDecimal.ZERO;
-            BigDecimal refundAmount = BigDecimal.ZERO;
-            BigDecimal retainedAmount = BigDecimal.ZERO;
-            String refundStatus = "not_applicable";
-            int effectiveRefundPercentage = 0;
-
-            Ticket ticket = queryFirst(em, "SELECT t FROM Ticket t WHERE t.booking.bookingId = ?1 ORDER BY t.ticketId DESC",
-                    Ticket.class, bookingId);
-            Payment payment = ticket != null ? ticket.getPayment() : null;
-            if (payment == null) {
-                payment = queryFirst(em,
-                        "SELECT p FROM Payment p WHERE p.booking.bookingId = ?1 AND p.transactionType = 'CHARGE' ORDER BY p.paymentId DESC",
-                        Payment.class, bookingId);
-            }
-            if (payment != null) {
-                originalAmount = payment.getNetAmount() == null ? BigDecimal.ZERO : payment.getNetAmount();
-                String methodName = booking.getPaymentMethod();
-                if (methodName == null && payment.getPaymentMethodId() != null) {
-                    methodName = payment.getPaymentMethodId().getMethodName();
-                }
-                if (ParkingExceptionPolicy.isVnpayMethod(methodName)
-                        && ParkingExceptionPolicy.isCheckoutPaymentSettled(payment.getStatus())
-                        && originalAmount.compareTo(BigDecimal.ZERO) > 0) {
-                    refundAmount = originalAmount.multiply(BigDecimal.valueOf(refundPercentage))
-                            .setScale(0, RoundingMode.HALF_UP);
-                    if (refundAmount.compareTo(BigDecimal.ZERO) > 0) {
-                        retainedAmount = originalAmount.subtract(refundAmount).setScale(0, RoundingMode.HALF_UP);
-                        refundStatus = "PENDING_REVIEW";
-                        effectiveRefundPercentage = (int) Math.round(refundPercentage * 100);
-                        int pctDisplay = (int) (refundPercentage * 100);
-
-                        payment.setNote((payment.getNote() == null ? "" : payment.getNote() + " | ")
-                                + "Customer cancelled with " + pctDisplay + "% refund. Refunded: "
-                                + refundAmount + " VND. Retained: " + retainedAmount + " VND.");
-
-                        OperationalException ex = new OperationalException();
-                        ex.setBooking(booking);
-                        ex.setTicket(ticket);
-                        ex.setPayment(payment);
-                        ex.setOriginalAmount(originalAmount);
-                        ex.setRefundAmount(refundAmount);
-                        ex.setRefundReason("Customer refunded before arrival time (" + pctDisplay + "% refund)");
-                        ex.setExceptionType("CUSTOMER_CANCELLATION");
-                        ex.setStatus("PENDING_REVIEW");
-                        ex.setRetryCount(0);
-                        ex.setCreatedAt(new Date());
-                        ex.setUpdatedAt(new Date());
-                        ex.setExceptionCategory("REFUND");
-                        ex.setTitle("Refund of booking #" + bookingId);
-                        ex.setDescription("Customer cancelled booking #" + bookingId + " before arrival with " + pctDisplay + "% refund.");
-                        ex.setPriority("MEDIUM");
-                        em.persist(ex);
-                    }
-                }
-            }
-            return BookingOperationResult.success("Booking cancelled successfully.", booking,
-                    new CustomerCancellationSummary(originalAmount, refundAmount, retainedAmount,
-                            effectiveRefundPercentage, refundStatus));
+            return BookingOperationResult.success("Booking cancelled successfully.", booking, null);
         });
-    }
-
-    public CustomerCancellationSummary findCustomerCancellationSummary(Integer bookingId) {
-        OperationalException row = queryFirst(
-                "SELECT r FROM OperationalException r WHERE r.booking.bookingId = ?1 "
-                + "AND UPPER(r.exceptionType) = 'CUSTOMER_CANCELLATION' ORDER BY r.createdAt DESC",
-                OperationalException.class, bookingId);
-        if (row == null) {
-            return null;
-        }
-        BigDecimal original = row.getOriginalAmount() == null ? BigDecimal.ZERO : row.getOriginalAmount();
-        BigDecimal refund = row.getRefundAmount() == null ? BigDecimal.ZERO : row.getRefundAmount();
-        int percentage = original.compareTo(BigDecimal.ZERO) == 0 ? 0
-                : refund.multiply(BigDecimal.valueOf(100)).divide(original, 0, RoundingMode.HALF_UP).intValue();
-        return new CustomerCancellationSummary(original, refund, original.subtract(refund), percentage, row.getStatus());
     }
 
     public BookingOperationResult updateBooking(Integer bookingId, String customerName,
@@ -632,7 +509,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
 
     private static boolean isCancellable(String status) {
         return "ACTIVE".equalsIgnoreCase(status) || "confirmed".equalsIgnoreCase(status)
-                || "PENDING_PAYMENT".equalsIgnoreCase(status)
                 || "PENDING_APPROVAL".equalsIgnoreCase(status) || "pending-approval".equalsIgnoreCase(status)
                 || "NEEDS_REVIEW".equalsIgnoreCase(status) || "needs-review".equalsIgnoreCase(status);
     }
@@ -729,38 +605,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
                 customerId > 0 ? Integer.valueOf(customerId) : null, vehicleTypeId, cleanPlate));
     }
 
-    private void upsertBookingPayment(EntityManager em, int bookingId, String methodName,
-            String vnpayTxnRef, String sourceType) {
-        String normalizedMethod = "VNPay".equalsIgnoreCase(methodName) ? "VNPay" : "Cash";
-        Integer methodId = toNullableInt(nativeScalar(em, SQLCommands.PAYMENT_METHOD_ID_BY_NAME_NATIVE, normalizedMethod));
-        if (methodId == null) {
-            methodId = toInt(nativeScalar(em, SQLCommands.PAYMENT_INSERT_METHOD_NATIVE, normalizedMethod));
-        }
-        Integer paymentId = toNullableInt(nativeScalar(em,
-                "SELECT payment_id FROM payment WHERE booking_id = ? "
-                + "OR ticket_id IN (SELECT ticket_id FROM ticket WHERE booking_id = ?) "
-                + "ORDER BY payment_id DESC LIMIT 1 FOR UPDATE",
-                bookingId, bookingId));
-        if (paymentId != null) {
-            if (vnpayTxnRef != null) {
-                nativeUpdate(em,
-                        "UPDATE payment SET payment_method_id = ?, vnpay_txn_ref = ? WHERE payment_id = ?",
-                        methodId, vnpayTxnRef, paymentId);
-            } else {
-                nativeUpdate(em,
-                        "UPDATE payment SET payment_method_id = ? WHERE payment_id = ?",
-                        methodId, paymentId);
-            }
-            return;
-        }
-        RevenueSource source = RevenueSource.fromBookingSource(sourceType);
-        nativeUpdate(em,
-                "INSERT INTO payment (booking_id, payment_method_id, revenue_source, transaction_type, "
-                + "vnpay_txn_ref, base_fee, status, note) "
-                + "VALUES (?, ?, ?, 'CHARGE', ?, 0, 'PENDING', 'Booking payment record')",
-                bookingId, methodId, source.name(), vnpayTxnRef);
-    }
-
     private static int configInt(String key, int fallback) {
         try {
             String val = JpaFactory.get(SystemConfigJpaController.class).getValue(key);
@@ -800,24 +644,6 @@ public class BookingJpaController extends BaseJpaDao<Booking, Integer> {
 
         public static BookingOperationResult failure(String code, String message) {
             return new BookingOperationResult(false, code, message, null, null);
-        }
-    }
-
-    @Getter
-    public static final class CustomerCancellationSummary {
-        private final BigDecimal originalAmount;
-        private final BigDecimal refundAmount;
-        private final BigDecimal retainedAmount;
-        private final int refundPercentage;
-        private final String refundStatus;
-
-        public CustomerCancellationSummary(BigDecimal originalAmount, BigDecimal refundAmount,
-                BigDecimal retainedAmount, int refundPercentage, String refundStatus) {
-            this.originalAmount = originalAmount == null ? BigDecimal.ZERO : originalAmount;
-            this.refundAmount = refundAmount == null ? BigDecimal.ZERO : refundAmount;
-            this.retainedAmount = retainedAmount == null ? BigDecimal.ZERO : retainedAmount;
-            this.refundPercentage = refundPercentage;
-            this.refundStatus = refundStatus == null ? "" : refundStatus;
         }
     }
 }

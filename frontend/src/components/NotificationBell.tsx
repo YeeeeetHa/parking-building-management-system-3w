@@ -27,8 +27,6 @@ function getEventIcon(eventType: string) {
     case 'FACILITY_STATUS_CHANGE':
     case 'FACILITY_CREATED':
       return { icon: 'bi-building-gear', color: 'text-primary' }
-    case 'CUSTOMER_ISSUE':
-      return { icon: 'bi-exclamation-triangle-fill', color: 'text-warning' }
     case 'OVERSTAY_ALERT':
       return { icon: 'bi-clock-history', color: 'text-danger' }
     default:

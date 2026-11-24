@@ -24,9 +24,8 @@ type VehicleTypeApiItem = Omit<VehicleType, 'typeId'> & {
 /* ── Hook ───────────────────────── */
 
 /**
- * Hook extracting supported vehicle classes. Rates are not included here —
- * use `usePricingRules` for pricing data. Fetches statically upon mount
- * avoiding continuous update intervals.
+ * Hook extracting supported vehicle classes (classification only).
+ * Fetches statically upon mount avoiding continuous update intervals.
  */
 export function useVehicleTypes(): UseVehicleTypesReturn {
   /* ── State ───────────────────────── */

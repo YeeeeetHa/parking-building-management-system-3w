@@ -104,7 +104,7 @@ public class ParkingslotJpaController extends BaseJpaDao<Parkingslot, Integer> {
                     + "LEFT JOIN ticket t ON t.booking_id = b.booking_id "
                     + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = v.vehicle_type_id "
                     + "WHERE b.slot_id IS NOT NULL "
-                    + "  AND UPPER(BTRIM(b.status)) IN ('PENDING_PAYMENT', 'PENDING_APPROVAL', 'NEEDS_REVIEW', 'ACTIVE') "
+                    + "  AND UPPER(BTRIM(b.status)) IN ('PENDING_APPROVAL', 'NEEDS_REVIEW', 'ACTIVE') "
                     + "  AND COALESCE(b.departure_time, b.target_time + INTERVAL '2 hours') >= LOCALTIMESTAMP(0) - INTERVAL '120 minutes' "
                     + "  AND b.target_time <= LOCALTIMESTAMP(0) + MAKE_INTERVAL(hours => ?) "
                     + "  AND NOT EXISTS (SELECT 1 FROM ticket tk WHERE tk.booking_id = b.booking_id AND tk.check_out_time IS NOT NULL) "
@@ -152,9 +152,8 @@ public class ParkingslotJpaController extends BaseJpaDao<Parkingslot, Integer> {
                 + "COALESCE(vt.type_name, 'Standard') AS vehicle_type_name, "
                 + "s.slot_code, s.status AS slot_status, "
                 + "COALESCE(b.source_type, t.ticket_type, 'STANDARD') AS source_type, "
-                + "COALESCE(lp.payment_method, 'Cash') AS payment_method, "
                 + "CASE WHEN (t.ticket_id IS NOT NULL AND t.check_out_time IS NULL AND UPPER(BTRIM(COALESCE(t.status, ''))) NOT IN ('CANCELLED', 'CHECKED_OUT')) THEN FALSE "
-                + "  WHEN (b.booking_id IS NOT NULL AND UPPER(BTRIM(COALESCE(b.status, ''))) IN ('CHECKED_IN', 'ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW', 'PENDING_PAYMENT') "
+                + "  WHEN (b.booking_id IS NOT NULL AND UPPER(BTRIM(COALESCE(b.status, ''))) IN ('CHECKED_IN', 'ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW') "
                 + "    AND (b.departure_time IS NULL OR b.departure_time >= LOCALTIMESTAMP(0) - INTERVAL '15 minutes')) THEN FALSE "
                 + "  ELSE TRUE END AS is_historical "
                 + "FROM parking_slot s "
@@ -164,15 +163,6 @@ public class ParkingslotJpaController extends BaseJpaDao<Parkingslot, Integer> {
                 + "LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id) "
                 + "LEFT JOIN customer c ON c.customer_id = COALESCE(b.customer_id, v.customer_id) "
                 + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = COALESCE(v.vehicle_type_id, s.vehicle_type_id, pa.vehicle_type_id) "
-                + "LEFT JOIN LATERAL ("
-                + "  SELECT pm.method_name AS payment_method "
-                + "  FROM payment p "
-                + "  JOIN payment_method pm ON pm.payment_method_id = p.payment_method_id "
-                + "  WHERE ((b.booking_id IS NOT NULL AND p.booking_id = b.booking_id) "
-                + "     OR (t.ticket_id IS NOT NULL AND p.ticket_id = t.ticket_id)) "
-                + "    AND p.transaction_type = 'CHARGE' "
-                + "  ORDER BY p.payment_id DESC LIMIT 1"
-                + ") lp ON TRUE "
                 + "WHERE s.slot_id = ? "
                 + "ORDER BY is_historical ASC, "
                 + "  CASE WHEN (t.ticket_id IS NOT NULL AND t.check_out_time IS NULL AND UPPER(BTRIM(COALESCE(t.status, ''))) NOT IN ('CANCELLED', 'CHECKED_OUT')) THEN 0 ELSE 1 END ASC, "
@@ -199,8 +189,7 @@ public class ParkingslotJpaController extends BaseJpaDao<Parkingslot, Integer> {
         map.put("slotCode", toStr(r[13]).trim());
         map.put("slotStatus", toStr(r[14]).trim());
         map.put("sourceType", r[15] != null ? r[15].toString().trim() : "STANDARD");
-        map.put("paymentMethod", r[16] != null ? r[16].toString().trim() : "Cash");
-        map.put("isHistorical", r[17] != null && Boolean.parseBoolean(r[17].toString()));
+        map.put("isHistorical", r[16] != null && Boolean.parseBoolean(r[16].toString()));
         return map;
     }
 
@@ -293,7 +282,7 @@ public class ParkingslotJpaController extends BaseJpaDao<Parkingslot, Integer> {
                 ? "SELECT s.slot_id, s.slot_code, COALESCE(vt.type_name, 'Standard'), "
                 + "CASE WHEN UPPER(BTRIM(s.status)) IN ('MAINTENANCE', 'DISABLED') THEN s.status "
                 + "WHEN EXISTS (SELECT 1 FROM booking bk WHERE bk.slot_id = s.slot_id "
-                + "AND UPPER(BTRIM(bk.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT') "
+                + "AND UPPER(BTRIM(bk.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW') "
                 + "AND bk.target_time < ? "
                 + "AND ? < COALESCE(bk.departure_time, bk.target_time + INTERVAL '2 hours')) THEN 'Reserved' "
                 + "WHEN EXISTS (SELECT 1 FROM ticket t JOIN booking bk2 ON t.booking_id = bk2.booking_id "
@@ -356,7 +345,7 @@ public class ParkingslotJpaController extends BaseJpaDao<Parkingslot, Integer> {
                 + "WHERE UPPER(BTRIM(s.status)) = 'EMPTY' AND " + ACTIVE_HIERARCHY_FILTER
                 + "AND COALESCE(s.vehicle_type_id, a.vehicle_type_id) = ?1 "
                 + "AND NOT EXISTS (SELECT 1 FROM booking bk WHERE bk.slot_id = s.slot_id "
-                + "AND UPPER(BTRIM(bk.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT') "
+                + "AND UPPER(BTRIM(bk.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW') "
                 + "AND bk.target_time < ?2 AND COALESCE(bk.departure_time, bk.target_time + INTERVAL '2 hours') > ?3) "
                 + "AND NOT EXISTS (SELECT 1 FROM ticket t JOIN booking bk2 ON t.booking_id = bk2.booking_id "
                 + "WHERE bk2.slot_id = s.slot_id AND t.entry_time IS NOT NULL AND t.check_out_time IS NULL "
@@ -408,7 +397,7 @@ public class ParkingslotJpaController extends BaseJpaDao<Parkingslot, Integer> {
                 + "AND (?2 = 0 OR a.floor_id = ?3) "
                 + "AND COALESCE(s.vehicle_type_id, a.vehicle_type_id) = ?4 "
                 + "AND NOT EXISTS (SELECT 1 FROM booking bk WHERE bk.slot_id = s.slot_id "
-                + "AND UPPER(BTRIM(bk.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT') "
+                + "AND UPPER(BTRIM(bk.status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW') "
                 + "AND bk.target_time < ?5 AND COALESCE(bk.departure_time, bk.target_time + INTERVAL '2 hours') > ?6) "
                 + "ORDER BY a.area_code, s.slot_code",
                 currentSlotId, sameFloor ? 1 : 0, floorId, vehicleTypeId, windowEnd, windowStart);

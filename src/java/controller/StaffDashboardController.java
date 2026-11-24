@@ -15,7 +15,7 @@ import utils.SessionManager;
 
 /**
  * Filterable operational dashboard backed by real slot, session, customer,
- * vehicle, settled-payment, adjustment, and monthly-pass data.
+ * and vehicle data.
  */
 @WebServlet(name = "StaffDashboardController", urlPatterns = { "/api/v1/dashboard/staff" })
 public class StaffDashboardController extends BaseHttpServlet {

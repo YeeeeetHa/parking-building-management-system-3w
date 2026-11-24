@@ -7,8 +7,6 @@ import BookingsTable from './bookings/BookingsTable'
 import MassActionBar from './bookings/MassActionBar'
 import CancelBookingModal from './bookings/CancelBookingModal'
 import EditBookingModal from './bookings/EditBookingModal'
-import CheckoutPaymentModal from './bookings/CheckoutPaymentModal'
-import CheckoutResultModal from './bookings/CheckoutResultModal'
 
 /**
  * AdminBookingPage — Administrative booking dashboard.
@@ -36,8 +34,6 @@ export default function AdminBookingPage() {
     editReason, setEditReason,
     editError,
     availableSlots,
-    checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCheckoutPayment,
-    checkoutResult, closeCheckoutResult,
     initiateEdit, submitEdit,
     sortKey, sortDir, handleSort,
     submitting,
@@ -161,22 +157,6 @@ export default function AdminBookingPage() {
         onSlotChange={setEditSlotId}
         onReasonChange={setEditReason}
         onSubmit={submitEdit}
-      />
-
-      {/* ── Checkout payment modal ──────────────────────────────────── */}
-      <CheckoutPaymentModal
-        open={!!checkoutPaymentBooking}
-        booking={checkoutPaymentBooking}
-        submitting={submitting}
-        onClose={closeCheckoutPaymentModal}
-        onConfirmCash={() => void confirmCheckoutPayment('paid')}
-        onConfirmUnpaid={() => void confirmCheckoutPayment('unpaid')}
-      />
-
-      {/* ── Checkout result modal ────────────────────────────────────── */}
-      <CheckoutResultModal
-        result={checkoutResult}
-        onClose={closeCheckoutResult}
       />
     </>
   )

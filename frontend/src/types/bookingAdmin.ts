@@ -15,9 +15,7 @@ export interface Booking {
   areaCode?: string
   targetTime: string
   departureTime?: string
-  overstayPenalty?: number
   overstayMinutes?: number
-  paymentMethod?: string
   status: string
   editReason?: string
 }
@@ -33,5 +31,3 @@ export interface Slot {
 }
 
 export type AlertState = { message: string; type: 'danger' | 'success' | 'warning' }
-
-export type CheckoutResult = { tone: 'success' | 'warning' | 'danger'; message: string }

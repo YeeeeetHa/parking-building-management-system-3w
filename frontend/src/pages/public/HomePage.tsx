@@ -2,7 +2,6 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback, type MouseEv
 import { Link } from 'react-router-dom'
 import { LayoutGroup, motion, useReducedMotion } from 'framer-motion'
 import { useSlotSummary } from '../../hooks/useSlotSummary'
-import { usePricingRules } from '../../hooks/usePricingRules'
 import { useCustomerAuth, clearCustomerAuth } from '../../hooks/useCustomerAuth'
 import { useAuth, clearAuth } from '../../hooks/useAuth'
 import type { SlotSummary } from '../../types/slot'
@@ -14,7 +13,6 @@ import styles from './HomePage.module.css'
 const NAV_SECTIONS = [
   { id: '', label: 'Home' },
   { id: 'about', label: 'About' },
-  { id: 'pricing', label: 'Pricing' },
   { id: 'parking-status', label: 'Status' },
   { id: 'features', label: 'Features' },
   { id: 'contact', label: 'Contact' },
@@ -43,13 +41,6 @@ const FEATURES = [
     desc: 'Allow customers to reserve a parking slot ahead of time via the customer portal, reducing wait times and improving turnover.',
   },
   {
-    icon: 'bi-cash-stack',
-    bg: 'var(--sp-primary-soft)',
-    color: 'var(--sp-ink)',
-    title: 'Automated Billing',
-    desc: 'Multi-tier pricing rules per vehicle type. Payments processed via Cash, Momo, or Card - receipts generated instantly on checkout.',
-  },
-  {
     icon: 'bi-qr-code-scan',
     bg: 'var(--sp-primary-soft)',
     color: 'var(--sp-link)',
@@ -62,11 +53,6 @@ const FEATURES = [
 /* ── Helpers ────────────────────────────────────────────────────── */
 function formatTime(date: Date): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-}
-
-const numberFormatter = new Intl.NumberFormat('en-US')
-function formatPrice(price: number): string {
-  return numberFormatter.format(price)
 }
 
 /* ===================================================================
@@ -96,7 +82,7 @@ export default function HomePage() {
   }, [])
 
   /* ── API hooks ──────────────────────────────────────────────── */
-  // Fetches customer authentication state, real-time parking slot summary, and dynamic vehicle pricing data.
+  // Fetches customer authentication state and real-time parking slot summary.
   const { customer, isAuthenticated: isCustomerAuthenticated } = useCustomerAuth()
   const { role: staffRole, isAuthenticated: isStaffAuthenticated } = useAuth()
   const dashboardPath = staffRole === 'admin'
@@ -105,7 +91,6 @@ export default function HomePage() {
       ? '/staff/dashboard'
       : '/admin/dashboard'
   const { data: slotData, error: slotError, loading: slotLoading, lastUpdated } = useSlotSummary()
-  const { data: pricingData, error: pricingError, loading: pricingLoading } = usePricingRules()
   const reduceMotion = useReducedMotion() === true
 
   /* ── Scroll spy ─────────────────────────────────────────────── */
@@ -266,20 +251,7 @@ export default function HomePage() {
       observer.disconnect()
       mo.disconnect()
     }
-  }, [slotData, pricingData])
-
-  // Redirects the user to the booking interface with the selected vehicle type pre-populated.
-  const handlePricingSelect = useCallback(async (_vtName: string, vtId: number) => {
-    if (isStaffAuthenticated) {
-      if (staffRole === 'admin') {
-        window.location.href = '/admin/facility'
-        return
-      }
-      window.location.href = `/staff/book?vehicleTypeId=${vtId}`
-      return
-    }
-    window.location.href = `/customer/book?vehicleTypeId=${vtId}`
-  }, [isStaffAuthenticated, staffRole])
+  }, [slotData])
 
   /* ── Animated counters ──────────────────────────────────────── */
   const animatedValues = useAnimatedCounts(slotData)
@@ -595,7 +567,7 @@ export default function HomePage() {
               Smart Parking <span>for Every Driver</span>
             </h1>
             <p className={styles.heroPAnim}>
-              Real-time slot tracking, automated billing, and zone management - all in one unified
+              Real-time slot tracking, QR entry control, and zone management - all in one unified
               platform built for modern parking facilities.
             </p>
             <div className={`${styles.heroCta} ${styles.heroCtaAnim}`}>
@@ -626,9 +598,6 @@ export default function HomePage() {
                     <Link to="/staff/book" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
                       <i className="bi bi-calendar-plus-fill" /> Create Booking
                     </Link>
-                    <Link to="/staff/issues" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                      <i className="bi bi-chat-left-text-fill" /> Customer Issues
-                    </Link>
                   </>
                 ) : (
                   <>
@@ -640,9 +609,6 @@ export default function HomePage() {
                     </Link>
                     <Link to="/staff/qr-scanner" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
                       <i className="bi bi-qr-code-scan" /> QR Gate Scanner
-                    </Link>
-                    <Link to="/staff/issues" className={`${styles.ctaBtn} ${styles.ctaGhost}`}>
-                      <i className="bi bi-chat-left-text-fill" /> Customer Issues
                     </Link>
                   </>
                 )
@@ -673,13 +639,6 @@ export default function HomePage() {
                   >
                     <i className="bi bi-broadcast-pin" /> View Live Availability
                   </a>
-                  <a
-                    href="#pricing"
-                    className={`${styles.ctaBtn} ${styles.ctaGhost}`}
-                    onClick={(e) => handleSectionScroll(e, 'pricing')}
-                  >
-                    <i className="bi bi-tags-fill" /> Transparent Rates
-                  </a>
                 </>
               )}
             </div>
@@ -696,7 +655,7 @@ export default function HomePage() {
               <p>
                 Welcome to the SmartParking Management Platform - a modern solution built for
                 efficient, real-time parking lot control. Our system provides full visibility into
-                slot availability, vehicle tracking, and automated payment processing across all
+                slot availability, vehicle tracking, and QR gate verification across all
                 zones.
               </p>
               <p>
@@ -716,125 +675,6 @@ export default function HomePage() {
                 }}
               />
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── PRICING ──────────────────────────────────────────────── */}
-      <section className={styles.pricingSection} id="pricing">
-        <div className="container">
-          <div className={`${styles.sectionHeading} text-center ${styles.frameReveal}`}>
-            <h2>Transparent Pricing Tiers</h2>
-            <p className="text-muted mt-2">
-              First-hour, next-hour, and daily caps — one rate per vehicle type, all day, every day.
-            </p>
-          </div>
-
-          <div className="row g-4 justify-content-center">
-            {pricingLoading && (
-              <div className="col-12 text-center text-muted py-3">
-                <span className="spinner-border spinner-border-sm text-success me-2" />
-                Loading pricing...
-              </div>
-            )}
-            {pricingError && (
-              <div className="col-12 text-center text-danger py-3">Failed to load pricing.</div>
-            )}
-            {pricingData?.map((vt) => {
-              const featured = vt.typeName === 'Sedan' || vt.typeName === 'Car'
-              const nameLower = vt.typeName.toLowerCase()
-              const label =
-                nameLower.includes('motor') || nameLower.includes('bike') || nameLower.includes('two')
-                  ? 'Two-Wheelers'
-                  : nameLower.includes('suv') || nameLower.includes('truck') || nameLower.includes('van')
-                    ? 'Large Vehicles'
-                    : vt.typeName === 'Sedan' || vt.typeName === 'Car'
-                      ? 'Four-Wheeler'
-                      : vt.typeName
-
-              return (
-                <div
-                  key={vt.typeId}
-                  className={`col-md-4 ${styles.frameReveal}`}
-                >
-                  <div
-                    className={`${styles.pricingCard} ${featured ? styles.pricingCardFeatured : ''}`}
-                  >
-                    {featured && <span className={styles.popularBadge}>POPULAR</span>}
-                    <span
-                      className="d-block fw-semibold text-uppercase"
-                      style={{
-                        fontSize: '0.85rem',
-                        color: featured ? 'var(--sp-link)' : 'var(--sp-muted)',
-                      }}
-                    >
-                      {label}
-                    </span>
-                    <h4 style={{ margin: '0.5rem 0 1rem', fontWeight: 700 }}>{vt.typeName}</h4>
-
-                    {/* Pricing rule breakdown — the single active rule per vehicle type */}
-                    <div className="mb-3" style={{ textAlign: 'left' }}>
-                      {vt.rules.map((rule) => (
-                        <div
-                          key={rule.ruleId}
-                          className="p-3 rounded"
-                          style={{
-                            background: 'var(--sp-canvas)',
-                            border: '1px solid var(--sp-line)',
-                            fontSize: '0.9rem',
-                          }}
-                        >
-                          <div
-                            className="d-flex justify-content-between align-items-center py-1"
-                            style={{ borderBottom: '1px solid var(--sp-line)' }}
-                          >
-                            <span style={{ color: 'var(--sp-muted)', fontWeight: 600 }}>1st Hour</span>
-                            <strong style={{ color: 'var(--sp-ink)' }}>
-                              {formatPrice(rule.firstHourPrice)}
-                            </strong>
-                          </div>
-                          <div
-                            className="d-flex justify-content-between align-items-center py-1"
-                            style={{ borderBottom: '1px solid var(--sp-line)' }}
-                          >
-                            <span style={{ color: 'var(--sp-muted)', fontWeight: 600 }}>Next Hour</span>
-                            <strong style={{ color: 'var(--sp-ink)' }}>
-                              {formatPrice(rule.nextHourPrice)}
-                            </strong>
-                          </div>
-                          <div
-                            className="d-flex justify-content-between align-items-center py-1"
-                            style={{ borderBottom: '1px solid var(--sp-line)' }}
-                          >
-                            <span style={{ color: 'var(--sp-muted)', fontWeight: 600 }}>All day</span>
-                            <strong style={{ color: 'var(--sp-link)' }}>
-                              {formatPrice(rule.maxDailyPrice)} VND
-                            </strong>
-                          </div>
-                          <div className="d-flex justify-content-between align-items-center py-1 pt-2 mt-1">
-                            <span style={{ color: 'var(--sp-link)', fontWeight: 600 }}>Min Parking Fee</span>
-                            <strong style={{ color: 'var(--sp-link)' }}>
-                              10,000 VND
-                            </strong>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handlePricingSelect(vt.typeName, vt.typeId)}
-                      className={`${styles.pricingSelectBtn} ${featured ? styles.pricingSelectBtnFeatured : ''}`}
-                    >
-                      {`Select ${vt.typeName}`}
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-            {!pricingLoading && !pricingError && (!pricingData || pricingData.length === 0) && (
-              <div className="col-12 text-center text-muted">No pricing available.</div>
-            )}
           </div>
         </div>
       </section>

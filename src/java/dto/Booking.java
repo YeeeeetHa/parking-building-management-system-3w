@@ -4,7 +4,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import java.io.Serializable;
-import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 import javax.persistence.Basic;
@@ -96,9 +95,6 @@ public class Booking implements Serializable {
     @OneToMany(mappedBy = "booking")
     private List<Ticket> ticketList;
 
-    @OneToMany(mappedBy = "booking")
-    private List<Payment> paymentList;
-
     // Transient / derived properties for creation DTO payloads and view hydration
     @Transient
     private String customerName;
@@ -113,16 +109,7 @@ public class Booking implements Serializable {
     private Vehicletype vehicleTypeId;
 
     @Transient
-    private String paymentMethod;
-
-    @Transient
-    private String vnpayTxnRef;
-
-    @Transient
     private Integer overstayMinutes;
-
-    @Transient
-    private BigDecimal overstayPenalty;
 
     public Booking(Integer bookingId) {
         this.bookingId = bookingId;
@@ -166,38 +153,6 @@ public class Booking implements Serializable {
 
     public void setOverstayMinutes(Integer overstayMinutes) {
         this.overstayMinutes = overstayMinutes;
-    }
-
-    public BigDecimal getOverstayPenalty() {
-        return overstayPenalty != null ? overstayPenalty : BigDecimal.ZERO;
-    }
-
-    public String getPaymentMethod() {
-        if (paymentMethod != null) {
-            return paymentMethod;
-        }
-        if (paymentList != null) {
-            for (Payment p : paymentList) {
-                if ("CHARGE".equalsIgnoreCase(p.getTransactionType()) && p.getPaymentMethodId() != null) {
-                    return p.getPaymentMethodId().getMethodName();
-                }
-            }
-        }
-        return null;
-    }
-
-    public String getVnpayTxnRef() {
-        if (vnpayTxnRef != null) {
-            return vnpayTxnRef;
-        }
-        if (paymentList != null) {
-            for (Payment p : paymentList) {
-                if (p.getVnpayTxnRef() != null) {
-                    return p.getVnpayTxnRef();
-                }
-            }
-        }
-        return null;
     }
 
     /** Convenience accessor — returns the integer PK of the creating staff, or null. */

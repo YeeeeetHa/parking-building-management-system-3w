@@ -8,7 +8,7 @@ import {
   DEFAULT_BOOKING_FILTERS,
   type BookingFilters,
 } from '../utils/bookingAdminUtils'
-import type { Booking, Slot, AlertState, CheckoutResult } from '../types/bookingAdmin'
+import type { Booking, Slot, AlertState } from '../types/bookingAdmin'
 
 const ROWS_PER_PAGE = 10
 
@@ -53,10 +53,6 @@ export default function useBookingAdmin() {
   const [editReason, setEditReason] = useState('')
   const [editError, setEditError] = useState('')
   const [availableSlots, setAvailableSlots] = useState<Slot[]>([])
-
-  // ── Checkout payment modal ───────────────────────────────────────────
-  const [checkoutPaymentBooking, setCheckoutPaymentBooking] = useState<Booking | null>(null)
-  const [checkoutResult, setCheckoutResult] = useState<CheckoutResult | null>(null)
 
   // ── Global submitting lock ───────────────────────────────────────────
   const [submitting, setSubmitting] = useState(false)
@@ -105,18 +101,14 @@ export default function useBookingAdmin() {
   const filteredBookings = useMemo(() => {
     const query = searchText.trim().toLowerCase()
     const targetVehType = (filters.vehicleType || '').toLowerCase()
-    const targetPayment = (filters.paymentMethod || '').toLowerCase()
     const targetStatus = (filters.status || '').toLowerCase()
     const { dateFrom, dateTo } = filters
 
     return bookings.filter(b => {
       if (!b) return false
 
-      // ── Filter box (vehicle type, payment, status, date range) ──
+      // ── Filter box (vehicle type, status, date range) ──
       if (targetVehType && (b.vehicleTypeName || '').toLowerCase() !== targetVehType) {
-        return false
-      }
-      if (targetPayment && (b.paymentMethod || '').toLowerCase() !== targetPayment) {
         return false
       }
       if (targetStatus && getBookingStatusText(b).toLowerCase() !== targetStatus) {
@@ -139,7 +131,6 @@ export default function useBookingAdmin() {
       }
       if (searchType === 'id') return String(b.bookingId).includes(query)
       if (searchType === 'vehicleType') return (b.vehicleTypeName || '').toLowerCase().includes(query)
-      if (searchType === 'paymentMethod') return (b.paymentMethod || '').toLowerCase().includes(query)
       if (searchType === 'date') {
         const target = b.targetTime ? b.targetTime.slice(0, 10) : ''
         return target === query
@@ -248,13 +239,6 @@ export default function useBookingAdmin() {
 
   // ── Single action ────────────────────────────────────────────────────
   const executeAction = async (id: number, action: string, suppliedReason = '') => {
-    if (action === 'checkout') {
-      const booking = bookings.find(b => b.bookingId === id)
-      if (booking && !booking.isMonthlyPass && booking.bookingType !== 'MONTHLY_PASS') {
-        setCheckoutPaymentBooking(booking)
-        return
-      }
-    }
     if (action === 'remove') {
       const targetBooking = bookings.find(b => b.bookingId === id)
       if (targetBooking) {
@@ -294,17 +278,14 @@ export default function useBookingAdmin() {
         const emailMsg = res.emailSent
           ? 'The cancellation reason was emailed to the customer.'
           : 'The booking was cancelled, but the customer email could not be sent.'
-        const refMsg = res.refundRequired
-          ? `Refund exception #${res.refundExceptionId} was created for manager review.`
-          : ''
         showAlert(
-          `Booking cancelled successfully. ${refMsg} ${emailMsg}`,
-          res.emailSent ? (res.refundRequired ? 'warning' : 'success') : 'warning',
+          `Booking cancelled successfully. ${emailMsg}`,
+          res.emailSent ? 'success' : 'warning',
         )
       } else if (action === 'checkout') {
-        if (Number(res.penaltyAmount || 0) > 0) {
+        if (Number(res.overstayMinutes || 0) > 0) {
           showAlert(
-            `Overstay detected. Penalty: ${Number(res.penaltyAmount).toLocaleString('vi-VN')} VND (${res.overstayMinutes} minutes late).`,
+            `Vehicle checked out (${res.overstayMinutes} minutes past scheduled departure).`,
             'warning',
           )
         } else {
@@ -538,52 +519,6 @@ export default function useBookingAdmin() {
     setCancelModalOpen(true)
   }
 
-  // ── Cash checkout payment confirmation ───────────────────────────────
-  const closeCheckoutPaymentModal = () => {
-    if (submitting) return
-    setCheckoutPaymentBooking(null)
-  }
-
-  const closeCheckoutResult = () => setCheckoutResult(null)
-
-  const confirmCheckoutPayment = async (paymentDecision: 'paid' | 'unpaid') => {
-    const booking = checkoutPaymentBooking
-    if (!booking) return
-    setSubmitting(true)
-    try {
-      const body = new URLSearchParams()
-      body.append('bookingId', String(booking.bookingId))
-      body.append('paymentDecision', paymentDecision)
-
-      const res = await requestJson<any>(ENDPOINTS.bookings.checkOut(booking.bookingId), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: body.toString(),
-      })
-
-      if (res.debtCreated) {
-        setCheckoutResult({
-          tone: 'warning',
-          message: `Vehicle checked out with ${Number(res.amount || res.penaltyAmount || 0).toLocaleString('vi-VN')} VND unpaid. Debt #${res.debtId ?? '-'} and a financial blacklist restriction were created immediately.`,
-        })
-      } else if (Number(res.penaltyAmount || 0) > 0) {
-        setCheckoutResult({
-          tone: 'warning',
-          message: `Overstay detected. Penalty: ${Number(res.penaltyAmount).toLocaleString('vi-VN')} VND (${res.overstayMinutes} minutes late).`,
-        })
-      } else {
-        setCheckoutResult({ tone: 'success', message: 'Vehicle successfully checked out!' })
-      }
-      setCheckoutPaymentBooking(null)
-      fetchBookings()
-    } catch (err: any) {
-      setCheckoutResult({ tone: 'danger', message: err.message || 'Request failed' })
-      setCheckoutPaymentBooking(null)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
   // ── Return ───────────────────────────────────────────────────────────
   return {
     // Data
@@ -614,9 +549,6 @@ export default function useBookingAdmin() {
     editError,
     availableSlots,
     initiateEdit, submitEdit,
-    // Checkout payment modal
-    checkoutPaymentBooking, closeCheckoutPaymentModal, confirmCheckoutPayment,
-    checkoutResult, closeCheckoutResult,
     // Sorting
     sortKey, sortDir, handleSort,
     // Global

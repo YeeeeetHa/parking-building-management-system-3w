@@ -18,19 +18,4 @@ export interface VehicleType {
   typeName: string
 }
 
-export interface PricingRule {
-  ruleId: number
-  firstHourPrice: number
-  nextHourPrice: number
-  maxDailyPrice: number
-}
-
-export interface VehicleTypeWithRules {
-  typeId: number
-  typeName: string
-  description: string
-  ruleCount: number
-  rules: PricingRule[]
-}
-
 

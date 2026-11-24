@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { useCustomerAuth } from '../../hooks/useCustomerAuth'
@@ -21,23 +21,14 @@ type BookingRecord = {
   departureTime: string
   createdAt: string
   status: string
-  paymentMethod: string
   bookingType?: string
   sourceType?: string
 }
 
-type ReportTarget = { kind: 'booking'; id: number; label: string }
 type Tone = 'active' | 'occupied' | 'canceled' | 'checkedOut' | 'overdue'
 type StatusMeta = { label: string; tone: Tone }
 
 /* ── Constants ─────────────────────────────────────────────────────────── */
-
-const ISSUE_TYPES = [
-  { value: 'occupied_slot', label: 'My booked slot was occupied' },
-  { value: 'cannot_checkout', label: 'I can not checkout using my ticket' },
-  { value: 'lost_ticket', label: 'I lost my ticket' },
-  { value: 'slot_maintenance', label: 'Slot is in maintenance' },
-] as const
 
 const ACTIVE_BOOKING = ['confirmed', 'pending-approval', 'needs-review', 'active', 'occupied']
 
@@ -90,15 +81,6 @@ export default function MyBookingsPassesPage() {
   const [error, setError] = useState('')
   const [group, setGroup] = useState<'active' | 'finished'>('active')
   const [typeFilter, setTypeFilter] = useState<'all' | 'online'>('all')
-
-  // Report-issue modal state
-  const [target, setTarget] = useState<ReportTarget | null>(null)
-  const [issueType, setIssueType] = useState('')
-  const [description, setDescription] = useState('')
-  const [files, setFiles] = useState<File[]>([])
-  const [submitting, setSubmitting] = useState(false)
-  const [alert, setAlert] = useState<{ type: 'success' | 'danger'; message: string } | null>(null)
-  const reportFileInputRef = useRef<HTMLInputElement>(null)
 
   // "Use booking" QR modal state
   const [useBookingId, setUseBookingId] = useState<number | null>(null)
@@ -178,61 +160,6 @@ export default function MyBookingsPassesPage() {
       .sort((a, b) => new Date(b.targetTime).getTime() - new Date(a.targetTime).getTime())
   }, [finishedBookings, typeFilter])
 
-  function openReport(kind: 'booking', id: number, label: string) {
-    setTarget({ kind, id, label })
-    setIssueType('')
-    setDescription('')
-    setFiles([])
-    setAlert(null)
-  }
-
-  function handleIssueFiles(selected: FileList | null) {
-    if (!selected) return
-    const incoming = Array.from(selected).filter(
-      (f) => f.type.startsWith('image/') || f.type.startsWith('video/'),
-    )
-    setFiles((prev) => [...prev, ...incoming].slice(0, 5))
-  }
-
-  function removeIssueFile(index: number) {
-    setFiles((prev) => prev.filter((_, i) => i !== index))
-  }
-
-  async function submitIssue(e: FormEvent) {
-    e.preventDefault()
-    if (!target) return
-    if (!issueType || !description.trim()) {
-      setAlert({ type: 'danger', message: 'Please choose an issue type and describe the problem.' })
-      return
-    }
-    setSubmitting(true)
-    setAlert(null)
-    try {
-      const formData = new FormData()
-      formData.append('issueType', issueType)
-      formData.append('description', description.trim())
-      formData.append('bookingId', String(target.id))
-      files.forEach((file) => formData.append('attachments', file))
-
-      const res = await fetch(apiUrl(ENDPOINTS.customer.issues), {
-        method: 'POST',
-        headers: { ...authHeaders },
-        body: formData,
-      })
-      const data = await res.json()
-      if (res.ok && data.success) {
-        setTarget(null)
-        setAlert({ type: 'success', message: `Issue #${data.customerIssueId} submitted. Our staff will contact you.` })
-      } else {
-        setAlert({ type: 'danger', message: data.message || 'Could not submit the issue.' })
-      }
-    } catch {
-      setAlert({ type: 'danger', message: 'Could not connect to the server.' })
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
   const loadUseQr = useCallback(async (bookingId: number) => {
     setUseQrLoading(true)
     setUseQrError('')
@@ -284,7 +211,7 @@ export default function MyBookingsPassesPage() {
           <div className={styles.heading}>
             <span className={styles.eyebrow}>Account activity</span>
             <h1>My Bookings</h1>
-            <p>Use an active booking to enter, or report a problem against any booking.</p>
+            <p>View your bookings and display your QR code to enter.</p>
           </div>
 
           <div className="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
@@ -334,7 +261,6 @@ export default function MyBookingsPassesPage() {
             </div>
           </div>
 
-          {alert && <div className={`alert alert-${alert.type}`} role="alert" style={{ borderRadius: 12, fontSize: '0.88rem' }}>{alert.message}</div>}
           {error && <div className="alert alert-danger" role="alert" style={{ borderRadius: 12, fontSize: '0.88rem' }}>{error}</div>}
 
           {loading ? (
@@ -353,7 +279,6 @@ export default function MyBookingsPassesPage() {
                     showActions
                     canUse={status === 'active' || status === 'occupied'}
                     onUse={() => openUseBooking(b.bookingId)}
-                    onReport={() => openReport('booking', b.bookingId, `Booking #${b.bookingId}`)}
                   />
                 )
               })}
@@ -383,75 +308,6 @@ export default function MyBookingsPassesPage() {
           )}
         </div>
       </main>
-
-      {/* Report Issue modal */}
-      {target && (
-        <div className="modal d-block" style={{ background: 'rgba(0,0,0,0.45)' }} role="dialog" aria-modal="true">
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content rounded-4">
-              <form onSubmit={submitIssue}>
-                <div className="modal-header">
-                  <h5 className="modal-title">Report Issue — {target.label}</h5>
-                  <button type="button" className="btn-close" onClick={() => setTarget(null)} aria-label="Close" />
-                </div>
-                <div className="modal-body">
-                  <label className="form-label fw-semibold">Issue type <span className="text-danger">*</span></label>
-                  <select className="form-select mb-3" value={issueType} onChange={(e) => setIssueType(e.target.value)} required>
-                    <option value="" disabled>Select an issue type…</option>
-                    {ISSUE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                  </select>
-                  <label className="form-label fw-semibold">Description <span className="text-danger">*</span></label>
-                  <textarea
-                    className="form-control"
-                    rows={4}
-                    maxLength={1000}
-                    placeholder="Describe the problem so staff can help you…"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    required
-                  />
-
-                  <label className="form-label fw-semibold mt-3">
-                    📎 Attachments <span className="text-muted fw-normal">(optional, max 5 images/videos)</span>
-                  </label>
-                  <div
-                    className="border rounded p-3 text-center"
-                    style={{ background: '#f8fafc', cursor: 'pointer' }}
-                    onClick={() => reportFileInputRef.current?.click()}
-                  >
-                    <span style={{ fontSize: '1.2rem' }}>📁</span>
-                    <span className="d-block mt-1 small">Click to choose images or videos</span>
-                  </div>
-                  <input
-                    ref={reportFileInputRef}
-                    type="file"
-                    multiple
-                    accept="image/*,video/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => { handleIssueFiles(e.target.files); e.target.value = '' }}
-                  />
-                  {files.length > 0 && (
-                    <div className="d-flex flex-wrap gap-2 mt-2">
-                      {files.map((file, idx) => (
-                        <span key={`${file.name}-${idx}`} className="badge bg-light text-dark border d-inline-flex align-items-center gap-2" style={{ fontSize: '0.75rem' }}>
-                          {file.name}
-                          <button type="button" className="btn-close" style={{ fontSize: '0.55rem' }} onClick={() => removeIssueFile(idx)} aria-label="Remove file" />
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="modal-footer">
-                  <button type="button" className="btn btn-outline-secondary" onClick={() => setTarget(null)} disabled={submitting}>Cancel</button>
-                  <button type="submit" className="btn text-white" style={{ background: 'var(--sp-primary)' }} disabled={submitting}>
-                    {submitting ? 'Submitting…' : 'Submit Issue'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Use booking QR modal */}
       {useBookingId != null && (
@@ -511,16 +367,13 @@ function BookingCard({
   showActions,
   canUse,
   onUse,
-  onReport,
 }: {
   booking: BookingRecord
   showActions: boolean
   canUse?: boolean
   onUse?: () => void
-  onReport?: () => void
 }) {
   const meta = bookingMeta(b.status)
-  const isCheckedIn = String(b.status).toLowerCase() === 'occupied'
   const location = [b.slotCode, b.areaCode, b.floorName, b.buildingName].filter(Boolean).join(' · ')
 
   return (
@@ -555,11 +408,6 @@ function BookingCard({
           {canUse && onUse && (
             <button type="button" className="btn btn-outline-primary btn-sm rounded-pill px-3" onClick={onUse}>
               <i className="bi bi-qr-code me-1" />Use Booking
-            </button>
-          )}
-          {isCheckedIn && onReport && (
-            <button type="button" className="btn btn-outline-danger btn-sm rounded-pill px-3" onClick={onReport}>
-              <i className="bi bi-exclamation-triangle me-1" />Report Issue
             </button>
           )}
         </div>

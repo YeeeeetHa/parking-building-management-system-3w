@@ -21,19 +21,6 @@ import javax.persistence.EntityManagerFactory;
  */
 public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
 
-    private static final String SETTLED_PAYMENT_PREDICATE =
-            "UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED') AND p.transaction_type = 'CHARGE'";
-    private static final String SETTLED_LEDGER_STATUS =
-            "UPPER(BTRIM(p.status)) IN ('PAID','COLLECTED','VERIFIED','REFUNDED')";
-    private static final String SOURCE_EXPRESSION =
-            "'STANDARD_BOOKING'";
-    private static final String PAYMENT_SOURCE_EXPRESSION =
-            "COALESCE(NULLIF(UPPER(BTRIM(p.revenue_source)),'')," + SOURCE_EXPRESSION + ")";
-    private static final String CORE_PAYMENT_AMOUNT =
-            "CASE WHEN COALESCE(p.net_amount,0) > COALESCE(p.overdue_fee,0) "
-            + "THEN COALESCE(p.net_amount,0) - COALESCE(p.overdue_fee,0) ELSE 0 END";
-    private static final String OVERDUE_PAYMENT_AMOUNT = "COALESCE(p.overdue_fee,0)";
-
     private static final String BOOKING_FACILITY_JOINS =
             " LEFT JOIN vehicle bv ON bv.vehicle_id = b.vehicle_id"
             + " LEFT JOIN parking_slot s ON s.slot_id = b.slot_id"
@@ -50,23 +37,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             + " LEFT JOIN floor f ON f.floor_id = a.floor_id"
             + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = "
             + "COALESCE(v.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id)";
-
-    private static final String PAYMENT_RELATIONS =
-            " LEFT JOIN payment parent_p ON parent_p.payment_id = p.parent_payment_id"
-            + " LEFT JOIN ticket t ON t.ticket_id = COALESCE(p.ticket_id, parent_p.ticket_id)"
-            + " LEFT JOIN booking b ON b.booking_id = COALESCE(p.booking_id, parent_p.booking_id, t.booking_id)"
-            + " LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id)"
-            + " LEFT JOIN customer c ON c.customer_id = COALESCE(b.customer_id, v.customer_id)"
-            + " LEFT JOIN parking_slot s ON b.slot_id = s.slot_id"
-            + " LEFT JOIN parking_area a ON a.area_id = s.area_id"
-            + " LEFT JOIN floor f ON f.floor_id = a.floor_id"
-            + " LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = "
-            + "COALESCE(v.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id)";
-
-    private static final String ADJUSTMENT_FROM =
-            " FROM payment p"
-            + " LEFT JOIN operational_exception oe ON oe.exception_id = p.exception_id"
-            + PAYMENT_RELATIONS;
 
     public AnalyticsJpaController(EntityManagerFactory emf) {
         super(emf);
@@ -91,7 +61,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             }
             addOptions(result.vehicleTypes, nativeRows(em,
                     "SELECT vehicle_type_id, type_name FROM vehicle_type WHERE is_active = TRUE ORDER BY type_name"));
-            Collections.addAll(result.revenueSources, "STANDARD_BOOKING", "OVERDUE_FEE", "REFUND");
             return result;
         });
     }
@@ -106,7 +75,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             loadSessionMetrics(em, filter, data);
             loadActiveVehicles(em, filter, data.activeVehicles);
             loadOperationalSignals(em, filter, data.operationalSignals);
-            loadRevenueMetrics(em, filter, data.revenue);
             loadVehicleBreakdown(em, filter, data.vehicleTypes);
             loadRecentActivities(em, filter, data.activities);
             return data;
@@ -122,13 +90,10 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         return withEm(em -> {
             ReportData report = new ReportData(filter);
             loadReportSummary(em, filter, report);
-            loadRevenueMetrics(em, filter, report.revenue);
             loadTimeBreakdowns(em, filter, report);
             loadComparisonBreakdowns(em, filter, report);
             loadSelectedComparison(em, filter, comparisonMode, firstPeriod, secondPeriod, report.selectedComparison);
             loadNamedBreakdowns(em, filter, report);
-            loadPaymentStatuses(em, filter, report.paymentStatuses);
-            loadTransactionHistory(em, filter, report.transactionHistory);
             report.slotUtilizationRate = calculateUtilization(em, filter);
             return report;
         });
@@ -161,30 +126,10 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
                 + "FROM ticket t" + TICKET_RELATIONS
                 + " WHERE t.entry_time >= ? AND t.entry_time < ?" + visitFilters, visitParams));
 
-        List<Object> refundParams = dateParams(filter);
-        String refundFilters = adjustmentFilters(filter, refundParams);
-        signals.refundedCustomers = toInt(nativeScalar(em,
-                "SELECT COUNT(DISTINCT COALESCE(CAST(c.customer_id AS varchar(30)), "
-                + "NULLIF(LOWER(BTRIM(c.email)), '')))" + ADJUSTMENT_FROM
-                + " WHERE p.payment_time >= ? AND p.payment_time < ? "
-                + "AND UPPER(BTRIM(p.transaction_type)) = 'REFUND' AND " + SETTLED_LEDGER_STATUS
-                + refundFilters, refundParams));
-
         signals.blacklistedAccounts = countFiltered(em, filter,
                 "SELECT COUNT(DISTINCT bl.blacklist_id) FROM blacklist_entry bl "
                 + "LEFT JOIN booking b ON b.booking_id = bl.booking_id" + BOOKING_FACILITY_JOINS
                 + " WHERE bl.created_at >= ? AND bl.created_at < ?");
-        signals.customerDebts = 0;
-        signals.issues = countFiltered(em, filter,
-                "SELECT COUNT(DISTINCT sc.case_id) FROM support_case sc "
-                + "LEFT JOIN ticket t ON t.ticket_id = sc.ticket_id "
-                + "LEFT JOIN booking b ON b.booking_id = COALESCE(sc.booking_id, t.booking_id) "
-                + "LEFT JOIN vehicle v ON v.vehicle_id = COALESCE(t.vehicle_id, b.vehicle_id) "
-                + "LEFT JOIN parking_slot s ON s.slot_id = b.slot_id "
-                + "LEFT JOIN parking_area a ON a.area_id = s.area_id "
-                + "LEFT JOIN floor f ON f.floor_id = a.floor_id "
-                + "LEFT JOIN vehicle_type vt ON vt.vehicle_type_id = COALESCE(v.vehicle_type_id, s.vehicle_type_id, a.vehicle_type_id) "
-                + "WHERE UPPER(BTRIM(sc.case_category)) = 'ISSUE' AND sc.created_at >= ? AND sc.created_at < ?");
         signals.feedbacks = countFiltered(em, filter,
                 "SELECT COUNT(DISTINCT sc.case_id) FROM support_case sc "
                 + "LEFT JOIN customer cust ON cust.customer_id = sc.customer_id "
@@ -362,44 +307,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         }
     }
 
-    private void loadRevenueMetrics(EntityManager em, AnalyticsFilter filter, RevenueMetrics revenue) {
-        String source = filter.getRevenueSource();
-        if (source == null || "STANDARD_BOOKING".equals(source) || "OVERDUE_FEE".equals(source)) {
-            Object[] paid = settledPaymentRevenue(em, filter);
-            revenue.bookingTransactions = toInt(paid[0]);
-            revenue.bookingAmount = toBigDecimal(paid[1]);
-        }
-        revenue.settledTransactions = revenue.bookingTransactions;
-        revenue.settledAmount = revenue.bookingAmount;
-
-        List<Object> params = dateParams(filter);
-        String filters = adjustmentFilters(filter, params);
-        Object[] adjustments = nativeSingleRow(em,
-                "SELECT "
-                + "COALESCE(SUM(CASE WHEN UPPER(BTRIM(p.transaction_type)) = 'REFUND' THEN ABS(p.net_amount) ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN UPPER(BTRIM(p.transaction_type)) = 'FINE_ADJUSTMENT' THEN p.net_amount ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN UPPER(BTRIM(p.transaction_type)) = 'REFUND' THEN 1 ELSE 0 END), 0), "
-                + "COALESCE(SUM(CASE WHEN UPPER(BTRIM(p.transaction_type)) = 'FINE_ADJUSTMENT' THEN 1 ELSE 0 END), 0)"
-                + ADJUSTMENT_FROM
-                + " WHERE p.payment_time >= ? AND p.payment_time < ? "
-                + "AND UPPER(BTRIM(p.transaction_type)) IN ('REFUND', 'FINE_ADJUSTMENT') "
-                + "AND " + SETTLED_LEDGER_STATUS + filters,
-                params);
-        revenue.refundAmount = toBigDecimal(adjustments[0]);
-        revenue.adjustmentAmount = toBigDecimal(adjustments[1]);
-        revenue.refundCount = toInt(adjustments[2]);
-        revenue.adjustmentCount = toInt(adjustments[3]);
-    }
-
-    private Object[] settledPaymentRevenue(EntityManager em, AnalyticsFilter filter) {
-        List<Object> params = dateParams(filter);
-        String filters = revenuePaymentFilters(filter, params);
-        return nativeSingleRow(em,
-                "SELECT COUNT(*), COALESCE(SUM(" + paymentAmountExpression(filter) + "), 0) "
-                + "FROM payment p" + PAYMENT_RELATIONS
-                + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE + filters, params);
-    }
-
     private void loadVehicleBreakdown(EntityManager em, AnalyticsFilter filter, List<NamedMetricRow> target) {
         List<Object> params = dateParams(filter);
         String filters = ticketFilters(filter, params);
@@ -412,9 +319,9 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     }
 
     private void loadTimeBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
-        loadTimeBreakdown(em, filter, "DAY", report.nonMonthlyPassByDay, report.monthlyPassByDay, report.byDay);
-        loadTimeBreakdown(em, filter, "WEEK", report.nonMonthlyPassByWeek, report.monthlyPassByWeek, report.byWeek);
-        loadTimeBreakdown(em, filter, "MONTH", report.nonMonthlyPassByMonth, report.monthlyPassByMonth, report.byMonth);
+        loadTimeBreakdown(em, filter, "DAY", report.byDay);
+        loadTimeBreakdown(em, filter, "WEEK", report.byWeek);
+        loadTimeBreakdown(em, filter, "MONTH", report.byMonth);
     }
 
     private void loadComparisonBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
@@ -437,10 +344,9 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
             LocalDate start, LocalDate end, String[] labels, List<TimeMetricRow> target) {
         AnalyticsFilter comparisonFilter = new AnalyticsFilter(start, end,
                 filter.getBuildingId(), filter.getFloorId(), filter.getAreaId(),
-                filter.getVehicleTypeId(), filter.getRevenueSource(), true);
+                filter.getVehicleTypeId(), true);
         List<TimeMetricRow> combined = new ArrayList<TimeMetricRow>();
-        loadTimeBreakdown(em, comparisonFilter, grouping, new ArrayList<TimeMetricRow>(),
-                new ArrayList<TimeMetricRow>(), combined);
+        loadTimeBreakdown(em, comparisonFilter, grouping, combined);
         Map<String, TimeMetricRow> byLabel = new TreeMap<String, TimeMetricRow>();
         for (TimeMetricRow row : combined) byLabel.put(row.label, row);
         for (String label : labels) {
@@ -493,84 +399,19 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         }
         AnalyticsFilter periodFilter = new AnalyticsFilter(start, end,
                 filter.getBuildingId(), filter.getFloorId(), filter.getAreaId(),
-                filter.getVehicleTypeId(), filter.getRevenueSource(), true);
+                filter.getVehicleTypeId(), true);
         List<TimeMetricRow> combined = new ArrayList<TimeMetricRow>();
-        loadTimeBreakdown(em, periodFilter, grouping, new ArrayList<TimeMetricRow>(),
-                new ArrayList<TimeMetricRow>(), combined);
+        loadTimeBreakdown(em, periodFilter, grouping, combined);
         for (TimeMetricRow row : combined) {
             if (label.equals(row.label)) return row;
         }
         return new TimeMetricRow(label, 0, BigDecimal.ZERO);
     }
 
-    private void loadTransactionHistory(EntityManager em, AnalyticsFilter filter, List<TransactionHistoryRow> target) {
-        List<Object> paymentParams = dateParams(filter);
-        String paymentFilters = revenuePaymentFilters(filter, paymentParams);
-        addTransactionHistoryRows(target, nativeRows(em,
-                "SELECT 'PAYMENT-' || CAST(p.payment_id AS varchar(20)), 'PAYMENT', "
-                + "TO_CHAR(p.payment_time, 'YYYY-MM-DD HH24:MI:SS'), UPPER(BTRIM(p.status)), "
-                + "COALESCE(p.net_amount, 0), COALESCE(NULLIF(c.name,''), 'Customer'), "
-                + "COALESCE(NULLIF(v.license_plate,''), '-'), "
-                + "CONCAT('Payment #', p.payment_id, ', ', p.revenue_source, "
-                + "  CASE WHEN t.ticket_id IS NOT NULL THEN CONCAT(', ticket ', COALESCE(t.ticket_code, CAST(t.ticket_id AS varchar(20)))) "
-                + "       WHEN b.booking_id IS NOT NULL THEN CONCAT(', booking #', b.booking_id) "
-                + "       ELSE '' END) "
-                + "FROM payment p" + PAYMENT_RELATIONS
-                + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE + paymentFilters,
-                paymentParams));
-
-        String source = filter.getRevenueSource();
-        if (source == null || "REFUND".equals(source) || "ADJUSTMENT".equals(source)) {
-            List<Object> adjParams = dateParams(filter);
-            StringBuilder adjSql = new StringBuilder(
-                    "SELECT 'ADJ-' || CAST(p.payment_id AS varchar(20)), "
-                    + "CASE WHEN UPPER(BTRIM(p.transaction_type)) = 'REFUND' THEN 'REFUND' ELSE 'ADJUSTMENT' END, "
-                    + "TO_CHAR(p.payment_time, 'YYYY-MM-DD HH24:MI:SS'), UPPER(BTRIM(p.status)), COALESCE(p.net_amount, 0), "
-                    + "COALESCE(NULLIF(c.name,''), 'Customer'), "
-                    + "COALESCE(NULLIF(v.license_plate,''), '-'), "
-                    + "CONCAT(UPPER(BTRIM(p.transaction_type)), ' #', p.payment_id, ', note: ', COALESCE(p.note, 'N/A'), "
-                    + "  ', reason: ', COALESCE(oe.refund_reason, 'Manual adjustment'))"
-                    + ADJUSTMENT_FROM
-                    + " WHERE p.payment_time >= ? AND p.payment_time < ? "
-                    + "AND UPPER(BTRIM(p.transaction_type)) IN ('REFUND', 'FINE_ADJUSTMENT') "
-                    + "AND " + SETTLED_LEDGER_STATUS);
-            appendFacilityFilters(adjSql, adjParams, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
-            if ("REFUND".equals(source)) {
-                adjSql.append(" AND UPPER(BTRIM(p.transaction_type)) = 'REFUND'");
-            } else if ("ADJUSTMENT".equals(source)) {
-                adjSql.append(" AND UPPER(BTRIM(p.transaction_type)) = 'FINE_ADJUSTMENT'");
-            }
-            addTransactionHistoryRows(target, nativeRows(em, adjSql.toString(), adjParams));
-        }
-
-        Collections.sort(target, new Comparator<TransactionHistoryRow>() {
-            @Override
-            public int compare(TransactionHistoryRow first, TransactionHistoryRow second) {
-                int time = second.createdAt.compareTo(first.createdAt);
-                return time != 0 ? time : second.id.compareTo(first.id);
-            }
-        });
-        if (target.size() > 100) target.subList(100, target.size()).clear();
-    }
-
-    private void addTransactionHistoryRows(List<TransactionHistoryRow> target, List<Object[]> rows) {
-        for (Object[] row : rows) {
-            target.add(new TransactionHistoryRow(toStr(row[0]), toStr(row[1]), toStr(row[2]),
-                    toStr(row[3]), toBigDecimal(row[4]), toStr(row[5]), toStr(row[6]), toStr(row[7])));
-        }
-    }
-
     private void loadTimeBreakdown(EntityManager em, AnalyticsFilter filter, String grouping,
-            List<TimeMetricRow> nonMonthlyPass, List<TimeMetricRow> monthlyPass, List<TimeMetricRow> combined) {
-        String source = filter.getRevenueSource();
-        if (!"REFUND".equals(source) && !"ADJUSTMENT".equals(source)) {
-            String expression = timeExpression("p.payment_time", grouping);
-            nonMonthlyPass.addAll(paymentRows(em, filter, expression, expression));
-        }
-        List<TimeMetricRow> rows = new ArrayList<TimeMetricRow>();
-        rows.addAll(nonMonthlyPass);
-        rows.addAll(monthlyPass);
-        combined.addAll(mergeTimeRows(rows));
+            List<TimeMetricRow> combined) {
+        String expression = timeExpression("t.entry_time", grouping);
+        combined.addAll(ticketTimeRows(em, filter, expression, expression));
     }
 
     private String timeExpression(String column, String grouping) {
@@ -646,19 +487,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
                 + "WHERE t.check_out_time >= ? AND t.check_out_time < ? " + checkOutFilters
                 + ") visits ORDER BY created_at DESC LIMIT 100", visitParams));
 
-        List<Object> activityPaymentParams = dateParams(filter);
-        StringBuilder activityPaymentSql = new StringBuilder(
-                "SELECT 'PAYMENT-' || CAST(p.payment_id AS varchar(20)), 'OPERATIONS', "
-                + "'PAYMENT_' || UPPER(BTRIM(p.status)), 'Payment', CAST(p.payment_id AS varchar(20)), "
-                + "'Payment ' || LOWER(BTRIM(p.status)), CONCAT('Amount ', p.net_amount, ', source ', p.revenue_source), "
-                + "COALESCE(NULLIF(st.name,''), NULLIF(c.name,''), 'Customer/System'), TO_CHAR(p.payment_time, 'YYYY-MM-DD HH24:MI:SS') "
-                + "FROM payment p" + PAYMENT_RELATIONS
-                + " LEFT JOIN staff st ON st.staff_id = COALESCE(p.verified_by_staff_id, p.collected_by_staff_id) "
-                + "WHERE p.payment_time >= ? AND p.payment_time < ? ");
-        appendFacilityFilters(activityPaymentSql, activityPaymentParams, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
-        activityPaymentSql.append(" ORDER BY p.payment_time DESC LIMIT 100");
-        addActivityRows(target, nativeRows(em, activityPaymentSql.toString(), activityPaymentParams));
-
         Collections.sort(target, new Comparator<ActivityRow>() {
             @Override
             public int compare(ActivityRow first, ActivityRow second) {
@@ -689,124 +517,56 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         return "OPERATIONS";
     }
 
-    private List<TimeMetricRow> paymentRows(EntityManager em, AnalyticsFilter filter, String labelExpr, String groupExpr) {
+    private List<TimeMetricRow> ticketTimeRows(EntityManager em, AnalyticsFilter filter, String labelExpr, String groupExpr) {
         List<Object> params = dateParams(filter);
-        String filters = revenuePaymentFilters(filter, params);
+        String filters = ticketFilters(filter, params);
         List<TimeMetricRow> result = new ArrayList<TimeMetricRow>();
         for (Object[] row : nativeRows(em,
-                "SELECT " + labelExpr + ", COUNT(*), COALESCE(SUM(" + paymentAmountExpression(filter) + "), 0) "
-                + "FROM payment p" + PAYMENT_RELATIONS
-                + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE
-                + filters + " GROUP BY " + groupExpr + " ORDER BY " + groupExpr, params)) {
-            result.add(new TimeMetricRow(toStr(row[0]), toInt(row[1]), toBigDecimal(row[2])));
-        }
-        return result;
-    }
-
-    private List<TimeMetricRow> mergeTimeRows(List<TimeMetricRow> rows) {
-        List<TimeMetricRow> result = new ArrayList<TimeMetricRow>();
-        for (NamedMetricRow row : mergeNamedRows(rows)) {
-            result.add(new TimeMetricRow(row.label, row.count, row.revenue));
+                "SELECT " + labelExpr + ", COUNT(*) "
+                + "FROM ticket t" + TICKET_RELATIONS
+                + " WHERE t.entry_time >= ? AND t.entry_time < ?" + filters
+                + " GROUP BY " + groupExpr + " ORDER BY " + groupExpr, params)) {
+            result.add(new TimeMetricRow(toStr(row[0]), toInt(row[1]), BigDecimal.ZERO));
         }
         return result;
     }
 
     private void loadNamedBreakdowns(EntityManager em, AnalyticsFilter filter, ReportData report) {
-        report.bySource.addAll(paymentSourceRows(em, filter));
-        String source = filter.getRevenueSource();
-        if ((source == null || "REFUND".equals(source)) && report.revenue.refundCount > 0) {
-            report.bySource.add(new NamedMetricRow("REFUND", report.revenue.refundCount, report.revenue.refundAmount.negate()));
-        }
-        if ((source == null || "ADJUSTMENT".equals(source)) && report.revenue.adjustmentCount > 0) {
-            report.bySource.add(new NamedMetricRow("ADJUSTMENT", report.revenue.adjustmentCount, report.revenue.adjustmentAmount));
-        }
-        List<NamedMetricRow> vehicleRows = namedPaymentRows(em, filter, "COALESCE(vt.type_name, 'Unknown')");
-        List<NamedMetricRow> floorRows = namedPaymentRows(em, filter, "COALESCE(NULLIF(f.name, ''), f.floor_code, 'Booking floor unavailable')");
+        List<NamedMetricRow> vehicleRows = namedTicketRows(em, filter, "COALESCE(vt.type_name, 'Unknown')");
+        List<NamedMetricRow> floorRows = namedTicketRows(em, filter, "COALESCE(NULLIF(f.name, ''), f.floor_code, 'Booking floor unavailable')");
         report.byVehicleType.addAll(mergeNamedRows(vehicleRows));
         report.byFloor.addAll(mergeNamedRows(floorRows));
     }
 
     private void addNamedRows(List<NamedMetricRow> target, List<Object[]> rows) {
         for (Object[] row : rows) {
-            target.add(new NamedMetricRow(toStr(row[0]), toInt(row[1]), toBigDecimal(row[2])));
+            target.add(new NamedMetricRow(toStr(row[0]), toInt(row[1]), BigDecimal.ZERO));
         }
     }
 
     private List<NamedMetricRow> mergeNamedRows(List<? extends NamedMetricRow> rows) {
-        Map<String, Object[]> totals = new TreeMap<String, Object[]>();
+        Map<String, Integer> totals = new TreeMap<String, Integer>();
         for (NamedMetricRow row : rows) {
-            Object[] total = totals.get(row.label);
-            if (total == null) {
-                totals.put(row.label, new Object[]{Integer.valueOf(row.count), row.revenue});
-            } else {
-                total[0] = Integer.valueOf(((Integer) total[0]).intValue() + row.count);
-                total[1] = ((BigDecimal) total[1]).add(row.revenue);
-            }
+            Integer total = totals.get(row.label);
+            totals.put(row.label, Integer.valueOf((total == null ? 0 : total.intValue()) + row.count));
         }
         List<NamedMetricRow> result = new ArrayList<NamedMetricRow>(totals.size());
-        for (Map.Entry<String, Object[]> entry : totals.entrySet()) {
-            Object[] total = entry.getValue();
-            result.add(new NamedMetricRow(entry.getKey(), ((Integer) total[0]).intValue(), (BigDecimal) total[1]));
+        for (Map.Entry<String, Integer> entry : totals.entrySet()) {
+            result.add(new NamedMetricRow(entry.getKey(), entry.getValue().intValue(), BigDecimal.ZERO));
         }
         return result;
     }
 
-    private List<NamedMetricRow> namedPaymentRows(EntityManager em, AnalyticsFilter filter, String expr) {
+    private List<NamedMetricRow> namedTicketRows(EntityManager em, AnalyticsFilter filter, String expr) {
         List<Object> params = dateParams(filter);
-        String filters = revenuePaymentFilters(filter, params);
+        String filters = ticketFilters(filter, params);
         List<NamedMetricRow> result = new ArrayList<NamedMetricRow>();
         addNamedRows(result, nativeRows(em,
-                "SELECT " + expr + ", COUNT(*), COALESCE(SUM(" + paymentAmountExpression(filter) + "), 0) "
-                + "FROM payment p" + PAYMENT_RELATIONS
-                + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE
-                + filters + " GROUP BY " + expr + " ORDER BY " + expr, params));
+                "SELECT " + expr + ", COUNT(*) "
+                + "FROM ticket t" + TICKET_RELATIONS
+                + " WHERE t.entry_time >= ? AND t.entry_time < ?" + filters
+                + " GROUP BY " + expr + " ORDER BY " + expr, params));
         return result;
-    }
-
-    private List<NamedMetricRow> paymentSourceRows(EntityManager em, AnalyticsFilter filter) {
-        List<NamedMetricRow> result = new ArrayList<NamedMetricRow>();
-        String source = filter.getRevenueSource();
-        if (source == null || "STANDARD_BOOKING".equals(source)) {
-            List<Object> params = dateParams(filter);
-            StringBuilder filters = new StringBuilder();
-            appendFacilityFilters(filters, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
-            filters.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('REFUND', 'ADJUSTMENT')");
-            if (source != null) {
-                filters.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" = ?");
-                params.add(source);
-            }
-            addNamedRows(result, nativeRows(em,
-                    "SELECT " + PAYMENT_SOURCE_EXPRESSION + ", COUNT(*), COALESCE(SUM(" + CORE_PAYMENT_AMOUNT + "), 0) "
-                    + "FROM payment p" + PAYMENT_RELATIONS
-                    + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE + filters
-                    + " GROUP BY " + PAYMENT_SOURCE_EXPRESSION + " ORDER BY " + PAYMENT_SOURCE_EXPRESSION, params));
-        }
-        if (source == null || "OVERDUE_FEE".equals(source)) {
-            List<Object> params = dateParams(filter);
-            StringBuilder filters = new StringBuilder();
-            appendFacilityFilters(filters, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
-            Object[] overdue = nativeSingleRow(em,
-                    "SELECT COUNT(*), COALESCE(SUM(" + OVERDUE_PAYMENT_AMOUNT + "), 0) "
-                    + "FROM payment p" + PAYMENT_RELATIONS
-                    + " WHERE p.payment_time >= ? AND p.payment_time < ? AND " + SETTLED_PAYMENT_PREDICATE
-                    + " AND " + OVERDUE_PAYMENT_AMOUNT + " > 0" + filters, params);
-            if (toInt(overdue[0]) > 0) {
-                result.add(new NamedMetricRow("OVERDUE_FEE", toInt(overdue[0]), toBigDecimal(overdue[1])));
-            }
-        }
-        return result;
-    }
-
-    private void loadPaymentStatuses(EntityManager em, AnalyticsFilter filter, List<NamedMetricRow> target) {
-        List<Object> params = dateParams(filter);
-        String filters = revenuePaymentFilters(filter, params);
-        for (Object[] row : nativeRows(em,
-                "SELECT COALESCE(NULLIF(UPPER(BTRIM(p.status)), ''), 'UNKNOWN'), COUNT(*), 0 "
-                + "FROM payment p" + PAYMENT_RELATIONS
-                + " WHERE p.payment_time >= ? AND p.payment_time < ?" + filters
-                + " GROUP BY COALESCE(NULLIF(UPPER(BTRIM(p.status)), ''), 'UNKNOWN') ORDER BY COUNT(*) DESC", params)) {
-            target.add(new NamedMetricRow(toStr(row[0]), toInt(row[1]), BigDecimal.ZERO));
-        }
     }
 
     private BigDecimal calculateUtilization(EntityManager em, AnalyticsFilter filter) {
@@ -846,45 +606,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     private String ticketFilters(AnalyticsFilter filter, List<Object> params) {
         StringBuilder sql = new StringBuilder();
         appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
-        if (filter.getRevenueSource() != null) {
-            sql.append(" AND ").append(SOURCE_EXPRESSION).append(" = ?");
-            params.add(filter.getRevenueSource());
-        }
-        return sql.toString();
-    }
-
-    private String revenuePaymentFilters(AnalyticsFilter filter, List<Object> params) {
-        StringBuilder sql = new StringBuilder();
-        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
-        String source = filter.getRevenueSource();
-        if (source == null) {
-            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('REFUND', 'ADJUSTMENT')");
-        } else if ("STANDARD_BOOKING".equals(source)) {
-            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" = ?");
-            params.add(source);
-        } else if ("OVERDUE_FEE".equals(source)) {
-            sql.append(" AND ").append(PAYMENT_SOURCE_EXPRESSION).append(" NOT IN ('REFUND', 'ADJUSTMENT')")
-                    .append(" AND ").append(OVERDUE_PAYMENT_AMOUNT).append(" > 0");
-        } else {
-            sql.append(" AND 1=0");
-        }
-        return sql.toString();
-    }
-
-    private static String paymentAmountExpression(AnalyticsFilter filter) {
-        String source = filter.getRevenueSource();
-        if ("OVERDUE_FEE".equals(source)) return OVERDUE_PAYMENT_AMOUNT;
-        if ("STANDARD_BOOKING".equals(source)) return CORE_PAYMENT_AMOUNT;
-        return "COALESCE(p.net_amount, 0)";
-    }
-
-    private String adjustmentFilters(AnalyticsFilter filter, List<Object> params) {
-        StringBuilder sql = new StringBuilder();
-        appendFacilityFilters(sql, params, filter, "f.building_id", "f.floor_id", "a.area_id", "vt.vehicle_type_id");
-        String source = filter.getRevenueSource();
-        if ("REFUND".equals(source)) sql.append(" AND UPPER(BTRIM(p.transaction_type)) = 'REFUND'");
-        else if ("ADJUSTMENT".equals(source)) sql.append(" AND UPPER(BTRIM(p.transaction_type)) = 'FINE_ADJUSTMENT'");
-        else if (source != null) sql.append(" AND 1=0");
         return sql.toString();
     }
 
@@ -935,7 +656,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         public final List<FloorOption> floors = new ArrayList<FloorOption>();
         public final List<AreaOption> areas = new ArrayList<AreaOption>();
         public final List<Option> vehicleTypes = new ArrayList<Option>();
-        public final List<String> revenueSources = new ArrayList<String>();
         public final boolean buildingSupported = true;
         public final String buildingNote = "";
     }
@@ -971,26 +691,12 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     }
 
     public static final class OperationalSignals {
-        public int visitedVehicles, refundedCustomers, blacklistedAccounts, customerDebts, issues, feedbacks;
+        public int visitedVehicles, blacklistedAccounts, feedbacks;
     }
 
     public static final class SessionMetrics {
         public int total, active, completed;
         public BigDecimal averageDurationMinutes = BigDecimal.ZERO;
-    }
-
-    public static final class MonthlyPassMetrics {
-        public int purchased, active;
-    }
-
-    public static final class RevenueMetrics {
-        public int bookingTransactions, monthlyPassTransactions, monthlyPassPurchases, monthlyPassRenewals,
-                settledTransactions, refundCount, adjustmentCount;
-        public BigDecimal bookingAmount = BigDecimal.ZERO;
-        public BigDecimal monthlyPassAmount = BigDecimal.ZERO;
-        public BigDecimal settledAmount = BigDecimal.ZERO;
-        public BigDecimal refundAmount = BigDecimal.ZERO;
-        public BigDecimal adjustmentAmount = BigDecimal.ZERO;
     }
 
     public static final class ReservationMetrics {
@@ -1005,8 +711,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         public final SlotMetrics slots = new SlotMetrics();
         public final ReservationMetrics reservations = new ReservationMetrics();
         public final SessionMetrics sessions = new SessionMetrics();
-        public final RevenueMetrics revenue = new RevenueMetrics();
-        public final MonthlyPassMetrics monthlyPasses = new MonthlyPassMetrics();
         public final List<ZoneRow> zones = new ArrayList<ZoneRow>();
         public final List<NamedMetricRow> vehicleTypes = new ArrayList<NamedMetricRow>();
         public final List<NamedMetricRow> registeredVehicleTypes = new ArrayList<NamedMetricRow>();
@@ -1023,25 +727,15 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         public int totalSessions, activeSessions, completedSessions;
         public BigDecimal averageDurationMinutes = BigDecimal.ZERO;
         public BigDecimal slotUtilizationRate = BigDecimal.ZERO;
-        public final RevenueMetrics revenue = new RevenueMetrics();
-        public final List<TimeMetricRow> nonMonthlyPassByDay = new ArrayList<TimeMetricRow>();
-        public final List<TimeMetricRow> nonMonthlyPassByWeek = new ArrayList<TimeMetricRow>();
-        public final List<TimeMetricRow> nonMonthlyPassByMonth = new ArrayList<TimeMetricRow>();
-        public final List<TimeMetricRow> monthlyPassByDay = new ArrayList<TimeMetricRow>();
-        public final List<TimeMetricRow> monthlyPassByWeek = new ArrayList<TimeMetricRow>();
-        public final List<TimeMetricRow> monthlyPassByMonth = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> comparisonByDay = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> comparisonByMonth = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> comparisonByYear = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> selectedComparison = new ArrayList<TimeMetricRow>();
-        public final List<TransactionHistoryRow> transactionHistory = new ArrayList<TransactionHistoryRow>();
         public final List<TimeMetricRow> byDay = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> byWeek = new ArrayList<TimeMetricRow>();
         public final List<TimeMetricRow> byMonth = new ArrayList<TimeMetricRow>();
-        public final List<NamedMetricRow> bySource = new ArrayList<NamedMetricRow>();
         public final List<NamedMetricRow> byVehicleType = new ArrayList<NamedMetricRow>();
         public final List<NamedMetricRow> byFloor = new ArrayList<NamedMetricRow>();
-        public final List<NamedMetricRow> paymentStatuses = new ArrayList<NamedMetricRow>();
         public ReportData(AnalyticsFilter filter) {
             startDate = filter.getStartDate().toString();
             endDate = filter.getEndDate().toString();
@@ -1060,15 +754,14 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
     public static class NamedMetricRow {
         public final String label;
         public final int count;
-        public final BigDecimal revenue;
-        public NamedMetricRow(String label, int count, BigDecimal revenue) {
-            this.label = label; this.count = count; this.revenue = revenue;
+        public NamedMetricRow(String label, int count, BigDecimal unused) {
+            this.label = label; this.count = count;
         }
     }
 
     public static final class TimeMetricRow extends NamedMetricRow {
-        public TimeMetricRow(String label, int count, BigDecimal revenue) {
-            super(label, count, revenue);
+        public TimeMetricRow(String label, int count, BigDecimal unused) {
+            super(label, count, unused);
         }
     }
 
@@ -1088,16 +781,6 @@ public class AnalyticsJpaController extends BaseJpaDao<Object, Integer> {
         public ActiveVehicleRow(int ticketId, String licensePlate, String slotCode, String checkInTime) {
             this.ticketId = ticketId; this.licensePlate = licensePlate;
             this.slotCode = slotCode; this.checkInTime = checkInTime;
-        }
-    }
-
-    public static final class TransactionHistoryRow {
-        public final String id, type, createdAt, status, customer, licensePlate, detail;
-        public final BigDecimal amount;
-        public TransactionHistoryRow(String id, String type, String createdAt, String status,
-                BigDecimal amount, String customer, String licensePlate, String detail) {
-            this.id = id; this.type = type; this.createdAt = createdAt; this.status = status;
-            this.amount = amount; this.customer = customer; this.licensePlate = licensePlate; this.detail = detail;
         }
     }
 }

@@ -12,7 +12,6 @@ import {
 import {
   analyticsQuery,
   defaultAnalyticsFilters,
-  formatVnd,
   type AnalyticsFilterOptions,
   type AnalyticsFilters,
 } from './analytics'
@@ -27,25 +26,13 @@ type DashboardData = {
     buildings: number
     floors: number
     zones: number
-    passTypes: number
     vehicleTypes: number
     customerAccounts: number
     staffAccounts: number
   }
   operationalSignals: {
-    refundedCustomers: number
     blacklistedAccounts: number
-    customerDebts: number
-    issues: number
     feedbacks: number
-  }
-  revenue: {
-    bookingTransactions: number
-    bookingAmount: number
-    monthlyPassTransactions: number
-    monthlyPassAmount: number
-    settledTransactions: number
-    settledAmount: number
   }
   slots: {
     total: number
@@ -63,7 +50,7 @@ type DashboardData = {
     overdue: number
   }
   sessions: { total: number; active: number; completed: number }
-  registeredVehicleTypes?: Array<{ label: string; count: number; revenue: number }>
+  registeredVehicleTypes?: Array<{ label: string; count: number }>
   activeVehicles: ActiveVehicleItem[]
 }
 
@@ -93,7 +80,7 @@ export default function DashboardPage() {
     }
     setLoading(true)
     try {
-      const query = analyticsQuery({ ...selectedFilters, revenueSource: '' })
+      const query = analyticsQuery(selectedFilters)
       setData(await requestJson<DashboardData>(`${ENDPOINTS.dashboard.staff}?${query}`))
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Dashboard data failed to load.')
@@ -132,7 +119,7 @@ export default function DashboardPage() {
       <header className="sp-page-header">
         <div>
           <h1>System Overview</h1>
-          <p>Operational and financial metrics from live sessions and verified payments.</p>
+          <p>Operational metrics from live sessions and parking reservations.</p>
         </div>
       </header>
 
@@ -162,7 +149,6 @@ export default function DashboardPage() {
           onChange={setFilters}
           onReset={resetFilters}
           onSubmit={(selectedFilters) => void loadDashboard(selectedFilters)}
-          showRevenueSource={false}
         />
 
         {!data && loading && <div className="sp-loading-state"><span className="spinner-border spinner-border-sm" /> Loading dashboard...</div>}
@@ -170,22 +156,6 @@ export default function DashboardPage() {
         {data && (
           <div className="sp-dashboard-filtered-content">
           <section className="sp-visual-stat-grid sp-dashboard-stat-grid">
-            <Link className="sp-dashboard-card-link" to="/admin/reports">
-              <article className="sp-visual-stat sp-tone-amber sp-revenue-overview-stat">
-                <div className="sp-visual-stat-icon"><i className="bi bi-wallet2" /></div>
-                <div className="sp-visual-stat-copy">
-                  <span>Total revenue</span>
-                  <strong>{formatVnd(data.revenue.settledAmount)}</strong>
-                  <small>of income in this period.</small>
-                  <div className="sp-revenue-overview-sources" aria-label="Revenue sources">
-                    <div>
-                      <span><i className="bi bi-ticket-perforated-fill" /> Parking</span>
-                      <strong>{formatVnd(data.revenue.bookingAmount)}</strong>
-                    </div>
-                  </div>
-                </div>
-              </article>
-            </Link>
             <Link className="sp-dashboard-card-link" to="/admin/vehicles">
               <article className="sp-visual-stat sp-tone-violet sp-vehicle-overview-stat">
                 <div className="sp-visual-stat-icon"><i className="bi bi-car-front-fill" /></div>
@@ -267,9 +237,7 @@ export default function DashboardPage() {
                   <div className="sp-operational-count-grid sp-operational-customer-grid">
                     <OperationalCount icon="bi-person-plus-fill" label="New Customers" value={data.customers} tone="teal" to="/admin/customers" />
                     <OperationalCount icon="bi-chat-left-text-fill" label="Period Feedback" value={data.operationalSignals.feedbacks} tone="blue" to="/admin/customer-feedback" />
-                    <OperationalCount icon="bi-exclamation-diamond-fill" label="Period Issues" value={data.operationalSignals.issues} tone="violet" to="/staff/issues" />
                     <OperationalCount icon="bi-shield-fill-x" label="New Blacklists" value={data.operationalSignals.blacklistedAccounts} tone="rose" to="/staff/blacklist" />
-                    <OperationalCount icon="bi-arrow-counterclockwise" label="Refund Requests" value={data.operationalSignals.refundedCustomers} tone="amber" to="/admin/refund-exceptions" />
                   </div>
                 </div>
               </div>

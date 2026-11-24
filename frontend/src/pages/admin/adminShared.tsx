@@ -29,10 +29,7 @@ const navItems = [
   ['/admin/facility', 'bi-buildings-fill', 'Facility Management', ['admin']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager']],
   ['/admin/vehicles', 'bi-car-front-fill', 'Registered Vehicles', ['manager']],
-  ['/admin/reports', 'bi-file-earmark-bar-graph-fill', 'Reports', ['manager']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
-  ['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager']],
-  ['/admin/refund-exceptions', 'bi-exclamation-diamond-fill', 'Refund Logs', ['manager']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
   ['/admin/shift-assignment', 'bi-calendar2-week-fill', 'Shift Assignment', ['manager']],
   ['/admin/staff-management', 'bi-people-fill', 'Staff Management', ['admin']],
@@ -47,7 +44,6 @@ const staffNavItems = [
   ['/staff/qr-scanner', 'bi-qr-code-scan', 'QR Check-in / Check-out', ['staff', 'attendant']],
   ['/admin/vehicle-tracking', 'bi-geo-alt-fill', 'Vehicle Tracking', ['manager', 'staff', 'attendant']],
   ['/admin/customer-feedback', 'bi-chat-dots-fill', 'Customer Feedback', ['manager', 'staff']],
-  ['/staff/issues', 'bi-exclamation-triangle-fill', 'Customer Issues', ['manager', 'staff', 'attendant']],
   ['/admin/customers', 'bi-person-badge-fill', 'Customer Accounts', ['manager']],
   ['/staff/blacklist', 'bi-person-fill-slash', 'Blacklist & Reports', ['manager', 'staff', 'attendant']],
 ] as const
@@ -353,7 +349,7 @@ export function MessageModal({ message, type, onClose }: {
 
 /**
  * Shared modal header. Standardizes the duplicated header pattern
- * used in StaffManagementPage, RefundExceptionsPage, etc.
+ * used in StaffManagementPage, CustomerManagementPage, etc.
  */
 /* ── Component Definition ───────────────────────────────────── */
 // Defines the ModalHeader component, managing its local state and rendering

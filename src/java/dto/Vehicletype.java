@@ -54,9 +54,6 @@ public class Vehicletype implements Serializable {
     private Date createdAt = new Date();
 
     @OneToMany(cascade = CascadeType.ALL, mappedBy = "vehicleTypeId")
-    private List<Pricingrules> pricingrulesList;
-
-    @OneToMany(cascade = CascadeType.ALL, mappedBy = "vehicleTypeId")
     private List<Vehicle> vehicleList;
 
     public Vehicletype(Integer vehicleTypeId) {

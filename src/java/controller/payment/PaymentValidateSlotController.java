@@ -78,7 +78,7 @@ public class PaymentValidateSlotController extends BaseHttpServlet {
             try {
                 Number conflicts = (Number) em.createNativeQuery(
                         "SELECT COUNT(*) FROM booking WHERE slot_id = ? "
-                        + "AND UPPER(BTRIM(status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW','PENDING_PAYMENT') "
+                        + "AND UPPER(BTRIM(status)) IN ('ACTIVE','CHECKED_IN','PENDING_APPROVAL','NEEDS_REVIEW') "
                         + "AND target_time < ? "
                         + "AND ? < COALESCE(departure_time, target_time + INTERVAL '2 hours')")
                         .setParameter(1, slotId)

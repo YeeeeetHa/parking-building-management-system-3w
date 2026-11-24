@@ -45,7 +45,6 @@ export default function StaffBookingPage() {
   const [licensePlate, setLicensePlate] = useState('')
   const [vehicleTypeId, setVehicleTypeId] = useState('')
   const [slotId, setSlotId] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('Cash')
 
   // Set default arrival date-time (15 mins in future)
   const getDefaultArrivalTime = () => {
@@ -136,7 +135,6 @@ export default function StaffBookingPage() {
     setLicensePlate('')
     setVehicleTypeId('')
     setSlotId('')
-    setPaymentMethod('Cash')
     const defaultArrival = getDefaultArrivalTime()
     setArrivalTime(defaultArrival)
     setDepartureTime(getDefaultDepartureTime(defaultArrival))
@@ -168,7 +166,6 @@ export default function StaffBookingPage() {
       payload.append('licensePlate', licensePlate.trim())
       payload.append('vehicleType', vehicleTypeId)
       payload.append('slotId', slotId)
-      payload.append('paymentMethod', paymentMethod)
       payload.append('arrivalTime', arrivalTime)
       payload.append('departureTime', departureTime)
       payload.append('idempotencyKey', idempotencyKey.current)
@@ -256,10 +253,6 @@ export default function StaffBookingPage() {
                   <div>
                     <dt>Departure Time</dt>
                     <dd className="text-danger">{new Date(departureTime).toLocaleString()}</dd>
-                  </div>
-                  <div>
-                    <dt>Payment Method</dt>
-                    <dd>{paymentMethod}</dd>
                   </div>
                   <div>
                     <dt>Status</dt>
@@ -363,7 +356,7 @@ export default function StaffBookingPage() {
               </div>
 
               <div className="row g-3 mb-4">
-                <div className="col-12 col-md-6">
+                <div className="col-12">
                   <label className="form-label fw-bold text-secondary">Vehicle Type</label>
                   <select
                     className="form-select"
@@ -381,18 +374,6 @@ export default function StaffBookingPage() {
                         </option>
                       ))
                     )}
-                  </select>
-                </div>
-                <div className="col-12 col-md-6">
-                  <label className="form-label fw-bold text-secondary">Payment Method</label>
-                  <select
-                    className="form-select"
-                    value={paymentMethod}
-                    onChange={(e) => { setPaymentMethod(e.target.value); markRequestChanged(); }}
-                    required
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="VNPay">VNPay</option>
                   </select>
                 </div>
               </div>

@@ -13,10 +13,6 @@
     <class>dto.Parkingarea</class>
     <class>dto.Parkinglog</class>
     <class>dto.Parkingslot</class>
-    <class>dto.Payment</class>
-    <class>dto.PaymentStatusLog</class>
-    <class>dto.Paymentmethod</class>
-    <class>dto.Pricingrules</class>
     <class>dto.Shifttemplate</class>
     <class>dto.Slothold</class>
     <class>dto.Staff</class>

@@ -1,9 +1,6 @@
 package controller.payment;
 
 import dao.SystemConfigJpaController;
-import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
@@ -16,17 +13,15 @@ import dao.BookingJpaController;
 import dao.BlacklistJpaController;
 import dao.CustomerJpaController;
 import dao.ParkingslotJpaController;
-import dao.PricingrulesJpaController;
 import dao.SlotholdJpaController;
 import dao.TicketJpaController;
 import dao.TicketJpaController.TicketView;
 import dao.VehicleJpaController;
-import dto.Booking;
 import utils.CustomerSessionManager;
 import utils.JpaFactory;
 
 /**
- * Stateless shared helpers for the single-purpose payment servlets.
+ * Stateless shared helpers for the single-purpose booking servlets.
  * Holds no request state and performs no action dispatching.
  */
 public final class PaymentSupport {
@@ -40,7 +35,6 @@ public final class PaymentSupport {
     public static BlacklistJpaController blacklistDao() { return JpaFactory.get(BlacklistJpaController.class); }
     public static CustomerJpaController customerDao() { return JpaFactory.get(CustomerJpaController.class); }
     public static TicketJpaController ticketDao() { return JpaFactory.get(TicketJpaController.class); }
-    public static PricingrulesJpaController pricingDao() { return JpaFactory.get(PricingrulesJpaController.class); }
     public static ParkingslotJpaController slotDao() { return JpaFactory.get(ParkingslotJpaController.class); }
     public static SlotholdJpaController holdDao() { return JpaFactory.get(SlotholdJpaController.class); }
     public static VehicleJpaController vehicleDao() { return JpaFactory.get(VehicleJpaController.class); }
@@ -86,10 +80,6 @@ public final class PaymentSupport {
                 request.getParameter("customerEmail"));
     }
 
-    public static boolean isVNPay(String paymentMethod) {
-        return "VNPay".equalsIgnoreCase(paymentMethod) || "VNPay_Sandbox".equalsIgnoreCase(paymentMethod);
-    }
-
     public static boolean blank(String value) { return value == null || value.trim().isEmpty(); }
     public static String trim(String value) { return value == null ? null : value.trim(); }
     public static String defaultValue(String value, String fallback) { return blank(value) ? fallback : value.trim(); }
@@ -102,26 +92,6 @@ public final class PaymentSupport {
         }
     }
 
-    public static long parseLong(String value, long fallback) {
-        try {
-            return Long.parseLong(value);
-        } catch (Exception e) {
-            return fallback;
-        }
-    }
-
-    public static String urlEncode(String value) throws IOException {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8.name());
-    }
-
-    public static String buildReturnUrl(HttpServletRequest request) {
-        StringBuilder url = new StringBuilder();
-        url.append(request.getScheme()).append("://").append(request.getServerName());
-        int port = request.getServerPort();
-        if (port > 0 && port != 80 && port != 443) url.append(":").append(port);
-        return url.append(request.getContextPath()).append("/api/v1/callbacks/vnpay/bookings").toString();
-    }
-
     public static String getClientIp(HttpServletRequest request) {
         String ip = request.getHeader("X-Forwarded-For");
         if (blank(ip)) ip = request.getHeader("X-Real-IP");
@@ -129,18 +99,6 @@ public final class PaymentSupport {
         if (blank(ip) || "0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) return "127.0.0.1";
         int comma = ip.indexOf(',');
         return (comma >= 0 ? ip.substring(0, comma) : ip).trim();
-    }
-
-    public static String getFrontendUrl() {
-        try {
-            String url = JpaFactory.get(SystemConfigJpaController.class).getValue("FRONTEND_URL");
-            if (url != null && !url.trim().isEmpty()) {
-                return url.trim();
-            }
-        } catch (Exception e) {
-            // fallback to default
-        }
-        return "http://localhost:5173";
     }
 
     public static Date parseDate(String value) {
@@ -157,33 +115,14 @@ public final class PaymentSupport {
         return LocalDateTime.parse(value.trim().replace(" ", "T").replaceAll("\\.\\d+$", ""));
     }
 
-    public static PricingrulesJpaController.FeeBreakdown calculateQuote(
-            int vehicleTypeId, Date arrival, Date departure) {
-        return pricingDao().calculateFee(vehicleTypeId, arrival, departure, null,
-                JpaFactory.get(SystemConfigJpaController.class));
-    }
-
-    public static long calculateAmount(int vehicleTypeId, Date arrival, Date departure) {
-        return calculateQuote(vehicleTypeId, arrival, departure).finalAmount.longValue();
-    }
-
-    public static long calculateAmount(Booking booking) {
-        long raw = calculateAmount(booking.getVehicleTypeId().getVehicleTypeId(),
-                booking.getTargetTime(), booking.getDepartureTime());
-        if (isVNPay(booking.getPaymentMethod()) && raw < 10000L && raw > 0L) {
-            return 10000L;
-        }
-        return raw;
-    }
-
-    public static void sendConfirmationEmailAsync(final int bookingId, final TicketView ticket, final long amount) {
+    public static void sendConfirmationEmailAsync(final int bookingId, final TicketView ticket) {
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
                     dto.Booking details = bookingDao().findBookingDetails(bookingId);
                     if (details != null) {
-                        utils.GmailNotifier.sendBookingConfirmation(details, ticket, amount);
+                        utils.GmailNotifier.sendBookingConfirmation(details, ticket);
                     }
                 } catch (Exception e) {
                     java.util.logging.Logger.getLogger(PaymentSupport.class.getName())

@@ -124,7 +124,7 @@ export default function NavBar({ rightContent, layout = "standard", notification
         if (data?.success && Array.isArray(data.data)) {
           const mapped: CustomerNotification[] = data.data.map((item: any) => ({
             id: `sys-${item.notificationId}`,
-            type: item.eventType === 'CUSTOMER_ISSUE' ? 'warning' : item.eventType === 'FACILITY_STATUS_CHANGE' ? 'info' : 'info',
+            type: 'info',
             title: item.title || 'System Notification',
             message: item.body || '',
             link: undefined,

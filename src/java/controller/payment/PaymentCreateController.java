@@ -2,7 +2,6 @@ package controller.payment;
 
 import controller.BaseHttpServlet;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.util.Date;
 
 import javax.servlet.ServletException;
@@ -17,10 +16,9 @@ import dto.Parkingslot;
 import dto.Vehicletype;
 import utils.InputValidator;
 import utils.JsonResponse;
-import utils.VNPayService;
 
 /**
- * Creates a booking and either starts VNPay or creates a cash ticket.
+ * Creates a free slot booking and issues a parking QR ticket.
  */
 @WebServlet(name = "PaymentCreateController", urlPatterns = { "/api/v1/public/bookings" })
 public class PaymentCreateController extends BaseHttpServlet {
@@ -35,7 +33,7 @@ public class PaymentCreateController extends BaseHttpServlet {
 
         if (PaymentSupport.isRateLimitedPaymentAction(request)) {
             JsonResponse.errorKey(response, 429, "RATE_LIMIT_EXCEEDED",
-                    "Too many payment attempts. Please wait a moment and try again.");
+                    "Too many booking attempts. Please wait a moment and try again.");
             return;
         }
 
@@ -46,7 +44,6 @@ public class PaymentCreateController extends BaseHttpServlet {
         Integer slotId = PaymentSupport.parseInteger(request.getParameter("slotId"));
         Integer holdId = PaymentSupport.parseInteger(request.getParameter("holdId"));
         String holdToken = PaymentSupport.trim(request.getParameter("holdToken"));
-        String paymentMethod = PaymentSupport.defaultValue(request.getParameter("paymentMethod"), "Cash");
 
         if (PaymentSupport.captchaEnabled()) {
             String captchaToken = PaymentSupport.trim(request.getParameter("captchaToken"));
@@ -140,7 +137,6 @@ public class PaymentCreateController extends BaseHttpServlet {
         }
 
         try {
-            PaymentSupport.bookingDao().expireAbandonedPayments(15);
             PaymentSupport.holdDao().expireSlotHolds();
             Booking booking = new Booking();
             booking.setCustomerName(customerName);
@@ -161,11 +157,7 @@ public class PaymentCreateController extends BaseHttpServlet {
             booking.setSlotId(new Parkingslot(slotId));
             booking.setTargetTime(targetTime);
             booking.setDepartureTime(departureTime);
-            booking.setPaymentMethod(PaymentSupport.isVNPay(paymentMethod) ? "VNPay" : paymentMethod);
-            booking.setVnpayTxnRef(PaymentSupport.isVNPay(paymentMethod)
-                    ? "TEMP-" + System.currentTimeMillis() : null);
             booking.setStatus("active");
-            booking.setOverstayPenalty(BigDecimal.ZERO);
             booking.setCreatedAt(new Date());
 
             int bookingId = PaymentSupport.bookingDao().createAdvanceBooking(booking, holdId, holdToken);
@@ -197,29 +189,12 @@ public class PaymentCreateController extends BaseHttpServlet {
                 return;
             }
 
-            long amount = PaymentSupport.calculateAmount(vehicleType, targetTime, departureTime);
-            if (PaymentSupport.isVNPay(paymentMethod) && amount < 10000L && amount > 0L) {
-                amount = 10000L;
-            }
-            if (PaymentSupport.isVNPay(paymentMethod)) {
-                String txnRef = VNPayService.generateTxnRef(bookingId);
-                PaymentSupport.bookingDao().updateTxnRef(bookingId, txnRef);
-                String paymentUrl = VNPayService.buildPaymentUrl(amount, txnRef,
-                        "SmartParking booking " + bookingId,
-                        PaymentSupport.buildReturnUrl(request), PaymentSupport.getClientIp(request));
-                JsonResponse.ok(response, "bookingId", Integer.valueOf(bookingId),
-                        "txnRef", JsonResponse.str(txnRef), "amount", Long.valueOf(amount),
-                        "paymentUrl", JsonResponse.str(paymentUrl));
-                return;
-            }
-
-            TicketView ticket = PaymentSupport.ticketDao().createTicketForBooking(bookingId, paymentMethod,
-                    amount, false);
+            TicketView ticket = PaymentSupport.ticketDao().createTicketForBooking(bookingId);
             if (ticket == null) {
                 JsonResponse.error(response, HttpServletResponse.SC_CONFLICT, "Unable to create ticket.");
                 return;
             }
-            PaymentSupport.sendConfirmationEmailAsync(bookingId, ticket, amount);
+            PaymentSupport.sendConfirmationEmailAsync(bookingId, ticket);
             JsonResponse.ok(response, "bookingId", Integer.valueOf(bookingId),
                     "ticketId", Integer.valueOf(ticket.getTicketId()),
                     "qrText", JsonResponse.str(ticket.getQrText()),

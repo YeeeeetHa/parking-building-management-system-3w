@@ -61,8 +61,7 @@ export default function PrivacyPolicyPage() {
               <ul>
                 <li>Contact and account details, such as your name, email address, and login information.</li>
                 <li>Vehicle and parking details, including license plate, vehicle type, selected parking slot, entry and exit times, ticket status, and booking history.</li>
-                <li>Transaction details, such as the amount, payment method, and payment status. Payment credentials may be handled directly by the applicable payment provider.</li>
-                <li>Support content, including feedback, issue reports, and related communications.</li>
+                <li>Support content, including feedback and related communications.</li>
                 <li>Technical information needed to operate and secure the service, such as browser data, device data, access logs, and security verification results.</li>
                 <li>Gate security imagery, including a photograph of the customer's face captured at check-in and an exit photo captured at check-out, used as parking-session evidence.</li>
               </ul>
@@ -73,9 +72,9 @@ export default function PrivacyPolicyPage() {
               <p>We use information to provide and improve SmartParking, including to:</p>
               <ul>
                 <li>Create and manage bookings, parking tickets, check-in, check-out, and slot availability.</li>
-                <li>Calculate parking fees, process payment status, and issue booking or service notifications.</li>
+                <li>Issue booking confirmations, check-in/check-out notices, and service notifications.</li>
                 <li>Verify identities, prevent duplicate or unauthorized parking sessions, and protect system security.</li>
-                <li>Respond to support requests, investigate incidents, and resolve refunds or service exceptions.</li>
+                <li>Respond to support requests, investigate incidents, and resolve operational exceptions.</li>
                 <li>Maintain audit records, monitor performance, and comply with applicable operational or legal requirements.</li>
               </ul>
             </section>
@@ -83,7 +82,7 @@ export default function PrivacyPolicyPage() {
             <section className="legal-section" id="sharing">
               <h2>3. How information is shared</h2>
               <p>
-                We do not sell your personal information. We may share limited information with service providers that help operate SmartParking, such as payment, authentication, email, security verification, infrastructure, or technical support providers. We may also disclose information when required by law, to protect users and the service, or as part of a properly authorized business transfer.
+                We do not sell your personal information. We may share limited information with service providers that help operate SmartParking, such as authentication, email, security verification, infrastructure, or technical support providers. We may also disclose information when required by law, to protect users and the service, or as part of a properly authorized business transfer.
               </p>
             </section>
 

@@ -11,7 +11,7 @@ import utils.JpaFactory;
 import utils.JsonResponse;
 import utils.SessionManager;
 
-/** Returns valid floor, zone, vehicle-type and revenue-source filter options. */
+/** Returns valid building, floor, zone, and vehicle-type filter options. */
 @WebServlet(name = "AnalyticsFilterController", urlPatterns = {
     "/api/v1/reports/filters"
 })

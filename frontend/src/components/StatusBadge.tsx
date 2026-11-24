@@ -18,9 +18,7 @@ interface StatusBadgeProps {
 
 /**
  * Reusable status badge component.
- * Standardizes the 5+ competing status-to-badge mapper functions found in
- * BookingPage, VehicleTrackingPage,
- * CustomerFeedbackPage, and RefundExceptionsPage.
+ * Standardizes status-to-badge mappers across booking, tracking, and feedback views.
  */
 export default function StatusBadge({
   status,

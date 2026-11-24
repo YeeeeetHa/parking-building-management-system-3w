@@ -1,6 +1,5 @@
 import React from 'react'
 import { getBadgeProps } from '../../../utils/bookingAdminUtils'
-import { formatPaymentMethodLabel, isVnpayPaymentMethod } from '../../../utils/paymentMethod'
 import type { Booking } from '../../../types/bookingAdmin'
 
 interface BookingRowProps {
@@ -100,23 +99,6 @@ function BookingRowComponent({
               ? new Date(booking.departureTime).toLocaleString('vi-VN')
               : '—'}
           </div>
-          {Number(booking.overstayPenalty || 0) > 0 && (
-            <div className="text-danger fw-semibold mt-1">
-              Penalty: {Number(booking.overstayPenalty).toLocaleString('vi-VN')} VND
-            </div>
-          )}
-        </td>
-        <td>
-          <span
-            className={`badge ${
-              isVnpayPaymentMethod(booking.paymentMethod)
-                ? 'bg-warning-subtle text-warning border border-warning-subtle'
-                : 'bg-light text-secondary border'
-            }`}
-            style={{ fontSize: '0.68rem' }}
-          >
-            {formatPaymentMethodLabel(booking.paymentMethod)}
-          </span>
         </td>
         <td className="pe-4 text-end">
           <span className={`badge ${statBadge.className}`}>{statBadge.text}</span>
@@ -126,7 +108,7 @@ function BookingRowComponent({
       {/* ── Expansion bar ─────────────────────────────────────────────── */}
       {isExpanded && (
         <tr style={{ backgroundColor: '#f8fafc' }}>
-          <td colSpan={9} className="p-0 border-bottom-0">
+          <td colSpan={8} className="p-0 border-bottom-0">
             <div className="d-flex gap-2 justify-content-end p-2 bg-light border-bottom">
               {normalizedStatus === 'active' && (
                 <>

@@ -1,9 +1,9 @@
 -- =====================================================================
--- MainParkingDB Seed Data (26-Table Normalized Schema - PostgreSQL)
+-- MainParkingDB Seed Data (22-Table Normalized Schema - PostgreSQL)
 -- =====================================================================
 
 -- =====================================================================
--- 0. CLEAN DAG RESET (Truncate all 26 tables & restart identity sequences)
+-- 0. CLEAN DAG RESET (Truncate all 22 tables & restart identity sequences)
 -- =====================================================================
 TRUNCATE TABLE
     system_notification,
@@ -12,11 +12,7 @@ TRUNCATE TABLE
     blacklist_entry,
     case_attachment,
     support_case,
-    payment_status_log,
-    payment,
     operational_exception,
-    pricing_rule,
-    payment_method,
     parking_log,
     ticket,
     booking,
@@ -56,18 +52,11 @@ INSERT INTO staff (staff_id, name, phone, email, role, created_at, status, passw
     (15, 'Nguyen Thi Mai', '0911222336', 'nguyenthimai@email.com', 'STAFF', TIMESTAMP(0) '2026-07-24 08:00:00', 'ACTIVE', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g='),
     (16, 'Do Van Phat', '0911222337', 'dovanphat@email.com', 'STAFF', TIMESTAMP(0) '2026-07-25 08:00:00', 'ACTIVE', 'PBKDF2$120000$ldpJgh2cAn0zKZPVCAmkdg==$dkNu7e9JWTGJlK8zdFxvDfPWtx2sOac+q65hQWGAg8g=');
 -- =====================================================================
--- 2. System Configuration (34 keys)
+-- 2. System Configuration (25 keys)
 -- =====================================================================
 INSERT INTO system_config (config_key, config_value) VALUES
     ('CAPACITY_THRESHOLD', '80'),
-    ('CURRENCY_SYMBOL', 'VND'),
     ('GRACE_PERIOD_MINUTES', '15'),
-    ('BILLING_ROUNDING_MINUTES', '60'),
-    ('REFUND_FULL_REFUND_HOURS', '24'),
-    ('REFUND_FULL_PERCENT', '100'),
-    ('REFUND_PARTIAL_PERCENT', '75'),
-    ('MAX_OVERDUE_DAYS', '7'),
-    ('MAX_OVERNIGHT_CHARGE', '100000'),
     ('MAINTENANCE_MODE', 'FALSE'),
     ('MAX_ACTIVE_BOOKINGS_PER_USER', '5'),
     ('NO_SHOW_LIMIT', '3'),
@@ -85,8 +74,6 @@ INSERT INTO system_config (config_key, config_value) VALUES
     ('BOOKING_UI_BUFFER_MINUTES', '5'),
     ('BOOKING_TURNAROUND_BUFFER_MINUTES', '5'),
     ('AUTO_PICK_SLOT_COUNT', '5'),
-    ('OVERDUE_FEE_PER_HOUR', '50000'),
-    ('MIN_PARKING_FEE', '0'),
     ('EARLY_CHECK_IN_MINUTES', '45'),
     ('GUEST_USE_LINK_TTL_MINUTES', '1440'),
     ('PUBLIC_SITE_BASE_URL', 'http://localhost:5173'),
@@ -101,21 +88,6 @@ INSERT INTO vehicle_type (vehicle_type_id, type_name, description, is_active, cr
     (1, 'Motorbike', 'Standard two-wheel motorbike/scooter', TRUE, '2026-07-01 07:00:00'),
     (2, 'Sedan',     'Standard 4-seat or 5-seat sedan car', TRUE, '2026-07-01 07:00:00'),
     (3, 'SUV',       'SUV or large vehicle', TRUE, LOCALTIMESTAMP(0));
--- =====================================================================
-
--- 5. Pricing Rules (3 active rules in whole-unit VND)
--- =====================================================================
-INSERT INTO pricing_rule (rule_id, vehicle_type_id, first_hour_price, next_hour_price, max_daily_price, rounding_minutes, effective_from, effective_to, revision_no, is_active) VALUES
-    (1, 1, 14000, 13000, 30000, 60, '2026-01-01', '2099-12-31', 1, TRUE),
-    (2, 2, 16000, 15000, 50000, 60, '2026-01-01', '2099-12-31', 1, TRUE),
-    (3, 3, 17000, 16000, 60000, 60, '2026-01-01', '2099-12-31', 1, TRUE);
--- =====================================================================
-
--- 6. Payment Methods (2 methods)
--- =====================================================================
-INSERT INTO payment_method (payment_method_id, method_name, is_active) VALUES
-    (1, 'Cash', TRUE),
-    (2, 'VNPay', TRUE);
 -- =====================================================================
 
 -- 7. Facility Topology (2 Buildings, 8 Floors, 11 Areas, 804 Slots)
@@ -954,33 +926,6 @@ WHERE EXISTS (
 );
 -- =====================================================================
 
--- 12. Unified Financial Ledger (Payments, Exceptions & Refunds)
--- =====================================================================
-INSERT INTO payment (payment_id, ticket_id, payment_method_id, revenue_source, transaction_type, base_fee, discount, payment_time, status) VALUES
-    -- Ticket charges (1..12)
-    ( 1,  1, 1, 'STANDARD_BOOKING', 'CHARGE',   50000,    0, (LOCALTIMESTAMP(0) - INTERVAL '1 hour'), 'VERIFIED'),
-    ( 2,  2, 2, 'STANDARD_BOOKING', 'CHARGE',   80000,    0, (LOCALTIMESTAMP(0) - INTERVAL '2 hours'), 'VERIFIED'),
-    ( 3,  3, 1, 'STANDARD_BOOKING', 'CHARGE',  100000,    0, (LOCALTIMESTAMP(0) - INTERVAL '5 hours'), 'VERIFIED'),
-    ( 4,  4, 1, 'STANDARD_BOOKING', 'CHARGE',   20000,    0, (LOCALTIMESTAMP(0) - INTERVAL '2 days'), 'VERIFIED'),
-    ( 5,  5, 2, 'STANDARD_BOOKING', 'CHARGE',   28000, 3000, (LOCALTIMESTAMP(0) - INTERVAL '3 days'), 'VERIFIED'),
-    ( 6,  6, 2, 'STANDARD_BOOKING', 'CHARGE',   58000,    0, (LOCALTIMESTAMP(0) - INTERVAL '4 days'), 'VERIFIED'),
-    ( 7,  7, 1, 'STANDARD_BOOKING', 'CHARGE',   50000, 5000, (LOCALTIMESTAMP(0) - INTERVAL '5 days'), 'VERIFIED'),
-    ( 8,  8, 2, 'STANDARD_BOOKING', 'CHARGE',   40000,    0, (LOCALTIMESTAMP(0) - INTERVAL '6 days'), 'VERIFIED'),
-    ( 9,  9, 1, 'STANDARD_BOOKING', 'CHARGE',   18000,    0, (LOCALTIMESTAMP(0) - INTERVAL '7 days'), 'VERIFIED'),
-    (10, 10, 2, 'STANDARD_BOOKING', 'CHARGE',   20000, 2000, (LOCALTIMESTAMP(0) - INTERVAL '8 days'), 'VERIFIED'),
-    (11, 11, 2, 'STANDARD_BOOKING', 'CHARGE',   16000,    0, (LOCALTIMESTAMP(0) - INTERVAL '1 hour'), 'PENDING'),
-    (12, 12, 1, 'STANDARD_BOOKING', 'CHARGE',   12000,    0, LOCALTIMESTAMP(0),                    'PENDING');
-INSERT INTO operational_exception
-    (exception_id, booking_id, ticket_id, payment_id, exception_category, exception_type, title,
-     original_amount, refund_amount, refund_reason, priority, status, retry_count, created_by_staff_id, created_at, updated_at, resolved_at)
-VALUES
-    (1,  2, NULL, 2, 'REFUND', 'customer_cancellation', 'Refund of booking #2',  80000, 80000, 'Customer refunded before arrival time (100% refund)',                       'MEDIUM', 'RESOLVED',  0, 1,    (LOCALTIMESTAMP(0) - INTERVAL '3 hours'), (LOCALTIMESTAMP(0) - INTERVAL '3 hours'), (LOCALTIMESTAMP(0) - INTERVAL '3 hours')),
-    (2,  6, NULL, 6, 'REFUND', 'auto_cancelled',        'Refund of booking #6',  58000,     0, 'Customer did not cancel before arrival or check-in time; booking auto-canceled','MEDIUM', 'CANCELLED', 0, NULL, (LOCALTIMESTAMP(0) - INTERVAL '1 day'), (LOCALTIMESTAMP(0) - INTERVAL '1 day'), NULL),
-    (3, 10, NULL, 3, 'REFUND', 'customer_cancellation', 'Refund of booking #10',100000, 75000, 'Customer refunded before arrival time (75% refund)',                        'MEDIUM', 'RESOLVED',  0, NULL, (LOCALTIMESTAMP(0) - INTERVAL '2 days'), (LOCALTIMESTAMP(0) - INTERVAL '2 days'), (LOCALTIMESTAMP(0) - INTERVAL '2 days'));
-INSERT INTO payment (payment_id, parent_payment_id, exception_id, payment_method_id, revenue_source, transaction_type, base_fee, discount, payment_time, status, note) VALUES
-    (16, 2, 1, 2, 'REFUND', 'REFUND', 80000, 0, (LOCALTIMESTAMP(0) - INTERVAL '3 hours'), 'REFUNDED', '100% cancellation refund for booking #2'),
-    (17, 3, 3, 2, 'REFUND', 'REFUND', 75000, 0, (LOCALTIMESTAMP(0) - INTERVAL '2 days'), 'REFUNDED', '75% cancellation refund for booking #10');
--- =====================================================================
 -- 14. Support Cases (74 Feedback items) & Case Attachments (15 files)
 -- =====================================================================
 INSERT INTO support_case (case_id, case_category, customer_id, guest_name, guest_email, guest_plate, case_type, content, priority, status, staff_note, created_at, updated_at, resolved_at) VALUES
@@ -1004,7 +949,7 @@ INSERT INTO support_case (case_id, case_category, customer_id, guest_name, guest
     (18, 'FEEDBACK', 18, NULL, NULL, NULL, 'Staff Conduct', 'The gate staff greeted me politely and guided me well.', 'CRITICAL', 'OPEN', NULL, (LOCALTIMESTAMP(0) - INTERVAL '90 hours'), (LOCALTIMESTAMP(0) - INTERVAL '90 hours'), NULL),
     (19, 'FEEDBACK', 19, NULL, NULL, NULL, 'Facility Condition', 'The ramp surface is slippery when wet.', 'MEDIUM', 'IN_PROGRESS', 'Support team is reviewing this feedback.', (LOCALTIMESTAMP(0) - INTERVAL '95 hours'), (LOCALTIMESTAMP(0) - INTERVAL '95 hours'), NULL),
     (20, 'FEEDBACK', 20, NULL, NULL, NULL, 'Other', 'Would like a monthly pass reminder email before expiry.', 'LOW', 'REJECTED', 'Reviewed and dismissed; not actionable.', (LOCALTIMESTAMP(0) - INTERVAL '100 hours'), (LOCALTIMESTAMP(0) - INTERVAL '100 hours'), (LOCALTIMESTAMP(0) - INTERVAL '100 hours')),
-    (21, 'FEEDBACK', 21, NULL, NULL, NULL, 'Wrong Fee', 'VNPay showed pending even though my bank deducted the amount.', 'MEDIUM', 'IN_PROGRESS', 'Support team is reviewing this feedback.', (LOCALTIMESTAMP(0) - INTERVAL '105 hours'), (LOCALTIMESTAMP(0) - INTERVAL '105 hours'), NULL),
+    (21, 'FEEDBACK', 21, NULL, NULL, NULL, 'Gate Timing', 'Exit barrier took several seconds to open after scanning.', 'MEDIUM', 'IN_PROGRESS', 'Support team is reviewing this feedback.', (LOCALTIMESTAMP(0) - INTERVAL '105 hours'), (LOCALTIMESTAMP(0) - INTERVAL '105 hours'), NULL),
     (22, 'FEEDBACK', 22, NULL, NULL, NULL, 'Occupied Slot', 'My reserved slot was occupied by an unknown vehicle.', 'LOW', 'REJECTED', 'Reviewed and dismissed; not actionable.', (LOCALTIMESTAMP(0) - INTERVAL '110 hours'), (LOCALTIMESTAMP(0) - INTERVAL '110 hours'), (LOCALTIMESTAMP(0) - INTERVAL '110 hours')),
     (23, 'FEEDBACK', 23, NULL, NULL, NULL, 'Staff Conduct', 'Support answered my call promptly and resolved the issue.', 'HIGH', 'RESOLVED', 'Issue confirmed and resolved; customer notified via email.', (LOCALTIMESTAMP(0) - INTERVAL '115 hours'), (LOCALTIMESTAMP(0) - INTERVAL '115 hours'), (LOCALTIMESTAMP(0) - INTERVAL '115 hours')),
     (24, 'FEEDBACK', 24, NULL, NULL, NULL, 'Facility Condition', 'The barrier at the exit was slow to lift.', 'CRITICAL', 'OPEN', NULL, (LOCALTIMESTAMP(0) - INTERVAL '120 hours'), (LOCALTIMESTAMP(0) - INTERVAL '120 hours'), NULL),
@@ -1089,7 +1034,6 @@ SELECT setval(pg_get_serial_sequence('customer', 'customer_id'), COALESCE((SELEC
 SELECT setval(pg_get_serial_sequence('vehicle',  'vehicle_id'),  COALESCE((SELECT MAX(vehicle_id)  FROM vehicle),  1));
 SELECT setval(pg_get_serial_sequence('booking',  'booking_id'),  COALESCE((SELECT MAX(booking_id)  FROM booking),  1));
 SELECT setval(pg_get_serial_sequence('ticket',   'ticket_id'),   COALESCE((SELECT MAX(ticket_id)   FROM ticket),   1));
-SELECT setval(pg_get_serial_sequence('payment',  'payment_id'),  COALESCE((SELECT MAX(payment_id)  FROM payment),  1));
 
 -- =====================================================================
 -- 16. Monthly Analytics History Seed (2025-01 through current month)
@@ -1098,7 +1042,6 @@ DO $$
 DECLARE
     v_slot_id           INTEGER;
     v_vehicle_type_id   SMALLINT;
-    v_payment_method_id SMALLINT;
     v_staff_id          SMALLINT;
     v_month             DATE := DATE '2025-01-01';
     v_last_month        DATE := DATE_TRUNC('month', CURRENT_DATE)::DATE;
@@ -1111,7 +1054,6 @@ DECLARE
     v_plate             VARCHAR(20);
     v_entry_time        TIMESTAMP(0);
     v_checkout_time     TIMESTAMP(0);
-    v_amount            NUMERIC(9,0);
     v_customer_id       INTEGER;
     v_vehicle_id        INTEGER;
     v_booking_id        INTEGER;
@@ -1128,13 +1070,6 @@ BEGIN
     ORDER BY s.slot_id
     LIMIT 1;
 
-    SELECT pm.payment_method_id
-    INTO v_payment_method_id
-    FROM payment_method AS pm
-    WHERE pm.is_active = TRUE
-    ORDER BY CASE WHEN UPPER(pm.method_name) = 'CASH' THEN 0 ELSE 1 END, pm.payment_method_id
-    LIMIT 1;
-
     SELECT st.staff_id
     INTO v_staff_id
     FROM staff AS st
@@ -1144,9 +1079,6 @@ BEGIN
 
     IF v_slot_id IS NULL OR v_vehicle_type_id IS NULL THEN
         RAISE EXCEPTION 'Monthly analytics seed requires one active typed parking slot.';
-    END IF;
-    IF v_payment_method_id IS NULL THEN
-        RAISE EXCEPTION 'Monthly analytics seed requires one active payment method.';
     END IF;
 
     WHILE v_month <= v_last_month LOOP
@@ -1203,7 +1135,6 @@ BEGIN
 
         v_entry_time    := ((v_month + 14)::TIMESTAMP(0)) + INTERVAL '9 hours';
         v_checkout_time := v_entry_time + INTERVAL '2 hours';
-        v_amount        := 30000 + (v_month_idx * 2500);
 
         v_customer_id := NULL;
         v_vehicle_id  := NULL;
@@ -1238,11 +1169,6 @@ BEGIN
             RETURNING ticket_id INTO v_ticket_id;
         END IF;
 
-        IF NOT EXISTS (SELECT 1 FROM payment AS p WHERE p.ticket_id = v_ticket_id AND p.note = 'Monthly analytics history seed') THEN
-            INSERT INTO payment (ticket_id, payment_method_id, revenue_source, transaction_type, base_fee, discount, collected_amount, status, payment_time, collected_by_staff_id, verified_by_staff_id, verification_time, note)
-            VALUES (v_ticket_id, v_payment_method_id, 'STANDARD_BOOKING', 'CHARGE', v_amount, 0, v_amount, 'VERIFIED', v_checkout_time, v_staff_id, v_staff_id, v_checkout_time, 'Monthly analytics history seed');
-        END IF;
-
         v_month := (v_month + INTERVAL '1 month')::DATE;
     END LOOP;
 END $$;
@@ -1251,13 +1177,11 @@ SELECT
     b.idempotency_key,
     b.target_time,
     t.ticket_id,
-    p.payment_time,
-    p.net_amount,
-    p.status,
-    p.revenue_source
+    t.entry_time,
+    t.check_out_time,
+    t.status
 FROM booking AS b
 JOIN ticket  AS t ON t.booking_id = b.booking_id
-JOIN payment AS p ON p.ticket_id = t.ticket_id
 WHERE b.idempotency_key LIKE 'ANALYTICS\_MONTHLY\_%' ESCAPE '\'
 ORDER BY b.target_time;
 
@@ -1266,7 +1190,6 @@ ORDER BY b.target_time;
 INSERT INTO system_notification (event_type, title, body, target_role, customer_id, staff_id, entity_type, entity_id, is_read, created_at) VALUES
     ('FACILITY_STATUS_CHANGE', 'Zone B1 Maintenance Notice',        'Zone B1 on Floor 2 has been scheduled for routine sensor maintenance.', 'ALL',   NULL, NULL, 'ZONE',     2, FALSE, (LOCALTIMESTAMP(0) - INTERVAL '2 hours')),
     ('FACILITY_STATUS_CHANGE', 'Floor 3 Fully Operational',          'Floor 3 has been reactivated and is now open for bookings.',              'STAFF', NULL, NULL, 'FLOOR',    3, FALSE, (LOCALTIMESTAMP(0) - INTERVAL '5 hours')),
-    ('CUSTOMER_ISSUE',         'New Issue Reported: Slot Discrepancy','Customer reported slot A-102 occupied by an unregistered vehicle.',        'STAFF', NULL, NULL, 'ISSUE',    1, FALSE, (LOCALTIMESTAMP(0) - INTERVAL '30 minutes')),
     ('FACILITY_CREATED',       'New Building B02 Added',             'Building B02 East Wing has been configured into the parking system.',       'ADMIN', NULL, NULL, 'BUILDING', 2, FALSE, (LOCALTIMESTAMP(0) - INTERVAL '1 day'));
 -- =====================================================================
 

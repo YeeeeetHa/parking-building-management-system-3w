@@ -100,9 +100,6 @@ public class Ticket implements Serializable {
     @OneToMany(mappedBy = "ticket")
     private List<OperationalException> operationalExceptionList;
 
-    @OneToMany(mappedBy = "ticket")
-    private List<Payment> paymentList;
-
     public Ticket(Integer ticketId) {
         this.ticketId = ticketId;
     }
@@ -115,19 +112,6 @@ public class Ticket implements Serializable {
     @Transient
     public void setBookingId(Integer bookingId) {
         this.booking = bookingId == null ? null : new Booking(bookingId);
-    }
-
-    @Transient
-    public Payment getPayment() {
-        if (paymentList == null || paymentList.isEmpty()) {
-            return null;
-        }
-        for (Payment p : paymentList) {
-            if ("CHARGE".equalsIgnoreCase(p.getTransactionType())) {
-                return p;
-            }
-        }
-        return paymentList.get(0);
     }
 
     @Override

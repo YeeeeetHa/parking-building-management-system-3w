@@ -920,7 +920,7 @@ public class CustomerPortalController extends BaseHttpServlet {
             String oldPlate, String reason) {
         String normalizedOldPlate = InputValidator.normalizePlate(oldPlate);
         List<Booking> customerBookings = em.createQuery(
-                "SELECT b FROM Booking b JOIN FETCH b.vehicle WHERE b.customer.customerId = :cId AND UPPER(b.status) IN ('ACTIVE', 'PENDING_PAYMENT', 'PENDING_APPROVAL', 'NEEDS_REVIEW')",
+                "SELECT b FROM Booking b JOIN FETCH b.vehicle WHERE b.customer.customerId = :cId AND UPPER(b.status) IN ('ACTIVE', 'PENDING_APPROVAL', 'NEEDS_REVIEW')",
                 Booking.class)
                 .setParameter("cId", customerId)
                 .getResultList();
@@ -1021,8 +1021,7 @@ public class CustomerPortalController extends BaseHttpServlet {
                 "createdAt", JsonResponse.fmtDate(booking.getCreatedAt(), "yyyy-MM-dd'T'HH:mm:ss"),
                 "status", JsonResponse.str(booking.getStatus()),
                 "bookingType", JsonResponse.str(resolveBookingType(booking)),
-                "sourceType", JsonResponse.str(booking.getSourceType() != null ? booking.getSourceType() : "ONLINE"),
-                "paymentMethod", JsonResponse.str(booking.getPaymentMethod()));
+                "sourceType", JsonResponse.str(booking.getSourceType() != null ? booking.getSourceType() : "ONLINE"));
     }
 
     private String resolveBookingType(Booking booking) {

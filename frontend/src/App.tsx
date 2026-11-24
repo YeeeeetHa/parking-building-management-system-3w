@@ -20,8 +20,6 @@ import AdminBookingPage from './pages/admin/BookingPage'
 import AdminStaffManagementPage from './pages/admin/StaffManagementPage'
 import ShiftAssignmentPage from './pages/admin/ShiftAssignmentPage'
 import AdminCustomerFeedbackPage from './pages/admin/CustomerFeedbackPage'
-import AdminRefundExceptionsPage from './pages/admin/RefundExceptionsPage'
-import AdminReportPage from './pages/admin/ReportPage'
 import AdminVehicleTrackingPage from './pages/admin/VehicleTrackingPage'
 import AdminSystemConfigPage from './pages/admin/SystemConfigPage'
 import AdminProfilePage from './pages/admin/ProfilePage'
@@ -43,7 +41,6 @@ import CustomerLoginPage from './pages/customer/CustomerLoginPage'
 import CustomerRegisterPage from './pages/customer/CustomerRegisterPage'
 import CustomerDashboardPage from './pages/customer/CustomerDashboardPage'
 import MyBookingsPassesPage from './pages/customer/MyBookingsPassesPage'
-import CustomerReportIssuePage from './pages/customer/ReportIssuePage'
 
 // Staff Pages
 import StaffDashboardPage from './pages/staff/DashboardPage'
@@ -51,7 +48,6 @@ import StaffSchedulePage from './pages/staff/StaffSchedulePage'
 import StaffQrScannerPage from './pages/staff/QrScannerPage'
 import StaffBookingPage from './pages/staff/StaffBookingPage'
 import StaffBlacklistPage from './pages/staff/BlacklistPage'
-import CustomerIssuesPage from './pages/staff/CustomerIssuesPage'
 
 // Public Pages
 import HomePage from './pages/public/HomePage'
@@ -86,8 +82,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/customer/register': 'Customer Sign Up',
   '/customer/dashboard': 'Customer Dashboard',
   '/customer/my-bookings-passes': 'My Bookings',
-  '/customer/issues': 'Report an Issue',
-  '/staff/issues': 'Customer Issues',
   '/customer-entry': 'Customer Portal',
   '/Customer_Portal': 'Customer Portal',
   '/customer/index': 'Customer Portal',
@@ -98,8 +92,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/shift-assignment': 'Shift Assignment',
   '/staff/blacklist': 'Customer Blacklist',
   '/admin/customer-feedback': 'Customer Feedback Management',
-  '/admin/refund-exceptions': 'Refund Logs',
-  '/admin/reports': 'Reports & Analytics',
   '/admin/vehicle-tracking': 'Vehicle Tracking',
   '/admin/system-config': 'System Configuration',
   '/admin/profile': 'Profile',
@@ -198,7 +190,6 @@ function AppRoutes() {
         <Route path="/customer/register" element={<CustomerRegisterPage />} />
         <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
         <Route path="/customer/my-bookings-passes" element={<MyBookingsPassesPage />} />
-        <Route path="/customer/issues" element={<CustomerReportIssuePage />} />
         <Route path="/customer-entry" element={<CustomerEntryPage />} />
         <Route path="/Customer_Portal" element={<CustomerEntryPage />} />
         <Route path="/customer/index" element={<CustomerEntryPage />} />
@@ -292,22 +283,6 @@ function AppRoutes() {
             }
           />
           <Route
-            path="/admin/refund-exceptions"
-            element={
-              <ProtectedRoute allowedRoles={['manager']}>
-                <AdminRefundExceptionsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/reports"
-            element={
-              <ProtectedRoute allowedRoles={['manager']}>
-                <AdminReportPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
             path="/admin/vehicle-tracking"
             element={
               <ProtectedRoute allowedRoles={['admin', 'manager', 'staff', 'attendant']}>
@@ -368,14 +343,6 @@ function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={['manager', 'staff']}>
                 <StaffBookingPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/staff/issues"
-            element={
-              <ProtectedRoute allowedRoles={['manager', 'staff', 'attendant']}>
-                <CustomerIssuesPage />
               </ProtectedRoute>
             }
           />

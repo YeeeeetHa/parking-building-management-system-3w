@@ -15,10 +15,8 @@ import type {
   FacilityFloor,
   FacilityZone,
   HoldResult,
-  QuoteResult,
   CreateResult,
   VehicleConflictResult,
-  TicketResult,
   FieldErrorKey,
   AutoPickCandidate,
   AutoPickResult,
@@ -100,13 +98,7 @@ export interface UseBookingFlowReturn {
   vehicleTypeLocked: boolean;
   setFieldError: (key: FieldErrorKey, msg: string) => void;
 
-  // Payment
-  paymentMethod: "Cash" | "VNPay";
-  setPaymentMethod: (v: "Cash" | "VNPay") => void;
-  quoteAmount: number | null;
-  billedHours: number;
-  billedNights: number;
-  loadingQuote: boolean;
+  // Confirmation state (booking is free)
 
   // CAPTCHA
   captchaEnabled: boolean;
@@ -123,8 +115,6 @@ export interface UseBookingFlowReturn {
   alertMsg: string;
   fieldErrors: Partial<Record<FieldErrorKey, string>>;
   resultOverlay: { type: "success" | "failure"; title: string; msg: string } | null;
-  qrTicket: { ticketId: string; qrText: string; slot?: string } | null;
-  setQrTicket: (v: { ticketId: string; qrText: string; slot?: string } | null) => void;
 
   // Map
   mapScale: number;
@@ -330,13 +320,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   const [captchaQuestion, setCaptchaQuestion] = useState("");
   const [captchaAnswer, setCaptchaAnswer] = useState("");
 
-  // ── Payment ─────────────────────────────────────────────
-  const [paymentMethod, setPaymentMethod] = useState<"Cash" | "VNPay">("VNPay");
-  const [quoteAmount, setQuoteAmount] = useState<number | null>(null);
-  const [billedHours, setBilledHours] = useState(0);
-  const [billedNights, setBilledNights] = useState(0);
-  const [loadingQuote, setLoadingQuote] = useState(false);
-
   // ── UI state ────────────────────────────────────────────
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldErrorKey, string>>>({});
@@ -348,12 +331,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     type: "success" | "failure";
     title: string;
     msg: string;
-  } | null>(null);
-
-  const [qrTicket, setQrTicket] = useState<{
-    ticketId: string;
-    qrText: string;
-    slot?: string;
   } | null>(null);
 
   // ── Helpers ─────────────────────────────────────────────
@@ -1030,25 +1007,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     }
   }, [customerEmail, licensePlate, vehicleType, setFieldError, isCustomerAuthenticated, customerVehicles]);
 
-  // ── Price Quote ─────────────────────────────────────────
-  const loadPriceQuote = useCallback(async () => {
-    setLoadingQuote(true);
-    setQuoteAmount(null);
-    try {
-      const query = new URLSearchParams({ vehicleType, arrivalTime, departureTime });
-      const res = await fetch(apiUrl(`${ENDPOINTS.public.bookings.quote}?${query}`));
-      const data: QuoteResult = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.message || "Unable to calculate the parking fee.");
-      setQuoteAmount(data.amount);
-      setBilledHours(data.billedHours);
-      setBilledNights(data.billedNights);
-    } catch (err) {
-      setAlertMsg(err instanceof Error ? err.message : "Unable to calculate the parking fee.");
-    } finally {
-      setLoadingQuote(false);
-    }
-  }, [vehicleType, arrivalTime, departureTime]);
-
   // ── CAPTCHA ─────────────────────────────────────────────
   const loadCaptcha = useCallback(async () => {
     try {
@@ -1120,7 +1078,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         }
         if (await checkCustomerBlacklist()) return;
         if (await checkVehicleScheduleConflict()) return;
-        void loadPriceQuote();
         void loadCaptcha();
       }
       if (step !== currentStep) {
@@ -1136,7 +1093,7 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     [
       selectedSlotId, validateBookingWindow, validateSlotForContinue, validateCustomerDetails,
       checkVehicleScheduleConflict, checkCustomerBlacklist,
-      loadPriceQuote, loadCaptcha, currentStep,
+      loadCaptcha, currentStep,
     ],
   );
 
@@ -1238,7 +1195,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
       holdToken: holdTokenRef.current,
       targetTime: arrivalTime,
       departureTime,
-      paymentMethod: paymentMethod === "VNPay" ? "VNPay_Sandbox" : paymentMethod,
       captchaToken,
       captchaAnswer,
     });
@@ -1305,12 +1261,6 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
         return;
       }
 
-      if (data.success && data.paymentUrl) {
-        if (holdId) await releaseHold(holdId, "redirect VNPay");
-        window.location.assign(data.paymentUrl);
-        return;
-      }
-
       if (data.success && data.ticketId && data.qrText) {
         if (holdId) await releaseHold(holdId, "booking created");
         const ticketId = data.ticketId;
@@ -1360,41 +1310,11 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
   }, [
     submitting, arrivalTime, departureTime, holdId, selectedSlotId,
     customerName, customerEmail, licensePlate, vehicleType,
-    paymentMethod, customerToken,
+    customerToken,
     validateCustomerDetails, validateBookingWindow, checkVehicleScheduleConflict,
     checkCustomerBlacklist, setFieldError, refreshSlotsAfterConflict, releaseHold,
     captchaToken, captchaAnswer, loadCaptcha, isCustomerAuthenticated, navigate,
   ]);
-
-  // ── VNPay Return Check ──────────────────────────────────
-  useEffect(() => {
-    const result = searchParams.get("result");
-    if (result === "success") {
-      setResultOverlay({
-        type: "success",
-        title: "Payment Successful!",
-        msg: "Your booking is confirmed. Save your ticket QR for check-in and check-out.",
-      });
-      const ref = searchParams.get("ref");
-      if (ref) {
-        fetch(apiUrl(`${ENDPOINTS.public.bookings.ticket}?ref=${encodeURIComponent(ref)}`))
-          .then((r) => r.json())
-          .then((d: TicketResult) => {
-            if (d.success)
-              setQrTicket({ ticketId: d.ticketId ?? "", qrText: d.qrText ?? "", slot: d.slot });
-          })
-          .catch(() => {});
-      }
-      setTimeout(() => window.history.replaceState({}, document.title, window.location.pathname), 2000);
-    } else if (result === "failed") {
-      const vnpCode = searchParams.get("vnpCode");
-      let msg = "Your payment was incomplete or cancelled. Please try again.";
-      if (vnpCode === "99") msg = "VNPay test server for international transactions is currently down or undergoing maintenance.";
-      else if (vnpCode) msg = "Payment failed with VNPay response code: " + vnpCode;
-      setResultOverlay({ type: "failure", title: "Payment Incomplete", msg });
-      setTimeout(() => window.history.replaceState({}, document.title, window.location.pathname), 2000);
-    }
-  }, [searchParams]);
 
   // ── Auto-scale map ──────────────────────────────────────
   useLayoutEffect(() => {
@@ -1445,12 +1365,10 @@ export function useBookingFlow(opts: UseBookingFlowOptions): UseBookingFlowRetur
     validateDetailField, validateCustomerDetails,
     checkCustomerBlacklist, checkVehicleScheduleConflict,
     vehicleType, setVehicleType, vehicleTypeLocked, setFieldError,
-    paymentMethod, setPaymentMethod, quoteAmount, billedHours, billedNights,
-    loadingQuote,
     captchaEnabled, captchaQuestion, captchaAnswer, setCaptchaAnswer, loadCaptcha,
     submitting, submitBooking,
     alertMsg, fieldErrors,
-    resultOverlay, qrTicket, setQrTicket,
+    resultOverlay,
     mapScale, setMapScale, mapOuterRef, mapInnerRef,
     maintenanceMode, loadingMaintenance,
     slotSelectionErrRef,

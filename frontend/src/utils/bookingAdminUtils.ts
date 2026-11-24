@@ -4,7 +4,6 @@ import type { Booking } from '../types/bookingAdmin'
 
 export interface BookingFilters {
   vehicleType: string
-  paymentMethod: string
   status: string
   dateFrom: string
   dateTo: string
@@ -12,7 +11,6 @@ export interface BookingFilters {
 
 export const DEFAULT_BOOKING_FILTERS: BookingFilters = {
   vehicleType: '',
-  paymentMethod: '',
   status: '',
   dateFrom: '',
   dateTo: '',
@@ -65,13 +63,6 @@ export const BOOKING_VEHICLE_TYPE_OPTIONS = [
   { value: 'Sedan', label: 'Sedan' },
   { value: 'SUV', label: 'SUV' },
   { value: 'Truck', label: 'Truck' },
-]
-
-export const BOOKING_PAYMENT_METHOD_OPTIONS = [
-  { value: '', label: 'All methods' },
-  { value: 'Cash', label: 'Cash' },
-  { value: 'VNPay', label: 'VNPay' },
-  { value: 'VNPay Sandbox', label: 'VNPay' },
 ]
 
 /* ── Status helpers ──────────────────────────────────────────────────────── */

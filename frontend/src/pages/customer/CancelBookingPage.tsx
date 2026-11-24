@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import NavBar from '../../components/NavBar'
-import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 import { apiUrl } from '../admin/adminApi'
 import { ENDPOINTS } from '../../api/endpoints'
 import styles from './CancelBookingPage.module.css'
@@ -16,14 +15,7 @@ interface CancelBookingData {
   licensePlate: string
   targetTime: string
   status: string
-  paymentMethod: string
 }
-
-/* ── Refund policy fallbacks (mirror SystemConfig defaults) ─────────────── */
-
-const FALLBACK_FULL_REFUND_HOURS = 24
-const FALLBACK_FULL_PERCENT = 100
-const FALLBACK_PARTIAL_PERCENT = 75
 
 /* ── Component ──────────────────────────────────────────────────────────── */
 
@@ -47,13 +39,6 @@ export default function CancelBookingPage() {
 
   // Holds the success summary message returned after a successful cancellation. Changes when the API confirms cancellation.
   const [successMsg, setSuccessMsg] = useState('')
-
-  // Holds the config-driven refund policy (threshold hours + tier percentages).
-  const [refundPolicy, setRefundPolicy] = useState({
-    fullRefundHours: FALLBACK_FULL_REFUND_HOURS,
-    fullPercent: FALLBACK_FULL_PERCENT,
-    partialPercent: FALLBACK_PARTIAL_PERCENT,
-  })
 
   /* ── Effects ──────────────────────────────────────────────────────────── */
 
@@ -117,35 +102,6 @@ export default function CancelBookingPage() {
     }
   }, [])
 
-  /**
-   * Loads the public refund policy configuration so the displayed tiers always
-   * match what the backend enforces. Falls back to the seeded defaults.
-   */
-  useEffect(() => {
-    fetch(apiUrl(ENDPOINTS.public.config))
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: Record<string, string> | null) => {
-        if (!data) return
-        const hours = parseInt(data.REFUND_FULL_REFUND_HOURS, 10)
-        const full = parseInt(data.REFUND_FULL_PERCENT, 10)
-        const partial = parseInt(data.REFUND_PARTIAL_PERCENT, 10)
-        setRefundPolicy({
-          fullRefundHours: Number.isFinite(hours)
-            ? Math.max(0, hours)
-            : FALLBACK_FULL_REFUND_HOURS,
-          fullPercent: Number.isFinite(full)
-            ? Math.min(100, Math.max(0, full))
-            : FALLBACK_FULL_PERCENT,
-          partialPercent: Number.isFinite(partial)
-            ? Math.min(100, Math.max(0, partial))
-            : FALLBACK_PARTIAL_PERCENT,
-        })
-      })
-      .catch(() => {
-        /* keep fallbacks */
-      })
-  }, [])
-
   /* ── Handlers ─────────────────────────────────────────────────────────── */
 
   /**
@@ -187,14 +143,7 @@ export default function CancelBookingPage() {
         const emailText = data.emailSent
           ? 'A confirmation email was sent.'
           : 'The cancellation was saved, but the confirmation email could not be sent.'
-        const vnpayMethod = booking ? String(booking.paymentMethod).toLowerCase() === 'vnpay' : false
-        const paymentText = vnpayMethod
-          ? data.refundPercentage > 0
-            ? `${data.refundPercentage}% refund: ${Number(data.refundAmount || 0).toLocaleString('vi-VN')} VND.`
-            : 'VNPay booking: cancelled without a refund for this cancellation window.'
-          : 'Cash-at-booth booking: no prepaid amount and no refund.'
-
-        setSuccessMsg(`${paymentText} ${emailText}`)
+        setSuccessMsg(`Booking cancelled successfully and the reserved slot has been released. ${emailText}`)
         setBooking(null)
       } else {
         setError(data.message || 'Unable to cancel this booking.')
@@ -216,14 +165,7 @@ export default function CancelBookingPage() {
 
   /* ── Render & Computations ────────────────────────────────────────────── */
 
-  const isVnpay = booking ? String(booking.paymentMethod).toLowerCase() === 'vnpay' : false
   const targetTimeObj = booking ? new Date(booking.targetTime) : new Date()
-  const hoursRemaining = booking ? (targetTimeObj.getTime() - Date.now()) / 3600000 : 0
-  const estimatedRefund = isVnpay
-    ? hoursRemaining >= refundPolicy.fullRefundHours
-      ? refundPolicy.fullPercent
-      : refundPolicy.partialPercent
-    : 0
 
   return (
     <div className={styles.page}>
@@ -249,7 +191,7 @@ export default function CancelBookingPage() {
             Cancel Your Booking
           </h1>
           <p className="text-secondary mb-0">
-            Review your booking and VNPay refund before confirming.
+            Review your booking details before confirming cancellation.
           </p>
         </div>
 
@@ -281,11 +223,7 @@ export default function CancelBookingPage() {
                         <span className="small text-secondary">{booking.areaCode}</span>
                       </div>
                     </div>
-                    {isVnpay && estimatedRefund > 0 ? (
-                      <span className="badge bg-danger px-3 py-2">{estimatedRefund}% refund</span>
-                    ) : (
-                      <span className="badge bg-secondary px-3 py-2">No refund</span>
-                    )}
+                    <span className="badge bg-secondary px-3 py-2">Free cancellation</span>
                   </div>
 
                   <div className={styles.infoRow}>
@@ -300,53 +238,17 @@ export default function CancelBookingPage() {
                     <span>Arrival</span>
                     <span>{targetTimeObj.toLocaleString('vi-VN')}</span>
                   </div>
-                  <div className={styles.infoRow}>
-                    <span>Payment</span>
-                    <span>
-                      {isVnpay ? (
-                        <i className="bi bi-credit-card text-warning me-1" />
-                      ) : (
-                        <i className="bi bi-cash text-success me-1" />
-                      )}
-                      {formatPaymentMethodLabel(booking.paymentMethod)}
-                    </span>
-                  </div>
                 </div>
 
-                {/* Conditionally renders the relevant cancellation policy notice based on payment method */}
-                {isVnpay ? (
-                  <div className={`${styles.policy} mb-4`}>
-                    <div className="fw-bold mb-2">
-                      <i className="bi bi-shield-check me-2" />
-                      Refund policy
-                    </div>
-                    <div className="d-flex justify-content-between small mb-1">
-                      <span>{refundPolicy.fullRefundHours} hours or more before arrival</span>
-                      <strong>
-                        {refundPolicy.fullPercent > 0 ? `${refundPolicy.fullPercent}%` : 'No refund'}
-                      </strong>
-                    </div>
-                    <div className="d-flex justify-content-between small">
-                      <span>Less than {refundPolicy.fullRefundHours} hours before arrival</span>
-                      <strong>
-                        {refundPolicy.partialPercent > 0
-                          ? `${refundPolicy.partialPercent}%`
-                          : 'No refund'}
-                      </strong>
-                    </div>
+                <div className={`${styles.policyCash} mb-4`}>
+                  <div className="fw-bold mb-1">
+                    <i className="bi bi-info-circle me-2" />
+                    Free Cancellation
                   </div>
-                ) : (
-                  <div className={`${styles.policyCash} mb-4`}>
-                    <div className="fw-bold mb-1">
-                      <i className="bi bi-info-circle me-2" />
-                      Cash Booking
-                    </div>
-                    <div className="small">
-                      No pre-payment was made for this booking. Cancellation is free and releases the
-                      reserved slot immediately.
-                    </div>
+                  <div className="small">
+                    Cancellation is free and releases the reserved parking slot immediately.
                   </div>
-                )}
+                </div>
 
                 {/* Renders the identity verification input field */}
                 <div className="mb-4">

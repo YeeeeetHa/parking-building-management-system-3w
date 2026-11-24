@@ -4,7 +4,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import java.io.Serializable;
-import java.math.BigDecimal;
 import java.util.Date;
 import javax.persistence.Basic;
 import javax.persistence.Column;
@@ -20,7 +19,7 @@ import javax.persistence.TemporalType;
 import javax.persistence.Transient;
 
 /**
- * Operational exception / refund authorization entity.
+ * Operational exception entity.
  * Maps to the {@code operational_exception} table.
  */
 @Entity
@@ -46,13 +45,9 @@ public class OperationalException implements Serializable {
     @ManyToOne(optional = true)
     private Ticket ticket;
 
-    @JoinColumn(name = "payment_id", referencedColumnName = "payment_id")
-    @ManyToOne(optional = true)
-    private Payment payment;
-
     @Basic(optional = false)
     @Column(name = "exception_category")
-    private String exceptionCategory = "REFUND";
+    private String exceptionCategory = "OTHER";
 
     @Basic(optional = false)
     @Column(name = "exception_type")
@@ -63,17 +58,6 @@ public class OperationalException implements Serializable {
 
     @Column(name = "description")
     private String description;
-
-    @Basic(optional = false)
-    @Column(name = "original_amount")
-    private BigDecimal originalAmount = BigDecimal.ZERO;
-
-    @Basic(optional = false)
-    @Column(name = "refund_amount")
-    private BigDecimal refundAmount = BigDecimal.ZERO;
-
-    @Column(name = "refund_reason")
-    private String refundReason;
 
     @Basic(optional = false)
     @Column(name = "priority")
@@ -121,9 +105,6 @@ public class OperationalException implements Serializable {
 
     @Transient
     private String licensePlate;
-
-    @Transient
-    private String paymentMethod;
 
     public String getCustomerName() {
         if (customerName != null) {
@@ -176,16 +157,6 @@ public class OperationalException implements Serializable {
         }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(regex).matcher(description);
         return m.find() ? m.group(1).trim() : null;
-    }
-
-    public String getPaymentMethod() {
-        if (paymentMethod != null) {
-            return paymentMethod;
-        }
-        if (payment != null && payment.getPaymentMethodId() != null) {
-            return payment.getPaymentMethodId().getMethodName();
-        }
-        return null;
     }
 
     @Override

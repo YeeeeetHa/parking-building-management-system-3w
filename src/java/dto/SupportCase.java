@@ -21,7 +21,7 @@ import javax.persistence.Temporal;
 import javax.persistence.TemporalType;
 
 /**
- * Unified customer support case entity representing both FEEDBACK and ISSUE submissions.
+ * Customer feedback entity representing FEEDBACK submissions.
  * Maps to the {@code support_case} table.
  */
 @Entity
@@ -41,7 +41,7 @@ public class SupportCase implements Serializable {
 
     @Basic(optional = false)
     @Column(name = "case_category")
-    private String caseCategory; // FEEDBACK | ISSUE
+    private String caseCategory; // FEEDBACK
 
     @JoinColumn(name = "customer_id", referencedColumnName = "customer_id")
     @ManyToOne(optional = true)
@@ -55,14 +55,6 @@ public class SupportCase implements Serializable {
 
     @Column(name = "guest_plate")
     private String guestPlate;
-
-    @JoinColumn(name = "booking_id", referencedColumnName = "booking_id")
-    @ManyToOne(optional = true)
-    private Booking booking;
-
-    @JoinColumn(name = "ticket_id", referencedColumnName = "ticket_id")
-    @ManyToOne(optional = true)
-    private Ticket ticket;
 
     @Basic(optional = false)
     @Column(name = "case_type")
@@ -80,14 +72,8 @@ public class SupportCase implements Serializable {
     @Column(name = "status")
     private String status = "OPEN";
 
-    @Column(name = "staff_response")
-    private String staffResponse;
-
     @Column(name = "staff_note")
     private String staffNote;
-
-    @Column(name = "staff_action")
-    private String staffAction;
 
     @JoinColumn(name = "handled_by_staff_id", referencedColumnName = "staff_id")
     @ManyToOne(optional = true)

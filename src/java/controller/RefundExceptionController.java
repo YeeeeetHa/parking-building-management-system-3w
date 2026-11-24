@@ -4,7 +4,6 @@ import dao.StaffJpaController;
 import com.google.gson.JsonObject;
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Date;
@@ -20,7 +19,6 @@ import dao.RefundexceptionJpaController.ActionResult;
 import dto.Auditlog;
 import dto.Booking;
 import dto.OperationalException;
-import dto.Payment;
 import dto.Staff;
 import dto.Ticket;
 
@@ -30,7 +28,7 @@ import utils.JsonResponse;
 import utils.SessionManager;
 
 /**
- * Handles refund and operational exception center APIs.
+ * Handles operational exception center APIs.
  *
  * <p>Endpoints:
  * GET/POST /api/v1/refund-exceptions,
@@ -124,7 +122,7 @@ public class RefundExceptionController extends BaseHttpServlet {
         Integer bookingId = parseInteger(value(request, jsonBody, body, "booking_id"));
         String category = safe(value(request, jsonBody, body, "exception_category")).toLowerCase();
         if (category.isEmpty()) {
-            category = bookingId == null ? "general" : "refund";
+            category = bookingId == null ? "other" : "parking_edge";
         }
         String priority = safe(value(request, jsonBody, body, "priority")).toLowerCase();
         if (priority.isEmpty()) {
@@ -132,11 +130,8 @@ public class RefundExceptionController extends BaseHttpServlet {
         }
         String title = safe(value(request, jsonBody, body, "title"));
         String description = value(request, jsonBody, body, "description");
-        if (description == null) {
-            description = value(request, jsonBody, body, "refund_reason");
-        }
 
-        if (!oneOf(category, "general", "booking", "payment", "check_in", "check_out", "parking", "customer", "system", "refund")) {
+        if (!oneOf(category, "general", "booking", "check_in", "check_out", "parking", "parking_edge", "damage", "customer", "system", "other")) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "Unsupported exception category.");
             return;
         }
@@ -154,36 +149,24 @@ public class RefundExceptionController extends BaseHttpServlet {
                     "description must not exceed 1000 characters.");
             return;
         }
-        if ("refund".equals(category) && bookingId == null) {
-            JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "A booking ID is required for refund exceptions.");
-            return;
-        }
 
         try {
             Integer staffId = parseInteger(staffDao.getStaffIdByToken(token));
             OperationalException item = new OperationalException();
             if (bookingId != null) item.setBooking(new Booking(bookingId));
-            String mappedCategory = "refund".equals(category) ? "REFUND"
-                    : (oneOf(category, "booking", "check_in", "check_out", "parking", "parking_edge")
-                            ? "PARKING_EDGE"
-                            : ("damage".equals(category) ? "DAMAGE" : "OTHER"));
+            String mappedCategory = oneOf(category, "booking", "check_in", "check_out", "parking", "parking_edge")
+                    ? "PARKING_EDGE"
+                    : ("damage".equals(category) ? "DAMAGE" : "OTHER");
             item.setExceptionCategory(mappedCategory);
             item.setExceptionType(defaultValue(value(request, jsonBody, body, "exception_type"), "MANUAL_STAFF_REQUEST"));
             item.setTitle(title);
             item.setDescription(description);
-            item.setRefundReason(description);
             item.setPriority(priority.toUpperCase());
             item.setStatus(defaultValue(value(request, jsonBody, body, "status"), "PENDING_REVIEW").toUpperCase());
             if (staffId != null) item.setCreatedByStaff(new Staff(staffId));
             int id = refundDao.createOperationalException(item);
             if (id == -1) {
                 JsonResponse.error(response, HttpServletResponse.SC_NOT_FOUND, "Booking not found.");
-                return;
-            }
-            if (id == -2) {
-                JsonResponse.error(response, HttpServletResponse.SC_CONFLICT,
-                        "An open refund exception already exists for this booking/payment.");
                 return;
             }
             auditDao.record(staffId, "EXCEPTION_CREATE", "RefundException", String.valueOf(id),
@@ -203,14 +186,12 @@ public class RefundExceptionController extends BaseHttpServlet {
         ActionPath path = parseActionPath(request.getPathInfo());
         if (path == null) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST,
-                    "Expected /{id}/{acknowledge|approve|start|hold|escalate|retry|resolve|fine|fail|reject|cancel|reopen}.");
+                    "Expected /{id}/{acknowledge|approve|start|hold|escalate|retry|resolve|fail|reject|cancel|reopen}.");
             return;
         }
         String body = readBody(request);
         JsonObject jsonBody = JsonResponse.parseObject(body);
         String note = value(request, jsonBody, body, "note");
-        BigDecimal fineAmount = parseDecimal(value(request, jsonBody, body, "fineAmount"));
-        String financialReference = value(request, jsonBody, body, "financialReference");
         if (requiresNote(path.action) && (note == null || note.trim().isEmpty())) {
             JsonResponse.error(response, HttpServletResponse.SC_BAD_REQUEST, "note is required for this action.");
             return;
@@ -218,8 +199,7 @@ public class RefundExceptionController extends BaseHttpServlet {
 
         try {
             Integer staffId = parseInteger(staffDao.getStaffIdByToken(token));
-            ActionResult result = refundDao.applyAction(path.id, path.action, note,
-                    staffId, fineAmount, financialReference);
+            ActionResult result = refundDao.applyAction(path.id, path.action, note, staffId);
             if (!result.success) {
                 JsonResponse.error(response, result.httpStatus, result.message);
                 return;
@@ -230,15 +210,11 @@ public class RefundExceptionController extends BaseHttpServlet {
             if (note != null && !note.trim().isEmpty()) {
                 auditDetail += ", note=" + note.trim();
             }
-            if (fineAmount != null) {
-                auditDetail += ", fineAmount=" + fineAmount;
-            }
             auditDao.record(staffId, "EXCEPTION_" + path.action.toUpperCase(), "RefundException", String.valueOf(path.id), auditDetail);
 
             JsonResponse.ok(response,
                     "message", JsonResponse.str(result.message),
                     "status", JsonResponse.str(result.status),
-                    "paymentStatus", result.paymentStatus,
                     "retryCount", result.retryCount,
                     "emailRequested", false, "emailSent", false);
         } catch (Exception exception) {
@@ -260,7 +236,7 @@ public class RefundExceptionController extends BaseHttpServlet {
         Integer id = parseInteger(parts[1]);
         String action = parts[2].toLowerCase();
         if (id == null || id <= 0 || !oneOf(action, "acknowledge", "approve", "start", "hold",
-                "escalate", "retry", "resolve", "fine", "fail", "reject", "cancel", "reopen")) {
+                "escalate", "retry", "resolve", "fail", "reject", "cancel", "reopen")) {
             return null;
         }
         return new ActionPath(id, action);
@@ -273,7 +249,7 @@ public class RefundExceptionController extends BaseHttpServlet {
      * @return true when note required
      */
     private boolean requiresNote(String action) {
-        return oneOf(action, "reject", "fail", "resolve", "fine", "cancel", "escalate", "hold", "reopen");
+        return oneOf(action, "reject", "fail", "resolve", "cancel", "escalate", "hold", "reopen");
     }
 
     /**
@@ -284,7 +260,6 @@ public class RefundExceptionController extends BaseHttpServlet {
         RefundexceptionJpaController.DirectoryFilter filter = RefundexceptionJpaController.toFilter(
                 request.getParameter("status"),
                 request.getParameter("type"),
-                request.getParameter("payment"),
                 request.getParameter("category"),
                 request.getParameter("priority"),
                 request.getParameter("q"));
@@ -335,16 +310,9 @@ public class RefundExceptionController extends BaseHttpServlet {
                 "refund_exception_id", item.getExceptionId(),
                 "booking_id", id(item.getBooking()),
                 "ticket_id", id(item.getTicket()),
-                "payment_id", id(item.getPayment()),
                 "customer_name", item.getCustomerName(),
                 "customer_email", item.getCustomerEmail(),
                 "license_plate", item.getLicensePlate(),
-                "payment_method", item.getPaymentMethod(),
-                "original_amount", item.getOriginalAmount(),
-                "refund_amount", item.getRefundAmount(),
-                "refund_percent", refundPercent(item),
-                "refund_status", refundStatus(item),
-                "refund_reason", item.getRefundReason(),
                 "exception_type", item.getExceptionType(),
                 "exception_category", item.getExceptionCategory(),
                 "title", item.getTitle(),
@@ -360,41 +328,6 @@ public class RefundExceptionController extends BaseHttpServlet {
                 "created_at", dateText(item.getCreatedAt()),
                 "updated_at", dateText(item.getUpdatedAt()),
                 "resolved_at", dateText(item.getResolvedAt()));
-    }
-
-    /**
-     * Computes the whole-number refund percentage (0-100) for one log entry.
-     *
-     * @param item operational exception
-     * @return rounded percentage of the original amount refunded
-     */
-    private int refundPercent(OperationalException item) {
-        BigDecimal original = item.getOriginalAmount();
-        BigDecimal refund = item.getRefundAmount();
-        if (original == null || original.signum() <= 0 || refund == null) {
-            return 0;
-        }
-        int percent = refund.multiply(BigDecimal.valueOf(100))
-                .divide(original, 0, java.math.RoundingMode.HALF_UP).intValue();
-        return Math.max(0, Math.min(100, percent));
-    }
-
-    /**
-     * Maps a refund log entry to its display status.
-     * Refund logs have exactly two statuses: a customer who cancelled before
-     * arrival is "refunded"; one who did not cancel before arrival or check-in
-     * was auto-canceled by the system.
-     *
-     * @param item operational exception
-     * @return display status string
-     */
-    private String refundStatus(OperationalException item) {
-        String category = item.getExceptionCategory() == null ? "" : item.getExceptionCategory().trim();
-        if ("refund".equalsIgnoreCase(category)) {
-            String type = item.getExceptionType() == null ? "" : item.getExceptionType().trim();
-            return "customer_cancellation".equalsIgnoreCase(type) ? "refunded" : "auto_canceled";
-        }
-        return item.getStatus();
     }
 
     /**
@@ -431,14 +364,6 @@ public class RefundExceptionController extends BaseHttpServlet {
      * @return id or null
      */
     private Integer id(Ticket ticket) { return ticket != null ? ticket.getTicketId() : null; }
-
-    /**
-     * Extracts an entity id.
-     *
-     * @param payment payment entity
-     * @return id or null
-     */
-    private Integer id(Payment payment) { return payment != null ? payment.getPaymentId() : null; }
 
     /**
      * Extracts an entity id.
@@ -506,20 +431,6 @@ public class RefundExceptionController extends BaseHttpServlet {
     private Integer parseInteger(String value) {
         try {
             return value == null || value.trim().isEmpty() ? null : Integer.valueOf(value.trim());
-        } catch (NumberFormatException exception) {
-            return null;
-        }
-    }
-
-    /**
-     * Parses decimal.
-     *
-     * @param value raw value
-     * @return parsed decimal or null
-     */
-    private BigDecimal parseDecimal(String value) {
-        try {
-            return value == null || value.trim().isEmpty() ? null : new BigDecimal(value.trim());
         } catch (NumberFormatException exception) {
             return null;
         }

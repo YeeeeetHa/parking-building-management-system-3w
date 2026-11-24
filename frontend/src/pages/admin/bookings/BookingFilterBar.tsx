@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  BOOKING_PAYMENT_METHOD_OPTIONS,
   BOOKING_VEHICLE_TYPE_OPTIONS,
   type BookingFilters,
 } from '../../../utils/bookingAdminUtils'
@@ -31,23 +30,12 @@ export default function BookingFilterBar({ filters, onChange }: BookingFilterBar
     <section className="sp-card p-3 mb-3 border bg-white rounded-3 shadow-sm" style={{ overflow: 'visible' }}>
       <div className="row g-2 align-items-end">
         <FilterSelect
-          className="col-12 col-sm-6 col-md-3 col-xl"
+          className="col-12 col-sm-6 col-md-4 col-xl"
           label="Vehicle Type"
           value={draft.vehicleType}
           onChange={value => update('vehicleType', value)}
         >
           {BOOKING_VEHICLE_TYPE_OPTIONS.map(option => (
-            <option key={option.value || 'all'} value={option.value}>{option.label}</option>
-          ))}
-        </FilterSelect>
-
-        <FilterSelect
-          className="col-12 col-sm-6 col-md-3 col-xl"
-          label="Payment Method"
-          value={draft.paymentMethod}
-          onChange={value => update('paymentMethod', value)}
-        >
-          {BOOKING_PAYMENT_METHOD_OPTIONS.map(option => (
             <option key={option.value || 'all'} value={option.value}>{option.label}</option>
           ))}
         </FilterSelect>

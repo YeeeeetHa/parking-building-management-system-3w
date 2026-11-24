@@ -1,14 +1,11 @@
 import { Link } from "react-router-dom";
-import { escapeHtml } from "../../utils/bookingUtils";
 import styles from "./bookingComponents.module.css";
 
 interface ResultOverlayProps {
   overlay: { type: "success" | "failure"; title: string; msg: string } | null;
-  qrTicket: { ticketId: string; qrText: string; slot?: string } | null;
-  onCloseQr: () => void;
 }
 
-export default function ResultOverlay({ overlay, qrTicket, onCloseQr }: ResultOverlayProps) {
+export default function ResultOverlay({ overlay }: ResultOverlayProps) {
   if (!overlay) return null;
 
   return (
@@ -36,51 +33,6 @@ export default function ResultOverlay({ overlay, qrTicket, onCloseQr }: ResultOv
           Track My Booking
         </Link>
       </div>
-
-      {qrTicket && (
-        <div className={styles.qrOverlay}>
-          <div className={styles.qrCard}>
-            <h4 className="mb-2 text-success">
-              <i className="bi bi-check-circle-fill" /> Payment Successful
-            </h4>
-            <p className="text-muted small mb-3">
-              Show this QR code to staff for both check-in and check-out.
-            </p>
-            <div className="d-flex justify-content-center mb-3">
-              <canvas
-                ref={(c) => {
-                  if (c && qrTicket.qrText) {
-                    const ctx = c.getContext("2d");
-                    if (ctx) {
-                      c.width = 200;
-                      c.height = 200;
-                      ctx.fillStyle = '#1A1A1A';
-                      ctx.fillRect(0, 0, 200, 200);
-                      ctx.fillStyle = "#fff";
-                      ctx.font = "600 11px monospace";
-                      ctx.textAlign = "center";
-                      ctx.fillText("QR: Ticket #" + qrTicket.ticketId, 100, 100);
-                    }
-                  }
-                }}
-              />
-            </div>
-            <div className="small text-muted mb-2">
-              Ticket #{qrTicket.ticketId}
-              {qrTicket.slot ? " - Slot " + qrTicket.slot : ""}
-            </div>
-            <code className="d-block small text-break bg-light border rounded p-2 mb-3">
-              {escapeHtml(qrTicket.qrText)}
-            </code>
-            <button
-              className="btn btn-outline-secondary w-100 fw-semibold"
-              onClick={onCloseQr}
-            >
-              Done
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

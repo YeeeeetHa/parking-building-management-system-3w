@@ -10,7 +10,6 @@ import { ENDPOINTS } from '../../api/endpoints'
 import { checkBlacklistIdentifiers } from '../../utils/blacklistCheck'
 import { getPlateRule, formatLicensePlateInput } from '../../utils/bookingUtils'
 import { SUPPORT_PHONE } from '../../utils/contactInfo'
-import { formatPaymentMethodLabel } from '../../utils/paymentMethod'
 import { useVehicleTypes } from '../../hooks/useVehicleTypes'
 import styles from './CustomerDashboard.module.css'
 
@@ -22,7 +21,6 @@ interface BookingRecord {
   licensePlate: string;
   targetTime: string;
   status: string;
-  paymentMethod: string;
   departureTime?: string;
   createdAt?: string;
   bookingType?: string;
@@ -447,9 +445,7 @@ export default function CustomerDashboardPage() {
         resetAddVehicleForm()
         await fetchVehicles()
       } else {
-        if (data.errorCode === 'OUTSTANDING_PARKING_FEE') {
-          setModalError(data.message || 'Please settle your outstanding parking fee before registering a vehicle.')
-        } else if (data.errorCode === 'OWNERSHIP_CONFLICT_PROOF_REQUIRED') {
+        if (data.errorCode === 'OWNERSHIP_CONFLICT_PROOF_REQUIRED') {
           setRequireOwnershipProof(true)
           setModalError(data.message)
         } else if (data.errorCode === 'VERIFICATION_ALREADY_PENDING') {
@@ -1132,7 +1128,7 @@ export default function CustomerDashboardPage() {
               <div className={styles.actionIcon}><i aria-hidden="true" className="bi bi-journal-check"></i></div>
               <div className={styles.actionText}>
                 <h4>My Bookings</h4>
-                <p>Use an active booking or report an issue against any booking.</p>
+                <p>View your bookings and display your QR code to enter.</p>
               </div>
             </Link>
 
@@ -1257,7 +1253,6 @@ export default function CustomerDashboardPage() {
                                 <th>License Plate</th>
                                 <th>Type</th>
                                 <th>Booking Time</th>
-                                <th>Payment</th>
                                 <th>Status</th>
                               </tr>
                             </thead>
@@ -1273,7 +1268,6 @@ export default function CustomerDashboardPage() {
                                     </span>
                                   </td>
                                   <td>{b.targetTime ? new Date(b.targetTime).toLocaleString() : 'N/A'}</td>
-                                  <td>{formatPaymentMethodLabel(b.paymentMethod)}</td>
                                   <td><span className={getStatusBadge(b.status)}>{b.status}</span></td>
                                 </tr>
                               ))}
@@ -1493,7 +1487,7 @@ export default function CustomerDashboardPage() {
                           Personal & Contact Details
                         </h3>
                         <p className={styles.sectionDescSm}>
-                          Update your display name, contact email, and vehicle billing address.
+                          Update your display name, contact email, and contact address.
                         </p>
                         <form onSubmit={handleSaveProfile}>
                           <div className="row g-3">
@@ -1611,7 +1605,7 @@ export default function CustomerDashboardPage() {
                             </div>
                             <div className="col-12">
                               <div className={styles.formGroup}>
-                                <label htmlFor="profAddress">Billing & Contact Address</label>
+                                <label htmlFor="profAddress">Contact Address</label>
                                 <input
                                   id="profAddress"
                                   type="text"
@@ -1981,7 +1975,7 @@ export default function CustomerDashboardPage() {
                   )}
                 </p>
                 <p className="text-muted mt-2 mb-0">
-                  Please wait for a system administrator to verify and approve this vehicle before you can purchase monthly passes or make bookings with this plate.
+                  Please wait for a system administrator to verify and approve this vehicle before making bookings with this plate.
                 </p>
               </div>
               <div className="modal-footer border-0">
@@ -2024,7 +2018,7 @@ export default function CustomerDashboardPage() {
                   {disputeNotification.message}
                 </p>
                 <p className="text-muted small mt-2 mb-0">
-                  No action is required from you at this moment. You can continue using your vehicle and active monthly passes normally. A manager will contact you if any further verification is needed.
+                  No action is required from you at this moment. You can continue using your vehicle normally. A manager will contact you if any further verification is needed.
                 </p>
               </div>
               <div className="modal-footer border-0">

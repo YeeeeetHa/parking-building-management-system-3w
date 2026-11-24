@@ -34,10 +34,6 @@ export function getBookingStepFromHistory(): number {
   return step >= 1 && step <= 3 ? step : 1;
 }
 
-export function formatVnd(amount: number): string {
-  return new Intl.NumberFormat("vi-VN").format(amount) + " VND";
-}
-
 export function escapeHtml(value: string): string {
   return String(value ?? "")
     .replace(/&/g, "&amp;")

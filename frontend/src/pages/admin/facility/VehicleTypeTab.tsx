@@ -23,40 +23,10 @@ function vtColumns(
     {
       header: 'Type Name',
       sortKey: 'typeName',
-      style: { width: '12%', minWidth: '75px' },
+      style: { width: '16%', minWidth: '90px' },
       render: (r: VehicleType) => (
         <span className="fw-semibold text-primary" style={{ fontSize: '0.76rem' }}>
           {r.typeName}
-        </span>
-      ),
-    },
-    {
-      header: '1st Hour',
-      sortKey: 'firstHourPrice',
-      style: { width: '9%', minWidth: '55px', whiteSpace: 'nowrap' },
-      render: (r: VehicleType) => (
-        <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
-          {(r.firstHourPrice ?? 0).toLocaleString()}
-        </span>
-      ),
-    },
-    {
-      header: 'Next Hour',
-      sortKey: 'nextHourPrice',
-      style: { width: '9%', minWidth: '55px', whiteSpace: 'nowrap' },
-      render: (r: VehicleType) => (
-        <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
-          {(r.nextHourPrice ?? 0).toLocaleString()}
-        </span>
-      ),
-    },
-    {
-      header: 'Max/Day',
-      sortKey: 'maxDailyPrice',
-      style: { width: '10%', minWidth: '60px', whiteSpace: 'nowrap' },
-      render: (r: VehicleType) => (
-        <span className="fw-medium text-dark" style={{ fontSize: '0.74rem' }}>
-          {(r.maxDailyPrice ?? 0).toLocaleString()}
         </span>
       ),
     },
@@ -112,7 +82,7 @@ function vtColumns(
             className="btn btn-outline-primary btn-xs py-0.5 px-1.5"
             style={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}
             onClick={() => openEdit(r)}
-            title="Edit vehicle type & pricing"
+            title="Edit vehicle type"
           >
             <i className="bi bi-pencil me-1"></i>Edit
           </button>
@@ -248,9 +218,6 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
         body: new URLSearchParams({
           vehicleTypeId: String(v.vehicleTypeId),
           typeName: v.typeName,
-          firstHourPrice: String(v.firstHourPrice ?? 0),
-          nextHourPrice: String(v.nextHourPrice ?? 0),
-          maxDailyPrice: String(v.maxDailyPrice ?? 0),
           description: v.description || '',
           isActive: String(nextActive),
         }),
@@ -303,7 +270,7 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
     <div className="card shadow-sm border-0 mb-4">
       <div className="card-header bg-white py-3 d-flex justify-content-between align-items-center">
         <h5 className="mb-0 fw-bold">
-          <i className="bi bi-car-front me-2 text-primary"></i>Vehicle Types & Pricing ({vehicleTypes.length})
+          <i className="bi bi-car-front me-2 text-primary"></i>Vehicle Types ({vehicleTypes.length})
         </h5>
         <button className="btn btn-primary btn-sm fw-semibold" onClick={openCreate}>
           <i className="bi bi-plus-lg me-1"></i>Add Vehicle Type
@@ -433,22 +400,6 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
                 </div>
               )}
 
-              <hr />
-              <small className="text-muted d-block mb-2">
-                Base pricing — stored on the single active pricing rule for this vehicle type.
-              </small>
-              <div className="mb-3">
-                <label className="form-label fw-bold">First Hour Price (VND) *</label>
-                <input type="number" name="firstHourPrice" defaultValue={editing?.firstHourPrice ?? ''} placeholder="e.g. 15000" required className="form-control" min="0" step="500" />
-              </div>
-              <div className="mb-3">
-                <label className="form-label fw-bold">Next Hour Price (VND) *</label>
-                <input type="number" name="nextHourPrice" defaultValue={editing?.nextHourPrice ?? ''} placeholder="e.g. 14000" required className="form-control" min="0" step="500" />
-              </div>
-              <div className="mb-3">
-                <label className="form-label fw-bold">Max Daily Price (VND) *</label>
-                <input type="number" name="maxDailyPrice" defaultValue={editing?.maxDailyPrice ?? ''} placeholder="e.g. 50000" required className="form-control" min="0" step="1000" />
-              </div>
               <div className="mb-3">
                 <label className="form-label fw-bold">Description</label>
                 <textarea name="description" defaultValue={editing?.description ?? ''} className="form-control" rows={2} />
@@ -472,7 +423,7 @@ export default function VehicleTypeTab({ vehicleTypes, loading, onRefresh, showA
             <div className="p-3">
               <div className="alert alert-warning small">
                 <i className="bi bi-exclamation-triangle me-2"></i>
-                If this vehicle type is assigned to existing zones or pricing rules, select a{' '}
+                If this vehicle type is assigned to existing zones or slots, select a{' '}
                 <strong>Fallback Vehicle Type</strong> below to safely re-assign them.
               </div>
 

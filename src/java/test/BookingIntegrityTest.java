@@ -4,7 +4,6 @@ import dao.BookingJpaController;
 import dto.Booking;
 import dto.Parkingslot;
 import dto.Vehicletype;
-import java.math.BigDecimal;
 import java.util.Date;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -203,8 +202,6 @@ public class BookingIntegrityTest {
 
         b.setTargetTime(arrival);
         b.setDepartureTime(departure);
-        b.setPaymentMethod("Cash");
-        b.setOverstayPenalty(BigDecimal.ZERO);
         b.setCreatedAt(new Date());
         return b;
     }

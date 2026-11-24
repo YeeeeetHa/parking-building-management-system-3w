@@ -16,7 +16,6 @@ import dao.AnalyticsJpaController.TimeMetricRow;
 import dao.AnalyticsJpaController.ZoneRow;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import javax.servlet.http.HttpServletRequest;
@@ -72,7 +71,6 @@ final class AnalyticsSupport {
                 o.addProperty("month", label);
                 o.addProperty("count", row.count);
                 o.addProperty("tickets", row.count);
-                o.addProperty("revenue", row.revenue == null ? BigDecimal.ZERO : row.revenue);
                 return o;
             })
             .create();
@@ -91,7 +89,7 @@ final class AnalyticsSupport {
                 optionalInt(request.getParameter("floorId"), "floorId"),
                 optionalInt(firstNonBlank(request.getParameter("areaId"), request.getParameter("zoneId")), "areaId"),
                 optionalInt(request.getParameter("vehicleTypeId"), "vehicleTypeId"),
-                request.getParameter("revenueSource"), allTimes);
+                allTimes);
     }
 
     private static boolean parseBoolean(String value) {
@@ -135,16 +133,9 @@ final class AnalyticsSupport {
     }
 
     static String reportJson(ReportData report) {
-        BigDecimal settled = report.revenue.settledAmount == null ? BigDecimal.ZERO : report.revenue.settledAmount;
-        BigDecimal average = report.revenue.settledTransactions == 0 ? BigDecimal.ZERO
-                : settled.divide(BigDecimal.valueOf(report.revenue.settledTransactions), 2, RoundingMode.HALF_UP);
         JsonObject root = ANALYTICS_GSON.toJsonTree(report).getAsJsonObject();
         // Backward-compatible summary aliases for existing report clients.
         root.addProperty("totalServed", report.totalSessions);
-        root.addProperty("paid", report.revenue.settledTransactions);
-        root.addProperty("unpaid", Math.max(0, report.totalSessions - report.revenue.settledTransactions));
-        root.addProperty("grossEarnings", settled);
-        root.addProperty("avgPerTicket", average);
         root.addProperty("vehicleTurns", report.completedSessions);
         return ANALYTICS_GSON.toJson(root);
     }

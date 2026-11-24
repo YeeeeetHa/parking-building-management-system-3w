@@ -11,7 +11,6 @@ import utils.JpaFactory;
 
 import javax.persistence.EntityManager;
 import javax.persistence.EntityTransaction;
-import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 
@@ -206,8 +205,6 @@ public class VehicleService {
         ex.setCustomerName(owner.getName());
         ex.setCustomerEmail(owner.getEmail());
         ex.setLicensePlate(licensePlate);
-        ex.setOriginalAmount(BigDecimal.ZERO);
-        ex.setRefundAmount(BigDecimal.ZERO);
         ex.setExceptionType("OWNERSHIP_CONFLICT");
         ex.setExceptionCategory("PARKING_EDGE");
         ex.setStatus("PENDING_REVIEW");
@@ -278,8 +275,6 @@ public class VehicleService {
         ex.setCustomerName(owner.getName());
         ex.setCustomerEmail(owner.getEmail());
         ex.setLicensePlate(licensePlate);
-        ex.setOriginalAmount(BigDecimal.ZERO);
-        ex.setRefundAmount(BigDecimal.ZERO);
         ex.setExceptionType("PLATE_APPROVAL");
         ex.setExceptionCategory("PARKING_EDGE");
         ex.setStatus("PENDING_REVIEW");
